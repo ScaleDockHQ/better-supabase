@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_155_banking.sql
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
--- @bsb-hash sha256:68b472cf9ebb074f40ca34a64d09b59159fba67c15a86614f59c7af352ca85c4
+-- @bsb-hash sha256:4bbe0825e8cc7011c06da01fdef17db99f33b1a138fec72d093a103e725977a1
 -- Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each transaction to invoices, expense reports and accounting entries with suggestions from RF and Dutch payment references, bank rules that book or set aside what they match, and a reconciliation status per account against the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -174,6 +174,39 @@ create policy bsb_bank_matches_read on "better_supabase"."bank_matches"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('banking.read'))));
 
+
+
+create table "better_supabase"."bank_connections" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  -- One connection per bank account.
+  "account_id" uuid not null,
+  -- The feed provider's name, such as ponto.
+  "provider" text not null constraint bsb_bank_connections_provider_check check ("provider" ~ '^[a-z][a-z0-9-]{0,39}$'),
+  -- The provider's id of the account.
+  "provider_ref" text not null constraint bsb_bank_connections_provider_ref_check check (length("provider_ref") >= 1 and length("provider_ref") <= 200),
+  -- Names the provider's tokens in a CredentialProvider, such as Vault; the
+  -- tokens are never stored here.
+  "credential_ref" jsonb not null constraint bsb_bank_connections_credential_ref_check check (jsonb_typeof("credential_ref") = 'object' and "credential_ref" ? 'provider'),
+  -- When the account holder's consent ends (PSD2 consents last 180 days).
+  "consent_expires_at" timestamptz,
+  -- Set when bank_connection.renewal_requested went out for this consent.
+  "renewal_notified_at" timestamptz,
+  -- The provider's cursor after the last page imported.
+  "cursor" text constraint bsb_bank_connections_cursor_check check ("cursor" is null or length("cursor") <= 2000),
+  "last_synced_at" timestamptz,
+  "status" text not null default 'active' constraint bsb_bank_connections_status_check check ("status" in ('active', 'expired', 'revoked')),
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now(),
+  unique ("tenant_id", "id"),
+  unique ("account_id"),
+  foreign key ("tenant_id", "account_id") references "better_supabase"."bank_accounts" ("tenant_id", "id") on delete cascade
+);
+create index "bank_connections_account_idx" on "better_supabase"."bank_connections" ("tenant_id", "account_id");
+create index "bank_connections_expiry_idx" on "better_supabase"."bank_connections" ("consent_expires_at") where "status" = 'active' and "renewal_notified_at" is null and "consent_expires_at" is not null;
+alter table "better_supabase"."bank_connections" enable row level security;
+revoke all on "better_supabase"."bank_connections" from public, anon, authenticated;
+grant all on "better_supabase"."bank_connections" to service_role;
 
 
 -- The ISO 7064 MOD 97-10 remainder of letters and digits, letters counting as
@@ -654,8 +687,12 @@ grant execute on function "better_supabase"."page_bank_accounts"(uuid, jsonb) to
 -- structuredReference, endToEndId }] }, amounts in minor units. A
 -- transaction's externalId is unique per account, so importing the same file
 -- or page again adds nothing; without one it is a hash of its fields and its
--- position. A statement reference the account already has adds to that
--- statement.
+-- position. A transaction that an earlier statement of the account already
+-- holds under another externalId (a feed page over a day a CAMT.053 file
+-- covered, or the reverse) is skipped too: the same booking day and amount,
+-- and the same end-to-end id or structured reference, or, when neither side
+-- has a reference, the same counterparty IBAN and remittance. A statement
+-- reference the account already has adds to that statement.
 create or replace function "better_supabase"."import_bank_statement"(account_id uuid, statement jsonb)
 returns jsonb
 language plpgsql
@@ -672,6 +709,8 @@ declare
   v_amount text;
   v_currency text;
   v_external text;
+  v_e2e text;
+  v_sref text;
   v_imported integer := 0;
   v_total integer := 0;
 begin
@@ -739,6 +778,27 @@ begin
       left(nullif(trim(v_item.tx ->> 'externalId'), ''), 200),
       md5(concat_ws('|', v_item.tx ->> 'bookedOn', v_amount, v_item.tx ->> 'counterpartyIban', v_item.tx ->> 'remittance',
         v_item.tx ->> 'structuredReference', v_item.tx ->> 'endToEndId', v_reference, v_item.n::text)));
+    v_e2e := nullif(left(trim(v_item.tx ->> 'endToEndId'), 100), '');
+    if upper(v_e2e) = 'NOTPROVIDED' then
+      v_e2e := null;
+    end if;
+    v_sref := nullif(left(trim(v_item.tx ->> 'structuredReference'), 100), '');
+    if exists (
+      select 1 from "better_supabase"."bank_transactions" x
+      where x."account_id" = v_account."id"
+        and x."statement_id" is distinct from v_statement."id"
+        and x."booked_on" = (v_item.tx ->> 'bookedOn')::date
+        and x."amount" = v_amount::bigint
+        and ((v_e2e is not null and x."end_to_end_id" = v_e2e)
+          or (v_sref is not null and x."structured_reference" = v_sref)
+          or (v_e2e is null and v_sref is null
+            and coalesce(nullif(upper(x."end_to_end_id"), 'NOTPROVIDED'), '') = ''
+            and x."structured_reference" is null
+            and x."counterparty_iban" is not distinct from nullif(upper(regexp_replace(coalesce(v_item.tx ->> 'counterpartyIban', ''), '\s', '', 'g')), '')
+            and x."remittance" is not distinct from nullif(trim(v_item.tx ->> 'remittance'), '')))
+    ) then
+      continue;
+    end if;
     insert into "better_supabase"."bank_transactions" ("tenant_id", "account_id", "statement_id", "booked_on", "value_on", "amount",
       "currency", "counterparty_name", "counterparty_iban", "remittance", "structured_reference",
       "end_to_end_id", "external_id")
@@ -917,6 +977,207 @@ end;
 $$;
 revoke execute on function "better_supabase"."bank_reconciliation_status"(uuid, date) from public, anon;
 grant execute on function "better_supabase"."bank_reconciliation_status"(uuid, date) to authenticated, service_role;
+
+
+-- Saves the connection of a bank account to a feed provider:
+-- { provider, providerRef, credentialRef, consentExpiresAt, cursor,
+-- lastSyncedAt, status }. A key left out keeps its value; a new consentExpiresAt
+-- makes the connection active again and clears its renewal notice, so the
+-- renewal sweep warns about the next consent too. credentialRef must carry
+-- the organization, as every credential_ref does.
+create or replace function "better_supabase"."upsert_bank_connection"(account_id uuid, connection jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_account "better_supabase"."bank_accounts"%rowtype;
+  v_row "better_supabase"."bank_connections"%rowtype;
+  v_old "better_supabase"."bank_connections"%rowtype;
+  v_provider text;
+  v_expires timestamptz;
+  v_status text;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_account from "better_supabase"."bank_accounts" x where x."id" = upsert_bank_connection.account_id;
+  if not found then
+    raise exception 'no such bank account' using errcode = 'P0002', hint = 'BANK_ACCOUNT_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_account."tenant_id", 'banking.read'), false)) then
+    raise exception 'no such bank account' using errcode = 'P0002', hint = 'BANK_ACCOUNT_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_account."tenant_id", 'banking.import'), false)) then
+    raise exception 'not allowed to manage bank connections' using errcode = '42501', hint = 'BANKING_FORBIDDEN';
+  end if;
+  if jsonb_typeof(upsert_bank_connection.connection) is distinct from 'object' then
+    raise exception 'a connection is an object' using errcode = '22023', hint = 'BANK_CONNECTION_INVALID';
+  end if;
+  select * into v_old from "better_supabase"."bank_connections" x where x."account_id" = v_account."id" for update;
+  v_provider := coalesce(upsert_bank_connection.connection ->> 'provider', v_old."provider");
+  v_status := coalesce(upsert_bank_connection.connection ->> 'status', 'active');
+  if v_provider is null or v_provider !~ '^[a-z][a-z0-9-]{0,39}$'
+    or coalesce(upsert_bank_connection.connection ->> 'providerRef', v_old."provider_ref") is null
+    or length(coalesce(upsert_bank_connection.connection ->> 'providerRef', v_old."provider_ref")) > 200
+    or coalesce(upsert_bank_connection.connection -> 'credentialRef', v_old."credential_ref") is null
+    or jsonb_typeof(coalesce(upsert_bank_connection.connection -> 'credentialRef', v_old."credential_ref")) is distinct from 'object'
+    or not (coalesce(upsert_bank_connection.connection -> 'credentialRef', v_old."credential_ref") ? 'provider') then
+    raise exception 'a connection needs a provider, a providerRef and a credentialRef object' using errcode = '22023', hint = 'BANK_CONNECTION_INVALID';
+  end if;
+  if v_status not in ('active', 'expired', 'revoked') then
+    raise exception 'a connection''s status is active, expired or revoked' using errcode = '22023', hint = 'BANK_CONNECTION_INVALID';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and coalesce(upsert_bank_connection.connection -> 'credentialRef', v_old."credential_ref") is not null and jsonb_typeof(coalesce(upsert_bank_connection.connection -> 'credentialRef', v_old."credential_ref")) <> 'null'
+    and (jsonb_typeof(coalesce(upsert_bank_connection.connection -> 'credentialRef', v_old."credential_ref") -> 'tenant') is distinct from 'string' or (coalesce(upsert_bank_connection.connection -> 'credentialRef', v_old."credential_ref") ->> 'tenant') is distinct from (v_account."tenant_id")::text) then
+    raise exception 'credential_ref must carry the tenant % that owns it', v_account."tenant_id"
+      using errcode = '42501', hint = 'CREDENTIAL_REF_FOREIGN';
+  end if;
+  if upsert_bank_connection.connection ? 'consentExpiresAt' then
+    v_expires := nullif(upsert_bank_connection.connection ->> 'consentExpiresAt', '')::timestamptz;
+  else
+    v_expires := v_old."consent_expires_at";
+  end if;
+  insert into "better_supabase"."bank_connections" ("tenant_id", "account_id", "provider", "provider_ref", "credential_ref",
+    "consent_expires_at", "cursor", "last_synced_at", "status")
+  values (v_account."tenant_id", v_account."id", v_provider,
+    coalesce(upsert_bank_connection.connection ->> 'providerRef', v_old."provider_ref"),
+    coalesce(upsert_bank_connection.connection -> 'credentialRef', v_old."credential_ref"),
+    v_expires,
+    case when upsert_bank_connection.connection ? 'cursor' then nullif(upsert_bank_connection.connection ->> 'cursor', '') else v_old."cursor" end,
+    case when upsert_bank_connection.connection ? 'lastSyncedAt' then nullif(upsert_bank_connection.connection ->> 'lastSyncedAt', '')::timestamptz else v_old."last_synced_at" end,
+    v_status)
+  on conflict ("account_id") do update set
+    "provider" = excluded."provider",
+    "provider_ref" = excluded."provider_ref",
+    "credential_ref" = excluded."credential_ref",
+    "consent_expires_at" = excluded."consent_expires_at",
+    "renewal_notified_at" = case when excluded."consent_expires_at" is distinct from "better_supabase"."bank_connections"."consent_expires_at" then null else "better_supabase"."bank_connections"."renewal_notified_at" end,
+    "cursor" = excluded."cursor",
+    "last_synced_at" = excluded."last_synced_at",
+    "status" = excluded."status",
+    "updated_at" = now()
+  returning * into v_row;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'accountId', v_row."account_id", 'provider', v_row."provider", 'providerRef', v_row."provider_ref", 'credentialRef', v_row."credential_ref", 'consentExpiresAt', v_row."consent_expires_at", 'renewalNotifiedAt', v_row."renewal_notified_at", 'cursor', v_row."cursor", 'lastSyncedAt', v_row."last_synced_at", 'status', v_row."status", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."upsert_bank_connection"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."upsert_bank_connection"(uuid, jsonb) to authenticated, service_role;
+
+-- The connection of a bank account, or null. It carries the credentialRef, so
+-- it takes the permission that saves one.
+create or replace function "better_supabase"."get_bank_connection"(account_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_account "better_supabase"."bank_accounts"%rowtype;
+  v_row "better_supabase"."bank_connections"%rowtype;
+begin
+  select * into v_account from "better_supabase"."bank_accounts" x where x."id" = get_bank_connection.account_id;
+  if not found then
+    raise exception 'no such bank account' using errcode = 'P0002', hint = 'BANK_ACCOUNT_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_account."tenant_id", 'banking.read'), false)) then
+    raise exception 'no such bank account' using errcode = 'P0002', hint = 'BANK_ACCOUNT_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_account."tenant_id", 'banking.import'), false)) then
+    raise exception 'not allowed to manage bank connections' using errcode = '42501', hint = 'BANKING_FORBIDDEN';
+  end if;
+  select * into v_row from "better_supabase"."bank_connections" x where x."account_id" = v_account."id";
+  if not found then
+    return null;
+  end if;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'accountId', v_row."account_id", 'provider', v_row."provider", 'providerRef', v_row."provider_ref", 'credentialRef', v_row."credential_ref", 'consentExpiresAt', v_row."consent_expires_at", 'renewalNotifiedAt', v_row."renewal_notified_at", 'cursor', v_row."cursor", 'lastSyncedAt', v_row."last_synced_at", 'status', v_row."status", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."get_bank_connection"(uuid) from public, anon;
+grant execute on function "better_supabase"."get_bank_connection"(uuid) to authenticated, service_role;
+
+-- Removes the connection of a bank account. The caller revokes the credential
+-- in its provider; the transactions stay.
+create or replace function "better_supabase"."delete_bank_connection"(account_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_account "better_supabase"."bank_accounts"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_account from "better_supabase"."bank_accounts" x where x."id" = delete_bank_connection.account_id;
+  if not found then
+    raise exception 'no such bank account' using errcode = 'P0002', hint = 'BANK_ACCOUNT_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_account."tenant_id", 'banking.read'), false)) then
+    raise exception 'no such bank account' using errcode = 'P0002', hint = 'BANK_ACCOUNT_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_account."tenant_id", 'banking.import'), false)) then
+    raise exception 'not allowed to manage bank connections' using errcode = '42501', hint = 'BANKING_FORBIDDEN';
+  end if;
+  delete from "better_supabase"."bank_connections" x where x."account_id" = v_account."id";
+  if not found then
+    raise exception 'no bank connection on the account' using errcode = 'P0002', hint = 'BANK_CONNECTION_NOT_FOUND';
+  end if;
+end;
+$$;
+revoke execute on function "better_supabase"."delete_bank_connection"(uuid) from public, anon;
+grant execute on function "better_supabase"."delete_bank_connection"(uuid) to authenticated, service_role;
+
+-- Records bank_connection.renewal_requested once for each active connection whose
+-- consent ends within within_days days, and marks the ones that already ended
+-- expired. The service role calls it on a schedule. Returns the connections it
+-- announced. A renewed consent (a new consentExpiresAt) is announced again
+-- when it nears its end.
+create or replace function "better_supabase"."notify_bank_consents"(within_days integer default 14)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."bank_connections"%rowtype;
+  v_out jsonb := '[]'::jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'only the service role announces expiring bank consents' using errcode = '42501', hint = 'BANKING_FORBIDDEN';
+  end if;
+  if notify_bank_consents.within_days is null or notify_bank_consents.within_days < 0 or notify_bank_consents.within_days > 365 then
+    raise exception 'within_days is between 0 and 365' using errcode = '22023', hint = 'BANK_CONNECTION_INVALID';
+  end if;
+  for v_row in
+    select * from "better_supabase"."bank_connections" x
+    where x."status" = 'active' and x."renewal_notified_at" is null
+      and x."consent_expires_at" is not null
+      and x."consent_expires_at" <= now() + make_interval(days => notify_bank_consents.within_days)
+    order by x."consent_expires_at", x."id"
+    for update skip locked
+  loop
+    update "better_supabase"."bank_connections" x set
+      "renewal_notified_at" = now(),
+      "status" = case when v_row."consent_expires_at" <= now() then 'expired' else x."status" end,
+      "updated_at" = now()
+    where x."id" = v_row."id"
+    returning * into v_row;
+    null;
+    v_out := v_out || jsonb_build_array(jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'accountId', v_row."account_id", 'provider', v_row."provider", 'providerRef', v_row."provider_ref", 'credentialRef', v_row."credential_ref", 'consentExpiresAt', v_row."consent_expires_at", 'renewalNotifiedAt', v_row."renewal_notified_at", 'cursor', v_row."cursor", 'lastSyncedAt', v_row."last_synced_at", 'status', v_row."status", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") - 'credentialRef');
+  end loop;
+  return v_out;
+end;
+$$;
+revoke execute on function "better_supabase"."notify_bank_consents"(integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."notify_bank_consents"(integer) to service_role;
 
 
 
@@ -1568,7 +1829,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_155_banking.sql
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
--- @bsb-hash sha256:3a735302d1fda50af1eaa29c095732e1634c20559893056ad7a77c1ff0fbfaba
+-- @bsb-hash sha256:f8a4da4f29c2848f9af980b3cadcbcb7d8cb002106dbb0d3f0a051d9ec747e3a
 -- Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each transaction to invoices, expense reports and accounting entries with suggestions from RF and Dutch payment references, bank rules that book or set aside what they match, and a reconciliation status per account against the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1809,6 +2070,39 @@ grant all on "better_supabase"."payment_batch_items" to service_role;
 create policy bsb_payment_batch_items_read on "better_supabase"."payment_batch_items"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('banking.read'))));
+
+
+create table "better_supabase"."bank_connections" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  -- One connection per bank account.
+  "account_id" uuid not null,
+  -- The feed provider's name, such as ponto.
+  "provider" text not null constraint bsb_bank_connections_provider_check check ("provider" ~ '^[a-z][a-z0-9-]{0,39}$'),
+  -- The provider's id of the account.
+  "provider_ref" text not null constraint bsb_bank_connections_provider_ref_check check (length("provider_ref") >= 1 and length("provider_ref") <= 200),
+  -- Names the provider's tokens in a CredentialProvider, such as Vault; the
+  -- tokens are never stored here.
+  "credential_ref" jsonb not null constraint bsb_bank_connections_credential_ref_check check (jsonb_typeof("credential_ref") = 'object' and "credential_ref" ? 'provider'),
+  -- When the account holder's consent ends (PSD2 consents last 180 days).
+  "consent_expires_at" timestamptz,
+  -- Set when bank_connection.renewal_requested went out for this consent.
+  "renewal_notified_at" timestamptz,
+  -- The provider's cursor after the last page imported.
+  "cursor" text constraint bsb_bank_connections_cursor_check check ("cursor" is null or length("cursor") <= 2000),
+  "last_synced_at" timestamptz,
+  "status" text not null default 'active' constraint bsb_bank_connections_status_check check ("status" in ('active', 'expired', 'revoked')),
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now(),
+  unique ("tenant_id", "id"),
+  unique ("account_id"),
+  foreign key ("tenant_id", "account_id") references "better_supabase"."bank_accounts" ("tenant_id", "id") on delete cascade
+);
+create index "bank_connections_account_idx" on "better_supabase"."bank_connections" ("tenant_id", "account_id");
+create index "bank_connections_expiry_idx" on "better_supabase"."bank_connections" ("consent_expires_at") where "status" = 'active' and "renewal_notified_at" is null and "consent_expires_at" is not null;
+alter table "better_supabase"."bank_connections" enable row level security;
+revoke all on "better_supabase"."bank_connections" from public, anon, authenticated;
+grant all on "better_supabase"."bank_connections" to service_role;
 
 
 -- The ISO 7064 MOD 97-10 remainder of letters and digits, letters counting as
@@ -2296,8 +2590,12 @@ grant execute on function "better_supabase"."page_bank_accounts"(uuid, jsonb) to
 -- structuredReference, endToEndId }] }, amounts in minor units. A
 -- transaction's externalId is unique per account, so importing the same file
 -- or page again adds nothing; without one it is a hash of its fields and its
--- position. A statement reference the account already has adds to that
--- statement.
+-- position. A transaction that an earlier statement of the account already
+-- holds under another externalId (a feed page over a day a CAMT.053 file
+-- covered, or the reverse) is skipped too: the same booking day and amount,
+-- and the same end-to-end id or structured reference, or, when neither side
+-- has a reference, the same counterparty IBAN and remittance. A statement
+-- reference the account already has adds to that statement.
 create or replace function "better_supabase"."import_bank_statement"(account_id uuid, statement jsonb)
 returns jsonb
 language plpgsql
@@ -2314,6 +2612,8 @@ declare
   v_amount text;
   v_currency text;
   v_external text;
+  v_e2e text;
+  v_sref text;
   v_imported integer := 0;
   v_total integer := 0;
 begin
@@ -2381,6 +2681,27 @@ begin
       left(nullif(trim(v_item.tx ->> 'externalId'), ''), 200),
       md5(concat_ws('|', v_item.tx ->> 'bookedOn', v_amount, v_item.tx ->> 'counterpartyIban', v_item.tx ->> 'remittance',
         v_item.tx ->> 'structuredReference', v_item.tx ->> 'endToEndId', v_reference, v_item.n::text)));
+    v_e2e := nullif(left(trim(v_item.tx ->> 'endToEndId'), 100), '');
+    if upper(v_e2e) = 'NOTPROVIDED' then
+      v_e2e := null;
+    end if;
+    v_sref := nullif(left(trim(v_item.tx ->> 'structuredReference'), 100), '');
+    if exists (
+      select 1 from "better_supabase"."bank_transactions" x
+      where x."account_id" = v_account."id"
+        and x."statement_id" is distinct from v_statement."id"
+        and x."booked_on" = (v_item.tx ->> 'bookedOn')::date
+        and x."amount" = v_amount::bigint
+        and ((v_e2e is not null and x."end_to_end_id" = v_e2e)
+          or (v_sref is not null and x."structured_reference" = v_sref)
+          or (v_e2e is null and v_sref is null
+            and coalesce(nullif(upper(x."end_to_end_id"), 'NOTPROVIDED'), '') = ''
+            and x."structured_reference" is null
+            and x."counterparty_iban" is not distinct from nullif(upper(regexp_replace(coalesce(v_item.tx ->> 'counterpartyIban', ''), '\s', '', 'g')), '')
+            and x."remittance" is not distinct from nullif(trim(v_item.tx ->> 'remittance'), '')))
+    ) then
+      continue;
+    end if;
     insert into "better_supabase"."bank_transactions" ("tenant_id", "account_id", "statement_id", "booked_on", "value_on", "amount",
       "currency", "counterparty_name", "counterparty_iban", "remittance", "structured_reference",
       "end_to_end_id", "external_id")
@@ -2575,6 +2896,207 @@ end;
 $$;
 revoke execute on function "better_supabase"."bank_reconciliation_status"(uuid, date) from public, anon;
 grant execute on function "better_supabase"."bank_reconciliation_status"(uuid, date) to authenticated, service_role;
+
+
+-- Saves the connection of a bank account to a feed provider:
+-- { provider, providerRef, credentialRef, consentExpiresAt, cursor,
+-- lastSyncedAt, status }. A key left out keeps its value; a new consentExpiresAt
+-- makes the connection active again and clears its renewal notice, so the
+-- renewal sweep warns about the next consent too. credentialRef must carry
+-- the organization, as every credential_ref does.
+create or replace function "better_supabase"."upsert_bank_connection"(account_id uuid, connection jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_account "better_supabase"."bank_accounts"%rowtype;
+  v_row "better_supabase"."bank_connections"%rowtype;
+  v_old "better_supabase"."bank_connections"%rowtype;
+  v_provider text;
+  v_expires timestamptz;
+  v_status text;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_account from "better_supabase"."bank_accounts" x where x."id" = upsert_bank_connection.account_id;
+  if not found then
+    raise exception 'no such bank account' using errcode = 'P0002', hint = 'BANK_ACCOUNT_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_account."tenant_id", 'banking.read'), false)) then
+    raise exception 'no such bank account' using errcode = 'P0002', hint = 'BANK_ACCOUNT_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_account."tenant_id", 'banking.import'), false)) then
+    raise exception 'not allowed to manage bank connections' using errcode = '42501', hint = 'BANKING_FORBIDDEN';
+  end if;
+  if jsonb_typeof(upsert_bank_connection.connection) is distinct from 'object' then
+    raise exception 'a connection is an object' using errcode = '22023', hint = 'BANK_CONNECTION_INVALID';
+  end if;
+  select * into v_old from "better_supabase"."bank_connections" x where x."account_id" = v_account."id" for update;
+  v_provider := coalesce(upsert_bank_connection.connection ->> 'provider', v_old."provider");
+  v_status := coalesce(upsert_bank_connection.connection ->> 'status', 'active');
+  if v_provider is null or v_provider !~ '^[a-z][a-z0-9-]{0,39}$'
+    or coalesce(upsert_bank_connection.connection ->> 'providerRef', v_old."provider_ref") is null
+    or length(coalesce(upsert_bank_connection.connection ->> 'providerRef', v_old."provider_ref")) > 200
+    or coalesce(upsert_bank_connection.connection -> 'credentialRef', v_old."credential_ref") is null
+    or jsonb_typeof(coalesce(upsert_bank_connection.connection -> 'credentialRef', v_old."credential_ref")) is distinct from 'object'
+    or not (coalesce(upsert_bank_connection.connection -> 'credentialRef', v_old."credential_ref") ? 'provider') then
+    raise exception 'a connection needs a provider, a providerRef and a credentialRef object' using errcode = '22023', hint = 'BANK_CONNECTION_INVALID';
+  end if;
+  if v_status not in ('active', 'expired', 'revoked') then
+    raise exception 'a connection''s status is active, expired or revoked' using errcode = '22023', hint = 'BANK_CONNECTION_INVALID';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and coalesce(upsert_bank_connection.connection -> 'credentialRef', v_old."credential_ref") is not null and jsonb_typeof(coalesce(upsert_bank_connection.connection -> 'credentialRef', v_old."credential_ref")) <> 'null'
+    and (jsonb_typeof(coalesce(upsert_bank_connection.connection -> 'credentialRef', v_old."credential_ref") -> 'tenant') is distinct from 'string' or (coalesce(upsert_bank_connection.connection -> 'credentialRef', v_old."credential_ref") ->> 'tenant') is distinct from (v_account."tenant_id")::text) then
+    raise exception 'credential_ref must carry the tenant % that owns it', v_account."tenant_id"
+      using errcode = '42501', hint = 'CREDENTIAL_REF_FOREIGN';
+  end if;
+  if upsert_bank_connection.connection ? 'consentExpiresAt' then
+    v_expires := nullif(upsert_bank_connection.connection ->> 'consentExpiresAt', '')::timestamptz;
+  else
+    v_expires := v_old."consent_expires_at";
+  end if;
+  insert into "better_supabase"."bank_connections" ("tenant_id", "account_id", "provider", "provider_ref", "credential_ref",
+    "consent_expires_at", "cursor", "last_synced_at", "status")
+  values (v_account."tenant_id", v_account."id", v_provider,
+    coalesce(upsert_bank_connection.connection ->> 'providerRef', v_old."provider_ref"),
+    coalesce(upsert_bank_connection.connection -> 'credentialRef', v_old."credential_ref"),
+    v_expires,
+    case when upsert_bank_connection.connection ? 'cursor' then nullif(upsert_bank_connection.connection ->> 'cursor', '') else v_old."cursor" end,
+    case when upsert_bank_connection.connection ? 'lastSyncedAt' then nullif(upsert_bank_connection.connection ->> 'lastSyncedAt', '')::timestamptz else v_old."last_synced_at" end,
+    v_status)
+  on conflict ("account_id") do update set
+    "provider" = excluded."provider",
+    "provider_ref" = excluded."provider_ref",
+    "credential_ref" = excluded."credential_ref",
+    "consent_expires_at" = excluded."consent_expires_at",
+    "renewal_notified_at" = case when excluded."consent_expires_at" is distinct from "better_supabase"."bank_connections"."consent_expires_at" then null else "better_supabase"."bank_connections"."renewal_notified_at" end,
+    "cursor" = excluded."cursor",
+    "last_synced_at" = excluded."last_synced_at",
+    "status" = excluded."status",
+    "updated_at" = now()
+  returning * into v_row;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'accountId', v_row."account_id", 'provider', v_row."provider", 'providerRef', v_row."provider_ref", 'credentialRef', v_row."credential_ref", 'consentExpiresAt', v_row."consent_expires_at", 'renewalNotifiedAt', v_row."renewal_notified_at", 'cursor', v_row."cursor", 'lastSyncedAt', v_row."last_synced_at", 'status', v_row."status", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."upsert_bank_connection"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."upsert_bank_connection"(uuid, jsonb) to authenticated, service_role;
+
+-- The connection of a bank account, or null. It carries the credentialRef, so
+-- it takes the permission that saves one.
+create or replace function "better_supabase"."get_bank_connection"(account_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_account "better_supabase"."bank_accounts"%rowtype;
+  v_row "better_supabase"."bank_connections"%rowtype;
+begin
+  select * into v_account from "better_supabase"."bank_accounts" x where x."id" = get_bank_connection.account_id;
+  if not found then
+    raise exception 'no such bank account' using errcode = 'P0002', hint = 'BANK_ACCOUNT_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_account."tenant_id", 'banking.read'), false)) then
+    raise exception 'no such bank account' using errcode = 'P0002', hint = 'BANK_ACCOUNT_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_account."tenant_id", 'banking.import'), false)) then
+    raise exception 'not allowed to manage bank connections' using errcode = '42501', hint = 'BANKING_FORBIDDEN';
+  end if;
+  select * into v_row from "better_supabase"."bank_connections" x where x."account_id" = v_account."id";
+  if not found then
+    return null;
+  end if;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'accountId', v_row."account_id", 'provider', v_row."provider", 'providerRef', v_row."provider_ref", 'credentialRef', v_row."credential_ref", 'consentExpiresAt', v_row."consent_expires_at", 'renewalNotifiedAt', v_row."renewal_notified_at", 'cursor', v_row."cursor", 'lastSyncedAt', v_row."last_synced_at", 'status', v_row."status", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."get_bank_connection"(uuid) from public, anon;
+grant execute on function "better_supabase"."get_bank_connection"(uuid) to authenticated, service_role;
+
+-- Removes the connection of a bank account. The caller revokes the credential
+-- in its provider; the transactions stay.
+create or replace function "better_supabase"."delete_bank_connection"(account_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_account "better_supabase"."bank_accounts"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_account from "better_supabase"."bank_accounts" x where x."id" = delete_bank_connection.account_id;
+  if not found then
+    raise exception 'no such bank account' using errcode = 'P0002', hint = 'BANK_ACCOUNT_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_account."tenant_id", 'banking.read'), false)) then
+    raise exception 'no such bank account' using errcode = 'P0002', hint = 'BANK_ACCOUNT_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_account."tenant_id", 'banking.import'), false)) then
+    raise exception 'not allowed to manage bank connections' using errcode = '42501', hint = 'BANKING_FORBIDDEN';
+  end if;
+  delete from "better_supabase"."bank_connections" x where x."account_id" = v_account."id";
+  if not found then
+    raise exception 'no bank connection on the account' using errcode = 'P0002', hint = 'BANK_CONNECTION_NOT_FOUND';
+  end if;
+end;
+$$;
+revoke execute on function "better_supabase"."delete_bank_connection"(uuid) from public, anon;
+grant execute on function "better_supabase"."delete_bank_connection"(uuid) to authenticated, service_role;
+
+-- Records bank_connection.renewal_requested once for each active connection whose
+-- consent ends within within_days days, and marks the ones that already ended
+-- expired. The service role calls it on a schedule. Returns the connections it
+-- announced. A renewed consent (a new consentExpiresAt) is announced again
+-- when it nears its end.
+create or replace function "better_supabase"."notify_bank_consents"(within_days integer default 14)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."bank_connections"%rowtype;
+  v_out jsonb := '[]'::jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'only the service role announces expiring bank consents' using errcode = '42501', hint = 'BANKING_FORBIDDEN';
+  end if;
+  if notify_bank_consents.within_days is null or notify_bank_consents.within_days < 0 or notify_bank_consents.within_days > 365 then
+    raise exception 'within_days is between 0 and 365' using errcode = '22023', hint = 'BANK_CONNECTION_INVALID';
+  end if;
+  for v_row in
+    select * from "better_supabase"."bank_connections" x
+    where x."status" = 'active' and x."renewal_notified_at" is null
+      and x."consent_expires_at" is not null
+      and x."consent_expires_at" <= now() + make_interval(days => notify_bank_consents.within_days)
+    order by x."consent_expires_at", x."id"
+    for update skip locked
+  loop
+    update "better_supabase"."bank_connections" x set
+      "renewal_notified_at" = now(),
+      "status" = case when v_row."consent_expires_at" <= now() then 'expired' else x."status" end,
+      "updated_at" = now()
+    where x."id" = v_row."id"
+    returning * into v_row;
+    perform "better_supabase".emit_event('bank_connection.renewal_requested', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'accountId', v_row."account_id", 'provider', v_row."provider", 'consentExpiresAt', v_row."consent_expires_at", 'expired', v_row."status" = 'expired'), 'bank-connections/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/banking');
+    v_out := v_out || jsonb_build_array(jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'accountId', v_row."account_id", 'provider', v_row."provider", 'providerRef', v_row."provider_ref", 'credentialRef', v_row."credential_ref", 'consentExpiresAt', v_row."consent_expires_at", 'renewalNotifiedAt', v_row."renewal_notified_at", 'cursor', v_row."cursor", 'lastSyncedAt', v_row."last_synced_at", 'status', v_row."status", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") - 'credentialRef');
+  end loop;
+  return v_out;
+end;
+$$;
+revoke execute on function "better_supabase"."notify_bank_consents"(integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."notify_bank_consents"(integer) to service_role;
 
 
 -- Selects the approved open supplier bills due by a date and writes them as a
@@ -3968,6 +4490,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.bank_statements deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"bank_statement","event_prefix":"bank_statement"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.bank_matches deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"bank_match","event_prefix":"bank_match"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.bank_rules deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"bank_rule","event_prefix":"bank_rule"}');
+create constraint trigger bsb_audit after insert or update or delete on better_supabase.bank_connections deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"bank_connection","event_prefix":"bank_connection"}');
 
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_155_banking.sql
 -- better-supabase module: banking
@@ -3986,7 +4509,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_155_banking.sql
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
--- @bsb-hash sha256:e095197ffabb44652ce6e7dd14371f2a75ef7da1c414103a22a7aa879ade8c1f
+-- @bsb-hash sha256:68aaa826c2c6f0a5f7faa2587e57dff7314552f91110f1a4343addc67d20af57
 -- Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each transaction to invoices, expense reports and accounting entries with suggestions from RF and Dutch payment references, bank rules that book or set aside what they match, and a reconciliation status per account against the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4164,6 +4687,39 @@ create policy bsb_bank_matches_read on "app_private"."bank_matches"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('banking.read'))));
 
+
+
+create table "app_private"."bank_connections" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  -- One connection per bank account.
+  "account_id" uuid not null,
+  -- The feed provider's name, such as ponto.
+  "provider" text not null constraint bsb_bank_connections_provider_check check ("provider" ~ '^[a-z][a-z0-9-]{0,39}$'),
+  -- The provider's id of the account.
+  "provider_ref" text not null constraint bsb_bank_connections_provider_ref_check check (length("provider_ref") >= 1 and length("provider_ref") <= 200),
+  -- Names the provider's tokens in a CredentialProvider, such as Vault; the
+  -- tokens are never stored here.
+  "credential_ref" jsonb not null constraint bsb_bank_connections_credential_ref_check check (jsonb_typeof("credential_ref") = 'object' and "credential_ref" ? 'provider'),
+  -- When the account holder's consent ends (PSD2 consents last 180 days).
+  "consent_expires_at" timestamptz,
+  -- Set when bank_connection.renewal_requested went out for this consent.
+  "renewal_notified_at" timestamptz,
+  -- The provider's cursor after the last page imported.
+  "cursor" text constraint bsb_bank_connections_cursor_check check ("cursor" is null or length("cursor") <= 2000),
+  "last_synced_at" timestamptz,
+  "status" text not null default 'active' constraint bsb_bank_connections_status_check check ("status" in ('active', 'expired', 'revoked')),
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now(),
+  unique ("tenant_id", "id"),
+  unique ("account_id"),
+  foreign key ("tenant_id", "account_id") references "app_private"."bank_accounts" ("tenant_id", "id") on delete cascade
+);
+create index "bank_connections_account_idx" on "app_private"."bank_connections" ("tenant_id", "account_id");
+create index "bank_connections_expiry_idx" on "app_private"."bank_connections" ("consent_expires_at") where "status" = 'active' and "renewal_notified_at" is null and "consent_expires_at" is not null;
+alter table "app_private"."bank_connections" enable row level security;
+revoke all on "app_private"."bank_connections" from public, anon, authenticated;
+grant all on "app_private"."bank_connections" to service_role;
 
 
 -- The ISO 7064 MOD 97-10 remainder of letters and digits, letters counting as
@@ -4644,8 +5200,12 @@ grant execute on function "app_private"."page_bank_accounts"(uuid, jsonb) to aut
 -- structuredReference, endToEndId }] }, amounts in minor units. A
 -- transaction's externalId is unique per account, so importing the same file
 -- or page again adds nothing; without one it is a hash of its fields and its
--- position. A statement reference the account already has adds to that
--- statement.
+-- position. A transaction that an earlier statement of the account already
+-- holds under another externalId (a feed page over a day a CAMT.053 file
+-- covered, or the reverse) is skipped too: the same booking day and amount,
+-- and the same end-to-end id or structured reference, or, when neither side
+-- has a reference, the same counterparty IBAN and remittance. A statement
+-- reference the account already has adds to that statement.
 create or replace function "app_private"."import_bank_statement"(account_id uuid, statement jsonb)
 returns jsonb
 language plpgsql
@@ -4662,6 +5222,8 @@ declare
   v_amount text;
   v_currency text;
   v_external text;
+  v_e2e text;
+  v_sref text;
   v_imported integer := 0;
   v_total integer := 0;
 begin
@@ -4729,6 +5291,27 @@ begin
       left(nullif(trim(v_item.tx ->> 'externalId'), ''), 200),
       md5(concat_ws('|', v_item.tx ->> 'bookedOn', v_amount, v_item.tx ->> 'counterpartyIban', v_item.tx ->> 'remittance',
         v_item.tx ->> 'structuredReference', v_item.tx ->> 'endToEndId', v_reference, v_item.n::text)));
+    v_e2e := nullif(left(trim(v_item.tx ->> 'endToEndId'), 100), '');
+    if upper(v_e2e) = 'NOTPROVIDED' then
+      v_e2e := null;
+    end if;
+    v_sref := nullif(left(trim(v_item.tx ->> 'structuredReference'), 100), '');
+    if exists (
+      select 1 from "app_private"."bank_transactions" x
+      where x."account_id" = v_account."id"
+        and x."statement_id" is distinct from v_statement."id"
+        and x."booked_on" = (v_item.tx ->> 'bookedOn')::date
+        and x."amount" = v_amount::bigint
+        and ((v_e2e is not null and x."end_to_end_id" = v_e2e)
+          or (v_sref is not null and x."structured_reference" = v_sref)
+          or (v_e2e is null and v_sref is null
+            and coalesce(nullif(upper(x."end_to_end_id"), 'NOTPROVIDED'), '') = ''
+            and x."structured_reference" is null
+            and x."counterparty_iban" is not distinct from nullif(upper(regexp_replace(coalesce(v_item.tx ->> 'counterpartyIban', ''), '\s', '', 'g')), '')
+            and x."remittance" is not distinct from nullif(trim(v_item.tx ->> 'remittance'), '')))
+    ) then
+      continue;
+    end if;
     insert into "app_private"."bank_transactions" ("tenant_id", "account_id", "statement_id", "booked_on", "value_on", "amount",
       "currency", "counterparty_name", "counterparty_iban", "remittance", "structured_reference",
       "end_to_end_id", "external_id")
@@ -4907,6 +5490,207 @@ end;
 $$;
 revoke execute on function "app_private"."bank_reconciliation_status"(uuid, date) from public, anon;
 grant execute on function "app_private"."bank_reconciliation_status"(uuid, date) to authenticated, service_role;
+
+
+-- Saves the connection of a bank account to a feed provider:
+-- { provider, providerRef, credentialRef, consentExpiresAt, cursor,
+-- lastSyncedAt, status }. A key left out keeps its value; a new consentExpiresAt
+-- makes the connection active again and clears its renewal notice, so the
+-- renewal sweep warns about the next consent too. credentialRef must carry
+-- the organization, as every credential_ref does.
+create or replace function "app_private"."upsert_bank_connection"(account_id uuid, connection jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_account "app_private"."bank_accounts"%rowtype;
+  v_row "app_private"."bank_connections"%rowtype;
+  v_old "app_private"."bank_connections"%rowtype;
+  v_provider text;
+  v_expires timestamptz;
+  v_status text;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_account from "app_private"."bank_accounts" x where x."id" = upsert_bank_connection.account_id;
+  if not found then
+    raise exception 'no such bank account' using errcode = 'P0002', hint = 'BANK_ACCOUNT_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_account."tenant_id", 'banking.read'), false)) then
+    raise exception 'no such bank account' using errcode = 'P0002', hint = 'BANK_ACCOUNT_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_account."tenant_id", 'banking.import'), false)) then
+    raise exception 'not allowed to manage bank connections' using errcode = '42501', hint = 'BANKING_FORBIDDEN';
+  end if;
+  if jsonb_typeof(upsert_bank_connection.connection) is distinct from 'object' then
+    raise exception 'a connection is an object' using errcode = '22023', hint = 'BANK_CONNECTION_INVALID';
+  end if;
+  select * into v_old from "app_private"."bank_connections" x where x."account_id" = v_account."id" for update;
+  v_provider := coalesce(upsert_bank_connection.connection ->> 'provider', v_old."provider");
+  v_status := coalesce(upsert_bank_connection.connection ->> 'status', 'active');
+  if v_provider is null or v_provider !~ '^[a-z][a-z0-9-]{0,39}$'
+    or coalesce(upsert_bank_connection.connection ->> 'providerRef', v_old."provider_ref") is null
+    or length(coalesce(upsert_bank_connection.connection ->> 'providerRef', v_old."provider_ref")) > 200
+    or coalesce(upsert_bank_connection.connection -> 'credentialRef', v_old."credential_ref") is null
+    or jsonb_typeof(coalesce(upsert_bank_connection.connection -> 'credentialRef', v_old."credential_ref")) is distinct from 'object'
+    or not (coalesce(upsert_bank_connection.connection -> 'credentialRef', v_old."credential_ref") ? 'provider') then
+    raise exception 'a connection needs a provider, a providerRef and a credentialRef object' using errcode = '22023', hint = 'BANK_CONNECTION_INVALID';
+  end if;
+  if v_status not in ('active', 'expired', 'revoked') then
+    raise exception 'a connection''s status is active, expired or revoked' using errcode = '22023', hint = 'BANK_CONNECTION_INVALID';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and coalesce(upsert_bank_connection.connection -> 'credentialRef', v_old."credential_ref") is not null and jsonb_typeof(coalesce(upsert_bank_connection.connection -> 'credentialRef', v_old."credential_ref")) <> 'null'
+    and (jsonb_typeof(coalesce(upsert_bank_connection.connection -> 'credentialRef', v_old."credential_ref") -> 'tenant') is distinct from 'string' or (coalesce(upsert_bank_connection.connection -> 'credentialRef', v_old."credential_ref") ->> 'tenant') is distinct from (v_account."tenant_id")::text) then
+    raise exception 'credential_ref must carry the tenant % that owns it', v_account."tenant_id"
+      using errcode = '42501', hint = 'CREDENTIAL_REF_FOREIGN';
+  end if;
+  if upsert_bank_connection.connection ? 'consentExpiresAt' then
+    v_expires := nullif(upsert_bank_connection.connection ->> 'consentExpiresAt', '')::timestamptz;
+  else
+    v_expires := v_old."consent_expires_at";
+  end if;
+  insert into "app_private"."bank_connections" ("tenant_id", "account_id", "provider", "provider_ref", "credential_ref",
+    "consent_expires_at", "cursor", "last_synced_at", "status")
+  values (v_account."tenant_id", v_account."id", v_provider,
+    coalesce(upsert_bank_connection.connection ->> 'providerRef', v_old."provider_ref"),
+    coalesce(upsert_bank_connection.connection -> 'credentialRef', v_old."credential_ref"),
+    v_expires,
+    case when upsert_bank_connection.connection ? 'cursor' then nullif(upsert_bank_connection.connection ->> 'cursor', '') else v_old."cursor" end,
+    case when upsert_bank_connection.connection ? 'lastSyncedAt' then nullif(upsert_bank_connection.connection ->> 'lastSyncedAt', '')::timestamptz else v_old."last_synced_at" end,
+    v_status)
+  on conflict ("account_id") do update set
+    "provider" = excluded."provider",
+    "provider_ref" = excluded."provider_ref",
+    "credential_ref" = excluded."credential_ref",
+    "consent_expires_at" = excluded."consent_expires_at",
+    "renewal_notified_at" = case when excluded."consent_expires_at" is distinct from "app_private"."bank_connections"."consent_expires_at" then null else "app_private"."bank_connections"."renewal_notified_at" end,
+    "cursor" = excluded."cursor",
+    "last_synced_at" = excluded."last_synced_at",
+    "status" = excluded."status",
+    "updated_at" = now()
+  returning * into v_row;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'accountId', v_row."account_id", 'provider', v_row."provider", 'providerRef', v_row."provider_ref", 'credentialRef', v_row."credential_ref", 'consentExpiresAt', v_row."consent_expires_at", 'renewalNotifiedAt', v_row."renewal_notified_at", 'cursor', v_row."cursor", 'lastSyncedAt', v_row."last_synced_at", 'status', v_row."status", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "app_private"."upsert_bank_connection"(uuid, jsonb) from public, anon;
+grant execute on function "app_private"."upsert_bank_connection"(uuid, jsonb) to authenticated, service_role;
+
+-- The connection of a bank account, or null. It carries the credentialRef, so
+-- it takes the permission that saves one.
+create or replace function "app_private"."get_bank_connection"(account_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_account "app_private"."bank_accounts"%rowtype;
+  v_row "app_private"."bank_connections"%rowtype;
+begin
+  select * into v_account from "app_private"."bank_accounts" x where x."id" = get_bank_connection.account_id;
+  if not found then
+    raise exception 'no such bank account' using errcode = 'P0002', hint = 'BANK_ACCOUNT_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_account."tenant_id", 'banking.read'), false)) then
+    raise exception 'no such bank account' using errcode = 'P0002', hint = 'BANK_ACCOUNT_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_account."tenant_id", 'banking.import'), false)) then
+    raise exception 'not allowed to manage bank connections' using errcode = '42501', hint = 'BANKING_FORBIDDEN';
+  end if;
+  select * into v_row from "app_private"."bank_connections" x where x."account_id" = v_account."id";
+  if not found then
+    return null;
+  end if;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'accountId', v_row."account_id", 'provider', v_row."provider", 'providerRef', v_row."provider_ref", 'credentialRef', v_row."credential_ref", 'consentExpiresAt', v_row."consent_expires_at", 'renewalNotifiedAt', v_row."renewal_notified_at", 'cursor', v_row."cursor", 'lastSyncedAt', v_row."last_synced_at", 'status', v_row."status", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "app_private"."get_bank_connection"(uuid) from public, anon;
+grant execute on function "app_private"."get_bank_connection"(uuid) to authenticated, service_role;
+
+-- Removes the connection of a bank account. The caller revokes the credential
+-- in its provider; the transactions stay.
+create or replace function "app_private"."delete_bank_connection"(account_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_account "app_private"."bank_accounts"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_account from "app_private"."bank_accounts" x where x."id" = delete_bank_connection.account_id;
+  if not found then
+    raise exception 'no such bank account' using errcode = 'P0002', hint = 'BANK_ACCOUNT_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_account."tenant_id", 'banking.read'), false)) then
+    raise exception 'no such bank account' using errcode = 'P0002', hint = 'BANK_ACCOUNT_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_account."tenant_id", 'banking.import'), false)) then
+    raise exception 'not allowed to manage bank connections' using errcode = '42501', hint = 'BANKING_FORBIDDEN';
+  end if;
+  delete from "app_private"."bank_connections" x where x."account_id" = v_account."id";
+  if not found then
+    raise exception 'no bank connection on the account' using errcode = 'P0002', hint = 'BANK_CONNECTION_NOT_FOUND';
+  end if;
+end;
+$$;
+revoke execute on function "app_private"."delete_bank_connection"(uuid) from public, anon;
+grant execute on function "app_private"."delete_bank_connection"(uuid) to authenticated, service_role;
+
+-- Records bank_connection.renewal_requested once for each active connection whose
+-- consent ends within within_days days, and marks the ones that already ended
+-- expired. The service role calls it on a schedule. Returns the connections it
+-- announced. A renewed consent (a new consentExpiresAt) is announced again
+-- when it nears its end.
+create or replace function "app_private"."notify_bank_consents"(within_days integer default 14)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "app_private"."bank_connections"%rowtype;
+  v_out jsonb := '[]'::jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'only the service role announces expiring bank consents' using errcode = '42501', hint = 'BANKING_FORBIDDEN';
+  end if;
+  if notify_bank_consents.within_days is null or notify_bank_consents.within_days < 0 or notify_bank_consents.within_days > 365 then
+    raise exception 'within_days is between 0 and 365' using errcode = '22023', hint = 'BANK_CONNECTION_INVALID';
+  end if;
+  for v_row in
+    select * from "app_private"."bank_connections" x
+    where x."status" = 'active' and x."renewal_notified_at" is null
+      and x."consent_expires_at" is not null
+      and x."consent_expires_at" <= now() + make_interval(days => notify_bank_consents.within_days)
+    order by x."consent_expires_at", x."id"
+    for update skip locked
+  loop
+    update "app_private"."bank_connections" x set
+      "renewal_notified_at" = now(),
+      "status" = case when v_row."consent_expires_at" <= now() then 'expired' else x."status" end,
+      "updated_at" = now()
+    where x."id" = v_row."id"
+    returning * into v_row;
+    null;
+    v_out := v_out || jsonb_build_array(jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'accountId', v_row."account_id", 'provider', v_row."provider", 'providerRef', v_row."provider_ref", 'credentialRef', v_row."credential_ref", 'consentExpiresAt', v_row."consent_expires_at", 'renewalNotifiedAt', v_row."renewal_notified_at", 'cursor', v_row."cursor", 'lastSyncedAt', v_row."last_synced_at", 'status', v_row."status", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") - 'credentialRef');
+  end loop;
+  return v_out;
+end;
+$$;
+revoke execute on function "app_private"."notify_bank_consents"(integer) from public, anon, authenticated;
+grant execute on function "app_private"."notify_bank_consents"(integer) to service_role;
 
 
 
@@ -5558,7 +6342,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_155_banking.sql
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
--- @bsb-hash sha256:863a2916f87bf5be8cc6c73ec3e17633e92ba06147a856918623197b555615ca
+-- @bsb-hash sha256:8ec97eab1b210a998cf79f8dc7c703d00328a3c5db4f32604ff0b8c0e5aaa958
 -- Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each transaction to invoices, expense reports and accounting entries with suggestions from RF and Dutch payment references, bank rules that book or set aside what they match, and a reconciliation status per account against the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5731,6 +6515,39 @@ create policy bsb_bank_matches_read on "better_supabase"."bank_matches"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('banking.read'))));
 
+
+
+create table "better_supabase"."bank_connections" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  -- One connection per bank account.
+  "account_id" uuid not null,
+  -- The feed provider's name, such as ponto.
+  "provider" text not null constraint bsb_bank_connections_provider_check check ("provider" ~ '^[a-z][a-z0-9-]{0,39}$'),
+  -- The provider's id of the account.
+  "provider_ref" text not null constraint bsb_bank_connections_provider_ref_check check (length("provider_ref") >= 1 and length("provider_ref") <= 200),
+  -- Names the provider's tokens in a CredentialProvider, such as Vault; the
+  -- tokens are never stored here.
+  "credential_ref" jsonb not null constraint bsb_bank_connections_credential_ref_check check (jsonb_typeof("credential_ref") = 'object' and "credential_ref" ? 'provider'),
+  -- When the account holder's consent ends (PSD2 consents last 180 days).
+  "consent_expires_at" timestamptz,
+  -- Set when bank_connection.renewal_requested went out for this consent.
+  "renewal_notified_at" timestamptz,
+  -- The provider's cursor after the last page imported.
+  "cursor" text constraint bsb_bank_connections_cursor_check check ("cursor" is null or length("cursor") <= 2000),
+  "last_synced_at" timestamptz,
+  "status" text not null default 'active' constraint bsb_bank_connections_status_check check ("status" in ('active', 'expired', 'revoked')),
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now(),
+  unique ("tenant_id", "id"),
+  unique ("account_id"),
+  foreign key ("tenant_id", "account_id") references "better_supabase"."bank_accounts" ("tenant_id", "id") on delete cascade
+);
+create index "bank_connections_account_idx" on "better_supabase"."bank_connections" ("tenant_id", "account_id");
+create index "bank_connections_expiry_idx" on "better_supabase"."bank_connections" ("consent_expires_at") where "status" = 'active' and "renewal_notified_at" is null and "consent_expires_at" is not null;
+alter table "better_supabase"."bank_connections" enable row level security;
+revoke all on "better_supabase"."bank_connections" from public, anon, authenticated;
+grant all on "better_supabase"."bank_connections" to service_role;
 
 
 -- The ISO 7064 MOD 97-10 remainder of letters and digits, letters counting as
@@ -6211,8 +7028,12 @@ grant execute on function "better_supabase"."page_bank_accounts"(uuid, jsonb) to
 -- structuredReference, endToEndId }] }, amounts in minor units. A
 -- transaction's externalId is unique per account, so importing the same file
 -- or page again adds nothing; without one it is a hash of its fields and its
--- position. A statement reference the account already has adds to that
--- statement.
+-- position. A transaction that an earlier statement of the account already
+-- holds under another externalId (a feed page over a day a CAMT.053 file
+-- covered, or the reverse) is skipped too: the same booking day and amount,
+-- and the same end-to-end id or structured reference, or, when neither side
+-- has a reference, the same counterparty IBAN and remittance. A statement
+-- reference the account already has adds to that statement.
 create or replace function "better_supabase"."import_bank_statement"(account_id uuid, statement jsonb)
 returns jsonb
 language plpgsql
@@ -6229,6 +7050,8 @@ declare
   v_amount text;
   v_currency text;
   v_external text;
+  v_e2e text;
+  v_sref text;
   v_imported integer := 0;
   v_total integer := 0;
 begin
@@ -6296,6 +7119,27 @@ begin
       left(nullif(trim(v_item.tx ->> 'externalId'), ''), 200),
       md5(concat_ws('|', v_item.tx ->> 'bookedOn', v_amount, v_item.tx ->> 'counterpartyIban', v_item.tx ->> 'remittance',
         v_item.tx ->> 'structuredReference', v_item.tx ->> 'endToEndId', v_reference, v_item.n::text)));
+    v_e2e := nullif(left(trim(v_item.tx ->> 'endToEndId'), 100), '');
+    if upper(v_e2e) = 'NOTPROVIDED' then
+      v_e2e := null;
+    end if;
+    v_sref := nullif(left(trim(v_item.tx ->> 'structuredReference'), 100), '');
+    if exists (
+      select 1 from "better_supabase"."bank_transactions" x
+      where x."account_id" = v_account."id"
+        and x."statement_id" is distinct from v_statement."id"
+        and x."booked_on" = (v_item.tx ->> 'bookedOn')::date
+        and x."amount" = v_amount::bigint
+        and ((v_e2e is not null and x."end_to_end_id" = v_e2e)
+          or (v_sref is not null and x."structured_reference" = v_sref)
+          or (v_e2e is null and v_sref is null
+            and coalesce(nullif(upper(x."end_to_end_id"), 'NOTPROVIDED'), '') = ''
+            and x."structured_reference" is null
+            and x."counterparty_iban" is not distinct from nullif(upper(regexp_replace(coalesce(v_item.tx ->> 'counterpartyIban', ''), '\s', '', 'g')), '')
+            and x."remittance" is not distinct from nullif(trim(v_item.tx ->> 'remittance'), '')))
+    ) then
+      continue;
+    end if;
     insert into "better_supabase"."bank_transactions" ("tenant_id", "account_id", "statement_id", "booked_on", "value_on", "amount",
       "currency", "counterparty_name", "counterparty_iban", "remittance", "structured_reference",
       "end_to_end_id", "external_id")
@@ -6474,6 +7318,207 @@ end;
 $$;
 revoke execute on function "better_supabase"."bank_reconciliation_status"(uuid, date) from public, anon;
 grant execute on function "better_supabase"."bank_reconciliation_status"(uuid, date) to authenticated, service_role;
+
+
+-- Saves the connection of a bank account to a feed provider:
+-- { provider, providerRef, credentialRef, consentExpiresAt, cursor,
+-- lastSyncedAt, status }. A key left out keeps its value; a new consentExpiresAt
+-- makes the connection active again and clears its renewal notice, so the
+-- renewal sweep warns about the next consent too. credentialRef must carry
+-- the organization, as every credential_ref does.
+create or replace function "better_supabase"."upsert_bank_connection"(account_id uuid, connection jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_account "better_supabase"."bank_accounts"%rowtype;
+  v_row "better_supabase"."bank_connections"%rowtype;
+  v_old "better_supabase"."bank_connections"%rowtype;
+  v_provider text;
+  v_expires timestamptz;
+  v_status text;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_account from "better_supabase"."bank_accounts" x where x."id" = upsert_bank_connection.account_id;
+  if not found then
+    raise exception 'no such bank account' using errcode = 'P0002', hint = 'BANK_ACCOUNT_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_account."tenant_id", 'banking.read'), false)) then
+    raise exception 'no such bank account' using errcode = 'P0002', hint = 'BANK_ACCOUNT_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_account."tenant_id", 'banking.import'), false)) then
+    raise exception 'not allowed to manage bank connections' using errcode = '42501', hint = 'BANKING_FORBIDDEN';
+  end if;
+  if jsonb_typeof(upsert_bank_connection.connection) is distinct from 'object' then
+    raise exception 'a connection is an object' using errcode = '22023', hint = 'BANK_CONNECTION_INVALID';
+  end if;
+  select * into v_old from "better_supabase"."bank_connections" x where x."account_id" = v_account."id" for update;
+  v_provider := coalesce(upsert_bank_connection.connection ->> 'provider', v_old."provider");
+  v_status := coalesce(upsert_bank_connection.connection ->> 'status', 'active');
+  if v_provider is null or v_provider !~ '^[a-z][a-z0-9-]{0,39}$'
+    or coalesce(upsert_bank_connection.connection ->> 'providerRef', v_old."provider_ref") is null
+    or length(coalesce(upsert_bank_connection.connection ->> 'providerRef', v_old."provider_ref")) > 200
+    or coalesce(upsert_bank_connection.connection -> 'credentialRef', v_old."credential_ref") is null
+    or jsonb_typeof(coalesce(upsert_bank_connection.connection -> 'credentialRef', v_old."credential_ref")) is distinct from 'object'
+    or not (coalesce(upsert_bank_connection.connection -> 'credentialRef', v_old."credential_ref") ? 'provider') then
+    raise exception 'a connection needs a provider, a providerRef and a credentialRef object' using errcode = '22023', hint = 'BANK_CONNECTION_INVALID';
+  end if;
+  if v_status not in ('active', 'expired', 'revoked') then
+    raise exception 'a connection''s status is active, expired or revoked' using errcode = '22023', hint = 'BANK_CONNECTION_INVALID';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and coalesce(upsert_bank_connection.connection -> 'credentialRef', v_old."credential_ref") is not null and jsonb_typeof(coalesce(upsert_bank_connection.connection -> 'credentialRef', v_old."credential_ref")) <> 'null'
+    and (jsonb_typeof(coalesce(upsert_bank_connection.connection -> 'credentialRef', v_old."credential_ref") -> 'tenant') is distinct from 'string' or (coalesce(upsert_bank_connection.connection -> 'credentialRef', v_old."credential_ref") ->> 'tenant') is distinct from (v_account."tenant_id")::text) then
+    raise exception 'credential_ref must carry the tenant % that owns it', v_account."tenant_id"
+      using errcode = '42501', hint = 'CREDENTIAL_REF_FOREIGN';
+  end if;
+  if upsert_bank_connection.connection ? 'consentExpiresAt' then
+    v_expires := nullif(upsert_bank_connection.connection ->> 'consentExpiresAt', '')::timestamptz;
+  else
+    v_expires := v_old."consent_expires_at";
+  end if;
+  insert into "better_supabase"."bank_connections" ("tenant_id", "account_id", "provider", "provider_ref", "credential_ref",
+    "consent_expires_at", "cursor", "last_synced_at", "status")
+  values (v_account."tenant_id", v_account."id", v_provider,
+    coalesce(upsert_bank_connection.connection ->> 'providerRef', v_old."provider_ref"),
+    coalesce(upsert_bank_connection.connection -> 'credentialRef', v_old."credential_ref"),
+    v_expires,
+    case when upsert_bank_connection.connection ? 'cursor' then nullif(upsert_bank_connection.connection ->> 'cursor', '') else v_old."cursor" end,
+    case when upsert_bank_connection.connection ? 'lastSyncedAt' then nullif(upsert_bank_connection.connection ->> 'lastSyncedAt', '')::timestamptz else v_old."last_synced_at" end,
+    v_status)
+  on conflict ("account_id") do update set
+    "provider" = excluded."provider",
+    "provider_ref" = excluded."provider_ref",
+    "credential_ref" = excluded."credential_ref",
+    "consent_expires_at" = excluded."consent_expires_at",
+    "renewal_notified_at" = case when excluded."consent_expires_at" is distinct from "better_supabase"."bank_connections"."consent_expires_at" then null else "better_supabase"."bank_connections"."renewal_notified_at" end,
+    "cursor" = excluded."cursor",
+    "last_synced_at" = excluded."last_synced_at",
+    "status" = excluded."status",
+    "updated_at" = now()
+  returning * into v_row;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'accountId', v_row."account_id", 'provider', v_row."provider", 'providerRef', v_row."provider_ref", 'credentialRef', v_row."credential_ref", 'consentExpiresAt', v_row."consent_expires_at", 'renewalNotifiedAt', v_row."renewal_notified_at", 'cursor', v_row."cursor", 'lastSyncedAt', v_row."last_synced_at", 'status', v_row."status", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."upsert_bank_connection"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."upsert_bank_connection"(uuid, jsonb) to authenticated, service_role;
+
+-- The connection of a bank account, or null. It carries the credentialRef, so
+-- it takes the permission that saves one.
+create or replace function "better_supabase"."get_bank_connection"(account_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_account "better_supabase"."bank_accounts"%rowtype;
+  v_row "better_supabase"."bank_connections"%rowtype;
+begin
+  select * into v_account from "better_supabase"."bank_accounts" x where x."id" = get_bank_connection.account_id;
+  if not found then
+    raise exception 'no such bank account' using errcode = 'P0002', hint = 'BANK_ACCOUNT_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_account."tenant_id", 'banking.read'), false)) then
+    raise exception 'no such bank account' using errcode = 'P0002', hint = 'BANK_ACCOUNT_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_account."tenant_id", 'banking.import'), false)) then
+    raise exception 'not allowed to manage bank connections' using errcode = '42501', hint = 'BANKING_FORBIDDEN';
+  end if;
+  select * into v_row from "better_supabase"."bank_connections" x where x."account_id" = v_account."id";
+  if not found then
+    return null;
+  end if;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'accountId', v_row."account_id", 'provider', v_row."provider", 'providerRef', v_row."provider_ref", 'credentialRef', v_row."credential_ref", 'consentExpiresAt', v_row."consent_expires_at", 'renewalNotifiedAt', v_row."renewal_notified_at", 'cursor', v_row."cursor", 'lastSyncedAt', v_row."last_synced_at", 'status', v_row."status", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."get_bank_connection"(uuid) from public, anon;
+grant execute on function "better_supabase"."get_bank_connection"(uuid) to authenticated, service_role;
+
+-- Removes the connection of a bank account. The caller revokes the credential
+-- in its provider; the transactions stay.
+create or replace function "better_supabase"."delete_bank_connection"(account_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_account "better_supabase"."bank_accounts"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_account from "better_supabase"."bank_accounts" x where x."id" = delete_bank_connection.account_id;
+  if not found then
+    raise exception 'no such bank account' using errcode = 'P0002', hint = 'BANK_ACCOUNT_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_account."tenant_id", 'banking.read'), false)) then
+    raise exception 'no such bank account' using errcode = 'P0002', hint = 'BANK_ACCOUNT_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_account."tenant_id", 'banking.import'), false)) then
+    raise exception 'not allowed to manage bank connections' using errcode = '42501', hint = 'BANKING_FORBIDDEN';
+  end if;
+  delete from "better_supabase"."bank_connections" x where x."account_id" = v_account."id";
+  if not found then
+    raise exception 'no bank connection on the account' using errcode = 'P0002', hint = 'BANK_CONNECTION_NOT_FOUND';
+  end if;
+end;
+$$;
+revoke execute on function "better_supabase"."delete_bank_connection"(uuid) from public, anon;
+grant execute on function "better_supabase"."delete_bank_connection"(uuid) to authenticated, service_role;
+
+-- Records bank_connection.renewal_requested once for each active connection whose
+-- consent ends within within_days days, and marks the ones that already ended
+-- expired. The service role calls it on a schedule. Returns the connections it
+-- announced. A renewed consent (a new consentExpiresAt) is announced again
+-- when it nears its end.
+create or replace function "better_supabase"."notify_bank_consents"(within_days integer default 14)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."bank_connections"%rowtype;
+  v_out jsonb := '[]'::jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'only the service role announces expiring bank consents' using errcode = '42501', hint = 'BANKING_FORBIDDEN';
+  end if;
+  if notify_bank_consents.within_days is null or notify_bank_consents.within_days < 0 or notify_bank_consents.within_days > 365 then
+    raise exception 'within_days is between 0 and 365' using errcode = '22023', hint = 'BANK_CONNECTION_INVALID';
+  end if;
+  for v_row in
+    select * from "better_supabase"."bank_connections" x
+    where x."status" = 'active' and x."renewal_notified_at" is null
+      and x."consent_expires_at" is not null
+      and x."consent_expires_at" <= now() + make_interval(days => notify_bank_consents.within_days)
+    order by x."consent_expires_at", x."id"
+    for update skip locked
+  loop
+    update "better_supabase"."bank_connections" x set
+      "renewal_notified_at" = now(),
+      "status" = case when v_row."consent_expires_at" <= now() then 'expired' else x."status" end,
+      "updated_at" = now()
+    where x."id" = v_row."id"
+    returning * into v_row;
+    null;
+    v_out := v_out || jsonb_build_array(jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'accountId', v_row."account_id", 'provider', v_row."provider", 'providerRef', v_row."provider_ref", 'credentialRef', v_row."credential_ref", 'consentExpiresAt', v_row."consent_expires_at", 'renewalNotifiedAt', v_row."renewal_notified_at", 'cursor', v_row."cursor", 'lastSyncedAt', v_row."last_synced_at", 'status', v_row."status", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") - 'credentialRef');
+  end loop;
+  return v_out;
+end;
+$$;
+revoke execute on function "better_supabase"."notify_bank_consents"(integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."notify_bank_consents"(integer) to service_role;
 
 
 
@@ -7190,6 +8235,43 @@ as $$ select "better_supabase"."bank_reconciliation_status"($1, $2) $$;
 revoke execute on function "api"."bank_reconciliation_status"(uuid, date) from public, anon;
 grant execute on function "api"."bank_reconciliation_status"(uuid, date) to authenticated, service_role;
 
+create or replace function "api"."upsert_bank_connection"(account_id uuid, connection jsonb)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."upsert_bank_connection"($1, $2) $$;
+revoke execute on function "api"."upsert_bank_connection"(uuid, jsonb) from public, anon;
+grant execute on function "api"."upsert_bank_connection"(uuid, jsonb) to authenticated, service_role;
+
+create or replace function "api"."get_bank_connection"(account_id uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."get_bank_connection"($1) $$;
+revoke execute on function "api"."get_bank_connection"(uuid) from public, anon;
+grant execute on function "api"."get_bank_connection"(uuid) to authenticated, service_role;
+
+create or replace function "api"."delete_bank_connection"(account_id uuid)
+returns void
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."delete_bank_connection"($1) $$;
+revoke execute on function "api"."delete_bank_connection"(uuid) from public, anon;
+grant execute on function "api"."delete_bank_connection"(uuid) to authenticated, service_role;
+
+create or replace function "api"."notify_bank_consents"(within_days integer default 14)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."notify_bank_consents"($1) $$;
+revoke execute on function "api"."notify_bank_consents"(integer) from public, anon, authenticated;
+grant execute on function "api"."notify_bank_consents"(integer) to service_role;
+
 create or replace function "api"."suggest_bank_matches"(transaction_id uuid)
 returns jsonb
 language sql
@@ -7300,7 +8382,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_155_banking.sql
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
--- @bsb-hash sha256:346919b675626b5a2b5c1aecce7bff4c41246d17b748546a6c63e4c2b5084216
+-- @bsb-hash sha256:3c3285547dbd93e887a3c67a71a7bce1eda29b6e0968201cf2e48c33bdf00cb4
 -- Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each transaction to invoices, expense reports and accounting entries with suggestions from RF and Dutch payment references, bank rules that book or set aside what they match, and a reconciliation status per account against the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7435,6 +8517,27 @@ create policy bsb_bank_matches_read on "better_supabase"."bank_matches"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('banking.read'))));
 
+
+
+-- better_supabase.bank_connections is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."bank_connections" add column if not exists "id" uuid default gen_random_uuid();
+alter table "better_supabase"."bank_connections" add column if not exists "tenant_id" uuid;
+alter table "better_supabase"."bank_connections" add column if not exists "account_id" uuid;
+alter table "better_supabase"."bank_connections" add column if not exists "provider" text constraint bsb_bank_connections_provider_check check ("provider" ~ '^[a-z][a-z0-9-]{0,39}$');
+alter table "better_supabase"."bank_connections" add column if not exists "provider_ref" text constraint bsb_bank_connections_provider_ref_check check (length("provider_ref") >= 1 and length("provider_ref") <= 200);
+alter table "better_supabase"."bank_connections" add column if not exists "credential_ref" jsonb constraint bsb_bank_connections_credential_ref_check check (jsonb_typeof("credential_ref") = 'object' and "credential_ref" ? 'provider');
+alter table "better_supabase"."bank_connections" add column if not exists "consent_expires_at" timestamptz;
+alter table "better_supabase"."bank_connections" add column if not exists "renewal_notified_at" timestamptz;
+alter table "better_supabase"."bank_connections" add column if not exists "cursor" text constraint bsb_bank_connections_cursor_check check ("cursor" is null or length("cursor") <= 2000);
+alter table "better_supabase"."bank_connections" add column if not exists "last_synced_at" timestamptz;
+alter table "better_supabase"."bank_connections" add column if not exists "status" text not null default 'active' constraint bsb_bank_connections_status_check check ("status" in ('active', 'expired', 'revoked'));
+alter table "better_supabase"."bank_connections" add column if not exists "created_at" timestamptz not null default now();
+alter table "better_supabase"."bank_connections" add column if not exists "updated_at" timestamptz not null default now();
+create unique index if not exists "bsb_bank_connections_tenant_id_key" on "better_supabase"."bank_connections" ("tenant_id", "id");
+create index if not exists "bank_connections_account_idx" on "better_supabase"."bank_connections" ("tenant_id", "account_id");
+create index if not exists "bank_connections_expiry_idx" on "better_supabase"."bank_connections" ("consent_expires_at") where "status" = 'active' and "renewal_notified_at" is null and "consent_expires_at" is not null;
+alter table "better_supabase"."bank_connections" enable row level security;
+grant all on "better_supabase"."bank_connections" to service_role;
 
 
 -- The ISO 7064 MOD 97-10 remainder of letters and digits, letters counting as
@@ -7915,8 +9018,12 @@ grant execute on function "better_supabase"."page_bank_accounts"(uuid, jsonb) to
 -- structuredReference, endToEndId }] }, amounts in minor units. A
 -- transaction's externalId is unique per account, so importing the same file
 -- or page again adds nothing; without one it is a hash of its fields and its
--- position. A statement reference the account already has adds to that
--- statement.
+-- position. A transaction that an earlier statement of the account already
+-- holds under another externalId (a feed page over a day a CAMT.053 file
+-- covered, or the reverse) is skipped too: the same booking day and amount,
+-- and the same end-to-end id or structured reference, or, when neither side
+-- has a reference, the same counterparty IBAN and remittance. A statement
+-- reference the account already has adds to that statement.
 create or replace function "better_supabase"."import_bank_statement"(account_id uuid, statement jsonb)
 returns jsonb
 language plpgsql
@@ -7933,6 +9040,8 @@ declare
   v_amount text;
   v_currency text;
   v_external text;
+  v_e2e text;
+  v_sref text;
   v_imported integer := 0;
   v_total integer := 0;
 begin
@@ -8000,6 +9109,27 @@ begin
       left(nullif(trim(v_item.tx ->> 'externalId'), ''), 200),
       md5(concat_ws('|', v_item.tx ->> 'bookedOn', v_amount, v_item.tx ->> 'counterpartyIban', v_item.tx ->> 'remittance',
         v_item.tx ->> 'structuredReference', v_item.tx ->> 'endToEndId', v_reference, v_item.n::text)));
+    v_e2e := nullif(left(trim(v_item.tx ->> 'endToEndId'), 100), '');
+    if upper(v_e2e) = 'NOTPROVIDED' then
+      v_e2e := null;
+    end if;
+    v_sref := nullif(left(trim(v_item.tx ->> 'structuredReference'), 100), '');
+    if exists (
+      select 1 from "better_supabase"."bank_transactions" x
+      where x."account_id" = v_account."id"
+        and x."statement_id" is distinct from v_statement."id"
+        and x."booked_on" = (v_item.tx ->> 'bookedOn')::date
+        and x."amount" = v_amount::bigint
+        and ((v_e2e is not null and x."end_to_end_id" = v_e2e)
+          or (v_sref is not null and x."structured_reference" = v_sref)
+          or (v_e2e is null and v_sref is null
+            and coalesce(nullif(upper(x."end_to_end_id"), 'NOTPROVIDED'), '') = ''
+            and x."structured_reference" is null
+            and x."counterparty_iban" is not distinct from nullif(upper(regexp_replace(coalesce(v_item.tx ->> 'counterpartyIban', ''), '\s', '', 'g')), '')
+            and x."remittance" is not distinct from nullif(trim(v_item.tx ->> 'remittance'), '')))
+    ) then
+      continue;
+    end if;
     insert into "better_supabase"."bank_transactions" ("tenant_id", "account_id", "statement_id", "booked_on", "value_on", "amount",
       "currency", "counterparty_name", "counterparty_iban", "remittance", "structured_reference",
       "end_to_end_id", "external_id")
@@ -8178,6 +9308,207 @@ end;
 $$;
 revoke execute on function "better_supabase"."bank_reconciliation_status"(uuid, date) from public, anon;
 grant execute on function "better_supabase"."bank_reconciliation_status"(uuid, date) to authenticated, service_role;
+
+
+-- Saves the connection of a bank account to a feed provider:
+-- { provider, providerRef, credentialRef, consentExpiresAt, cursor,
+-- lastSyncedAt, status }. A key left out keeps its value; a new consentExpiresAt
+-- makes the connection active again and clears its renewal notice, so the
+-- renewal sweep warns about the next consent too. credentialRef must carry
+-- the organization, as every credential_ref does.
+create or replace function "better_supabase"."upsert_bank_connection"(account_id uuid, connection jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_account "better_supabase"."bank_accounts"%rowtype;
+  v_row "better_supabase"."bank_connections"%rowtype;
+  v_old "better_supabase"."bank_connections"%rowtype;
+  v_provider text;
+  v_expires timestamptz;
+  v_status text;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_account from "better_supabase"."bank_accounts" x where x."id" = upsert_bank_connection.account_id;
+  if not found then
+    raise exception 'no such bank account' using errcode = 'P0002', hint = 'BANK_ACCOUNT_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_account."tenant_id", 'banking.read'), false)) then
+    raise exception 'no such bank account' using errcode = 'P0002', hint = 'BANK_ACCOUNT_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_account."tenant_id", 'banking.import'), false)) then
+    raise exception 'not allowed to manage bank connections' using errcode = '42501', hint = 'BANKING_FORBIDDEN';
+  end if;
+  if jsonb_typeof(upsert_bank_connection.connection) is distinct from 'object' then
+    raise exception 'a connection is an object' using errcode = '22023', hint = 'BANK_CONNECTION_INVALID';
+  end if;
+  select * into v_old from "better_supabase"."bank_connections" x where x."account_id" = v_account."id" for update;
+  v_provider := coalesce(upsert_bank_connection.connection ->> 'provider', v_old."provider");
+  v_status := coalesce(upsert_bank_connection.connection ->> 'status', 'active');
+  if v_provider is null or v_provider !~ '^[a-z][a-z0-9-]{0,39}$'
+    or coalesce(upsert_bank_connection.connection ->> 'providerRef', v_old."provider_ref") is null
+    or length(coalesce(upsert_bank_connection.connection ->> 'providerRef', v_old."provider_ref")) > 200
+    or coalesce(upsert_bank_connection.connection -> 'credentialRef', v_old."credential_ref") is null
+    or jsonb_typeof(coalesce(upsert_bank_connection.connection -> 'credentialRef', v_old."credential_ref")) is distinct from 'object'
+    or not (coalesce(upsert_bank_connection.connection -> 'credentialRef', v_old."credential_ref") ? 'provider') then
+    raise exception 'a connection needs a provider, a providerRef and a credentialRef object' using errcode = '22023', hint = 'BANK_CONNECTION_INVALID';
+  end if;
+  if v_status not in ('active', 'expired', 'revoked') then
+    raise exception 'a connection''s status is active, expired or revoked' using errcode = '22023', hint = 'BANK_CONNECTION_INVALID';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and coalesce(upsert_bank_connection.connection -> 'credentialRef', v_old."credential_ref") is not null and jsonb_typeof(coalesce(upsert_bank_connection.connection -> 'credentialRef', v_old."credential_ref")) <> 'null'
+    and (jsonb_typeof(coalesce(upsert_bank_connection.connection -> 'credentialRef', v_old."credential_ref") -> 'tenant') is distinct from 'string' or (coalesce(upsert_bank_connection.connection -> 'credentialRef', v_old."credential_ref") ->> 'tenant') is distinct from (v_account."tenant_id")::text) then
+    raise exception 'credential_ref must carry the tenant % that owns it', v_account."tenant_id"
+      using errcode = '42501', hint = 'CREDENTIAL_REF_FOREIGN';
+  end if;
+  if upsert_bank_connection.connection ? 'consentExpiresAt' then
+    v_expires := nullif(upsert_bank_connection.connection ->> 'consentExpiresAt', '')::timestamptz;
+  else
+    v_expires := v_old."consent_expires_at";
+  end if;
+  insert into "better_supabase"."bank_connections" ("tenant_id", "account_id", "provider", "provider_ref", "credential_ref",
+    "consent_expires_at", "cursor", "last_synced_at", "status")
+  values (v_account."tenant_id", v_account."id", v_provider,
+    coalesce(upsert_bank_connection.connection ->> 'providerRef', v_old."provider_ref"),
+    coalesce(upsert_bank_connection.connection -> 'credentialRef', v_old."credential_ref"),
+    v_expires,
+    case when upsert_bank_connection.connection ? 'cursor' then nullif(upsert_bank_connection.connection ->> 'cursor', '') else v_old."cursor" end,
+    case when upsert_bank_connection.connection ? 'lastSyncedAt' then nullif(upsert_bank_connection.connection ->> 'lastSyncedAt', '')::timestamptz else v_old."last_synced_at" end,
+    v_status)
+  on conflict ("account_id") do update set
+    "provider" = excluded."provider",
+    "provider_ref" = excluded."provider_ref",
+    "credential_ref" = excluded."credential_ref",
+    "consent_expires_at" = excluded."consent_expires_at",
+    "renewal_notified_at" = case when excluded."consent_expires_at" is distinct from "better_supabase"."bank_connections"."consent_expires_at" then null else "better_supabase"."bank_connections"."renewal_notified_at" end,
+    "cursor" = excluded."cursor",
+    "last_synced_at" = excluded."last_synced_at",
+    "status" = excluded."status",
+    "updated_at" = now()
+  returning * into v_row;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'accountId', v_row."account_id", 'provider', v_row."provider", 'providerRef', v_row."provider_ref", 'credentialRef', v_row."credential_ref", 'consentExpiresAt', v_row."consent_expires_at", 'renewalNotifiedAt', v_row."renewal_notified_at", 'cursor', v_row."cursor", 'lastSyncedAt', v_row."last_synced_at", 'status', v_row."status", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."upsert_bank_connection"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."upsert_bank_connection"(uuid, jsonb) to authenticated, service_role;
+
+-- The connection of a bank account, or null. It carries the credentialRef, so
+-- it takes the permission that saves one.
+create or replace function "better_supabase"."get_bank_connection"(account_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_account "better_supabase"."bank_accounts"%rowtype;
+  v_row "better_supabase"."bank_connections"%rowtype;
+begin
+  select * into v_account from "better_supabase"."bank_accounts" x where x."id" = get_bank_connection.account_id;
+  if not found then
+    raise exception 'no such bank account' using errcode = 'P0002', hint = 'BANK_ACCOUNT_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_account."tenant_id", 'banking.read'), false)) then
+    raise exception 'no such bank account' using errcode = 'P0002', hint = 'BANK_ACCOUNT_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_account."tenant_id", 'banking.import'), false)) then
+    raise exception 'not allowed to manage bank connections' using errcode = '42501', hint = 'BANKING_FORBIDDEN';
+  end if;
+  select * into v_row from "better_supabase"."bank_connections" x where x."account_id" = v_account."id";
+  if not found then
+    return null;
+  end if;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'accountId', v_row."account_id", 'provider', v_row."provider", 'providerRef', v_row."provider_ref", 'credentialRef', v_row."credential_ref", 'consentExpiresAt', v_row."consent_expires_at", 'renewalNotifiedAt', v_row."renewal_notified_at", 'cursor', v_row."cursor", 'lastSyncedAt', v_row."last_synced_at", 'status', v_row."status", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."get_bank_connection"(uuid) from public, anon;
+grant execute on function "better_supabase"."get_bank_connection"(uuid) to authenticated, service_role;
+
+-- Removes the connection of a bank account. The caller revokes the credential
+-- in its provider; the transactions stay.
+create or replace function "better_supabase"."delete_bank_connection"(account_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_account "better_supabase"."bank_accounts"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_account from "better_supabase"."bank_accounts" x where x."id" = delete_bank_connection.account_id;
+  if not found then
+    raise exception 'no such bank account' using errcode = 'P0002', hint = 'BANK_ACCOUNT_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_account."tenant_id", 'banking.read'), false)) then
+    raise exception 'no such bank account' using errcode = 'P0002', hint = 'BANK_ACCOUNT_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_account."tenant_id", 'banking.import'), false)) then
+    raise exception 'not allowed to manage bank connections' using errcode = '42501', hint = 'BANKING_FORBIDDEN';
+  end if;
+  delete from "better_supabase"."bank_connections" x where x."account_id" = v_account."id";
+  if not found then
+    raise exception 'no bank connection on the account' using errcode = 'P0002', hint = 'BANK_CONNECTION_NOT_FOUND';
+  end if;
+end;
+$$;
+revoke execute on function "better_supabase"."delete_bank_connection"(uuid) from public, anon;
+grant execute on function "better_supabase"."delete_bank_connection"(uuid) to authenticated, service_role;
+
+-- Records bank_connection.renewal_requested once for each active connection whose
+-- consent ends within within_days days, and marks the ones that already ended
+-- expired. The service role calls it on a schedule. Returns the connections it
+-- announced. A renewed consent (a new consentExpiresAt) is announced again
+-- when it nears its end.
+create or replace function "better_supabase"."notify_bank_consents"(within_days integer default 14)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."bank_connections"%rowtype;
+  v_out jsonb := '[]'::jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'only the service role announces expiring bank consents' using errcode = '42501', hint = 'BANKING_FORBIDDEN';
+  end if;
+  if notify_bank_consents.within_days is null or notify_bank_consents.within_days < 0 or notify_bank_consents.within_days > 365 then
+    raise exception 'within_days is between 0 and 365' using errcode = '22023', hint = 'BANK_CONNECTION_INVALID';
+  end if;
+  for v_row in
+    select * from "better_supabase"."bank_connections" x
+    where x."status" = 'active' and x."renewal_notified_at" is null
+      and x."consent_expires_at" is not null
+      and x."consent_expires_at" <= now() + make_interval(days => notify_bank_consents.within_days)
+    order by x."consent_expires_at", x."id"
+    for update skip locked
+  loop
+    update "better_supabase"."bank_connections" x set
+      "renewal_notified_at" = now(),
+      "status" = case when v_row."consent_expires_at" <= now() then 'expired' else x."status" end,
+      "updated_at" = now()
+    where x."id" = v_row."id"
+    returning * into v_row;
+    null;
+    v_out := v_out || jsonb_build_array(jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'accountId', v_row."account_id", 'provider', v_row."provider", 'providerRef', v_row."provider_ref", 'credentialRef', v_row."credential_ref", 'consentExpiresAt', v_row."consent_expires_at", 'renewalNotifiedAt', v_row."renewal_notified_at", 'cursor', v_row."cursor", 'lastSyncedAt', v_row."last_synced_at", 'status', v_row."status", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") - 'credentialRef');
+  end loop;
+  return v_out;
+end;
+$$;
+revoke execute on function "better_supabase"."notify_bank_consents"(integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."notify_bank_consents"(integer) to service_role;
 
 
 
@@ -8829,7 +10160,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_155_banking.sql
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
--- @bsb-hash sha256:13324fc97d8809a37c4a4e63d1c3eb55248555aae763a9f7cc4deef066c5ee9f
+-- @bsb-hash sha256:fc616ec053e59b5083cc68c195617e68d853a9cadfa8c4047ed17d734ab268db
 -- Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each transaction to invoices, expense reports and accounting entries with suggestions from RF and Dutch payment references, bank rules that book or set aside what they match, and a reconciliation status per account against the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9002,6 +10333,39 @@ create policy bsb_bank_matches_read on "better_supabase"."bank_matches"
   for select to authenticated
   using ("org_id" = any(array(select better_supabase.tenant_ids_with('banking.read'))));
 
+
+
+create table "better_supabase"."bank_connections" (
+  "id" uuid primary key default gen_random_uuid(),
+  "org_id" uuid not null,
+  -- One connection per bank account.
+  "account_id" uuid not null,
+  -- The feed provider's name, such as ponto.
+  "provider" text not null constraint bsb_bank_connections_provider_check check ("provider" ~ '^[a-z][a-z0-9-]{0,39}$'),
+  -- The provider's id of the account.
+  "provider_ref" text not null constraint bsb_bank_connections_provider_ref_check check (length("provider_ref") >= 1 and length("provider_ref") <= 200),
+  -- Names the provider's tokens in a CredentialProvider, such as Vault; the
+  -- tokens are never stored here.
+  "credential_ref" jsonb not null constraint bsb_bank_connections_credential_ref_check check (jsonb_typeof("credential_ref") = 'object' and "credential_ref" ? 'provider'),
+  -- When the account holder's consent ends (PSD2 consents last 180 days).
+  "consent_expires_at" timestamptz,
+  -- Set when bank_connection.renewal_requested went out for this consent.
+  "renewal_notified_at" timestamptz,
+  -- The provider's cursor after the last page imported.
+  "cursor" text constraint bsb_bank_connections_cursor_check check ("cursor" is null or length("cursor") <= 2000),
+  "last_synced_at" timestamptz,
+  "status" text not null default 'active' constraint bsb_bank_connections_status_check check ("status" in ('active', 'expired', 'revoked')),
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now(),
+  unique ("org_id", "id"),
+  unique ("account_id"),
+  foreign key ("org_id", "account_id") references "better_supabase"."bank_accounts" ("org_id", "id") on delete cascade
+);
+create index "bank_connections_account_idx" on "better_supabase"."bank_connections" ("org_id", "account_id");
+create index "bank_connections_expiry_idx" on "better_supabase"."bank_connections" ("consent_expires_at") where "status" = 'active' and "renewal_notified_at" is null and "consent_expires_at" is not null;
+alter table "better_supabase"."bank_connections" enable row level security;
+revoke all on "better_supabase"."bank_connections" from public, anon, authenticated;
+grant all on "better_supabase"."bank_connections" to service_role;
 
 
 -- The ISO 7064 MOD 97-10 remainder of letters and digits, letters counting as
@@ -9482,8 +10846,12 @@ grant execute on function "better_supabase"."page_bank_accounts"(uuid, jsonb) to
 -- structuredReference, endToEndId }] }, amounts in minor units. A
 -- transaction's externalId is unique per account, so importing the same file
 -- or page again adds nothing; without one it is a hash of its fields and its
--- position. A statement reference the account already has adds to that
--- statement.
+-- position. A transaction that an earlier statement of the account already
+-- holds under another externalId (a feed page over a day a CAMT.053 file
+-- covered, or the reverse) is skipped too: the same booking day and amount,
+-- and the same end-to-end id or structured reference, or, when neither side
+-- has a reference, the same counterparty IBAN and remittance. A statement
+-- reference the account already has adds to that statement.
 create or replace function "better_supabase"."import_bank_statement"(account_id uuid, statement jsonb)
 returns jsonb
 language plpgsql
@@ -9500,6 +10868,8 @@ declare
   v_amount text;
   v_currency text;
   v_external text;
+  v_e2e text;
+  v_sref text;
   v_imported integer := 0;
   v_total integer := 0;
 begin
@@ -9567,6 +10937,27 @@ begin
       left(nullif(trim(v_item.tx ->> 'externalId'), ''), 200),
       md5(concat_ws('|', v_item.tx ->> 'bookedOn', v_amount, v_item.tx ->> 'counterpartyIban', v_item.tx ->> 'remittance',
         v_item.tx ->> 'structuredReference', v_item.tx ->> 'endToEndId', v_reference, v_item.n::text)));
+    v_e2e := nullif(left(trim(v_item.tx ->> 'endToEndId'), 100), '');
+    if upper(v_e2e) = 'NOTPROVIDED' then
+      v_e2e := null;
+    end if;
+    v_sref := nullif(left(trim(v_item.tx ->> 'structuredReference'), 100), '');
+    if exists (
+      select 1 from "better_supabase"."bank_transactions" x
+      where x."account_id" = v_account."id"
+        and x."statement_id" is distinct from v_statement."id"
+        and x."booked_on" = (v_item.tx ->> 'bookedOn')::date
+        and x."amount" = v_amount::bigint
+        and ((v_e2e is not null and x."end_to_end_id" = v_e2e)
+          or (v_sref is not null and x."structured_reference" = v_sref)
+          or (v_e2e is null and v_sref is null
+            and coalesce(nullif(upper(x."end_to_end_id"), 'NOTPROVIDED'), '') = ''
+            and x."structured_reference" is null
+            and x."counterparty_iban" is not distinct from nullif(upper(regexp_replace(coalesce(v_item.tx ->> 'counterpartyIban', ''), '\s', '', 'g')), '')
+            and x."remittance" is not distinct from nullif(trim(v_item.tx ->> 'remittance'), '')))
+    ) then
+      continue;
+    end if;
     insert into "better_supabase"."bank_transactions" ("org_id", "account_id", "statement_id", "booked_on", "value_on", "amount",
       "currency", "counterparty_name", "counterparty_iban", "remittance", "structured_reference",
       "end_to_end_id", "external_id")
@@ -9745,6 +11136,207 @@ end;
 $$;
 revoke execute on function "better_supabase"."bank_reconciliation_status"(uuid, date) from public, anon;
 grant execute on function "better_supabase"."bank_reconciliation_status"(uuid, date) to authenticated, service_role;
+
+
+-- Saves the connection of a bank account to a feed provider:
+-- { provider, providerRef, credentialRef, consentExpiresAt, cursor,
+-- lastSyncedAt, status }. A key left out keeps its value; a new consentExpiresAt
+-- makes the connection active again and clears its renewal notice, so the
+-- renewal sweep warns about the next consent too. credentialRef must carry
+-- the organization, as every credential_ref does.
+create or replace function "better_supabase"."upsert_bank_connection"(account_id uuid, connection jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_account "better_supabase"."bank_accounts"%rowtype;
+  v_row "better_supabase"."bank_connections"%rowtype;
+  v_old "better_supabase"."bank_connections"%rowtype;
+  v_provider text;
+  v_expires timestamptz;
+  v_status text;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_account from "better_supabase"."bank_accounts" x where x."id" = upsert_bank_connection.account_id;
+  if not found then
+    raise exception 'no such bank account' using errcode = 'P0002', hint = 'BANK_ACCOUNT_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_account."org_id", 'banking.read'), false)) then
+    raise exception 'no such bank account' using errcode = 'P0002', hint = 'BANK_ACCOUNT_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_account."org_id", 'banking.import'), false)) then
+    raise exception 'not allowed to manage bank connections' using errcode = '42501', hint = 'BANKING_FORBIDDEN';
+  end if;
+  if jsonb_typeof(upsert_bank_connection.connection) is distinct from 'object' then
+    raise exception 'a connection is an object' using errcode = '22023', hint = 'BANK_CONNECTION_INVALID';
+  end if;
+  select * into v_old from "better_supabase"."bank_connections" x where x."account_id" = v_account."id" for update;
+  v_provider := coalesce(upsert_bank_connection.connection ->> 'provider', v_old."provider");
+  v_status := coalesce(upsert_bank_connection.connection ->> 'status', 'active');
+  if v_provider is null or v_provider !~ '^[a-z][a-z0-9-]{0,39}$'
+    or coalesce(upsert_bank_connection.connection ->> 'providerRef', v_old."provider_ref") is null
+    or length(coalesce(upsert_bank_connection.connection ->> 'providerRef', v_old."provider_ref")) > 200
+    or coalesce(upsert_bank_connection.connection -> 'credentialRef', v_old."credential_ref") is null
+    or jsonb_typeof(coalesce(upsert_bank_connection.connection -> 'credentialRef', v_old."credential_ref")) is distinct from 'object'
+    or not (coalesce(upsert_bank_connection.connection -> 'credentialRef', v_old."credential_ref") ? 'provider') then
+    raise exception 'a connection needs a provider, a providerRef and a credentialRef object' using errcode = '22023', hint = 'BANK_CONNECTION_INVALID';
+  end if;
+  if v_status not in ('active', 'expired', 'revoked') then
+    raise exception 'a connection''s status is active, expired or revoked' using errcode = '22023', hint = 'BANK_CONNECTION_INVALID';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and coalesce(upsert_bank_connection.connection -> 'credentialRef', v_old."credential_ref") is not null and jsonb_typeof(coalesce(upsert_bank_connection.connection -> 'credentialRef', v_old."credential_ref")) <> 'null'
+    and (jsonb_typeof(coalesce(upsert_bank_connection.connection -> 'credentialRef', v_old."credential_ref") -> 'tenant') is distinct from 'string' or (coalesce(upsert_bank_connection.connection -> 'credentialRef', v_old."credential_ref") ->> 'tenant') is distinct from (v_account."org_id")::text) then
+    raise exception 'credential_ref must carry the tenant % that owns it', v_account."org_id"
+      using errcode = '42501', hint = 'CREDENTIAL_REF_FOREIGN';
+  end if;
+  if upsert_bank_connection.connection ? 'consentExpiresAt' then
+    v_expires := nullif(upsert_bank_connection.connection ->> 'consentExpiresAt', '')::timestamptz;
+  else
+    v_expires := v_old."consent_expires_at";
+  end if;
+  insert into "better_supabase"."bank_connections" ("org_id", "account_id", "provider", "provider_ref", "credential_ref",
+    "consent_expires_at", "cursor", "last_synced_at", "status")
+  values (v_account."org_id", v_account."id", v_provider,
+    coalesce(upsert_bank_connection.connection ->> 'providerRef', v_old."provider_ref"),
+    coalesce(upsert_bank_connection.connection -> 'credentialRef', v_old."credential_ref"),
+    v_expires,
+    case when upsert_bank_connection.connection ? 'cursor' then nullif(upsert_bank_connection.connection ->> 'cursor', '') else v_old."cursor" end,
+    case when upsert_bank_connection.connection ? 'lastSyncedAt' then nullif(upsert_bank_connection.connection ->> 'lastSyncedAt', '')::timestamptz else v_old."last_synced_at" end,
+    v_status)
+  on conflict ("account_id") do update set
+    "provider" = excluded."provider",
+    "provider_ref" = excluded."provider_ref",
+    "credential_ref" = excluded."credential_ref",
+    "consent_expires_at" = excluded."consent_expires_at",
+    "renewal_notified_at" = case when excluded."consent_expires_at" is distinct from "better_supabase"."bank_connections"."consent_expires_at" then null else "better_supabase"."bank_connections"."renewal_notified_at" end,
+    "cursor" = excluded."cursor",
+    "last_synced_at" = excluded."last_synced_at",
+    "status" = excluded."status",
+    "updated_at" = now()
+  returning * into v_row;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'accountId', v_row."account_id", 'provider', v_row."provider", 'providerRef', v_row."provider_ref", 'credentialRef', v_row."credential_ref", 'consentExpiresAt', v_row."consent_expires_at", 'renewalNotifiedAt', v_row."renewal_notified_at", 'cursor', v_row."cursor", 'lastSyncedAt', v_row."last_synced_at", 'status', v_row."status", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."upsert_bank_connection"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."upsert_bank_connection"(uuid, jsonb) to authenticated, service_role;
+
+-- The connection of a bank account, or null. It carries the credentialRef, so
+-- it takes the permission that saves one.
+create or replace function "better_supabase"."get_bank_connection"(account_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_account "better_supabase"."bank_accounts"%rowtype;
+  v_row "better_supabase"."bank_connections"%rowtype;
+begin
+  select * into v_account from "better_supabase"."bank_accounts" x where x."id" = get_bank_connection.account_id;
+  if not found then
+    raise exception 'no such bank account' using errcode = 'P0002', hint = 'BANK_ACCOUNT_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_account."org_id", 'banking.read'), false)) then
+    raise exception 'no such bank account' using errcode = 'P0002', hint = 'BANK_ACCOUNT_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_account."org_id", 'banking.import'), false)) then
+    raise exception 'not allowed to manage bank connections' using errcode = '42501', hint = 'BANKING_FORBIDDEN';
+  end if;
+  select * into v_row from "better_supabase"."bank_connections" x where x."account_id" = v_account."id";
+  if not found then
+    return null;
+  end if;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'accountId', v_row."account_id", 'provider', v_row."provider", 'providerRef', v_row."provider_ref", 'credentialRef', v_row."credential_ref", 'consentExpiresAt', v_row."consent_expires_at", 'renewalNotifiedAt', v_row."renewal_notified_at", 'cursor', v_row."cursor", 'lastSyncedAt', v_row."last_synced_at", 'status', v_row."status", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."get_bank_connection"(uuid) from public, anon;
+grant execute on function "better_supabase"."get_bank_connection"(uuid) to authenticated, service_role;
+
+-- Removes the connection of a bank account. The caller revokes the credential
+-- in its provider; the transactions stay.
+create or replace function "better_supabase"."delete_bank_connection"(account_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_account "better_supabase"."bank_accounts"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_account from "better_supabase"."bank_accounts" x where x."id" = delete_bank_connection.account_id;
+  if not found then
+    raise exception 'no such bank account' using errcode = 'P0002', hint = 'BANK_ACCOUNT_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_account."org_id", 'banking.read'), false)) then
+    raise exception 'no such bank account' using errcode = 'P0002', hint = 'BANK_ACCOUNT_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_account."org_id", 'banking.import'), false)) then
+    raise exception 'not allowed to manage bank connections' using errcode = '42501', hint = 'BANKING_FORBIDDEN';
+  end if;
+  delete from "better_supabase"."bank_connections" x where x."account_id" = v_account."id";
+  if not found then
+    raise exception 'no bank connection on the account' using errcode = 'P0002', hint = 'BANK_CONNECTION_NOT_FOUND';
+  end if;
+end;
+$$;
+revoke execute on function "better_supabase"."delete_bank_connection"(uuid) from public, anon;
+grant execute on function "better_supabase"."delete_bank_connection"(uuid) to authenticated, service_role;
+
+-- Records bank_connection.renewal_requested once for each active connection whose
+-- consent ends within within_days days, and marks the ones that already ended
+-- expired. The service role calls it on a schedule. Returns the connections it
+-- announced. A renewed consent (a new consentExpiresAt) is announced again
+-- when it nears its end.
+create or replace function "better_supabase"."notify_bank_consents"(within_days integer default 14)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."bank_connections"%rowtype;
+  v_out jsonb := '[]'::jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'only the service role announces expiring bank consents' using errcode = '42501', hint = 'BANKING_FORBIDDEN';
+  end if;
+  if notify_bank_consents.within_days is null or notify_bank_consents.within_days < 0 or notify_bank_consents.within_days > 365 then
+    raise exception 'within_days is between 0 and 365' using errcode = '22023', hint = 'BANK_CONNECTION_INVALID';
+  end if;
+  for v_row in
+    select * from "better_supabase"."bank_connections" x
+    where x."status" = 'active' and x."renewal_notified_at" is null
+      and x."consent_expires_at" is not null
+      and x."consent_expires_at" <= now() + make_interval(days => notify_bank_consents.within_days)
+    order by x."consent_expires_at", x."id"
+    for update skip locked
+  loop
+    update "better_supabase"."bank_connections" x set
+      "renewal_notified_at" = now(),
+      "status" = case when v_row."consent_expires_at" <= now() then 'expired' else x."status" end,
+      "updated_at" = now()
+    where x."id" = v_row."id"
+    returning * into v_row;
+    null;
+    v_out := v_out || jsonb_build_array(jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'accountId', v_row."account_id", 'provider', v_row."provider", 'providerRef', v_row."provider_ref", 'credentialRef', v_row."credential_ref", 'consentExpiresAt', v_row."consent_expires_at", 'renewalNotifiedAt', v_row."renewal_notified_at", 'cursor', v_row."cursor", 'lastSyncedAt', v_row."last_synced_at", 'status', v_row."status", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") - 'credentialRef');
+  end loop;
+  return v_out;
+end;
+$$;
+revoke execute on function "better_supabase"."notify_bank_consents"(integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."notify_bank_consents"(integer) to service_role;
 
 
 

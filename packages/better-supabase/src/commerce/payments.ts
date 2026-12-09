@@ -3,7 +3,6 @@ import type { AsyncResult } from "../core/result.ts";
 import type { WebhookInput } from "../core/signatures.ts";
 import type { Money } from "./money.ts";
 
-import { portOf } from "../core/block-helpers.ts";
 import { dbError } from "../core/errors.ts";
 import { isMoney } from "./money.ts";
 
@@ -80,6 +79,7 @@ export interface RefundInput {
 }
 
 export type PaymentEventType =
+  | "payment.reversed"
   | "payment.requires_action"
   | "payment.processing"
   | "payment.authorized"
@@ -103,7 +103,193 @@ export interface PaymentEvent {
   /** The payment's amount, or the refund's for `refund.*`. */
   readonly amount?: Money;
   readonly refundId?: string;
+  /** Why a `payment.failed` event failed, in the shared vocabulary. */
+  readonly failure?: PaymentDecline;
+  /** Why a `payment.reversed` event came back, in the shared vocabulary. */
+  readonly reversal?: PaymentReversal;
   readonly occurredAt: Temporal.Instant;
+}
+
+/**
+ * Why a charge failed, the same for every provider. Only a provider's own
+ * `code` keeps the raw reason.
+ */
+export type PaymentFailureReason =
+  | "insufficient_funds"
+  | "card_declined"
+  | "expired_method"
+  | "authentication_required"
+  | "mandate_invalid"
+  | "account_closed"
+  | "invalid_account"
+  | "processing_error"
+  | "other";
+
+export interface PaymentDecline {
+  readonly reason: PaymentFailureReason;
+  /** The provider's own code, such as Stripe's `insufficient_funds`. */
+  readonly code?: string;
+  readonly message?: string;
+  /**
+   * Whether trying the same method again can work: a short balance can, a
+   * closed account or a revoked mandate can't. `retryAfter` uses it.
+   */
+  readonly retryable: boolean;
+}
+
+/**
+ * Why money came back after it was collected, the same for every provider. A
+ * SEPA return or a card dispute maps to one of these; `code` keeps the raw
+ * reason code (`MD06`, `debit_not_authorized`).
+ */
+export type PaymentReversalReason =
+  | "refund_requested"
+  | "unauthorized"
+  | "no_mandate"
+  | "debtor_refused"
+  | "insufficient_funds"
+  | "account_closed"
+  | "disputed"
+  | "other";
+
+export interface PaymentReversal {
+  readonly reason: PaymentReversalReason;
+  readonly code?: string;
+  readonly message?: string;
+}
+
+export type MandateScheme = "sepa_core" | "sepa_b2b";
+
+/** SEPA sequence types: first, recurrent, one-off and final collection. */
+export type SequenceType = "FRST" | "RCUR" | "OOFF" | "FNAL";
+
+export type MandateStatus = "pending" | "active" | "inactive";
+
+/**
+ * A customer's authorization to collect money from their account. For SEPA it
+ * carries the fields a direct debit file needs: the unique mandate reference
+ * and the signature date.
+ */
+export interface Mandate {
+  readonly id: string;
+  readonly provider: string;
+  readonly scheme: MandateScheme;
+  readonly status: MandateStatus;
+  /** The unique mandate reference (`MndtId`) a debit file names. */
+  readonly reference: string;
+  readonly customer: string;
+  /** The saved method the mandate authorizes. */
+  readonly paymentMethodId: string;
+  /** The day the debtor signed or accepted the mandate. */
+  readonly signedOn: Temporal.PlainDate;
+  /** The sequence type of the next collection under it. */
+  readonly sequence: SequenceType;
+  /**
+   * Days before a collection the debtor is told. SEPA's default is 14 unless
+   * agreed otherwise.
+   */
+  readonly preNotificationDays: number;
+}
+
+export interface CreateMandateInput {
+  /** The provider's customer id. */
+  readonly customer: string;
+  readonly scheme: MandateScheme;
+  /** The debtor's IBAN. Or pass `paymentMethod` for one already saved. */
+  readonly iban?: string;
+  readonly paymentMethod?: string;
+  readonly accountHolder: string;
+  /** What the debtor accepted the mandate from: their address and browser. */
+  readonly acceptance: {
+    readonly ipAddress: string;
+    readonly userAgent: string;
+    readonly acceptedAt?: Temporal.Instant;
+  };
+  /** Days of pre-notification agreed with the debtor. Defaults to 14. */
+  readonly preNotificationDays?: number;
+}
+
+export type PaymentMethodType = "card" | "sepa_debit";
+
+/** A method saved with a customer, without anything that could charge it. */
+export interface PaymentMethod {
+  readonly id: string;
+  readonly provider: string;
+  readonly customer: string;
+  readonly type: PaymentMethodType;
+  /** The last four digits of the card or IBAN. */
+  readonly last4: string;
+  /** The card brand, or the IBAN's country for a debit. */
+  readonly brand?: string;
+  /** Card expiry, as `YYYY-MM`. */
+  readonly expires?: string;
+  /** The mandate that authorizes a debit method. */
+  readonly mandateId?: string;
+  readonly isDefault: boolean;
+}
+
+/**
+ * When to try again after a failure: `afterDays[0]` days after the first failed
+ * attempt, `afterDays[1]` after the second, and so on. Once it is spent the
+ * charge is final.
+ */
+export interface RetrySchedule {
+  readonly afterDays: readonly number[];
+}
+
+export interface ChargeSavedMethodInput {
+  /** More than zero, in a currency the method is charged in. */
+  readonly amount: Money;
+  /** The invoice or period this pays for. Webhook events carry it back. */
+  readonly reference: string;
+  readonly customer: string;
+  /** Defaults to the customer's default method. */
+  readonly paymentMethod?: string;
+  readonly description?: string;
+  readonly metadata?: Readonly<Record<string, string>>;
+  /** Which try this is, counting from 1. Defaults to 1. */
+  readonly attempt?: number;
+  /** Sets `nextAttemptAt` on a retryable failure. */
+  readonly retry?: RetrySchedule;
+  /** The clock for `nextAttemptAt`, for tests. Defaults to now. */
+  readonly now?: Temporal.Instant;
+}
+
+/**
+ * What a saved-method charge came to. A decline is a result, not an error, so a
+ * billing run can record `failure` and `nextAttemptAt` and go on; the `Result`
+ * itself fails for input the provider refuses or a network error.
+ */
+export interface SavedCharge {
+  readonly payment: Payment;
+  readonly attempt: number;
+  /** Set when the charge failed. */
+  readonly failure?: PaymentDecline;
+  /**
+   * When to try again, set when the failure is retryable and the schedule has a
+   * slot left.
+   */
+  readonly nextAttemptAt?: Temporal.Instant;
+}
+
+/**
+ * The next try for a failed charge: `now` plus the schedule's delay for the
+ * `attempt` that just failed, or nothing for a failure that can't succeed later
+ * or a spent schedule.
+ */
+export function retryAfter(
+  failure: PaymentDecline,
+  attempt: number,
+  schedule: RetrySchedule | undefined,
+  now: Temporal.Instant,
+): Temporal.Instant | undefined {
+  const days = schedule?.afterDays[attempt - 1];
+
+  if (!failure.retryable || days === undefined || days <= 0) {
+    return undefined;
+  }
+
+  return now.add({ hours: days * 24 });
 }
 
 /**
@@ -147,9 +333,68 @@ export interface PaymentProvider {
   ): AsyncResult<Payment>;
 }
 
-/** Checks the provider's `apiVersion` before a block uses it. */
-export function paymentProviderOf(provider: PaymentProvider): PaymentProvider {
-  portOf(`payments "${provider.name}"`, "payment provider", provider);
+/**
+ * `PaymentProvider` at `apiVersion: 2`: everything in version 1 plus mandates,
+ * saved methods and off-session charges, for SEPA Direct Debit and recurring
+ * billing. A version 1 provider keeps working everywhere a provider is taken; a
+ * block that needs saved methods checks `apiVersion === 2`.
+ *
+ * `createMandate` returns `invalid_input` for a scheme or account the provider
+ * can't take. `chargeSavedMethod` returns a `SavedCharge` whose `failure` holds
+ * a decline in the shared vocabulary, and `not_found` for an unknown customer
+ * or method. A debit that comes back later arrives as a `payment.reversed`
+ * event from `parseWebhook`, with a `reversal`.
+ */
+export interface PaymentProviderV2 extends Omit<PaymentProvider, "apiVersion"> {
+  readonly apiVersion: 2;
+  createMandate(
+    input: CreateMandateInput,
+    options?: PaymentCallOptions,
+  ): AsyncResult<Mandate>;
+  /** The customer's saved methods, the default one flagged. */
+  listPaymentMethods(
+    customer: string,
+    options?: { readonly signal?: AbortSignal },
+  ): AsyncResult<readonly PaymentMethod[]>;
+  setDefaultMethod(
+    customer: string,
+    paymentMethod: string,
+    options?: PaymentCallOptions,
+  ): AsyncResult<PaymentMethod>;
+  /**
+   * Charges a saved method without the customer present. The same
+   * `idempotencyKey` returns the first call's charge.
+   */
+  chargeSavedMethod(
+    input: ChargeSavedMethodInput,
+    options?: PaymentCallOptions,
+  ): AsyncResult<SavedCharge>;
+}
+
+/** Either version of the provider interface. */
+export type AnyPaymentProvider = PaymentProvider | PaymentProviderV2;
+
+/** Whether `provider` takes mandates and saved methods. */
+export function supportsSavedMethods(
+  provider: AnyPaymentProvider,
+): provider is PaymentProviderV2 {
+  return provider.apiVersion === 2;
+}
+
+/**
+ * Checks the provider's `apiVersion` (1 or 2) before a block uses it; throws a
+ * `TypeError` for anything else.
+ */
+export function paymentProviderOf<T extends AnyPaymentProvider>(
+  provider: T,
+): T {
+  const version: unknown = provider.apiVersion;
+
+  if (version !== 1 && version !== 2) {
+    throw new TypeError(
+      `payments "${provider.name}" targets payment provider API ${String(version)}; this better-supabase supports 1 and 2. Upgrade better-supabase or use a release of the provider for API 1 or 2.`,
+    );
+  }
 
   return provider;
 }

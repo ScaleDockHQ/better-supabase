@@ -151,6 +151,8 @@ const total = await deals.count({ filters: { stageId: [stageId] } }).orThrow();
 const one = await deals.get(first.items[0].id).orThrow();
 ```
 
+With the [`custom-fields`](/docs/blocks/custom-fields) block installed, `page`, `facets` and `count` also filter on a deal's custom fields with `"field.<key>"`, and `page` sorts by `field.<key>` (text) or `fieldNumber.<key>`. See [Filtering and sorting lists](/docs/blocks/custom-fields#filtering-and-sorting-lists).
+
 A cursor belongs to the sort it came from, so start again from the first page when `sort` changes. A sort, filter, facet or text the entity does not declare returns an `invalid_input` error. [Block lists](/docs/extending/block-lists) describes the options every block list shares.
 
 ## Stages, winning and losing

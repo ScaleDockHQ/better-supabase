@@ -79,6 +79,10 @@
     "message": "the debits and credits of the entry differ in the functional currency"
   },
   {
+    "code": "ACCOUNTING_FX_ACCOUNT_MISSING",
+    "message": "no account plays the fx_gain or fx_loss role an exchange difference needs"
+  },
+  {
     "code": "ACCOUNTING_FX_RATE_MISSING",
     "message": "no exchange rate for the currency pair on or before the date"
   },
@@ -434,6 +438,34 @@
     "message": "the module that filed this request decides it, so it takes no items"
   },
   {
+    "code": "APPROVAL_LINK_EXPIRED",
+    "message": "this approval link has expired"
+  },
+  {
+    "code": "APPROVAL_LINK_FORBIDDEN",
+    "message": "this approval link was sent to someone else"
+  },
+  {
+    "code": "APPROVAL_LINK_INVALID",
+    "message": "a link needs an approver and a decision of approved or rejected"
+  },
+  {
+    "code": "APPROVAL_LINK_NOT_FOUND",
+    "message": "this approval link is not valid"
+  },
+  {
+    "code": "APPROVAL_LINK_SIGNIN_REQUIRED",
+    "message": "sign in to open this approval link"
+  },
+  {
+    "code": "APPROVAL_LINK_STALE",
+    "message": "this approval request changed after the link was sent"
+  },
+  {
+    "code": "APPROVAL_LINK_USED",
+    "message": "this approval link was already used"
+  },
+  {
     "code": "APPROVAL_NOT_APPROVED",
     "message": "this request is not approved"
   },
@@ -464,6 +496,10 @@
   {
     "code": "APPROVAL_POLICY_UNKNOWN",
     "message": "a tenant policy tightens an options.policies entry, and there is none for this subject type, action and effect"
+  },
+  {
+    "code": "APPROVAL_STEP_UP_REQUIRED",
+    "message": "sign in again to confirm this approval"
   },
   {
     "code": "APPROVAL_STEPS_UNSUPPORTED",
@@ -537,8 +573,16 @@
     "message": "an asset with this tag already exists"
   },
   {
+    "code": "ASSIGNMENT_CAP_UNSUPPORTED",
+    "message": "this queues table has no cap columns"
+  },
+  {
     "code": "ASSIGNMENT_CONDITIONS_UNSUPPORTED",
     "message": "this queues table has no conditions column"
+  },
+  {
+    "code": "ASSIGNMENT_FIELD_UNSUPPORTED",
+    "message": "this queues table has no field column"
   },
   {
     "code": "ASSIGNMENT_FIELDS_MISSING",
@@ -549,8 +593,20 @@
     "message": "You need assignment.manage to change assignment queues"
   },
   {
+    "code": "ASSIGNMENT_HOURS_INVALID",
+    "message": "hours are { timeZone, start: HH:MM, end: HH:MM, days: ISO weekdays 1 to 7 }"
+  },
+  {
+    "code": "ASSIGNMENT_HOURS_UNSUPPORTED",
+    "message": "this queues table has no hours column"
+  },
+  {
     "code": "ASSIGNMENT_INVALID",
     "message": "queue must be an object"
+  },
+  {
+    "code": "ASSIGNMENT_LOAD_UNSUPPORTED",
+    "message": "this record type has no open items to count; list it under blocks.assignment.on"
   },
   {
     "code": "ASSIGNMENT_MEMBER_INVALID",
@@ -654,11 +710,11 @@
   },
   {
     "code": "AUTOMATION_FORBIDDEN",
-    "message": "Only the service role syncs rule fields"
+    "message": "Only the service role runs timed rules"
   },
   {
     "code": "AUTOMATION_INVALID",
-    "message": "Every condition and group needs an id"
+    "message": "items must be an array of { id, subject }"
   },
   {
     "code": "AUTOMATION_NOT_DEFAULT",
@@ -678,6 +734,10 @@
   {
     "code": "BANK_ACCOUNT_NOT_FOUND",
     "message": "no such bank account"
+  },
+  {
+    "code": "BANK_CONNECTION_NOT_FOUND",
+    "message": "no bank connection on the account"
   },
   {
     "code": "BANK_RULE_NOT_FOUND",
@@ -747,12 +807,32 @@
     "message": "only a cancelled booking or one that has ended is archived"
   },
   {
+    "code": "BOOKING_APPROVAL_REQUIRED",
+    "message": "the booking waits for approval"
+  },
+  {
+    "code": "BOOKING_CANCEL_TOO_LATE",
+    "message": "the booking can no longer be cancelled"
+  },
+  {
+    "code": "BOOKING_CHARGE_NOT_FOUND",
+    "message": "charge not found"
+  },
+  {
+    "code": "BOOKING_CHARGE_SETTLED",
+    "message": "the charge is already settled"
+  },
+  {
     "code": "BOOKING_CUSTOMER_INVALID",
     "message": "a guest booking needs a name and an email"
   },
   {
+    "code": "BOOKING_DEPOSIT_DUE",
+    "message": "the booking waits for its deposit"
+  },
+  {
     "code": "BOOKING_FORBIDDEN",
-    "message": "not allowed to change this booking"
+    "message": "not allowed to manage bookings"
   },
   {
     "code": "BOOKING_HOLD_EXPIRED",
@@ -765,6 +845,30 @@
   {
     "code": "BOOKING_NOT_FOUND",
     "message": "booking not found"
+  },
+  {
+    "code": "BOOKING_NOT_STARTED",
+    "message": "only a confirmed booking that has started can be a no-show"
+  },
+  {
+    "code": "BOOKING_OFFER_EXPIRED",
+    "message": "the entry has no open offer"
+  },
+  {
+    "code": "BOOKING_OFFER_INVALID",
+    "message": "unknown or used offer"
+  },
+  {
+    "code": "BOOKING_OFFER_UNCLAIMED",
+    "message": "claim the waitlist offer to confirm it"
+  },
+  {
+    "code": "BOOKING_PARTY_INVALID",
+    "message": "the party is larger than the service allows"
+  },
+  {
+    "code": "BOOKING_PARTY_UNMOVABLE",
+    "message": "a booking for more than one seat can"
   },
   {
     "code": "BOOKING_RANGE_INVALID",
@@ -794,16 +898,28 @@
     "message": "service not found"
   },
   {
+    "code": "BOOKING_SLOT_OPEN",
+    "message": "the slot is open: book it instead"
+  },
+  {
     "code": "BOOKING_SLOT_UNAVAILABLE",
     "message": "that time is not an open slot"
   },
   {
     "code": "BOOKING_STATUS_INVALID",
-    "message": "a cancelled booking can"
+    "message": "settle a charge as paid or waived"
   },
   {
     "code": "BOOKING_TZ_INVALID",
     "message": "tz must be an IANA time zone"
+  },
+  {
+    "code": "BOOKING_WAITLIST_CLOSED",
+    "message": "the waitlist is closed for that slot"
+  },
+  {
+    "code": "BOOKING_WAITLIST_ENTRY_NOT_FOUND",
+    "message": "waitlist entry not found"
   },
   {
     "code": "BS429"
@@ -1518,8 +1634,16 @@
     "message": "not a rank key"
   },
   {
+    "code": "CUSTOM_FIELD_SCOPE_INVALID",
+    "message": "a scope needs both a scope type and a scope id"
+  },
+  {
+    "code": "CUSTOM_FIELD_SCOPE_MISMATCH",
+    "message": "the field is scoped to another parent than this record"
+  },
+  {
     "code": "CUSTOM_FIELD_VALUE_INVALID",
-    "message": "the value doesn"
+    "message": "fields is an object of field key to value"
   },
   {
     "code": "CUSTOM_FIELD_VALUE_NOT_FOUND",
@@ -2051,11 +2175,19 @@
   },
   {
     "code": "E_INVOICE_DELIVERY_STATE",
-    "message": "a pending delivery becomes delivered or rejected, an unmatched one received or unmatched"
+    "message": "the delivery can"
   },
   {
     "code": "E_INVOICE_ENDPOINT_INVALID",
     "message": "party_kind is organization, legal_entity or company, and party_id is a non-empty text of at most 150 characters"
+  },
+  {
+    "code": "E_INVOICE_ENDPOINT_MISSING",
+    "message": "set the party"
+  },
+  {
+    "code": "E_INVOICE_REGISTRATION_INVALID",
+    "message": "a registration names its channel and is not_registered, sender, smp_registration, receiver or rejected"
   },
   {
     "code": "E_PRESCRIBING_NOT_FOUND",
@@ -3656,6 +3788,10 @@
     "message": "Only the service role places legal holds"
   },
   {
+    "code": "LIFECYCLE_FISCAL_FORBIDDEN",
+    "message": "Only the service role sets fiscal retention"
+  },
+  {
     "code": "LIMS_METHOD_NOT_FOUND",
     "message": "no such test method"
   },
@@ -4063,6 +4199,14 @@
   {
     "code": "NUMBER_PERIOD_INVALID",
     "message": "the tenant"
+  },
+  {
+    "code": "NUMBER_RULE_FIELD_INVALID",
+    "message": "a field the number pattern uses is empty or holds a brace"
+  },
+  {
+    "code": "NUMBER_RULE_INVALID",
+    "message": "a rule pattern is 1 to 80 characters with exactly one counter, such as INV-{YYYY}-#####"
   },
   {
     "code": "OAUTH_CLIENT_INVALID",
@@ -5027,6 +5171,34 @@
     "code": "RECORD_SECTIONS_TOO_MANY"
   },
   {
+    "code": "RECORD_SHARE_EXPIRES_IN_PAST",
+    "message": "expires_at must be in the future"
+  },
+  {
+    "code": "RECORD_SHARE_FORBIDDEN",
+    "message": "not allowed to share this record"
+  },
+  {
+    "code": "RECORD_SHARE_LEVEL_INVALID",
+    "message": "level is read or write"
+  },
+  {
+    "code": "RECORD_SHARE_NOT_A_MEMBER",
+    "message": "only a member of the organization can be given a share"
+  },
+  {
+    "code": "RECORD_SHARE_RECORD_NOT_FOUND",
+    "message": "the record does not exist in this organization"
+  },
+  {
+    "code": "RECORD_SHARE_SELF",
+    "message": "share with someone else"
+  },
+  {
+    "code": "RECORD_SHARE_TYPE_UNSUPPORTED",
+    "message": "this record type does not take shares"
+  },
+  {
     "code": "REFERRAL_CODE_INVALID",
     "message": "the referral code is unknown, expired or used up"
   },
@@ -5588,12 +5760,32 @@
     "message": "only the service role manages signing keys"
   },
   {
+    "code": "SLA_CALENDAR_INVALID",
+    "message": "attrs must be an object"
+  },
+  {
+    "code": "SLA_CALENDAR_NOT_FOUND",
+    "message": "calendar not found"
+  },
+  {
+    "code": "SLA_CALENDAR_TAKEN",
+    "message": "another calendar in this organization has this name"
+  },
+  {
+    "code": "SLA_CRITERIA_UNSUPPORTED",
+    "message": "criteria need the automations block, which holds the rule fields"
+  },
+  {
     "code": "SLA_ESCALATION_INVALID",
     "message": "escalations are steps of at (1 to 500 percent), action (notify, reassign or page) and a target for reassign"
   },
   {
     "code": "SLA_EVENT_INVALID",
     "message": "event is responded, resolved, reopened, paused or resumed"
+  },
+  {
+    "code": "SLA_FIELDS_MISSING",
+    "message": "no rule fields for this record type; sync them first"
   },
   {
     "code": "SLA_FORBIDDEN",
@@ -5622,6 +5814,10 @@
   {
     "code": "SLA_SUBJECT_INVALID",
     "message": "unknown record"
+  },
+  {
+    "code": "SLA_TARGETS_INVALID",
+    "message": "targets are minutes per priority: firstResponseMinutes, nextResponseMinutes and resolutionMinutes"
   },
   {
     "code": "SSF_ENDPOINT_REQUIRED",

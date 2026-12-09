@@ -1,0 +1,2 @@
+# The goldens keep their CRLF line endings, as the formats write them.
+*.csv -text

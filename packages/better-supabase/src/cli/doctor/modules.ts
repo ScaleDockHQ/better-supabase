@@ -45,6 +45,7 @@ import {
 import { entitlementsModule } from "./authorization.ts";
 import { linksWithoutRelations } from "./block-links.ts";
 import { onUnknownRecordTypes } from "./block-on.ts";
+import { E_INVOICE_ARTEFACT_RULES } from "./e-invoice-artefacts.ts";
 import { configuredHooks, hookClaims, signatureOf } from "./hooks.ts";
 import { INVOICE_TAX_CODE_RULES } from "./invoice-tax-codes.ts";
 import { literal } from "./live.ts";
@@ -1079,6 +1080,7 @@ export const MODULE_RULES: readonly Rule[] = [
   },
   // Invoices that post tax by rate while the tax return sums by tax code.
   ...INVOICE_TAX_CODE_RULES,
+  ...E_INVOICE_ARTEFACT_RULES,
 ];
 
 function subjectTables(context: DoctorContext) {

@@ -349,4 +349,64 @@ describe("custom-fields module", () => {
       expect(sql).toContain("legal_entity uuid default null)");
     });
   });
+
+  it("scopes definitions to a parent record and holds values to it", () => {
+    const sql = sqlOf({
+      modules: {
+        "custom-fields": {
+          options: { scopes: { deal: { pipeline: "pipeline_id" } } },
+        },
+      },
+      subjects: { deal: { table: "app.deals", idType: "uuid" } },
+    });
+
+    expect(sql).toContain(`"scope_type" text,`);
+    expect(sql).toContain(
+      `"scope_field_definition"(definition uuid, scope_type text, scope_id text)`,
+    );
+    expect(sql).toContain(`"list_subject_field_definitions"`);
+    expect(sql).toContain(`s."pipeline_id"::text = d."scope_id"`);
+    expect(sql).toContain(`CUSTOM_FIELD_SCOPE_MISMATCH`);
+    expect(sql).toContain(`'scopeType', d."scope_type"`);
+  });
+
+  it("refuses scopes on a layout without definitions or for an unknown record type", () => {
+    expect(() =>
+      sqlOf({
+        modules: {
+          "custom-fields": {
+            options: {
+              layout: "inline",
+              scopes: { deal: { pipeline: "pipeline_id" } },
+            },
+          },
+        },
+      }),
+    ).toThrow(/scopes applies only to layout "normalized"/);
+
+    expect(() =>
+      sqlOf({
+        modules: {
+          "custom-fields": {
+            options: { scopes: { nothing: { pipeline: "pipeline_id" } } },
+          },
+        },
+      }),
+    ).toThrow(/not a record type of this block/);
+  });
+
+  it("reads field values for lists through definer helpers that skip sensitive fields", () => {
+    const sql = sqlOf();
+
+    expect(sql).toContain(
+      `"field_filter_subjects"(tenant uuid, subject_type text, fields jsonb)`,
+    );
+    expect(sql).toContain(
+      `"field_sort_definition"(tenant uuid, subject_type text, key text)`,
+    );
+    expect(sql).toContain(
+      `"field_sort_value"(tenant uuid, subject_type text, subject_id text, definition uuid)`,
+    );
+    expect(sql).toContain(`not d."sensitive"`);
+  });
 });

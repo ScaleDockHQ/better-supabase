@@ -2,6 +2,7 @@ export {
   createAssignment,
   type Assignment,
   type AssignmentClient,
+  type AssignmentHours,
   type AssignmentMember,
   type AssignmentOptions,
   type AssignmentQueue,

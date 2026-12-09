@@ -294,6 +294,12 @@ export function accessProviderMode(
       ...(provider.wildcards === undefined
         ? {}
         : { wildcards: provider.wildcards }),
+      ...(provider.fieldWrites === undefined
+        ? {}
+        : { fieldWrites: provider.fieldWrites }),
+      ...(provider.readLogged === undefined
+        ? {}
+        : { readLogged: Object.keys(provider.readLogged) }),
     },
   };
 }

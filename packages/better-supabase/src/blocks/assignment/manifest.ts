@@ -26,5 +26,5 @@ export const assignmentBlock: BlockOf<
   },
   concerns: ["lifecycle"],
   description:
-    "Queues of members that pick an owner for new leads, deals or tickets: round robin or weighted, within a territory written as rule conditions, with a log of every pick.",
+    "Queues of members that pick an owner for new leads, deals or tickets: round robin, weighted, fewest open items or a record field, within a territory written as rule conditions, skipping members on leave, outside hours or at a daily or weekly cap, with a log of every pick.",
 });

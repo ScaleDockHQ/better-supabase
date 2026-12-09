@@ -129,6 +129,45 @@ Each member has a ledger account per type and year (amounts in hundredths of the
 
 `adjust` writes a grant or a correction for one member. `accrue` grants an amount, or the type's allowance, to every member or to `userIds`; give it an `idempotencyKey` and a member gets that accrual once, so a monthly cron can call it safely. `closePeriod(organizationId, 2026)` carries each member's remaining balance, up to `carryoverMax`, into 2027 and expires the rest. Running it twice writes nothing the second time.
 
+### Accrual plans
+
+`accruePlan` accrues by a plan with levels, the way Odoo's accrual plans do, and writes every accrual as a ledger entry, never over a balance. Each level starts after some months of service and says how much it grants and how often. It can cap the balance and the carried-over days:
+
+```ts
+const written = await db.leave
+  .accruePlan({
+    organizationId,
+    run: {
+      typeId: vacation.id,
+      plan: {
+        levels: [
+          { startAfterMonths: 0, amount: 2, frequency: "monthly" },
+          {
+            startAfterMonths: 12,
+            amount: 2.5,
+            frequency: "monthly",
+            balanceCap: 30,
+            carryoverCap: 5,
+          },
+        ],
+        carryoverExpires: "07-01",
+      },
+      members: [
+        { id: user.id, startDate: Temporal.PlainDate.from("2025-01-01") },
+      ],
+    },
+  })
+  .orThrow();
+```
+
+That plan gives a member who starts on 1 January 2025 24 days in 2025 (2 a month) and 30 in 2026 (2.5 a month from the thirteenth month). An accrual falls due at the start of each month (or year, with `frequency: "yearly"`) of service, the first on `startDate`, and uses the highest level whose `startAfterMonths` the member has reached. Each is one ledger transaction with a key, so a monthly job can call `accruePlan` again, or late, and it writes only what is missing; `asOf` defaults to today.
+
+- `balanceCap` cuts an accrual short at the cap: with 28 days and a cap of 30, a 2.5 accrual grants 2, and at the cap it grants nothing. The balance counted is the member's balance of the accrual's year at the time of the run, so run the plan on each due date; an accrual skipped at the cap is not made up later unless the balance has dropped by the time of a late run.
+- `carryoverCap` and `carryoverExpires` set the validity of carried days. Once `carryoverExpires` (`"MM-DD"`) has passed in the year of `asOf`, the carried-in days still unused above the level's `carryoverCap` expire, through an `expiry` entry. Taken days use carried days first. Carry the balance into the new year with `closePeriod` first, and leave `carryoverMax` empty if everything should carry.
+- `id` is the id the ledger keys on: the user, or the employee with `owner: "employee"`. A plan with no level starting at 0, a non-positive amount or an unknown frequency fails with `LEAVE_INVALID`.
+
+Plans need the ledger-backed balances; with your own balances table (`tables.balances`) use `accrue` instead.
+
 With the [periods](/docs/blocks/periods) block installed, `request` refuses a request that starts in a `leave_year` period the block locked or closed, with the hint `LEAVE_PERIOD_CLOSED`. A year without a period row stays open.
 
 ## Configure

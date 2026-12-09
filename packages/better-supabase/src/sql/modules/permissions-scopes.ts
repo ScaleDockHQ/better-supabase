@@ -189,7 +189,7 @@ export const MODULE_PERMISSION_SCOPES: {
     readRestricted: "tenant",
   },
   deals: { read: "tenant", write: "tenant", manage: "tenant" },
-  tasks: { read: "tenant", write: "tenant", manage: "tenant" },
+  tasks: { read: "tenant", write: "tenant", manage: "tenant", share: "tenant" },
   projects: { read: "tenant", manage: "tenant" },
   quotes: { read: "tenant", write: "tenant", manage: "tenant" },
   invoices: {

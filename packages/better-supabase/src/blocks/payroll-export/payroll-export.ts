@@ -32,6 +32,7 @@ import {
   requiredInstant,
   textOf,
 } from "../shared.ts";
+import { PayrollFormatError } from "./format-dutch.ts";
 import { payrollFormatOf } from "./format.ts";
 import { payrollRunListSurface } from "./lists.ts";
 
@@ -284,7 +285,22 @@ export function createPayrollExport(
           });
         }
 
-        const file = await checked.render(found.data);
+        let file: PayrollExportFile;
+
+        try {
+          file = await checked.render(found.data);
+        } catch (error) {
+          if (error instanceof PayrollFormatError) {
+            return err({
+              kind: "invalid_input",
+              message: error.message,
+              status: 422,
+            });
+          }
+
+          throw error;
+        }
+
         const checksum = await sha256Hex(file.body);
 
         const marked = await call(

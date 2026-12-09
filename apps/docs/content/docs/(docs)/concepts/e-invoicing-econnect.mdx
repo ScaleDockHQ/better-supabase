@@ -1,0 +1,149 @@
+---
+title: eConnect access point
+description: Send, receive, validate and register Peppol e-invoices through the eConnect access point, and verify its signed webhooks.
+---
+
+`better-supabase/e-invoicing/econnect` is an `EInvoiceChannel` for
+[eConnect](https://econnect.eu/en/docs/developers/getting-started), a Dutch
+Peppol access point and SMP with a public acceptance sandbox on the Peppol
+test network. It implements every method of the port, so the invoices block
+can send, follow, receive, validate and register with it. It uses `fetch` and
+Web Crypto only and runs on every WinterTC runtime. Why eConnect is the first
+adapter: [ADR 1336](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/1336-ship-econnect-as-the-first-peppol-access-point-adapter.md).
+
+```ts title="lib/e-invoicing.ts"
+import { econnectChannel } from "better-supabase/e-invoicing/econnect";
+
+export const accessPoint = econnectChannel({
+  clientId: process.env.ECONNECT_CLIENT_ID!,
+  clientSecret: process.env.ECONNECT_CLIENT_SECRET!,
+  environment: "acceptance",
+  webhookSecret: process.env.ECONNECT_WEBHOOK_SECRET,
+  partyId: () => "0106:12345678",
+});
+```
+
+| Option             | What it does                                                                                                                                |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `clientId`         | The PSB API client; the adapter gets a token with OAuth2 client credentials (scope `ap`) and reuses it until it expires                     |
+| `clientSecret`     | Its secret                                                                                                                                  |
+| `environment`      | `acceptance` (the default, the sandbox) or `production`                                                                                     |
+| `hosts`            | The PSB and identity hosts, instead of `environment`                                                                                        |
+| `partyId`          | The eConnect party a call acts for, as `scheme:id`. Defaults to the seller's participant id, which only `send` has, so pass it for the rest |
+| `webhookSecret`    | The secret of each hook, several while you rotate. Without it every webhook is refused                                                      |
+| `webhookTolerance` | Seconds a hook's `sentOn` may be old; default 300                                                                                           |
+| `fetch`            | The `fetch` to call; defaults to the global one                                                                                             |
+
+## What each method calls
+
+| Method         | PSB route                                                         | Result                                                                                |
+| -------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `send`         | `POST /api/v1/{partyId}/salesInvoice/send`                        | The PSB document id as the message id, with an `X-EConnect-DocumentId` idempotency id |
+| `lookup`       | `GET /api/v1/peppol/deliveryOption`                               | Whether the buyer is on Peppol (not the e-mail fallback)                              |
+| `status`       | `GET /api/v1/{partyId}/salesInvoice/{documentId}/status`          | `pending`, `delivered` or `rejected` with the reason                                  |
+| `receive`      | `GET /api/v1/{partyId}/purchaseInvoice`, then each `.../download` | The received documents, or only `messageIds`                                          |
+| `validate`     | `POST /api/v1/generic/validate`                                   | The PSB's assertions; an `error` is a fatal finding with its rule id                  |
+| `register`     | `PUT /api/v1/peppol/config/party/{partyId}`                       | `receiver`, or `rejected` with the PSB's reason; a sender needs no SMP entry          |
+| `registration` | `GET /api/v1/peppol/config/party/{partyId}`                       | `receiver`, or `not_registered`                                                       |
+| `webhook`      | (the hook request)                                                | The verified events                                                                   |
+
+A non-2xx answer throws an error that names the HTTP status, which the block
+returns as an error result.
+
+## Send and follow
+
+```ts
+import {
+  channelValidator,
+  peppolBis3Format,
+} from "better-supabase/e-invoicing";
+
+const sent = await db.invoices
+  .sendEInvoice({
+    invoice: issued,
+    format: peppolBis3Format({ parties }),
+    channel: accessPoint,
+    validator: channelValidator(accessPoint),
+  })
+  .orThrow();
+// sent.delivery.state === "queued"
+```
+
+Register a hook with eConnect (`POST /api/v1/hook`) for your webhook URL with
+the topics below and a `secret`, and serve
+[`eInvoiceWebhook`](/docs/concepts/e-invoicing#webhooks) there. The adapter
+checks `X-EConnect-Signature` (`sha256=` and the hex HMAC-SHA256 of the raw
+body) and that `sentOn` is at most five minutes old, then maps each topic:
+
+| Topic                        | Event                                                                                         |
+| ---------------------------- | --------------------------------------------------------------------------------------------- |
+| `InvoiceSent`                | The delivery is `delivered`                                                                   |
+| `InvoiceSentRetry`           | The delivery is `pending`                                                                     |
+| `InvoiceSentError`           | The delivery is `rejected`, with the hook's message as the reason                             |
+| `MessageLevelStatusReceived` | `AP` is `delivered` and `RE` `rejected`, for the document in `refToDocumentId`                |
+| `InvoiceResponseReceived`    | `AP`, `CA` and `PD` are `approved` and `RE` `rejected`, for the document in `refToDocumentId` |
+| `InvoiceReceived`            | A received document for the participant in `partyId`                                          |
+
+Other topics are acknowledged and ignored. eConnect delivers at least once and
+retries for about six days on any answer but 2xx; the log takes each state
+once.
+
+## Receive
+
+Either let the webhook handler fetch each `InvoiceReceived` document, or poll:
+
+```ts
+import { fromUbl } from "better-supabase/e-invoicing";
+
+await db.invoices
+  .receiveEInvoices({
+    organizationId,
+    channel: accessPoint,
+    readUbl: (xml) => fromUbl(xml),
+  })
+  .orThrow();
+```
+
+eConnect keeps a received document for 90 days, and 7 days after its download,
+so store the XML yourself.
+
+## Register
+
+```ts
+await db.invoices
+  .registerEInvoiceParticipant({
+    organizationId,
+    partyKind: "organization",
+    partyId: organizationId,
+    channel: accessPoint,
+    name: "Acme B.V.",
+    country: "NL",
+  })
+  .orThrow();
+```
+
+The registration publishes the party's business card in the Peppol Directory
+and turns on invoices and invoice responses. Read it again with
+`syncEInvoiceRegistrations`.
+
+## Run it against the sandbox
+
+The tests fake the PSB from eConnect's public documentation. Before you rely
+on a change, run the conformance kit against the acceptance environment with
+sandbox credentials from eConnect's sandbox wizard:
+
+```ts
+import { testEInvoiceChannel } from "better-supabase/testing";
+
+await testEInvoiceChannel(accessPoint, {
+  organizationId,
+  document,
+  invoice,
+  recipient: { scheme: "0106", id: "<a sandbox party>" },
+  unknownRecipient: { scheme: "0106", id: "00000000" },
+  registered: { scheme: "0106", id: "<your sandbox party>" },
+});
+```
+
+Then register a hook for a public URL of your app and send a document to a
+sandbox party, to see it reach `delivered` through the webhook.

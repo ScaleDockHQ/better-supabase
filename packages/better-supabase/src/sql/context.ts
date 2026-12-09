@@ -1,4 +1,7 @@
-import type { AuthorizationApproval } from "../config/authorization.ts";
+import type {
+  AuthorizationApproval,
+  AuthorizationFieldWrite,
+} from "../config/authorization.ts";
 /* oxlint-disable eslint/max-lines -- the former permission key check adds two lines past the limit. 1 finding. */
 import type {
   BlockMode,
@@ -26,6 +29,7 @@ import { optionSchemaOf } from "../blocks/options-registry.ts";
 import { resolveBlock } from "../config/blocks.ts";
 import { checkFormerPermissionKeys } from "../config/former-permission-keys.ts";
 import { instancePrefix } from "../config/instances.ts";
+import { fillTemplate } from "../core/access-sql.ts";
 import { DEFAULT_CLAIMS } from "../core/claims.ts";
 import { composeNames } from "../core/entity-naming.ts";
 import { sqlIdent, sqlString } from "../core/template.ts";
@@ -149,7 +153,45 @@ export interface BlockSqlTableErase {
   readonly retention?: string;
 }
 
+/**
+ * A table whose rows a fiscal retention rule keeps (`data-lifecycle`): an
+ * issued invoice, a posted entry. The rows stay until the retention period
+ * counted from the end of their fiscal year is over: an erasure blanks their
+ * `personal` columns instead of deleting them, and an organization purge moves
+ * them to the fiscal archive first.
+ */
+export interface BlockSqlTableFiscal {
+  /** The logical date column the fiscal year counts from. */
+  readonly from?: string;
+  /**
+   * A logical column that is set once the row is final (an invoice's issue
+   * date, an entry's posting time). Defaults to `from`; rows where it is null
+   * are not held.
+   */
+  readonly when?: string;
+  /**
+   * Holds only rows whose logical `column` matches the SQL `like` pattern, such
+   * as the ledger transactions of kind `invoice.%`.
+   */
+  readonly only?: { readonly column: string; readonly like: string };
+  /**
+   * A table that follows its parent row: held while the parent is held, from
+   * the parent's date. `column` is the logical column that points at the
+   * parent's `id`.
+   */
+  readonly parent?: { readonly table: string; readonly column: string };
+  /**
+   * The logical `type` and `id` column pairs that name the person a row is
+   * about, which an erasure request matches against.
+   */
+  readonly subjects?: readonly { readonly type: string; readonly id: string }[];
+  /** The logical nullable columns an erasure sets to null on a held row. */
+  readonly personal?: readonly string[];
+}
+
 export interface BlockSqlTableLifecycle {
+  /** See `BlockSqlTableFiscal`. */
+  readonly fiscal?: BlockSqlTableFiscal;
   readonly user?: string;
   readonly tenant?: string;
   readonly purge?: boolean;
@@ -183,6 +225,13 @@ export interface BlockSqlEntitySubject {
   readonly permissions: {
     readonly read: string;
     readonly write: string;
+    /**
+     * The action whose key shares one record with one member (`record-shares`).
+     * Setting it opts the entity in: the module adds a permissive read policy
+     * and a write-level update policy for live shares, and the entity's write
+     * functions accept a write share.
+     */
+    readonly share?: string;
     /**
      * The action whose key `attachments` checks for files on the entity, in
      * place of `attachments.upload`. Set it when the table's own write policies
@@ -524,6 +573,19 @@ export interface BlockSqlContext extends BlockSqlValueMethods {
   exposed(table: string): boolean;
   /** The wildcard grants the authorization provider honours (ADR 0372). */
   readonly wildcards: "all" | "prefix" | "none";
+  /**
+   * The provider's `fieldWrites` entry for the table (`orders` or
+   * `public.orders`), or `undefined`. A block that guards the same columns
+   * itself skips its own check when this answers: the provider already refuses
+   * the write in the database.
+   */
+  fieldWrites(table: string): AuthorizationFieldWrite | undefined;
+  /**
+   * A set expression of the tenant ids on plan `plan` (an unquoted plan name),
+   * from the provider's `functions.tenantsWithPlan`, as `select t.id from ...
+   * as t(id)`; `undefined` without the template.
+   */
+  planTenants(plan: string): string | undefined;
   /** A trigger name with the module's prefix, quoted. */
   trigger(name: string): string;
   /** Whether `module` is installed alongside this one. */
@@ -764,6 +826,14 @@ export interface BlockSqlContextSource {
   readonly exposed?: readonly string[];
   /** The wildcard grants the provider honours (ADR 0372); unset is `all`. */
   readonly permissionWildcards?: "all" | "prefix" | "none";
+  /** The provider's `fieldWrites`, by table name. */
+  readonly providerFieldWrites?: Readonly<
+    Record<string, AuthorizationFieldWrite>
+  >;
+  /** The provider's `functions.tenantsWithPlan` template. */
+  readonly providerTenantsWithPlan?: string;
+  /** The provider's tenant scope, for `{scope}` in its templates. */
+  readonly providerScope?: string;
   /** `layout.ownViews`: the entries of `ownTables` that are views. */
   readonly ownViews?: Readonly<Record<string, OwnView>>;
   /**
@@ -1517,6 +1587,7 @@ export function createModuleContext(
     idType,
     access: installed.has("permissions"),
     guests: installed.has("guests") || source.providerGuests === true,
+    shares: installed.has("record-shares"),
     members: () =>
       createModuleContext("memberships", namesOf, shared).fn(
         "member_organization_ids",
@@ -1690,6 +1761,20 @@ export function createModuleContext(
     permissionKey,
     namedKey,
     wildcards: source.permissionWildcards ?? "all",
+    fieldWrites(table) {
+      const key = table.includes(".") ? table : `public.${table}`;
+
+      return Object.entries(source.providerFieldWrites ?? {}).find(
+        ([name]) => (name.includes(".") ? name : `public.${name}`) === key,
+      )?.[1];
+    },
+    planTenants(plan) {
+      const template = source.providerTenantsWithPlan;
+
+      return template === undefined
+        ? undefined
+        : `select t.id from ${fillTemplate("authorization.functions.tenantsWithPlan", template, { plan: sqlString(plan), scope: source.providerScope ?? "organization" })} as t(id)`;
+    },
     rerunnable: source.rerunnable === true,
     exposed(table) {
       const parts = owned.tableName(table);

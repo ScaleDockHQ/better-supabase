@@ -1,6 +1,6 @@
 ---
 title: Assignment
-description: Route new leads, deals or tickets to an owner with round robin or weighted queues, each limited to a territory of matching records.
+description: Route new leads, deals or tickets to an owner by round robin, weight, fewest open items or a record field, skipping people on leave, outside hours or at a cap.
 ---
 
 The `assignment` block picks an owner for a record. Each queue covers one
@@ -82,10 +82,45 @@ const rows = useAssignment({ limit: 50 });
 
 A territory uses the subject type's rule fields (see
 [Segments](/docs/blocks/segments#fields)); `conditions: null` takes every
-record. `round_robin` gives the record to the member who waited longest.
-`weighted` uses smooth weighted round robin, so with weights 3 and 1 the
-first member gets three of every four records, spread out rather than in a
-row. `setMembers` replaces the members (at most 200, each a member of the
+record. The `strategy` picks the member:
+
+| Strategy      | Picks                                                                                                                                           |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `round_robin` | the member who waited longest                                                                                                                   |
+| `weighted`    | by weight, with smooth weighted round robin: weights 3 and 1 give the first member three of every four records, spread out rather than in a row |
+| `load`        | the member with the fewest open items; ties go to who waited longest                                                                            |
+| `field`       | the user a field of the record names, such as an account manager                                                                                |
+
+A `load` queue counts open items per member. For `config.recordTypes` that
+are [tasks](/docs/blocks/tasks) (tickets are work items), the count is the
+member's assigned items that are not completed or canceled. For another
+record type, name the owner column and the statuses that end an item in the
+block's `on`:
+
+```ts title="better-supabase.config.ts"
+{
+  block: "assignment",
+  on: { ticket: { owner: "assignee_id", status: "status", closed: ["solved", "closed"] } },
+}
+```
+
+With members at 3 and 5 open tickets, the next ticket goes to the member
+with 3. A `load` queue for a type without open items to count fails with
+`ASSIGNMENT_LOAD_UNSUPPORTED`. A `field` queue sets `field`, the key in
+`fields` that holds a user id, and picks that user when they belong to the
+organization. Both skip members who are not available.
+
+A member is skipped when they:
+
+- have approved [leave](/docs/blocks/leave) that covers today. The block reads
+  the leave block when it is installed and works without it;
+- fall outside the queue's `hours`, `{ timeZone, start, end, days }` (UTC and
+  Monday to Friday unless set);
+- reached the queue's `dailyCap` or `weeklyCap`, counted from the pick log per
+  local day and ISO week in the hours' time zone.
+
+A queue with no available member passes the record to the next queue, and
+`assign` returns `undefined` when none picks. `setMembers` replaces the members (at most 200, each a member of the
 organization); members who stay keep their place in the rotation, and
 `active: false` keeps a member in the queue without giving them records.
 `assignmentQueueInputSchema` validates what `saveQueue` takes.
@@ -111,7 +146,7 @@ if (pick !== undefined) {
 
 `fields` holds the values the territories test, keyed by the rule fields'
 `column`. `assign` returns `{ queueId, userId, strategy }`, or `undefined`
-when no enabled queue with an active member matches. Two picks at once on
+when no enabled queue with an available member matches. Two picks at once on
 the same queue wait for each other, so a rotation never skips or repeats a
 member. `history(organizationId, { type, id })` lists a record's picks, the
 newest first; a pick keeps its time after its queue or user is removed.
@@ -123,13 +158,15 @@ with the queue, the user and the strategy. Handle it to set the owner
 column, notify the new owner or start a follow-up task. See
 [Events](/docs/extending/events).
 
-| Error code                  | When                                                   |
-| --------------------------- | ------------------------------------------------------ |
-| `ASSIGNMENT_FORBIDDEN`      | the caller lacks the permission                        |
-| `ASSIGNMENT_NAME_TAKEN`     | another queue in the organization has the name         |
-| `ASSIGNMENT_INVALID`        | a bad name, strategy or weight                         |
-| `ASSIGNMENT_MEMBER_INVALID` | a user is not a member of the queue's organization     |
-| `ASSIGNMENT_FIELDS_MISSING` | the territory's subject type has no synced rule fields |
+| Error code                    | When                                                            |
+| ----------------------------- | --------------------------------------------------------------- |
+| `ASSIGNMENT_FORBIDDEN`        | the caller lacks the permission                                 |
+| `ASSIGNMENT_NAME_TAKEN`       | another queue in the organization has the name                  |
+| `ASSIGNMENT_INVALID`          | a bad name, strategy or weight                                  |
+| `ASSIGNMENT_MEMBER_INVALID`   | a user is not a member of the queue's organization              |
+| `ASSIGNMENT_FIELDS_MISSING`   | the territory's subject type has no synced rule fields          |
+| `ASSIGNMENT_LOAD_UNSUPPORTED` | a `load` queue for a type without open items to count           |
+| `ASSIGNMENT_HOURS_INVALID`    | hours are not `{ timeZone, start, end, days }` with a later end |
 
 ## Without the client
 

@@ -5,11 +5,20 @@ export {
   type EInvoiceDocument,
   type EInvoiceFormat,
   eInvoiceFormatOf,
+  type EInvoiceNetworkState,
   type EInvoiceReceived,
+  type EInvoiceRegisterContext,
+  type EInvoiceRegistration,
+  type EInvoiceRegistrationRole,
+  type EInvoiceRegistrationState,
   type EInvoiceSendContext,
   type EInvoiceSent,
   type EInvoiceStatus,
+  type EInvoiceWebhookEvent,
+  type EInvoiceWebhookRequest,
 } from "./channel.ts";
+
+export { E_INVOICE_ARTEFACTS, type EInvoiceArtefactSet } from "./artefacts.ts";
 
 export {
   PEPPOL_BIS_3_FORMAT,
@@ -24,6 +33,27 @@ export type {
 } from "./party.ts";
 
 export { type FromUblOptions, fromUbl, type UblBill } from "./read.ts";
+
+export {
+  allValidators,
+  channelValidator,
+  coreRulesValidator,
+  type CoreRulesValidatorOptions,
+  E_INVOICE_RULES,
+  type EInvoiceAssertion,
+  type EInvoiceRule,
+  type EInvoiceRuleSet,
+  type EInvoiceValidation,
+  type EInvoiceValidator,
+  eInvoiceValidatorOf,
+  NLCIUS_CUSTOMIZATION,
+} from "./validate.ts";
+
+export {
+  eInvoiceWebhook,
+  type EInvoiceWebhookOptions,
+  type EInvoiceWebhookWriter,
+} from "./webhook.ts";
 
 export type { XmlParserModule } from "../core/xml.ts";
 

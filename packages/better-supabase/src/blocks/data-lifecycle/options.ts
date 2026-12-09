@@ -19,6 +19,11 @@ export type DataLifecycleSqlOptions = {
    */
   readonly restoreExclude?: readonly string[];
   /**
+   * The month (1 to 12) a fiscal year ends in, which fiscal retention counts
+   * from. Default 12: the calendar year.
+   */
+  readonly fiscalYearEnd?: number;
+  /**
    * Read permissions organization exports check per table: `{ "schema.table":
    * "permission key" }`. An export leaves out a table whose key its requester
    * (`requested_by`) doesn't hold in the organization, and an export without a
@@ -39,5 +44,6 @@ export const dataLifecycleSqlOptions: BlockOptionsSchema<DataLifecycleSqlOptions
     anonymize: option.unknown(),
     omitPattern: option.unknown(),
     restoreExclude: option.strings(),
+    fiscalYearEnd: option.number({ default: 12 }),
     exportRequires: option.unknown<Readonly<Record<string, string>>>(),
   });

@@ -2,6 +2,9 @@ export {
   createBanking,
   type BankAccount,
   type BankAccountInput,
+  type BankConnection,
+  type BankConnectionSync,
+  type BankLinkFinished,
   type BankFeedSync,
   type Banking,
   type BankingOptions,
@@ -92,6 +95,7 @@ export type {
 export { bankingEvents } from "./events.ts";
 
 export type {
+  BankConnectionRenewalDueEventData,
   BankingEvents,
   BankStatementImportedEventData,
   BankTransactionEventData,
@@ -102,3 +106,14 @@ export {
   berlinGroupFeed,
   type BerlinGroupFeedOptions,
 } from "./berlin-group.ts";
+
+export {
+  bankFeedProviderOf,
+  type BankFeedPage,
+  type BankFeedProvider,
+  type BankLinkResult,
+  type BankLinkStart,
+  type BankProviderConnection,
+} from "./provider.ts";
+
+export { pontoProvider, type PontoProviderOptions } from "./ponto.ts";

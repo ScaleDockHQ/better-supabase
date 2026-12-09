@@ -45,6 +45,11 @@ import {
   itemsTableSql,
 } from "./approvals-items.ts";
 import {
+  approvalLinksContract,
+  linksSql,
+  linksTableSql,
+} from "./approvals-links.ts";
+import {
   approvalPolicies,
   declaredPolicy,
   policyCase,
@@ -1114,9 +1119,12 @@ ${renderPolicy(makePolicy({ table: decisions, name: ctx.naming.rename("approval_
     hide: hideRequest,
   });
 
+  const linksTable = linksTableSql(ctx, kit, tenantless);
+
   return `${schemaPreamble(ctx)}
 ${tables}
 ${itemsTable}
+${linksTable}
 -- The policy a new request snapshots: the approval_floor rows the app declared
 -- (most specific first), else options.policies.
 create or replace function ${fn("approval_policy")}(subject_type text, action text)
@@ -1436,6 +1444,8 @@ ${decideSql(ctx, kit)}
 
 ${itemsSql(ctx, kit, { tenantless, linked: (type) => linkedRow(type), read, manage, hide: hideRequest })}
 
+${linksSql(ctx, kit)}
+
 -- Hands the caller's place on the current step to another user.
 create or replace function ${fn("delegate_approval")}(request_id uuid, to_user uuid, comment text default null)
 returns jsonb
@@ -1735,6 +1745,7 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
       extraFieldsArg(ctx.extraColumns("requests", REQUEST_KEYS)).contract,
     ),
     ...approvalItemsContract(),
+    ...approvalLinksContract(),
     ...approvalsTenantContract(ctx),
   ];
 }
@@ -1781,6 +1792,7 @@ export const APPROVALS: BlockSqlDefinition = {
     "state-machine",
     "employees",
     "automations",
+    "mfa",
   ],
   target: "schema",
   modes: ["managed", "custom"],

@@ -13,6 +13,7 @@
     "fhir",
     "normalize",
     "e-invoicing",
+    "e-invoicing-econnect",
     "audit-files",
     "verifiable-credentials",
     "erp-imports",

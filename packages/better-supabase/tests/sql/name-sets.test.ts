@@ -56,6 +56,7 @@ describe("the block names registry", () => {
       "read",
       "write",
       "manage",
+      "share",
       "create",
       "delete",
       "claim",

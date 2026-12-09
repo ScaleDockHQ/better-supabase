@@ -30,8 +30,8 @@ audited. Technicians are the organization's members who hold
 | Table                  | Holds                                                                                                                                                                                          |
 | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `work_orders`          | One job: `title`, `priority`, `status`, the `technician_id` and the slot (`starts_at`, `ends_at`), the `location_id`, `asset_id`, `booking_id`, record or `address`, and the time of each step |
-| `dispatch_routes`      | A technician's plan for one day                                                                                                                                                                |
-| `dispatch_route_stops` | The work orders of a route, by `position`                                                                                                                                                      |
+| `dispatch_routes`      | A technician's plan for one day, with `source` (`manual` or `optimizer`), the `optimizer` that planned it and `optimized_at`                                                                   |
+| `dispatch_route_stops` | The work orders of a route, by `position`, with the planned `travel_seconds`, `travel_meters` and `arrive_at` an optimizer stored                                                              |
 | `work_order_parts`     | The parts a job used: `name`, `quantity`, `unit`, and the `asset_id`, `variant_id` or inventory `location_id`                                                                                  |
 
 Every table is read through the functions only. Readers with `dispatch.read`
@@ -83,22 +83,23 @@ another scheduled, en route or on site work order of the same technician,
 under an advisory lock per technician, so two dispatchers can't book the same
 hour. Creating, changing and scheduling need `dispatch.manage`.
 
-| Method                                                 | Returns                                                                                              |
-| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
-| `create(input)`                                        | the work order, `unscheduled` or `scheduled`                                                         |
-| `update(id, patch)`                                    | the work order with a new title, description, priority or place                                      |
-| `schedule(id, slot)`                                   | the work order in the technician's slot; moving it to another technician drops it from the old route |
-| `unschedule(id)`                                       | the work order back in the backlog and off its route                                                 |
-| `setStatus(id, status, note)`                          | the work order after the step, with `note` as the completion note or the reason                      |
-| `get(id)`                                              | the work order, or a `not_found` error                                                               |
-| `list({ status, technicianId, subject, from, until })` | the organization's work orders, newest first                                                         |
-| `board({ from, to, technicianIds })`                   | the schedule board                                                                                   |
-| `technicianDay(day, technicianId)`                     | the technician's day plan                                                                            |
-| `planRoute(technicianId, day, ids)`                    | the route with its stops in order                                                                    |
-| `optimizeRoute(technicianId, day, options)`            | the route planned in the order a `RouteOptimizer` found, with which optimizer ran                    |
-| `recordPart(workOrderId, input)`                       | the recorded part                                                                                    |
-| `parts(workOrderId)`                                   | the work order's parts, oldest first                                                                 |
-| `removePart(partId)`                                   | `true` when the part was removed                                                                     |
+| Method                                                 | Returns                                                                                                   |
+| ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
+| `create(input)`                                        | the work order, `unscheduled` or `scheduled`                                                              |
+| `update(id, patch)`                                    | the work order with a new title, description, priority or place                                           |
+| `schedule(id, slot)`                                   | the work order in the technician's slot; moving it to another technician drops it from the old route      |
+| `unschedule(id)`                                       | the work order back in the backlog and off its route                                                      |
+| `setStatus(id, status, note)`                          | the work order after the step, with `note` as the completion note or the reason                           |
+| `get(id)`                                              | the work order, or a `not_found` error                                                                    |
+| `list({ status, technicianId, subject, from, until })` | the organization's work orders, newest first                                                              |
+| `board({ from, to, technicianIds })`                   | the schedule board                                                                                        |
+| `technicianDay(day, technicianId)`                     | the technician's day plan                                                                                 |
+| `planRoute(technicianId, day, ids)`                    | the route with its stops in order                                                                         |
+| `optimizeRoute(technicianId, day, options)`            | the route planned in the order a `RouteOptimizer` found, with the travel per stop and which optimizer ran |
+| `replanRoute(technicianId, day, options)`              | the same, but only for a day an optimizer planned; `undefined` for a manual or unplanned day              |
+| `recordPart(workOrderId, input)`                       | the recorded part                                                                                         |
+| `parts(workOrderId)`                                   | the work order's parts, oldest first                                                                      |
+| `removePart(partId)`                                   | `true` when the part was removed                                                                          |
 
 The [dispatch binding](/docs/repository/record-bindings) lists a record's work orders on
 its page, with `create` and `cancel` writes.
@@ -196,17 +197,115 @@ const { route, optimization } = await db.dispatch
   .orThrow();
 ```
 
-Work orders `locate` can't place go last, in their current order. Without an
-`optimizer` the block uses `nearestNeighbourOptimizer()`, which always drives to
-the closest stop left, from `start` when it is given.
+Work orders `locate` can't place go last, in their current order. Work orders
+that have started (anything past `scheduled`) keep their place at the front, and
+the rest are ordered from the last of them; cancelled ones are dropped. Without
+an `optimizer` the block uses `nearestNeighbourOptimizer()`, which always drives
+to the closest stop left, from `start` when it is given.
 
 `RouteOptimizer` is a versioned port (`apiVersion: 1`): `optimize(request)`
-takes `{ start?, end?, stops }` and returns `{ order, distanceMeters?,
-durationSeconds? }`. `fetchRouteOptimizer` posts the request as JSON to a
+takes `{ start?, end?, stops, departAt?, averageSpeedKmh? }` and returns `{
+order, legs?, distanceMeters?, durationSeconds? }`. A stop is `{ id, point,
+durationMinutes?, window? }`. `fetchRouteOptimizer` posts the request as JSON to a
 routing service and reads that answer back. `optimizeStops` never throws: when
 the optimizer fails, or its order drops, repeats or invents a stop, the
 nearest-neighbour order is used and `optimization.source` is `fallback` with the
 reason in `fallbackReason`.
+
+## Time windows and travel time
+
+Tell `optimizeRoute` when each job can be served and when the technician
+leaves. A stop's service starts no earlier than `opensAt`, so the technician
+waits, and has to start by `closesAt`:
+
+```ts
+const { route, optimization } = await db.dispatch
+  .optimizeRoute({
+    technicianId,
+    day: Temporal.PlainDate.from("2030-01-07"),
+    options: {
+      locate: (order) => coordinatesByLocation.get(order.locationId ?? ""),
+      window: (order) => windowsByOrder.get(order.id),
+      durationMinutes: () => 30,
+      departAt: Temporal.Instant.from("2030-01-07T08:00:00Z"),
+      start: depot,
+    },
+  })
+  .orThrow();
+
+optimization.legs; // the travel into each stop, in seconds and meters
+optimization.schedule; // arriveAt, startAt, leaveAt and `late` per stop
+```
+
+`nearestNeighbourOptimizer` keeps the windows: up to eight stops it tries every
+order and keeps the one with the fewest late stops, then the shortest travel;
+beyond that it drives to the stop that can start soonest. Its travel is a
+straight line at `averageSpeedKmh` (30 by default). An optimizer that answers no
+`legs` gets the same estimate. A stop the order cannot reach in time is flagged
+`late: true` in `optimization.schedule`.
+
+`optimizeRoute` stores each stop's travel and planned arrival on the route, and
+`technicianDay` returns them as `travelSeconds`, `travelMeters` and `arriveAt` on
+each stop, with the route's `source`, `optimizer` and `optimizedAt`.
+
+## OpenRouteService
+
+`openRouteServiceOptimizer` is the bundled adapter for a service with a public
+HTTP API: OpenRouteService's optimization endpoint, which wraps VROOM. It
+sends the jobs with their service times and windows and one vehicle, and reads
+the order and the travel per leg back. It needs a `start` or an `end`.
+
+```ts
+import { openRouteServiceOptimizer } from "better-supabase/blocks/dispatch";
+
+const optimizer = openRouteServiceOptimizer({
+  apiKey: process.env.ORS_API_KEY,
+  // url: "https://ors.example.com/optimization", // a self-hosted instance
+  // profile: "driving-hgv",
+});
+```
+
+A failed call, or stops the service leaves unassigned (a window nobody can
+meet), falls back to nearest neighbour with the reason in `fallbackReason`. The
+adapter has no dependency; it uses `fetch`, or the `fetch` you pass in.
+
+## Keep a route up to date
+
+A manual order wins over the optimizer. `planRoute` marks the route `manual`
+and clears its stored travel; `optimizeRoute` is the explicit re-run, and plans
+the day whatever it was. `replanRoute` plans the day again only when an optimizer
+planned it, and the database checks that under a lock, so a manual plan that
+lands during the call is kept.
+
+`dispatchReplanner` runs `replanRoute` for you from the block events: when a work
+order is scheduled onto a day (a job is added), sent back to the backlog, or
+cancelled. It runs after the change committed, never inside the user's
+transaction, one day at a time per technician, and needs `outbox` for the
+events.
+
+```ts
+import { dispatchReplanner } from "better-supabase/blocks/dispatch";
+
+const replanner = dispatchReplanner({
+  betterSupabase,
+  dispatch: (organizationId) => serverDb(organizationId).dispatch,
+  route: () => ({
+    locate: (order) => coordinatesByLocation.get(order.locationId ?? ""),
+    window: (order) => windowsByOrder.get(order.id),
+    durationMinutes: () => 30,
+    start: depot,
+    optimizer: openRouteServiceOptimizer({ apiKey: process.env.ORS_API_KEY }),
+  }),
+  timeZone: "Europe/Amsterdam", // the block's timeZone
+});
+
+// replanner.stop() stops listening; await replanner.idle() waits for re-plans.
+```
+
+The `dispatch` client needs a caller that may plan routes, such as a server
+client. A re-plan that fails goes to `onError` (default: the logger) and never
+reaches the event. Moving a work order to another technician re-plans the new
+technician's day, not the old one's.
 
 ## Order home-care visits within a shift
 
@@ -292,7 +391,7 @@ the status buttons. Both are in the Next.js example.
 
 `work_order.created`, `work_order.updated`, `work_order.scheduled`,
 `work_order.unscheduled`, `work_order.status_changed`,
-`work_order.part_used` and `dispatch_route.planned`. The
+`work_order.part_used` and `dispatch_route.planned` (with `source`, `manual` or `optimizer`). The
 [events page](/docs/extending/events) lists their payloads.
 
 ## Without the client

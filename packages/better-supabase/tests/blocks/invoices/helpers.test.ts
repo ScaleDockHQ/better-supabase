@@ -105,9 +105,18 @@ function setup() {
         direction: "outbound",
         format: "ubl",
         channel: "memory",
-        messageId: "ref-1",
-        state: "pending",
+        state: "ready",
       },
+    }),
+    set_e_invoice_delivery_state: (args) => ({
+      id: "d1",
+      organizationId: "o",
+      invoiceId: "i1",
+      direction: "outbound",
+      format: "ubl",
+      channel: "memory",
+      messageId: args["message_id"],
+      state: args["state"],
     }),
   });
 
@@ -168,13 +177,14 @@ describe("invoices helpers", () => {
     expect(done.delivery.delivery).toMatchObject({
       invoiceId: "i1",
       messageId: "ref-1",
-      state: "pending",
+      state: "queued",
     });
     expect(t.calls.map(([fn]) => fn)).toEqual([
       "issue_invoice",
       "e_invoice_endpoints",
       "list_e_invoice_deliveries",
       "record_e_invoice_delivery",
+      "set_e_invoice_delivery_state",
     ]);
   });
 

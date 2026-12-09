@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_077_approvals.sql
 -- better-supabase module: approvals
 -- @bsb-block approvals@8 managed
--- @bsb-hash sha256:ae273d7fc29b379b76ea650fb8104d110f68125fc8202436a3d80ea42183eb25
+-- @bsb-hash sha256:490eacdbfccf36f54cca74b9b279d5373d58f74229dbaeb96569db66ccafba93
 -- Approval requests with steps per subject type and action: approvers by permission, role, team, user or the requester's manager, a required count, delegation, expiry and reminders. Tenants tighten the configured policies with conditions and a confirm or authorize mode, and an approval is consumed once against a request fingerprint. The final approval runs a state-machine transition or a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -85,6 +85,23 @@ grant all on "better_supabase"."approval_items" to service_role;
 create policy bsb_approval_items_read on "better_supabase"."approval_items"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('approvals.read'))));
+
+create table "better_supabase"."approval_links" (
+  "id" uuid primary key default gen_random_uuid(),
+  "request_id" uuid not null references "better_supabase"."approval_requests" ("id") on delete cascade,
+  "tenant_id" uuid not null,
+  "approver" uuid not null,
+  "decision" text not null constraint bsb_approval_links_decision_check check ("decision" in ('approved', 'rejected')),
+  "token_hash" text not null unique constraint bsb_approval_links_token_hash_check check ("token_hash" ~ '^[0-9a-f]{64}$'),
+  "version" text not null,
+  "expires_at" timestamptz not null,
+  "used_at" timestamptz,
+  "created_at" timestamptz not null default now()
+);
+create index "approval_links_request_idx" on "better_supabase"."approval_links" ("request_id", "approver");
+alter table "better_supabase"."approval_links" enable row level security;
+revoke all on "better_supabase"."approval_links" from public, anon, authenticated;
+grant all on "better_supabase"."approval_links" to service_role;
 
 -- The policy a new request snapshots: the approval_floor rows the app declared
 -- (most specific first), else options.policies.
@@ -1138,6 +1155,171 @@ $$;
 revoke execute on function "better_supabase"."settle_approval"(uuid, text, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."settle_approval"(uuid, text, text) to service_role;
 
+-- Issues a link for one approver on one pending request, for the service role
+-- (the app's email job). The token is returned once; only its sha256 is kept,
+-- bound to the approver, the request and the request as it is now. The link
+-- opens the request in a signed-in session and proposes the decision; it
+-- decides nothing. decision is approved or rejected, expires_in an interval
+-- such as '3 days' (default 3 days).
+create or replace function "better_supabase"."issue_approval_link"(request_id uuid, approver uuid, decision text default 'approved', expires_in text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_req "better_supabase"."approval_requests"%rowtype;
+  v_token text := encode(extensions.gen_random_bytes(24), 'hex');
+  v_expires timestamptz;
+  v_id uuid;
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'only the service role issues approval links' using errcode = '42501', hint = 'APPROVAL_FORBIDDEN';
+  end if;
+  if issue_approval_link.approver is null or issue_approval_link.decision not in ('approved', 'rejected') then
+    raise exception 'a link needs an approver and a decision of approved or rejected' using errcode = '22023', hint = 'APPROVAL_LINK_INVALID';
+  end if;
+  if issue_approval_link.expires_in is not null and issue_approval_link.expires_in !~ '^[0-9]+ (seconds?|minutes?|hours?|days?)$' then
+    raise exception 'expires_in looks like 3 days' using errcode = '22023', hint = 'APPROVAL_LINK_INVALID';
+  end if;
+  select * into v_req from "better_supabase"."approval_requests" r where r."id" = issue_approval_link.request_id for update;
+  if not found then
+    raise exception 'approval request not found' using errcode = 'P0002', hint = 'APPROVAL_NOT_FOUND';
+  end if;
+  if v_req."status" <> 'pending' then
+    raise exception 'this request is no longer pending' using errcode = '22023', hint = 'APPROVAL_CLOSED';
+  end if;
+  if exists (select 1 from "better_supabase"."approval_items" x where x."request_id" = v_req."id") then
+    raise exception 'a request with items is decided in the app, not from a link' using errcode = '22023', hint = 'APPROVAL_LINK_INVALID';
+  end if;
+  v_expires := now() + coalesce(issue_approval_link.expires_in, '3 days')::interval;
+  if v_req."expires_at" is not null then
+    v_expires := least(v_expires, v_req."expires_at");
+  end if;
+  insert into "better_supabase"."approval_links" ("request_id", "tenant_id", "approver", "decision", "token_hash", "version", "expires_at")
+  values (v_req."id", v_req."tenant_id", issue_approval_link.approver, issue_approval_link.decision, encode(extensions.digest(convert_to(v_token, 'utf8'), 'sha256'), 'hex'), encode(extensions.digest(convert_to(jsonb_build_object('status', v_req."status"::text, 'step', v_req."step", 'policy', v_req."policy", 'reason', v_req."reason", 'payload', v_req."payload", 'expiresAt', v_req."expires_at", 'fingerprint', v_req."fingerprint", 'decisions', (select count(*) from "better_supabase"."approval_decisions" x where x."request_id" = v_req."id"))::text, 'utf8'), 'sha256'), 'hex'), v_expires)
+  returning "id" into v_id;
+  return jsonb_build_object('id', v_id, 'token', v_token, 'requestId', v_req."id", 'decision', issue_approval_link.decision, 'expiresAt', v_expires);
+end;
+$$;
+revoke execute on function "better_supabase"."issue_approval_link"(uuid, uuid, text, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."issue_approval_link"(uuid, uuid, text, text) to service_role;
+
+-- Resolves a link for the signed-in caller without using it: the request, the
+-- decision the link proposes and whether the confirm step needs a recent
+-- sign-in or a second factor. It is refused for any user but the approver the
+-- link was issued to, once the link was used or expired, and when the request
+-- changed after the link was sent.
+create or replace function "better_supabase"."open_approval_link"(token text)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_link "better_supabase"."approval_links"%rowtype;
+  v_req "better_supabase"."approval_requests"%rowtype;
+begin
+  if auth.uid() is null then
+    raise exception 'sign in to open this approval link' using errcode = '28000', hint = 'APPROVAL_LINK_SIGNIN_REQUIRED';
+  end if;
+  select * into v_link from "better_supabase"."approval_links" x
+    where x."token_hash" = encode(extensions.digest(convert_to(open_approval_link.token, 'utf8'), 'sha256'), 'hex');
+  if not found then
+    raise exception 'this approval link is not valid' using errcode = 'P0002', hint = 'APPROVAL_LINK_NOT_FOUND';
+  end if;
+  if v_link."approver" is distinct from auth.uid() then
+    raise exception 'this approval link was sent to someone else' using errcode = '42501', hint = 'APPROVAL_LINK_FORBIDDEN';
+  end if;
+  if v_link."used_at" is not null then
+    raise exception 'this approval link was already used' using errcode = 'PT409', hint = 'APPROVAL_LINK_USED';
+  end if;
+  if v_link."expires_at" <= now() then
+    raise exception 'this approval link has expired' using errcode = '22023', hint = 'APPROVAL_LINK_EXPIRED';
+  end if;
+  select * into v_req from "better_supabase"."approval_requests" r where r."id" = v_link."request_id";
+  if not found then
+    raise exception 'approval request not found' using errcode = 'P0002', hint = 'APPROVAL_NOT_FOUND';
+  end if;
+  if v_req."status" <> 'pending' or v_link."version" <> encode(extensions.digest(convert_to(jsonb_build_object('status', v_req."status"::text, 'step', v_req."step", 'policy', v_req."policy", 'reason', v_req."reason", 'payload', v_req."payload", 'expiresAt', v_req."expires_at", 'fingerprint', v_req."fingerprint", 'decisions', (select count(*) from "better_supabase"."approval_decisions" x where x."request_id" = v_req."id"))::text, 'utf8'), 'sha256'), 'hex') then
+    raise exception 'this approval request changed after the link was sent' using errcode = 'PT409', hint = 'APPROVAL_LINK_STALE';
+  end if;
+  return jsonb_build_object('request', jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'action', v_req."action", 'status', v_req."status", 'step', v_req."step", 'steps', v_req."policy" -> 'steps', 'requestedBy', v_req."requested_by", 'reason', v_req."reason", 'payload', v_req."payload", 'expiresAt', v_req."expires_at", 'decidedAt', v_req."decided_at", 'mode', coalesce(v_req."policy" ->> 'mode', 'authorize'), 'fingerprint', v_req."fingerprint", 'consumedAt', v_req."consumed_at", 'createdAt', v_req."created_at"), 'decision', v_link."decision", 'expiresAt', v_link."expires_at", 'stepUp', jsonb_build_object('required', false, 'mfa', false, 'within', (interval '10 minutes')::text));
+end;
+$$;
+revoke execute on function "better_supabase"."open_approval_link"(text) from public, anon;
+grant execute on function "better_supabase"."open_approval_link"(text) to authenticated, service_role;
+
+-- Confirms a link: the one place a link decides, and only for its approver
+-- in a signed-in session. It uses the link once, then decides through
+-- decide_approval, so the approver check, the steps and the events are the
+-- same as in the app. Above the step-up threshold of the request's kind the
+-- caller must have signed in recently (and passed MFA when the kind asks).
+create or replace function "better_supabase"."confirm_approval_link"(token text, comment text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_link "better_supabase"."approval_links"%rowtype;
+  v_req "better_supabase"."approval_requests"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if auth.uid() is null then
+    raise exception 'sign in to open this approval link' using errcode = '28000', hint = 'APPROVAL_LINK_SIGNIN_REQUIRED';
+  end if;
+  select * into v_link from "better_supabase"."approval_links" x
+    where x."token_hash" = encode(extensions.digest(convert_to(confirm_approval_link.token, 'utf8'), 'sha256'), 'hex') for update;
+  if not found then
+    raise exception 'this approval link is not valid' using errcode = 'P0002', hint = 'APPROVAL_LINK_NOT_FOUND';
+  end if;
+  if v_link."approver" is distinct from auth.uid() then
+    raise exception 'this approval link was sent to someone else' using errcode = '42501', hint = 'APPROVAL_LINK_FORBIDDEN';
+  end if;
+  if v_link."used_at" is not null then
+    raise exception 'this approval link was already used' using errcode = 'PT409', hint = 'APPROVAL_LINK_USED';
+  end if;
+  if v_link."expires_at" <= now() then
+    raise exception 'this approval link has expired' using errcode = '22023', hint = 'APPROVAL_LINK_EXPIRED';
+  end if;
+  select * into v_req from "better_supabase"."approval_requests" r where r."id" = v_link."request_id" for update;
+  if not found then
+    raise exception 'approval request not found' using errcode = 'P0002', hint = 'APPROVAL_NOT_FOUND';
+  end if;
+  if v_req."status" <> 'pending' or v_link."version" <> encode(extensions.digest(convert_to(jsonb_build_object('status', v_req."status"::text, 'step', v_req."step", 'policy', v_req."policy", 'reason', v_req."reason", 'payload', v_req."payload", 'expiresAt', v_req."expires_at", 'fingerprint', v_req."fingerprint", 'decisions', (select count(*) from "better_supabase"."approval_decisions" x where x."request_id" = v_req."id"))::text, 'utf8'), 'sha256'), 'hex') then
+    raise exception 'this approval request changed after the link was sent' using errcode = 'PT409', hint = 'APPROVAL_LINK_STALE';
+  end if;
+  if false then
+    if coalesce(
+    (select to_timestamp(max((a.entry ->> 'timestamp')::double precision))
+       from jsonb_array_elements(case when jsonb_typeof(auth.jwt() -> 'amr') = 'array' then auth.jwt() -> 'amr' else '[]'::jsonb end) a(entry)
+       where a.entry ->> 'timestamp' ~ '^[0-9]+$'),
+    to_timestamp(nullif(auth.jwt() ->> 'iat', '')::double precision)) is null or coalesce(
+    (select to_timestamp(max((a.entry ->> 'timestamp')::double precision))
+       from jsonb_array_elements(case when jsonb_typeof(auth.jwt() -> 'amr') = 'array' then auth.jwt() -> 'amr' else '[]'::jsonb end) a(entry)
+       where a.entry ->> 'timestamp' ~ '^[0-9]+$'),
+    to_timestamp(nullif(auth.jwt() ->> 'iat', '')::double precision)) < now() - interval '10 minutes' then
+      raise exception 'sign in again to confirm this approval' using errcode = '28000', hint = 'APPROVAL_STEP_UP_REQUIRED';
+    end if;
+    if false and not coalesce(auth.jwt() ->> 'aal', 'aal1') = 'aal2' then
+      raise exception 'confirm with your second factor to finish this approval' using errcode = '28000', hint = 'APPROVAL_STEP_UP_REQUIRED';
+    end if;
+  end if;
+  update "better_supabase"."approval_links" x set "used_at" = now() where x."id" = v_link."id";
+  return "better_supabase"."decide_approval"(v_req."id", v_link."decision", confirm_approval_link.comment, null);
+end;
+$$;
+revoke execute on function "better_supabase"."confirm_approval_link"(text, text) from public, anon;
+grant execute on function "better_supabase"."confirm_approval_link"(text, text) to authenticated, service_role;
+
+
 -- Hands the caller's place on the current step to another user.
 create or replace function "better_supabase"."delegate_approval"(request_id uuid, to_user uuid, comment text default null)
 returns jsonb
@@ -1814,7 +1996,7 @@ rollback;
 -- ==== with every module: schema supabase/schemas/900_better_supabase_077_approvals.sql
 -- better-supabase module: approvals
 -- @bsb-block approvals@8 managed
--- @bsb-hash sha256:f3b5bb63534f2ccfb86837ecd960bd5007aec1cea0e26ef72fa9401cc178d01d
+-- @bsb-hash sha256:c7f63034f679d9b18b01f3ecafd178c0329f3107ea85eeabf3a2b12e4583162b
 -- Approval requests with steps per subject type and action: approvers by permission, role, team, user or the requester's manager, a required count, delegation, expiry and reminders. Tenants tighten the configured policies with conditions and a confirm or authorize mode, and an approval is consumed once against a request fingerprint. The final approval runs a state-machine transition or a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1898,6 +2080,23 @@ grant all on "better_supabase"."approval_items" to service_role;
 create policy bsb_approval_items_read on "better_supabase"."approval_items"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('approvals.read'))));
+
+create table "better_supabase"."approval_links" (
+  "id" uuid primary key default gen_random_uuid(),
+  "request_id" uuid not null references "better_supabase"."approval_requests" ("id") on delete cascade,
+  "tenant_id" uuid not null,
+  "approver" uuid not null,
+  "decision" text not null constraint bsb_approval_links_decision_check check ("decision" in ('approved', 'rejected')),
+  "token_hash" text not null unique constraint bsb_approval_links_token_hash_check check ("token_hash" ~ '^[0-9a-f]{64}$'),
+  "version" text not null,
+  "expires_at" timestamptz not null,
+  "used_at" timestamptz,
+  "created_at" timestamptz not null default now()
+);
+create index "approval_links_request_idx" on "better_supabase"."approval_links" ("request_id", "approver");
+alter table "better_supabase"."approval_links" enable row level security;
+revoke all on "better_supabase"."approval_links" from public, anon, authenticated;
+grant all on "better_supabase"."approval_links" to service_role;
 
 -- The policy a new request snapshots: the approval_floor rows the app declared
 -- (most specific first), else options.policies.
@@ -3266,6 +3465,171 @@ $$;
 revoke execute on function "better_supabase"."settle_approval"(uuid, text, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."settle_approval"(uuid, text, text) to service_role;
 
+-- Issues a link for one approver on one pending request, for the service role
+-- (the app's email job). The token is returned once; only its sha256 is kept,
+-- bound to the approver, the request and the request as it is now. The link
+-- opens the request in a signed-in session and proposes the decision; it
+-- decides nothing. decision is approved or rejected, expires_in an interval
+-- such as '3 days' (default 3 days).
+create or replace function "better_supabase"."issue_approval_link"(request_id uuid, approver uuid, decision text default 'approved', expires_in text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_req "better_supabase"."approval_requests"%rowtype;
+  v_token text := encode(extensions.gen_random_bytes(24), 'hex');
+  v_expires timestamptz;
+  v_id uuid;
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'only the service role issues approval links' using errcode = '42501', hint = 'APPROVAL_FORBIDDEN';
+  end if;
+  if issue_approval_link.approver is null or issue_approval_link.decision not in ('approved', 'rejected') then
+    raise exception 'a link needs an approver and a decision of approved or rejected' using errcode = '22023', hint = 'APPROVAL_LINK_INVALID';
+  end if;
+  if issue_approval_link.expires_in is not null and issue_approval_link.expires_in !~ '^[0-9]+ (seconds?|minutes?|hours?|days?)$' then
+    raise exception 'expires_in looks like 3 days' using errcode = '22023', hint = 'APPROVAL_LINK_INVALID';
+  end if;
+  select * into v_req from "better_supabase"."approval_requests" r where r."id" = issue_approval_link.request_id for update;
+  if not found then
+    raise exception 'approval request not found' using errcode = 'P0002', hint = 'APPROVAL_NOT_FOUND';
+  end if;
+  if v_req."status" <> 'pending' then
+    raise exception 'this request is no longer pending' using errcode = '22023', hint = 'APPROVAL_CLOSED';
+  end if;
+  if exists (select 1 from "better_supabase"."approval_items" x where x."request_id" = v_req."id") then
+    raise exception 'a request with items is decided in the app, not from a link' using errcode = '22023', hint = 'APPROVAL_LINK_INVALID';
+  end if;
+  v_expires := now() + coalesce(issue_approval_link.expires_in, '3 days')::interval;
+  if v_req."expires_at" is not null then
+    v_expires := least(v_expires, v_req."expires_at");
+  end if;
+  insert into "better_supabase"."approval_links" ("request_id", "tenant_id", "approver", "decision", "token_hash", "version", "expires_at")
+  values (v_req."id", v_req."tenant_id", issue_approval_link.approver, issue_approval_link.decision, encode(extensions.digest(convert_to(v_token, 'utf8'), 'sha256'), 'hex'), encode(extensions.digest(convert_to(jsonb_build_object('status', v_req."status"::text, 'step', v_req."step", 'policy', v_req."policy", 'reason', v_req."reason", 'payload', v_req."payload", 'expiresAt', v_req."expires_at", 'fingerprint', v_req."fingerprint", 'decisions', (select count(*) from "better_supabase"."approval_decisions" x where x."request_id" = v_req."id"))::text, 'utf8'), 'sha256'), 'hex'), v_expires)
+  returning "id" into v_id;
+  return jsonb_build_object('id', v_id, 'token', v_token, 'requestId', v_req."id", 'decision', issue_approval_link.decision, 'expiresAt', v_expires);
+end;
+$$;
+revoke execute on function "better_supabase"."issue_approval_link"(uuid, uuid, text, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."issue_approval_link"(uuid, uuid, text, text) to service_role;
+
+-- Resolves a link for the signed-in caller without using it: the request, the
+-- decision the link proposes and whether the confirm step needs a recent
+-- sign-in or a second factor. It is refused for any user but the approver the
+-- link was issued to, once the link was used or expired, and when the request
+-- changed after the link was sent.
+create or replace function "better_supabase"."open_approval_link"(token text)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_link "better_supabase"."approval_links"%rowtype;
+  v_req "better_supabase"."approval_requests"%rowtype;
+begin
+  if auth.uid() is null then
+    raise exception 'sign in to open this approval link' using errcode = '28000', hint = 'APPROVAL_LINK_SIGNIN_REQUIRED';
+  end if;
+  select * into v_link from "better_supabase"."approval_links" x
+    where x."token_hash" = encode(extensions.digest(convert_to(open_approval_link.token, 'utf8'), 'sha256'), 'hex');
+  if not found then
+    raise exception 'this approval link is not valid' using errcode = 'P0002', hint = 'APPROVAL_LINK_NOT_FOUND';
+  end if;
+  if v_link."approver" is distinct from auth.uid() then
+    raise exception 'this approval link was sent to someone else' using errcode = '42501', hint = 'APPROVAL_LINK_FORBIDDEN';
+  end if;
+  if v_link."used_at" is not null then
+    raise exception 'this approval link was already used' using errcode = 'PT409', hint = 'APPROVAL_LINK_USED';
+  end if;
+  if v_link."expires_at" <= now() then
+    raise exception 'this approval link has expired' using errcode = '22023', hint = 'APPROVAL_LINK_EXPIRED';
+  end if;
+  select * into v_req from "better_supabase"."approval_requests" r where r."id" = v_link."request_id";
+  if not found then
+    raise exception 'approval request not found' using errcode = 'P0002', hint = 'APPROVAL_NOT_FOUND';
+  end if;
+  if v_req."status" <> 'pending' or v_link."version" <> encode(extensions.digest(convert_to(jsonb_build_object('status', v_req."status"::text, 'step', v_req."step", 'policy', v_req."policy", 'reason', v_req."reason", 'payload', v_req."payload", 'expiresAt', v_req."expires_at", 'fingerprint', v_req."fingerprint", 'decisions', (select count(*) from "better_supabase"."approval_decisions" x where x."request_id" = v_req."id"))::text, 'utf8'), 'sha256'), 'hex') then
+    raise exception 'this approval request changed after the link was sent' using errcode = 'PT409', hint = 'APPROVAL_LINK_STALE';
+  end if;
+  return jsonb_build_object('request', jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'action', v_req."action", 'status', v_req."status", 'step', v_req."step", 'steps', v_req."policy" -> 'steps', 'requestedBy', v_req."requested_by", 'reason', v_req."reason", 'payload', v_req."payload", 'expiresAt', v_req."expires_at", 'decidedAt', v_req."decided_at", 'mode', coalesce(v_req."policy" ->> 'mode', 'authorize'), 'fingerprint', v_req."fingerprint", 'consumedAt', v_req."consumed_at", 'createdAt', v_req."created_at"), 'decision', v_link."decision", 'expiresAt', v_link."expires_at", 'stepUp', jsonb_build_object('required', false, 'mfa', false, 'within', (interval '10 minutes')::text));
+end;
+$$;
+revoke execute on function "better_supabase"."open_approval_link"(text) from public, anon;
+grant execute on function "better_supabase"."open_approval_link"(text) to authenticated, service_role;
+
+-- Confirms a link: the one place a link decides, and only for its approver
+-- in a signed-in session. It uses the link once, then decides through
+-- decide_approval, so the approver check, the steps and the events are the
+-- same as in the app. Above the step-up threshold of the request's kind the
+-- caller must have signed in recently (and passed MFA when the kind asks).
+create or replace function "better_supabase"."confirm_approval_link"(token text, comment text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_link "better_supabase"."approval_links"%rowtype;
+  v_req "better_supabase"."approval_requests"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if auth.uid() is null then
+    raise exception 'sign in to open this approval link' using errcode = '28000', hint = 'APPROVAL_LINK_SIGNIN_REQUIRED';
+  end if;
+  select * into v_link from "better_supabase"."approval_links" x
+    where x."token_hash" = encode(extensions.digest(convert_to(confirm_approval_link.token, 'utf8'), 'sha256'), 'hex') for update;
+  if not found then
+    raise exception 'this approval link is not valid' using errcode = 'P0002', hint = 'APPROVAL_LINK_NOT_FOUND';
+  end if;
+  if v_link."approver" is distinct from auth.uid() then
+    raise exception 'this approval link was sent to someone else' using errcode = '42501', hint = 'APPROVAL_LINK_FORBIDDEN';
+  end if;
+  if v_link."used_at" is not null then
+    raise exception 'this approval link was already used' using errcode = 'PT409', hint = 'APPROVAL_LINK_USED';
+  end if;
+  if v_link."expires_at" <= now() then
+    raise exception 'this approval link has expired' using errcode = '22023', hint = 'APPROVAL_LINK_EXPIRED';
+  end if;
+  select * into v_req from "better_supabase"."approval_requests" r where r."id" = v_link."request_id" for update;
+  if not found then
+    raise exception 'approval request not found' using errcode = 'P0002', hint = 'APPROVAL_NOT_FOUND';
+  end if;
+  if v_req."status" <> 'pending' or v_link."version" <> encode(extensions.digest(convert_to(jsonb_build_object('status', v_req."status"::text, 'step', v_req."step", 'policy', v_req."policy", 'reason', v_req."reason", 'payload', v_req."payload", 'expiresAt', v_req."expires_at", 'fingerprint', v_req."fingerprint", 'decisions', (select count(*) from "better_supabase"."approval_decisions" x where x."request_id" = v_req."id"))::text, 'utf8'), 'sha256'), 'hex') then
+    raise exception 'this approval request changed after the link was sent' using errcode = 'PT409', hint = 'APPROVAL_LINK_STALE';
+  end if;
+  if false then
+    if coalesce(
+    (select to_timestamp(max((a.entry ->> 'timestamp')::double precision))
+       from jsonb_array_elements(case when jsonb_typeof(auth.jwt() -> 'amr') = 'array' then auth.jwt() -> 'amr' else '[]'::jsonb end) a(entry)
+       where a.entry ->> 'timestamp' ~ '^[0-9]+$'),
+    to_timestamp(nullif(auth.jwt() ->> 'iat', '')::double precision)) is null or coalesce(
+    (select to_timestamp(max((a.entry ->> 'timestamp')::double precision))
+       from jsonb_array_elements(case when jsonb_typeof(auth.jwt() -> 'amr') = 'array' then auth.jwt() -> 'amr' else '[]'::jsonb end) a(entry)
+       where a.entry ->> 'timestamp' ~ '^[0-9]+$'),
+    to_timestamp(nullif(auth.jwt() ->> 'iat', '')::double precision)) < now() - interval '10 minutes' then
+      raise exception 'sign in again to confirm this approval' using errcode = '28000', hint = 'APPROVAL_STEP_UP_REQUIRED';
+    end if;
+    if false and not better_supabase.mfa_satisfied() then
+      raise exception 'confirm with your second factor to finish this approval' using errcode = '28000', hint = 'APPROVAL_STEP_UP_REQUIRED';
+    end if;
+  end if;
+  update "better_supabase"."approval_links" x set "used_at" = now() where x."id" = v_link."id";
+  return "better_supabase"."decide_approval"(v_req."id", v_link."decision", confirm_approval_link.comment, null);
+end;
+$$;
+revoke execute on function "better_supabase"."confirm_approval_link"(text, text) from public, anon;
+grant execute on function "better_supabase"."confirm_approval_link"(text, text) to authenticated, service_role;
+
+
 -- Hands the caller's place on the current step to another user.
 create or replace function "better_supabase"."delegate_approval"(request_id uuid, to_user uuid, comment text default null)
 returns jsonb
@@ -3979,7 +4343,7 @@ rollback;
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_077_approvals.sql
 -- better-supabase module: approvals
 -- @bsb-block approvals@8 managed
--- @bsb-hash sha256:03ab1c7a6a636498abaee239b7169f9e87297330aa8e7e17ebc016b86986eb2f
+-- @bsb-hash sha256:44eed6442339f6ec0be083db3c5e14f5197a84b9416c017bf1e04bed89239149
 -- Approval requests with steps per subject type and action: approvers by permission, role, team, user or the requester's manager, a required count, delegation, expiry and reminders. Tenants tighten the configured policies with conditions and a confirm or authorize mode, and an approval is consumed once against a request fingerprint. The final approval runs a state-machine transition or a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4068,6 +4432,23 @@ grant all on "app_private"."approval_items" to service_role;
 create policy bsb_approval_items_read on "app_private"."approval_items"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('approvals.read'))));
+
+create table "app_private"."approval_links" (
+  "id" uuid primary key default gen_random_uuid(),
+  "request_id" uuid not null references "app_private"."approval_requests" ("id") on delete cascade,
+  "tenant_id" uuid not null,
+  "approver" uuid not null,
+  "decision" text not null constraint bsb_approval_links_decision_check check ("decision" in ('approved', 'rejected')),
+  "token_hash" text not null unique constraint bsb_approval_links_token_hash_check check ("token_hash" ~ '^[0-9a-f]{64}$'),
+  "version" text not null,
+  "expires_at" timestamptz not null,
+  "used_at" timestamptz,
+  "created_at" timestamptz not null default now()
+);
+create index "approval_links_request_idx" on "app_private"."approval_links" ("request_id", "approver");
+alter table "app_private"."approval_links" enable row level security;
+revoke all on "app_private"."approval_links" from public, anon, authenticated;
+grant all on "app_private"."approval_links" to service_role;
 
 -- The policy a new request snapshots: the approval_floor rows the app declared
 -- (most specific first), else options.policies.
@@ -5121,6 +5502,171 @@ $$;
 revoke execute on function "app_private"."settle_approval"(uuid, text, text) from public, anon, authenticated;
 grant execute on function "app_private"."settle_approval"(uuid, text, text) to service_role;
 
+-- Issues a link for one approver on one pending request, for the service role
+-- (the app's email job). The token is returned once; only its sha256 is kept,
+-- bound to the approver, the request and the request as it is now. The link
+-- opens the request in a signed-in session and proposes the decision; it
+-- decides nothing. decision is approved or rejected, expires_in an interval
+-- such as '3 days' (default 3 days).
+create or replace function "app_private"."issue_approval_link"(request_id uuid, approver uuid, decision text default 'approved', expires_in text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_req "app_private"."approval_requests"%rowtype;
+  v_token text := encode(extensions.gen_random_bytes(24), 'hex');
+  v_expires timestamptz;
+  v_id uuid;
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'only the service role issues approval links' using errcode = '42501', hint = 'APPROVAL_FORBIDDEN';
+  end if;
+  if issue_approval_link.approver is null or issue_approval_link.decision not in ('approved', 'rejected') then
+    raise exception 'a link needs an approver and a decision of approved or rejected' using errcode = '22023', hint = 'APPROVAL_LINK_INVALID';
+  end if;
+  if issue_approval_link.expires_in is not null and issue_approval_link.expires_in !~ '^[0-9]+ (seconds?|minutes?|hours?|days?)$' then
+    raise exception 'expires_in looks like 3 days' using errcode = '22023', hint = 'APPROVAL_LINK_INVALID';
+  end if;
+  select * into v_req from "app_private"."approval_requests" r where r."id" = issue_approval_link.request_id for update;
+  if not found then
+    raise exception 'approval request not found' using errcode = 'P0002', hint = 'APPROVAL_NOT_FOUND';
+  end if;
+  if v_req."status" <> 'pending' then
+    raise exception 'this request is no longer pending' using errcode = '22023', hint = 'APPROVAL_CLOSED';
+  end if;
+  if exists (select 1 from "app_private"."approval_items" x where x."request_id" = v_req."id") then
+    raise exception 'a request with items is decided in the app, not from a link' using errcode = '22023', hint = 'APPROVAL_LINK_INVALID';
+  end if;
+  v_expires := now() + coalesce(issue_approval_link.expires_in, '3 days')::interval;
+  if v_req."expires_at" is not null then
+    v_expires := least(v_expires, v_req."expires_at");
+  end if;
+  insert into "app_private"."approval_links" ("request_id", "tenant_id", "approver", "decision", "token_hash", "version", "expires_at")
+  values (v_req."id", v_req."tenant_id", issue_approval_link.approver, issue_approval_link.decision, encode(extensions.digest(convert_to(v_token, 'utf8'), 'sha256'), 'hex'), encode(extensions.digest(convert_to(jsonb_build_object('status', v_req."status"::text, 'step', v_req."step", 'policy', v_req."policy", 'reason', v_req."reason", 'payload', v_req."payload", 'expiresAt', v_req."expires_at", 'fingerprint', v_req."fingerprint", 'decisions', (select count(*) from "app_private"."approval_decisions" x where x."request_id" = v_req."id"))::text, 'utf8'), 'sha256'), 'hex'), v_expires)
+  returning "id" into v_id;
+  return jsonb_build_object('id', v_id, 'token', v_token, 'requestId', v_req."id", 'decision', issue_approval_link.decision, 'expiresAt', v_expires);
+end;
+$$;
+revoke execute on function "app_private"."issue_approval_link"(uuid, uuid, text, text) from public, anon, authenticated;
+grant execute on function "app_private"."issue_approval_link"(uuid, uuid, text, text) to service_role;
+
+-- Resolves a link for the signed-in caller without using it: the request, the
+-- decision the link proposes and whether the confirm step needs a recent
+-- sign-in or a second factor. It is refused for any user but the approver the
+-- link was issued to, once the link was used or expired, and when the request
+-- changed after the link was sent.
+create or replace function "app_private"."open_approval_link"(token text)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_link "app_private"."approval_links"%rowtype;
+  v_req "app_private"."approval_requests"%rowtype;
+begin
+  if auth.uid() is null then
+    raise exception 'sign in to open this approval link' using errcode = '28000', hint = 'APPROVAL_LINK_SIGNIN_REQUIRED';
+  end if;
+  select * into v_link from "app_private"."approval_links" x
+    where x."token_hash" = encode(extensions.digest(convert_to(open_approval_link.token, 'utf8'), 'sha256'), 'hex');
+  if not found then
+    raise exception 'this approval link is not valid' using errcode = 'P0002', hint = 'APPROVAL_LINK_NOT_FOUND';
+  end if;
+  if v_link."approver" is distinct from auth.uid() then
+    raise exception 'this approval link was sent to someone else' using errcode = '42501', hint = 'APPROVAL_LINK_FORBIDDEN';
+  end if;
+  if v_link."used_at" is not null then
+    raise exception 'this approval link was already used' using errcode = 'PT409', hint = 'APPROVAL_LINK_USED';
+  end if;
+  if v_link."expires_at" <= now() then
+    raise exception 'this approval link has expired' using errcode = '22023', hint = 'APPROVAL_LINK_EXPIRED';
+  end if;
+  select * into v_req from "app_private"."approval_requests" r where r."id" = v_link."request_id";
+  if not found then
+    raise exception 'approval request not found' using errcode = 'P0002', hint = 'APPROVAL_NOT_FOUND';
+  end if;
+  if v_req."status" <> 'pending' or v_link."version" <> encode(extensions.digest(convert_to(jsonb_build_object('status', v_req."status"::text, 'step', v_req."step", 'policy', v_req."policy", 'reason', v_req."reason", 'payload', v_req."payload", 'expiresAt', v_req."expires_at", 'fingerprint', v_req."fingerprint", 'decisions', (select count(*) from "app_private"."approval_decisions" x where x."request_id" = v_req."id"))::text, 'utf8'), 'sha256'), 'hex') then
+    raise exception 'this approval request changed after the link was sent' using errcode = 'PT409', hint = 'APPROVAL_LINK_STALE';
+  end if;
+  return jsonb_build_object('request', jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'action', v_req."action", 'status', v_req."status", 'step', v_req."step", 'steps', v_req."policy" -> 'steps', 'requestedBy', v_req."requested_by", 'reason', v_req."reason", 'payload', v_req."payload", 'expiresAt', v_req."expires_at", 'decidedAt', v_req."decided_at", 'mode', coalesce(v_req."policy" ->> 'mode', 'authorize'), 'fingerprint', v_req."fingerprint", 'consumedAt', v_req."consumed_at", 'createdAt', v_req."created_at"), 'decision', v_link."decision", 'expiresAt', v_link."expires_at", 'stepUp', jsonb_build_object('required', false, 'mfa', false, 'within', (interval '10 minutes')::text));
+end;
+$$;
+revoke execute on function "app_private"."open_approval_link"(text) from public, anon;
+grant execute on function "app_private"."open_approval_link"(text) to authenticated, service_role;
+
+-- Confirms a link: the one place a link decides, and only for its approver
+-- in a signed-in session. It uses the link once, then decides through
+-- decide_approval, so the approver check, the steps and the events are the
+-- same as in the app. Above the step-up threshold of the request's kind the
+-- caller must have signed in recently (and passed MFA when the kind asks).
+create or replace function "app_private"."confirm_approval_link"(token text, comment text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_link "app_private"."approval_links"%rowtype;
+  v_req "app_private"."approval_requests"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if auth.uid() is null then
+    raise exception 'sign in to open this approval link' using errcode = '28000', hint = 'APPROVAL_LINK_SIGNIN_REQUIRED';
+  end if;
+  select * into v_link from "app_private"."approval_links" x
+    where x."token_hash" = encode(extensions.digest(convert_to(confirm_approval_link.token, 'utf8'), 'sha256'), 'hex') for update;
+  if not found then
+    raise exception 'this approval link is not valid' using errcode = 'P0002', hint = 'APPROVAL_LINK_NOT_FOUND';
+  end if;
+  if v_link."approver" is distinct from auth.uid() then
+    raise exception 'this approval link was sent to someone else' using errcode = '42501', hint = 'APPROVAL_LINK_FORBIDDEN';
+  end if;
+  if v_link."used_at" is not null then
+    raise exception 'this approval link was already used' using errcode = 'PT409', hint = 'APPROVAL_LINK_USED';
+  end if;
+  if v_link."expires_at" <= now() then
+    raise exception 'this approval link has expired' using errcode = '22023', hint = 'APPROVAL_LINK_EXPIRED';
+  end if;
+  select * into v_req from "app_private"."approval_requests" r where r."id" = v_link."request_id" for update;
+  if not found then
+    raise exception 'approval request not found' using errcode = 'P0002', hint = 'APPROVAL_NOT_FOUND';
+  end if;
+  if v_req."status" <> 'pending' or v_link."version" <> encode(extensions.digest(convert_to(jsonb_build_object('status', v_req."status"::text, 'step', v_req."step", 'policy', v_req."policy", 'reason', v_req."reason", 'payload', v_req."payload", 'expiresAt', v_req."expires_at", 'fingerprint', v_req."fingerprint", 'decisions', (select count(*) from "app_private"."approval_decisions" x where x."request_id" = v_req."id"))::text, 'utf8'), 'sha256'), 'hex') then
+    raise exception 'this approval request changed after the link was sent' using errcode = 'PT409', hint = 'APPROVAL_LINK_STALE';
+  end if;
+  if false then
+    if coalesce(
+    (select to_timestamp(max((a.entry ->> 'timestamp')::double precision))
+       from jsonb_array_elements(case when jsonb_typeof(auth.jwt() -> 'amr') = 'array' then auth.jwt() -> 'amr' else '[]'::jsonb end) a(entry)
+       where a.entry ->> 'timestamp' ~ '^[0-9]+$'),
+    to_timestamp(nullif(auth.jwt() ->> 'iat', '')::double precision)) is null or coalesce(
+    (select to_timestamp(max((a.entry ->> 'timestamp')::double precision))
+       from jsonb_array_elements(case when jsonb_typeof(auth.jwt() -> 'amr') = 'array' then auth.jwt() -> 'amr' else '[]'::jsonb end) a(entry)
+       where a.entry ->> 'timestamp' ~ '^[0-9]+$'),
+    to_timestamp(nullif(auth.jwt() ->> 'iat', '')::double precision)) < now() - interval '10 minutes' then
+      raise exception 'sign in again to confirm this approval' using errcode = '28000', hint = 'APPROVAL_STEP_UP_REQUIRED';
+    end if;
+    if false and not coalesce(auth.jwt() ->> 'aal', 'aal1') = 'aal2' then
+      raise exception 'confirm with your second factor to finish this approval' using errcode = '28000', hint = 'APPROVAL_STEP_UP_REQUIRED';
+    end if;
+  end if;
+  update "app_private"."approval_links" x set "used_at" = now() where x."id" = v_link."id";
+  return "app_private"."decide_approval"(v_req."id", v_link."decision", confirm_approval_link.comment, null);
+end;
+$$;
+revoke execute on function "app_private"."confirm_approval_link"(text, text) from public, anon;
+grant execute on function "app_private"."confirm_approval_link"(text, text) to authenticated, service_role;
+
+
 -- Hands the caller's place on the current step to another user.
 create or replace function "app_private"."delegate_approval"(request_id uuid, to_user uuid, comment text default null)
 returns jsonb
@@ -5797,7 +6343,7 @@ rollback;
 -- ==== api schema: schema supabase/schemas/900_better_supabase_077_approvals.sql
 -- better-supabase module: approvals
 -- @bsb-block approvals@8 managed
--- @bsb-hash sha256:db5f93c01cf8abded8c3163ed9b80668badea9e1a26842500ef97b358f0318ef
+-- @bsb-hash sha256:ecab6a2c55c0cd5957ad966d3f05620e5cd36861cd1ca82b160c26cd0a5a4645
 -- Approval requests with steps per subject type and action: approvers by permission, role, team, user or the requester's manager, a required count, delegation, expiry and reminders. Tenants tighten the configured policies with conditions and a confirm or authorize mode, and an approval is consumed once against a request fingerprint. The final approval runs a state-machine transition or a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5881,6 +6427,23 @@ grant all on "better_supabase"."approval_items" to service_role;
 create policy bsb_approval_items_read on "better_supabase"."approval_items"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('approvals.read'))));
+
+create table "better_supabase"."approval_links" (
+  "id" uuid primary key default gen_random_uuid(),
+  "request_id" uuid not null references "better_supabase"."approval_requests" ("id") on delete cascade,
+  "tenant_id" uuid not null,
+  "approver" uuid not null,
+  "decision" text not null constraint bsb_approval_links_decision_check check ("decision" in ('approved', 'rejected')),
+  "token_hash" text not null unique constraint bsb_approval_links_token_hash_check check ("token_hash" ~ '^[0-9a-f]{64}$'),
+  "version" text not null,
+  "expires_at" timestamptz not null,
+  "used_at" timestamptz,
+  "created_at" timestamptz not null default now()
+);
+create index "approval_links_request_idx" on "better_supabase"."approval_links" ("request_id", "approver");
+alter table "better_supabase"."approval_links" enable row level security;
+revoke all on "better_supabase"."approval_links" from public, anon, authenticated;
+grant all on "better_supabase"."approval_links" to service_role;
 
 -- The policy a new request snapshots: the approval_floor rows the app declared
 -- (most specific first), else options.policies.
@@ -6934,6 +7497,171 @@ $$;
 revoke execute on function "better_supabase"."settle_approval"(uuid, text, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."settle_approval"(uuid, text, text) to service_role;
 
+-- Issues a link for one approver on one pending request, for the service role
+-- (the app's email job). The token is returned once; only its sha256 is kept,
+-- bound to the approver, the request and the request as it is now. The link
+-- opens the request in a signed-in session and proposes the decision; it
+-- decides nothing. decision is approved or rejected, expires_in an interval
+-- such as '3 days' (default 3 days).
+create or replace function "better_supabase"."issue_approval_link"(request_id uuid, approver uuid, decision text default 'approved', expires_in text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_req "better_supabase"."approval_requests"%rowtype;
+  v_token text := encode(extensions.gen_random_bytes(24), 'hex');
+  v_expires timestamptz;
+  v_id uuid;
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'only the service role issues approval links' using errcode = '42501', hint = 'APPROVAL_FORBIDDEN';
+  end if;
+  if issue_approval_link.approver is null or issue_approval_link.decision not in ('approved', 'rejected') then
+    raise exception 'a link needs an approver and a decision of approved or rejected' using errcode = '22023', hint = 'APPROVAL_LINK_INVALID';
+  end if;
+  if issue_approval_link.expires_in is not null and issue_approval_link.expires_in !~ '^[0-9]+ (seconds?|minutes?|hours?|days?)$' then
+    raise exception 'expires_in looks like 3 days' using errcode = '22023', hint = 'APPROVAL_LINK_INVALID';
+  end if;
+  select * into v_req from "better_supabase"."approval_requests" r where r."id" = issue_approval_link.request_id for update;
+  if not found then
+    raise exception 'approval request not found' using errcode = 'P0002', hint = 'APPROVAL_NOT_FOUND';
+  end if;
+  if v_req."status" <> 'pending' then
+    raise exception 'this request is no longer pending' using errcode = '22023', hint = 'APPROVAL_CLOSED';
+  end if;
+  if exists (select 1 from "better_supabase"."approval_items" x where x."request_id" = v_req."id") then
+    raise exception 'a request with items is decided in the app, not from a link' using errcode = '22023', hint = 'APPROVAL_LINK_INVALID';
+  end if;
+  v_expires := now() + coalesce(issue_approval_link.expires_in, '3 days')::interval;
+  if v_req."expires_at" is not null then
+    v_expires := least(v_expires, v_req."expires_at");
+  end if;
+  insert into "better_supabase"."approval_links" ("request_id", "tenant_id", "approver", "decision", "token_hash", "version", "expires_at")
+  values (v_req."id", v_req."tenant_id", issue_approval_link.approver, issue_approval_link.decision, encode(extensions.digest(convert_to(v_token, 'utf8'), 'sha256'), 'hex'), encode(extensions.digest(convert_to(jsonb_build_object('status', v_req."status"::text, 'step', v_req."step", 'policy', v_req."policy", 'reason', v_req."reason", 'payload', v_req."payload", 'expiresAt', v_req."expires_at", 'fingerprint', v_req."fingerprint", 'decisions', (select count(*) from "better_supabase"."approval_decisions" x where x."request_id" = v_req."id"))::text, 'utf8'), 'sha256'), 'hex'), v_expires)
+  returning "id" into v_id;
+  return jsonb_build_object('id', v_id, 'token', v_token, 'requestId', v_req."id", 'decision', issue_approval_link.decision, 'expiresAt', v_expires);
+end;
+$$;
+revoke execute on function "better_supabase"."issue_approval_link"(uuid, uuid, text, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."issue_approval_link"(uuid, uuid, text, text) to service_role;
+
+-- Resolves a link for the signed-in caller without using it: the request, the
+-- decision the link proposes and whether the confirm step needs a recent
+-- sign-in or a second factor. It is refused for any user but the approver the
+-- link was issued to, once the link was used or expired, and when the request
+-- changed after the link was sent.
+create or replace function "better_supabase"."open_approval_link"(token text)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_link "better_supabase"."approval_links"%rowtype;
+  v_req "better_supabase"."approval_requests"%rowtype;
+begin
+  if auth.uid() is null then
+    raise exception 'sign in to open this approval link' using errcode = '28000', hint = 'APPROVAL_LINK_SIGNIN_REQUIRED';
+  end if;
+  select * into v_link from "better_supabase"."approval_links" x
+    where x."token_hash" = encode(extensions.digest(convert_to(open_approval_link.token, 'utf8'), 'sha256'), 'hex');
+  if not found then
+    raise exception 'this approval link is not valid' using errcode = 'P0002', hint = 'APPROVAL_LINK_NOT_FOUND';
+  end if;
+  if v_link."approver" is distinct from auth.uid() then
+    raise exception 'this approval link was sent to someone else' using errcode = '42501', hint = 'APPROVAL_LINK_FORBIDDEN';
+  end if;
+  if v_link."used_at" is not null then
+    raise exception 'this approval link was already used' using errcode = 'PT409', hint = 'APPROVAL_LINK_USED';
+  end if;
+  if v_link."expires_at" <= now() then
+    raise exception 'this approval link has expired' using errcode = '22023', hint = 'APPROVAL_LINK_EXPIRED';
+  end if;
+  select * into v_req from "better_supabase"."approval_requests" r where r."id" = v_link."request_id";
+  if not found then
+    raise exception 'approval request not found' using errcode = 'P0002', hint = 'APPROVAL_NOT_FOUND';
+  end if;
+  if v_req."status" <> 'pending' or v_link."version" <> encode(extensions.digest(convert_to(jsonb_build_object('status', v_req."status"::text, 'step', v_req."step", 'policy', v_req."policy", 'reason', v_req."reason", 'payload', v_req."payload", 'expiresAt', v_req."expires_at", 'fingerprint', v_req."fingerprint", 'decisions', (select count(*) from "better_supabase"."approval_decisions" x where x."request_id" = v_req."id"))::text, 'utf8'), 'sha256'), 'hex') then
+    raise exception 'this approval request changed after the link was sent' using errcode = 'PT409', hint = 'APPROVAL_LINK_STALE';
+  end if;
+  return jsonb_build_object('request', jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'action', v_req."action", 'status', v_req."status", 'step', v_req."step", 'steps', v_req."policy" -> 'steps', 'requestedBy', v_req."requested_by", 'reason', v_req."reason", 'payload', v_req."payload", 'expiresAt', v_req."expires_at", 'decidedAt', v_req."decided_at", 'mode', coalesce(v_req."policy" ->> 'mode', 'authorize'), 'fingerprint', v_req."fingerprint", 'consumedAt', v_req."consumed_at", 'createdAt', v_req."created_at"), 'decision', v_link."decision", 'expiresAt', v_link."expires_at", 'stepUp', jsonb_build_object('required', false, 'mfa', false, 'within', (interval '10 minutes')::text));
+end;
+$$;
+revoke execute on function "better_supabase"."open_approval_link"(text) from public, anon;
+grant execute on function "better_supabase"."open_approval_link"(text) to authenticated, service_role;
+
+-- Confirms a link: the one place a link decides, and only for its approver
+-- in a signed-in session. It uses the link once, then decides through
+-- decide_approval, so the approver check, the steps and the events are the
+-- same as in the app. Above the step-up threshold of the request's kind the
+-- caller must have signed in recently (and passed MFA when the kind asks).
+create or replace function "better_supabase"."confirm_approval_link"(token text, comment text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_link "better_supabase"."approval_links"%rowtype;
+  v_req "better_supabase"."approval_requests"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if auth.uid() is null then
+    raise exception 'sign in to open this approval link' using errcode = '28000', hint = 'APPROVAL_LINK_SIGNIN_REQUIRED';
+  end if;
+  select * into v_link from "better_supabase"."approval_links" x
+    where x."token_hash" = encode(extensions.digest(convert_to(confirm_approval_link.token, 'utf8'), 'sha256'), 'hex') for update;
+  if not found then
+    raise exception 'this approval link is not valid' using errcode = 'P0002', hint = 'APPROVAL_LINK_NOT_FOUND';
+  end if;
+  if v_link."approver" is distinct from auth.uid() then
+    raise exception 'this approval link was sent to someone else' using errcode = '42501', hint = 'APPROVAL_LINK_FORBIDDEN';
+  end if;
+  if v_link."used_at" is not null then
+    raise exception 'this approval link was already used' using errcode = 'PT409', hint = 'APPROVAL_LINK_USED';
+  end if;
+  if v_link."expires_at" <= now() then
+    raise exception 'this approval link has expired' using errcode = '22023', hint = 'APPROVAL_LINK_EXPIRED';
+  end if;
+  select * into v_req from "better_supabase"."approval_requests" r where r."id" = v_link."request_id" for update;
+  if not found then
+    raise exception 'approval request not found' using errcode = 'P0002', hint = 'APPROVAL_NOT_FOUND';
+  end if;
+  if v_req."status" <> 'pending' or v_link."version" <> encode(extensions.digest(convert_to(jsonb_build_object('status', v_req."status"::text, 'step', v_req."step", 'policy', v_req."policy", 'reason', v_req."reason", 'payload', v_req."payload", 'expiresAt', v_req."expires_at", 'fingerprint', v_req."fingerprint", 'decisions', (select count(*) from "better_supabase"."approval_decisions" x where x."request_id" = v_req."id"))::text, 'utf8'), 'sha256'), 'hex') then
+    raise exception 'this approval request changed after the link was sent' using errcode = 'PT409', hint = 'APPROVAL_LINK_STALE';
+  end if;
+  if false then
+    if coalesce(
+    (select to_timestamp(max((a.entry ->> 'timestamp')::double precision))
+       from jsonb_array_elements(case when jsonb_typeof(auth.jwt() -> 'amr') = 'array' then auth.jwt() -> 'amr' else '[]'::jsonb end) a(entry)
+       where a.entry ->> 'timestamp' ~ '^[0-9]+$'),
+    to_timestamp(nullif(auth.jwt() ->> 'iat', '')::double precision)) is null or coalesce(
+    (select to_timestamp(max((a.entry ->> 'timestamp')::double precision))
+       from jsonb_array_elements(case when jsonb_typeof(auth.jwt() -> 'amr') = 'array' then auth.jwt() -> 'amr' else '[]'::jsonb end) a(entry)
+       where a.entry ->> 'timestamp' ~ '^[0-9]+$'),
+    to_timestamp(nullif(auth.jwt() ->> 'iat', '')::double precision)) < now() - interval '10 minutes' then
+      raise exception 'sign in again to confirm this approval' using errcode = '28000', hint = 'APPROVAL_STEP_UP_REQUIRED';
+    end if;
+    if false and not coalesce(auth.jwt() ->> 'aal', 'aal1') = 'aal2' then
+      raise exception 'confirm with your second factor to finish this approval' using errcode = '28000', hint = 'APPROVAL_STEP_UP_REQUIRED';
+    end if;
+  end if;
+  update "better_supabase"."approval_links" x set "used_at" = now() where x."id" = v_link."id";
+  return "better_supabase"."decide_approval"(v_req."id", v_link."decision", confirm_approval_link.comment, null);
+end;
+$$;
+revoke execute on function "better_supabase"."confirm_approval_link"(text, text) from public, anon;
+grant execute on function "better_supabase"."confirm_approval_link"(text, text) to authenticated, service_role;
+
+
 -- Hands the caller's place on the current step to another user.
 create or replace function "better_supabase"."delegate_approval"(request_id uuid, to_user uuid, comment text default null)
 returns jsonb
@@ -7677,6 +8405,34 @@ as $$ select "better_supabase"."settle_approval"($1, $2, $3) $$;
 revoke execute on function "api"."settle_approval"(uuid, text, text) from public, anon, authenticated;
 grant execute on function "api"."settle_approval"(uuid, text, text) to service_role;
 
+create or replace function "api"."issue_approval_link"(request_id uuid, approver uuid, decision text default 'approved', expires_in text default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."issue_approval_link"($1, $2, $3, $4) $$;
+revoke execute on function "api"."issue_approval_link"(uuid, uuid, text, text) from public, anon, authenticated;
+grant execute on function "api"."issue_approval_link"(uuid, uuid, text, text) to service_role;
+
+create or replace function "api"."open_approval_link"(token text)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."open_approval_link"($1) $$;
+revoke execute on function "api"."open_approval_link"(text) from public, anon;
+grant execute on function "api"."open_approval_link"(text) to authenticated, service_role;
+
+create or replace function "api"."confirm_approval_link"(token text, comment text default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."confirm_approval_link"($1, $2) $$;
+revoke execute on function "api"."confirm_approval_link"(text, text) from public, anon;
+grant execute on function "api"."confirm_approval_link"(text, text) to authenticated, service_role;
+
 create or replace function "api"."delegate_approval"(request_id uuid, to_user uuid, comment text default null)
 returns jsonb
 language sql
@@ -7832,7 +8588,7 @@ rollback;
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_077_approvals.sql
 -- better-supabase module: approvals
 -- @bsb-block approvals@8 managed
--- @bsb-hash sha256:d422ef83b3f1d54fe8ae7318b7fac1cbb8da2867eef27d1ce495e5904e901359
+-- @bsb-hash sha256:fa9ce289829209fe54aae21dae1ffa165943c4da18d3ff99201781556e00d447
 -- Approval requests with steps per subject type and action: approvers by permission, role, team, user or the requester's manager, a required count, delegation, expiry and reminders. Tenants tighten the configured policies with conditions and a confirm or authorize mode, and an approval is consumed once against a request fingerprint. The final approval runs a state-machine transition or a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7908,6 +8664,21 @@ grant all on "better_supabase"."approval_items" to service_role;
 create policy bsb_approval_items_select on "better_supabase"."approval_items"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('approvals.read'))));
+
+-- better_supabase.approval_links is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."approval_links" add column if not exists "id" uuid default gen_random_uuid();
+alter table "better_supabase"."approval_links" add column if not exists "request_id" uuid references "better_supabase"."approval_requests" ("id") on delete cascade;
+alter table "better_supabase"."approval_links" add column if not exists "tenant_id" uuid;
+alter table "better_supabase"."approval_links" add column if not exists "approver" uuid;
+alter table "better_supabase"."approval_links" add column if not exists "decision" text constraint bsb_approval_links_decision_check check ("decision" in ('approved', 'rejected'));
+alter table "better_supabase"."approval_links" add column if not exists "token_hash" text constraint bsb_approval_links_token_hash_check check ("token_hash" ~ '^[0-9a-f]{64}$');
+alter table "better_supabase"."approval_links" add column if not exists "version" text;
+alter table "better_supabase"."approval_links" add column if not exists "expires_at" timestamptz;
+alter table "better_supabase"."approval_links" add column if not exists "used_at" timestamptz;
+alter table "better_supabase"."approval_links" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "approval_links_request_idx" on "better_supabase"."approval_links" ("request_id", "approver");
+alter table "better_supabase"."approval_links" enable row level security;
+grant all on "better_supabase"."approval_links" to service_role;
 
 -- The policy a new request snapshots: the approval_floor rows the app declared
 -- (most specific first), else options.policies.
@@ -8961,6 +9732,171 @@ $$;
 revoke execute on function "better_supabase"."settle_approval"(uuid, text, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."settle_approval"(uuid, text, text) to service_role;
 
+-- Issues a link for one approver on one pending request, for the service role
+-- (the app's email job). The token is returned once; only its sha256 is kept,
+-- bound to the approver, the request and the request as it is now. The link
+-- opens the request in a signed-in session and proposes the decision; it
+-- decides nothing. decision is approved or rejected, expires_in an interval
+-- such as '3 days' (default 3 days).
+create or replace function "better_supabase"."issue_approval_link"(request_id uuid, approver uuid, decision text default 'approved', expires_in text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_req "better_supabase"."approval_requests"%rowtype;
+  v_token text := encode(extensions.gen_random_bytes(24), 'hex');
+  v_expires timestamptz;
+  v_id uuid;
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'only the service role issues approval links' using errcode = '42501', hint = 'APPROVAL_FORBIDDEN';
+  end if;
+  if issue_approval_link.approver is null or issue_approval_link.decision not in ('approved', 'rejected') then
+    raise exception 'a link needs an approver and a decision of approved or rejected' using errcode = '22023', hint = 'APPROVAL_LINK_INVALID';
+  end if;
+  if issue_approval_link.expires_in is not null and issue_approval_link.expires_in !~ '^[0-9]+ (seconds?|minutes?|hours?|days?)$' then
+    raise exception 'expires_in looks like 3 days' using errcode = '22023', hint = 'APPROVAL_LINK_INVALID';
+  end if;
+  select * into v_req from "better_supabase"."approval_requests" r where r."id" = issue_approval_link.request_id for update;
+  if not found then
+    raise exception 'approval request not found' using errcode = 'P0002', hint = 'APPROVAL_NOT_FOUND';
+  end if;
+  if v_req."status" <> 'pending' then
+    raise exception 'this request is no longer pending' using errcode = '22023', hint = 'APPROVAL_CLOSED';
+  end if;
+  if exists (select 1 from "better_supabase"."approval_items" x where x."request_id" = v_req."id") then
+    raise exception 'a request with items is decided in the app, not from a link' using errcode = '22023', hint = 'APPROVAL_LINK_INVALID';
+  end if;
+  v_expires := now() + coalesce(issue_approval_link.expires_in, '3 days')::interval;
+  if v_req."expires_at" is not null then
+    v_expires := least(v_expires, v_req."expires_at");
+  end if;
+  insert into "better_supabase"."approval_links" ("request_id", "tenant_id", "approver", "decision", "token_hash", "version", "expires_at")
+  values (v_req."id", v_req."tenant_id", issue_approval_link.approver, issue_approval_link.decision, encode(extensions.digest(convert_to(v_token, 'utf8'), 'sha256'), 'hex'), encode(extensions.digest(convert_to(jsonb_build_object('status', v_req."status"::text, 'step', v_req."step", 'policy', v_req."policy", 'reason', v_req."reason", 'payload', v_req."payload", 'expiresAt', v_req."expires_at", 'fingerprint', v_req."fingerprint", 'decisions', (select count(*) from "better_supabase"."approval_decisions" x where x."request_id" = v_req."id"))::text, 'utf8'), 'sha256'), 'hex'), v_expires)
+  returning "id" into v_id;
+  return jsonb_build_object('id', v_id, 'token', v_token, 'requestId', v_req."id", 'decision', issue_approval_link.decision, 'expiresAt', v_expires);
+end;
+$$;
+revoke execute on function "better_supabase"."issue_approval_link"(uuid, uuid, text, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."issue_approval_link"(uuid, uuid, text, text) to service_role;
+
+-- Resolves a link for the signed-in caller without using it: the request, the
+-- decision the link proposes and whether the confirm step needs a recent
+-- sign-in or a second factor. It is refused for any user but the approver the
+-- link was issued to, once the link was used or expired, and when the request
+-- changed after the link was sent.
+create or replace function "better_supabase"."open_approval_link"(token text)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_link "better_supabase"."approval_links"%rowtype;
+  v_req "better_supabase"."approval_requests"%rowtype;
+begin
+  if auth.uid() is null then
+    raise exception 'sign in to open this approval link' using errcode = '28000', hint = 'APPROVAL_LINK_SIGNIN_REQUIRED';
+  end if;
+  select * into v_link from "better_supabase"."approval_links" x
+    where x."token_hash" = encode(extensions.digest(convert_to(open_approval_link.token, 'utf8'), 'sha256'), 'hex');
+  if not found then
+    raise exception 'this approval link is not valid' using errcode = 'P0002', hint = 'APPROVAL_LINK_NOT_FOUND';
+  end if;
+  if v_link."approver" is distinct from auth.uid() then
+    raise exception 'this approval link was sent to someone else' using errcode = '42501', hint = 'APPROVAL_LINK_FORBIDDEN';
+  end if;
+  if v_link."used_at" is not null then
+    raise exception 'this approval link was already used' using errcode = 'PT409', hint = 'APPROVAL_LINK_USED';
+  end if;
+  if v_link."expires_at" <= now() then
+    raise exception 'this approval link has expired' using errcode = '22023', hint = 'APPROVAL_LINK_EXPIRED';
+  end if;
+  select * into v_req from "better_supabase"."approval_requests" r where r."id" = v_link."request_id";
+  if not found then
+    raise exception 'approval request not found' using errcode = 'P0002', hint = 'APPROVAL_NOT_FOUND';
+  end if;
+  if v_req."status" <> 'pending' or v_link."version" <> encode(extensions.digest(convert_to(jsonb_build_object('status', v_req."status"::text, 'step', v_req."step", 'policy', v_req."policy", 'reason', v_req."reason", 'payload', v_req."payload", 'expiresAt', v_req."expires_at", 'fingerprint', v_req."fingerprint", 'decisions', (select count(*) from "better_supabase"."approval_decisions" x where x."request_id" = v_req."id"))::text, 'utf8'), 'sha256'), 'hex') then
+    raise exception 'this approval request changed after the link was sent' using errcode = 'PT409', hint = 'APPROVAL_LINK_STALE';
+  end if;
+  return jsonb_build_object('request', jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'action', v_req."action", 'status', v_req."status", 'step', v_req."step", 'steps', v_req."policy" -> 'steps', 'requestedBy', v_req."requested_by", 'reason', v_req."reason", 'payload', v_req."payload", 'expiresAt', v_req."expires_at", 'decidedAt', v_req."decided_at", 'mode', coalesce(v_req."policy" ->> 'mode', 'authorize'), 'fingerprint', v_req."fingerprint", 'consumedAt', v_req."consumed_at", 'createdAt', v_req."created_at"), 'decision', v_link."decision", 'expiresAt', v_link."expires_at", 'stepUp', jsonb_build_object('required', false, 'mfa', false, 'within', (interval '10 minutes')::text));
+end;
+$$;
+revoke execute on function "better_supabase"."open_approval_link"(text) from public, anon;
+grant execute on function "better_supabase"."open_approval_link"(text) to authenticated, service_role;
+
+-- Confirms a link: the one place a link decides, and only for its approver
+-- in a signed-in session. It uses the link once, then decides through
+-- decide_approval, so the approver check, the steps and the events are the
+-- same as in the app. Above the step-up threshold of the request's kind the
+-- caller must have signed in recently (and passed MFA when the kind asks).
+create or replace function "better_supabase"."confirm_approval_link"(token text, comment text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_link "better_supabase"."approval_links"%rowtype;
+  v_req "better_supabase"."approval_requests"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if auth.uid() is null then
+    raise exception 'sign in to open this approval link' using errcode = '28000', hint = 'APPROVAL_LINK_SIGNIN_REQUIRED';
+  end if;
+  select * into v_link from "better_supabase"."approval_links" x
+    where x."token_hash" = encode(extensions.digest(convert_to(confirm_approval_link.token, 'utf8'), 'sha256'), 'hex') for update;
+  if not found then
+    raise exception 'this approval link is not valid' using errcode = 'P0002', hint = 'APPROVAL_LINK_NOT_FOUND';
+  end if;
+  if v_link."approver" is distinct from auth.uid() then
+    raise exception 'this approval link was sent to someone else' using errcode = '42501', hint = 'APPROVAL_LINK_FORBIDDEN';
+  end if;
+  if v_link."used_at" is not null then
+    raise exception 'this approval link was already used' using errcode = 'PT409', hint = 'APPROVAL_LINK_USED';
+  end if;
+  if v_link."expires_at" <= now() then
+    raise exception 'this approval link has expired' using errcode = '22023', hint = 'APPROVAL_LINK_EXPIRED';
+  end if;
+  select * into v_req from "better_supabase"."approval_requests" r where r."id" = v_link."request_id" for update;
+  if not found then
+    raise exception 'approval request not found' using errcode = 'P0002', hint = 'APPROVAL_NOT_FOUND';
+  end if;
+  if v_req."status" <> 'pending' or v_link."version" <> encode(extensions.digest(convert_to(jsonb_build_object('status', v_req."status"::text, 'step', v_req."step", 'policy', v_req."policy", 'reason', v_req."reason", 'payload', v_req."payload", 'expiresAt', v_req."expires_at", 'fingerprint', v_req."fingerprint", 'decisions', (select count(*) from "better_supabase"."approval_decisions" x where x."request_id" = v_req."id"))::text, 'utf8'), 'sha256'), 'hex') then
+    raise exception 'this approval request changed after the link was sent' using errcode = 'PT409', hint = 'APPROVAL_LINK_STALE';
+  end if;
+  if false then
+    if coalesce(
+    (select to_timestamp(max((a.entry ->> 'timestamp')::double precision))
+       from jsonb_array_elements(case when jsonb_typeof(auth.jwt() -> 'amr') = 'array' then auth.jwt() -> 'amr' else '[]'::jsonb end) a(entry)
+       where a.entry ->> 'timestamp' ~ '^[0-9]+$'),
+    to_timestamp(nullif(auth.jwt() ->> 'iat', '')::double precision)) is null or coalesce(
+    (select to_timestamp(max((a.entry ->> 'timestamp')::double precision))
+       from jsonb_array_elements(case when jsonb_typeof(auth.jwt() -> 'amr') = 'array' then auth.jwt() -> 'amr' else '[]'::jsonb end) a(entry)
+       where a.entry ->> 'timestamp' ~ '^[0-9]+$'),
+    to_timestamp(nullif(auth.jwt() ->> 'iat', '')::double precision)) < now() - interval '10 minutes' then
+      raise exception 'sign in again to confirm this approval' using errcode = '28000', hint = 'APPROVAL_STEP_UP_REQUIRED';
+    end if;
+    if false and not coalesce(auth.jwt() ->> 'aal', 'aal1') = 'aal2' then
+      raise exception 'confirm with your second factor to finish this approval' using errcode = '28000', hint = 'APPROVAL_STEP_UP_REQUIRED';
+    end if;
+  end if;
+  update "better_supabase"."approval_links" x set "used_at" = now() where x."id" = v_link."id";
+  return "better_supabase"."decide_approval"(v_req."id", v_link."decision", confirm_approval_link.comment, null);
+end;
+$$;
+revoke execute on function "better_supabase"."confirm_approval_link"(text, text) from public, anon;
+grant execute on function "better_supabase"."confirm_approval_link"(text, text) to authenticated, service_role;
+
+
 -- Hands the caller's place on the current step to another user.
 create or replace function "better_supabase"."delegate_approval"(request_id uuid, to_user uuid, comment text default null)
 returns jsonb
@@ -9637,7 +10573,7 @@ rollback;
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_077_approvals.sql
 -- better-supabase module: approvals
 -- @bsb-block approvals@8 managed
--- @bsb-hash sha256:c7bd1b5e2a4c369b70f78c9c3c9d3ad7cb231724b5688df1799a2518e96ca878
+-- @bsb-hash sha256:0ca5399d8b551af6ae6e503fc0203095a13bfdfea9f637288ce5b4f57c41edc5
 -- Approval requests with steps per subject type and action: approvers by permission, role, team, user or the requester's manager, a required count, delegation, expiry and reminders. Tenants tighten the configured policies with conditions and a confirm or authorize mode, and an approval is consumed once against a request fingerprint. The final approval runs a state-machine transition or a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9721,6 +10657,23 @@ grant all on "better_supabase"."approval_items" to service_role;
 create policy bsb_approval_items_read on "better_supabase"."approval_items"
   for select to authenticated
   using ("org_id" = any(array(select better_supabase.tenant_ids_with('approvals.read'))));
+
+create table "better_supabase"."approval_links" (
+  "id" uuid primary key default gen_random_uuid(),
+  "request_id" uuid not null references "better_supabase"."approval_requests" ("id") on delete cascade,
+  "org_id" uuid not null,
+  "approver" uuid not null,
+  "decision" text not null constraint bsb_approval_links_decision_check check ("decision" in ('approved', 'rejected')),
+  "token_hash" text not null unique constraint bsb_approval_links_token_hash_check check ("token_hash" ~ '^[0-9a-f]{64}$'),
+  "version" text not null,
+  "expires_at" timestamptz not null,
+  "used_at" timestamptz,
+  "created_at" timestamptz not null default now()
+);
+create index "approval_links_request_idx" on "better_supabase"."approval_links" ("request_id", "approver");
+alter table "better_supabase"."approval_links" enable row level security;
+revoke all on "better_supabase"."approval_links" from public, anon, authenticated;
+grant all on "better_supabase"."approval_links" to service_role;
 
 -- The policy a new request snapshots: the approval_floor rows the app declared
 -- (most specific first), else options.policies.
@@ -10773,6 +11726,171 @@ end;
 $$;
 revoke execute on function "better_supabase"."settle_approval"(uuid, text, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."settle_approval"(uuid, text, text) to service_role;
+
+-- Issues a link for one approver on one pending request, for the service role
+-- (the app's email job). The token is returned once; only its sha256 is kept,
+-- bound to the approver, the request and the request as it is now. The link
+-- opens the request in a signed-in session and proposes the decision; it
+-- decides nothing. decision is approved or rejected, expires_in an interval
+-- such as '3 days' (default 3 days).
+create or replace function "better_supabase"."issue_approval_link"(request_id uuid, approver uuid, decision text default 'approved', expires_in text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_req "better_supabase"."approval_requests"%rowtype;
+  v_token text := encode(extensions.gen_random_bytes(24), 'hex');
+  v_expires timestamptz;
+  v_id uuid;
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'only the service role issues approval links' using errcode = '42501', hint = 'APPROVAL_FORBIDDEN';
+  end if;
+  if issue_approval_link.approver is null or issue_approval_link.decision not in ('approved', 'rejected') then
+    raise exception 'a link needs an approver and a decision of approved or rejected' using errcode = '22023', hint = 'APPROVAL_LINK_INVALID';
+  end if;
+  if issue_approval_link.expires_in is not null and issue_approval_link.expires_in !~ '^[0-9]+ (seconds?|minutes?|hours?|days?)$' then
+    raise exception 'expires_in looks like 3 days' using errcode = '22023', hint = 'APPROVAL_LINK_INVALID';
+  end if;
+  select * into v_req from "better_supabase"."approval_requests" r where r."id" = issue_approval_link.request_id for update;
+  if not found then
+    raise exception 'approval request not found' using errcode = 'P0002', hint = 'APPROVAL_NOT_FOUND';
+  end if;
+  if v_req."status" <> 'pending' then
+    raise exception 'this request is no longer pending' using errcode = '22023', hint = 'APPROVAL_CLOSED';
+  end if;
+  if exists (select 1 from "better_supabase"."approval_items" x where x."request_id" = v_req."id") then
+    raise exception 'a request with items is decided in the app, not from a link' using errcode = '22023', hint = 'APPROVAL_LINK_INVALID';
+  end if;
+  v_expires := now() + coalesce(issue_approval_link.expires_in, '3 days')::interval;
+  if v_req."expires_at" is not null then
+    v_expires := least(v_expires, v_req."expires_at");
+  end if;
+  insert into "better_supabase"."approval_links" ("request_id", "org_id", "approver", "decision", "token_hash", "version", "expires_at")
+  values (v_req."id", v_req."org_id", issue_approval_link.approver, issue_approval_link.decision, encode(extensions.digest(convert_to(v_token, 'utf8'), 'sha256'), 'hex'), encode(extensions.digest(convert_to(jsonb_build_object('status', v_req."status"::text, 'step', v_req."step", 'policy', v_req."policy", 'reason', v_req."reason", 'payload', v_req."payload", 'expiresAt', v_req."expires_at", 'fingerprint', v_req."fingerprint", 'decisions', (select count(*) from "better_supabase"."approval_decisions" x where x."request_id" = v_req."id"))::text, 'utf8'), 'sha256'), 'hex'), v_expires)
+  returning "id" into v_id;
+  return jsonb_build_object('id', v_id, 'token', v_token, 'requestId', v_req."id", 'decision', issue_approval_link.decision, 'expiresAt', v_expires);
+end;
+$$;
+revoke execute on function "better_supabase"."issue_approval_link"(uuid, uuid, text, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."issue_approval_link"(uuid, uuid, text, text) to service_role;
+
+-- Resolves a link for the signed-in caller without using it: the request, the
+-- decision the link proposes and whether the confirm step needs a recent
+-- sign-in or a second factor. It is refused for any user but the approver the
+-- link was issued to, once the link was used or expired, and when the request
+-- changed after the link was sent.
+create or replace function "better_supabase"."open_approval_link"(token text)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_link "better_supabase"."approval_links"%rowtype;
+  v_req "better_supabase"."approval_requests"%rowtype;
+begin
+  if auth.uid() is null then
+    raise exception 'sign in to open this approval link' using errcode = '28000', hint = 'APPROVAL_LINK_SIGNIN_REQUIRED';
+  end if;
+  select * into v_link from "better_supabase"."approval_links" x
+    where x."token_hash" = encode(extensions.digest(convert_to(open_approval_link.token, 'utf8'), 'sha256'), 'hex');
+  if not found then
+    raise exception 'this approval link is not valid' using errcode = 'P0002', hint = 'APPROVAL_LINK_NOT_FOUND';
+  end if;
+  if v_link."approver" is distinct from auth.uid() then
+    raise exception 'this approval link was sent to someone else' using errcode = '42501', hint = 'APPROVAL_LINK_FORBIDDEN';
+  end if;
+  if v_link."used_at" is not null then
+    raise exception 'this approval link was already used' using errcode = 'PT409', hint = 'APPROVAL_LINK_USED';
+  end if;
+  if v_link."expires_at" <= now() then
+    raise exception 'this approval link has expired' using errcode = '22023', hint = 'APPROVAL_LINK_EXPIRED';
+  end if;
+  select * into v_req from "better_supabase"."approval_requests" r where r."id" = v_link."request_id";
+  if not found then
+    raise exception 'approval request not found' using errcode = 'P0002', hint = 'APPROVAL_NOT_FOUND';
+  end if;
+  if v_req."status" <> 'pending' or v_link."version" <> encode(extensions.digest(convert_to(jsonb_build_object('status', v_req."status"::text, 'step', v_req."step", 'policy', v_req."policy", 'reason', v_req."reason", 'payload', v_req."payload", 'expiresAt', v_req."expires_at", 'fingerprint', v_req."fingerprint", 'decisions', (select count(*) from "better_supabase"."approval_decisions" x where x."request_id" = v_req."id"))::text, 'utf8'), 'sha256'), 'hex') then
+    raise exception 'this approval request changed after the link was sent' using errcode = 'PT409', hint = 'APPROVAL_LINK_STALE';
+  end if;
+  return jsonb_build_object('request', jsonb_build_object('id', v_req."id", 'organizationId', v_req."org_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'action', v_req."action", 'status', v_req."status", 'step', v_req."step", 'steps', v_req."policy" -> 'steps', 'requestedBy', v_req."requested_by", 'reason', v_req."reason", 'payload', v_req."payload", 'expiresAt', v_req."expires_at", 'decidedAt', v_req."decided_at", 'mode', coalesce(v_req."policy" ->> 'mode', 'authorize'), 'fingerprint', v_req."fingerprint", 'consumedAt', v_req."consumed_at", 'createdAt', v_req."created_at"), 'decision', v_link."decision", 'expiresAt', v_link."expires_at", 'stepUp', jsonb_build_object('required', false, 'mfa', false, 'within', (interval '10 minutes')::text));
+end;
+$$;
+revoke execute on function "better_supabase"."open_approval_link"(text) from public, anon;
+grant execute on function "better_supabase"."open_approval_link"(text) to authenticated, service_role;
+
+-- Confirms a link: the one place a link decides, and only for its approver
+-- in a signed-in session. It uses the link once, then decides through
+-- decide_approval, so the approver check, the steps and the events are the
+-- same as in the app. Above the step-up threshold of the request's kind the
+-- caller must have signed in recently (and passed MFA when the kind asks).
+create or replace function "better_supabase"."confirm_approval_link"(token text, comment text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_link "better_supabase"."approval_links"%rowtype;
+  v_req "better_supabase"."approval_requests"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if auth.uid() is null then
+    raise exception 'sign in to open this approval link' using errcode = '28000', hint = 'APPROVAL_LINK_SIGNIN_REQUIRED';
+  end if;
+  select * into v_link from "better_supabase"."approval_links" x
+    where x."token_hash" = encode(extensions.digest(convert_to(confirm_approval_link.token, 'utf8'), 'sha256'), 'hex') for update;
+  if not found then
+    raise exception 'this approval link is not valid' using errcode = 'P0002', hint = 'APPROVAL_LINK_NOT_FOUND';
+  end if;
+  if v_link."approver" is distinct from auth.uid() then
+    raise exception 'this approval link was sent to someone else' using errcode = '42501', hint = 'APPROVAL_LINK_FORBIDDEN';
+  end if;
+  if v_link."used_at" is not null then
+    raise exception 'this approval link was already used' using errcode = 'PT409', hint = 'APPROVAL_LINK_USED';
+  end if;
+  if v_link."expires_at" <= now() then
+    raise exception 'this approval link has expired' using errcode = '22023', hint = 'APPROVAL_LINK_EXPIRED';
+  end if;
+  select * into v_req from "better_supabase"."approval_requests" r where r."id" = v_link."request_id" for update;
+  if not found then
+    raise exception 'approval request not found' using errcode = 'P0002', hint = 'APPROVAL_NOT_FOUND';
+  end if;
+  if v_req."status" <> 'pending' or v_link."version" <> encode(extensions.digest(convert_to(jsonb_build_object('status', v_req."status"::text, 'step', v_req."step", 'policy', v_req."policy", 'reason', v_req."reason", 'payload', v_req."payload", 'expiresAt', v_req."expires_at", 'fingerprint', v_req."fingerprint", 'decisions', (select count(*) from "better_supabase"."approval_decisions" x where x."request_id" = v_req."id"))::text, 'utf8'), 'sha256'), 'hex') then
+    raise exception 'this approval request changed after the link was sent' using errcode = 'PT409', hint = 'APPROVAL_LINK_STALE';
+  end if;
+  if false then
+    if coalesce(
+    (select to_timestamp(max((a.entry ->> 'timestamp')::double precision))
+       from jsonb_array_elements(case when jsonb_typeof(auth.jwt() -> 'amr') = 'array' then auth.jwt() -> 'amr' else '[]'::jsonb end) a(entry)
+       where a.entry ->> 'timestamp' ~ '^[0-9]+$'),
+    to_timestamp(nullif(auth.jwt() ->> 'iat', '')::double precision)) is null or coalesce(
+    (select to_timestamp(max((a.entry ->> 'timestamp')::double precision))
+       from jsonb_array_elements(case when jsonb_typeof(auth.jwt() -> 'amr') = 'array' then auth.jwt() -> 'amr' else '[]'::jsonb end) a(entry)
+       where a.entry ->> 'timestamp' ~ '^[0-9]+$'),
+    to_timestamp(nullif(auth.jwt() ->> 'iat', '')::double precision)) < now() - interval '10 minutes' then
+      raise exception 'sign in again to confirm this approval' using errcode = '28000', hint = 'APPROVAL_STEP_UP_REQUIRED';
+    end if;
+    if false and not coalesce(auth.jwt() ->> 'aal', 'aal1') = 'aal2' then
+      raise exception 'confirm with your second factor to finish this approval' using errcode = '28000', hint = 'APPROVAL_STEP_UP_REQUIRED';
+    end if;
+  end if;
+  update "better_supabase"."approval_links" x set "used_at" = now() where x."id" = v_link."id";
+  return "better_supabase"."decide_approval"(v_req."id", v_link."decision", confirm_approval_link.comment, null);
+end;
+$$;
+revoke execute on function "better_supabase"."confirm_approval_link"(text, text) from public, anon;
+grant execute on function "better_supabase"."confirm_approval_link"(text, text) to authenticated, service_role;
+
 
 -- Hands the caller's place on the current step to another user.
 create or replace function "better_supabase"."delegate_approval"(request_id uuid, to_user uuid, comment text default null)

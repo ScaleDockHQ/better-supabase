@@ -9,6 +9,17 @@ export {
   createPermissions,
 } from "./permissions.ts";
 
+export type {
+  RecordShare,
+  RecordShareLevel,
+  RecordShares,
+  ShareRecordInput,
+} from "./record-shares.ts";
+
+export type { RecordShareEventData, RecordSharesEvents } from "./events.ts";
+
+export { permissionsEvents } from "./events.ts";
+
 export { permissionsBlock } from "./manifest.ts";
 
 export { permissionsAuthorizer } from "./authorizer.ts";

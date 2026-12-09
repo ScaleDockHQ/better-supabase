@@ -300,6 +300,7 @@ export const IDEMPOTENCY_GAPS: readonly string[] = [
   "payroll-export.payroll_run",
   "people.people",
   "periods.period",
+  "permissions.record_share",
   "pipelines.pipeline",
   "posts.post",
   "posts.post_board",

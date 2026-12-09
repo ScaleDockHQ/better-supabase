@@ -18,6 +18,7 @@ import type {
 } from "../../core/entity-list.ts";
 import type { Logger } from "../../core/logger.ts";
 import type { StandardSchemaV1 } from "../../core/standard.ts";
+import type { CredentialRef } from "../../credentials/provider.ts";
 import type { FilterQuery } from "../../list/filter-query.ts";
 import type {
   BATCH_ITEM_STATUSES,
@@ -26,7 +27,8 @@ import type {
   TRANSACTION_STATUSES,
 } from "../../sql/modules/banking-statuses.ts";
 import type { BlockOptions } from "../shared.ts";
-import type { BankFeed } from "./feed.ts";
+import type { BankFeed, BankFeedAccount } from "./feed.ts";
+import type { BankFeedProvider, BankLinkStart } from "./provider.ts";
 import type { BankReads } from "./reads.ts";
 import type {
   BankDate,
@@ -39,7 +41,7 @@ import { withBlockHooks } from "../../core/block-hooks.ts";
 import { requireTenant } from "../../core/block-tenant.ts";
 import { entityList, tenantOrOption } from "../../core/entity-list.ts";
 import { dbError } from "../../core/errors.ts";
-import { AsyncResult, ok } from "../../core/result.ts";
+import { AsyncResult, err, ok } from "../../core/result.ts";
 import { amountText } from "../money-codec.ts";
 import { applyTemporal, blockCall, recordOf, recordsOf } from "../shared.ts";
 import { bankFeedOf } from "./feed.ts";
@@ -47,6 +49,7 @@ import { bankAccountListSurface, paymentBatchListSurface } from "./lists.ts";
 import {
   dateText,
   accountOf,
+  connectionOf,
   statementOf,
   transactionOf,
   ruleOf,
@@ -58,6 +61,7 @@ import {
   defined,
   statementArg,
 } from "./mappers.ts";
+import { bankFeedProviderOf } from "./provider.ts";
 import { bankReads } from "./reads.ts";
 
 /** Where a bank transaction stands. */
@@ -341,6 +345,49 @@ export interface SepaExportOptions {
   readonly initiatingPartyName?: string;
 }
 
+/** The link of a bank account to a feed provider (`bank_connections`). */
+export interface BankConnection {
+  readonly id: string;
+  readonly organizationId: string;
+  readonly accountId: string;
+  /** The provider's name, such as `ponto`. */
+  readonly provider: string;
+  /** The provider's id of the account. */
+  readonly providerRef: string;
+  /**
+   * Names the provider's tokens in a credential provider. Left out of what
+   * `notifyExpiringConsents` returns.
+   */
+  readonly credentialRef?: CredentialRef;
+  /** When the holder's consent ends. */
+  readonly consentExpiresAt?: Temporal.Instant;
+  /** When `bank_connection.renewal_requested` went out for this consent. */
+  readonly renewalNotifiedAt?: Temporal.Instant;
+  /** Where an interrupted sync resumes; absent when the last sync finished. */
+  readonly cursor?: string;
+  readonly lastSyncedAt?: Temporal.Instant;
+  readonly status: "active" | "expired" | "revoked";
+  readonly createdAt: Temporal.Instant;
+  readonly updatedAt: Temporal.Instant;
+}
+
+/** What `finishLink` returns. */
+export interface BankLinkFinished {
+  readonly connection: BankConnection;
+  /** Every account the holder shared, with the one that is now linked. */
+  readonly accounts: readonly BankFeedAccount[];
+}
+
+/** What `syncConnection` imported. */
+export interface BankConnectionSync {
+  /** The statement the pages went into; absent when the feed had nothing. */
+  readonly statement?: BankStatement;
+  readonly pages: number;
+  /** Transactions added; the rest were seen before. */
+  readonly imported: number;
+  readonly skipped: number;
+}
+
 export interface BankFeedSync {
   /** The provider's account id. */
   readonly accountRef: string;
@@ -507,6 +554,72 @@ export interface Banking<
   exportSepaCreditTransfer(
     input: { batchId: string } & SepaExportOptions,
   ): AsyncResult<string>;
+  /**
+   * Starts linking a bank account to a provider: returns the consent URL to
+   * redirect the holder to. `credentialRef` is where the provider stores its
+   * tokens; bind it to the organization with `tenantCredentialRef`. Nothing is
+   * saved until `finishLink`.
+   */
+  startLink(input: {
+    provider: BankFeedProvider;
+    credentialRef: CredentialRef;
+    redirectUri: string;
+    state?: string;
+  }): AsyncResult<BankLinkStart>;
+  /**
+   * Finishes a consent from the callback and saves the connection of
+   * `accountId`. When the holder shared several accounts, `accountRef` picks
+   * one, or it fails with `BANK_LINK_ACCOUNT_AMBIGUOUS`. Finishing a renewal
+   * uses the same call: the new consent end clears the renewal notice.
+   */
+  finishLink(input: {
+    accountId: string;
+    provider: BankFeedProvider;
+    credentialRef: CredentialRef;
+    callback: URL | string;
+    session: string;
+    state: string;
+    accountRef?: string;
+  }): AsyncResult<BankLinkFinished>;
+  /**
+   * Starts a new consent for the account's connection; finish it with
+   * `finishLink`.
+   */
+  renewConsent(input: {
+    accountId: string;
+    provider: BankFeedProvider;
+    redirectUri: string;
+    state?: string;
+  }): AsyncResult<BankLinkStart>;
+  /** The account's connection, or undefined. Needs the permission to import. */
+  connection(accountId: string): AsyncResult<BankConnection | undefined>;
+  /** Removes the connection; revoke its credential in the provider's store too. */
+  disconnect(accountId: string): AsyncResult<void>;
+  /**
+   * Reads the connection's pages (newest first) and imports them, keeping the
+   * cursor after each page so an interrupted sync resumes. A transaction the
+   * account already holds, from a feed or a statement file, is skipped (see
+   * `importStatement`). Without `since`, it reads back `overlapDays` (default 7)
+   * before the last sync, or the whole feed on the first. Fails with
+   * `BANK_CONSENT_EXPIRED` once the consent has ended.
+   */
+  syncConnection(input: {
+    accountId: string;
+    provider: BankFeedProvider;
+    since?: BankDate;
+    overlapDays?: number;
+    /** Pages read before the sync stops with an error. Default 200. */
+    maxPages?: number;
+  }): AsyncResult<BankConnectionSync>;
+  /**
+   * Records `bank_connection.renewal_requested` for each active connection
+   * whose consent ends within `withinDays` (default 14), once per consent, and
+   * marks ended ones `expired`. Run it on a schedule as the service role.
+   * Returns the connections it announced.
+   */
+  notifyExpiringConsents(input?: {
+    withinDays?: number;
+  }): AsyncResult<readonly BankConnection[]>;
   /** Reads a bank feed's transactions since a day and imports them. */
   syncFeed(input: {
     accountId: string;
@@ -850,7 +963,243 @@ export function createBanking<
             },
           }),
         ),
+    startLink: ({ provider, credentialRef, redirectUri, state }) =>
+      AsyncResult.ok(bankFeedProviderOf(provider)).andThen((checked) =>
+        checked.startLink({
+          credentialRef,
+          redirectUri,
+          ...(state === undefined ? {} : { state }),
+        }),
+      ),
+    connection: (accountId) =>
+      call("get_bank_connection", { account_id: accountId }, (value) =>
+        value === null ? undefined : connectionOf(value, "get_bank_connection"),
+      ),
+    disconnect: (accountId) =>
+      call(
+        "delete_bank_connection",
+        { account_id: accountId },
+        () => undefined,
+      ),
+    notifyExpiringConsents: (input = {}) =>
+      call(
+        "notify_bank_consents",
+        { within_days: input.withinDays ?? 14 },
+        (value) =>
+          recordsOf(value, "notify_bank_consents").map((row) =>
+            connectionOf(row, "notify_bank_consents"),
+          ),
+      ),
+    renewConsent: ({ accountId, provider, redirectUri, state }) =>
+      AsyncResult.from(async () => {
+        const checked = bankFeedProviderOf(provider);
+        const found = await ownConnection(accountId, checked);
+
+        if (!found.ok) {
+          return found;
+        }
+
+        return checked.renewConsent({
+          connection: {
+            providerRef: found.data.providerRef,
+            credentialRef: found.data.credentialRef,
+          },
+          redirectUri,
+          ...(state === undefined ? {} : { state }),
+        });
+      }),
+    finishLink: ({
+      accountId,
+      provider,
+      credentialRef,
+      callback,
+      session,
+      state,
+      accountRef,
+    }) =>
+      bankFeedProviderOf(provider)
+        .finishLink({ credentialRef, callback, session, state })
+        .andThen((link) => {
+          const chosen =
+            accountRef === undefined
+              ? link.accounts.length === 1
+                ? link.accounts[0]
+                : undefined
+              : link.accounts.find((each) => each.ref === accountRef);
+
+          if (chosen === undefined) {
+            return AsyncResult.err<BankLinkFinished>(
+              dbError(
+                "invalid_request",
+                accountRef === undefined
+                  ? `The holder shared ${link.accounts.length} accounts: pass accountRef`
+                  : `The consent does not cover account "${accountRef}"`,
+                { hint: "BANK_LINK_ACCOUNT_AMBIGUOUS" },
+              ),
+            );
+          }
+
+          return call(
+            "upsert_bank_connection",
+            {
+              account_id: accountId,
+              connection: {
+                provider: provider.name,
+                providerRef: chosen.ref,
+                credentialRef: link.credentialRef,
+                consentExpiresAt: link.consentExpiresAt,
+                cursor: null,
+                status: "active",
+              },
+            },
+            (value) => connectionOf(value, "upsert_bank_connection"),
+          ).map((connection) => ({ connection, accounts: link.accounts }));
+        }),
+    syncConnection: ({ accountId, provider, since, overlapDays, maxPages }) =>
+      AsyncResult.from(async () => {
+        const checked = bankFeedProviderOf(provider);
+        const found = await ownConnection(accountId, checked);
+
+        if (!found.ok) {
+          return found;
+        }
+
+        const connection = found.data;
+
+        if (
+          connection.status !== "active" ||
+          (connection.consentExpiresAt !== undefined &&
+            connection.consentExpiresAt.epochMilliseconds <= Date.now())
+        ) {
+          return err(
+            dbError("forbidden", "The bank consent has ended: renew it", {
+              hint: "BANK_CONSENT_EXPIRED",
+            }),
+          );
+        }
+
+        const from =
+          since ??
+          (connection.lastSyncedAt === undefined
+            ? undefined
+            : connection.lastSyncedAt
+                .toZonedDateTimeISO("UTC")
+                .toPlainDate()
+                .subtract({ days: overlapDays ?? 7 }));
+
+        const reference = `${checked.name}:${connection.providerRef}:${from === undefined ? "all" : String(from)}`;
+        const limit = maxPages ?? 200;
+        let cursor = connection.cursor;
+        let statement: BankStatement | undefined;
+        let imported = 0;
+        let skipped = 0;
+        let pages = 0;
+
+        for (;;) {
+          if (pages >= limit) {
+            return err(
+              dbError(
+                "unexpected",
+                "The provider returned more pages than allowed",
+                { hint: "BANK_FEED_PAGES_EXCEEDED" },
+              ),
+            );
+          }
+
+          const page = await checked.transactions({
+            connection: {
+              providerRef: connection.providerRef,
+              credentialRef: connection.credentialRef,
+            },
+            ...(from === undefined ? {} : { since: from }),
+            ...(cursor === undefined ? {} : { cursor }),
+          });
+
+          if (!page.ok) {
+            return page;
+          }
+
+          pages += 1;
+
+          if (page.data.transactions.length > 0) {
+            const done = await client.importStatement({
+              accountId,
+              statement: {
+                reference,
+                ...(from === undefined ? {} : { fromOn: from }),
+                format: "feed",
+                transactions: page.data.transactions,
+              },
+            });
+
+            if (!done.ok) {
+              return done;
+            }
+
+            statement = done.data.statement;
+            imported += done.data.imported;
+            skipped += done.data.skipped;
+          }
+
+          cursor = page.data.nextCursor;
+
+          const saved = await call(
+            "upsert_bank_connection",
+            {
+              account_id: accountId,
+              connection:
+                cursor === undefined
+                  ? { cursor: null, lastSyncedAt: new Date().toISOString() }
+                  : { cursor },
+            },
+            (value) => connectionOf(value, "upsert_bank_connection"),
+          );
+
+          if (!saved.ok) {
+            return saved;
+          }
+
+          if (cursor === undefined) {
+            return ok({
+              ...(statement === undefined ? {} : { statement }),
+              pages,
+              imported,
+              skipped,
+            });
+          }
+        }
+      }),
   };
+
+  /** The account's connection, checked to belong to `provider` and to be usable. */
+  const ownConnection = (
+    accountId: string,
+    provider: BankFeedProvider,
+  ): AsyncResult<BankConnection & { readonly credentialRef: CredentialRef }> =>
+    client.connection(accountId).andThen((found) => {
+      if (found === undefined) {
+        return AsyncResult.err(
+          dbError("not_found", "The bank account has no bank connection", {
+            hint: "BANK_CONNECTION_NOT_FOUND",
+          }),
+        );
+      }
+
+      if (
+        found.provider !== provider.name ||
+        found.credentialRef === undefined
+      ) {
+        return AsyncResult.err(
+          dbError(
+            "invalid_request",
+            `The bank account is connected through "${found.provider}", not "${provider.name}"`,
+            { hint: "BANK_CONNECTION_PROVIDER_MISMATCH" },
+          ),
+        );
+      }
+
+      return AsyncResult.ok({ ...found, credentialRef: found.credentialRef });
+    });
 
   // Helpers call the hooked client, so app hooks see each step.
   const hooked: Banking<F> = withBlockHooks(client, options.hooks, {

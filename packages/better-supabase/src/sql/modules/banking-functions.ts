@@ -354,8 +354,12 @@ ${userGrant(`${fn("page_bank_accounts")}(${idType}, jsonb)`)}
 -- structuredReference, endToEndId }] }, amounts in minor units. A
 -- transaction's externalId is unique per account, so importing the same file
 -- or page again adds nothing; without one it is a hash of its fields and its
--- position. A statement reference the account already has adds to that
--- statement.
+-- position. A transaction that an earlier statement of the account already
+-- holds under another externalId (a feed page over a day a CAMT.053 file
+-- covered, or the reverse) is skipped too: the same booking day and amount,
+-- and the same end-to-end id or structured reference, or, when neither side
+-- has a reference, the same counterparty IBAN and remittance. A statement
+-- reference the account already has adds to that statement.
 create or replace function ${fn("import_bank_statement")}(account_id uuid, statement jsonb)
 returns jsonb
 language plpgsql
@@ -372,6 +376,8 @@ declare
   v_amount text;
   v_currency text;
   v_external text;
+  v_e2e text;
+  v_sref text;
   v_imported integer := 0;
   v_total integer := 0;
 begin${getAccount("import_bank_statement.account_id", q.import, true)}
@@ -426,6 +432,27 @@ begin${getAccount("import_bank_statement.account_id", q.import, true)}
       left(nullif(trim(v_item.tx ->> 'externalId'), ''), 200),
       md5(concat_ws('|', v_item.tx ->> 'bookedOn', v_amount, v_item.tx ->> 'counterpartyIban', v_item.tx ->> 'remittance',
         v_item.tx ->> 'structuredReference', v_item.tx ->> 'endToEndId', v_reference, v_item.n::text)));
+    v_e2e := nullif(left(trim(v_item.tx ->> 'endToEndId'), 100), '');
+    if upper(v_e2e) = 'NOTPROVIDED' then
+      v_e2e := null;
+    end if;
+    v_sref := nullif(left(trim(v_item.tx ->> 'structuredReference'), 100), '');
+    if exists (
+      select 1 from ${q.transactions} x
+      where x.${t("account")} = v_account.${a("id")}
+        and x.${t("statement")} is distinct from v_statement.${s("id")}
+        and x.${t("bookedOn")} = (v_item.tx ->> 'bookedOn')::date
+        and x.${t("amount")} = v_amount::bigint
+        and ((v_e2e is not null and x.${t("endToEndId")} = v_e2e)
+          or (v_sref is not null and x.${t("structuredReference")} = v_sref)
+          or (v_e2e is null and v_sref is null
+            and coalesce(nullif(upper(x.${t("endToEndId")}), 'NOTPROVIDED'), '') = ''
+            and x.${t("structuredReference")} is null
+            and x.${t("counterpartyIban")} is not distinct from nullif(upper(regexp_replace(coalesce(v_item.tx ->> 'counterpartyIban', ''), '\\s', '', 'g')), '')
+            and x.${t("remittance")} is not distinct from nullif(trim(v_item.tx ->> 'remittance'), '')))
+    ) then
+      continue;
+    end if;
     insert into ${q.transactions} (${t("tenant")}, ${t("account")}, ${t("statement")}, ${t("bookedOn")}, ${t("valueOn")}, ${t("amount")},
       ${t("currency")}, ${t("counterpartyName")}, ${t("counterpartyIban")}, ${t("remittance")}, ${t("structuredReference")},
       ${t("endToEndId")}, ${t("externalId")})

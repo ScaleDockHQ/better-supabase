@@ -46,6 +46,24 @@ import { ruleFilterFieldInfo } from "./fields.ts";
 /** What a rule runs when it matches: an action reference (ADR 0046). */
 export type RuleAction = ActionRef;
 
+/**
+ * A date-relative trigger: the rule fires for a record once its `field` (a date
+ * field of the catalog) plus `offset` `unit`s comes due, such as `{ field:
+ * "endDate", offset: -14, unit: "day" }` for 14 days before a contract ends.
+ */
+export interface RuleTiming {
+  /** A date field of the subject type's catalog. */
+  readonly field: string;
+  /** Negative is before the date, positive after. */
+  readonly offset: number;
+  readonly unit: "minute" | "hour" | "day" | "week" | "month";
+  /**
+   * How long after it came due a record may still fire, for a job that was
+   * down. Default 1440 (one day).
+   */
+  readonly catchUpMinutes?: number;
+}
+
 export interface Rule {
   readonly id: string;
   readonly organizationId: string;
@@ -55,6 +73,19 @@ export interface Rule {
   readonly name: string;
   readonly description: string | undefined;
   readonly conditions: FilterQuery;
+  /**
+   * A transition: the record as it was must match this tree too, so "status
+   * from draft to sent" is `fromConditions` status is draft with `conditions`
+   * status is sent. `undefined` for a rule that tests only the new record.
+   */
+  readonly fromConditions: FilterQuery | undefined;
+  /**
+   * Set for a timed rule, which fires from a schedule (`createTimedRules`) and
+   * never from an event.
+   */
+  readonly timing: RuleTiming | undefined;
+  /** When the rule was last turned on; a timed rule ignores dates due before. */
+  readonly activatedAt: Temporal.Instant | undefined;
   readonly actions: readonly RuleAction[];
   readonly enabled: boolean;
   /** A match ends the evaluation, so later rules for the trigger don't run. */
@@ -88,6 +119,13 @@ export interface RuleInput {
   readonly name?: string;
   readonly description?: string | null;
   readonly conditions?: FilterQuery;
+  /** `null` removes the transition. */
+  readonly fromConditions?: FilterQuery | null;
+  /**
+   * `null` makes the rule event-driven again. A timed rule's trigger defaults
+   * to `<subjectType>.due`.
+   */
+  readonly timing?: RuleTiming | null;
   readonly actions?: readonly RuleAction[];
   /** Turning a rule on takes `automations.publish`. */
   readonly enabled?: boolean;
@@ -142,9 +180,57 @@ export interface RuleSubject {
    * its submitter.
    */
   readonly subject: Readonly<Record<string, unknown>>;
+  /**
+   * The record as it was before the event, which rules with `fromConditions`
+   * test. Without it such a rule never matches.
+   */
+  readonly previous?: Readonly<Record<string, unknown>>;
   /** The IANA zone relative dates ("today") resolve in. Default `UTC`. */
   readonly timeZone?: string;
 }
+
+/** One record `preview` and a timed run look at. */
+export interface RuleRecord {
+  readonly id: string;
+  readonly subject: Readonly<Record<string, unknown>>;
+  /** The record as it was, for a rule with `fromConditions`. */
+  readonly previous?: Readonly<Record<string, unknown>>;
+}
+
+/**
+ * What a rule would do for a record: `fires` (a run now fires it), `scheduled`
+ * (a timed rule comes due later), `expired` (it came due before the rule was
+ * turned on or longer ago than the catch-up window, so it never fires), `fired`
+ * (it already fired for this due time), `no_match` (the conditions or the
+ * transition are false) or `no_date` (the record has no date).
+ */
+export type RulePreviewStatus =
+  | "fires"
+  | "scheduled"
+  | "expired"
+  | "fired"
+  | "no_match"
+  | "no_date";
+
+export interface RulePreviewEntry {
+  readonly subjectId: string;
+  readonly status: RulePreviewStatus;
+  /** When a timed rule comes due for the record. */
+  readonly due: Temporal.Instant | undefined;
+  /** The due time as the dedupe key. */
+  readonly occurrence: string | undefined;
+  readonly results: Readonly<Record<string, boolean | null>>;
+}
+
+/** A rule to preview: a stored one, or a draft that is not saved yet. */
+export type RulePreviewTarget =
+  | { readonly id: string }
+  | {
+      readonly subjectType: string;
+      readonly conditions?: FilterQuery;
+      readonly fromConditions?: FilterQuery;
+      readonly timing?: RuleTiming;
+    };
 
 export interface AutomationsOptions extends BlockTemporalOptions {
   /** The caller's transport (`rpcTransport(supabase)`). */
@@ -205,6 +291,21 @@ export interface Automations {
     organizationId: string;
     input: RuleSubject;
   }): AsyncResult<readonly RuleMatch[]>;
+  /**
+   * Lists what the rule would do for the records, without running anything
+   * (needs `automations.read`): which fire now, which a timed rule fires later,
+   * and which never fire because they came due before the rule was turned on.
+   * Pass the rule's records from your own tables, such as every contract; show
+   * the result before enabling a rule. A draft or a disabled rule counts as
+   * turned on at `at`.
+   */
+  preview(input: {
+    organizationId: string;
+    rule: RulePreviewTarget;
+    records: readonly RuleRecord[];
+    timeZone?: string;
+    at?: Temporal.Instant;
+  }): AsyncResult<readonly RulePreviewEntry[]>;
   /**
    * Runs a rule's stored conditions on a sample record and logs it as a test
    * (needs `automations.write`). Nothing runs; the result says what would
@@ -280,6 +381,33 @@ function resultsOf(value: unknown): Readonly<Record<string, boolean | null>> {
 }
 
 /** A rule row from the module's functions. */
+function timingOf(value: unknown): RuleTiming | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+
+  const unit = textOf(value["unit"]);
+
+  if (
+    unit !== "minute" &&
+    unit !== "hour" &&
+    unit !== "day" &&
+    unit !== "week" &&
+    unit !== "month"
+  ) {
+    throw new TypeError(`rule timing has the unit ${JSON.stringify(unit)}`);
+  }
+
+  return {
+    field: textOf(value["field"]),
+    offset: Number(value["offset"]),
+    unit,
+    ...(value["catchUpMinutes"] === undefined
+      ? {}
+      : { catchUpMinutes: Number(value["catchUpMinutes"]) }),
+  };
+}
+
 export function ruleOf(value: unknown): Rule {
   const row = recordOf(value, "rule");
 
@@ -301,6 +429,14 @@ export function ruleOf(value: unknown): Rule {
     createdAt: toInstant(textOf(row["createdAt"])),
     updatedAt: toInstant(textOf(row["updatedAt"])),
     defaultKey: optionalText(row["defaultKey"]),
+    fromConditions: isRecord(row["fromConditions"])
+      ? conditionsOf(row["fromConditions"])
+      : undefined,
+    timing: timingOf(row["timing"]),
+    activatedAt:
+      row["activatedAt"] === null || row["activatedAt"] === undefined
+        ? undefined
+        : toInstant(textOf(row["activatedAt"])),
   };
 }
 
@@ -385,17 +521,61 @@ export function ruleRecordFields(
  * database's `rule_evaluate` does. `fields` is the subject type's catalog.
  */
 export function evaluateRule(
-  rule: Pick<Rule, "conditions">,
+  rule: {
+    readonly conditions: FilterQuery;
+    readonly fromConditions?: FilterQuery | undefined;
+  },
   subject: unknown,
   fields: readonly RuleField[],
   clock?: FilterClock,
+  previous?: unknown,
 ): FilterEvaluation {
-  return evaluateFilterQuery(
-    rule.conditions,
-    subject,
-    ruleRecordFields(fields),
+  const info = ruleRecordFields(fields);
+  const now = evaluateFilterQuery(rule.conditions, subject, info, clock);
+
+  if (rule.fromConditions === undefined) {
+    return now;
+  }
+
+  if (previous === undefined || previous === null) {
+    return { matched: false, results: now.results };
+  }
+
+  const before = evaluateFilterQuery(
+    rule.fromConditions,
+    previous,
+    info,
     clock,
   );
+
+  return {
+    matched: now.matched && before.matched,
+    results: {
+      ...now.results,
+      ...Object.fromEntries(
+        Object.entries(before.results).map(([id, truth]) => [
+          `from:${id}`,
+          truth,
+        ]),
+      ),
+    },
+  };
+}
+
+function previewOf(entry: Readonly<Record<string, unknown>>): RulePreviewEntry {
+  const status = textOf(entry["status"]);
+
+  return {
+    subjectId: textOf(entry["subjectId"]),
+    // SAFETY: preview_rule returns one of the statuses.
+    status: status as RulePreviewStatus,
+    due:
+      entry["due"] === null || entry["due"] === undefined
+        ? undefined
+        : toInstant(textOf(entry["due"])),
+    occurrence: optionalText(entry["occurrence"]),
+    results: resultsOf(entry["results"]),
+  };
 }
 
 function inputArg(input: RuleInput): Record<string, unknown> {
@@ -475,8 +655,27 @@ export function createAutomations(options: AutomationsOptions): Automations {
           trigger: input.trigger,
           subject: input.subject,
           time_zone: input.timeZone ?? "UTC",
+          old_subject: input.previous ?? null,
         },
         matchesOf,
+      ),
+    preview: ({ organizationId, rule, records, timeZone, at }) =>
+      call(
+        "preview_rule",
+        {
+          tenant: organizationId,
+          rule,
+          items: records.map((record) => ({
+            id: record.id,
+            subject: record.subject,
+            ...(record.previous === undefined
+              ? {}
+              : { previous: record.previous }),
+          })),
+          time_zone: timeZone ?? "UTC",
+          at: instantArg(at) ?? new Date().toISOString(),
+        },
+        (value) => recordsOf(value, "preview_rule").map(previewOf),
       ),
     test: ({ rule, subject, ...test }) => {
       const catalog: AsyncResult<readonly RuleField[]> =
@@ -553,6 +752,29 @@ export interface AutomationsAdmin {
    * too; call it at setup, so the defaults exist before the first visit.
    */
   installDefaults(input: { organizationId: string }): AsyncResult<number>;
+  /**
+   * Fires a timed rule for the records whose date plus the rule's offset came
+   * due after the rule was turned on, whose conditions are true now and that no
+   * occurrence row says fired already. Returns what fired. A second run with
+   * the same records fires nothing.
+   */
+  runTimed(input: {
+    ruleId: string;
+    records: readonly RuleRecord[];
+    timeZone?: string;
+    at?: Temporal.Instant;
+  }): AsyncResult<readonly TimedFire[]>;
+  /** The enabled timed rules, of one organization or of all of them. */
+  timedRules(input?: { organizationId?: string }): AsyncResult<readonly Rule[]>;
+}
+
+/** One record a timed rule fired for. */
+export interface TimedFire {
+  readonly subjectId: string;
+  /** The due time, the dedupe key: a changed date fires once more. */
+  readonly occurrence: string;
+  readonly due: Temporal.Instant;
+  readonly results: Readonly<Record<string, boolean | null>>;
 }
 
 /** The field sync and live evaluation, with a service-role client. */
@@ -598,8 +820,33 @@ export function createAutomationsAdmin(
           subject_id: input.subjectId ?? null,
           subject: input.subject,
           time_zone: input.timeZone ?? "UTC",
+          old_subject: input.previous ?? null,
         },
         matchesOf,
+      ),
+    runTimed: ({ ruleId, records, timeZone, at }) =>
+      call(
+        "run_timed_rule",
+        {
+          rule: ruleId,
+          items: records.map((record) => ({
+            id: record.id,
+            subject: record.subject,
+          })),
+          time_zone: timeZone ?? "UTC",
+          at: instantArg(at) ?? new Date().toISOString(),
+        },
+        (value) =>
+          recordsOf(value, "run_timed_rule").map((entry) => ({
+            subjectId: textOf(entry["subjectId"]),
+            occurrence: textOf(entry["occurrence"]),
+            due: toInstant(textOf(entry["due"])),
+            results: resultsOf(entry["results"]),
+          })),
+      ),
+    timedRules: (input) =>
+      call("timed_rules", { tenant: input?.organizationId ?? null }, (value) =>
+        recordsOf(value, "timed_rules").map(ruleOf),
       ),
   };
 }
@@ -711,6 +958,8 @@ export interface RuleSinkTarget {
   readonly subjectId?: string;
   /** The record the field catalog's columns read. */
   readonly subject: Readonly<Record<string, unknown>>;
+  /** The record as it was, for rules with `fromConditions`. */
+  readonly previous?: Readonly<Record<string, unknown>>;
   readonly timeZone?: string;
   /** Default: built from the target and the event. */
   readonly context?: ActionContext;
@@ -793,6 +1042,9 @@ export function automationSink(
             subjectType: target.subjectType ?? null,
             trigger: event.type,
             subject: target.subject,
+            ...(target.previous === undefined
+              ? {}
+              : { previous: target.previous }),
             ...(target.subjectId === undefined
               ? {}
               : { subjectId: target.subjectId }),

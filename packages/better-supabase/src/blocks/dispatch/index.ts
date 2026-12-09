@@ -72,7 +72,22 @@ export type {
 } from "./events.ts";
 
 export {
+  dispatchReplanner,
+  type DispatchReplanner,
+  type DispatchReplannerOptions,
+} from "./replanner.ts";
+
+export {
+  openRouteServiceBody,
+  openRouteServiceOptimizer,
+  parseOpenRouteServiceAnswer,
+  type OpenRouteServiceOptions,
+} from "./open-route-service.ts";
+
+export {
   distanceMeters,
+  estimateLegs,
+  scheduleRoute,
   fetchRouteOptimizer,
   nearestNeighbourOptimizer,
   optimizeStops,
@@ -84,8 +99,11 @@ export {
   type PlannedVisit,
   type PlannedVisits,
   type PlanVisitsOptions,
+  type RouteLeg,
   type RouteOptimization,
   type RouteOptimizer,
+  type RouteStopTiming,
+  type RouteWindow,
   type RoutePoint,
   type RouteRequest,
   type RouteStop,

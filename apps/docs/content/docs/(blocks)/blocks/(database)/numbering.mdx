@@ -13,9 +13,10 @@ better-supabase add numbering
 import { createNumbering } from "better-supabase/blocks/numbering";
 ```
 
-| Table              | Holds                                           |
-| ------------------ | ----------------------------------------------- |
-| `number_sequences` | The last number for a tenant, entity and period |
+| Table              | Holds                                                  |
+| ------------------ | ------------------------------------------------------ |
+| `number_sequences` | The last number for a tenant, entity and period        |
+| `number_rules`     | Priority-ordered numbering rules per tenant and entity |
 
 Set `options.entities` to install a trigger. `period` is `none`, `year`, `month`, `format` or `fiscalYearStartMonth`, and defaults to `none` (or to `format` when the format holds a year token). `format` defaults to `{n}`. `format` uses `{yyyy}`, `{mm}` and `{n:5}`; `{n:5}` pads to at least five digits and writes a wider number in full, so `{n:3}` gives `1000` after `999`. `assignOn` is a restricted expression such as `new.status = 'sent'`, so a draft stays unnumbered until it is issued (EN 16931). It takes letters, digits, `_`, `.`, quoted strings and identifiers, `=`, `<`, `>`, `!`, `-` and parentheses. A comma may only separate the string or number literals of an `in` or `not in` list, as in `new.status in ('sent', 'overdue')`, so the expression cannot call a function with several arguments. Once a number is set it cannot change (`NUMBER_IMMUTABLE`). `gen` makes `column` optional on insert, so the typed client and the insert validators accept a row without it. `column` defaults to `number` when `table` is set, and an entity that sets only `column` numbers the table of the subject in `config.recordTypes` with the same name. The tenant column comes from that subject as well, and otherwise from `database.sql.tenantColumn`. Doctor BS427 reports a `format`, `period`, `column` or `tenantColumn` that equals these defaults.
 
@@ -213,6 +214,23 @@ Each counter belongs to a series: tenant, entity, scope and period. The `scope` 
 With [legal entities](/docs/blocks/legal-entities) installed and `options.on` holding `invoices`, invoices number per legal entity: two entities each have an `INV-1`. Set `scopeColumn` on an entity with `table` and `column` to scope another table the same way, with a uuid column that names the legal entity.
 
 `series` is `kind` (the default) or `none`. With `kind`, credit notes (`credit_note`) and purchase credit notes count apart from invoices. With `none` they share the invoice series, so a credit note takes the next invoice number.
+
+## Numbering rules
+
+An entity with `rules: true` (and `table` and `column`) numbers a row by the tenant's first matching rule, then by its own `format` when none matches. A rule has a `priority` (lowest first), an optional `scope`, `conditions` and a pattern. The first enabled rule whose scope and conditions match wins. `scope` is the legal entity as text (the `number_sequences` scope; the empty text is the default entity) and null matches every entity. `conditions` is a jsonb object of column values the row must hold, such as `{"currency": "USD"}`, matched against the row with `@>`.
+
+The pattern takes `{YYYY}`, `{YY}`, `{MM}`, `{DD}`, a run of `#` for the counter (`#####` pads to five digits) and `{field:column}` for a column of the row. The lowercase tokens and `{n:5}` of the entity formats work too. A pattern needs exactly one counter. `period` is `none`, `year`, `month` or `format` (the default: a year token restarts the counter every year, year and month every month).
+
+```sql
+select better_supabase.put_number_rule(:tenant, 'invoice', 10, 'A-{YYYY}-#####', p_scope => :legal_entity_a);
+select better_supabase.put_number_rule(:tenant, 'invoice', 100, 'INV-{YYYY}-#####');
+```
+
+Legal entity A now numbers `A-2026-00001`, `A-2026-00002`, and every other entity `INV-2026-00001`. Each rule keeps its own counters per legal entity, period and `{field:...}` value in `number_sequences` (the series key `rule:<rule id>:<scope>`), so every counter is gapless in the caller's transaction like `next_number`: a rollback releases the number, and two concurrent inserts of one series queue on an advisory lock. A year change starts a new counter.
+
+`put_number_rule(tenant, entity, priority, format, scope, conditions, period, name, enabled)` creates or replaces the rule at that priority and returns its id. `delete_number_rule(tenant, entity, priority)` removes one. Both are service-only, as is `number_rule_for`, which resolves a row. A pattern that is not valid fails with `NUMBER_RULE_INVALID`, an entity without `rules: true` with `NUMBER_ENTITY_UNKNOWN`, and a `{field:...}` column that is empty or holds a brace with `NUMBER_RULE_FIELD_INVALID`.
+
+Rules number new rows only. `preview_number` and `sync_number_sequences` use the entity's own `format`: sync lists a rule-formatted number as a mismatch, and does not raise a rule's counter, so seed or import rows through `set_fixed_number` only for entities without rules. Deleting a rule keeps its counters.
 
 ## Imports and historical numbers
 

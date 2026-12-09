@@ -1,4 +1,5 @@
 import type { EntityPage } from "../../list/entity-page.ts";
+import type { OfflinePack } from "../../powersync/pack.ts";
 import type { GEN_TASKS, INTEGRATION_NAMES, SKILLS_AGENTS } from "../names.ts";
 
 /** A docs UI `spec emit --ui` writes next to an OpenAPI document. */
@@ -150,6 +151,15 @@ export interface GenConfig {
    */
   readonly entityPages?: EntityPagesGen;
   /**
+   * What `better-supabase gen api` writes for block entities (ADR 1333): REST
+   * route handlers that call the block's client as the caller, an OpenAPI 3.1
+   * document with Problem Details errors, and MCP tool definitions. The routes
+   * and tools are the app's code: `gen api` rewrites a file only while its
+   * `@bsb-hash` line matches its body, so an edited file is kept. Each entity
+   * must declare `api` in its block manifest.
+   */
+  readonly entityApi?: EntityApiGen;
+  /**
    * Block instances the browser client wires: `gen` writes `blocks.client.ts`
    * with `clientBlocks`, a `defineBlocks` set over only these instances, so
    * `createClient(app.blocks(clientBlocks))` has `db.<instance>` without
@@ -200,7 +210,13 @@ export interface PowerSyncGenConfig {
    * only). A care instance needs the roles access model: its rows sync to the
    * roles that hold its `read` permission.
    */
-  readonly instances: readonly string[];
+  readonly instances?: readonly string[];
+  /**
+   * Offline packs (`definePack` from `better-supabase/powersync`), each
+   * compiled to one sync stream that keeps to the rows the tables' select
+   * policies let the user read (ADR 1332).
+   */
+  readonly packs?: readonly OfflinePack[];
   /**
    * The folder for `sync-streams.yaml` and `schema.ts`. Defaults to
    * `powersync`.
@@ -338,6 +354,57 @@ export interface MigrationSafetyConfig {
    * migration.
    */
   readonly since?: string;
+}
+
+/** One entity `gen api` serves, by `<instance>.<entity>`. */
+export interface EntityApiEntityConfig {
+  /** The block instance and entity key, such as `contracts.contract`. */
+  readonly entity: string;
+  /**
+   * The operations to serve, from `list`, `get`, `create`, `update` and
+   * `delete`. Default: every operation the entity's `api` declares.
+   */
+  readonly operations?: readonly (
+    | "list"
+    | "get"
+    | "create"
+    | "update"
+    | "delete"
+  )[];
+  /**
+   * The collection's path segment under `basePath`. Default: the entity's
+   * plural.
+   */
+  readonly path?: string;
+}
+
+/** `gen.entityApi`: the entities `gen api` serves and where it writes. */
+export interface EntityApiGen {
+  readonly entities: readonly (string | EntityApiEntityConfig)[];
+  /** The path the collections hang off. Default `/api`. */
+  readonly basePath?: string;
+  /**
+   * The outputs to write, by emitter id: `next` (Next.js route handlers),
+   * `openapi` and `mcp`. Default all three.
+   */
+  readonly emitters?: readonly string[];
+  /**
+   * The Next.js app directory. Default `src/app` (`app` without a `src`
+   * folder).
+   */
+  readonly appDir?: string;
+  /**
+   * The module and export the routes get `route()` from. Default
+   * `@/lib/supabase/server` and `bsb`.
+   */
+  readonly server?: { readonly module: string; readonly export: string };
+  /**
+   * The folder of the list queries, the OpenAPI module and the MCP tools,
+   * relative to the project root. Default `api` next to the generated module.
+   */
+  readonly dir?: string;
+  /** The OpenAPI document's `info`. Default the package name and `1.0.0`. */
+  readonly info?: { readonly title: string; readonly version: string };
 }
 
 /** `gen.entityPages`: the page descriptors and where `gen` writes their output. */

@@ -5,6 +5,7 @@ export {
   encodeFilterQuery,
   FILTER_OPERATOR_LABELS,
   FILTER_OPERATORS,
+  parseDateToken,
 } from "./filter-query.ts";
 
 export { enableFilterTrees } from "../ir/filter-tree.ts";
@@ -16,6 +17,7 @@ export type { FilterEvaluation, FilterRecordField } from "./filter-evaluate.ts";
 export type {
   FilterClock,
   FilterCombinator,
+  FilterDateToken,
   FilterDateValue,
   FilterFieldInfo,
   FilterFieldLabels,

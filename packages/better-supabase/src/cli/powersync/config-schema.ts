@@ -1,7 +1,12 @@
 import * as v from "valibot";
 
+import type { OfflinePack } from "../../powersync/index.ts";
+
+import { isOfflinePack } from "../../powersync/index.ts";
+
 interface PowerSyncGenInput {
-  instances: string[];
+  instances?: string[] | undefined;
+  packs?: OfflinePack[] | undefined;
   out?: string | undefined;
   import?: string | undefined;
   children?: { table: string; parent: string; column: string }[] | undefined;
@@ -10,9 +15,19 @@ interface PowerSyncGenInput {
 /** `gen.powersync`. */
 export const powersyncGenSchema: v.GenericSchema<PowerSyncGenInput> =
   v.strictObject({
-    instances: v.pipe(
-      v.array(v.string()),
-      v.minLength(1, "lists at least one block instance"),
+    instances: v.optional(
+      v.pipe(
+        v.array(v.string()),
+        v.minLength(1, "lists at least one block instance"),
+      ),
+    ),
+    packs: v.optional(
+      v.array(
+        v.custom<OfflinePack>(
+          isOfflinePack,
+          "is an offline pack from definePack (apiVersion 1)",
+        ),
+      ),
     ),
     out: v.optional(v.string()),
     import: v.optional(v.string()),

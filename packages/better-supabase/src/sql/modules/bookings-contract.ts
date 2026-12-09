@@ -32,12 +32,12 @@ export function contract(
     },
     {
       name: "available_slots",
-      args: ["uuid", "timestamptz", "timestamptz", "text", "uuid"],
+      args: ["uuid", "timestamptz", "timestamptz", "text", "uuid", "integer"],
       returns: "jsonb",
     },
     {
       name: "hold_booking",
-      args: ["uuid", "uuid", "timestamptz", "jsonb", "boolean"],
+      args: ["uuid", "uuid", "timestamptz", "jsonb", "boolean", "integer"],
       returns: "jsonb",
     },
     { name: "confirm_booking", args: ["uuid"], returns: "jsonb" },
@@ -80,12 +80,12 @@ export function contract(
           { name: "public_booking_service", args: ["text"], returns: "jsonb" },
           {
             name: "public_available_slots",
-            args: ["text", "timestamptz", "timestamptz", "text"],
+            args: ["text", "timestamptz", "timestamptz", "text", "integer"],
             returns: "jsonb",
           },
           {
             name: "public_hold_booking",
-            args: ["text", "uuid", "timestamptz", "jsonb"],
+            args: ["text", "uuid", "timestamptz", "jsonb", "integer"],
             returns: "jsonb",
           },
           {
@@ -95,6 +95,51 @@ export function contract(
           },
         ]
       : []),
+    ...capacityContract(ctx),
     ...(recurringOn(ctx) ? seriesContract() : []),
+  ];
+}
+
+/** The capacity, policy and waitlist functions the client calls. */
+function capacityContract(ctx: {
+  readonly installed: (name: string) => boolean;
+}): readonly BlockSqlContractFunction[] {
+  return [
+    {
+      name: "set_booking_resource_links",
+      args: ["uuid", "uuid[]"],
+      returns: "integer",
+    },
+    { name: "get_booking_policy", args: ["uuid"], returns: "jsonb" },
+    { name: "save_booking_policy", args: ["uuid", "jsonb"], returns: "jsonb" },
+    { name: "mark_booking_no_show", args: ["uuid"], returns: "jsonb" },
+    { name: "list_booking_charges", args: ["uuid"], returns: "jsonb" },
+    {
+      name: "settle_booking_charge",
+      args: ["uuid", "text", "text"],
+      returns: "jsonb",
+    },
+    {
+      name: "join_booking_waitlist",
+      args: ["uuid", "timestamptz", "jsonb", "integer", "uuid"],
+      returns: "jsonb",
+    },
+    { name: "leave_booking_waitlist", args: ["uuid"], returns: "jsonb" },
+    {
+      name: "list_booking_waitlist",
+      args: ["uuid", "timestamptz"],
+      returns: "jsonb",
+    },
+    { name: "issue_booking_waitlist_token", args: ["uuid"], returns: "text" },
+    { name: "claim_booking_waitlist_offer", args: ["text"], returns: "jsonb" },
+    ...(ctx.installed("share-links")
+      ? [
+          {
+            name: "public_join_booking_waitlist",
+            args: ["text", "timestamptz", "jsonb", "integer", "uuid"],
+            returns: "jsonb",
+          },
+        ]
+      : []),
   ];
 }

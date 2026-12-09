@@ -206,11 +206,36 @@ describe("the entity surface of a manifest", () => {
     const offline = BLOCK_MANIFESTS.filter((block) =>
       entriesOf(block).some(
         ([, surface]) =>
-          surface.offline !== undefined && surface.offline !== false,
+          surface.offline !== undefined &&
+          surface.offline !== false &&
+          surface.offline !== "pack",
       ),
     ).map((block) => block.name);
 
     expect(offline.toSorted()).toStrictEqual([...POWERSYNC_BLOCKS].toSorted());
+  });
+
+  it("marks the entities of the example offline pack as pack entities", () => {
+    const marked = BLOCK_MANIFESTS.flatMap((block) =>
+      entriesOf(block).flatMap(([key, surface]) =>
+        surface.offline === "pack" ? [`${block.name}.${key}`] : [],
+      ),
+    );
+
+    expect(marked.toSorted()).toStrictEqual(
+      [
+        "assets.asset",
+        "catalog.product_variant",
+        "contacts.company",
+        "dispatch.work_order",
+        "dispatch.work_order_part",
+        "forms.form",
+        "forms.form_submission",
+        "signatures.signature_request",
+        "tasks.checklist_item",
+        "tasks.task",
+      ].toSorted(),
+    );
   });
 
   it("gives every offline block the rules its streams follow", () => {

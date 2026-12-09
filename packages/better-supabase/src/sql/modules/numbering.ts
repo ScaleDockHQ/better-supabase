@@ -12,7 +12,6 @@ import { sqlIdent, sqlString } from "../../core/template.ts";
 import { assignWhen } from "../numbering-sql.ts";
 import {
   fail,
-  lockTable,
   quotedTable,
   schemaPreamble,
   SERVICE_CALLER,
@@ -21,6 +20,8 @@ import {
 } from "../shared.ts";
 import { sequences } from "./numbering-entities.ts";
 import { fixedNumberFunctions, scopeFunction } from "./numbering-fixed.ts";
+import { ruleStep, rulesFunctions, rulesTable } from "./numbering-rules.ts";
+import { sequencesTable } from "./numbering-table.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 
 const EVENTS: BlockSqlEvents<NumberingEvents> = {
@@ -45,6 +46,26 @@ const NAMES: BlockSqlNames = {
         scope: "scope",
         period: "period",
         lastNumber: "last_number",
+        createdAt: "created_at",
+        updatedAt: "updated_at",
+      },
+      typed: ["entity"],
+    },
+    rules: {
+      name: "number_rules",
+      app: { onlyWhenMapped: true },
+      lifecycle: { tenant: "tenant", export: true },
+      columns: {
+        id: "id",
+        tenant: "tenant_id",
+        entity: "entity",
+        priority: "priority",
+        name: "name",
+        scope: "scope",
+        conditions: "conditions",
+        format: "format",
+        period: "period",
+        enabled: "enabled",
         createdAt: "created_at",
         updatedAt: "updated_at",
       },
@@ -724,81 +745,6 @@ function periodTriggers(ctx: BlockSqlContext, item: SequenceEntity): string {
     .join("\n");
 }
 
-/**
- * The app's own sequences table keeps its key from before the series scope
- * existed. Constraints without the scope column are replaced by one unique
- * index over tenant, entity, scope and period, which the counters conflict on.
- */
-function adoptedKey(
-  table: string,
-  key: readonly string[],
-  scope: string,
-  rerunnable: boolean,
-): string {
-  const columns = key.join(", ");
-
-  // The app's files declare the table's constraints, so a schema diff never
-  // drops one; only a migration applied over an older table replaces them.
-  const replaced = rerunnable
-    ? `do $$
-declare
-  v_constraint record;
-begin
-  for v_constraint in
-    select c.conname
-    from pg_catalog.pg_constraint c
-    where c.conrelid = ${sqlString(table)}::pg_catalog.regclass
-      and c.contype in ('p', 'u')
-      and not exists (
-        select 1
-        from pg_catalog.pg_attribute a
-        where a.attrelid = c.conrelid
-          and a.attnum = any (c.conkey)
-          and a.attname = ${sqlString(scope.replaceAll('"', ""))}
-      )
-  loop
-    execute pg_catalog.format('alter table ${table} drop constraint %I', v_constraint.conname);
-  end loop;
-end
-$$;
-`
-    : "";
-
-  return `${replaced}create unique index if not exists number_sequences_series_key on ${table} (${columns});
-`;
-}
-
-/** The sequences table, also created by the upgrades that seed it. */
-function sequencesTable(ctx: BlockSqlContext): string {
-  const table = ctx.table("sequences");
-  const tenant = ctx.col("sequences", "tenant");
-  const entity = ctx.col("sequences", "entity");
-  const period = ctx.col("sequences", "period");
-  const scope = ctx.col("sequences", "scope");
-
-  if (!ctx.manages) {
-    return "";
-  }
-
-  const key = ctx.owns("sequences")
-    ? ""
-    : adoptedKey(table, [tenant, entity, scope, period], scope, ctx.rerunnable);
-
-  return `create table if not exists ${table} (
-  ${tenant} ${ctx.idType} not null,
-  ${entity} text not null,
-  -- The legal entity (its id as text) the series belongs to; '' is the default entity.
-  ${scope} text not null default '',
-  ${period} text not null default '',
-  ${ctx.col("sequences", "lastNumber")} bigint not null,
-  ${ctx.col("sequences", "createdAt")} timestamptz not null default now(),
-  ${ctx.col("sequences", "updatedAt")} timestamptz not null default now(),
-  primary key (${tenant}, ${entity}, ${scope}, ${period})
-);
-${lockTable(table)}
-${key}`;
-}
-
 function build(ctx: BlockSqlContext): string {
   if (ctx.mode === "custom") {
     return "";
@@ -836,7 +782,7 @@ function build(ctx: BlockSqlContext): string {
 -- Gapless numbers. next_number locks the sequence row inside the caller's
 -- transaction, so a rollback releases the number. Clients get a number
 -- only through a trigger: the function is service-only.
-${tables}
+${tables}${rulesTable(ctx)}
 create or replace function better_supabase.format_assigned_number(template text, n bigint, at timestamptz)
 returns text
 language plpgsql
@@ -990,6 +936,7 @@ ${fixedNumberFunctions(
     at: "p_at",
   }),
 )}
+${rulesFunctions(ctx, items)}
 ${formatFunction(ctx, items)}
 ${periodFunction(ctx, items)}
 ${previewFunction(ctx, items)}
@@ -1051,7 +998,7 @@ set search_path = ''
 as $$
 declare
   v_n bigint;
-  v_at timestamptz;
+  v_at timestamptz;${item.rules ? "\n  v_rule record;" : ""}
   v_issued text[] := string_to_array(coalesce(current_setting('better_supabase.issued_number', true), ''), chr(31));
 begin
   if not (better_supabase.actor_may_write()) then
@@ -1079,6 +1026,7 @@ begin
   if not (${assignWhen(ctx, item)}) then
     return new;
   end if;
+${ruleStep(ctx, item, { tenant: `new.${sqlIdent(item.tenantColumn)}`, scope, column: col, sequence })}
   v_n := ${ctx.fn("next_number")}(new.${sqlIdent(item.tenantColumn)}, ${sqlString(item.name)}, v_at, ${scope});
   new.${col} := better_supabase.format_assigned_number(${formatOf(ctx, item, `new.${sqlIdent(item.tenantColumn)}`)}, v_n, v_at);${
     sequence === undefined

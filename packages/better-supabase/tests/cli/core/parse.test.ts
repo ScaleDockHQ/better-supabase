@@ -187,7 +187,9 @@ describe("strict parsing", () => {
   it("prints a command's help through help <command>, and rejects unknown topics", async () => {
     const gen = await run(["help", "gen"]);
     expect(gen.code).toBe(0);
-    expect(gen.stdout).toMatch(/^Usage: better-supabase gen \[options\]/);
+    expect(gen.stdout).toMatch(
+      /^Usage: better-supabase gen \[command\] \[options\]/,
+    );
 
     const unknown = await run(["help", "gne"]);
     expect(unknown.code).toBe(2);
@@ -198,7 +200,7 @@ describe("strict parsing", () => {
 
   it("uses the name the CLI was called with in help", async () => {
     const result = await run(["gen", "--help"], { bin: "bsb" });
-    expect(result.stdout).toMatch(/^Usage: bsb gen \[options\]/);
+    expect(result.stdout).toMatch(/^Usage: bsb gen \[command\] \[options\]/);
     expect(result.stdout).toContain("$ bsb gen --check");
   });
 });

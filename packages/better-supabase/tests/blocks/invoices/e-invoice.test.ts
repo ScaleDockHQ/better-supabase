@@ -125,6 +125,12 @@ function client(over: Record<string, (args: Row) => unknown> = {}) {
     e_invoice_endpoints: () => ({ seller: { scheme: "0106", id: "1" }, buyer }),
     list_e_invoice_deliveries: () => null,
     record_e_invoice_delivery: () => ({ created: true, delivery: delivery() }),
+    set_e_invoice_delivery_state: (args) =>
+      delivery({
+        id: args["delivery"],
+        state: args["state"],
+        messageId: args["message_id"] ?? "m-1",
+      }),
     ...over,
   });
 
@@ -143,7 +149,7 @@ describe("sendEInvoice", () => {
     });
 
     expect(sent).toEqual(["INV-1->12345678"]);
-    expect(result.ok && result.data.delivery.state).toBe("pending");
+    expect(result.ok && result.data.delivery.state).toBe("queued");
     expect(result.ok && result.data.document.xml).toContain("12345678");
 
     const logged = t.calls.find(([fn]) => fn === "record_e_invoice_delivery");
@@ -152,10 +158,21 @@ describe("sendEInvoice", () => {
       tenant: "o",
       direction: "outbound",
       channel: "memory",
-      message_id: "m-1",
+      state: "ready",
       invoice: "i1",
     });
+    expect(logged?.[1]["message_id"]).toBeUndefined();
     expect(logged?.[1]["document_hash"]).toMatch(/^[0-9a-f]{64}$/);
+
+    const queued = t.calls.find(
+      ([fn]) => fn === "set_e_invoice_delivery_state",
+    );
+
+    expect(queued?.[1]).toMatchObject({
+      delivery: "d1",
+      state: "queued",
+      message_id: "m-1",
+    });
   });
 
   it.each(["draft", "void"])("refuses a %s invoice", async (status) => {
@@ -254,7 +271,7 @@ describe("sendEInvoice", () => {
 
   it("names the message id when logging fails after the send", async () => {
     const { invoices } = client({
-      record_e_invoice_delivery: () => Promise.reject(new Error("db down")),
+      set_e_invoice_delivery_state: () => Promise.reject(new Error("db down")),
     });
 
     const { channel, sent } = memoryChannel();
@@ -267,6 +284,98 @@ describe("sendEInvoice", () => {
 
     expect(sent).toHaveLength(1);
     expect(result.ok ? undefined : result.error.message).toContain("m-1");
+  });
+
+  it("sends nothing when the ready row can't be logged", async () => {
+    const { invoices } = client({
+      record_e_invoice_delivery: () => Promise.reject(new Error("db down")),
+    });
+
+    const { channel, sent } = memoryChannel();
+
+    const result = await invoices.sendEInvoice({
+      invoice: invoice("issued"),
+      format,
+      channel,
+    });
+
+    expect(result.ok).toBe(false);
+    expect(sent).toHaveLength(0);
+  });
+
+  it("reuses a ready row a failed send left and takes the channel's state", async () => {
+    const { t, invoices } = client({
+      list_e_invoice_deliveries: () => [
+        delivery({ id: "d9", state: "ready", messageId: null }),
+      ],
+    });
+
+    const { channel } = memoryChannel({
+      send: () => Promise.resolve({ messageId: "m-7", state: "pending" }),
+    });
+
+    const result = await invoices.sendEInvoice({
+      invoice: invoice("issued"),
+      format,
+      channel,
+    });
+
+    expect(result.ok && result.data.delivery.state).toBe("pending");
+    expect(
+      t.calls.filter(([fn]) => fn === "record_e_invoice_delivery"),
+    ).toHaveLength(0);
+    expect(
+      t.calls
+        .filter(([fn]) => fn === "set_e_invoice_delivery_state")
+        .map(([, args]) => args),
+    ).toEqual([
+      { delivery: "d9", state: "queued", message_id: "m-7" },
+      { delivery: "d9", state: "pending" },
+    ]);
+  });
+
+  it("refuses a document the validator finds fatal, before it is logged", async () => {
+    const { t, invoices } = client();
+    const { channel, sent } = memoryChannel();
+
+    const result = await invoices.sendEInvoice({
+      invoice: invoice("issued"),
+      format,
+      channel,
+      validator: {
+        apiVersion: 1,
+        key: "strict",
+        validate: () =>
+          Promise.resolve({
+            valid: false,
+            validator: "strict",
+            assertions: [
+              {
+                rule: "BR-CO-10",
+                flag: "fatal",
+                message: "totals",
+                source: "en16931",
+              },
+              {
+                rule: "W-1",
+                flag: "warning",
+                message: "note",
+                source: "en16931",
+              },
+            ],
+          }),
+      },
+    });
+
+    expect(result.ok ? undefined : result.error.hint).toBe("E_INVOICE_INVALID");
+    expect(result.ok ? undefined : result.error.message).toContain(
+      "BR-CO-10: totals",
+    );
+    expect(result.ok ? "" : result.error.message).not.toContain("W-1");
+    expect(sent).toHaveLength(0);
+    expect(
+      t.calls.filter(([fn]) => fn === "record_e_invoice_delivery"),
+    ).toHaveLength(0);
   });
 
   it("records a delivery the channel already accepted", async () => {
@@ -308,11 +417,12 @@ describe("sendEInvoice", () => {
 describe("syncEInvoices", () => {
   it("moves pending deliveries to the state the channel reports", async () => {
     const { t, invoices } = client({
-      list_e_invoice_deliveries: () => [
-        delivery({ id: "d1", messageId: "m-1" }),
-        delivery({ id: "d2", messageId: "m-2" }),
-        delivery({ id: "d3", messageId: "m-3", channel: "other" }),
-      ],
+      list_e_invoice_deliveries: (args) =>
+        [
+          delivery({ id: "d1", messageId: "m-1" }),
+          delivery({ id: "d2", messageId: "m-2", state: "queued" }),
+          delivery({ id: "d3", messageId: "m-3", channel: "other" }),
+        ].filter((row) => row["state"] === args["state"]),
       set_e_invoice_delivery_state: (args) =>
         delivery({ id: args["delivery"], state: args["state"] }),
     });
@@ -333,6 +443,7 @@ describe("syncEInvoices", () => {
 
     expect(result.ok && result.data).toEqual({
       checked: 2,
+      moved: 2,
       delivered: 1,
       rejected: 1,
     });
@@ -492,11 +603,13 @@ describe("error paths", () => {
     });
 
     const skipped = await client({
-      list_e_invoice_deliveries: () => [delivery()],
+      list_e_invoice_deliveries: (args) =>
+        args["state"] === "pending" ? [delivery()] : [],
     }).invoices.syncEInvoices({ organizationId: "o", channel, signal });
 
     expect(skipped.ok && skipped.data).toEqual({
       checked: 1,
+      moved: 0,
       delivered: 0,
       rejected: 0,
     });
@@ -508,7 +621,8 @@ describe("error paths", () => {
     expect(unread.ok).toBe(false);
 
     const unmoved = await client({
-      list_e_invoice_deliveries: () => [delivery()],
+      list_e_invoice_deliveries: (args) =>
+        args["state"] === "pending" ? [delivery()] : [],
       set_e_invoice_delivery_state: down,
     }).invoices.syncEInvoices({
       organizationId: "o",

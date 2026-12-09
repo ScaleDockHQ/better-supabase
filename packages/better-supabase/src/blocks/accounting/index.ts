@@ -58,6 +58,25 @@ export { accountingBlock } from "./manifest.ts";
 
 export { taxReportFormatOf } from "./postings.ts";
 
+export {
+  ecbRateProvider,
+  fxRateProviderOf,
+  fxRateRows,
+  parseEcbRates,
+  type EcbRateProviderOptions,
+  type FxRateProvider,
+  type FxRateRequest,
+  type FxRateSnapshot,
+} from "./fx-rates.ts";
+
+export type {
+  AccountingFx,
+  AccountingFxFeed,
+  FxRatesRefresh,
+  FxRevaluation,
+  FxRevaluationAdjustment,
+} from "./fx.ts";
+
 export type {
   AccountingLedger,
   ColumnBalance,

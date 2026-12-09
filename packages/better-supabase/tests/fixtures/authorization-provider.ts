@@ -24,6 +24,7 @@ type StubProvider = AuthorizationProvider & {
       | "bootstrapPermissions"
       | "managedUsers"
       | "canIn"
+      | "tenantsWithPlan"
       | "roleIn"
     >
   >;

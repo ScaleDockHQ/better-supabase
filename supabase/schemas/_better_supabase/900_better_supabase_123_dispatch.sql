@@ -1,6 +1,6 @@
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
--- @bsb-hash sha256:af530b9b979dbb077b8b03e1d631c8980b6b86537778e07462c594bb9df62c0e
+-- @bsb-hash sha256:373634815ddcbf6b29c5dbf72ce8a516825b1f81f093ec24d9493189fe9c65d7
 -- Field service work orders at asset locations: a schedule board of technicians' slots, a status lifecycle from scheduled to done, day routes with ordered stops, and the parts each job used, linked to assets or inventory when those blocks are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -67,8 +67,14 @@ create table "better_supabase"."dispatch_routes" (
   "planned_by" uuid,
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now(),
+  "source" text not null default 'manual' constraint bsb_dispatch_routes_source_check check ("source" in ('manual', 'optimizer')),
+  "optimizer" text constraint bsb_dispatch_routes_optimizer_check check ("optimizer" is null or length("optimizer") <= 100),
+  "optimized_at" timestamptz,
   unique ("tenant_id", "technician_id", "route_date")
 );
+-- A route is manual until an optimizer plans it; a manual plan wins over the
+-- optimizer until it is re-run on purpose.
+
 create index "dispatch_routes_technician_idx" on "better_supabase"."dispatch_routes" ("technician_id", "route_date");
 alter table "better_supabase"."dispatch_routes" enable row level security;
 revoke all on "better_supabase"."dispatch_routes" from public, anon, authenticated;
@@ -83,9 +89,14 @@ create table "better_supabase"."dispatch_route_stops" (
   "route_id" uuid not null references "better_supabase"."dispatch_routes" ("id") on delete cascade,
   "work_order_id" uuid not null references "better_supabase"."work_orders" ("id") on delete cascade,
   "position" integer not null constraint bsb_dispatch_route_stops_position_check check ("position" >= 1),
+  "travel_seconds" integer constraint bsb_dispatch_route_stops_travel_seconds_check check ("travel_seconds" is null or "travel_seconds" >= 0),
+  "travel_meters" integer constraint bsb_dispatch_route_stops_travel_meters_check check ("travel_meters" is null or "travel_meters" >= 0),
+  "arrive_at" timestamptz,
   unique ("route_id", "position"),
   unique ("route_id", "work_order_id")
 );
+-- The planned travel into each stop, and when the technician gets there.
+
 create index "dispatch_route_stops_job_idx" on "better_supabase"."dispatch_route_stops" ("work_order_id");
 alter table "better_supabase"."dispatch_route_stops" enable row level security;
 revoke all on "better_supabase"."dispatch_route_stops" from public, anon, authenticated;
@@ -454,6 +465,7 @@ as $$
 declare
   v_row "better_supabase"."work_orders"%rowtype;
   v_technician uuid;
+  v_starts timestamptz;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -469,12 +481,13 @@ begin
     raise exception 'only a work order that hasn''t started can go back to the backlog' using errcode = '55000', hint = 'DISPATCH_STATUS_INVALID';
   end if;
   v_technician := v_row."technician_id";
+  v_starts := v_row."starts_at";
   delete from "better_supabase"."dispatch_route_stops" st where st."work_order_id" = v_row."id";
   update "better_supabase"."work_orders" x set "status" = 'unscheduled', "technician_id" = null, "starts_at" = null,
     "ends_at" = null, "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
-  perform "better_supabase".emit_event('work_order.unscheduled', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'technicianId', v_technician), 'work-orders/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/dispatch');
+  perform "better_supabase".emit_event('work_order.unscheduled', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'technicianId', v_technician, 'startsAt', v_starts), 'work-orders/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/dispatch');
   perform better_supabase.audit_event(
     event_type => 'work_order.unscheduled',
     category => 'data',
@@ -483,7 +496,7 @@ begin
     target_label => v_row."title",
     summary => 'unscheduled work order',
     tenant => (v_row."tenant_id")::uuid,
-    metadata => jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'technicianId', v_technician)
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'technicianId', v_technician, 'startsAt', v_starts)
   );
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id"::text, 'title', v_row."title", 'description', v_row."description", 'priority', v_row."priority", 'status', v_row."status", 'technicianId', v_row."technician_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'day', (v_row."starts_at" at time zone 'UTC')::date, 'locationId', v_row."location_id", 'assetId', v_row."asset_id", 'bookingId', v_row."booking_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'address', v_row."address", 'enRouteAt', v_row."en_route_at", 'arrivedAt', v_row."arrived_at", 'completedAt', v_row."completed_at", 'cancelledAt', v_row."cancelled_at", 'cancelReason', v_row."cancel_reason", 'completionNote', v_row."completion_note", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
@@ -539,7 +552,7 @@ begin
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('work_order.status_changed', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'from', v_from, 'to', v_row."status", 'technicianId', v_row."technician_id"), 'work-orders/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/dispatch');
+  perform "better_supabase".emit_event('work_order.status_changed', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'from', v_from, 'to', v_row."status", 'technicianId', v_row."technician_id", 'startsAt', v_row."starts_at"), 'work-orders/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/dispatch');
   perform better_supabase.audit_event(
     event_type => 'work_order.status_changed',
     category => 'data',
@@ -548,7 +561,7 @@ begin
     target_label => v_row."title",
     summary => 'work order ' || replace(v_row."status", '_', ' '),
     tenant => (v_row."tenant_id")::uuid,
-    metadata => jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'from', v_from, 'to', v_row."status", 'technicianId', v_row."technician_id")
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'from', v_from, 'to', v_row."status", 'technicianId', v_row."technician_id", 'startsAt', v_row."starts_at")
   );
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id"::text, 'title', v_row."title", 'description', v_row."description", 'priority', v_row."priority", 'status', v_row."status", 'technicianId', v_row."technician_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'day', (v_row."starts_at" at time zone 'UTC')::date, 'locationId', v_row."location_id", 'assetId', v_row."asset_id", 'bookingId', v_row."booking_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'address', v_row."address", 'enRouteAt', v_row."en_route_at", 'arrivedAt', v_row."arrived_at", 'completedAt', v_row."completed_at", 'cancelledAt', v_row."cancelled_at", 'cancelReason', v_row."cancel_reason", 'completionNote', v_row."completion_note", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
@@ -1045,12 +1058,16 @@ begin
     'technicianId', v_technician,
     'date', technician_day.day,
     'routeId', v_route."id",
+    'source', v_route."source",
+    'optimizer', v_route."optimizer",
+    'optimizedAt', v_route."optimized_at",
     'stops', (
-      select coalesce(jsonb_agg(jsonb_build_object('position', z.position, 'workOrder', z.item) order by z.position), '[]'::jsonb)
+      select coalesce(jsonb_agg(jsonb_build_object('position', z.position, 'workOrder', z.item, 'travelSeconds', z.travel_seconds, 'travelMeters', z.travel_meters, 'arriveAt', z.arrive_at) order by z.position), '[]'::jsonb)
       from (
-        select row_number() over (order by y.planned nulls last, y.starts, y.id) as position, y.item
+        select row_number() over (order by y.planned nulls last, y.starts, y.id) as position, y.item, y.travel_seconds, y.travel_meters, y.arrive_at
         from (
-          select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id"::text, 'title', x."title", 'description', x."description", 'priority', x."priority", 'status', x."status", 'technicianId', x."technician_id", 'startsAt', x."starts_at", 'endsAt', x."ends_at", 'day', (x."starts_at" at time zone 'UTC')::date, 'locationId', x."location_id", 'assetId', x."asset_id", 'bookingId', x."booking_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'address', x."address", 'enRouteAt', x."en_route_at", 'arrivedAt', x."arrived_at", 'completedAt', x."completed_at", 'cancelledAt', x."cancelled_at", 'cancelReason', x."cancel_reason", 'completionNote', x."completion_note", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") as item, st."position" as planned, x."starts_at" as starts, x."id" as id
+          select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id"::text, 'title', x."title", 'description', x."description", 'priority', x."priority", 'status', x."status", 'technicianId', x."technician_id", 'startsAt', x."starts_at", 'endsAt', x."ends_at", 'day', (x."starts_at" at time zone 'UTC')::date, 'locationId', x."location_id", 'assetId', x."asset_id", 'bookingId', x."booking_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'address', x."address", 'enRouteAt', x."en_route_at", 'arrivedAt', x."arrived_at", 'completedAt', x."completed_at", 'cancelledAt', x."cancelled_at", 'cancelReason', x."cancel_reason", 'completionNote', x."completion_note", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") as item, st."position" as planned, x."starts_at" as starts, x."id" as id,
+            st."travel_seconds" as travel_seconds, st."travel_meters" as travel_meters, st."arrive_at" as arrive_at
           from "better_supabase"."work_orders" x
           left join "better_supabase"."dispatch_route_stops" st on st."work_order_id" = x."id" and st."route_id" = v_route."id"
           where x."tenant_id" = technician_day.tenant
@@ -1107,13 +1124,13 @@ begin
   insert into "better_supabase"."dispatch_routes" ("tenant_id", "technician_id", "route_date", "planned_by")
   values (plan_dispatch_route.tenant, plan_dispatch_route.technician, plan_dispatch_route.route_date, auth.uid())
   on conflict ("tenant_id", "technician_id", "route_date")
-    do update set "planned_by" = excluded."planned_by", "updated_at" = now()
+    do update set "planned_by" = excluded."planned_by", "source" = 'manual', "optimizer" = null, "optimized_at" = null, "updated_at" = now()
   returning * into v_route;
   delete from "better_supabase"."dispatch_route_stops" st where st."route_id" = v_route."id";
   insert into "better_supabase"."dispatch_route_stops" ("tenant_id", "route_id", "work_order_id", "position")
   select plan_dispatch_route.tenant, v_route."id", u.id, u.position
   from unnest(plan_dispatch_route.work_orders) with ordinality as u(id, position);
-  perform "better_supabase".emit_event('dispatch_route.planned', jsonb_build_object('organizationId', v_route."tenant_id"::text, 'id', v_route."id", 'technicianId', v_route."technician_id", 'routeDate', v_route."route_date", 'stops', v_count), 'dispatch-routes/' || v_route."id"::text, (v_route."tenant_id")::text, null, 'better-supabase/dispatch');
+  perform "better_supabase".emit_event('dispatch_route.planned', jsonb_build_object('organizationId', v_route."tenant_id"::text, 'id', v_route."id", 'technicianId', v_route."technician_id", 'routeDate', v_route."route_date", 'stops', v_count, 'source', v_route."source"), 'dispatch-routes/' || v_route."id"::text, (v_route."tenant_id")::text, null, 'better-supabase/dispatch');
   return jsonb_build_object('id', v_route."id", 'organizationId', v_route."tenant_id"::text,
     'technicianId', v_route."technician_id", 'routeDate', v_route."route_date",
     'stops', coalesce(to_jsonb(plan_dispatch_route.work_orders), '[]'::jsonb));
@@ -1121,6 +1138,78 @@ end;
 $$;
 revoke execute on function "better_supabase"."plan_dispatch_route"(uuid, uuid, date, uuid[]) from public, anon;
 grant execute on function "better_supabase"."plan_dispatch_route"(uuid, uuid, date, uuid[]) to authenticated, service_role;
+
+-- Saves a route an optimizer planned: the stops in order, each with the travel
+-- into it and when the technician arrives. stops is a jsonb array of
+-- { id, travelSeconds, travelMeters, arriveAt }. With replan, a route
+-- that was ordered by hand, or doesn't exist yet, is left alone and the call
+-- answers { skipped: true }: a manual order wins over the optimizer until
+-- someone runs it on purpose.
+create or replace function "better_supabase"."optimize_dispatch_route"(tenant uuid, technician uuid, route_date date, stop_plans jsonb, optimizer text default null, replan boolean default false)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_route "better_supabase"."dispatch_routes"%rowtype;
+  v_count integer;
+  v_ids uuid[];
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if optimize_dispatch_route.technician is null or not (
+    (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', optimize_dispatch_route.tenant, 'dispatch.manage'), false))
+    or (coalesce(optimize_dispatch_route.technician = auth.uid(), false) and coalesce(better_supabase.can('tenant', optimize_dispatch_route.tenant, 'dispatch.work'), false))
+  ) then
+    raise exception 'not allowed to plan this technician''s route' using errcode = '42501', hint = 'DISPATCH_FORBIDDEN';
+  end if;
+  if optimize_dispatch_route.route_date is null or jsonb_typeof(coalesce(optimize_dispatch_route.stop_plans, '[]'::jsonb)) <> 'array'
+    or jsonb_array_length(coalesce(optimize_dispatch_route.stop_plans, '[]'::jsonb)) > 100 then
+    raise exception 'a route lists up to 100 different work orders for a day' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+  v_count := jsonb_array_length(coalesce(optimize_dispatch_route.stop_plans, '[]'::jsonb));
+  select coalesce(array_agg((e.item ->> 'id')::uuid order by e.position), '{}'::uuid[]) into v_ids
+    from jsonb_array_elements(coalesce(optimize_dispatch_route.stop_plans, '[]'::jsonb)) with ordinality as e(item, position);
+  if v_count <> (select count(distinct u) from unnest(v_ids) u where u is not null) then
+    raise exception 'a route lists up to 100 different work orders for a day' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+  if v_count <> (
+    select count(*) from "better_supabase"."work_orders" x
+    where x."id" = any (v_ids)
+      and x."tenant_id" = optimize_dispatch_route.tenant
+      and x."technician_id" = optimize_dispatch_route.technician
+      and x."status" <> 'cancelled'
+  ) then
+    raise exception 'every stop must be a live work order of this technician' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+  select * into v_route from "better_supabase"."dispatch_routes" rt
+    where rt."tenant_id" = optimize_dispatch_route.tenant and rt."technician_id" = optimize_dispatch_route.technician
+      and rt."route_date" = optimize_dispatch_route.route_date
+    for update;
+  if optimize_dispatch_route.replan and (not found or v_route."source" <> 'optimizer') then
+    return jsonb_build_object('skipped', true, 'source', v_route."source");
+  end if;
+  insert into "better_supabase"."dispatch_routes" ("tenant_id", "technician_id", "route_date", "planned_by", "source", "optimizer", "optimized_at")
+  values (optimize_dispatch_route.tenant, optimize_dispatch_route.technician, optimize_dispatch_route.route_date, auth.uid(), 'optimizer', left(optimize_dispatch_route.optimizer, 100), now())
+  on conflict ("tenant_id", "technician_id", "route_date")
+    do update set "planned_by" = excluded."planned_by", "source" = 'optimizer', "optimizer" = excluded."optimizer", "optimized_at" = now(), "updated_at" = now()
+  returning * into v_route;
+  delete from "better_supabase"."dispatch_route_stops" st where st."route_id" = v_route."id";
+  insert into "better_supabase"."dispatch_route_stops" ("tenant_id", "route_id", "work_order_id", "position", "travel_seconds", "travel_meters", "arrive_at")
+  select optimize_dispatch_route.tenant, v_route."id", (e.item ->> 'id')::uuid, e.position,
+    (e.item ->> 'travelSeconds')::integer, (e.item ->> 'travelMeters')::integer, (e.item ->> 'arriveAt')::timestamptz
+  from jsonb_array_elements(coalesce(optimize_dispatch_route.stop_plans, '[]'::jsonb)) with ordinality as e(item, position);
+  perform "better_supabase".emit_event('dispatch_route.planned', jsonb_build_object('organizationId', v_route."tenant_id"::text, 'id', v_route."id", 'technicianId', v_route."technician_id", 'routeDate', v_route."route_date", 'stops', v_count, 'source', v_route."source"), 'dispatch-routes/' || v_route."id"::text, (v_route."tenant_id")::text, null, 'better-supabase/dispatch');
+  return jsonb_build_object('id', v_route."id", 'organizationId', v_route."tenant_id"::text,
+    'technicianId', v_route."technician_id", 'routeDate', v_route."route_date",
+    'stops', to_jsonb(v_ids), 'source', v_route."source", 'skipped', false);
+end;
+$$;
+revoke execute on function "better_supabase"."optimize_dispatch_route"(uuid, uuid, date, jsonb, text, boolean) from public, anon;
+grant execute on function "better_supabase"."optimize_dispatch_route"(uuid, uuid, date, jsonb, text, boolean) to authenticated, service_role;
 
 -- Records a part a work order used: free text, an asset, or a catalog variant
 -- from an inventory location. Recording moves no stock.
@@ -1445,6 +1534,15 @@ set search_path = ''
 as $$ select "better_supabase"."plan_dispatch_route"($1, $2, $3, $4) $$;
 revoke execute on function "api"."plan_dispatch_route"(uuid, uuid, date, uuid[]) from public, anon;
 grant execute on function "api"."plan_dispatch_route"(uuid, uuid, date, uuid[]) to authenticated, service_role;
+
+create or replace function "api"."optimize_dispatch_route"(tenant uuid, technician uuid, route_date date, stop_plans jsonb, optimizer text default null, replan boolean default false)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."optimize_dispatch_route"($1, $2, $3, $4, $5, $6) $$;
+revoke execute on function "api"."optimize_dispatch_route"(uuid, uuid, date, jsonb, text, boolean) from public, anon;
+grant execute on function "api"."optimize_dispatch_route"(uuid, uuid, date, jsonb, text, boolean) to authenticated, service_role;
 
 create or replace function "api"."record_work_order_part"(work_order_id uuid, name text, quantity numeric default 1, unit text default null, asset_id uuid default null, variant_id uuid default null, location_id uuid default null)
 returns jsonb

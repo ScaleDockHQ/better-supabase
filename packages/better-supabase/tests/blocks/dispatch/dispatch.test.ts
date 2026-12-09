@@ -478,12 +478,13 @@ describe("createDispatch", () => {
           { position: 3, workOrder: at("near") },
         ],
       },
-      plan_dispatch_route: {
+      optimize_dispatch_route: {
         id: "r1",
         organizationId: "org-1",
         technicianId: "t1",
         routeDate: "2026-10-22",
         stops: ["near", "far", "nowhere"],
+        skipped: false,
       },
     });
 
@@ -513,7 +514,13 @@ describe("createDispatch", () => {
     expect(result.optimization.source).toBe("optimizer");
     expect(result.route.workOrderIds).toEqual(["near", "far", "nowhere"]);
     expect(fake.calls[1]?.[1]).toMatchObject({
-      work_orders: ["near", "far", "nowhere"],
+      optimizer: "nearest-neighbour",
+      replan: false,
+      stop_plans: [
+        { id: "near", travelSeconds: expect.any(Number) },
+        { id: "far", travelMeters: expect.any(Number) },
+        { id: "nowhere", travelSeconds: null, travelMeters: null },
+      ],
     });
 
     await dispatch
@@ -535,7 +542,8 @@ describe("createDispatch", () => {
       .orThrow();
 
     expect(fake.calls[3]?.[1]).toMatchObject({
-      work_orders: ["near", "far", "nowhere"],
+      optimizer: "custom",
+      stop_plans: [{ id: "near" }, { id: "far" }, { id: "nowhere" }],
     });
   });
 

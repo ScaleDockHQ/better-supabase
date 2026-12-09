@@ -2,7 +2,7 @@ import type { Money } from "../../commerce/money.ts";
 import type {
   Payment,
   PaymentEvent,
-  PaymentProvider,
+  AnyPaymentProvider,
 } from "../../commerce/payments.ts";
 import type {
   BlockFields,
@@ -56,7 +56,7 @@ export interface DonationsOptions<
   S extends StandardSchemaV1 | undefined = undefined,
 > extends BlockOptions {
   /** Charges online gifts and pledge installments. */
-  readonly payments?: PaymentProvider;
+  readonly payments?: AnyPaymentProvider;
   /**
    * A Standard Schema for the gift's extra columns (columns the app's schema
    * files add to the table), keyed by database name. It types and parses them
@@ -638,7 +638,7 @@ export function createDonations<
     );
 
   const chargeInstallment = async (
-    provider: PaymentProvider,
+    provider: AnyPaymentProvider,
     organizationId: string,
     installment: PledgeInstallment,
   ): Promise<PledgeChargeOutcome<F>> => {

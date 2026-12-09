@@ -286,6 +286,12 @@ the deadlines are stored and listed, and nothing is scheduled. Reading needs
 The module plans the deadlines the regulations name. Whether an incident is
 significant, major or reportable is your decision, and the profile stores it.
 
+## REST API and MCP tools
+
+The `incident` entity declares `api`, so listing `incidents.incident` in `gen.entityApi`
+makes [`better-supabase gen api`](/docs/cli/gen#gen-api) write its list, get, create (`open`) and update routes,
+their OpenAPI document and MCP tools, all as the caller.
+
 ## Errors
 
 | Hint                                   | Cause                                                                                      |

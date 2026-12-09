@@ -455,6 +455,7 @@ as $$
 declare
   v_row ${orders}%rowtype;
   v_technician uuid;
+  v_starts timestamptz;
 begin
   select * into v_row from ${orders} x where x.${w("id")} = unschedule_work_order.work_order_id for update;
   if not found or not ${allowed(`v_row.${w("tenant")}`, manage)} then
@@ -467,6 +468,7 @@ begin
     ${fail("DISPATCH_STATUS_INVALID", "only a work order that hasn't started can go back to the backlog", "55000")}
   end if;
   v_technician := v_row.${w("technician")};
+  v_starts := v_row.${w("startsAt")};
   delete from ${stops} st where st.${s("workOrder")} = v_row.${w("id")};
   update ${orders} x set ${w("status")} = 'unscheduled', ${w("technician")} = null, ${w("startsAt")} = null,
     ${w("endsAt")} = null, ${w("updatedAt")} = now()
@@ -474,7 +476,7 @@ begin
     returning * into v_row;
   ${ctx.record({
     type: "work_order.unscheduled",
-    payload: `jsonb_build_object(${base("v_row")}, 'technicianId', v_technician)`,
+    payload: `jsonb_build_object(${base("v_row")}, 'technicianId', v_technician, 'startsAt', v_starts)`,
     subject: subject("v_row"),
     tenant: `v_row.${w("tenant")}`,
     audit: audited("v_row", "unscheduled work order"),
@@ -527,7 +529,7 @@ begin
   returning * into v_row;
   ${ctx.record({
     type: "work_order.status_changed",
-    payload: `jsonb_build_object(${base("v_row")}, 'from', v_from, 'to', ${status("v_row")}, 'technicianId', v_row.${w("technician")})`,
+    payload: `jsonb_build_object(${base("v_row")}, 'from', v_from, 'to', ${status("v_row")}, 'technicianId', v_row.${w("technician")}, 'startsAt', v_row.${w("startsAt")})`,
     subject: subject("v_row"),
     tenant: `v_row.${w("tenant")}`,
     audit: {
@@ -720,12 +722,16 @@ begin
     'technicianId', v_technician,
     'date', technician_day.day,
     'routeId', v_route.${r("id")},
+    'source', v_route.${r("source")},
+    'optimizer', v_route.${r("optimizer")},
+    'optimizedAt', v_route.${r("optimizedAt")},
     'stops', (
-      select coalesce(jsonb_agg(jsonb_build_object('position', z.position, 'workOrder', z.item) order by z.position), '[]'::jsonb)
+      select coalesce(jsonb_agg(jsonb_build_object('position', z.position, 'workOrder', z.item, 'travelSeconds', z.travel_seconds, 'travelMeters', z.travel_meters, 'arriveAt', z.arrive_at) order by z.position), '[]'::jsonb)
       from (
-        select row_number() over (order by y.planned nulls last, y.starts, y.id) as position, y.item
+        select row_number() over (order by y.planned nulls last, y.starts, y.id) as position, y.item, y.travel_seconds, y.travel_meters, y.arrive_at
         from (
-          select ${orderJson("x")} as item, st.${s("position")} as planned, x.${w("startsAt")} as starts, x.${w("id")} as id
+          select ${orderJson("x")} as item, st.${s("position")} as planned, x.${w("startsAt")} as starts, x.${w("id")} as id,
+            st.${s("travelSeconds")} as travel_seconds, st.${s("travelMeters")} as travel_meters, st.${s("arriveAt")} as arrive_at
           from ${orders} x
           left join ${stops} st on st.${s("workOrder")} = x.${w("id")} and st.${s("route")} = v_route.${r("id")}
           where x.${w("tenant")} = technician_day.tenant
@@ -778,7 +784,7 @@ begin
   insert into ${routes} (${r("tenant")}, ${r("technician")}, ${r("routeDate")}${also("routes", "plannedBy")})
   values (plan_dispatch_route.tenant, plan_dispatch_route.technician, plan_dispatch_route.route_date${alsoValue("routes", "plannedBy", "auth.uid()")})
   on conflict (${r("tenant")}, ${r("technician")}, ${r("routeDate")})
-    do update set ${ctx.has("routes", "plannedBy") ? `${r("plannedBy")} = excluded.${r("plannedBy")}, ` : ""}${r("updatedAt")} = now()
+    do update set ${ctx.has("routes", "plannedBy") ? `${r("plannedBy")} = excluded.${r("plannedBy")}, ` : ""}${r("source")} = 'manual', ${r("optimizer")} = null, ${r("optimizedAt")} = null, ${r("updatedAt")} = now()
   returning * into v_route;
   delete from ${stops} st where st.${s("route")} = v_route.${r("id")};
   insert into ${stops} (${s("tenant")}, ${s("route")}, ${s("workOrder")}, ${s("position")})
@@ -786,7 +792,7 @@ begin
   from unnest(plan_dispatch_route.work_orders) with ordinality as u(id, position);
   ${ctx.record({
     type: "dispatch_route.planned",
-    payload: `jsonb_build_object('organizationId', v_route.${r("tenant")}::text, 'id', v_route.${r("id")}, 'technicianId', v_route.${r("technician")}, 'routeDate', v_route.${r("routeDate")}, 'stops', v_count)`,
+    payload: `jsonb_build_object('organizationId', v_route.${r("tenant")}::text, 'id', v_route.${r("id")}, 'technicianId', v_route.${r("technician")}, 'routeDate', v_route.${r("routeDate")}, 'stops', v_count, 'source', v_route.${r("source")})`,
     subject: `'dispatch-routes/' || v_route.${r("id")}::text`,
     tenant: `v_route.${r("tenant")}`,
     audit: false,
@@ -797,6 +803,80 @@ begin
 end;
 $$;
 ${userGrant(`${fn("plan_dispatch_route")}(${idType}, uuid, date, uuid[])`)}
+
+-- Saves a route an optimizer planned: the stops in order, each with the travel
+-- into it and when the technician arrives. stops is a jsonb array of
+-- { id, travelSeconds, travelMeters, arriveAt }. With replan, a route
+-- that was ordered by hand, or doesn't exist yet, is left alone and the call
+-- answers { skipped: true }: a manual order wins over the optimizer until
+-- someone runs it on purpose.
+create or replace function ${fn("optimize_dispatch_route")}(tenant ${idType}, technician uuid, route_date date, stop_plans jsonb, optimizer text default null, replan boolean default false)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_route ${routes}%rowtype;
+  v_count integer;
+  v_ids uuid[];
+begin
+  if optimize_dispatch_route.technician is null or not (
+    ${allowed("optimize_dispatch_route.tenant", manage)}
+    or (coalesce(optimize_dispatch_route.technician = auth.uid(), false) and ${ctx.can("tenant", "optimize_dispatch_route.tenant", work)})
+  ) then
+    ${fail("DISPATCH_FORBIDDEN", "not allowed to plan this technician's route")}
+  end if;
+  if optimize_dispatch_route.route_date is null or jsonb_typeof(coalesce(optimize_dispatch_route.stop_plans, '[]'::jsonb)) <> 'array'
+    or jsonb_array_length(coalesce(optimize_dispatch_route.stop_plans, '[]'::jsonb)) > 100 then
+    ${fail("DISPATCH_ROUTE_INVALID", "a route lists up to 100 different work orders for a day", "22023")}
+  end if;
+  v_count := jsonb_array_length(coalesce(optimize_dispatch_route.stop_plans, '[]'::jsonb));
+  select coalesce(array_agg((e.item ->> 'id')::uuid order by e.position), '{}'::uuid[]) into v_ids
+    from jsonb_array_elements(coalesce(optimize_dispatch_route.stop_plans, '[]'::jsonb)) with ordinality as e(item, position);
+  if v_count <> (select count(distinct u) from unnest(v_ids) u where u is not null) then
+    ${fail("DISPATCH_ROUTE_INVALID", "a route lists up to 100 different work orders for a day", "22023")}
+  end if;
+  if v_count <> (
+    select count(*) from ${orders} x
+    where x.${w("id")} = any (v_ids)
+      and x.${w("tenant")} = optimize_dispatch_route.tenant
+      and x.${w("technician")} = optimize_dispatch_route.technician
+      and x.${w("status")} <> 'cancelled'
+  ) then
+    ${fail("DISPATCH_ROUTE_INVALID", "every stop must be a live work order of this technician", "22023")}
+  end if;
+  select * into v_route from ${routes} rt
+    where rt.${r("tenant")} = optimize_dispatch_route.tenant and rt.${r("technician")} = optimize_dispatch_route.technician
+      and rt.${r("routeDate")} = optimize_dispatch_route.route_date
+    for update;
+  if optimize_dispatch_route.replan and (not found or v_route.${r("source")} <> 'optimizer') then
+    return jsonb_build_object('skipped', true, 'source', v_route.${r("source")});
+  end if;
+  insert into ${routes} (${r("tenant")}, ${r("technician")}, ${r("routeDate")}${also("routes", "plannedBy")}, ${r("source")}, ${r("optimizer")}, ${r("optimizedAt")})
+  values (optimize_dispatch_route.tenant, optimize_dispatch_route.technician, optimize_dispatch_route.route_date${alsoValue("routes", "plannedBy", "auth.uid()")}, 'optimizer', left(optimize_dispatch_route.optimizer, 100), now())
+  on conflict (${r("tenant")}, ${r("technician")}, ${r("routeDate")})
+    do update set ${ctx.has("routes", "plannedBy") ? `${r("plannedBy")} = excluded.${r("plannedBy")}, ` : ""}${r("source")} = 'optimizer', ${r("optimizer")} = excluded.${r("optimizer")}, ${r("optimizedAt")} = now(), ${r("updatedAt")} = now()
+  returning * into v_route;
+  delete from ${stops} st where st.${s("route")} = v_route.${r("id")};
+  insert into ${stops} (${s("tenant")}, ${s("route")}, ${s("workOrder")}, ${s("position")}, ${s("travelSeconds")}, ${s("travelMeters")}, ${s("arriveAt")})
+  select optimize_dispatch_route.tenant, v_route.${r("id")}, (e.item ->> 'id')::uuid, e.position,
+    (e.item ->> 'travelSeconds')::integer, (e.item ->> 'travelMeters')::integer, (e.item ->> 'arriveAt')::timestamptz
+  from jsonb_array_elements(coalesce(optimize_dispatch_route.stop_plans, '[]'::jsonb)) with ordinality as e(item, position);
+  ${ctx.record({
+    type: "dispatch_route.planned",
+    payload: `jsonb_build_object('organizationId', v_route.${r("tenant")}::text, 'id', v_route.${r("id")}, 'technicianId', v_route.${r("technician")}, 'routeDate', v_route.${r("routeDate")}, 'stops', v_count, 'source', v_route.${r("source")})`,
+    subject: `'dispatch-routes/' || v_route.${r("id")}::text`,
+    tenant: `v_route.${r("tenant")}`,
+    audit: false,
+  })}
+  return jsonb_build_object('id', v_route.${r("id")}, 'organizationId', v_route.${r("tenant")}::text,
+    'technicianId', v_route.${r("technician")}, 'routeDate', v_route.${r("routeDate")},
+    'stops', to_jsonb(v_ids), 'source', v_route.${r("source")}, 'skipped', false);
+end;
+$$;
+${userGrant(`${fn("optimize_dispatch_route")}(${idType}, uuid, date, jsonb, text, boolean)`)}
 
 -- Records a part a work order used: free text, an asset, or a catalog variant
 -- from an inventory location. Recording moves no stock.

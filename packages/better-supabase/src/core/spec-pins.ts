@@ -64,6 +64,11 @@ export const SPEC_PINS: {
    * writes.
    */
   readonly pain001v09: "pain.001.001.09";
+  /**
+   * ISO 20022 customer direct debit initiation `sepaDirectDebitXml` writes
+   * (SEPA Core and B2B).
+   */
+  readonly pain008v08: "pain.008.001.08";
   /** SWIFT MT940 customer statement layout `parseMt940` reads. */
   readonly mt940: "SR2025";
   /** ISO 11649 creditor references the banking block matches on. */
@@ -96,6 +101,16 @@ export const SPEC_PINS: {
   readonly en16931: "EN 16931-1:2017";
   /** The Peppol BIS Billing release in the documents' specification identifier. */
   readonly peppolBisBilling: "3.0";
+  /**
+   * The OpenPeppol BIS Billing 3.0 validation artefact release whose rule ids
+   * `coreRulesValidator` checks (`E_INVOICE_ARTEFACTS.peppolBis`).
+   */
+  readonly peppolBisArtefacts: "3.0.22-hotfix";
+  /**
+   * The NPa release of the SI-UBL 2.0 (NLCIUS) validation artefacts, mandatory
+   * from 17 August 2026 (`E_INVOICE_ARTEFACTS.nlcius`).
+   */
+  readonly nlciusArtefacts: "2026-05";
   /**
    * OECD Standard Audit File for Tax (SAF-T) schema that
    * `better-supabase/audit-files` reads and writes.
@@ -258,6 +273,17 @@ export const SPEC_PINS: {
    * read and written.
    */
   readonly oscal: "1.2.3";
+  /**
+   * The Nmbrs variable wage components file import that `nmbrsPayrollFormat`
+   * writes. The public help center is the only source, and it does not print
+   * the column layout, so the value is the date the layout was assumed.
+   */
+  readonly nmbrsImport: "variable-components-2026-12";
+  /**
+   * The Loket.nl "variabele gegevens" file import that `loketPayrollFormat`
+   * writes. As for Nmbrs, the layout is assumed as of this date.
+   */
+  readonly loketImport: "variable-data-2026-12";
 } = {
   otelSemconv: "1.37.0",
   otlp: "1.7.0",
@@ -299,6 +325,7 @@ export const SPEC_PINS: {
   camt053v02: "camt.053.001.02",
   camt053v08: "camt.053.001.08",
   pain001v09: "pain.001.001.09",
+  pain008v08: "pain.008.001.08",
   mt940: "SR2025",
   iso11649: "2009",
   fhirR4: "4.0.1",
@@ -312,6 +339,8 @@ export const SPEC_PINS: {
   ubl: "2.1",
   en16931: "EN 16931-1:2017",
   peppolBisBilling: "3.0",
+  peppolBisArtefacts: "3.0.22-hotfix",
+  nlciusArtefacts: "2026-05",
   saftOecd: "2.00",
   xaf: "3.2",
   rfc6902: "2013-04",
@@ -366,4 +395,6 @@ export const SPEC_PINS: {
   iabTcf: "2.2",
   iabGpp: "1.1",
   oscal: "1.2.3",
+  nmbrsImport: "variable-components-2026-12",
+  loketImport: "variable-data-2026-12",
 };

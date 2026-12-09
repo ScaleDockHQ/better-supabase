@@ -9,8 +9,10 @@ export {
   type BookingExceptionInput,
   type BookingExpirePayload,
   type BookingRange,
+  type BookingResource,
   type BookingResourceInput,
   type Bookings,
+  type BookingService,
   type BookingServiceInput,
   type BookingSlot,
   type BookingsOptions,
@@ -32,6 +34,19 @@ export {
   type BookingWeekday,
 } from "./series.ts";
 
+export type {
+  BookingAwaiting,
+  BookingCharge,
+  BookingChargeKind,
+  BookingChargeStatus,
+  BookingConfirmation,
+  BookingLateCancel,
+  BookingPolicy,
+  BookingPolicyInput,
+  BookingWaitlistEntry,
+  BookingWaitlistStatus,
+} from "./capacity.ts";
+
 export {
   slotsByDay,
   toEventCalendarBookings,
@@ -51,6 +66,10 @@ export { bookingsBlock } from "./manifest.ts";
 
 export { bookingsEvents } from "./events.ts";
 
-export type { BookingsEvents } from "./events.ts";
+export type {
+  BookingChargeEventData,
+  BookingsEvents,
+  BookingWaitlistEventData,
+} from "./events.ts";
 
 export { bookingsBinding } from "./record-binding.ts";

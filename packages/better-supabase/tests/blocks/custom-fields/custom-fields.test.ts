@@ -463,4 +463,95 @@ describe("createCustomFields", () => {
     expect(report.succeeded).toEqual(["badge", "grade"]);
     expect(report.failed.map((f) => f.id)).toEqual(["bad"]);
   });
+
+  it("scopes a definition to a parent and reads the scope back", async () => {
+    const fake = fakeTransport({
+      scope_field_definition: { id: "d1" },
+      get_field_definition: {
+        id: "d1",
+        entity: "deal",
+        key: "region",
+        label: "Region",
+        type: "text",
+        required: false,
+        sensitive: false,
+        scopeType: "pipeline",
+        scopeId: "p1",
+      },
+    });
+
+    const fields = createCustomFields({
+      transport: fake.transport,
+      tenant: "org",
+    });
+
+    await fields
+      .scopeDefinition({ id: "d1", scope: { type: "pipeline", id: "p1" } })
+      .orThrow();
+    await fields.scopeDefinition({ id: "d1", scope: null }).orThrow();
+
+    expect(fake.calls).toEqual([
+      [
+        "scope_field_definition",
+        { definition: "d1", scope_type: "pipeline", scope_id: "p1" },
+      ],
+      [
+        "scope_field_definition",
+        { definition: "d1", scope_type: null, scope_id: null },
+      ],
+    ]);
+
+    const detail = await fields.getDefinition("d1").orThrow();
+
+    expect(detail.scope).toEqual({ type: "pipeline", id: "p1" });
+  });
+
+  it("lists the definitions that apply to one record", async () => {
+    const fake = fakeTransport({
+      list_subject_field_definitions: [
+        {
+          id: "d1",
+          entity: "deal",
+          key: "region",
+          label: "Region",
+          type: "text",
+          required: false,
+          sensitive: false,
+          scopeType: "pipeline",
+          scopeId: "p1",
+        },
+        {
+          id: "d2",
+          entity: "deal",
+          key: "seats",
+          label: "Seats",
+          type: "number",
+          required: false,
+          sensitive: false,
+        },
+      ],
+    });
+
+    const fields = createCustomFields({
+      transport: fake.transport,
+      tenant: "org",
+    });
+
+    const found = await fields
+      .definitionsFor({ type: "deal", id: "deal-1" })
+      .orThrow();
+
+    expect(found.map((definition) => definition.key)).toEqual([
+      "region",
+      "seats",
+    ]);
+    expect(found[0]?.scope).toEqual({ type: "pipeline", id: "p1" });
+    expect(found[1]?.scope).toBeUndefined();
+    expect(fake.calls).toEqual([
+      [
+        "list_subject_field_definitions",
+        { tenant: "org", subject_type: "deal", subject_id: "deal-1" },
+      ],
+    ]);
+  });
 });

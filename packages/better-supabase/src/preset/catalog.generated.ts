@@ -2012,6 +2012,8 @@ export const PRESET_CATALOG: PresetCatalog = {
               "encrypted": "encrypted",
               "pack": "pack",
               "packVersion": "pack_version",
+              "scopeType": "scope_type",
+              "scopeId": "scope_id",
               "archivedAt": "archived_at"
             }
           }
@@ -2563,7 +2565,10 @@ export const PRESET_CATALOG: PresetCatalog = {
               "cancelledAt": "cancelled_at",
               "cancelReason": "cancel_reason",
               "archivedAt": "archived_at",
-              "series": "series_id"
+              "series": "series_id",
+              "partySize": "party_size",
+              "awaiting": "awaiting",
+              "noShowAt": "no_show_at"
             }
           }
         },
@@ -2722,6 +2727,7 @@ export const PRESET_CATALOG: PresetCatalog = {
         "state-machine",
         "employees",
         "automations",
+        "mfa",
         "housekeeping",
         "subjects"
       ],
@@ -4229,6 +4235,7 @@ export const PRESET_CATALOG: PresetCatalog = {
         "notifications",
         "numbering",
         "activities",
+        "custom-fields",
         "pipelines"
       ],
       "manifest": "deals",
@@ -4498,7 +4505,8 @@ export const PRESET_CATALOG: PresetCatalog = {
               "deletedAt": "archivedAt",
               "permissions": {
                 "read": "read",
-                "write": "write"
+                "write": "write",
+                "share": "share"
               },
               "rank": {
                 "column": "rank",
@@ -4684,7 +4692,8 @@ export const PRESET_CATALOG: PresetCatalog = {
         "keys": {
           "read": "tasks.read",
           "write": "tasks.write",
-          "manage": "tasks.manage"
+          "manage": "tasks.manage",
+          "share": "tasks.share"
         }
       }
     },
@@ -4982,6 +4991,7 @@ export const PRESET_CATALOG: PresetCatalog = {
         "outbox",
         "notifications",
         "tasks",
+        "automations",
         "subjects"
       ],
       "manifest": "sla",
@@ -4998,6 +5008,11 @@ export const PRESET_CATALOG: PresetCatalog = {
             "singular": "sla_policy",
             "plural": "sla_policies",
             "primary": true
+          },
+          "sla_calendar": {
+            "table": "calendars",
+            "singular": "sla_calendar",
+            "plural": "sla_calendars"
           }
         },
         "tables": {
@@ -5015,7 +5030,21 @@ export const PRESET_CATALOG: PresetCatalog = {
               "warnPercent": "warn_at_percent",
               "businessHours": "business_hours",
               "escalations": "escalations",
+              "criteria": "criteria",
+              "targets": "targets",
+              "calendar": "calendar_id",
               "archivedAt": "archived_at",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          },
+          "calendars": {
+            "name": "sla_calendars",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "name": "name",
+              "holidays": "holidays",
               "createdAt": "created_at",
               "updatedAt": "updated_at"
             }
@@ -5636,6 +5665,9 @@ export const PRESET_CATALOG: PresetCatalog = {
               "actions": "actions",
               "enabled": "enabled",
               "stopProcessing": "stop_processing",
+              "fromConditions": "from_conditions",
+              "timing": "timing",
+              "activatedAt": "activated_at",
               "rank": "rank",
               "version": "version",
               "createdBy": "created_by",
@@ -6697,7 +6729,10 @@ export const PRESET_CATALOG: PresetCatalog = {
               "routeDate": "route_date",
               "plannedBy": "planned_by",
               "createdAt": "created_at",
-              "updatedAt": "updated_at"
+              "updatedAt": "updated_at",
+              "source": "source",
+              "optimizer": "optimizer",
+              "optimizedAt": "optimized_at"
             }
           },
           "parts": {
@@ -7762,7 +7797,9 @@ export const PRESET_CATALOG: PresetCatalog = {
       ],
       "integrates": [
         "outbox",
-        "data-lifecycle"
+        "data-lifecycle",
+        "leave",
+        "tasks"
       ],
       "manifest": "assignment",
       "scopes": [
@@ -7786,6 +7823,10 @@ export const PRESET_CATALOG: PresetCatalog = {
               "subjectType": "subject_type",
               "strategy": "strategy",
               "conditions": "conditions",
+              "field": "field",
+              "dailyCap": "daily_cap",
+              "weeklyCap": "weekly_cap",
+              "hours": "hours",
               "rank": "rank",
               "enabled": "enabled",
               "createdAt": "created_at",
@@ -9984,6 +10025,10 @@ export const PRESET_CATALOG: PresetCatalog = {
           "bank_rule": {
             "table": "rules",
             "singular": "bank_rule"
+          },
+          "bank_connection": {
+            "table": "connections",
+            "singular": "bank_connection"
           }
         },
         "tables": {
@@ -10072,6 +10117,24 @@ export const PRESET_CATALOG: PresetCatalog = {
               "dimensions": "dimensions",
               "priority": "priority",
               "active": "active",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          },
+          "connections": {
+            "name": "bank_connections",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "account": "account_id",
+              "provider": "provider",
+              "providerRef": "provider_ref",
+              "credentialRef": "credential_ref",
+              "consentExpiresAt": "consent_expires_at",
+              "renewalNotifiedAt": "renewal_notified_at",
+              "cursor": "cursor",
+              "lastSyncedAt": "last_synced_at",
+              "status": "status",
               "createdAt": "created_at",
               "updatedAt": "updated_at"
             }
@@ -12780,6 +12843,51 @@ export const PRESET_CATALOG: PresetCatalog = {
       "requires": [],
       "integrates": [],
       "manifest": "rls-guard"
+    },
+    {
+      "name": "record-shares",
+      "title": "Record shares",
+      "category": "identity",
+      "requires": [
+        "memberships",
+        "permissions"
+      ],
+      "integrates": [
+        "outbox",
+        "audit",
+        "subjects",
+        "tasks"
+      ],
+      "manifest": "permissions",
+      "scopes": [
+        "tenant"
+      ],
+      "entities": {
+        "specs": {
+          "record_share": {
+            "table": "shares",
+            "singular": "record_share",
+            "primary": true
+          }
+        },
+        "tables": {
+          "shares": {
+            "name": "record_shares",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "subjectType": "subject_type",
+              "subjectId": "subject_id",
+              "user": "user_id",
+              "level": "level",
+              "grantedBy": "granted_by",
+              "expiresAt": "expires_at",
+              "createdAt": "created_at"
+            }
+          }
+        },
+        "keys": {}
+      }
     }
   ],
   "manifests": [
@@ -13283,7 +13391,8 @@ export const PRESET_CATALOG: PresetCatalog = {
     {
       "name": "permissions",
       "sql": [
-        "permissions"
+        "permissions",
+        "record-shares"
       ],
       "category": "identity",
       "client": {
@@ -13291,7 +13400,24 @@ export const PRESET_CATALOG: PresetCatalog = {
         "subpath": "better-supabase/blocks/permissions"
       },
       "consumes": {},
-      "provides": []
+      "provides": [],
+      "entityTypes": [
+        {
+          "name": "RecordShare"
+        },
+        {
+          "name": "RecordShareEventData"
+        },
+        {
+          "name": "RecordShareLevel"
+        },
+        {
+          "name": "RecordShares"
+        },
+        {
+          "name": "RecordSharesEvents"
+        }
+      ]
     },
     {
       "name": "access-requests",
@@ -13578,7 +13704,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "type"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "accountingAccountInputSchema"
           }
         },
         "accounting_journal": {
@@ -13681,7 +13808,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "type"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "accountingJournalInputSchema"
           }
         },
         "accounting_entry": {
@@ -13775,7 +13903,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "lines"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "accountingEntryInputSchema"
           }
         }
       },
@@ -13793,6 +13922,14 @@ export const PRESET_CATALOG: PresetCatalog = {
           "accounting_budget.updated"
         ]
       },
+      "schedules": [
+        {
+          "name": "fx-rates",
+          "cron": "0 17 * * 1-5",
+          "runs": "refreshFxRates()",
+          "description": "Fetches the day's exchange rates from the configured rate feed into every organization's functional currency."
+        }
+      ],
       "entityLists": {
         "accounting_account": {
           "sorts": [
@@ -14614,6 +14751,12 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "ApprovalGuarded"
         },
         {
+          "name": "ApprovalLink"
+        },
+        {
+          "name": "ApprovalLinkPreview"
+        },
+        {
           "name": "ApprovalListOptions"
         },
         {
@@ -14950,7 +15093,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "size"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "attachmentInputSchema"
           }
         }
       },
@@ -15093,6 +15237,24 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "Booking"
         },
         {
+          "name": "BookingAwaiting"
+        },
+        {
+          "name": "BookingCharge"
+        },
+        {
+          "name": "BookingChargeEventData"
+        },
+        {
+          "name": "BookingChargeKind"
+        },
+        {
+          "name": "BookingChargeStatus"
+        },
+        {
+          "name": "BookingConfirmation"
+        },
+        {
           "name": "BookingCustomer"
         },
         {
@@ -15108,10 +15270,22 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "BookingExpirePayload"
         },
         {
+          "name": "BookingLateCancel"
+        },
+        {
+          "name": "BookingPolicy"
+        },
+        {
+          "name": "BookingPolicyInput"
+        },
+        {
           "name": "BookingRange"
         },
         {
           "name": "BookingRecurrence"
+        },
+        {
+          "name": "BookingResource"
         },
         {
           "name": "BookingResourceInput"
@@ -15130,6 +15304,9 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "BookingSeriesStatus"
         },
         {
+          "name": "BookingService"
+        },
+        {
           "name": "BookingServiceInput"
         },
         {
@@ -15143,6 +15320,15 @@ export const PRESET_CATALOG: PresetCatalog = {
         },
         {
           "name": "BookingStatus"
+        },
+        {
+          "name": "BookingWaitlistEntry"
+        },
+        {
+          "name": "BookingWaitlistEventData"
+        },
+        {
+          "name": "BookingWaitlistStatus"
         },
         {
           "name": "BookingWeekday"
@@ -15164,7 +15350,16 @@ export const PRESET_CATALOG: PresetCatalog = {
           "booking.expired",
           "booking.rescheduled",
           "booking.archived",
-          "booking.restored"
+          "booking.restored",
+          "booking.no_show_recorded",
+          "booking.charge_added",
+          "booking.charge_paid",
+          "booking.charge_waived",
+          "booking_waitlist_entry.created",
+          "booking_waitlist_entry.offered",
+          "booking_waitlist_entry.claimed",
+          "booking_waitlist_entry.expired",
+          "booking_waitlist_entry.withdrawn"
         ]
       },
       "entityLists": {
@@ -15631,7 +15826,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 }
               },
               "additionalProperties": false
-            }
+            },
+            "export": "calendarEventInputSchema"
           },
           "change": {
             "title": "CalendarEventInput",
@@ -15925,7 +16121,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 }
               },
               "additionalProperties": false
-            }
+            },
+            "export": "calendarEventInputSchema"
           }
         }
       },
@@ -16212,7 +16409,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "title"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "carePlanInputSchema"
           }
         },
         "care_plan_problem": {
@@ -16282,7 +16480,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "title"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "carePlanProblemInputSchema"
           }
         },
         "care_plan_goal": {
@@ -16338,7 +16537,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "title"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "carePlanGoalInputSchema"
           }
         },
         "care_plan_action": {
@@ -16498,7 +16698,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "title"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "carePlanActionInputSchema"
           }
         }
       },
@@ -16698,7 +16899,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "title"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "productInputSchema"
           }
         }
       },
@@ -17281,7 +17483,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "closeOn"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "dealInputSchema"
           },
           "change": {
             "title": "DealChange",
@@ -17331,7 +17534,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "value"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "dealChangeSchema"
           }
         }
       },
@@ -18194,7 +18398,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "email"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "guestInviteSchema"
           }
         },
         "guest_grant": {
@@ -18240,7 +18445,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 }
               },
               "additionalProperties": false
-            }
+            },
+            "export": "guestGrantSchema"
           }
         }
       },
@@ -18486,7 +18692,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 }
               },
               "additionalProperties": false
-            }
+            },
+            "export": "passInputSchema"
           }
         }
       },
@@ -18644,7 +18851,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "rate"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "timeRateInputSchema"
           }
         }
       },
@@ -18879,7 +19087,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "rent"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "leaseInputSchema"
           }
         }
       },
@@ -19026,7 +19235,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "currency"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "expenseReportInputSchema"
           }
         },
         "expense_line": {
@@ -19112,7 +19322,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "description"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "expenseLineInputSchema"
           }
         },
         "expense_category": {
@@ -19211,7 +19422,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "name"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "expenseCategoryInputSchema"
           }
         }
       },
@@ -19453,7 +19665,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "amount"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "giftInputSchema"
           }
         },
         "pledge": {
@@ -19573,7 +19786,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "amount"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "pledgeInputSchema"
           }
         },
         "donation_fund": {
@@ -19670,7 +19884,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "name"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "donationFundInputSchema"
           }
         }
       },
@@ -19947,7 +20162,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "title"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "workOrderInputSchema"
           }
         },
         "work_order_part": {
@@ -20018,7 +20234,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "quantity"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "workOrderPartInputSchema"
           }
         }
       },
@@ -20238,7 +20455,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "packages"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "shipmentInputSchema"
           }
         },
         "shipment_tracking_event": {
@@ -20315,7 +20533,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "occurredAt"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "trackingEventInputSchema"
           }
         }
       },
@@ -20562,7 +20781,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "title"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "contractInputSchema"
           },
           "change": {
             "title": "ContractChanges",
@@ -20689,7 +20909,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 }
               },
               "additionalProperties": false
-            }
+            },
+            "export": "contractChangesSchema"
           }
         },
         "contract_obligation": {
@@ -20750,7 +20971,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "title"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "obligationInputSchema"
           }
         }
       },
@@ -20810,6 +21032,14 @@ export const PRESET_CATALOG: PresetCatalog = {
             "title",
             "description"
           ]
+        }
+      },
+      "entityApis": {
+        "contract": {
+          "list": "page({ ...$query, organizationId: $tenant })",
+          "get": "get($id)",
+          "create": "create({ organizationId: $tenant, input: $body })",
+          "update": "update({ contractId: $id, changes: $body })"
         }
       }
     },
@@ -20955,7 +21185,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "name"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "controlFrameworkInputSchema"
           }
         },
         "control": {
@@ -21064,7 +21295,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "title"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "controlInputSchema"
           }
         },
         "evidence_task": {
@@ -21134,7 +21366,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "intervalDays"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "evidenceTaskInputSchema"
           }
         },
         "compliance_policy": {
@@ -21196,7 +21429,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "title"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "policyInputSchema"
           }
         }
       },
@@ -21537,7 +21771,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "title"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "incidentInputSchema"
           },
           "change": {
             "title": "IncidentChanges",
@@ -21612,7 +21847,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 }
               },
               "additionalProperties": false
-            }
+            },
+            "export": "incidentChangesSchema"
           }
         },
         "status_component": {
@@ -21680,7 +21916,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "name"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "statusComponentInputSchema"
           }
         },
         "incident_postmortem": {
@@ -21731,7 +21968,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 }
               },
               "additionalProperties": false
-            }
+            },
+            "export": "postmortemInputSchema"
           }
         },
         "status_page": {
@@ -21786,7 +22024,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "title"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "statusPageInputSchema"
           }
         }
       },
@@ -21818,6 +22057,14 @@ export const PRESET_CATALOG: PresetCatalog = {
             "componentId"
           ],
           "search": true
+        }
+      },
+      "entityApis": {
+        "incident": {
+          "list": "page({ ...$query, organizationId: $tenant })",
+          "get": "getIncident($id)",
+          "create": "open({ organizationId: $tenant, input: $body })",
+          "update": "update({ incidentId: $id, changes: $body })"
         }
       }
     },
@@ -22036,7 +22283,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 }
               },
               "additionalProperties": false
-            }
+            },
+            "export": "courseInputSchema"
           }
         },
         "course_lesson": {
@@ -22159,7 +22407,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 }
               },
               "additionalProperties": false
-            }
+            },
+            "export": "courseLessonInputSchema"
           }
         }
       },
@@ -22371,7 +22620,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 }
               },
               "additionalProperties": false
-            }
+            },
+            "export": "sequenceInputSchema"
           }
         }
       },
@@ -22579,7 +22829,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 }
               },
               "additionalProperties": false
-            }
+            },
+            "export": "postBoardInputSchema"
           }
         },
         "post": {
@@ -22626,7 +22877,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "title"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "postInputSchema"
           }
         }
       },
@@ -22823,7 +23075,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "title"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "contentEntryInputSchema"
           }
         }
       },
@@ -23056,7 +23309,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "holderTypes"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "qualificationTypeInputSchema"
           }
         },
         "qualification": {
@@ -23145,7 +23399,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "holderId"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "qualificationGrantInputSchema"
           }
         }
       },
@@ -23410,7 +23665,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "category"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "riskInputSchema"
           }
         },
         "risk_matrix": {
@@ -23512,7 +23768,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "bands"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "riskMatrixInputSchema"
           }
         },
         "risk_assessment": {
@@ -23554,7 +23811,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "residual"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "riskAssessmentInputSchema"
           }
         }
       },
@@ -23852,7 +24110,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "title"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "caseInputSchema"
           }
         },
         "case_kind": {
@@ -23979,7 +24238,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "prefix"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "caseKindInputSchema"
           }
         },
         "case_action": {
@@ -24059,7 +24319,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "title"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "caseActionInputSchema"
           }
         }
       },
@@ -24355,7 +24616,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "title"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "inspectionInputSchema"
           }
         },
         "inspection_program": {
@@ -24434,7 +24696,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "periodEnd"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "inspectionProgramInputSchema"
           }
         },
         "inspection_finding": {
@@ -24526,7 +24789,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "title"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "inspectionFindingInputSchema"
           }
         }
       },
@@ -24785,7 +25049,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "startsAt"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "meetingInputSchema"
           }
         },
         "meeting_agenda_item": {
@@ -24896,7 +25161,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 }
               },
               "additionalProperties": false
-            }
+            },
+            "export": "meetingAgendaItemInputSchema"
           }
         },
         "meeting_decision": {
@@ -24968,7 +25234,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "title"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "meetingDecisionInputSchema"
           }
         }
       },
@@ -25228,7 +25495,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "kind"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "maintenancePlanInputSchema"
           }
         },
         "maintenance_calibration": {
@@ -25329,7 +25597,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "result"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "maintenanceCalibrationInputSchema"
           }
         }
       },
@@ -25545,7 +25814,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "licensee"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "damUsageRightInputSchema"
           }
         }
       },
@@ -25701,7 +25971,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "title"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "limsSampleInputSchema"
           }
         },
         "lims_method": {
@@ -25789,7 +26060,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "name"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "limsMethodInputSchema"
           }
         }
       },
@@ -26023,7 +26295,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "endsOn"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "appraisalCycleInputSchema"
           }
         },
         "appraisal_review": {
@@ -26081,7 +26354,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 }
               },
               "additionalProperties": false
-            }
+            },
+            "export": "appraisalReviewInputSchema"
           }
         }
       },
@@ -26223,7 +26497,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "locationId"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "pickWaveInputSchema"
           }
         },
         "pick_list": {
@@ -26286,7 +26561,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "documentId"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "pickListInputSchema"
           }
         },
         "pick_line": {
@@ -26339,7 +26615,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "quantity"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "pickRecordSchema"
           }
         },
         "count_plan": {
@@ -26414,7 +26691,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "everyDays"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "countPlanInputSchema"
           }
         }
       },
@@ -26708,7 +26986,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "currency"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "rfqInputSchema"
           }
         }
       },
@@ -26886,7 +27165,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "currency"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "tillInputSchema"
           }
         }
       },
@@ -27020,7 +27300,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "endsOn"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "periodInputSchema"
           }
         }
       },
@@ -27533,7 +27814,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "idempotencyKey"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "checkoutSessionInputSchema"
           }
         }
       },
@@ -27762,7 +28044,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "medicationIds"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "careRuleInputSchema"
           }
         }
       },
@@ -28150,7 +28433,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "components"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "bomInputSchema"
           }
         },
         "work_center": {
@@ -28210,7 +28494,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 }
               },
               "additionalProperties": false
-            }
+            },
+            "export": "workCenterInputSchema"
           }
         },
         "production_order": {
@@ -28285,7 +28570,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "quantity"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "productionOrderInputSchema"
           }
         }
       },
@@ -28376,6 +28662,15 @@ export const PRESET_CATALOG: PresetCatalog = {
         {
           "name": "BankAccountInput",
           "fields": true
+        },
+        {
+          "name": "BankConnection"
+        },
+        {
+          "name": "BankConnectionRenewalDueEventData"
+        },
+        {
+          "name": "BankConnectionSync"
         },
         {
           "name": "BankMatch"
@@ -28569,7 +28864,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 }
               },
               "additionalProperties": false
-            }
+            },
+            "export": "bankAccountInputSchema"
           }
         },
         "bank_match": {
@@ -28638,7 +28934,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "targetId"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "bankMatchInputSchema"
           }
         },
         "bank_rule": {
@@ -28717,7 +29014,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 }
               },
               "additionalProperties": false
-            }
+            },
+            "export": "bankRuleInputSchema"
           }
         }
       },
@@ -28727,6 +29025,7 @@ export const PRESET_CATALOG: PresetCatalog = {
           "bank_statement.imported",
           "bank_transaction.matched",
           "bank_transaction.unmatched",
+          "bank_connection.renewal_requested",
           "payment_batch.created",
           "payment_batch.posted",
           "payment_batch.cancelled"
@@ -28910,7 +29209,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 }
               },
               "additionalProperties": false
-            }
+            },
+            "export": "legalEntityInputSchema"
           }
         }
       },
@@ -29165,7 +29465,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "startsOn"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "fundingAwardInputSchema"
           }
         }
       },
@@ -29276,7 +29577,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "to"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "payrollRunInputSchema"
           }
         }
       },
@@ -29487,7 +29789,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 }
               },
               "additionalProperties": false
-            }
+            },
+            "export": "taxCodeInputSchema"
           }
         }
       },
@@ -29796,7 +30099,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "endsAt"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "shiftInputSchema"
           }
         },
         "shift_template": {
@@ -29921,7 +30225,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "endsTime"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "shiftTemplateInputSchema"
           }
         },
         "shift_availability": {
@@ -30006,7 +30311,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "kind"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "shiftAvailabilityInputSchema"
           }
         }
       },
@@ -30205,7 +30511,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "title"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "consentPurposeInputSchema"
           }
         }
       },
@@ -30500,7 +30807,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "valueType"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "observationDefinitionInputSchema"
           }
         },
         "observation": {
@@ -30601,7 +30909,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "value"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "observationInputSchema"
           }
         }
       },
@@ -30867,7 +31176,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "unit"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "medicationInputSchema"
           }
         },
         "medication_order": {
@@ -30984,7 +31294,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "dose"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "medicationOrderInputSchema"
           }
         }
       },
@@ -31291,7 +31602,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "name"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "employeeInputSchema"
           },
           "change": {
             "title": "EmployeeChange",
@@ -31339,7 +31651,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "value"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "employeeChangeSchema"
           }
         }
       },
@@ -31632,7 +31945,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "title"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "activityInputSchema"
           },
           "change": {
             "title": "ActivityChange",
@@ -31815,7 +32129,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 }
               },
               "additionalProperties": false
-            }
+            },
+            "export": "activityChangeSchema"
           }
         }
       },
@@ -32747,7 +33062,16 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "EInvoicePartyKind"
         },
         {
+          "name": "EInvoicePartyMatch"
+        },
+        {
           "name": "EInvoiceReceipt"
+        },
+        {
+          "name": "EInvoiceRegistrationRecord"
+        },
+        {
+          "name": "EInvoiceStatusApplied"
         },
         {
           "name": "EInvoiceSync"
@@ -32911,7 +33235,8 @@ export const PRESET_CATALOG: PresetCatalog = {
           "invoice.e_invoice_sent",
           "invoice.e_invoice_delivered",
           "invoice.e_invoice_rejected",
-          "invoice.e_invoice_received"
+          "invoice.e_invoice_received",
+          "invoice.e_invoice_approved"
         ]
       },
       "schedules": [
@@ -33402,7 +33727,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "body"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "messageInputSchema"
           },
           "change": {
             "title": "MessageEdition",
@@ -33454,7 +33780,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "body"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "messageChangeSchema"
           }
         }
       },
@@ -33606,7 +33933,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "name"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "channelInputSchema"
           },
           "change": {
             "title": "ChannelChange",
@@ -33671,7 +33999,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 }
               },
               "additionalProperties": false
-            }
+            },
+            "export": "channelChangeSchema"
           }
         }
       },
@@ -33816,7 +34145,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "credentialRef"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "mailAccountInputSchema"
           }
         },
         "mail_message": {
@@ -33908,7 +34238,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "subject"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "mailDraftSchema"
           }
         }
       },
@@ -34079,7 +34410,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 }
               },
               "additionalProperties": false
-            }
+            },
+            "export": "segmentInputSchema"
           }
         }
       },
@@ -34151,7 +34483,9 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "kind": "enum",
                 "values": [
                   "round_robin",
-                  "weighted"
+                  "weighted",
+                  "load",
+                  "field"
                 ],
                 "optional": true
               },
@@ -34159,6 +34493,28 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "kind": "json",
                 "optional": true,
                 "description": "The territory, a FilterQuery over the rule fields."
+              },
+              "field": {
+                "kind": "string",
+                "minLength": 1,
+                "maxLength": 63,
+                "optional": true,
+                "description": "The record field of a field queue, holding a user id."
+              },
+              "dailyCap": {
+                "kind": "integer",
+                "optional": true,
+                "minimum": 1
+              },
+              "weeklyCap": {
+                "kind": "integer",
+                "optional": true,
+                "minimum": 1
+              },
+              "hours": {
+                "kind": "json",
+                "optional": true,
+                "description": "Working hours: { timeZone, start, end, days }."
               },
               "rank": {
                 "kind": "integer",
@@ -34192,11 +34548,30 @@ export const PRESET_CATALOG: PresetCatalog = {
                   "type": "string",
                   "enum": [
                     "round_robin",
-                    "weighted"
+                    "weighted",
+                    "load",
+                    "field"
                   ]
                 },
                 "conditions": {
                   "description": "The territory, a FilterQuery over the rule fields."
+                },
+                "field": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 63,
+                  "description": "The record field of a field queue, holding a user id."
+                },
+                "dailyCap": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "weeklyCap": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "hours": {
+                  "description": "Working hours: { timeZone, start, end, days }."
                 },
                 "rank": {
                   "type": "integer"
@@ -34206,7 +34581,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 }
               },
               "additionalProperties": false
-            }
+            },
+            "export": "assignmentQueueInputSchema"
           }
         }
       }
@@ -35036,7 +35412,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 }
               },
               "additionalProperties": false
-            }
+            },
+            "export": "companyInputSchema"
           },
           "listFilter": {
             "title": "PartyListOptions",
@@ -35112,7 +35489,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 }
               },
               "additionalProperties": false
-            }
+            },
+            "export": "partyListFilterSchema"
           }
         },
         "person": {
@@ -35321,7 +35699,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 }
               },
               "additionalProperties": false
-            }
+            },
+            "export": "personInputSchema"
           },
           "listFilter": {
             "title": "PartyListOptions",
@@ -35397,7 +35776,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 }
               },
               "additionalProperties": false
-            }
+            },
+            "export": "partyListFilterSchema"
           }
         }
       },
@@ -36208,6 +36588,10 @@ export const PRESET_CATALOG: PresetCatalog = {
           "title": "Request an approval"
         },
         {
+          "kind": "email",
+          "title": "Send an email"
+        },
+        {
           "kind": "notify",
           "title": "Send a notification"
         },
@@ -36589,6 +36973,9 @@ export const PRESET_CATALOG: PresetCatalog = {
         "service"
       ],
       "entityTypes": [
+        {
+          "name": "SlaCalendar"
+        },
         {
           "name": "SlaPolicy",
           "fields": true
@@ -37800,7 +38187,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "title"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "taskInputSchema"
           },
           "change": {
             "title": "TaskChange",
@@ -37850,7 +38238,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "value"
               ],
               "additionalProperties": false
-            }
+            },
+            "export": "taskChangeSchema"
           },
           "listFilter": {
             "title": "TaskListOptions",
@@ -37961,7 +38350,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 }
               },
               "additionalProperties": false
-            }
+            },
+            "export": "taskListFilterSchema"
           }
         }
       },

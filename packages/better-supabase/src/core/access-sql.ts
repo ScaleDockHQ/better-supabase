@@ -42,6 +42,7 @@ export const TEMPLATE_PLACEHOLDERS: Readonly<
   approverFor: ["kind", "id", "requester", "tenant"],
   managedUsers: ["tenant"],
   canIn: ["permission", "tenant", "scope", "sessionKind"],
+  tenantsWithPlan: ["plan", "scope"],
 };
 
 /**

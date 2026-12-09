@@ -82,6 +82,20 @@ The row for this is in the Upstream issues page under `supabase/server`.
   suite in `tests/bindings/data-hooks.test.ts` runs on every engine; a new
   engine joins its list.
 
+## Offline packs
+
+- `definePack` lives in `src/powersync/pack.ts`; `powersync streams` compiles
+  packs in `src/cli/powersync/packs.ts` (pure, given a `PackSource`) and
+  `pack-streams.ts` builds that source from the rendered files. The shared
+  table readers are in `tables.ts`, so `streams.ts` stays under the line cap
+  and no module imports in a cycle.
+- CLI code imports SQL helpers through `../../sql/index.ts`, which the CLI
+  build keeps external as `better-supabase/sql`. Importing a file under
+  `src/sql` directly inlines the module context into the CLI chunk (it grew
+  the `./cli` closure by 174 KB gzip once).
+- A pack table's filter comes from its rendered select policies; a new policy
+  shape needs a branch in `accessTerm` before a pack can sync the table.
+
 ## Fixture modules for a block
 
 - Install a block's SQL module from `apps/examples/nextjs` with

@@ -370,6 +370,140 @@ end;
 $$;
 ${userGrant(`${fn("accrue_leave")}(${idType}, uuid, numeric, integer, uuid[], text, text${employee ? ", uuid[]" : ""})`)}
 
+-- Accrues leave by a plan with levels, on the ledger. plan is {"levels":
+-- [{"startAfterMonths", "amount", "frequency": "monthly" | "yearly",
+-- "balanceCap"?, "carryoverCap"?}], "carryoverExpires"?: "MM-DD"}; members is
+-- [{"id", "startDate"}] where id is the member the ledger keys on (the user, or
+-- the employee with owner "employee"). Each due accrual is one ledger
+-- transaction with a key, so running it again, or late, writes only what is
+-- missing; balanceCap shortens an accrual to the room left under the cap
+-- (nothing at the cap). The level that applies to an accrual is the highest
+-- whose startAfterMonths the member's months of service have reached when it
+-- falls due. Accruals fall due in advance, at the start of each month or year
+-- of service: the first on startDate, then one step (a month or a year) apart. When carryoverExpires has passed in as_of's
+-- year, the carried-in days still unused (taken days use carried days first)
+-- that exceed the level's carryoverCap expire. Returns the entries written.
+create or replace function ${fn("accrue_leave_plan")}(tenant ${idType}, type_id uuid, plan jsonb, members jsonb, as_of date default current_date)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_type ${types}%rowtype;
+  v_member jsonb;
+  v_levels jsonb;
+  v_level jsonb;
+  v_id uuid;
+  v_start date;
+  v_elapsed integer;
+  v_step integer;
+  v_due date;
+  v_amount numeric;
+  v_cap numeric;
+  v_balance numeric;
+  v_period integer;
+  v_key text;
+  v_expiry date;
+  v_carried numeric;
+  v_unused numeric;
+  v_count integer := 0;
+begin
+  if not (${SERVICE_CALLER} or ${ctx.can("tenant", "accrue_leave_plan.tenant", manage)}) then
+    ${forbidden("not allowed to accrue leave")}
+  end if;
+  select * into v_type from ${types} t where t.${ty("id")} = accrue_leave_plan.type_id and t.${ty("tenant")} = accrue_leave_plan.tenant;
+  if not found then
+    ${fail("LEAVE_TYPE_NOT_FOUND", "leave type not found", "P0002")}
+  end if;
+  v_levels := accrue_leave_plan.plan -> 'levels';
+  if jsonb_typeof(v_levels) is distinct from 'array' or jsonb_array_length(v_levels) = 0
+    or jsonb_typeof(accrue_leave_plan.members) is distinct from 'array'
+    or accrue_leave_plan.as_of is null then
+    ${invalid("name a plan with levels, the members and a date")}
+  end if;
+  if exists (select 1 from jsonb_array_elements(v_levels) l
+    where jsonb_typeof(l.value) is distinct from 'object'
+      or coalesce(l.value ->> 'startAfterMonths', '') !~ '^[0-9]{1,4}$'
+      or coalesce(l.value ->> 'amount', '') !~ '^[0-9]{1,6}(\\.[0-9]{1,2})?$'
+      or coalesce((l.value ->> 'amount')::numeric, 0) <= 0
+      or coalesce(l.value ->> 'frequency', '') not in ('monthly', 'yearly')
+      or (l.value ->> 'balanceCap' is not null and l.value ->> 'balanceCap' !~ '^[0-9]{1,6}(\\.[0-9]{1,2})?$')
+      or (l.value ->> 'carryoverCap' is not null and l.value ->> 'carryoverCap' !~ '^[0-9]{1,6}(\\.[0-9]{1,2})?$'))
+    or not exists (select 1 from jsonb_array_elements(v_levels) l where (l.value ->> 'startAfterMonths')::integer = 0) then
+    ${invalid("every level needs startAfterMonths, a positive amount and a frequency of monthly or yearly, and one level must start at 0")}
+  end if;
+  if accrue_leave_plan.plan ->> 'carryoverExpires' is not null then
+    begin
+      v_expiry := make_date(extract(year from accrue_leave_plan.as_of)::integer,
+        substr(accrue_leave_plan.plan ->> 'carryoverExpires', 1, 2)::integer, substr(accrue_leave_plan.plan ->> 'carryoverExpires', 4, 2)::integer);
+      if accrue_leave_plan.plan ->> 'carryoverExpires' !~ '^[0-9]{2}-[0-9]{2}$' then
+        raise exception using errcode = '22008';
+      end if;
+    exception when others then
+      ${invalid("carryoverExpires is a month and day such as 07-01")}
+    end;
+  end if;
+  for v_member in select m.value from jsonb_array_elements(accrue_leave_plan.members) m loop
+    v_id := (v_member ->> 'id')::uuid;
+    v_start := (v_member ->> 'startDate')::date;
+    if v_id is null or v_start is null then
+      ${invalid("every member needs an id and a startDate")}
+    end if;
+    v_elapsed := 0;
+    loop
+      select l.value into v_level from jsonb_array_elements(v_levels) l
+      where (l.value ->> 'startAfterMonths')::integer <= v_elapsed
+      order by (l.value ->> 'startAfterMonths')::integer desc limit 1;
+      v_step := case when v_level ->> 'frequency' = 'yearly' then 12 else 1 end;
+      v_due := (v_start + make_interval(months => v_elapsed))::date;
+      exit when v_due > accrue_leave_plan.as_of or v_elapsed > 1200;
+      v_key := 'plan:' || v_elapsed::text;
+      v_period := extract(year from v_due)::integer;
+      if not ${fn("leave_posted")}(accrue_leave_plan.tenant, v_id, v_type.${ty("id")}, v_key) then
+        v_amount := (v_level ->> 'amount')::numeric;
+        v_cap := (v_level ->> 'balanceCap')::numeric;
+        if v_cap is not null then
+          select coalesce(sum(y.${le("amount")}), 0)::numeric / ${SCALE} into v_balance
+          from ${memberEntries}
+          where x.${la("tenant")} = accrue_leave_plan.tenant and x.${la("code")} = ${userCode(`v_type.${ty("id")}`, "v_id", "v_period")};
+          v_amount := least(v_amount, greatest(0, v_cap - v_balance));
+        end if;
+        if v_amount > 0 then
+          perform ${fn("leave_post")}(accrue_leave_plan.tenant, v_id, v_type.${ty("id")}, 'accrual', v_amount, v_period, null, null, v_key);
+          v_count := v_count + 1;
+        end if;
+      end if;
+      v_elapsed := v_elapsed + v_step;
+    end loop;
+    if v_expiry is not null and accrue_leave_plan.as_of >= v_expiry
+      and not ${fn("leave_posted")}(accrue_leave_plan.tenant, v_id, v_type.${ty("id")}, 'plan-expiry:' || extract(year from v_expiry)::text) then
+      v_period := extract(year from v_expiry)::integer;
+      v_elapsed := greatest(0, (extract(year from age(v_expiry, v_start)) * 12 + extract(month from age(v_expiry, v_start)))::integer);
+      select l.value into v_level from jsonb_array_elements(v_levels) l
+      where (l.value ->> 'startAfterMonths')::integer <= v_elapsed
+      order by (l.value ->> 'startAfterMonths')::integer desc limit 1;
+      v_cap := coalesce((v_level ->> 'carryoverCap')::numeric, 0);
+      select coalesce(sum(y.${le("amount")}) filter (where r.${lt("kind")} in ('leave.carryover', 'leave.taken')), 0)::numeric / ${SCALE},
+        coalesce(sum(y.${le("amount")}), 0)::numeric / ${SCALE}
+      into v_carried, v_balance
+      from ${memberEntries}
+      where x.${la("tenant")} = accrue_leave_plan.tenant and x.${la("code")} = ${userCode(`v_type.${ty("id")}`, "v_id", "v_period")};
+      -- Carried days plus taken days (negative): what is left of the carryover.
+      v_unused := least(greatest(0, v_carried), v_balance) - v_cap;
+      if v_unused > 0 and v_level ->> 'carryoverCap' is not null then
+        perform ${fn("leave_post")}(accrue_leave_plan.tenant, v_id, v_type.${ty("id")}, 'expiry', -v_unused, v_period, null, null,
+          'plan-expiry:' || v_period::text);
+        v_count := v_count + 1;
+      end if;
+    end if;
+  end loop;
+  return v_count;
+end;
+$$;
+${userGrant(`${fn("accrue_leave_plan")}(${idType}, uuid, jsonb, jsonb, date)`)}
+
 -- Closes a period: each member's positive balance of each tracked type
 -- carries into the next period up to the type's carryover_max, and the rest
 -- expires. Run once per period; a second run writes nothing. Returns how

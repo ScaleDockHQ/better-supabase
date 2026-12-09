@@ -1,15 +1,20 @@
 ---
 title: E-invoicing
-description: Write issued invoices and credit notes as UBL 2.1 documents for Peppol, read received ones into purchase bills, and send them through your own access point.
+description: Write issued invoices and credit notes as UBL 2.1 documents for Peppol, validate them, read received ones into purchase bills, and send them through an access point such as eConnect.
 ---
 
 `better-supabase/e-invoicing` turns an issued invoice from the
 [invoices block](/docs/blocks/invoices) into a UBL 2.1 document that follows
 EN 16931 and Peppol BIS Billing 3.0, and reads a received UBL invoice or
-credit note into the input of a purchase bill. It has pure functions and one
-port, and no network client. The delivery log and the participant ids live in
-the invoices block. It runs on every WinterTC runtime. The versions it follows are pinned in `SPEC_PINS.ubl`,
-`SPEC_PINS.en16931` and `SPEC_PINS.peppolBisBilling`.
+credit note into the input of a purchase bill. It has pure functions, an
+offline validator, a webhook handler and two ports: `EInvoiceChannel` for the
+access point and `EInvoiceValidator` for checks. The delivery log, the
+participant ids and their SMP registration live in the invoices block.
+[`better-supabase/e-invoicing/econnect`](/docs/concepts/e-invoicing-econnect)
+is a ready channel for the eConnect access point. It runs on every WinterTC
+runtime. The versions it follows are pinned in `SPEC_PINS.ubl`,
+`SPEC_PINS.en16931`, `SPEC_PINS.peppolBisBilling`,
+`SPEC_PINS.peppolBisArtefacts` and `SPEC_PINS.nlciusArtefacts`.
 
 ```ts
 import { fromUbl, toUbl } from "better-supabase/e-invoicing";
@@ -81,12 +86,48 @@ write the invoice as it was issued.
 
 ## Validate
 
-better-supabase does not bundle a validator. Check a document against the
-official rules before you send it:
+An `EInvoiceValidator` checks a rendered document. Pass one to `sendEInvoice`
+as `validator`: a fatal finding refuses the send with `E_INVOICE_INVALID`,
+names each rule, and logs nothing.
 
-- the [Peppol BIS Billing 3.0 Schematron](https://github.com/OpenPEPPOL/peppol-bis-invoice-3/tree/master/rules) (EN 16931 and the Peppol rules),
-- the [CEN/TC 434 EN 16931 validation artefacts](https://github.com/ConnectingEurope/eInvoicing-EN16931),
-- or the validator of your access point, which most run on every document.
+```ts
+import {
+  allValidators,
+  channelValidator,
+  coreRulesValidator,
+} from "better-supabase/e-invoicing";
+
+const validator = allValidators(
+  coreRulesValidator(),
+  channelValidator(channel),
+);
+
+const result = await validator.validate(document);
+// { valid, validator, assertions: [{ rule: "BR-CO-10", flag: "fatal", message, source }] }
+```
+
+| Validator                   | What it runs                                                                                                                     |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `coreRulesValidator()`      | Offline, in every runtime: a listed subset of the official EN 16931, Peppol BIS Billing 3.0 and Dutch rules, with their rule ids |
+| `channelValidator(channel)` | The access point's own validator (`channel.validate`), which runs the official Schematron artefacts its network enforces         |
+| `allValidators(...)`        | Each in order, with the findings joined                                                                                          |
+
+`coreRulesValidator` reads the document with the optional peer
+`fast-xml-parser` (or `options.xmlParser`) and checks the rules in
+`E_INVOICE_RULES`: the EN 16931 cardinality and calculation rules (`BR-01` to
+`BR-27`, `BR-CO-10` to `BR-CO-25`), the Peppol rules for the business process,
+the specification identifier, empty elements, both electronic addresses and
+the line amounts (`PEPPOL-EN16931-R001`, `R004`, `R008`, `R010`, `R020`,
+`R120`, `R121`), and for a supplier in the Netherlands the Dutch rules both the
+BIS 3.0 and the NLCIUS (SI-UBL 2.0) artefacts apply (`NL-R-001` to `NL-R-005`,
+`NL-R-008`, `NL-R-009`). With the `nlcius` rule set it also accepts the NLCIUS
+specification identifier. Pick rule sets with `ruleSets: ["en16931"]`.
+
+It is not the official Schematron, which has many more rules (code lists,
+every VAT category). Let the access point validate too: the network enforces
+the artefact set in force on its own date. The sets the rule texts follow are
+in `E_INVOICE_ARTEFACTS`, and [doctor rule BS740](/docs/cli/doctor#bs740) warns
+once the next set is due.
 
 ## Read
 
@@ -181,23 +222,97 @@ const sent = await db.invoices
 `sendEInvoice` needs the `invoices.send` permission. It refuses a draft or
 void invoice (`E_INVOICE_NOT_ISSUED`), a buyer without a participant id
 (`E_INVOICE_NO_RECIPIENT`), a buyer `lookup` doesn't find
-(`E_INVOICE_RECIPIENT_UNREACHABLE`) and an invoice already sent
-(`E_INVOICE_ALREADY_SENT`, unless you pass `resend`). It then logs the
-delivery as `pending` in `e_invoice_deliveries` and records the
-`invoice.e_invoice_sent` event. The log is unique per channel and message id.
+(`E_INVOICE_RECIPIENT_UNREACHABLE`), a document the `validator` refuses
+(`E_INVOICE_INVALID`) and an invoice already queued, pending, delivered or
+approved (`E_INVOICE_ALREADY_SENT`, unless you pass `resend`). It logs the
+document as `ready` in `e_invoice_deliveries`, sends it, and moves it to
+`queued` with the channel's message id, recording the
+`invoice.e_invoice_sent` event. A send that throws leaves the `ready` row, and
+the next `sendEInvoice` reuses it. The log is unique per channel and message
+id.
 
 When the channel accepted the document but logging it failed, the error message
 names the message id. Pass it to
 `invoices.recordEInvoiceDelivery(invoice, { channel, format, messageId })`
 instead of sending the document again.
 
-## Delivery status
+## Delivery states
 
-Run `syncEInvoices({ organizationId, channel })` on a schedule. It asks
-`channel.status` for each pending delivery and moves it to `delivered` or
-`rejected` with the reason, recording `invoice.e_invoice_delivered` or
-`invoice.e_invoice_rejected`. `eInvoiceDeliveries({ organizationId, ...filter })`
+Each delivery moves along a fixed set of states, the ones Odoo tracks per
+invoice. `E_INVOICE_DELIVERY_TRANSITIONS` lists the moves, and the database
+refuses any other (`E_INVOICE_DELIVERY_STATE`).
+
+| State       | Meaning                                                               | Moves to                           |
+| ----------- | --------------------------------------------------------------------- | ---------------------------------- |
+| `ready`     | Rendered and checked, not handed over yet; no message id              | `queued`, `rejected`               |
+| `queued`    | The access point took it                                              | `pending`, `delivered`, `rejected` |
+| `pending`   | Sent, waiting for the receiver's access point                         | `delivered`, `rejected`            |
+| `delivered` | The receiver's access point has it                                    | `approved`, `rejected`             |
+| `approved`  | The buyer accepted it with an invoice response                        |                                    |
+| `rejected`  | The network refused it, or the buyer rejected it                      |                                    |
+| `received`  | An inbound document that became a purchase bill                       | `approved`, `rejected`             |
+| `unmatched` | An inbound document with an unknown sender, or one that doesn't parse | `received`, `unmatched`            |
+
+`applyEInvoiceStatus({ channel, messageId, state, reason })` moves the
+delivery a message id names. A report of the same or an older state changes
+nothing (`changed: false`), so a late or repeated webhook is harmless. Without
+`organizationId` it looks the message up across organizations, which needs
+the service role.
+
+Run `syncEInvoices({ organizationId, channel })` on a schedule when the
+channel has no webhooks. It asks `channel.status` about each queued and
+pending delivery and applies the answer, recording
+`invoice.e_invoice_delivered`, `invoice.e_invoice_rejected` or
+`invoice.e_invoice_approved`. `eInvoiceDeliveries({ organizationId, ...filter })`
 reads the log.
+
+## Webhooks
+
+`eInvoiceWebhook({ channel, invoices, readUbl })` returns a `Request` handler
+for the access point's webhooks. The channel's `webhook` method verifies the
+signature; then each status moves its delivery with `applyEInvoiceStatus`, a
+received document is fetched into a purchase bill for the organization whose
+participant id it was sent to, and a registration change is recorded. Pass
+the invoices client over a service-role transport, since a webhook carries no
+user.
+
+```ts title="app/api/webhooks/e-invoices/route.ts"
+import { eInvoiceWebhook, fromUbl } from "better-supabase/e-invoicing";
+
+const handle = eInvoiceWebhook({
+  channel: accessPoint,
+  invoices: bsb.admin().invoices,
+  readUbl: (xml) => fromUbl(xml),
+});
+
+export const POST = (request: Request) => handle(request);
+```
+
+It answers 204. A bad signature answers 401, a status for a message the log
+doesn't know yet 409 and a failed write 500, so the access point retries.
+Without `readUbl` a received document is acknowledged and left for a
+scheduled `receiveEInvoices`.
+
+## Registration
+
+A participant receives Peppol documents once its access point publishes it in
+an SMP. `registerEInvoiceParticipant({ organizationId, partyKind, partyId,
+channel, role })` calls `channel.register` with the party's participant id
+and records where it stands: `not_registered`, `sender`,
+`smp_registration`, `receiver` or `rejected`, the registration states Odoo
+tracks. `syncEInvoiceRegistrations` asks the channel again,
+`setEInvoiceRegistration` records a state from elsewhere, and
+`eInvoiceRegistrations(organizationId)` lists the organization's own parties.
+They need `invoices.manage` and an endpoint set with `setEInvoiceEndpoint`.
+
+## Retention
+
+A sent or received e-invoice is a fiscal record: the Netherlands keeps it
+seven years and Belgium ten. Every delivery row has `retentionRequired`, which
+turns on once a document has a message id and never turns off. The
+`data-lifecycle` fiscal retention hold keys on it, so a purge keeps these rows.
+The log keeps a SHA-256 of each document (`documentHash`), not the XML: store
+the document itself, since an access point keeps it for a few months only.
 
 ## Receive
 
@@ -212,8 +327,10 @@ nothing.
 ## Test a channel
 
 `testEInvoiceChannel` from `better-supabase/testing` runs the channel contract
-against your access point's test environment. The contract is versioned:
-`eInvoiceChannelOf` throws for a channel written against another
-`apiVersion`. The Next.js example's `POST /api/invoices/:id/ubl` route issues
-a draft and returns its UBL document, and `POST /api/invoices/:id/send` sends
-it.
+against your access point's test environment, and `testEInvoiceValidator` the
+validator contract. Both contracts are versioned: `eInvoiceChannelOf` and
+`eInvoiceValidatorOf` throw for one written against another `apiVersion`. The
+Next.js example's `POST /api/invoices/:id/ubl` route issues a draft and
+returns its UBL document, `POST /api/invoices/:id/send` sends it through
+eConnect when its sandbox credentials are set, and
+`POST /api/webhooks/e-invoices` takes eConnect's hooks.

@@ -37,6 +37,7 @@ export const contactsBlock: BlockOf<
     company: {
       ...companyListSurface,
       mutability: "editable",
+      offline: "pack",
       emits: { create: true, update: true },
     },
     person: {

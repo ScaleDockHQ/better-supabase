@@ -90,6 +90,10 @@ export { renameBlock } from "./rename-block.ts";
 
 export { entitySchema } from "./entity-schema.ts";
 
+export { entityWireSchema } from "./entity-wire.ts";
+
+export type { EntityWireSchema } from "./entity-wire.ts";
+
 export type {
   BlockSchemas,
   EntityFieldSpecs,
@@ -224,6 +228,8 @@ export type {
 } from "../core/jobs.ts";
 
 export {
+  ENTITY_API_OPERATIONS,
+  ENTITY_API_PLACEHOLDERS,
   ENTITY_ERASES,
   ENTITY_METHODS,
   ENTITY_MUTABILITIES,
@@ -233,6 +239,8 @@ export {
 
 export type {
   BlockEntities,
+  EntityApi,
+  EntityApiOperation,
   EntityErase,
   EntityMethod,
   EntityMutability,
