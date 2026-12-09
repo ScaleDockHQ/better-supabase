@@ -290,7 +290,7 @@
     "security-definer-functions": 1
   },
   "leave": {
-    "security-definer-functions": 135,
+    "security-definer-functions": 141,
     "row-triggers": 2
   },
   "ledger": {
