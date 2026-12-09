@@ -144,7 +144,7 @@ begin
   end if;
 
   if v_row.status = 'in_stock' then
-    ${fail("INVENTORY_SERIAL_IN_STOCK", "the serial is in stock; only a stock movement takes it out", "55000")}
+    ${fail("INVENTORY_SERIAL_IN_STOCK", "the serial is in stock; only a stock movement takes it out", "23505")}
   end if;
   if v_lot is null and nullif(v_data ->> 'lot', '') is not null then
     v_lot := ${fn("stock_lot_for")}(v_tenant, v_variant, v_data ->> 'lot', v_expires);
@@ -160,7 +160,7 @@ begin
     where x.${s("id")} = v_subject and x.${s("status")} <> 'in_stock'
     returning x.${s("id")}, x.${s("updatedAt")} into v_id, v_updated;
     if v_id is null then
-      ${fail("INVENTORY_SERIAL_IN_STOCK", "the serial is in stock; only a stock movement takes it out", "55000")}
+      ${fail("INVENTORY_SERIAL_IN_STOCK", "the serial is in stock; only a stock movement takes it out", "23505")}
     end if;
   else
     insert into ${serials} as x (${s("tenant")}, ${s("variant")}, ${s("serial")}, ${s("lot")}, ${s("location")}, ${s("bin")}, ${s("status")})

@@ -1,6 +1,6 @@
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:c08755cc64d6ce9d64f0d15c73182830dd4940b43c3930ee02a0072e5c668dab
+-- @bsb-hash sha256:0798d89041ad8f4b0f38bcf1f5adbbe8d5cbfd1c257b0c796a506d858218f8e4
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2905,7 +2905,7 @@ begin
   end if;
 
   if v_row.status = 'in_stock' then
-    raise exception 'the serial is in stock; only a stock movement takes it out' using errcode = '55000', hint = 'INVENTORY_SERIAL_IN_STOCK';
+    raise exception 'the serial is in stock; only a stock movement takes it out' using errcode = '23505', hint = 'INVENTORY_SERIAL_IN_STOCK';
   end if;
   if v_lot is null and nullif(v_data ->> 'lot', '') is not null then
     v_lot := "better_supabase"."stock_lot_for"(v_tenant, v_variant, v_data ->> 'lot', v_expires);
@@ -2921,7 +2921,7 @@ begin
     where x."id" = v_subject and x."status" <> 'in_stock'
     returning x."id", x."updated_at" into v_id, v_updated;
     if v_id is null then
-      raise exception 'the serial is in stock; only a stock movement takes it out' using errcode = '55000', hint = 'INVENTORY_SERIAL_IN_STOCK';
+      raise exception 'the serial is in stock; only a stock movement takes it out' using errcode = '23505', hint = 'INVENTORY_SERIAL_IN_STOCK';
     end if;
   else
     insert into "better_supabase"."stock_serials" as x ("tenant_id", "variant_id", "serial", "lot_id", "location_id", "bin_id", "status")

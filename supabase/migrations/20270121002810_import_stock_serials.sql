@@ -1117,7 +1117,7 @@ begin
   end if;
 
   if v_row.status = 'in_stock' then
-    raise exception 'the serial is in stock; only a stock movement takes it out' using errcode = '55000', hint = 'INVENTORY_SERIAL_IN_STOCK';
+    raise exception 'the serial is in stock; only a stock movement takes it out' using errcode = '23505', hint = 'INVENTORY_SERIAL_IN_STOCK';
   end if;
   if v_lot is null and nullif(v_data ->> 'lot', '') is not null then
     v_lot := "better_supabase"."stock_lot_for"(v_tenant, v_variant, v_data ->> 'lot', v_expires);
@@ -1133,7 +1133,7 @@ begin
     where x."id" = v_subject and x."status" <> 'in_stock'
     returning x."id", x."updated_at" into v_id, v_updated;
     if v_id is null then
-      raise exception 'the serial is in stock; only a stock movement takes it out' using errcode = '55000', hint = 'INVENTORY_SERIAL_IN_STOCK';
+      raise exception 'the serial is in stock; only a stock movement takes it out' using errcode = '23505', hint = 'INVENTORY_SERIAL_IN_STOCK';
     end if;
   else
     insert into "better_supabase"."stock_serials" as x ("tenant_id", "variant_id", "serial", "lot_id", "location_id", "bin_id", "status")
