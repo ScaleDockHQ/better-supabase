@@ -1,4 +1,4 @@
-# 1326: Ship eConnect as the first Peppol access point adapter
+# 1327: Ship eConnect as the first Peppol access point adapter
 
 - Status: accepted
 - Date: 2026-12-09

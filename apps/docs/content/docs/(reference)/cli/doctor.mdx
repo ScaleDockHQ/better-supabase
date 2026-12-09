@@ -522,6 +522,27 @@ are left out: the library tracks those itself.
 
 ## Performance
 
+### BS126
+
+**Warning: policy for a role with no Data API grant.** A table in an exposed
+schema (`[api] schemas`) has row level security and a permissive policy that
+names `anon` or `authenticated`, while that role holds no table or column
+privilege on it, directly or through `PUBLIC`. Postgres checks the grant before
+it runs a policy, so the request fails with a permission error (`42501`) and the
+policy never applies. Supabase stopped granting new tables in `public` to the
+API roles by default on 2026-04-28
+([Securing your API](https://supabase.com/docs/guides/api/securing-your-api)),
+so a table created without its own grants answers no API request. Grant what the
+policy allows next to the table:
+
+```sql
+grant select, insert, update on public.notes to authenticated;
+```
+
+Policies for `public` and policies that deny every row are skipped. The generated
+SQL of every block already grants each table it exposes, and the rule reads
+policies and grants, so a snapshot built from generator metadata skips it.
+
 ### BS204
 
 **Warning: tenant column without an index.** Every query filters on the

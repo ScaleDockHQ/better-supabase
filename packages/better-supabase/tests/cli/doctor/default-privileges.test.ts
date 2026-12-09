@@ -151,3 +151,124 @@ alter default privileges for role postgres in schema public grant execute on fun
     expect(await run(context(undefined))).toEqual([]);
   });
 });
+
+/** `public.notes` with row level security and the given policies and grants. */
+function policyContext(
+  roles: readonly string[],
+  grants: readonly { role: string; privileges: string[] }[],
+  columnGrants: readonly {
+    column: string;
+    role: string;
+    privileges: string[];
+  }[] = [],
+  rls = true,
+): DoctorContext {
+  const copy = structuredClone(toCatalog(base)) as {
+    -readonly [K in keyof Catalog]: Catalog[K];
+  };
+
+  const notes = copy.tables.find(
+    (table) => table.schema === "public" && table.name === "notes",
+  )! as { -readonly [K in keyof CatalogTable]: CatalogTable[K] };
+
+  notes.rls = rls;
+  notes.grants = [...grants];
+  notes.columnGrants = [...columnGrants];
+
+  notes.policies = [
+    {
+      name: "notes_read",
+      command: "select",
+      roles: [...roles],
+      permissive: true,
+      using: "(owner = (select auth.uid()))",
+      check: null,
+    },
+  ];
+
+  copy.tables = [notes];
+
+  return { ...context(undefined), snapshot: fromCatalog(copy) };
+}
+
+const runPolicies = (ctx: DoctorContext) =>
+  runRules(
+    ctx,
+    RULES.filter((rule) => rule.code === "BS126"),
+  );
+
+describe("Policy for a role with no Data API grant (BS126)", () => {
+  it("reports a table whose policy names a role that holds no grant", async () => {
+    const findings = await runPolicies(
+      policyContext(
+        ["authenticated"],
+        [{ role: "service_role", privileges: ["SELECT"] }],
+      ),
+    );
+
+    expect(findings).toMatchObject([
+      {
+        severity: "warning",
+        target: "public.notes",
+        object: { kind: "table", schema: "public", name: "notes" },
+        message: expect.stringContaining(
+          "grant select on public.notes to authenticated;",
+        ),
+      },
+    ]);
+  });
+
+  it("is quiet when the role holds a table grant", async () => {
+    expect(
+      await runPolicies(
+        policyContext(
+          ["authenticated"],
+          [{ role: "authenticated", privileges: ["SELECT"] }],
+        ),
+      ),
+    ).toEqual([]);
+  });
+
+  it("counts a column grant and a grant to PUBLIC", async () => {
+    expect(
+      await runPolicies(
+        policyContext(
+          ["authenticated"],
+          [],
+          [{ column: "id", role: "authenticated", privileges: ["SELECT"] }],
+        ),
+      ),
+    ).toEqual([]);
+
+    expect(
+      await runPolicies(
+        policyContext(["anon"], [{ role: "PUBLIC", privileges: ["SELECT"] }]),
+      ),
+    ).toEqual([]);
+  });
+
+  it("names only the role that lacks a grant", async () => {
+    const findings = await runPolicies(
+      policyContext(
+        ["anon", "authenticated"],
+        [{ role: "authenticated", privileges: ["SELECT"] }],
+      ),
+    );
+
+    expect(findings).toMatchObject([
+      {
+        message: expect.stringContaining(
+          "policy for anon, but that role holds no grant",
+        ),
+      },
+    ]);
+  });
+
+  it("skips policies for public and tables without row level security", async () => {
+    expect(await runPolicies(policyContext(["public"], []))).toEqual([]);
+
+    expect(
+      await runPolicies(policyContext(["authenticated"], [], [], false)),
+    ).toEqual([]);
+  });
+});

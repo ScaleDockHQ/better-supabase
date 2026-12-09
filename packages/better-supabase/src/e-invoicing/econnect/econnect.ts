@@ -336,7 +336,7 @@ export function econnectValidation(value: unknown): EInvoiceValidation {
 
 /**
  * An `EInvoiceChannel` over the eConnect PSB, a Dutch Peppol access point and
- * SMP with a public acceptance sandbox (ADR 1326). It sends with
+ * SMP with a public acceptance sandbox (ADR 1327). It sends with
  * `salesInvoice/send`, checks the buyer with `peppol/deliveryOption`, polls and
  * downloads received documents, validates with `generic/validate`, registers
  * parties at its SMP with `peppol/config/party`, and verifies its HMAC-signed

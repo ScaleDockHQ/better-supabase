@@ -1,4 +1,4 @@
-# 1327: Validate e-invoices at the access point, with an offline rule subset
+# 1328: Validate e-invoices at the access point, with an offline rule subset
 
 - Status: accepted
 - Date: 2026-12-09

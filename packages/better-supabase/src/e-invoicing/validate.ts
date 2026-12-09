@@ -81,7 +81,7 @@ export interface EInvoiceRule {
 /**
  * The rules `coreRulesValidator` checks: a subset of the official artefacts,
  * which have many more (code lists, every cardinality, every VAT category). The
- * access point's validator stays the authority (ADR 1327).
+ * access point's validator stays the authority (ADR 1328).
  */
 export const E_INVOICE_RULES: readonly EInvoiceRule[] = [
   { id: "BR-01", ruleSet: "en16931", text: "has a specification identifier" },
