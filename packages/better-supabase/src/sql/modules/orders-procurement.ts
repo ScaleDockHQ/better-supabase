@@ -319,7 +319,7 @@ declare
 begin
   select ${orderFields(ctx, "x")} into v_order
   from ${inventory.table("purchaseOrders")} p
-  join ${ctx.table("orders")} x on x.${o("id")}::text = p.${po("originId")} and x.${o("tenant")} = p.${po("tenant")}
+  join ${ctx.table("orders")} x on x.${o("id")} = better_supabase.try_column_type(p.${po("originId")}, (null::${ctx.table("orders")}).${o("id")}) and x.${o("tenant")} = p.${po("tenant")}
   where p.${po("id")} = receive_drop_ship.purchase_order and p.${po("originType")} = 'order'
   for update of x;
   if not found then

@@ -37,7 +37,7 @@ export function partyRows(
       )
       .join(", ");
 
-    return `select ${picked} from ${contacts.table(table)} p where p.${c("id")}::text = ${id} and p.${c("tenant")} = ${tenant} and p.${c("mergedInto")} is null`;
+    return `select ${picked} from ${contacts.table(table)} p where p.${c("id")} = better_supabase.try_column_type(${id}, (null::${contacts.table(table)}).${c("id")}) and p.${c("tenant")} = ${tenant} and p.${c("mergedInto")} is null`;
   }).join(" union all ");
 }
 
