@@ -344,8 +344,8 @@ may be your own enum or domain.
   - `better_supabase.deal_lines`: `id`, `tenant_id`, `parent_id`, `description`, `quantity`, `unit_amount`, `position`; typed: `product_type`
 - `dispatch`
   - `better_supabase.work_orders`: `id`, `tenant_id`, `title`, `priority`, `status`, `technician_id`, `starts_at`, `ends_at`, `location_id`, `asset_id`, `subject_type`, `subject_id`, `completed_at`, `cancelled_at`, `created_by`, `created_at`, `updated_at`; typed: `status`, `priority`
-  - `better_supabase.dispatch_routes`: `id`, `tenant_id`, `technician_id`, `route_date`, `updated_at`
-  - `better_supabase.dispatch_route_stops`: `id`, `tenant_id`, `route_id`, `work_order_id`, `position`
+  - `better_supabase.dispatch_routes`: `id`, `tenant_id`, `technician_id`, `route_date`, `updated_at`, `source`, `optimizer`, `optimized_at`
+  - `better_supabase.dispatch_route_stops`: `id`, `tenant_id`, `route_id`, `work_order_id`, `position`, `travel_seconds`, `travel_meters`, `arrive_at`
   - `better_supabase.work_order_parts`: `id`, `tenant_id`, `work_order_id`, `name`, `quantity`, `asset_id`, `variant_id`, `location_id`, `recorded_by`, `created_at`
 - `document-templates`
   - `better_supabase.document_templates`: `id`, `tenant_id`, `legal_entity_id`, `document_type`, `language`, `name`, `body`, `version`, `active`, `created_by`, `created_at`, `updated_at`

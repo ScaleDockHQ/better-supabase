@@ -16,6 +16,7 @@ import type {
   OptimizedStops,
   RouteOptimizer,
   RoutePoint,
+  RouteWindow,
 } from "../../core/route-optimizer.ts";
 import type { StandardSchemaV1 } from "../../core/standard.ts";
 import type { RecordRef } from "../../schema/types.ts";
@@ -28,7 +29,7 @@ import { optionalRecordRefOf } from "../../core/block-subjects.ts";
 import { requireTenant } from "../../core/block-tenant.ts";
 import { entityList } from "../../core/entity-list.ts";
 import { dbError } from "../../core/errors.ts";
-import { AsyncResult, ok } from "../../core/result.ts";
+import { AsyncResult, err, ok } from "../../core/result.ts";
 import { optimizeLocated } from "../../core/route-optimizer.ts";
 import { temporal } from "../../core/temporal-required.ts";
 import {
@@ -184,6 +185,12 @@ export interface TechnicianStop<F extends object = Record<never, never>> {
   /** From 1. */
   readonly position: number;
   readonly workOrder: WorkOrder<F>;
+  /** Planned travel into this stop, in seconds; set by an optimizer. */
+  readonly travelSeconds?: number;
+  /** Planned travel into this stop, in meters; set by an optimizer. */
+  readonly travelMeters?: number;
+  /** When the technician is planned to arrive; set by an optimizer. */
+  readonly arriveAt?: Temporal.Instant;
 }
 
 /** A technician's day: the route's stops in order, then the rest by start. */
@@ -192,6 +199,14 @@ export interface TechnicianDay<F extends object = Record<never, never>> {
   readonly date: Temporal.PlainDate;
   /** Set once the day has a planned route. */
   readonly routeId?: string;
+  /**
+   * Who ordered the route: `manual` (a person, which an automatic re-plan
+   * leaves alone) or `optimizer`.
+   */
+  readonly source?: "manual" | "optimizer";
+  /** The optimizer that planned the route. */
+  readonly optimizer?: string;
+  readonly optimizedAt?: Temporal.Instant;
   readonly stops: readonly TechnicianStop<F>[];
 }
 
@@ -204,6 +219,12 @@ export interface OptimizeRouteOptions<F extends object = Record<never, never>> {
   readonly end?: RoutePoint;
   /** Time at a stop, in minutes; default 0. */
   readonly durationMinutes?: (workOrder: WorkOrder<F>) => number;
+  /** When a work order can be served; without one, any time. */
+  readonly window?: (workOrder: WorkOrder<F>) => RouteWindow | undefined;
+  /** When the technician leaves; default the earliest window opening. */
+  readonly departAt?: Temporal.Instant;
+  /** Straight-line speed for estimates and the fallback. Default 30 km/h. */
+  readonly averageSpeedKmh?: number;
 }
 
 export interface OptimizedRoute {
@@ -312,14 +333,31 @@ export interface Dispatch<F extends object = Record<never, never>> {
   }): AsyncResult<DispatchRoute>;
   /**
    * Orders the technician's day with a `RouteOptimizer` and plans the result as
-   * their route. A failing optimizer falls back to nearest neighbour; the
-   * result says which one ran.
+   * their route, storing each stop's travel and planned arrival. Stops that
+   * have started stay first, in order; the rest are ordered from the last of
+   * them. A failing optimizer falls back to nearest neighbour; the result says
+   * which one ran. A route planned this way is `optimizer`-owned until
+   * `planRoute` orders it by hand.
    */
   optimizeRoute(input: {
     technicianId: string;
     day: Temporal.PlainDate;
     options: OptimizeRouteOptions<F>;
   }): AsyncResult<OptimizedRoute>;
+  /**
+   * Plans the day again, the way `optimizeRoute` does, but only when the day's
+   * route was planned by an optimizer: it resolves `undefined` and changes
+   * nothing when a person ordered the route (`source: "manual"`) or the day has
+   * no route, so a manual order wins until `optimizeRoute` is run on purpose.
+   * The database checks this under a lock, so a manual plan that lands while
+   * the optimizer runs is kept. Run it from a `dispatchReplanner`, outside the
+   * transaction that changed the work order.
+   */
+  replanRoute(input: {
+    technicianId: string;
+    day: Temporal.PlainDate;
+    options: OptimizeRouteOptions<F>;
+  }): AsyncResult<OptimizedRoute | undefined>;
   recordPart(input: {
     workOrderId: string;
     input: WorkOrderPartInput;
@@ -328,6 +366,9 @@ export interface Dispatch<F extends object = Record<never, never>> {
   /** `false` when the part was already gone. */
   removePart(partId: string): AsyncResult<boolean>;
 }
+
+const optionalNumber = (value: unknown): number | undefined =>
+  value === null || value === undefined ? undefined : Number(value);
 
 const dateOf = (value: unknown): Temporal.PlainDate =>
   temporal().PlainDate.from(textOf(value));
@@ -429,6 +470,126 @@ export function createDispatch<
     (fn: string) =>
     (value: unknown): WorkOrder =>
       workOrderOf(value, fn);
+
+  /**
+   * Orders the day's live work orders and saves the route with each stop's
+   * travel. Started stops keep their place at the front; the rest are ordered
+   * from the last of them.
+   */
+  function planWithOptimizer(
+    technicianId: string,
+    day: Temporal.PlainDate,
+    routeOptions: OptimizeRouteOptions<F>,
+    replan: boolean,
+  ): AsyncResult<OptimizedRoute | undefined> {
+    return client.technicianDay({ day, technicianId }).andThen((planned) => {
+      if (replan && planned.source !== "optimizer") {
+        return AsyncResult.from(() => Promise.resolve(ok(undefined)));
+      }
+
+      const live = planned.stops.filter(
+        (stop) => stop.workOrder.status !== "cancelled",
+      );
+
+      const fixed = live.filter(
+        (stop) => stop.workOrder.status !== "scheduled",
+      );
+
+      const movable = live.filter(
+        (stop) => stop.workOrder.status === "scheduled",
+      );
+
+      const pointOf = (stop: TechnicianStop<F>): RoutePoint | undefined =>
+        routeOptions.locate(stop.workOrder);
+
+      const lastFixed = fixed.findLast((stop) => pointOf(stop) !== undefined);
+      const start = lastFixed ? pointOf(lastFixed) : routeOptions.start;
+
+      const located = movable.flatMap((stop) => {
+        const point = pointOf(stop);
+        const window = routeOptions.window?.(stop.workOrder);
+
+        return point === undefined
+          ? []
+          : [
+              {
+                id: stop.workOrder.id,
+                point,
+                durationMinutes:
+                  routeOptions.durationMinutes?.(stop.workOrder) ?? 0,
+                ...(window === undefined ? {} : { window }),
+              },
+            ];
+      });
+
+      return AsyncResult.from(async () =>
+        ok(
+          await optimizeLocated(
+            located,
+            movable.map((stop) => stop.workOrder.id),
+            { ...routeOptions, ...(start === undefined ? {} : { start }) },
+          ),
+        ),
+      ).andThen(({ optimization, order }) => {
+        const legs = new Map(
+          optimization.legs.flatMap((leg) =>
+            leg.stopId === undefined ? [] : [[leg.stopId, leg] as const],
+          ),
+        );
+
+        const arrivals = new Map(
+          optimization.schedule.map((timing) => [timing.stopId, timing]),
+        );
+
+        const stopPlans = [
+          ...fixed.map((stop) => ({ id: stop.workOrder.id })),
+          ...order.map((id) => ({
+            id,
+            travelSeconds: legs.get(id)?.durationSeconds ?? null,
+            travelMeters: legs.get(id)?.distanceMeters ?? null,
+            arriveAt: arrivals.get(id)?.arriveAt.toString() ?? null,
+          })),
+        ];
+
+        const name =
+          optimization.source === "fallback"
+            ? "nearest-neighbour"
+            : (routeOptions.optimizer?.name ?? "nearest-neighbour");
+
+        return tenant().andThen((organizationId) =>
+          call(
+            "optimize_dispatch_route",
+            {
+              tenant: organizationId,
+              technician: technicianId,
+              route_date: day.toString(),
+              stop_plans: stopPlans,
+              optimizer: name,
+              replan,
+            },
+            (value): OptimizedRoute | undefined => {
+              const row = recordOf(value, "optimize_dispatch_route");
+
+              if (row["skipped"] === true) {
+                return undefined;
+              }
+
+              return {
+                optimization,
+                route: {
+                  id: textOf(row["id"]),
+                  organizationId: textOf(row["organizationId"]),
+                  technicianId: textOf(row["technicianId"]),
+                  routeDate: dateOf(row["routeDate"]),
+                  workOrderIds: stringsOf(row["stops"]),
+                },
+              };
+            },
+          ),
+        );
+      });
+    });
+  }
 
   const client: Dispatch<F> = {
     create: (input) =>
@@ -587,14 +748,31 @@ export function createDispatch<
           (value) => {
             const row = recordOf(value, "technician_day");
             const routeId = optionalText(row["routeId"]);
+            const sourceText = optionalText(row["source"]);
+
+            const source: "manual" | "optimizer" | undefined =
+              sourceText === "manual" || sourceText === "optimizer"
+                ? sourceText
+                : undefined;
+
+            const optimizer = optionalText(row["optimizer"]);
+            const optimizedAt = optionalInstant(row["optimizedAt"]);
 
             return {
               technicianId: textOf(row["technicianId"]),
               date: dateOf(row["date"]),
               ...(routeId === undefined ? {} : { routeId }),
+              ...(source === undefined ? {} : { source }),
+              ...(optimizer === undefined ? {} : { optimizer }),
+              ...(optimizedAt === undefined ? {} : { optimizedAt }),
               stops: recordsOf(row["stops"], "technician_day").map((stop) => ({
                 position: Number(stop["position"]),
                 workOrder: workOrderOf(stop["workOrder"], "technician_day"),
+                ...defined({
+                  travelSeconds: optionalNumber(stop["travelSeconds"]),
+                  travelMeters: optionalNumber(stop["travelMeters"]),
+                  arriveAt: optionalInstant(stop["arriveAt"]),
+                }),
               })),
             };
           },
@@ -604,7 +782,7 @@ export function createDispatch<
             .map((orders) => ({
               ...found,
               stops: found.stops.map((stop, index) => ({
-                position: stop.position,
+                ...stop,
                 // SAFETY: `rows` keeps one parsed row per input row, in order.
                 workOrder: orders[index] as WorkOrder<F>,
               })),
@@ -635,36 +813,20 @@ export function createDispatch<
         ),
       ),
     optimizeRoute: ({ technicianId, day, options: routeOptions }) =>
-      client.technicianDay({ day, technicianId }).andThen((planned) => {
-        const located = planned.stops.flatMap((stop) => {
-          const point = routeOptions.locate(stop.workOrder);
-
-          return point === undefined
-            ? []
-            : [
-                {
-                  id: stop.workOrder.id,
-                  point,
-                  durationMinutes:
-                    routeOptions.durationMinutes?.(stop.workOrder) ?? 0,
-                },
-              ];
-        });
-
-        return AsyncResult.from(async () =>
-          ok(
-            await optimizeLocated(
-              located,
-              planned.stops.map((stop) => stop.workOrder.id),
-              routeOptions,
-            ),
+      planWithOptimizer(technicianId, day, routeOptions, false).andThen(
+        (result) =>
+          Promise.resolve(
+            result === undefined
+              ? err(
+                  dbError("unexpected", "The route plan was not saved", {
+                    hint: "DISPATCH_ROUTE_INVALID",
+                  }),
+                )
+              : ok(result),
           ),
-        ).andThen(({ optimization, order }) =>
-          client
-            .planRoute({ technicianId, day, workOrderIds: order })
-            .map((route) => ({ route, optimization })),
-        );
-      }),
+      ),
+    replanRoute: ({ technicianId, day, options: routeOptions }) =>
+      planWithOptimizer(technicianId, day, routeOptions, true),
     recordPart: ({ workOrderId, input }) =>
       call(
         "record_work_order_part",

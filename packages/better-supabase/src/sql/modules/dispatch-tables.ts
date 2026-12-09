@@ -183,8 +183,16 @@ create table if not exists ${routes} (
   ${r("technician")} uuid not null references auth.users (id) on delete cascade,
   ${r("routeDate")} date not null,${column("routes", "plannedBy", (name) => `${name} uuid`)}${column("routes", "createdAt", (name) => `${name} timestamptz not null default now()`)}
   ${r("updatedAt")} timestamptz not null default now(),
+  ${r("source")} text not null default 'manual' check (${r("source")} in ('manual', 'optimizer')),
+  ${r("optimizer")} text check (${r("optimizer")} is null or length(${r("optimizer")}) <= 100),
+  ${r("optimizedAt")} timestamptz,
   unique (${r("tenant")}, ${r("technician")}, ${r("routeDate")})
-);${appUniqueIndex(ctx, "routes", ["tenant", "technician", "routeDate"])}
+);
+-- A route is manual until an optimizer plans it; a manual plan wins over the
+-- optimizer until it is re-run on purpose.
+alter table ${routes} add column if not exists ${r("source")} text not null default 'manual' check (${r("source")} in ('manual', 'optimizer'));
+alter table ${routes} add column if not exists ${r("optimizer")} text check (${r("optimizer")} is null or length(${r("optimizer")}) <= 100);
+alter table ${routes} add column if not exists ${r("optimizedAt")} timestamptz;${appUniqueIndex(ctx, "routes", ["tenant", "technician", "routeDate"])}
 create index if not exists ${index("routes", "technician_idx")} on ${routes} (${r("technician")}, ${r("routeDate")});
 ${lockModuleTable(ctx, "routes", { read: true })}
 drop policy if exists ${index("routes", "read")} on ${routes};
@@ -195,9 +203,16 @@ create table if not exists ${stops} (
   ${s("route")} uuid not null references ${routes} (${r("id")}) on delete cascade,
   ${s("workOrder")} uuid not null references ${orders} (${w("id")}) on delete cascade,
   ${s("position")} integer not null check (${s("position")} >= 1),
+  ${s("travelSeconds")} integer check (${s("travelSeconds")} is null or ${s("travelSeconds")} >= 0),
+  ${s("travelMeters")} integer check (${s("travelMeters")} is null or ${s("travelMeters")} >= 0),
+  ${s("arriveAt")} timestamptz,
   unique (${s("route")}, ${s("position")}),
   unique (${s("route")}, ${s("workOrder")})
 );
+-- The planned travel into each stop, and when the technician gets there.
+alter table ${stops} add column if not exists ${s("travelSeconds")} integer check (${s("travelSeconds")} is null or ${s("travelSeconds")} >= 0);
+alter table ${stops} add column if not exists ${s("travelMeters")} integer check (${s("travelMeters")} is null or ${s("travelMeters")} >= 0);
+alter table ${stops} add column if not exists ${s("arriveAt")} timestamptz;
 create index if not exists ${index("stops", "job_idx")} on ${stops} (${s("workOrder")});
 ${lockModuleTable(ctx, "stops", { read: true })}
 drop policy if exists ${index("stops", "read")} on ${stops};

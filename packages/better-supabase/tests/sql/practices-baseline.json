@@ -167,7 +167,7 @@
     "row-triggers": 6
   },
   "dispatch": {
-    "security-definer-functions": 84
+    "security-definer-functions": 90
   },
   "document-templates": {
     "security-definer-functions": 61,

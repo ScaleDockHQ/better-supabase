@@ -836,16 +836,16 @@ export interface BlockNameRegistry {
   readonly "dispatch": {
     readonly tables: {
       readonly "workOrders": "id" | "tenant" | "title" | "description" | "priority" | "status" | "technician" | "startsAt" | "endsAt" | "location" | "asset" | "booking" | "subjectType" | "subjectId" | "address" | "enRouteAt" | "arrivedAt" | "completedAt" | "cancelledAt" | "cancelReason" | "completionNote" | "createdBy" | "createdAt" | "updatedAt";
-      readonly "routes": "id" | "tenant" | "technician" | "routeDate" | "plannedBy" | "createdAt" | "updatedAt";
-      readonly "stops": "id" | "tenant" | "route" | "workOrder" | "position";
+      readonly "routes": "id" | "tenant" | "technician" | "routeDate" | "plannedBy" | "createdAt" | "updatedAt" | "source" | "optimizer" | "optimizedAt";
+      readonly "stops": "id" | "tenant" | "route" | "workOrder" | "position" | "travelSeconds" | "travelMeters" | "arriveAt";
       readonly "parts": "id" | "tenant" | "workOrder" | "name" | "quantity" | "unit" | "asset" | "variant" | "location" | "recordedBy" | "createdAt";
     };
-    readonly functions: "create_work_order" | "delete_work_order_part" | "dispatch_board" | "get_work_order" | "list_work_order_parts" | "list_work_orders" | "page_work_orders" | "plan_dispatch_route" | "record_work_order_part" | "schedule_work_order" | "set_work_order_status" | "technician_day" | "unschedule_work_order" | "update_work_order";
+    readonly functions: "create_work_order" | "delete_work_order_part" | "dispatch_board" | "get_work_order" | "list_work_order_parts" | "list_work_orders" | "optimize_dispatch_route" | "page_work_orders" | "plan_dispatch_route" | "record_work_order_part" | "schedule_work_order" | "set_work_order_status" | "technician_day" | "unschedule_work_order" | "update_work_order";
     readonly actions: "read" | "manage" | "work";
     readonly hooks: never;
     readonly entities: {
       readonly "work_order": "id" | "tenant_id" | "title" | "description" | "priority" | "status" | "technician_id" | "starts_at" | "ends_at" | "location_id" | "asset_id" | "booking_id" | "subject_type" | "subject_id" | "address" | "en_route_at" | "arrived_at" | "completed_at" | "cancelled_at" | "cancel_reason" | "completion_note" | "created_by" | "created_at" | "updated_at";
-      readonly "dispatch_route": "id" | "tenant_id" | "technician_id" | "route_date" | "planned_by" | "created_at" | "updated_at";
+      readonly "dispatch_route": "id" | "tenant_id" | "technician_id" | "route_date" | "planned_by" | "created_at" | "updated_at" | "source" | "optimizer" | "optimized_at";
       readonly "work_order_part": "id" | "tenant_id" | "work_order_id" | "name" | "quantity" | "unit" | "asset_id" | "variant_id" | "location_id" | "recorded_by" | "created_at";
     };
     readonly primary: "work_order";
