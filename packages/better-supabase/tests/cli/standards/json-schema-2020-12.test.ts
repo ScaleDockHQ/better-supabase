@@ -57,6 +57,19 @@ async function shippedValidator() {
   return ajv;
 }
 
+/** Validates a document against the shipped schema its `$schema` names. */
+async function checker() {
+  const ajv = await shippedValidator();
+
+  return (document: Record<string, unknown>) => {
+    const validate = ajv.getSchema(String(document["$schema"]));
+    expect(validate).toBeTypeOf("function");
+    void validate!(document);
+
+    return validate!.errors ?? [];
+  };
+}
+
 describe("JSON Schema 2020-12", () => {
   it("SPEC_PINS.jsonSchema names the dialect every schema declares", () => {
     expect(SPEC_PINS.jsonSchema).toBe("2020-12");
@@ -93,16 +106,9 @@ describe("JSON Schema 2020-12", () => {
     expect(problems(metaSchema2020(), generatedSchema)).toEqual([]);
   });
 
-  it("config, snapshot and doctor report documents validate against the schemas they name in `$schema`", async () => {
-    const ajv = await shippedValidator();
-
-    const check = (document: Record<string, unknown>) => {
-      const validate = ajv.getSchema(String(document["$schema"]));
-      expect(validate).toBeTypeOf("function");
-      void validate!(document);
-
-      return validate!.errors ?? [];
-    };
+  // The doctor report runs every rule, so it has a test of its own.
+  it("config and snapshot documents validate against the schemas they name in `$schema`", async () => {
+    const check = await checker();
 
     expect(
       check({
@@ -115,6 +121,10 @@ describe("JSON Schema 2020-12", () => {
       check({ $schema: CONFIG_SCHEMA_URL, gen: { casing: "kebab" } }),
     ).not.toEqual([]);
     expect(check(fixture as unknown as Record<string, unknown>)).toEqual([]);
+  });
+
+  it("a doctor report validates against the schema it names in `$schema`", async () => {
+    const check = await checker();
 
     const context = {
       config: resolveConfig({}, "/project"),
