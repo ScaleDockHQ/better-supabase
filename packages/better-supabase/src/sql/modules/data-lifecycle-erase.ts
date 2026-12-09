@@ -149,7 +149,7 @@ begin
     ${fail("DSAR_NOT_FOUND", "request not found", "P0002")}
   end if;
   if not (${eraseAllowed(ctx, `v_row.${c("tenant")}`)}) then
-    ${fail("DSAR_FORBIDDEN", "You may not handle data subject requests here")}
+    ${fail("DSAR_NOT_FOUND", "request not found", "P0002")}
   end if;
   if v_row.${c("kind")} <> 'erasure' then
     ${fail("DSAR_INVALID", "only an erasure request is executed", "22023")}

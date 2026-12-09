@@ -424,7 +424,9 @@ begin
   exception when others then
     get stacked diagnostics v_hint = pg_exception_hint;
   end;
-  if v_hint <> 'CUSTOM_FIELD_FORBIDDEN' then
+  -- Without products.read the value is one Alice can't read, so it answers
+  -- as missing.
+  if v_hint <> 'CUSTOM_FIELD_VALUE_NOT_FOUND' then
     raise exception 'product delete %', v_hint;
   end if;
   if jsonb_array_length(better_supabase.get_field_values('${TENANT}', 'product', '${PRODUCT}')) <> 0 then

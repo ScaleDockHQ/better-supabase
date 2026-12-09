@@ -418,6 +418,14 @@ function build(ctx: BlockSqlContext): string {
     });
 
   const notFound = fail("TRASH_NOT_FOUND", "trash item not found", "P0002");
+
+  // An item answers as missing to a caller who can't read the organization's
+  // trash, as the items' read policy decides.
+  const hidden = (tenant: string, missing: string): string =>
+    `if not (${SERVICE_CALLER} or ${ctx.can("tenant", tenant, read)}) then
+    ${missing}
+  end if;`;
+
   // The root item's extra columns, such as a reason: trash() sets them, list_trash returns them.
   const extras = ctx.extraColumns("items", ["fields", "batchId", "count"]);
 
@@ -591,6 +599,7 @@ begin
   if not found then
     ${notFound}
   end if;
+  ${hidden(`v_root.${c("tenant")}`, notFound)}
   if not (${SERVICE_CALLER} or (${ctx.can("tenant", `v_root.${c("tenant")}`, restore)} and ${subjectWritable(ctx, subjects, { type: `v_root.${c("subjectType")}`, tenant: `v_root.${c("tenant")}` })})) then
     ${fail("TRASH_FORBIDDEN", "not allowed to restore this record")}
   end if;
@@ -678,9 +687,7 @@ begin
   if v_tenant is null then
     return null;
   end if;
-  if not (${SERVICE_CALLER} or ${ctx.can("tenant", "v_tenant", read)}) then
-    ${fail("TRASH_FORBIDDEN", "not allowed to read this organization's trash")}
-  end if;
+  ${hidden("v_tenant", "return null;")}
   select jsonb_build_object('id', t.${c("id")}, 'subjectType', t.${c("subjectType")}, 'subjectId', t.${c("subjectId")}, 'title', t.${c("title")}, 'batchId', t.${c("batch")}, 'count', t.n, 'trashedBy', t.${c("trashedBy")}, 'trashedAt', t.${c("trashedAt")}, 'purgeAfter', t.${c("purgeAfter")}${extraFieldsJson("t", extras)})
     into v_row
   from (
@@ -733,6 +740,7 @@ begin
   if v_batch is null then
     ${notFound}
   end if;
+  ${hidden("v_tenant", notFound)}
   if not (${SERVICE_CALLER} or ${ctx.can("tenant", "v_tenant", manage)}) then
     ${fail("TRASH_FORBIDDEN", "not allowed to empty the trash")}
   end if;
