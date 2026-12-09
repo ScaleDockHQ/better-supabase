@@ -152,7 +152,45 @@ export interface BlockSqlTableErase {
   readonly retention?: string;
 }
 
+/**
+ * A table whose rows a fiscal retention rule keeps (`data-lifecycle`): an
+ * issued invoice, a posted entry. The rows stay until the retention period
+ * counted from the end of their fiscal year is over: an erasure blanks their
+ * `personal` columns instead of deleting them, and an organization purge moves
+ * them to the fiscal archive first.
+ */
+export interface BlockSqlTableFiscal {
+  /** The logical date column the fiscal year counts from. */
+  readonly from?: string;
+  /**
+   * A logical column that is set once the row is final (an invoice's issue
+   * date, an entry's posting time). Defaults to `from`; rows where it is null
+   * are not held.
+   */
+  readonly when?: string;
+  /**
+   * Holds only rows whose logical `column` matches the SQL `like` pattern, such
+   * as the ledger transactions of kind `invoice.%`.
+   */
+  readonly only?: { readonly column: string; readonly like: string };
+  /**
+   * A table that follows its parent row: held while the parent is held, from
+   * the parent's date. `column` is the logical column that points at the
+   * parent's `id`.
+   */
+  readonly parent?: { readonly table: string; readonly column: string };
+  /**
+   * The logical `type` and `id` column pairs that name the person a row is
+   * about, which an erasure request matches against.
+   */
+  readonly subjects?: readonly { readonly type: string; readonly id: string }[];
+  /** The logical nullable columns an erasure sets to null on a held row. */
+  readonly personal?: readonly string[];
+}
+
 export interface BlockSqlTableLifecycle {
+  /** See `BlockSqlTableFiscal`. */
+  readonly fiscal?: BlockSqlTableFiscal;
   readonly user?: string;
   readonly tenant?: string;
   readonly purge?: boolean;

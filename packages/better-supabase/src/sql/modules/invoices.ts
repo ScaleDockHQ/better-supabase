@@ -4,6 +4,7 @@ import type {
   BlockSqlContractFunction,
   BlockSqlEvents,
   BlockSqlNames,
+  BlockSqlTableSpec,
 } from "../context.ts";
 import type { BlockSqlDefinition } from "../module-types.ts";
 import type { InvoiceNames } from "./invoices-names.ts";
@@ -254,7 +255,18 @@ const NAMES: BlockSqlNames = {
               typeof ctx.config.columns["invoices"]?.[column] !== "string",
           ),
       },
-      lifecycle: { tenant: "tenant", export: true },
+      lifecycle: {
+        tenant: "tenant",
+        export: true,
+        fiscal: {
+          from: "issuedOn",
+          subjects: [
+            { type: "companyType", id: "companyId" },
+            { type: "contactType", id: "contactId" },
+          ],
+          personal: ["buyer", "note"],
+        },
+      },
       columns: {
         id: "id",
         tenant: "tenant_id",
@@ -339,17 +351,24 @@ const NAMES: BlockSqlNames = {
       ],
       typed: ["status", "kind", "direction"],
     },
-    lines: lineTableSpec("invoice_lines", {
-      tax: true,
-      sales: true,
-      purchase: true,
-      fixedTax: "lines",
-    }),
+    lines: withFiscalParent(
+      lineTableSpec("invoice_lines", {
+        tax: true,
+        sales: true,
+        purchase: true,
+        fixedTax: "lines",
+      }),
+      "invoices",
+    ),
     charges: {
       name: "invoice_charges",
       app: {},
       optionalTable: true,
-      lifecycle: { tenant: "tenant", export: true },
+      lifecycle: {
+        tenant: "tenant",
+        export: true,
+        fiscal: { parent: { table: "invoices", column: "invoice" } },
+      },
       columns: {
         id: "id",
         tenant: "tenant_id",
@@ -377,6 +396,20 @@ const NAMES: BlockSqlNames = {
     purchaseOrderLines: PURCHASE_ORDER_LINES_TABLE,
   },
 };
+
+/** The line table follows its invoice for fiscal retention. */
+function withFiscalParent(
+  spec: BlockSqlTableSpec,
+  parent: string,
+): BlockSqlTableSpec {
+  return {
+    ...spec,
+    lifecycle: {
+      ...spec.lifecycle,
+      fiscal: { parent: { table: parent, column: "parent" } },
+    },
+  };
+}
 
 function tables(ctx: BlockSqlContext, n: InvoiceNames): string {
   if (!ctx.manages) {

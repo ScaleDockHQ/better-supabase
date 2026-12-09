@@ -18,6 +18,11 @@ export type DataLifecycleSqlOptions = {
    * billing, usage and key blocks are always left out.
    */
   readonly restoreExclude?: readonly string[];
+  /**
+   * The month (1 to 12) a fiscal year ends in, which fiscal retention counts
+   * from. Default 12: the calendar year.
+   */
+  readonly fiscalYearEnd?: number;
 };
 
 export const dataLifecycleSqlOptions: BlockOptionsSchema<DataLifecycleSqlOptions> =
@@ -31,4 +36,5 @@ export const dataLifecycleSqlOptions: BlockOptionsSchema<DataLifecycleSqlOptions
     anonymize: option.unknown(),
     omitPattern: option.unknown(),
     restoreExclude: option.strings(),
+    fiscalYearEnd: option.number({ default: 12 }),
   });

@@ -3684,6 +3684,10 @@
     "message": "Only the service role places legal holds"
   },
   {
+    "code": "LIFECYCLE_FISCAL_FORBIDDEN",
+    "message": "Only the service role sets fiscal retention"
+  },
+  {
     "code": "LIMS_METHOD_NOT_FOUND",
     "message": "no such test method"
   },
