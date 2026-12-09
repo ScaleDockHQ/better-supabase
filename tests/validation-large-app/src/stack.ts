@@ -133,7 +133,7 @@ begin
 end
 $$`;
 
-/** CentraKit's own tables, as `add` finds them in its schema file. */
+/** The app's own tables, as `add` finds them in its schema file. */
 async function largeAppTables(): Promise<Record<string, string>> {
   const path = "schemas/000_large_app.sql";
   const text = await readFile(new URL(path, SUPABASE), "utf-8");
@@ -261,7 +261,7 @@ export class Session {
   }
 }
 
-/** More modules and subjects to install next to CentraKit's own config. */
+/** More modules and subjects to install next to the app's own config. */
 export interface Extra {
   readonly modules: readonly string[];
   readonly config?: BlocksConfig;
@@ -321,7 +321,7 @@ async function applyInDependencyOrder(
 }
 
 /**
- * Runs `body` against CentraKit's tables with the block installed, then rolls
+ * Runs `body` against the app's tables with the block installed, then rolls
  * back.
  */
 export async function withLargeApp(
@@ -379,7 +379,7 @@ export async function installFixture(
     await client.query("lock table auth.users in access exclusive mode");
     // The stack holds the root fixture's blocks. Their triggers would outlive
     // this install on the tables both share and emit with the fixture's
-    // config, so CentraKit starts from an empty schema. Dropping the schema
+    // config, so the app starts from an empty schema. Dropping the schema
     // locks each of its objects, more than Postgres' default lock table holds,
     // so it moves aside and only what it attaches elsewhere is dropped.
     await client.query(SET_FIXTURE_ASIDE);

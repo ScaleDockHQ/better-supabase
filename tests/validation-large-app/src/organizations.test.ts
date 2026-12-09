@@ -17,7 +17,7 @@ import {
 
 const live = await reachable();
 
-describe.skipIf(!live)("organizations on CentraKit's tables", () => {
+describe.skipIf(!live)("organizations on the app's tables", () => {
   const pool = new Pool({ connectionString: dbUrl, max: 2 });
 
   afterAll(() => pool.end());

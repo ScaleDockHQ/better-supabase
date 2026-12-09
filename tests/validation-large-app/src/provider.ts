@@ -3,7 +3,7 @@ import type { AuthorizationProvider } from "better-supabase/config";
 import { readFileSync } from "node:fs";
 
 /**
- * CentraKit's authorization provider, read from the frozen snapshot of its
+ * The app's authorization provider, read from the frozen snapshot of its
  * output. The README says where the snapshot comes from and how to refresh it.
  */
 export function largeAppProvider(): AuthorizationProvider {

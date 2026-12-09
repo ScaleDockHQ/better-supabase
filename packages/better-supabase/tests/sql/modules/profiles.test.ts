@@ -189,7 +189,7 @@ describe("profiles module", () => {
     expect(sql).not.toContain("attrs ->> 'onboarding'");
   });
 
-  it("runs over CentraKit's profiles without touching its table or grants", () => {
+  it("runs over the large app's profiles without touching its table or grants", () => {
     const sql = renderBlocks(["profiles"], {
       modules: LARGE_APP,
       ownTables: ownTablesOf(LARGE_APP),

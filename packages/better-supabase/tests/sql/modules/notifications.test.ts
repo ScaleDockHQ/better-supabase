@@ -112,7 +112,7 @@ describe("notifications module", () => {
     expect(sql).toContain("'notifications:' || new.\"user_id\"::text");
   });
 
-  it("runs over CentraKit's tables with its tenant topic", () => {
+  it("runs over the large app's tables with its tenant topic", () => {
     const sql = overApp(LARGE_APP);
 
     for (const table of ["notification_events", "notification_recipients"]) {

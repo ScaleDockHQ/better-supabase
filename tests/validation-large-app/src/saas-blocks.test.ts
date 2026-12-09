@@ -25,7 +25,7 @@ const TABLES = [
   "import_runs",
 ] as const;
 
-describe.skipIf(!live)("SaaS blocks on CentraKit tables", () => {
+describe.skipIf(!live)("SaaS blocks on the large app's tables", () => {
   const pool = new Pool({ connectionString: dbUrl, max: 2 });
 
   afterAll(() => pool.end());

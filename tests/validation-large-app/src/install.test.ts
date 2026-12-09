@@ -5,7 +5,7 @@ import { dbUrl, reachable, withLargeApp } from "./stack.ts";
 
 const live = await reachable();
 
-describe.skipIf(!live)("installing on CentraKit", () => {
+describe.skipIf(!live)("installing on the large app", () => {
   const pool = new Pool({ connectionString: dbUrl, max: 2 });
 
   afterAll(() => pool.end());

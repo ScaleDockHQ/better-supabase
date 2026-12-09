@@ -5,7 +5,7 @@
 
 ## Context
 
-BS217 asks for a composite foreign key so a child row cannot point at another tenant's parent. CentraKit enforces the same rule with a generated same-tenant trigger or an app trigger, and the rule still reported both.
+BS217 asks for a composite foreign key so a child row cannot point at another tenant's parent. An adopting app enforces the same rule with a generated same-tenant trigger or an app trigger, and the rule still reported both.
 
 ## Decision
 

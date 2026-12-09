@@ -1,7 +1,7 @@
 # validation-large-app
 
-CentraKit's tenant, identity, platform and automation tables adopting the
-better-supabase SaaS blocks, run against the local stack. The tests check
+A large multi-tenant app's tenant, identity, platform and automation tables
+adopting the better-supabase SaaS blocks, run against the local stack. The tests check
 that the generated SQL works on a schema better-supabase didn't design, with
 permissions owned by an authorization provider instead of the built-in
 catalog.
@@ -25,12 +25,12 @@ tables that carry user data without a lifecycle rule.
 ## The provider snapshot
 
 `authorization-provider.json` is a frozen snapshot of the provider document
-CentraKit's authorization library exports (`AuthorizationProvider`,
+the source app's authorization library exports (`AuthorizationProvider`,
 `apiVersion: 1`). `src/provider.ts` reads it, so the fixture needs no
 dependency on that library. The functions its templates name are defined at
 the end of `supabase/schemas/000_large_app.sql`, with hard-coded role grants.
 
-To refresh it, export the provider document from CentraKit, then sanitize it
+To refresh it, export the provider document from the source app, then sanitize it
 before committing:
 
 - Rename every function to `large_app.authz_*` and keep the template
@@ -44,7 +44,7 @@ The snapshot also names the 0.82 fields `isApprover`, `approverFor`, `managedUse
 `src/provider-fields.test.ts` checks their placeholders and `requires` entries, and calls the
 functions on the live schema.
 
-CentraKit's permission catalog tables (`permissions`, `role_permissions` and
+The app's permission catalog tables (`permissions`, `role_permissions` and
 the per-organization overrides) are not in the fixture. The provider owns
 those decisions, so the tests that used to edit overrides now check the
 provider's answers through `can` and the invitation role checks instead.

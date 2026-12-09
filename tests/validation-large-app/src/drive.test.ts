@@ -12,7 +12,7 @@ interface Node {
   readonly role?: string;
 }
 
-describe.skipIf(!live)("drive on CentraKit's file tree", () => {
+describe.skipIf(!live)("drive on the app's file tree", () => {
   const pool = new Pool({ connectionString: dbUrl, max: 2 });
 
   afterAll(() => pool.end());

@@ -16,7 +16,7 @@ filters compared `status::text` for 0.48's enum columns; and
 inside a transaction.
 
 0.48 is frozen, and the 0.95 release allows breaking changes. Apps that use the
-billing block, CentraKit among them, are moving to 1.x, so carrying two table
+billing block are moving to 1.x, so carrying two table
 shapes costs every read a fallback and every test a second fixture for no app
 that stays on 0.48.
 

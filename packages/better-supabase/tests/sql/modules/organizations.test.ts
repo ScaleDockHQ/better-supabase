@@ -211,7 +211,7 @@ describe("organizations module", () => {
     );
   });
 
-  it("runs over CentraKit's tables with catalog role ids and its seeding hook", () => {
+  it("runs over the large app's tables with catalog role ids and its seeding hook", () => {
     const sql = renderBlocks(["organizations"], {
       modules: LARGE_APP,
       ownTables: LARGE_APP_TABLES,

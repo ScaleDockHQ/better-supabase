@@ -17,8 +17,8 @@ const appAudit = (config: BlockConfig) => {
 };
 
 /**
- * CentraKit's audit tables: uuid ids, no row snapshots, restricted details
- * apart.
+ * The large app fixture's audit tables: uuid ids, no row snapshots, restricted
+ * details apart.
  */
 const LARGE_APP: BlockConfig = {
   tables: {

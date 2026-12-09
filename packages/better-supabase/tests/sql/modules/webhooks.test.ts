@@ -62,7 +62,7 @@ describe("webhooks module", () => {
     expect(sql).toContain("security definer");
   });
 
-  it("runs over CentraKit's tables with plain secrets and uuid ids", () => {
+  it("runs over the large app's tables with plain secrets and uuid ids", () => {
     const sql = renderBlocks(["webhooks"], {
       modules: LARGE_APP,
       ownTables: ownTablesOf(LARGE_APP),

@@ -11,7 +11,7 @@ import { dbUrl, reachable, withLargeApp } from "./stack.ts";
 
 const live = await reachable();
 
-// CentraKit keeps its customers and contacts in its own bigint tables. Deals
+// The app keeps its customers and contacts in its own bigint tables. Deals
 // point at them through config.recordTypes, and work items carry a customer_id
 // column an app file adds, so adopting the blocks needs no change to those tables.
 const EXTRA: Extra = {
@@ -77,12 +77,12 @@ async function organization(s: Session): Promise<string> {
   return org;
 }
 
-describe.skipIf(!live)("CRM and work records on CentraKit", () => {
+describe.skipIf(!live)("CRM and work records on the large app", () => {
   const pool = new Pool({ connectionString: dbUrl, max: 2 });
 
   afterAll(() => pool.end());
 
-  it("points deals at CentraKit customers and contacts", async () => {
+  it("points deals at the app's customers and contacts", async () => {
     await withLargeApp(
       pool,
       async (s) => {

@@ -7,7 +7,7 @@ import { dbUrl, reachable, ROLES, USERS, withLargeApp } from "./stack.ts";
 
 const live = await reachable();
 
-// CentraKit's employees table keeps its own names: first_name is the name,
+// The app's employees table keeps its own names: first_name is the name,
 // kind the employment type and reports_to_employee_id the manager. It has
 // no origin or offboarding reason, and the block adopts neither private
 // details nor contracts.
@@ -66,7 +66,7 @@ interface Row {
   readonly depth?: number;
 }
 
-describe.skipIf(!live)("employees on CentraKit", () => {
+describe.skipIf(!live)("employees on the large app", () => {
   const pool = new Pool({ connectionString: dbUrl, max: 2 });
 
   afterAll(() => pool.end());

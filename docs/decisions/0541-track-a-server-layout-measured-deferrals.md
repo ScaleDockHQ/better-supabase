@@ -26,7 +26,7 @@ numbers support.
   `ServerApp<M, F, E, C, P, B, D>` parameter and rewrote its 23 uses in 17 source
   files and 2 type tests. It typechecked after one export. The server program of
   the type bench moved the wrong way: TypeScript 7, default profile, 38,842 to
-  38,850 instantiations and 17,036 to 17,051 types; CentraKit profile 42,966 to
+  38,850 instantiations and 17,036 to 17,051 types; composite profile 42,966 to
   42,974 and 23,288 to 23,303; TypeScript 6 default 38,693 to 38,701. The
   parameters were never the cost: the `Db` over the schema is. A breaking type
   change that costs 8 instantiations is reverted, and `BetterNext<App>` (3 files,

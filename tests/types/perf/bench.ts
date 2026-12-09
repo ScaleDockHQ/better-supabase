@@ -66,7 +66,7 @@ interface Baseline {
    */
   readonly calibration: Readonly<Record<Compiler, number>>;
   readonly profiles: Readonly<Record<string, BaselineEntry>>;
-  /** `upgrade` on the CentraKit fixture, by case (ADR 0247). */
+  /** `upgrade` on the large app fixture, by case (ADR 0247). */
   readonly upgrade?: UpgradeTimes;
   /** The config program typed against a provider key union (ADR 0323). */
   readonly config?: Readonly<Record<Compiler, Measurement>>;
@@ -117,7 +117,7 @@ interface UpgradeTimes {
   readonly check: CheckTimes;
 }
 
-/** Seconds for `upgrade --check` on the CentraKit fixture. */
+/** Seconds for `upgrade --check` on the large app fixture. */
 interface CheckTimes {
   /** With the render caches purged. */
   readonly cold: number;
@@ -129,10 +129,10 @@ interface CheckTimes {
 
 const PROFILES = {
   default: { tables: 150, queried: 40, composite: false },
-  centrakit: { tables: 250, queried: 40, composite: true },
-  // Nearer CentraKit's size: the real app checks at 346,000 to 405,000 types
-  // (ADR 0591), the 250 table profile at about 28,000 and this one at about
-  // 126,000 with ts7. It shows how the cost grows with the schema.
+  composite: { tables: 250, queried: 40, composite: true },
+  // Nearer a large real app's size (ADR 0591): the 250 table profile checks
+  // at about 28,000 types and this one at about 126,000 with ts7. It shows
+  // how the cost grows with the schema.
   real: { tables: 1200, queried: 240, composite: true },
 } satisfies Readonly<Record<string, Profile>>;
 
@@ -665,7 +665,7 @@ function checkGen(
 }
 
 /**
- * `upgrade` on a copy of the CentraKit fixture: a cold run with no module
+ * `upgrade` on a copy of the large app fixture: a cold run with no module
  * files, a warm no-op and a run after one edit of an app file. The rendered
  * count comes from the command's own cache report (module files a fresh render
  * produced) and the written count from its receipt, so the render cache shows
@@ -1129,11 +1129,11 @@ function checkConfig(
 const upgradeNow = benchUpgrade();
 
 console.log(
-  `upgrade (centrakit): cold ${upgradeNow.cold.seconds.toFixed(2)}s (${String(upgradeNow.cold.rendered)} rendered, ${String(upgradeNow.cold.written)} written), warm ${upgradeNow.warm.seconds.toFixed(2)}s (${String(upgradeNow.warm.rendered)} rendered, ${String(upgradeNow.warm.written)} written), edit ${upgradeNow.edit.seconds.toFixed(2)}s (${String(upgradeNow.edit.rendered)} rendered, ${String(upgradeNow.edit.written)} written), audit ${upgradeNow.audit.seconds.toFixed(2)}s (${String(upgradeNow.audit.rendered)} rendered, ${String(upgradeNow.audit.written)} written), owned column ${upgradeNow.ownedColumn.seconds.toFixed(2)}s (${String(upgradeNow.ownedColumn.rendered)} rendered, ${String(upgradeNow.ownedColumn.written)} written)`,
+  `upgrade (large app): cold ${upgradeNow.cold.seconds.toFixed(2)}s (${String(upgradeNow.cold.rendered)} rendered, ${String(upgradeNow.cold.written)} written), warm ${upgradeNow.warm.seconds.toFixed(2)}s (${String(upgradeNow.warm.rendered)} rendered, ${String(upgradeNow.warm.written)} written), edit ${upgradeNow.edit.seconds.toFixed(2)}s (${String(upgradeNow.edit.rendered)} rendered, ${String(upgradeNow.edit.written)} written), audit ${upgradeNow.audit.seconds.toFixed(2)}s (${String(upgradeNow.audit.rendered)} rendered, ${String(upgradeNow.audit.written)} written), owned column ${upgradeNow.ownedColumn.seconds.toFixed(2)}s (${String(upgradeNow.ownedColumn.rendered)} rendered, ${String(upgradeNow.ownedColumn.written)} written)`,
 );
 
 console.log(
-  `upgrade --check (centrakit): cold ${upgradeNow.check.cold.toFixed(2)}s, warm ${upgradeNow.check.warm.toFixed(2)}s, owned column ${upgradeNow.check.ownedColumn.toFixed(2)}s`,
+  `upgrade --check (large app): cold ${upgradeNow.check.cold.toFixed(2)}s, warm ${upgradeNow.check.warm.toFixed(2)}s, owned column ${upgradeNow.check.ownedColumn.toFixed(2)}s`,
 );
 
 const readSetsNow = benchReadSets();

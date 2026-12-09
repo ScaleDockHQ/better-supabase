@@ -6,7 +6,7 @@ import { dbUrl, reachable, ROLES, USERS, withLargeApp } from "./stack.ts";
 const live = await reachable();
 
 describe.skipIf(!live)(
-  "notification digests on CentraKit's delivery table",
+  "notification digests on the app's delivery table",
   () => {
     const pool = new Pool({ connectionString: dbUrl, max: 2 });
 

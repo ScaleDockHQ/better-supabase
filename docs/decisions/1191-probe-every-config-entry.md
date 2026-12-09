@@ -8,7 +8,7 @@
 `codemod config --prune` and doctor (BS427) found two kinds of entries that
 equal a default: the structural ones in `restatedEntries` and the `permissions`
 and `options` entries a render without them leaves byte-equal (ADR 1174).
-CentraKit still held `callbacks` entries that name the function the block looks
+A large adopter's config still held `callbacks` entries that name the function the block looks
 up anyway, `api` entries and `on` entries the schema's foreign keys give.
 
 ## Decision
@@ -30,9 +30,9 @@ that a patched copy cannot tell from written values.
 
 ## Consequences
 
-- CentraKit goes from 3329 to 3295 lines (17 `callbacks` lines, 17 `api`
-  lines). The 2500 target is not met.
-- A render costs about two seconds on CentraKit, so a full run of the codemod
+- That config shrinks only by its `callbacks` and `api` lines. The size target
+  is not met.
+- A render costs about two seconds on a large config, so a full run of the codemod
   takes minutes longer. Run it again to try the entries the cap skipped.
 - Each new kind of entry is a new `RestatedKind`.
 

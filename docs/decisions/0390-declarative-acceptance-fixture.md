@@ -23,4 +23,4 @@ The `validation-lienlink` fixture of the plan stays open: it needs projection vi
 
 ## Consequences
 
-The fixture runs in `pnpm test` in about 15 s. `db:gen` skips it, like CentraKit, because it has no app code. After a generator change that alters module output, run `upgrade`, then `supabase db schema declarative sync --no-apply --strict-coverage -f declarative_base` on an empty `migrations` folder, and refresh `snapshot.json` from the reset database.
+The fixture runs in `pnpm test` in about 15 s. `db:gen` skips it, like the large app fixture, because it has no app code. After a generator change that alters module output, run `upgrade`, then `supabase db schema declarative sync --no-apply --strict-coverage -f declarative_base` on an empty `migrations` folder, and refresh `snapshot.json` from the reset database.

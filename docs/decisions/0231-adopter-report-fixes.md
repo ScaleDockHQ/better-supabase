@@ -1,11 +1,11 @@
-# 0231: Run account helpers over a transport and ship the CentraKit report fixes
+# 0231: Run account helpers over a transport and ship the adopter report fixes
 
 - Status: accepted
 - Date: 2026-11-04
 
 ## Context
 
-The CentraKit report listed 22 gaps between the library and a production app. Most were
+An adopter report listed gaps between the library and a production app. Most were
 places where the app wrote a shim: account helpers that needed a direct Postgres
 connection, block clients typed without the app's own columns, rows from `$client` that
 skipped the casing and codecs, and test helpers that needed a stack.

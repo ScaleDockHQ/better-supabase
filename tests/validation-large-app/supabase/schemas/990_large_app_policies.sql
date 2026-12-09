@@ -1,4 +1,4 @@
--- CentraKit's own policies on the adopted tables, loaded after the block. The
+-- The app's own policies on the adopted tables, loaded after the block. The
 -- refactor swaps public.organization_ids_with_permission for better_supabase.tenant_ids_with.
 create policy webhook_destinations_select on large_app.webhook_destinations
   for select to authenticated
@@ -38,7 +38,7 @@ create policy tasks_member on large_app.tasks
   using (organization_id in (select large_app.authz_organization_member_ids()))
   with check (organization_id in (select large_app.authz_organization_member_ids()));
 
--- CentraKit's file tree reads through the provider's row grants, which reach
+-- The app's file tree reads through the provider's row grants, which reach
 -- nodes shared from another organization. The drive module's own read policy
 -- and tenant scope are replaced here so a grant outside the member's
 -- organizations stays visible; the restrictive scope stays, with the grant

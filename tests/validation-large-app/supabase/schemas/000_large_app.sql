@@ -1,7 +1,7 @@
--- CentraKit's tables for the blocks better-supabase adopts, from its
+-- The app's tables for the blocks better-supabase adopts, from its
 -- supabase/schemas (tenant, identity, platform and automation). They live in
 -- a `large_app` schema here so the tests can create them next to the repo's
--- fixture; CentraKit itself keeps them in `public`. Columns no block reads are
+-- fixture; the app itself keeps them in `public`. Columns no block reads are
 -- trimmed, and the type and subject check lists are shortened. Permissions
 -- belong to the authorization provider (authorization-provider.json); the
 -- functions behind its templates are at the end of this file.
@@ -327,7 +327,7 @@ create table large_app.inbound_webhook_events (
   check (status in ('pending', 'processing', 'processed', 'dead'))
 );
 
--- Refactor: CentraKit's audit writers set scope and actor_kind themselves;
+-- Refactor: the app's audit writers set scope and actor_kind themselves;
 -- the module's audit_event leaves them to the table.
 create function large_app.audit_log_defaults()
 returns trigger
@@ -342,7 +342,7 @@ $$;
 create trigger audit_log_defaults before insert on large_app.audit_logs
   for each row execute function large_app.audit_log_defaults();
 
--- CentraKit seeds each new organization (templates, VAT rates).
+-- The app seeds each new organization (templates, VAT rates).
 create function large_app.seed_organization(organization uuid, creator uuid)
 returns void
 language sql
@@ -350,7 +350,7 @@ as $$
   insert into large_app.workflow_runs (organization_id) values (organization);
 $$;
 
--- CentraKit keeps a contact profile next to each profile.
+-- The app keeps a contact profile next to each profile.
 create function large_app.create_contact_profile(profile_user uuid)
 returns void
 language sql
@@ -540,7 +540,7 @@ create table large_app.import_runs (
   created_at timestamptz not null default now()
 );
 
--- CentraKit's file tree: folders and files with an object path, shared with
+-- The app's file tree: folders and files with an object path, shared with
 -- users or teams. The drive module adopts both tables.
 create table large_app.file_node (
   id uuid primary key default gen_random_uuid(),
@@ -570,7 +570,7 @@ create table large_app.file_node_grant (
 grant usage on schema large_app to anon, authenticated, service_role;
 
 -- Every table is RLS-protected; members read through the block policies and
--- CentraKit's own (990_large_app_policies.sql).
+-- the app's own (990_large_app_policies.sql).
 alter table large_app.organizations enable row level security;
 alter table large_app.roles enable row level security;
 alter table large_app.user_roles enable row level security;
@@ -692,11 +692,11 @@ grant select on large_app.file_node to authenticated;
 grant all on large_app.file_node to service_role;
 grant select on large_app.file_node_grant to authenticated;
 grant all on large_app.file_node_grant to service_role;
--- Members manage webhook destinations through RLS, as in CentraKit.
+-- Members manage webhook destinations through RLS, as in the app.
 grant insert, update, delete on large_app.webhook_destinations to authenticated;
 
 -- CRM: customers (companies) and their contacts, with bigint ids as in
--- CentraKit. Deals point at them through config.subjects.
+-- the app. Deals point at them through config.subjects.
 create table large_app.customers (
   id bigint generated always as identity primary key,
   organization_id uuid not null references large_app.organizations(id) on delete cascade,
@@ -721,9 +721,9 @@ alter table large_app.customer_contacts enable row level security;
 grant select, insert, update on large_app.customer_contacts to authenticated;
 grant all on large_app.customer_contacts to service_role;
 
--- People: CentraKit's employees in a bigint-free shape the employees block
+-- People: the app's employees in a bigint-free shape the employees block
 -- adopts. Teams have uuid ids here and kind and status are text; the
--- contracts (numeric pay) and private details stay CentraKit's own.
+-- contracts (numeric pay) and private details stay the app's own.
 create table large_app.employees (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid not null references large_app.organizations(id) on delete cascade,
@@ -945,7 +945,7 @@ as $$
   select case role_key when 'owner' then 3 when 'admin' then 2 when 'member' then 1 else 0 end
 $$;
 
--- CentraKit's file tree permissions are row-scoped, but a member with the
+-- The app's file tree permissions are row-scoped, but a member with the
 -- drive keys holds them at tenant level too: fileNode.read follows file.read
 -- (drive.read here), comment follows comments.create, update follows
 -- drive.manage. can_subject asks this before the row function.

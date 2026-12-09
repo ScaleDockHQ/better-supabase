@@ -2,7 +2,7 @@ import type { Schema } from "better-supabase";
 
 import { createSupabase, defineSchema } from "better-supabase";
 
-// The two CentraKit tables the service test reads, written out by hand: the
+// The two app tables the service test reads, written out by hand: the
 // fixture has no generated client, and `gen` output for these would match.
 interface CustomerRow {
   id: string;

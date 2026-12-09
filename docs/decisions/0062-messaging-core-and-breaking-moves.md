@@ -69,7 +69,7 @@ replies (`threadDepth: 1`, with `"unlimited"` as an option).
 
 Threads, read markers, edits, pins, attachments, reactions, typing and
 follows are built once and reach chat, comments and the inbox together.
-Adopters that use comments or the inbox (CentraKit among them) must run the data migration and update their calls; each breaking
+Adopters that use comments or the inbox must run the data migration and update their calls; each breaking
 phase writes those steps into a prompt for them. The shared SQL changes in
 every early phase, so the pg-delta round trip, the golden files and
 `tests/validation-large-app` are refreshed in each pull request. We revisit

@@ -30,7 +30,7 @@ another's dev server.
 - Vitest: the library runs on half the cores locally. In `verify.yml` its unit
   run is three `unit` shards with blob reports; a `coverage` job merges them
   and checks the thresholds, which a shard on its own skips. Integration keeps
-  three shards plus a pg-delta job; CentraKit gets its own validation job.
+  three shards plus a pg-delta job; the large app fixture gets its own validation job.
   Only `verify`'s static job on the default branch saves the pnpm store.
 - Next.js: `@better-supabase/next-config` sets `BSB_BUILD_SCOPE` to `full` for
   a Vercel production build and `minimal` everywhere else, and
@@ -70,6 +70,6 @@ marketing page; a page outside the first three of its route renders on its
 first request. Set `BSB_BUILD_SCOPE=full` to check every page before a
 release. Branch protection must require `verify / unit (1/6)` through
 `(6/6)`, `verify / coverage`, `Integration (pg-delta round trip)` and
-`Integration (CentraKit)`. ADR 0638 packs those shards by measured
+`Integration (large app)`. ADR 0638 packs those shards by measured
 duration. Revisit the build scope if a route regresses only in its
 prerender.

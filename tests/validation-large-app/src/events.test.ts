@@ -34,13 +34,13 @@ const task: StandardSchemaV1<{ title: string }> = {
 };
 
 describe.skipIf(!live)(
-  "notifications, outbox and webhooks on CentraKit's tables",
+  "notifications, outbox and webhooks on the app's tables",
   () => {
     const pool = new Pool({ connectionString: dbUrl, max: 2 });
 
     afterAll(() => pool.end());
 
-    it("notifies in workflow_events, relays to webhook_deliveries and signs like CentraKit", async () => {
+    it("notifies in workflow_events, relays to webhook_deliveries and signs like the app", async () => {
       await withLargeApp(pool, async (s) => {
         await s.as("owner");
 

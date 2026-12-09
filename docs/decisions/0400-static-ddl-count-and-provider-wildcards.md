@@ -86,7 +86,7 @@ need options the goldens don't set, so the fixtures are counted as well.
 
 ## Consequences
 
-The repository's `supabase/` folder and the CentraKit, CRM, declarative and
+The repository's `supabase/` folder and the large app, CRM, declarative and
 Lienlink fixtures are regenerated. One migration swaps the five catalog audit
 triggers and makes the profiles check `not valid`; one data migration carries
 the changed data files. `supabase db schema declarative sync --strict-coverage`

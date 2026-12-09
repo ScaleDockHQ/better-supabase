@@ -4,11 +4,11 @@ import { postgresExecutor } from "better-supabase/postgres";
 
 import { betterSupabase } from "./schema.ts";
 
-/** The JWT claims CentraKit's pool connection runs with. */
+/** The JWT claims the app's pool connection runs with. */
 export type CallerClaims = { readonly sub?: string; readonly role?: string };
 
 /**
- * The db CentraKit's request context builds: over the app's own Postgres pool,
+ * The db the app's request context builds: over the app's own Postgres pool,
  * with the caller's claims, so the connection runs as the caller under RLS.
  */
 export const contextDb = (sql: SqlClient, claims: CallerClaims) =>
@@ -17,7 +17,7 @@ export const contextDb = (sql: SqlClient, claims: CallerClaims) =>
 export type LargeAppDb = ReturnType<typeof contextDb>;
 
 /**
- * CentraKit's customer service: it gets `db` from the app's request context and
+ * The app's customer service: it gets `db` from the app's request context and
  * pages through one organization's customers.
  */
 export function customerService(db: LargeAppDb) {

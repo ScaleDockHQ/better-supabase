@@ -2,14 +2,14 @@ import { defineConfig } from "better-supabase/config";
 
 import { largeAppProvider } from "./src/provider.ts";
 
-// The module config CentraKit adopts better-supabase with: every module runs
+// The module config the app adopts better-supabase with: every module runs
 // on its existing tables (found in 000_large_app.sql) and its names, and the permissions are
-// CentraKit's authorization provider's, read from a frozen snapshot of its
+// the app's authorization provider's, read from a frozen snapshot of its
 // output (authorization-provider.json). Only support sessions, the realtime
-// registry and the blocks CentraKit had no tables for are new. CentraKit keeps
+// registry and the blocks the app had no tables for are new. The app keeps
 // its tables in `public`; the fixture puts them in `large_app`.
 export default defineConfig({
-  // add finds CentraKit's own tables in these schemas.
+  // add finds the app's own tables in these schemas.
   database: {
     schemas: ["public", "large_app"],
     // can_subject calls the row template as authenticated; the _for form stays
@@ -21,7 +21,7 @@ export default defineConfig({
     },
   },
   auth: { authorization: largeAppProvider() },
-  // CentraKit's file tree is a comment subject whose read, comment and update
+  // The app's file tree is a comment subject whose read, comment and update
   // are granted per row through the provider's rowsWith template.
   recordTypes: {
     file_node: {
@@ -119,7 +119,7 @@ export default defineConfig({
         schema: "large_app",
         functions: { after_organization_create: "seed_organization" },
       },
-      // CentraKit has no `members.read`; every role holds `people.read`.
+      // The app has no `members.read`; every role holds `people.read`.
       permissions: { listMembers: "people.read" },
       options: {
         attributes: ["website", "logo_path", "default_currency"],
@@ -176,7 +176,7 @@ export default defineConfig({
         start: "platform.users.manage",
         read: "platform.users.manage",
       },
-      // CentraKit's support staff start sessions alone; it has no second approver.
+      // The app's support staff start sessions alone; it has no second approver.
       options: { approval: "none" },
     },
     {
@@ -203,7 +203,7 @@ export default defineConfig({
         eventSource: "saas",
         eventCategory: "data",
         readPolicy: true,
-        // CentraKit's category check names the shared categories its own way.
+        // The app's category check names the shared categories its own way.
         values: {
           category: {
             membership: "users",
@@ -340,7 +340,7 @@ export default defineConfig({
     {
       block: "tags",
       tables: { tags: "large_app.organization_tags", taggings: null },
-      // CentraKit's provider has no apply permission; tagging needs manage.
+      // The app's provider has no apply permission; tagging needs manage.
       permissions: { apply: "tags.manage" },
       on: {
         task: {
@@ -383,7 +383,7 @@ export default defineConfig({
       },
     },
     { block: "imports", tables: { runs: "large_app.import_runs" } },
-    // CentraKit keeps no attachment rows, sort keys, soft deletes, drives,
+    // The app keeps no attachment rows, sort keys, soft deletes, drives,
     // mirrors, legal holds, locks, download blocks or previews on its tree, so
     // the drive adopts the tree and grants and leaves uploads to it.
     {
@@ -399,10 +399,10 @@ export default defineConfig({
       options: { roles: ["viewer", "commenter", "editor"] },
     },
     "realtime-tables",
-    // CentraKit's provider lists no subjects key, so record teams use its
+    // The app's provider lists no subjects key, so record teams use its
     // people.manage.
     { block: "subjects", permissions: { manage: "people.manage" } },
-    // Comments are messages on the messaging core; CentraKit's provider names
+    // Comments are messages on the messaging core; the app's provider names
     // its comment permissions, so messaging checks those keys.
     {
       block: "messaging",

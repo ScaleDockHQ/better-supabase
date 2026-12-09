@@ -1,4 +1,4 @@
--- The policy shapes CentraKit uses with its authorization provider's helpers, against stand-ins:
+-- The policy shapes the app uses with its authorization provider's helpers, against stand-ins:
 -- a contact reads quotes through `customer_id in (select customer_ids_with(...))`,
 -- an employee through `organization_id in (select organization_ids_with(...))`.
 -- Everything lives in a schema this transaction creates and rolls back.

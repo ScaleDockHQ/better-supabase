@@ -1,4 +1,4 @@
--- CentraKit's customer page, before and after the split that lets its tenant
+-- The app's customer page, before and after the split that lets its tenant
 -- rows live in one share: "tenant" cache entry. src/page-payloads.test.ts
 -- loads this file inside a transaction it rolls back.
 

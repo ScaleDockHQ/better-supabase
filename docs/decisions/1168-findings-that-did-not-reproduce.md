@@ -5,7 +5,7 @@
 
 ## Context
 
-The 0.82 plan listed findings from the CentraKit report. Several did not reproduce against this repository, and a later reader should not look for a fix that was never needed.
+The 0.82 plan listed findings from an adopter report. Several did not reproduce against this repository, and a later reader should not look for a fix that was never needed.
 
 ## Decision
 

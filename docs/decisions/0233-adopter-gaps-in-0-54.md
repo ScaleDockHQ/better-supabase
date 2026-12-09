@@ -1,11 +1,11 @@
-# 0233: Close the CentraKit gaps in 0.54
+# 0233: Close the adopter gaps in 0.54
 
 - Status: accepted
 - Date: 2026-11-05
 
 ## Context
 
-CentraKit, the largest consumer, reported ten gaps while moving to 0.53. Each one cost
+A large adopter reported gaps while moving to 0.53. Each one cost
 it a shim or a slow path: required columns that have defaults, an audit trigger that
 refused the restricted details table, an approvals function that ran per request, a doctor
 false positive on tagged dollar quotes, an export docs named but the package lacked, avatars

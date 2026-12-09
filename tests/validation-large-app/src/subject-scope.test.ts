@@ -8,7 +8,7 @@ const live = await reachable();
 // Comments and attachments on projects name the provider's project scope
 // (better-supabase.config.ts): large_app.authz_project_ids_with answers for
 // the members of large_app.project_members, without an organization role.
-describe.skipIf(!live)("provider subject scopes on CentraKit's tables", () => {
+describe.skipIf(!live)("provider subject scopes on the app's tables", () => {
   const pool = new Pool({ connectionString: dbUrl, max: 2 });
 
   afterAll(() => pool.end());
