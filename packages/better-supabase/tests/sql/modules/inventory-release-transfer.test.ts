@@ -192,6 +192,15 @@ async function runs(layout: BlockSqlLayout, check: string): Promise<void> {
     throw new Error("the database did not boot");
   }
 
+  // The shared setup booted the blocks: their functions are there.
+  expect(
+    (
+      await driver.query(
+        "select count(*)::int as n from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'better_supabase' and p.proname = 'allocate_stock'",
+      )
+    ).rows,
+  ).toEqual([{ n: 1 }]);
+
   await driver.exec("begin");
 
   try {

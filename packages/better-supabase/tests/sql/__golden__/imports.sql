@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_064_imports.sql
 -- better-supabase module: imports
 -- @bsb-block imports@4 managed
--- @bsb-hash sha256:ccd5bfce89d6fc646d477e556d5b23ee01f699354e076bf09e9ca55d3bfe3640
+-- @bsb-hash sha256:f1d71651603e3deddf85ab33c6aa3758591f71be20eb30cb5b395a00e97ae159
 -- Import runs and the external record map. import_upsert_batch writes items through the targets blocks and the app register, skips equal content, reports rows a user changed since the last import and marks missing keys on full runs. The dry run, parsing and mapping live in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -30,6 +30,7 @@ alter table "better_supabase"."import_runs" add column "plan" jsonb;
 alter table "better_supabase"."import_runs" add column "outcome" text;
 alter table "better_supabase"."import_runs" add column "lease_expires_at" timestamptz;
 alter table "better_supabase"."import_runs" add column "heartbeat_at" timestamptz;
+alter table "better_supabase"."import_runs" add column "staging_closed_at" timestamptz;
 alter table "better_supabase"."import_runs" add constraint "bsb_import_runs_status"
   check ("status" in ('pending', 'running', 'completed', 'failed', 'canceled'));
 alter table "better_supabase"."import_runs" enable row level security;
@@ -225,7 +226,7 @@ begin
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_run."tenant_id", 'imports.manage'), false)) then
     raise exception 'not allowed to read this import' using errcode = '42501', hint = 'IMPORT_FORBIDDEN';
   end if;
-  return jsonb_build_object('id', v_run."id", 'organizationId', v_run."tenant_id", 'source', v_run."source", 'status', v_run."status", 'outcome', v_run."outcome", 'plan', v_run."plan", 'mapping', v_run."mapping", 'counts', v_run."counts", 'errors', v_run."errors", 'dryRun', v_run."dry_run", 'full', v_run."full", 'inputChecksum', v_run."input_checksum", 'correlationId', v_run."correlation_id", 'mapperVersion', v_run."mapper_version", 'scopeAliases', v_run."scope_aliases", 'leaseUntil', v_run."lease_expires_at", 'heartbeatAt', v_run."heartbeat_at", 'createdBy', v_run."created_by", 'createdAt', v_run."created_at", 'startedAt', v_run."started_at", 'finishedAt', v_run."finished_at", 'issues', (
+  return jsonb_build_object('id', v_run."id", 'organizationId', v_run."tenant_id", 'source', v_run."source", 'status', v_run."status", 'outcome', v_run."outcome", 'plan', v_run."plan", 'mapping', v_run."mapping", 'counts', v_run."counts", 'errors', v_run."errors", 'dryRun', v_run."dry_run", 'full', v_run."full", 'inputChecksum', v_run."input_checksum", 'correlationId', v_run."correlation_id", 'mapperVersion', v_run."mapper_version", 'scopeAliases', v_run."scope_aliases", 'leaseUntil', v_run."lease_expires_at", 'heartbeatAt', v_run."heartbeat_at", 'stagingClosedAt', v_run."staging_closed_at", 'createdBy', v_run."created_by", 'createdAt', v_run."created_at", 'startedAt', v_run."started_at", 'finishedAt', v_run."finished_at", 'issues', (
     select jsonb_build_object(
       'conflict', count(*) filter (where i."kind" = 'conflict' and i."resolved_at" is null),
       'error', count(*) filter (where i."kind" = 'error' and i."resolved_at" is null),
@@ -328,7 +329,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', r."id", 'organizationId', r."tenant_id", 'source', r."source", 'status', r."status", 'outcome', r."outcome", 'plan', r."plan", 'mapping', r."mapping", 'counts', r."counts", 'errors', r."errors", 'dryRun', r."dry_run", 'full', r."full", 'inputChecksum', r."input_checksum", 'correlationId', r."correlation_id", 'mapperVersion', r."mapper_version", 'scopeAliases', r."scope_aliases", 'leaseUntil', r."lease_expires_at", 'heartbeatAt', r."heartbeat_at", 'createdBy', r."created_by", 'createdAt', r."created_at", 'startedAt', r."started_at", 'finishedAt', r."finished_at", 'issues', (
+    select row_number() over () as n, jsonb_build_object('id', r."id", 'organizationId', r."tenant_id", 'source', r."source", 'status', r."status", 'outcome', r."outcome", 'plan', r."plan", 'mapping', r."mapping", 'counts', r."counts", 'errors', r."errors", 'dryRun', r."dry_run", 'full', r."full", 'inputChecksum', r."input_checksum", 'correlationId', r."correlation_id", 'mapperVersion', r."mapper_version", 'scopeAliases', r."scope_aliases", 'leaseUntil', r."lease_expires_at", 'heartbeatAt', r."heartbeat_at", 'stagingClosedAt', r."staging_closed_at", 'createdBy', r."created_by", 'createdAt', r."created_at", 'startedAt', r."started_at", 'finishedAt', r."finished_at", 'issues', (
     select jsonb_build_object(
       'conflict', count(*) filter (where i."kind" = 'conflict' and i."resolved_at" is null),
       'error', count(*) filter (where i."kind" = 'error' and i."resolved_at" is null),
@@ -366,7 +367,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', r."id", 'organizationId', r."tenant_id", 'source', r."source", 'status', r."status", 'outcome', r."outcome", 'plan', r."plan", 'mapping', r."mapping", 'counts', r."counts", 'errors', r."errors", 'dryRun', r."dry_run", 'full', r."full", 'inputChecksum', r."input_checksum", 'correlationId', r."correlation_id", 'mapperVersion', r."mapper_version", 'scopeAliases', r."scope_aliases", 'leaseUntil', r."lease_expires_at", 'heartbeatAt', r."heartbeat_at", 'createdBy', r."created_by", 'createdAt', r."created_at", 'startedAt', r."started_at", 'finishedAt', r."finished_at", 'issues', (
+    select row_number() over () as n, jsonb_build_object('id', r."id", 'organizationId', r."tenant_id", 'source', r."source", 'status', r."status", 'outcome', r."outcome", 'plan', r."plan", 'mapping', r."mapping", 'counts', r."counts", 'errors', r."errors", 'dryRun', r."dry_run", 'full', r."full", 'inputChecksum', r."input_checksum", 'correlationId', r."correlation_id", 'mapperVersion', r."mapper_version", 'scopeAliases', r."scope_aliases", 'leaseUntil', r."lease_expires_at", 'heartbeatAt', r."heartbeat_at", 'stagingClosedAt', r."staging_closed_at", 'createdBy', r."created_by", 'createdAt', r."created_at", 'startedAt', r."started_at", 'finishedAt', r."finished_at", 'issues', (
     select jsonb_build_object(
       'conflict', count(*) filter (where i."kind" = 'conflict' and i."resolved_at" is null),
       'error', count(*) filter (where i."kind" = 'error' and i."resolved_at" is null),
@@ -404,7 +405,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', r."id", 'organizationId', r."tenant_id", 'source', r."source", 'status', r."status", 'outcome', r."outcome", 'plan', r."plan", 'mapping', r."mapping", 'counts', r."counts", 'errors', r."errors", 'dryRun', r."dry_run", 'full', r."full", 'inputChecksum', r."input_checksum", 'correlationId', r."correlation_id", 'mapperVersion', r."mapper_version", 'scopeAliases', r."scope_aliases", 'leaseUntil', r."lease_expires_at", 'heartbeatAt', r."heartbeat_at", 'createdBy', r."created_by", 'createdAt', r."created_at", 'startedAt', r."started_at", 'finishedAt', r."finished_at", 'issues', (
+    select row_number() over () as n, jsonb_build_object('id', r."id", 'organizationId', r."tenant_id", 'source', r."source", 'status', r."status", 'outcome', r."outcome", 'plan', r."plan", 'mapping', r."mapping", 'counts', r."counts", 'errors', r."errors", 'dryRun', r."dry_run", 'full', r."full", 'inputChecksum', r."input_checksum", 'correlationId', r."correlation_id", 'mapperVersion', r."mapper_version", 'scopeAliases', r."scope_aliases", 'leaseUntil', r."lease_expires_at", 'heartbeatAt', r."heartbeat_at", 'stagingClosedAt', r."staging_closed_at", 'createdBy', r."created_by", 'createdAt', r."created_at", 'startedAt', r."started_at", 'finishedAt', r."finished_at", 'issues', (
     select jsonb_build_object(
       'conflict', count(*) filter (where i."kind" = 'conflict' and i."resolved_at" is null),
       'error', count(*) filter (where i."kind" = 'error' and i."resolved_at" is null),
@@ -442,7 +443,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', r."id", 'organizationId', r."tenant_id", 'source', r."source", 'status', r."status", 'outcome', r."outcome", 'plan', r."plan", 'mapping', r."mapping", 'counts', r."counts", 'errors', r."errors", 'dryRun', r."dry_run", 'full', r."full", 'inputChecksum', r."input_checksum", 'correlationId', r."correlation_id", 'mapperVersion', r."mapper_version", 'scopeAliases', r."scope_aliases", 'leaseUntil', r."lease_expires_at", 'heartbeatAt', r."heartbeat_at", 'createdBy', r."created_by", 'createdAt', r."created_at", 'startedAt', r."started_at", 'finishedAt', r."finished_at", 'issues', (
+    select row_number() over () as n, jsonb_build_object('id', r."id", 'organizationId', r."tenant_id", 'source', r."source", 'status', r."status", 'outcome', r."outcome", 'plan', r."plan", 'mapping', r."mapping", 'counts', r."counts", 'errors', r."errors", 'dryRun', r."dry_run", 'full', r."full", 'inputChecksum', r."input_checksum", 'correlationId', r."correlation_id", 'mapperVersion', r."mapper_version", 'scopeAliases', r."scope_aliases", 'leaseUntil', r."lease_expires_at", 'heartbeatAt', r."heartbeat_at", 'stagingClosedAt', r."staging_closed_at", 'createdBy', r."created_by", 'createdAt', r."created_at", 'startedAt', r."started_at", 'finishedAt', r."finished_at", 'issues', (
     select jsonb_build_object(
       'conflict', count(*) filter (where i."kind" = 'conflict' and i."resolved_at" is null),
       'error', count(*) filter (where i."kind" = 'error' and i."resolved_at" is null),
@@ -1803,6 +1804,9 @@ begin
   if not found then
     raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
   end if;
+  if v_run."staging_closed_at" is not null then
+    raise exception 'the import''s staging is closed; no more chunks are taken' using errcode = 'PT409', hint = 'IMPORT_STAGING_CLOSED';
+  end if;
   if store_import_chunk.chunk is null or store_import_chunk.chunk < 0 or jsonb_typeof(store_import_chunk.items) is distinct from 'array' then
     raise exception 'a chunk has a number from 0 and an array of items' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
   end if;
@@ -1908,8 +1912,9 @@ grant execute on function "better_supabase"."complete_import_chunk"(uuid, text, 
 -- One worker step: claim the chunk, write it with import_upsert_batch and mark it
 -- done, in one transaction, so a failure leaves the chunk pending for the next try.
 -- A chunk that is done answers what its batch answered; one that is missing or
--- held by another worker answers { skipped: true }; one marked failed answers
--- { failed: true, message }.
+-- held by another worker, or of a run that is not running, answers { skipped: true };
+-- one marked failed answers { failed: true, message }. A chunk whose earlier wave
+-- is still open is queued again with a delay and answers { waiting: true }.
 create or replace function "better_supabase"."process_import_chunk"(run uuid, entity text, chunk integer)
 returns jsonb
 language plpgsql
@@ -1918,6 +1923,7 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 declare
+  v_run "better_supabase"."import_runs";
   v_done jsonb;
   v_claim jsonb;
   v_result jsonb;
@@ -1933,6 +1939,23 @@ begin
     and x."chunk" = process_import_chunk.chunk and x."status" = 'failed';
   if found then
     return coalesce(v_done, '{}'::jsonb) || jsonb_build_object('failed', true);
+  end if;
+  select * into v_run from "better_supabase"."import_runs" r where r."id" = process_import_chunk.run;
+  if not found or v_run."status" <> 'running' then
+    return jsonb_build_object('skipped', true);
+  end if;
+  if coalesce((v_run."plan" ->> 'unordered')::boolean, false) is distinct from true
+    and jsonb_typeof(v_run."plan" -> 'waves') = 'array'
+    and exists (
+      select 1 from jsonb_array_elements(v_run."plan" -> 'waves') with ordinality as w(wave, n)
+      where w.wave ? process_import_chunk.entity and exists (
+        select 1 from jsonb_array_elements(v_run."plan" -> 'waves') with ordinality as earlier(wave, n)
+        cross join lateral jsonb_array_elements_text(earlier.wave) dep(entity)
+        join "better_supabase"."import_chunks" c on c."run_id" = process_import_chunk.run
+          and c."entity" = dep.entity and c."status" <> 'done'
+        where earlier.n < w.n)) then
+    perform "better_supabase"."enqueue_job"(queue => 'imports', payload => jsonb_build_object('run', process_import_chunk.run, 'entity', process_import_chunk.entity, 'chunk', process_import_chunk.chunk), delay => 10, dedupe_key => process_import_chunk.run::text || ':' || process_import_chunk.entity || ':' || process_import_chunk.chunk::text || ':wait:' || extract(epoch from clock_timestamp())::text, dedupe_running => false);
+    return jsonb_build_object('waiting', true);
   end if;
   v_claim := "better_supabase"."claim_import_chunk"(process_import_chunk.run, process_import_chunk.entity, process_import_chunk.chunk);
   if v_claim is null then
@@ -1959,13 +1982,46 @@ as $$
     'pending', count(*) filter (where x."status" = 'pending'),
     'claimed', count(*) filter (where x."status" = 'claimed'),
     'done', count(*) filter (where x."status" = 'done'),
-    'failed', count(*) filter (where x."status" = 'failed')
+    'failed', count(*) filter (where x."status" = 'failed'),
+    'stagingClosed', exists (
+      select 1 from "better_supabase"."import_runs" r
+      where r."id" = import_chunk_progress.run and r."staging_closed_at" is not null)
   )
   from "better_supabase"."import_chunks" x
   where x."run_id" = import_chunk_progress.run
 $$;
 revoke execute on function "better_supabase"."import_chunk_progress"(uuid) from public, anon, authenticated;
 grant execute on function "better_supabase"."import_chunk_progress"(uuid) to service_role;
+
+-- Marks that every chunk of a run is stored: store_import_chunk refuses new
+-- ones with IMPORT_STAGING_CLOSED, and with chunks.requireClosedStaging
+-- finish_import_run waits for it. Closing again keeps the first time; a run
+-- that is not pending or running answers IMPORT_RUN_NOT_RUNNING.
+create or replace function "better_supabase"."close_import_staging"(run uuid)
+returns timestamptz
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_run "better_supabase"."import_runs";
+begin
+  select * into v_run from "better_supabase"."import_runs" r where r."id" = close_import_staging.run for update;
+  if not found then
+    raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
+  end if;
+  if v_run."status" not in ('pending', 'running') then
+    raise exception 'the import is not running' using errcode = 'PT409', hint = 'IMPORT_RUN_NOT_RUNNING';
+  end if;
+  update "better_supabase"."import_runs" r set "staging_closed_at" = coalesce(r."staging_closed_at", now())
+  where r."id" = close_import_staging.run
+  returning r."staging_closed_at" into v_run."staging_closed_at";
+  return v_run."staging_closed_at";
+end;
+$$;
+revoke execute on function "better_supabase"."close_import_staging"(uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."close_import_staging"(uuid) to service_role;
 
 -- Writes every pending chunk of a dry run in one transaction and rolls it back
 -- at the end, so a later entity resolves the rows an earlier one would create
@@ -2124,7 +2180,9 @@ set search_path = ''
 as $$
 declare
   v_canceled integer := 0;
+  v_failed integer := 0;
   v_cleared integer;
+  v_stale "better_supabase"."import_runs";
 begin
   update "better_supabase"."import_chunks" x set "items" = null
   where x."items" is not null
@@ -2134,7 +2192,7 @@ begin
           or (r."status" = 'failed' and r."finished_at" < now() - interval '7 days'))
       or (x."status" = 'failed' and x."done_at" < now() - interval '7 days'));
   get diagnostics v_cleared = row_count;
-  return jsonb_build_object('cleared', v_cleared, 'canceled', v_canceled);
+  return jsonb_build_object('cleared', v_cleared, 'canceled', v_canceled, 'failed', v_failed);
 end;
 $$;
 revoke execute on function "better_supabase"."import_chunk_maintenance"() from public, anon, authenticated;
@@ -2233,7 +2291,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_064_imports.sql
 -- better-supabase module: imports
 -- @bsb-block imports@4 managed
--- @bsb-hash sha256:6a902a0ea14371ea35c57f9ca688949baa97860c2f459d9353e6ef5045b4803a
+-- @bsb-hash sha256:eeefcb71d6a967e92a1aaf8b6eaa87ce6d731756a7be7884ed9da021e8521cf6
 -- Import runs and the external record map. import_upsert_batch writes items through the targets blocks and the app register, skips equal content, reports rows a user changed since the last import and marks missing keys on full runs. The dry run, parsing and mapping live in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2262,6 +2320,7 @@ alter table "better_supabase"."import_runs" add column "plan" jsonb;
 alter table "better_supabase"."import_runs" add column "outcome" text;
 alter table "better_supabase"."import_runs" add column "lease_expires_at" timestamptz;
 alter table "better_supabase"."import_runs" add column "heartbeat_at" timestamptz;
+alter table "better_supabase"."import_runs" add column "staging_closed_at" timestamptz;
 alter table "better_supabase"."import_runs" add constraint "bsb_import_runs_status"
   check ("status" in ('pending', 'running', 'completed', 'failed', 'canceled'));
 alter table "better_supabase"."import_runs" enable row level security;
@@ -2457,7 +2516,7 @@ begin
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_run."tenant_id", 'imports.manage'), false)) then
     raise exception 'not allowed to read this import' using errcode = '42501', hint = 'IMPORT_FORBIDDEN';
   end if;
-  return jsonb_build_object('id', v_run."id", 'organizationId', v_run."tenant_id", 'source', v_run."source", 'status', v_run."status", 'outcome', v_run."outcome", 'plan', v_run."plan", 'mapping', v_run."mapping", 'counts', v_run."counts", 'errors', v_run."errors", 'dryRun', v_run."dry_run", 'full', v_run."full", 'inputChecksum', v_run."input_checksum", 'correlationId', v_run."correlation_id", 'mapperVersion', v_run."mapper_version", 'scopeAliases', v_run."scope_aliases", 'leaseUntil', v_run."lease_expires_at", 'heartbeatAt', v_run."heartbeat_at", 'createdBy', v_run."created_by", 'createdAt', v_run."created_at", 'startedAt', v_run."started_at", 'finishedAt', v_run."finished_at", 'issues', (
+  return jsonb_build_object('id', v_run."id", 'organizationId', v_run."tenant_id", 'source', v_run."source", 'status', v_run."status", 'outcome', v_run."outcome", 'plan', v_run."plan", 'mapping', v_run."mapping", 'counts', v_run."counts", 'errors', v_run."errors", 'dryRun', v_run."dry_run", 'full', v_run."full", 'inputChecksum', v_run."input_checksum", 'correlationId', v_run."correlation_id", 'mapperVersion', v_run."mapper_version", 'scopeAliases', v_run."scope_aliases", 'leaseUntil', v_run."lease_expires_at", 'heartbeatAt', v_run."heartbeat_at", 'stagingClosedAt', v_run."staging_closed_at", 'createdBy', v_run."created_by", 'createdAt', v_run."created_at", 'startedAt', v_run."started_at", 'finishedAt', v_run."finished_at", 'issues', (
     select jsonb_build_object(
       'conflict', count(*) filter (where i."kind" = 'conflict' and i."resolved_at" is null),
       'error', count(*) filter (where i."kind" = 'error' and i."resolved_at" is null),
@@ -2560,7 +2619,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', r."id", 'organizationId', r."tenant_id", 'source', r."source", 'status', r."status", 'outcome', r."outcome", 'plan', r."plan", 'mapping', r."mapping", 'counts', r."counts", 'errors', r."errors", 'dryRun', r."dry_run", 'full', r."full", 'inputChecksum', r."input_checksum", 'correlationId', r."correlation_id", 'mapperVersion', r."mapper_version", 'scopeAliases', r."scope_aliases", 'leaseUntil', r."lease_expires_at", 'heartbeatAt', r."heartbeat_at", 'createdBy', r."created_by", 'createdAt', r."created_at", 'startedAt', r."started_at", 'finishedAt', r."finished_at", 'issues', (
+    select row_number() over () as n, jsonb_build_object('id', r."id", 'organizationId', r."tenant_id", 'source', r."source", 'status', r."status", 'outcome', r."outcome", 'plan', r."plan", 'mapping', r."mapping", 'counts', r."counts", 'errors', r."errors", 'dryRun', r."dry_run", 'full', r."full", 'inputChecksum', r."input_checksum", 'correlationId', r."correlation_id", 'mapperVersion', r."mapper_version", 'scopeAliases', r."scope_aliases", 'leaseUntil', r."lease_expires_at", 'heartbeatAt', r."heartbeat_at", 'stagingClosedAt', r."staging_closed_at", 'createdBy', r."created_by", 'createdAt', r."created_at", 'startedAt', r."started_at", 'finishedAt', r."finished_at", 'issues', (
     select jsonb_build_object(
       'conflict', count(*) filter (where i."kind" = 'conflict' and i."resolved_at" is null),
       'error', count(*) filter (where i."kind" = 'error' and i."resolved_at" is null),
@@ -2598,7 +2657,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', r."id", 'organizationId', r."tenant_id", 'source', r."source", 'status', r."status", 'outcome', r."outcome", 'plan', r."plan", 'mapping', r."mapping", 'counts', r."counts", 'errors', r."errors", 'dryRun', r."dry_run", 'full', r."full", 'inputChecksum', r."input_checksum", 'correlationId', r."correlation_id", 'mapperVersion', r."mapper_version", 'scopeAliases', r."scope_aliases", 'leaseUntil', r."lease_expires_at", 'heartbeatAt', r."heartbeat_at", 'createdBy', r."created_by", 'createdAt', r."created_at", 'startedAt', r."started_at", 'finishedAt', r."finished_at", 'issues', (
+    select row_number() over () as n, jsonb_build_object('id', r."id", 'organizationId', r."tenant_id", 'source', r."source", 'status', r."status", 'outcome', r."outcome", 'plan', r."plan", 'mapping', r."mapping", 'counts', r."counts", 'errors', r."errors", 'dryRun', r."dry_run", 'full', r."full", 'inputChecksum', r."input_checksum", 'correlationId', r."correlation_id", 'mapperVersion', r."mapper_version", 'scopeAliases', r."scope_aliases", 'leaseUntil', r."lease_expires_at", 'heartbeatAt', r."heartbeat_at", 'stagingClosedAt', r."staging_closed_at", 'createdBy', r."created_by", 'createdAt', r."created_at", 'startedAt', r."started_at", 'finishedAt', r."finished_at", 'issues', (
     select jsonb_build_object(
       'conflict', count(*) filter (where i."kind" = 'conflict' and i."resolved_at" is null),
       'error', count(*) filter (where i."kind" = 'error' and i."resolved_at" is null),
@@ -2636,7 +2695,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', r."id", 'organizationId', r."tenant_id", 'source', r."source", 'status', r."status", 'outcome', r."outcome", 'plan', r."plan", 'mapping', r."mapping", 'counts', r."counts", 'errors', r."errors", 'dryRun', r."dry_run", 'full', r."full", 'inputChecksum', r."input_checksum", 'correlationId', r."correlation_id", 'mapperVersion', r."mapper_version", 'scopeAliases', r."scope_aliases", 'leaseUntil', r."lease_expires_at", 'heartbeatAt', r."heartbeat_at", 'createdBy', r."created_by", 'createdAt', r."created_at", 'startedAt', r."started_at", 'finishedAt', r."finished_at", 'issues', (
+    select row_number() over () as n, jsonb_build_object('id', r."id", 'organizationId', r."tenant_id", 'source', r."source", 'status', r."status", 'outcome', r."outcome", 'plan', r."plan", 'mapping', r."mapping", 'counts', r."counts", 'errors', r."errors", 'dryRun', r."dry_run", 'full', r."full", 'inputChecksum', r."input_checksum", 'correlationId', r."correlation_id", 'mapperVersion', r."mapper_version", 'scopeAliases', r."scope_aliases", 'leaseUntil', r."lease_expires_at", 'heartbeatAt', r."heartbeat_at", 'stagingClosedAt', r."staging_closed_at", 'createdBy', r."created_by", 'createdAt', r."created_at", 'startedAt', r."started_at", 'finishedAt', r."finished_at", 'issues', (
     select jsonb_build_object(
       'conflict', count(*) filter (where i."kind" = 'conflict' and i."resolved_at" is null),
       'error', count(*) filter (where i."kind" = 'error' and i."resolved_at" is null),
@@ -2674,7 +2733,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', r."id", 'organizationId', r."tenant_id", 'source', r."source", 'status', r."status", 'outcome', r."outcome", 'plan', r."plan", 'mapping', r."mapping", 'counts', r."counts", 'errors', r."errors", 'dryRun', r."dry_run", 'full', r."full", 'inputChecksum', r."input_checksum", 'correlationId', r."correlation_id", 'mapperVersion', r."mapper_version", 'scopeAliases', r."scope_aliases", 'leaseUntil', r."lease_expires_at", 'heartbeatAt', r."heartbeat_at", 'createdBy', r."created_by", 'createdAt', r."created_at", 'startedAt', r."started_at", 'finishedAt', r."finished_at", 'issues', (
+    select row_number() over () as n, jsonb_build_object('id', r."id", 'organizationId', r."tenant_id", 'source', r."source", 'status', r."status", 'outcome', r."outcome", 'plan', r."plan", 'mapping', r."mapping", 'counts', r."counts", 'errors', r."errors", 'dryRun', r."dry_run", 'full', r."full", 'inputChecksum', r."input_checksum", 'correlationId', r."correlation_id", 'mapperVersion', r."mapper_version", 'scopeAliases', r."scope_aliases", 'leaseUntil', r."lease_expires_at", 'heartbeatAt', r."heartbeat_at", 'stagingClosedAt', r."staging_closed_at", 'createdBy', r."created_by", 'createdAt', r."created_at", 'startedAt', r."started_at", 'finishedAt', r."finished_at", 'issues', (
     select jsonb_build_object(
       'conflict', count(*) filter (where i."kind" = 'conflict' and i."resolved_at" is null),
       'error', count(*) filter (where i."kind" = 'error' and i."resolved_at" is null),
@@ -4734,6 +4793,9 @@ begin
   if not found then
     raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
   end if;
+  if v_run."staging_closed_at" is not null then
+    raise exception 'the import''s staging is closed; no more chunks are taken' using errcode = 'PT409', hint = 'IMPORT_STAGING_CLOSED';
+  end if;
   if store_import_chunk.chunk is null or store_import_chunk.chunk < 0 or jsonb_typeof(store_import_chunk.items) is distinct from 'array' then
     raise exception 'a chunk has a number from 0 and an array of items' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
   end if;
@@ -4839,8 +4901,9 @@ grant execute on function "better_supabase"."complete_import_chunk"(uuid, text, 
 -- One worker step: claim the chunk, write it with import_upsert_batch and mark it
 -- done, in one transaction, so a failure leaves the chunk pending for the next try.
 -- A chunk that is done answers what its batch answered; one that is missing or
--- held by another worker answers { skipped: true }; one marked failed answers
--- { failed: true, message }.
+-- held by another worker, or of a run that is not running, answers { skipped: true };
+-- one marked failed answers { failed: true, message }. A chunk whose earlier wave
+-- is still open is queued again with a delay and answers { waiting: true }.
 create or replace function "better_supabase"."process_import_chunk"(run uuid, entity text, chunk integer)
 returns jsonb
 language plpgsql
@@ -4849,6 +4912,7 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 declare
+  v_run "better_supabase"."import_runs";
   v_done jsonb;
   v_claim jsonb;
   v_result jsonb;
@@ -4864,6 +4928,23 @@ begin
     and x."chunk" = process_import_chunk.chunk and x."status" = 'failed';
   if found then
     return coalesce(v_done, '{}'::jsonb) || jsonb_build_object('failed', true);
+  end if;
+  select * into v_run from "better_supabase"."import_runs" r where r."id" = process_import_chunk.run;
+  if not found or v_run."status" <> 'running' then
+    return jsonb_build_object('skipped', true);
+  end if;
+  if coalesce((v_run."plan" ->> 'unordered')::boolean, false) is distinct from true
+    and jsonb_typeof(v_run."plan" -> 'waves') = 'array'
+    and exists (
+      select 1 from jsonb_array_elements(v_run."plan" -> 'waves') with ordinality as w(wave, n)
+      where w.wave ? process_import_chunk.entity and exists (
+        select 1 from jsonb_array_elements(v_run."plan" -> 'waves') with ordinality as earlier(wave, n)
+        cross join lateral jsonb_array_elements_text(earlier.wave) dep(entity)
+        join "better_supabase"."import_chunks" c on c."run_id" = process_import_chunk.run
+          and c."entity" = dep.entity and c."status" <> 'done'
+        where earlier.n < w.n)) then
+    perform "better_supabase"."enqueue_job"(queue => 'imports', payload => jsonb_build_object('run', process_import_chunk.run, 'entity', process_import_chunk.entity, 'chunk', process_import_chunk.chunk), delay => 10, dedupe_key => process_import_chunk.run::text || ':' || process_import_chunk.entity || ':' || process_import_chunk.chunk::text || ':wait:' || extract(epoch from clock_timestamp())::text, dedupe_running => false);
+    return jsonb_build_object('waiting', true);
   end if;
   v_claim := "better_supabase"."claim_import_chunk"(process_import_chunk.run, process_import_chunk.entity, process_import_chunk.chunk);
   if v_claim is null then
@@ -4890,13 +4971,46 @@ as $$
     'pending', count(*) filter (where x."status" = 'pending'),
     'claimed', count(*) filter (where x."status" = 'claimed'),
     'done', count(*) filter (where x."status" = 'done'),
-    'failed', count(*) filter (where x."status" = 'failed')
+    'failed', count(*) filter (where x."status" = 'failed'),
+    'stagingClosed', exists (
+      select 1 from "better_supabase"."import_runs" r
+      where r."id" = import_chunk_progress.run and r."staging_closed_at" is not null)
   )
   from "better_supabase"."import_chunks" x
   where x."run_id" = import_chunk_progress.run
 $$;
 revoke execute on function "better_supabase"."import_chunk_progress"(uuid) from public, anon, authenticated;
 grant execute on function "better_supabase"."import_chunk_progress"(uuid) to service_role;
+
+-- Marks that every chunk of a run is stored: store_import_chunk refuses new
+-- ones with IMPORT_STAGING_CLOSED, and with chunks.requireClosedStaging
+-- finish_import_run waits for it. Closing again keeps the first time; a run
+-- that is not pending or running answers IMPORT_RUN_NOT_RUNNING.
+create or replace function "better_supabase"."close_import_staging"(run uuid)
+returns timestamptz
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_run "better_supabase"."import_runs";
+begin
+  select * into v_run from "better_supabase"."import_runs" r where r."id" = close_import_staging.run for update;
+  if not found then
+    raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
+  end if;
+  if v_run."status" not in ('pending', 'running') then
+    raise exception 'the import is not running' using errcode = 'PT409', hint = 'IMPORT_RUN_NOT_RUNNING';
+  end if;
+  update "better_supabase"."import_runs" r set "staging_closed_at" = coalesce(r."staging_closed_at", now())
+  where r."id" = close_import_staging.run
+  returning r."staging_closed_at" into v_run."staging_closed_at";
+  return v_run."staging_closed_at";
+end;
+$$;
+revoke execute on function "better_supabase"."close_import_staging"(uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."close_import_staging"(uuid) to service_role;
 
 -- Writes every pending chunk of a dry run in one transaction and rolls it back
 -- at the end, so a later entity resolves the rows an earlier one would create
@@ -5055,7 +5169,9 @@ set search_path = ''
 as $$
 declare
   v_canceled integer := 0;
+  v_failed integer := 0;
   v_cleared integer;
+  v_stale "better_supabase"."import_runs";
 begin
   update "better_supabase"."import_chunks" x set "items" = null
   where x."items" is not null
@@ -5065,7 +5181,7 @@ begin
           or (r."status" = 'failed' and r."finished_at" < now() - interval '7 days'))
       or (x."status" = 'failed' and x."done_at" < now() - interval '7 days'));
   get diagnostics v_cleared = row_count;
-  return jsonb_build_object('cleared', v_cleared, 'canceled', v_canceled);
+  return jsonb_build_object('cleared', v_cleared, 'canceled', v_canceled, 'failed', v_failed);
 end;
 $$;
 revoke execute on function "better_supabase"."import_chunk_maintenance"() from public, anon, authenticated;
@@ -5164,7 +5280,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_064_imports.sql
 -- better-supabase module: imports
 -- @bsb-block imports@4 managed
--- @bsb-hash sha256:a0915daec9619878479d21a9ca82f05d95fe3a87dee3a2769ba9bf5832bc6a1c
+-- @bsb-hash sha256:7d81141d1a0caf369f90a19da5eff8d18be4bf73beee505eb5d4638012a2119e
 -- Import runs and the external record map. import_upsert_batch writes items through the targets blocks and the app register, skips equal content, reports rows a user changed since the last import and marks missing keys on full runs. The dry run, parsing and mapping live in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5198,6 +5314,7 @@ alter table "app_private"."import_runs" add column "plan" jsonb;
 alter table "app_private"."import_runs" add column "outcome" text;
 alter table "app_private"."import_runs" add column "lease_expires_at" timestamptz;
 alter table "app_private"."import_runs" add column "heartbeat_at" timestamptz;
+alter table "app_private"."import_runs" add column "staging_closed_at" timestamptz;
 alter table "app_private"."import_runs" add constraint "bsb_import_runs_status"
   check ("status" in ('pending', 'running', 'completed', 'failed', 'canceled'));
 alter table "app_private"."import_runs" enable row level security;
@@ -5393,7 +5510,7 @@ begin
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_run."tenant_id", 'imports.manage'), false)) then
     raise exception 'not allowed to read this import' using errcode = '42501', hint = 'IMPORT_FORBIDDEN';
   end if;
-  return jsonb_build_object('id', v_run."id", 'organizationId', v_run."tenant_id", 'source', v_run."source", 'status', v_run."status", 'outcome', v_run."outcome", 'plan', v_run."plan", 'mapping', v_run."mapping", 'counts', v_run."counts", 'errors', v_run."errors", 'dryRun', v_run."dry_run", 'full', v_run."full", 'inputChecksum', v_run."input_checksum", 'correlationId', v_run."correlation_id", 'mapperVersion', v_run."mapper_version", 'scopeAliases', v_run."scope_aliases", 'leaseUntil', v_run."lease_expires_at", 'heartbeatAt', v_run."heartbeat_at", 'createdBy', v_run."created_by", 'createdAt', v_run."created_at", 'startedAt', v_run."started_at", 'finishedAt', v_run."finished_at", 'issues', (
+  return jsonb_build_object('id', v_run."id", 'organizationId', v_run."tenant_id", 'source', v_run."source", 'status', v_run."status", 'outcome', v_run."outcome", 'plan', v_run."plan", 'mapping', v_run."mapping", 'counts', v_run."counts", 'errors', v_run."errors", 'dryRun', v_run."dry_run", 'full', v_run."full", 'inputChecksum', v_run."input_checksum", 'correlationId', v_run."correlation_id", 'mapperVersion', v_run."mapper_version", 'scopeAliases', v_run."scope_aliases", 'leaseUntil', v_run."lease_expires_at", 'heartbeatAt', v_run."heartbeat_at", 'stagingClosedAt', v_run."staging_closed_at", 'createdBy', v_run."created_by", 'createdAt', v_run."created_at", 'startedAt', v_run."started_at", 'finishedAt', v_run."finished_at", 'issues', (
     select jsonb_build_object(
       'conflict', count(*) filter (where i."kind" = 'conflict' and i."resolved_at" is null),
       'error', count(*) filter (where i."kind" = 'error' and i."resolved_at" is null),
@@ -5496,7 +5613,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', r."id", 'organizationId', r."tenant_id", 'source', r."source", 'status', r."status", 'outcome', r."outcome", 'plan', r."plan", 'mapping', r."mapping", 'counts', r."counts", 'errors', r."errors", 'dryRun', r."dry_run", 'full', r."full", 'inputChecksum', r."input_checksum", 'correlationId', r."correlation_id", 'mapperVersion', r."mapper_version", 'scopeAliases', r."scope_aliases", 'leaseUntil', r."lease_expires_at", 'heartbeatAt', r."heartbeat_at", 'createdBy', r."created_by", 'createdAt', r."created_at", 'startedAt', r."started_at", 'finishedAt', r."finished_at", 'issues', (
+    select row_number() over () as n, jsonb_build_object('id', r."id", 'organizationId', r."tenant_id", 'source', r."source", 'status', r."status", 'outcome', r."outcome", 'plan', r."plan", 'mapping', r."mapping", 'counts', r."counts", 'errors', r."errors", 'dryRun', r."dry_run", 'full', r."full", 'inputChecksum', r."input_checksum", 'correlationId', r."correlation_id", 'mapperVersion', r."mapper_version", 'scopeAliases', r."scope_aliases", 'leaseUntil', r."lease_expires_at", 'heartbeatAt', r."heartbeat_at", 'stagingClosedAt', r."staging_closed_at", 'createdBy', r."created_by", 'createdAt', r."created_at", 'startedAt', r."started_at", 'finishedAt', r."finished_at", 'issues', (
     select jsonb_build_object(
       'conflict', count(*) filter (where i."kind" = 'conflict' and i."resolved_at" is null),
       'error', count(*) filter (where i."kind" = 'error' and i."resolved_at" is null),
@@ -5534,7 +5651,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', r."id", 'organizationId', r."tenant_id", 'source', r."source", 'status', r."status", 'outcome', r."outcome", 'plan', r."plan", 'mapping', r."mapping", 'counts', r."counts", 'errors', r."errors", 'dryRun', r."dry_run", 'full', r."full", 'inputChecksum', r."input_checksum", 'correlationId', r."correlation_id", 'mapperVersion', r."mapper_version", 'scopeAliases', r."scope_aliases", 'leaseUntil', r."lease_expires_at", 'heartbeatAt', r."heartbeat_at", 'createdBy', r."created_by", 'createdAt', r."created_at", 'startedAt', r."started_at", 'finishedAt', r."finished_at", 'issues', (
+    select row_number() over () as n, jsonb_build_object('id', r."id", 'organizationId', r."tenant_id", 'source', r."source", 'status', r."status", 'outcome', r."outcome", 'plan', r."plan", 'mapping', r."mapping", 'counts', r."counts", 'errors', r."errors", 'dryRun', r."dry_run", 'full', r."full", 'inputChecksum', r."input_checksum", 'correlationId', r."correlation_id", 'mapperVersion', r."mapper_version", 'scopeAliases', r."scope_aliases", 'leaseUntil', r."lease_expires_at", 'heartbeatAt', r."heartbeat_at", 'stagingClosedAt', r."staging_closed_at", 'createdBy', r."created_by", 'createdAt', r."created_at", 'startedAt', r."started_at", 'finishedAt', r."finished_at", 'issues', (
     select jsonb_build_object(
       'conflict', count(*) filter (where i."kind" = 'conflict' and i."resolved_at" is null),
       'error', count(*) filter (where i."kind" = 'error' and i."resolved_at" is null),
@@ -5572,7 +5689,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', r."id", 'organizationId', r."tenant_id", 'source', r."source", 'status', r."status", 'outcome', r."outcome", 'plan', r."plan", 'mapping', r."mapping", 'counts', r."counts", 'errors', r."errors", 'dryRun', r."dry_run", 'full', r."full", 'inputChecksum', r."input_checksum", 'correlationId', r."correlation_id", 'mapperVersion', r."mapper_version", 'scopeAliases', r."scope_aliases", 'leaseUntil', r."lease_expires_at", 'heartbeatAt', r."heartbeat_at", 'createdBy', r."created_by", 'createdAt', r."created_at", 'startedAt', r."started_at", 'finishedAt', r."finished_at", 'issues', (
+    select row_number() over () as n, jsonb_build_object('id', r."id", 'organizationId', r."tenant_id", 'source', r."source", 'status', r."status", 'outcome', r."outcome", 'plan', r."plan", 'mapping', r."mapping", 'counts', r."counts", 'errors', r."errors", 'dryRun', r."dry_run", 'full', r."full", 'inputChecksum', r."input_checksum", 'correlationId', r."correlation_id", 'mapperVersion', r."mapper_version", 'scopeAliases', r."scope_aliases", 'leaseUntil', r."lease_expires_at", 'heartbeatAt', r."heartbeat_at", 'stagingClosedAt', r."staging_closed_at", 'createdBy', r."created_by", 'createdAt', r."created_at", 'startedAt', r."started_at", 'finishedAt', r."finished_at", 'issues', (
     select jsonb_build_object(
       'conflict', count(*) filter (where i."kind" = 'conflict' and i."resolved_at" is null),
       'error', count(*) filter (where i."kind" = 'error' and i."resolved_at" is null),
@@ -5610,7 +5727,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', r."id", 'organizationId', r."tenant_id", 'source', r."source", 'status', r."status", 'outcome', r."outcome", 'plan', r."plan", 'mapping', r."mapping", 'counts', r."counts", 'errors', r."errors", 'dryRun', r."dry_run", 'full', r."full", 'inputChecksum', r."input_checksum", 'correlationId', r."correlation_id", 'mapperVersion', r."mapper_version", 'scopeAliases', r."scope_aliases", 'leaseUntil', r."lease_expires_at", 'heartbeatAt', r."heartbeat_at", 'createdBy', r."created_by", 'createdAt', r."created_at", 'startedAt', r."started_at", 'finishedAt', r."finished_at", 'issues', (
+    select row_number() over () as n, jsonb_build_object('id', r."id", 'organizationId', r."tenant_id", 'source', r."source", 'status', r."status", 'outcome', r."outcome", 'plan', r."plan", 'mapping', r."mapping", 'counts', r."counts", 'errors', r."errors", 'dryRun', r."dry_run", 'full', r."full", 'inputChecksum', r."input_checksum", 'correlationId', r."correlation_id", 'mapperVersion', r."mapper_version", 'scopeAliases', r."scope_aliases", 'leaseUntil', r."lease_expires_at", 'heartbeatAt', r."heartbeat_at", 'stagingClosedAt', r."staging_closed_at", 'createdBy', r."created_by", 'createdAt', r."created_at", 'startedAt', r."started_at", 'finishedAt', r."finished_at", 'issues', (
     select jsonb_build_object(
       'conflict', count(*) filter (where i."kind" = 'conflict' and i."resolved_at" is null),
       'error', count(*) filter (where i."kind" = 'error' and i."resolved_at" is null),
@@ -6971,6 +7088,9 @@ begin
   if not found then
     raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
   end if;
+  if v_run."staging_closed_at" is not null then
+    raise exception 'the import''s staging is closed; no more chunks are taken' using errcode = 'PT409', hint = 'IMPORT_STAGING_CLOSED';
+  end if;
   if store_import_chunk.chunk is null or store_import_chunk.chunk < 0 or jsonb_typeof(store_import_chunk.items) is distinct from 'array' then
     raise exception 'a chunk has a number from 0 and an array of items' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
   end if;
@@ -7076,8 +7196,9 @@ grant execute on function "app_private"."complete_import_chunk"(uuid, text, inte
 -- One worker step: claim the chunk, write it with import_upsert_batch and mark it
 -- done, in one transaction, so a failure leaves the chunk pending for the next try.
 -- A chunk that is done answers what its batch answered; one that is missing or
--- held by another worker answers { skipped: true }; one marked failed answers
--- { failed: true, message }.
+-- held by another worker, or of a run that is not running, answers { skipped: true };
+-- one marked failed answers { failed: true, message }. A chunk whose earlier wave
+-- is still open is queued again with a delay and answers { waiting: true }.
 create or replace function "app_private"."process_import_chunk"(run uuid, entity text, chunk integer)
 returns jsonb
 language plpgsql
@@ -7086,6 +7207,7 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 declare
+  v_run "app_private"."import_runs";
   v_done jsonb;
   v_claim jsonb;
   v_result jsonb;
@@ -7101,6 +7223,23 @@ begin
     and x."chunk" = process_import_chunk.chunk and x."status" = 'failed';
   if found then
     return coalesce(v_done, '{}'::jsonb) || jsonb_build_object('failed', true);
+  end if;
+  select * into v_run from "app_private"."import_runs" r where r."id" = process_import_chunk.run;
+  if not found or v_run."status" <> 'running' then
+    return jsonb_build_object('skipped', true);
+  end if;
+  if coalesce((v_run."plan" ->> 'unordered')::boolean, false) is distinct from true
+    and jsonb_typeof(v_run."plan" -> 'waves') = 'array'
+    and exists (
+      select 1 from jsonb_array_elements(v_run."plan" -> 'waves') with ordinality as w(wave, n)
+      where w.wave ? process_import_chunk.entity and exists (
+        select 1 from jsonb_array_elements(v_run."plan" -> 'waves') with ordinality as earlier(wave, n)
+        cross join lateral jsonb_array_elements_text(earlier.wave) dep(entity)
+        join "app_private"."import_chunks" c on c."run_id" = process_import_chunk.run
+          and c."entity" = dep.entity and c."status" <> 'done'
+        where earlier.n < w.n)) then
+    perform "better_supabase"."enqueue_job"(queue => 'imports', payload => jsonb_build_object('run', process_import_chunk.run, 'entity', process_import_chunk.entity, 'chunk', process_import_chunk.chunk), delay => 10, dedupe_key => process_import_chunk.run::text || ':' || process_import_chunk.entity || ':' || process_import_chunk.chunk::text || ':wait:' || extract(epoch from clock_timestamp())::text, dedupe_running => false);
+    return jsonb_build_object('waiting', true);
   end if;
   v_claim := "app_private"."claim_import_chunk"(process_import_chunk.run, process_import_chunk.entity, process_import_chunk.chunk);
   if v_claim is null then
@@ -7127,13 +7266,46 @@ as $$
     'pending', count(*) filter (where x."status" = 'pending'),
     'claimed', count(*) filter (where x."status" = 'claimed'),
     'done', count(*) filter (where x."status" = 'done'),
-    'failed', count(*) filter (where x."status" = 'failed')
+    'failed', count(*) filter (where x."status" = 'failed'),
+    'stagingClosed', exists (
+      select 1 from "app_private"."import_runs" r
+      where r."id" = import_chunk_progress.run and r."staging_closed_at" is not null)
   )
   from "app_private"."import_chunks" x
   where x."run_id" = import_chunk_progress.run
 $$;
 revoke execute on function "app_private"."import_chunk_progress"(uuid) from public, anon, authenticated;
 grant execute on function "app_private"."import_chunk_progress"(uuid) to service_role;
+
+-- Marks that every chunk of a run is stored: store_import_chunk refuses new
+-- ones with IMPORT_STAGING_CLOSED, and with chunks.requireClosedStaging
+-- finish_import_run waits for it. Closing again keeps the first time; a run
+-- that is not pending or running answers IMPORT_RUN_NOT_RUNNING.
+create or replace function "app_private"."close_import_staging"(run uuid)
+returns timestamptz
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_run "app_private"."import_runs";
+begin
+  select * into v_run from "app_private"."import_runs" r where r."id" = close_import_staging.run for update;
+  if not found then
+    raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
+  end if;
+  if v_run."status" not in ('pending', 'running') then
+    raise exception 'the import is not running' using errcode = 'PT409', hint = 'IMPORT_RUN_NOT_RUNNING';
+  end if;
+  update "app_private"."import_runs" r set "staging_closed_at" = coalesce(r."staging_closed_at", now())
+  where r."id" = close_import_staging.run
+  returning r."staging_closed_at" into v_run."staging_closed_at";
+  return v_run."staging_closed_at";
+end;
+$$;
+revoke execute on function "app_private"."close_import_staging"(uuid) from public, anon, authenticated;
+grant execute on function "app_private"."close_import_staging"(uuid) to service_role;
 
 -- Writes every pending chunk of a dry run in one transaction and rolls it back
 -- at the end, so a later entity resolves the rows an earlier one would create
@@ -7292,7 +7464,9 @@ set search_path = ''
 as $$
 declare
   v_canceled integer := 0;
+  v_failed integer := 0;
   v_cleared integer;
+  v_stale "app_private"."import_runs";
 begin
   update "app_private"."import_chunks" x set "items" = null
   where x."items" is not null
@@ -7302,7 +7476,7 @@ begin
           or (r."status" = 'failed' and r."finished_at" < now() - interval '7 days'))
       or (x."status" = 'failed' and x."done_at" < now() - interval '7 days'));
   get diagnostics v_cleared = row_count;
-  return jsonb_build_object('cleared', v_cleared, 'canceled', v_canceled);
+  return jsonb_build_object('cleared', v_cleared, 'canceled', v_canceled, 'failed', v_failed);
 end;
 $$;
 revoke execute on function "app_private"."import_chunk_maintenance"() from public, anon, authenticated;
@@ -7401,7 +7575,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_064_imports.sql
 -- better-supabase module: imports
 -- @bsb-block imports@4 managed
--- @bsb-hash sha256:bbf84b4ef74da5d4f3a3a7d7b18493a18ef258a562ba672a15d28511f256237a
+-- @bsb-hash sha256:060e9bf06a4000059cfdd4482e1cfbc3e6b214d013c47620769a2d4954fe53b5
 -- Import runs and the external record map. import_upsert_batch writes items through the targets blocks and the app register, skips equal content, reports rows a user changed since the last import and marks missing keys on full runs. The dry run, parsing and mapping live in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7430,6 +7604,7 @@ alter table "better_supabase"."import_runs" add column "plan" jsonb;
 alter table "better_supabase"."import_runs" add column "outcome" text;
 alter table "better_supabase"."import_runs" add column "lease_expires_at" timestamptz;
 alter table "better_supabase"."import_runs" add column "heartbeat_at" timestamptz;
+alter table "better_supabase"."import_runs" add column "staging_closed_at" timestamptz;
 alter table "better_supabase"."import_runs" add constraint "bsb_import_runs_status"
   check ("status" in ('pending', 'running', 'completed', 'failed', 'canceled'));
 alter table "better_supabase"."import_runs" enable row level security;
@@ -7625,7 +7800,7 @@ begin
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_run."tenant_id", 'imports.manage'), false)) then
     raise exception 'not allowed to read this import' using errcode = '42501', hint = 'IMPORT_FORBIDDEN';
   end if;
-  return jsonb_build_object('id', v_run."id", 'organizationId', v_run."tenant_id", 'source', v_run."source", 'status', v_run."status", 'outcome', v_run."outcome", 'plan', v_run."plan", 'mapping', v_run."mapping", 'counts', v_run."counts", 'errors', v_run."errors", 'dryRun', v_run."dry_run", 'full', v_run."full", 'inputChecksum', v_run."input_checksum", 'correlationId', v_run."correlation_id", 'mapperVersion', v_run."mapper_version", 'scopeAliases', v_run."scope_aliases", 'leaseUntil', v_run."lease_expires_at", 'heartbeatAt', v_run."heartbeat_at", 'createdBy', v_run."created_by", 'createdAt', v_run."created_at", 'startedAt', v_run."started_at", 'finishedAt', v_run."finished_at", 'issues', (
+  return jsonb_build_object('id', v_run."id", 'organizationId', v_run."tenant_id", 'source', v_run."source", 'status', v_run."status", 'outcome', v_run."outcome", 'plan', v_run."plan", 'mapping', v_run."mapping", 'counts', v_run."counts", 'errors', v_run."errors", 'dryRun', v_run."dry_run", 'full', v_run."full", 'inputChecksum', v_run."input_checksum", 'correlationId', v_run."correlation_id", 'mapperVersion', v_run."mapper_version", 'scopeAliases', v_run."scope_aliases", 'leaseUntil', v_run."lease_expires_at", 'heartbeatAt', v_run."heartbeat_at", 'stagingClosedAt', v_run."staging_closed_at", 'createdBy', v_run."created_by", 'createdAt', v_run."created_at", 'startedAt', v_run."started_at", 'finishedAt', v_run."finished_at", 'issues', (
     select jsonb_build_object(
       'conflict', count(*) filter (where i."kind" = 'conflict' and i."resolved_at" is null),
       'error', count(*) filter (where i."kind" = 'error' and i."resolved_at" is null),
@@ -7728,7 +7903,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', r."id", 'organizationId', r."tenant_id", 'source', r."source", 'status', r."status", 'outcome', r."outcome", 'plan', r."plan", 'mapping', r."mapping", 'counts', r."counts", 'errors', r."errors", 'dryRun', r."dry_run", 'full', r."full", 'inputChecksum', r."input_checksum", 'correlationId', r."correlation_id", 'mapperVersion', r."mapper_version", 'scopeAliases', r."scope_aliases", 'leaseUntil', r."lease_expires_at", 'heartbeatAt', r."heartbeat_at", 'createdBy', r."created_by", 'createdAt', r."created_at", 'startedAt', r."started_at", 'finishedAt', r."finished_at", 'issues', (
+    select row_number() over () as n, jsonb_build_object('id', r."id", 'organizationId', r."tenant_id", 'source', r."source", 'status', r."status", 'outcome', r."outcome", 'plan', r."plan", 'mapping', r."mapping", 'counts', r."counts", 'errors', r."errors", 'dryRun', r."dry_run", 'full', r."full", 'inputChecksum', r."input_checksum", 'correlationId', r."correlation_id", 'mapperVersion', r."mapper_version", 'scopeAliases', r."scope_aliases", 'leaseUntil', r."lease_expires_at", 'heartbeatAt', r."heartbeat_at", 'stagingClosedAt', r."staging_closed_at", 'createdBy', r."created_by", 'createdAt', r."created_at", 'startedAt', r."started_at", 'finishedAt', r."finished_at", 'issues', (
     select jsonb_build_object(
       'conflict', count(*) filter (where i."kind" = 'conflict' and i."resolved_at" is null),
       'error', count(*) filter (where i."kind" = 'error' and i."resolved_at" is null),
@@ -7766,7 +7941,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', r."id", 'organizationId', r."tenant_id", 'source', r."source", 'status', r."status", 'outcome', r."outcome", 'plan', r."plan", 'mapping', r."mapping", 'counts', r."counts", 'errors', r."errors", 'dryRun', r."dry_run", 'full', r."full", 'inputChecksum', r."input_checksum", 'correlationId', r."correlation_id", 'mapperVersion', r."mapper_version", 'scopeAliases', r."scope_aliases", 'leaseUntil', r."lease_expires_at", 'heartbeatAt', r."heartbeat_at", 'createdBy', r."created_by", 'createdAt', r."created_at", 'startedAt', r."started_at", 'finishedAt', r."finished_at", 'issues', (
+    select row_number() over () as n, jsonb_build_object('id', r."id", 'organizationId', r."tenant_id", 'source', r."source", 'status', r."status", 'outcome', r."outcome", 'plan', r."plan", 'mapping', r."mapping", 'counts', r."counts", 'errors', r."errors", 'dryRun', r."dry_run", 'full', r."full", 'inputChecksum', r."input_checksum", 'correlationId', r."correlation_id", 'mapperVersion', r."mapper_version", 'scopeAliases', r."scope_aliases", 'leaseUntil', r."lease_expires_at", 'heartbeatAt', r."heartbeat_at", 'stagingClosedAt', r."staging_closed_at", 'createdBy', r."created_by", 'createdAt', r."created_at", 'startedAt', r."started_at", 'finishedAt', r."finished_at", 'issues', (
     select jsonb_build_object(
       'conflict', count(*) filter (where i."kind" = 'conflict' and i."resolved_at" is null),
       'error', count(*) filter (where i."kind" = 'error' and i."resolved_at" is null),
@@ -7804,7 +7979,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', r."id", 'organizationId', r."tenant_id", 'source', r."source", 'status', r."status", 'outcome', r."outcome", 'plan', r."plan", 'mapping', r."mapping", 'counts', r."counts", 'errors', r."errors", 'dryRun', r."dry_run", 'full', r."full", 'inputChecksum', r."input_checksum", 'correlationId', r."correlation_id", 'mapperVersion', r."mapper_version", 'scopeAliases', r."scope_aliases", 'leaseUntil', r."lease_expires_at", 'heartbeatAt', r."heartbeat_at", 'createdBy', r."created_by", 'createdAt', r."created_at", 'startedAt', r."started_at", 'finishedAt', r."finished_at", 'issues', (
+    select row_number() over () as n, jsonb_build_object('id', r."id", 'organizationId', r."tenant_id", 'source', r."source", 'status', r."status", 'outcome', r."outcome", 'plan', r."plan", 'mapping', r."mapping", 'counts', r."counts", 'errors', r."errors", 'dryRun', r."dry_run", 'full', r."full", 'inputChecksum', r."input_checksum", 'correlationId', r."correlation_id", 'mapperVersion', r."mapper_version", 'scopeAliases', r."scope_aliases", 'leaseUntil', r."lease_expires_at", 'heartbeatAt', r."heartbeat_at", 'stagingClosedAt', r."staging_closed_at", 'createdBy', r."created_by", 'createdAt', r."created_at", 'startedAt', r."started_at", 'finishedAt', r."finished_at", 'issues', (
     select jsonb_build_object(
       'conflict', count(*) filter (where i."kind" = 'conflict' and i."resolved_at" is null),
       'error', count(*) filter (where i."kind" = 'error' and i."resolved_at" is null),
@@ -7842,7 +8017,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', r."id", 'organizationId', r."tenant_id", 'source', r."source", 'status', r."status", 'outcome', r."outcome", 'plan', r."plan", 'mapping', r."mapping", 'counts', r."counts", 'errors', r."errors", 'dryRun', r."dry_run", 'full', r."full", 'inputChecksum', r."input_checksum", 'correlationId', r."correlation_id", 'mapperVersion', r."mapper_version", 'scopeAliases', r."scope_aliases", 'leaseUntil', r."lease_expires_at", 'heartbeatAt', r."heartbeat_at", 'createdBy', r."created_by", 'createdAt', r."created_at", 'startedAt', r."started_at", 'finishedAt', r."finished_at", 'issues', (
+    select row_number() over () as n, jsonb_build_object('id', r."id", 'organizationId', r."tenant_id", 'source', r."source", 'status', r."status", 'outcome', r."outcome", 'plan', r."plan", 'mapping', r."mapping", 'counts', r."counts", 'errors', r."errors", 'dryRun', r."dry_run", 'full', r."full", 'inputChecksum', r."input_checksum", 'correlationId', r."correlation_id", 'mapperVersion', r."mapper_version", 'scopeAliases', r."scope_aliases", 'leaseUntil', r."lease_expires_at", 'heartbeatAt', r."heartbeat_at", 'stagingClosedAt', r."staging_closed_at", 'createdBy', r."created_by", 'createdAt', r."created_at", 'startedAt', r."started_at", 'finishedAt', r."finished_at", 'issues', (
     select jsonb_build_object(
       'conflict', count(*) filter (where i."kind" = 'conflict' and i."resolved_at" is null),
       'error', count(*) filter (where i."kind" = 'error' and i."resolved_at" is null),
@@ -9203,6 +9378,9 @@ begin
   if not found then
     raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
   end if;
+  if v_run."staging_closed_at" is not null then
+    raise exception 'the import''s staging is closed; no more chunks are taken' using errcode = 'PT409', hint = 'IMPORT_STAGING_CLOSED';
+  end if;
   if store_import_chunk.chunk is null or store_import_chunk.chunk < 0 or jsonb_typeof(store_import_chunk.items) is distinct from 'array' then
     raise exception 'a chunk has a number from 0 and an array of items' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
   end if;
@@ -9308,8 +9486,9 @@ grant execute on function "better_supabase"."complete_import_chunk"(uuid, text, 
 -- One worker step: claim the chunk, write it with import_upsert_batch and mark it
 -- done, in one transaction, so a failure leaves the chunk pending for the next try.
 -- A chunk that is done answers what its batch answered; one that is missing or
--- held by another worker answers { skipped: true }; one marked failed answers
--- { failed: true, message }.
+-- held by another worker, or of a run that is not running, answers { skipped: true };
+-- one marked failed answers { failed: true, message }. A chunk whose earlier wave
+-- is still open is queued again with a delay and answers { waiting: true }.
 create or replace function "better_supabase"."process_import_chunk"(run uuid, entity text, chunk integer)
 returns jsonb
 language plpgsql
@@ -9318,6 +9497,7 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 declare
+  v_run "better_supabase"."import_runs";
   v_done jsonb;
   v_claim jsonb;
   v_result jsonb;
@@ -9333,6 +9513,23 @@ begin
     and x."chunk" = process_import_chunk.chunk and x."status" = 'failed';
   if found then
     return coalesce(v_done, '{}'::jsonb) || jsonb_build_object('failed', true);
+  end if;
+  select * into v_run from "better_supabase"."import_runs" r where r."id" = process_import_chunk.run;
+  if not found or v_run."status" <> 'running' then
+    return jsonb_build_object('skipped', true);
+  end if;
+  if coalesce((v_run."plan" ->> 'unordered')::boolean, false) is distinct from true
+    and jsonb_typeof(v_run."plan" -> 'waves') = 'array'
+    and exists (
+      select 1 from jsonb_array_elements(v_run."plan" -> 'waves') with ordinality as w(wave, n)
+      where w.wave ? process_import_chunk.entity and exists (
+        select 1 from jsonb_array_elements(v_run."plan" -> 'waves') with ordinality as earlier(wave, n)
+        cross join lateral jsonb_array_elements_text(earlier.wave) dep(entity)
+        join "better_supabase"."import_chunks" c on c."run_id" = process_import_chunk.run
+          and c."entity" = dep.entity and c."status" <> 'done'
+        where earlier.n < w.n)) then
+    perform "better_supabase"."enqueue_job"(queue => 'imports', payload => jsonb_build_object('run', process_import_chunk.run, 'entity', process_import_chunk.entity, 'chunk', process_import_chunk.chunk), delay => 10, dedupe_key => process_import_chunk.run::text || ':' || process_import_chunk.entity || ':' || process_import_chunk.chunk::text || ':wait:' || extract(epoch from clock_timestamp())::text, dedupe_running => false);
+    return jsonb_build_object('waiting', true);
   end if;
   v_claim := "better_supabase"."claim_import_chunk"(process_import_chunk.run, process_import_chunk.entity, process_import_chunk.chunk);
   if v_claim is null then
@@ -9359,13 +9556,46 @@ as $$
     'pending', count(*) filter (where x."status" = 'pending'),
     'claimed', count(*) filter (where x."status" = 'claimed'),
     'done', count(*) filter (where x."status" = 'done'),
-    'failed', count(*) filter (where x."status" = 'failed')
+    'failed', count(*) filter (where x."status" = 'failed'),
+    'stagingClosed', exists (
+      select 1 from "better_supabase"."import_runs" r
+      where r."id" = import_chunk_progress.run and r."staging_closed_at" is not null)
   )
   from "better_supabase"."import_chunks" x
   where x."run_id" = import_chunk_progress.run
 $$;
 revoke execute on function "better_supabase"."import_chunk_progress"(uuid) from public, anon, authenticated;
 grant execute on function "better_supabase"."import_chunk_progress"(uuid) to service_role;
+
+-- Marks that every chunk of a run is stored: store_import_chunk refuses new
+-- ones with IMPORT_STAGING_CLOSED, and with chunks.requireClosedStaging
+-- finish_import_run waits for it. Closing again keeps the first time; a run
+-- that is not pending or running answers IMPORT_RUN_NOT_RUNNING.
+create or replace function "better_supabase"."close_import_staging"(run uuid)
+returns timestamptz
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_run "better_supabase"."import_runs";
+begin
+  select * into v_run from "better_supabase"."import_runs" r where r."id" = close_import_staging.run for update;
+  if not found then
+    raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
+  end if;
+  if v_run."status" not in ('pending', 'running') then
+    raise exception 'the import is not running' using errcode = 'PT409', hint = 'IMPORT_RUN_NOT_RUNNING';
+  end if;
+  update "better_supabase"."import_runs" r set "staging_closed_at" = coalesce(r."staging_closed_at", now())
+  where r."id" = close_import_staging.run
+  returning r."staging_closed_at" into v_run."staging_closed_at";
+  return v_run."staging_closed_at";
+end;
+$$;
+revoke execute on function "better_supabase"."close_import_staging"(uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."close_import_staging"(uuid) to service_role;
 
 -- Writes every pending chunk of a dry run in one transaction and rolls it back
 -- at the end, so a later entity resolves the rows an earlier one would create
@@ -9524,7 +9754,9 @@ set search_path = ''
 as $$
 declare
   v_canceled integer := 0;
+  v_failed integer := 0;
   v_cleared integer;
+  v_stale "better_supabase"."import_runs";
 begin
   update "better_supabase"."import_chunks" x set "items" = null
   where x."items" is not null
@@ -9534,7 +9766,7 @@ begin
           or (r."status" = 'failed' and r."finished_at" < now() - interval '7 days'))
       or (x."status" = 'failed' and x."done_at" < now() - interval '7 days'));
   get diagnostics v_cleared = row_count;
-  return jsonb_build_object('cleared', v_cleared, 'canceled', v_canceled);
+  return jsonb_build_object('cleared', v_cleared, 'canceled', v_canceled, 'failed', v_failed);
 end;
 $$;
 revoke execute on function "better_supabase"."import_chunk_maintenance"() from public, anon, authenticated;
@@ -9928,6 +10160,15 @@ as $$ select "better_supabase"."import_chunk_progress"($1) $$;
 revoke execute on function "api"."import_chunk_progress"(uuid) from public, anon, authenticated;
 grant execute on function "api"."import_chunk_progress"(uuid) to service_role;
 
+create or replace function "api"."close_import_staging"(run uuid)
+returns timestamptz
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."close_import_staging"($1) $$;
+revoke execute on function "api"."close_import_staging"(uuid) from public, anon, authenticated;
+grant execute on function "api"."close_import_staging"(uuid) to service_role;
+
 create or replace function "api"."process_import_dry_run"(run uuid)
 returns jsonb
 language sql
@@ -9982,7 +10223,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_064_imports.sql
 -- better-supabase module: imports
 -- @bsb-block imports@4 managed
--- @bsb-hash sha256:3f6a424683742f56c149932714abc84d42ee7d90c828c2cb58f875592cf45a51
+-- @bsb-hash sha256:094a3704239bd3264baae78b94a9772cb532afc0b1e844830f3d5795f8df7dc8
 -- Import runs and the external record map. import_upsert_batch writes items through the targets blocks and the app register, skips equal content, reports rows a user changed since the last import and marks missing keys on full runs. The dry run, parsing and mapping live in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10010,6 +10251,7 @@ alter table "better_supabase"."import_runs" add column if not exists "plan" json
 alter table "better_supabase"."import_runs" add column if not exists "outcome" text;
 alter table "better_supabase"."import_runs" add column if not exists "lease_expires_at" timestamptz;
 alter table "better_supabase"."import_runs" add column if not exists "heartbeat_at" timestamptz;
+alter table "better_supabase"."import_runs" add column if not exists "staging_closed_at" timestamptz;
 alter table "better_supabase"."import_runs" enable row level security;
 grant select on "better_supabase"."import_runs" to authenticated;
 grant all on "better_supabase"."import_runs" to service_role;
@@ -10185,7 +10427,7 @@ begin
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_run."tenant_id", 'imports.manage'), false)) then
     raise exception 'not allowed to read this import' using errcode = '42501', hint = 'IMPORT_FORBIDDEN';
   end if;
-  return jsonb_build_object('id', v_run."id", 'organizationId', v_run."tenant_id", 'source', v_run."source", 'status', v_run."status", 'outcome', v_run."outcome", 'plan', v_run."plan", 'mapping', v_run."mapping", 'counts', v_run."counts", 'errors', v_run."errors", 'dryRun', v_run."dry_run", 'full', v_run."full", 'inputChecksum', v_run."input_checksum", 'correlationId', v_run."correlation_id", 'mapperVersion', v_run."mapper_version", 'scopeAliases', v_run."scope_aliases", 'leaseUntil', v_run."lease_expires_at", 'heartbeatAt', v_run."heartbeat_at", 'createdBy', v_run."created_by", 'createdAt', v_run."created_at", 'startedAt', v_run."started_at", 'finishedAt', v_run."finished_at", 'issues', (
+  return jsonb_build_object('id', v_run."id", 'organizationId', v_run."tenant_id", 'source', v_run."source", 'status', v_run."status", 'outcome', v_run."outcome", 'plan', v_run."plan", 'mapping', v_run."mapping", 'counts', v_run."counts", 'errors', v_run."errors", 'dryRun', v_run."dry_run", 'full', v_run."full", 'inputChecksum', v_run."input_checksum", 'correlationId', v_run."correlation_id", 'mapperVersion', v_run."mapper_version", 'scopeAliases', v_run."scope_aliases", 'leaseUntil', v_run."lease_expires_at", 'heartbeatAt', v_run."heartbeat_at", 'stagingClosedAt', v_run."staging_closed_at", 'createdBy', v_run."created_by", 'createdAt', v_run."created_at", 'startedAt', v_run."started_at", 'finishedAt', v_run."finished_at", 'issues', (
     select jsonb_build_object(
       'conflict', count(*) filter (where i."kind" = 'conflict' and i."resolved_at" is null),
       'error', count(*) filter (where i."kind" = 'error' and i."resolved_at" is null),
@@ -10288,7 +10530,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', r."id", 'organizationId', r."tenant_id", 'source', r."source", 'status', r."status", 'outcome', r."outcome", 'plan', r."plan", 'mapping', r."mapping", 'counts', r."counts", 'errors', r."errors", 'dryRun', r."dry_run", 'full', r."full", 'inputChecksum', r."input_checksum", 'correlationId', r."correlation_id", 'mapperVersion', r."mapper_version", 'scopeAliases', r."scope_aliases", 'leaseUntil', r."lease_expires_at", 'heartbeatAt', r."heartbeat_at", 'createdBy', r."created_by", 'createdAt', r."created_at", 'startedAt', r."started_at", 'finishedAt', r."finished_at", 'issues', (
+    select row_number() over () as n, jsonb_build_object('id', r."id", 'organizationId', r."tenant_id", 'source', r."source", 'status', r."status", 'outcome', r."outcome", 'plan', r."plan", 'mapping', r."mapping", 'counts', r."counts", 'errors', r."errors", 'dryRun', r."dry_run", 'full', r."full", 'inputChecksum', r."input_checksum", 'correlationId', r."correlation_id", 'mapperVersion', r."mapper_version", 'scopeAliases', r."scope_aliases", 'leaseUntil', r."lease_expires_at", 'heartbeatAt', r."heartbeat_at", 'stagingClosedAt', r."staging_closed_at", 'createdBy', r."created_by", 'createdAt', r."created_at", 'startedAt', r."started_at", 'finishedAt', r."finished_at", 'issues', (
     select jsonb_build_object(
       'conflict', count(*) filter (where i."kind" = 'conflict' and i."resolved_at" is null),
       'error', count(*) filter (where i."kind" = 'error' and i."resolved_at" is null),
@@ -10326,7 +10568,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', r."id", 'organizationId', r."tenant_id", 'source', r."source", 'status', r."status", 'outcome', r."outcome", 'plan', r."plan", 'mapping', r."mapping", 'counts', r."counts", 'errors', r."errors", 'dryRun', r."dry_run", 'full', r."full", 'inputChecksum', r."input_checksum", 'correlationId', r."correlation_id", 'mapperVersion', r."mapper_version", 'scopeAliases', r."scope_aliases", 'leaseUntil', r."lease_expires_at", 'heartbeatAt', r."heartbeat_at", 'createdBy', r."created_by", 'createdAt', r."created_at", 'startedAt', r."started_at", 'finishedAt', r."finished_at", 'issues', (
+    select row_number() over () as n, jsonb_build_object('id', r."id", 'organizationId', r."tenant_id", 'source', r."source", 'status', r."status", 'outcome', r."outcome", 'plan', r."plan", 'mapping', r."mapping", 'counts', r."counts", 'errors', r."errors", 'dryRun', r."dry_run", 'full', r."full", 'inputChecksum', r."input_checksum", 'correlationId', r."correlation_id", 'mapperVersion', r."mapper_version", 'scopeAliases', r."scope_aliases", 'leaseUntil', r."lease_expires_at", 'heartbeatAt', r."heartbeat_at", 'stagingClosedAt', r."staging_closed_at", 'createdBy', r."created_by", 'createdAt', r."created_at", 'startedAt', r."started_at", 'finishedAt', r."finished_at", 'issues', (
     select jsonb_build_object(
       'conflict', count(*) filter (where i."kind" = 'conflict' and i."resolved_at" is null),
       'error', count(*) filter (where i."kind" = 'error' and i."resolved_at" is null),
@@ -10364,7 +10606,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', r."id", 'organizationId', r."tenant_id", 'source', r."source", 'status', r."status", 'outcome', r."outcome", 'plan', r."plan", 'mapping', r."mapping", 'counts', r."counts", 'errors', r."errors", 'dryRun', r."dry_run", 'full', r."full", 'inputChecksum', r."input_checksum", 'correlationId', r."correlation_id", 'mapperVersion', r."mapper_version", 'scopeAliases', r."scope_aliases", 'leaseUntil', r."lease_expires_at", 'heartbeatAt', r."heartbeat_at", 'createdBy', r."created_by", 'createdAt', r."created_at", 'startedAt', r."started_at", 'finishedAt', r."finished_at", 'issues', (
+    select row_number() over () as n, jsonb_build_object('id', r."id", 'organizationId', r."tenant_id", 'source', r."source", 'status', r."status", 'outcome', r."outcome", 'plan', r."plan", 'mapping', r."mapping", 'counts', r."counts", 'errors', r."errors", 'dryRun', r."dry_run", 'full', r."full", 'inputChecksum', r."input_checksum", 'correlationId', r."correlation_id", 'mapperVersion', r."mapper_version", 'scopeAliases', r."scope_aliases", 'leaseUntil', r."lease_expires_at", 'heartbeatAt', r."heartbeat_at", 'stagingClosedAt', r."staging_closed_at", 'createdBy', r."created_by", 'createdAt', r."created_at", 'startedAt', r."started_at", 'finishedAt', r."finished_at", 'issues', (
     select jsonb_build_object(
       'conflict', count(*) filter (where i."kind" = 'conflict' and i."resolved_at" is null),
       'error', count(*) filter (where i."kind" = 'error' and i."resolved_at" is null),
@@ -10402,7 +10644,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', r."id", 'organizationId', r."tenant_id", 'source', r."source", 'status', r."status", 'outcome', r."outcome", 'plan', r."plan", 'mapping', r."mapping", 'counts', r."counts", 'errors', r."errors", 'dryRun', r."dry_run", 'full', r."full", 'inputChecksum', r."input_checksum", 'correlationId', r."correlation_id", 'mapperVersion', r."mapper_version", 'scopeAliases', r."scope_aliases", 'leaseUntil', r."lease_expires_at", 'heartbeatAt', r."heartbeat_at", 'createdBy', r."created_by", 'createdAt', r."created_at", 'startedAt', r."started_at", 'finishedAt', r."finished_at", 'issues', (
+    select row_number() over () as n, jsonb_build_object('id', r."id", 'organizationId', r."tenant_id", 'source', r."source", 'status', r."status", 'outcome', r."outcome", 'plan', r."plan", 'mapping', r."mapping", 'counts', r."counts", 'errors', r."errors", 'dryRun', r."dry_run", 'full', r."full", 'inputChecksum', r."input_checksum", 'correlationId', r."correlation_id", 'mapperVersion', r."mapper_version", 'scopeAliases', r."scope_aliases", 'leaseUntil', r."lease_expires_at", 'heartbeatAt', r."heartbeat_at", 'stagingClosedAt', r."staging_closed_at", 'createdBy', r."created_by", 'createdAt', r."created_at", 'startedAt', r."started_at", 'finishedAt', r."finished_at", 'issues', (
     select jsonb_build_object(
       'conflict', count(*) filter (where i."kind" = 'conflict' and i."resolved_at" is null),
       'error', count(*) filter (where i."kind" = 'error' and i."resolved_at" is null),
@@ -11761,6 +12003,9 @@ begin
   if not found then
     raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
   end if;
+  if v_run."staging_closed_at" is not null then
+    raise exception 'the import''s staging is closed; no more chunks are taken' using errcode = 'PT409', hint = 'IMPORT_STAGING_CLOSED';
+  end if;
   if store_import_chunk.chunk is null or store_import_chunk.chunk < 0 or jsonb_typeof(store_import_chunk.items) is distinct from 'array' then
     raise exception 'a chunk has a number from 0 and an array of items' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
   end if;
@@ -11866,8 +12111,9 @@ grant execute on function "better_supabase"."complete_import_chunk"(uuid, text, 
 -- One worker step: claim the chunk, write it with import_upsert_batch and mark it
 -- done, in one transaction, so a failure leaves the chunk pending for the next try.
 -- A chunk that is done answers what its batch answered; one that is missing or
--- held by another worker answers { skipped: true }; one marked failed answers
--- { failed: true, message }.
+-- held by another worker, or of a run that is not running, answers { skipped: true };
+-- one marked failed answers { failed: true, message }. A chunk whose earlier wave
+-- is still open is queued again with a delay and answers { waiting: true }.
 create or replace function "better_supabase"."process_import_chunk"(run uuid, entity text, chunk integer)
 returns jsonb
 language plpgsql
@@ -11876,6 +12122,7 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 declare
+  v_run "better_supabase"."import_runs";
   v_done jsonb;
   v_claim jsonb;
   v_result jsonb;
@@ -11891,6 +12138,23 @@ begin
     and x."chunk" = process_import_chunk.chunk and x."status" = 'failed';
   if found then
     return coalesce(v_done, '{}'::jsonb) || jsonb_build_object('failed', true);
+  end if;
+  select * into v_run from "better_supabase"."import_runs" r where r."id" = process_import_chunk.run;
+  if not found or v_run."status" <> 'running' then
+    return jsonb_build_object('skipped', true);
+  end if;
+  if coalesce((v_run."plan" ->> 'unordered')::boolean, false) is distinct from true
+    and jsonb_typeof(v_run."plan" -> 'waves') = 'array'
+    and exists (
+      select 1 from jsonb_array_elements(v_run."plan" -> 'waves') with ordinality as w(wave, n)
+      where w.wave ? process_import_chunk.entity and exists (
+        select 1 from jsonb_array_elements(v_run."plan" -> 'waves') with ordinality as earlier(wave, n)
+        cross join lateral jsonb_array_elements_text(earlier.wave) dep(entity)
+        join "better_supabase"."import_chunks" c on c."run_id" = process_import_chunk.run
+          and c."entity" = dep.entity and c."status" <> 'done'
+        where earlier.n < w.n)) then
+    perform "better_supabase"."enqueue_job"(queue => 'imports', payload => jsonb_build_object('run', process_import_chunk.run, 'entity', process_import_chunk.entity, 'chunk', process_import_chunk.chunk), delay => 10, dedupe_key => process_import_chunk.run::text || ':' || process_import_chunk.entity || ':' || process_import_chunk.chunk::text || ':wait:' || extract(epoch from clock_timestamp())::text, dedupe_running => false);
+    return jsonb_build_object('waiting', true);
   end if;
   v_claim := "better_supabase"."claim_import_chunk"(process_import_chunk.run, process_import_chunk.entity, process_import_chunk.chunk);
   if v_claim is null then
@@ -11917,13 +12181,46 @@ as $$
     'pending', count(*) filter (where x."status" = 'pending'),
     'claimed', count(*) filter (where x."status" = 'claimed'),
     'done', count(*) filter (where x."status" = 'done'),
-    'failed', count(*) filter (where x."status" = 'failed')
+    'failed', count(*) filter (where x."status" = 'failed'),
+    'stagingClosed', exists (
+      select 1 from "better_supabase"."import_runs" r
+      where r."id" = import_chunk_progress.run and r."staging_closed_at" is not null)
   )
   from "better_supabase"."import_chunks" x
   where x."run_id" = import_chunk_progress.run
 $$;
 revoke execute on function "better_supabase"."import_chunk_progress"(uuid) from public, anon, authenticated;
 grant execute on function "better_supabase"."import_chunk_progress"(uuid) to service_role;
+
+-- Marks that every chunk of a run is stored: store_import_chunk refuses new
+-- ones with IMPORT_STAGING_CLOSED, and with chunks.requireClosedStaging
+-- finish_import_run waits for it. Closing again keeps the first time; a run
+-- that is not pending or running answers IMPORT_RUN_NOT_RUNNING.
+create or replace function "better_supabase"."close_import_staging"(run uuid)
+returns timestamptz
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_run "better_supabase"."import_runs";
+begin
+  select * into v_run from "better_supabase"."import_runs" r where r."id" = close_import_staging.run for update;
+  if not found then
+    raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
+  end if;
+  if v_run."status" not in ('pending', 'running') then
+    raise exception 'the import is not running' using errcode = 'PT409', hint = 'IMPORT_RUN_NOT_RUNNING';
+  end if;
+  update "better_supabase"."import_runs" r set "staging_closed_at" = coalesce(r."staging_closed_at", now())
+  where r."id" = close_import_staging.run
+  returning r."staging_closed_at" into v_run."staging_closed_at";
+  return v_run."staging_closed_at";
+end;
+$$;
+revoke execute on function "better_supabase"."close_import_staging"(uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."close_import_staging"(uuid) to service_role;
 
 -- Writes every pending chunk of a dry run in one transaction and rolls it back
 -- at the end, so a later entity resolves the rows an earlier one would create
@@ -12082,7 +12379,9 @@ set search_path = ''
 as $$
 declare
   v_canceled integer := 0;
+  v_failed integer := 0;
   v_cleared integer;
+  v_stale "better_supabase"."import_runs";
 begin
   update "better_supabase"."import_chunks" x set "items" = null
   where x."items" is not null
@@ -12092,7 +12391,7 @@ begin
           or (r."status" = 'failed' and r."finished_at" < now() - interval '7 days'))
       or (x."status" = 'failed' and x."done_at" < now() - interval '7 days'));
   get diagnostics v_cleared = row_count;
-  return jsonb_build_object('cleared', v_cleared, 'canceled', v_canceled);
+  return jsonb_build_object('cleared', v_cleared, 'canceled', v_canceled, 'failed', v_failed);
 end;
 $$;
 revoke execute on function "better_supabase"."import_chunk_maintenance"() from public, anon, authenticated;
@@ -12191,7 +12490,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_064_imports.sql
 -- better-supabase module: imports
 -- @bsb-block imports@4 managed
--- @bsb-hash sha256:402cbf78f56abab4286cd846751b1ff6c766222aa396eff8afe6fcd829027ed1
+-- @bsb-hash sha256:bb51b6599409467abf044d33332036f9880d9fffea36230d0fc0cbc6bc19abf4
 -- Import runs and the external record map. import_upsert_batch writes items through the targets blocks and the app register, skips equal content, reports rows a user changed since the last import and marks missing keys on full runs. The dry run, parsing and mapping live in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12220,6 +12519,7 @@ alter table "better_supabase"."import_runs" add column "plan" jsonb;
 alter table "better_supabase"."import_runs" add column "outcome" text;
 alter table "better_supabase"."import_runs" add column "lease_expires_at" timestamptz;
 alter table "better_supabase"."import_runs" add column "heartbeat_at" timestamptz;
+alter table "better_supabase"."import_runs" add column "staging_closed_at" timestamptz;
 alter table "better_supabase"."import_runs" add constraint "bsb_import_runs_status"
   check ("status" in ('pending', 'running', 'completed', 'failed', 'canceled'));
 alter table "better_supabase"."import_runs" enable row level security;
@@ -12415,7 +12715,7 @@ begin
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_run."org_id", 'imports.manage'), false)) then
     raise exception 'not allowed to read this import' using errcode = '42501', hint = 'IMPORT_FORBIDDEN';
   end if;
-  return jsonb_build_object('id', v_run."id", 'organizationId', v_run."org_id", 'source', v_run."source", 'status', v_run."status", 'outcome', v_run."outcome", 'plan', v_run."plan", 'mapping', v_run."mapping", 'counts', v_run."counts", 'errors', v_run."errors", 'dryRun', v_run."dry_run", 'full', v_run."full", 'inputChecksum', v_run."input_checksum", 'correlationId', v_run."correlation_id", 'mapperVersion', v_run."mapper_version", 'scopeAliases', v_run."scope_aliases", 'leaseUntil', v_run."lease_expires_at", 'heartbeatAt', v_run."heartbeat_at", 'createdBy', v_run."created_by", 'createdAt', v_run."created_at", 'startedAt', v_run."started_at", 'finishedAt', v_run."finished_at", 'issues', (
+  return jsonb_build_object('id', v_run."id", 'organizationId', v_run."org_id", 'source', v_run."source", 'status', v_run."status", 'outcome', v_run."outcome", 'plan', v_run."plan", 'mapping', v_run."mapping", 'counts', v_run."counts", 'errors', v_run."errors", 'dryRun', v_run."dry_run", 'full', v_run."full", 'inputChecksum', v_run."input_checksum", 'correlationId', v_run."correlation_id", 'mapperVersion', v_run."mapper_version", 'scopeAliases', v_run."scope_aliases", 'leaseUntil', v_run."lease_expires_at", 'heartbeatAt', v_run."heartbeat_at", 'stagingClosedAt', v_run."staging_closed_at", 'createdBy', v_run."created_by", 'createdAt', v_run."created_at", 'startedAt', v_run."started_at", 'finishedAt', v_run."finished_at", 'issues', (
     select jsonb_build_object(
       'conflict', count(*) filter (where i."kind" = 'conflict' and i."resolved_at" is null),
       'error', count(*) filter (where i."kind" = 'error' and i."resolved_at" is null),
@@ -12518,7 +12818,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', r."id", 'organizationId', r."org_id", 'source', r."source", 'status', r."status", 'outcome', r."outcome", 'plan', r."plan", 'mapping', r."mapping", 'counts', r."counts", 'errors', r."errors", 'dryRun', r."dry_run", 'full', r."full", 'inputChecksum', r."input_checksum", 'correlationId', r."correlation_id", 'mapperVersion', r."mapper_version", 'scopeAliases', r."scope_aliases", 'leaseUntil', r."lease_expires_at", 'heartbeatAt', r."heartbeat_at", 'createdBy', r."created_by", 'createdAt', r."created_at", 'startedAt', r."started_at", 'finishedAt', r."finished_at", 'issues', (
+    select row_number() over () as n, jsonb_build_object('id', r."id", 'organizationId', r."org_id", 'source', r."source", 'status', r."status", 'outcome', r."outcome", 'plan', r."plan", 'mapping', r."mapping", 'counts', r."counts", 'errors', r."errors", 'dryRun', r."dry_run", 'full', r."full", 'inputChecksum', r."input_checksum", 'correlationId', r."correlation_id", 'mapperVersion', r."mapper_version", 'scopeAliases', r."scope_aliases", 'leaseUntil', r."lease_expires_at", 'heartbeatAt', r."heartbeat_at", 'stagingClosedAt', r."staging_closed_at", 'createdBy', r."created_by", 'createdAt', r."created_at", 'startedAt', r."started_at", 'finishedAt', r."finished_at", 'issues', (
     select jsonb_build_object(
       'conflict', count(*) filter (where i."kind" = 'conflict' and i."resolved_at" is null),
       'error', count(*) filter (where i."kind" = 'error' and i."resolved_at" is null),
@@ -12556,7 +12856,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', r."id", 'organizationId', r."org_id", 'source', r."source", 'status', r."status", 'outcome', r."outcome", 'plan', r."plan", 'mapping', r."mapping", 'counts', r."counts", 'errors', r."errors", 'dryRun', r."dry_run", 'full', r."full", 'inputChecksum', r."input_checksum", 'correlationId', r."correlation_id", 'mapperVersion', r."mapper_version", 'scopeAliases', r."scope_aliases", 'leaseUntil', r."lease_expires_at", 'heartbeatAt', r."heartbeat_at", 'createdBy', r."created_by", 'createdAt', r."created_at", 'startedAt', r."started_at", 'finishedAt', r."finished_at", 'issues', (
+    select row_number() over () as n, jsonb_build_object('id', r."id", 'organizationId', r."org_id", 'source', r."source", 'status', r."status", 'outcome', r."outcome", 'plan', r."plan", 'mapping', r."mapping", 'counts', r."counts", 'errors', r."errors", 'dryRun', r."dry_run", 'full', r."full", 'inputChecksum', r."input_checksum", 'correlationId', r."correlation_id", 'mapperVersion', r."mapper_version", 'scopeAliases', r."scope_aliases", 'leaseUntil', r."lease_expires_at", 'heartbeatAt', r."heartbeat_at", 'stagingClosedAt', r."staging_closed_at", 'createdBy', r."created_by", 'createdAt', r."created_at", 'startedAt', r."started_at", 'finishedAt', r."finished_at", 'issues', (
     select jsonb_build_object(
       'conflict', count(*) filter (where i."kind" = 'conflict' and i."resolved_at" is null),
       'error', count(*) filter (where i."kind" = 'error' and i."resolved_at" is null),
@@ -12594,7 +12894,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', r."id", 'organizationId', r."org_id", 'source', r."source", 'status', r."status", 'outcome', r."outcome", 'plan', r."plan", 'mapping', r."mapping", 'counts', r."counts", 'errors', r."errors", 'dryRun', r."dry_run", 'full', r."full", 'inputChecksum', r."input_checksum", 'correlationId', r."correlation_id", 'mapperVersion', r."mapper_version", 'scopeAliases', r."scope_aliases", 'leaseUntil', r."lease_expires_at", 'heartbeatAt', r."heartbeat_at", 'createdBy', r."created_by", 'createdAt', r."created_at", 'startedAt', r."started_at", 'finishedAt', r."finished_at", 'issues', (
+    select row_number() over () as n, jsonb_build_object('id', r."id", 'organizationId', r."org_id", 'source', r."source", 'status', r."status", 'outcome', r."outcome", 'plan', r."plan", 'mapping', r."mapping", 'counts', r."counts", 'errors', r."errors", 'dryRun', r."dry_run", 'full', r."full", 'inputChecksum', r."input_checksum", 'correlationId', r."correlation_id", 'mapperVersion', r."mapper_version", 'scopeAliases', r."scope_aliases", 'leaseUntil', r."lease_expires_at", 'heartbeatAt', r."heartbeat_at", 'stagingClosedAt', r."staging_closed_at", 'createdBy', r."created_by", 'createdAt', r."created_at", 'startedAt', r."started_at", 'finishedAt', r."finished_at", 'issues', (
     select jsonb_build_object(
       'conflict', count(*) filter (where i."kind" = 'conflict' and i."resolved_at" is null),
       'error', count(*) filter (where i."kind" = 'error' and i."resolved_at" is null),
@@ -12632,7 +12932,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', r."id", 'organizationId', r."org_id", 'source', r."source", 'status', r."status", 'outcome', r."outcome", 'plan', r."plan", 'mapping', r."mapping", 'counts', r."counts", 'errors', r."errors", 'dryRun', r."dry_run", 'full', r."full", 'inputChecksum', r."input_checksum", 'correlationId', r."correlation_id", 'mapperVersion', r."mapper_version", 'scopeAliases', r."scope_aliases", 'leaseUntil', r."lease_expires_at", 'heartbeatAt', r."heartbeat_at", 'createdBy', r."created_by", 'createdAt', r."created_at", 'startedAt', r."started_at", 'finishedAt', r."finished_at", 'issues', (
+    select row_number() over () as n, jsonb_build_object('id', r."id", 'organizationId', r."org_id", 'source', r."source", 'status', r."status", 'outcome', r."outcome", 'plan', r."plan", 'mapping', r."mapping", 'counts', r."counts", 'errors', r."errors", 'dryRun', r."dry_run", 'full', r."full", 'inputChecksum', r."input_checksum", 'correlationId', r."correlation_id", 'mapperVersion', r."mapper_version", 'scopeAliases', r."scope_aliases", 'leaseUntil', r."lease_expires_at", 'heartbeatAt', r."heartbeat_at", 'stagingClosedAt', r."staging_closed_at", 'createdBy', r."created_by", 'createdAt', r."created_at", 'startedAt', r."started_at", 'finishedAt', r."finished_at", 'issues', (
     select jsonb_build_object(
       'conflict', count(*) filter (where i."kind" = 'conflict' and i."resolved_at" is null),
       'error', count(*) filter (where i."kind" = 'error' and i."resolved_at" is null),
@@ -13993,6 +14293,9 @@ begin
   if not found then
     raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
   end if;
+  if v_run."staging_closed_at" is not null then
+    raise exception 'the import''s staging is closed; no more chunks are taken' using errcode = 'PT409', hint = 'IMPORT_STAGING_CLOSED';
+  end if;
   if store_import_chunk.chunk is null or store_import_chunk.chunk < 0 or jsonb_typeof(store_import_chunk.items) is distinct from 'array' then
     raise exception 'a chunk has a number from 0 and an array of items' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
   end if;
@@ -14098,8 +14401,9 @@ grant execute on function "better_supabase"."complete_import_chunk"(uuid, text, 
 -- One worker step: claim the chunk, write it with import_upsert_batch and mark it
 -- done, in one transaction, so a failure leaves the chunk pending for the next try.
 -- A chunk that is done answers what its batch answered; one that is missing or
--- held by another worker answers { skipped: true }; one marked failed answers
--- { failed: true, message }.
+-- held by another worker, or of a run that is not running, answers { skipped: true };
+-- one marked failed answers { failed: true, message }. A chunk whose earlier wave
+-- is still open is queued again with a delay and answers { waiting: true }.
 create or replace function "better_supabase"."process_import_chunk"(run uuid, entity text, chunk integer)
 returns jsonb
 language plpgsql
@@ -14108,6 +14412,7 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 declare
+  v_run "better_supabase"."import_runs";
   v_done jsonb;
   v_claim jsonb;
   v_result jsonb;
@@ -14123,6 +14428,23 @@ begin
     and x."chunk" = process_import_chunk.chunk and x."status" = 'failed';
   if found then
     return coalesce(v_done, '{}'::jsonb) || jsonb_build_object('failed', true);
+  end if;
+  select * into v_run from "better_supabase"."import_runs" r where r."id" = process_import_chunk.run;
+  if not found or v_run."status" <> 'running' then
+    return jsonb_build_object('skipped', true);
+  end if;
+  if coalesce((v_run."plan" ->> 'unordered')::boolean, false) is distinct from true
+    and jsonb_typeof(v_run."plan" -> 'waves') = 'array'
+    and exists (
+      select 1 from jsonb_array_elements(v_run."plan" -> 'waves') with ordinality as w(wave, n)
+      where w.wave ? process_import_chunk.entity and exists (
+        select 1 from jsonb_array_elements(v_run."plan" -> 'waves') with ordinality as earlier(wave, n)
+        cross join lateral jsonb_array_elements_text(earlier.wave) dep(entity)
+        join "better_supabase"."import_chunks" c on c."run_id" = process_import_chunk.run
+          and c."entity" = dep.entity and c."status" <> 'done'
+        where earlier.n < w.n)) then
+    perform "better_supabase"."enqueue_job"(queue => 'imports', payload => jsonb_build_object('run', process_import_chunk.run, 'entity', process_import_chunk.entity, 'chunk', process_import_chunk.chunk), delay => 10, dedupe_key => process_import_chunk.run::text || ':' || process_import_chunk.entity || ':' || process_import_chunk.chunk::text || ':wait:' || extract(epoch from clock_timestamp())::text, dedupe_running => false);
+    return jsonb_build_object('waiting', true);
   end if;
   v_claim := "better_supabase"."claim_import_chunk"(process_import_chunk.run, process_import_chunk.entity, process_import_chunk.chunk);
   if v_claim is null then
@@ -14149,13 +14471,46 @@ as $$
     'pending', count(*) filter (where x."status" = 'pending'),
     'claimed', count(*) filter (where x."status" = 'claimed'),
     'done', count(*) filter (where x."status" = 'done'),
-    'failed', count(*) filter (where x."status" = 'failed')
+    'failed', count(*) filter (where x."status" = 'failed'),
+    'stagingClosed', exists (
+      select 1 from "better_supabase"."import_runs" r
+      where r."id" = import_chunk_progress.run and r."staging_closed_at" is not null)
   )
   from "better_supabase"."import_chunks" x
   where x."run_id" = import_chunk_progress.run
 $$;
 revoke execute on function "better_supabase"."import_chunk_progress"(uuid) from public, anon, authenticated;
 grant execute on function "better_supabase"."import_chunk_progress"(uuid) to service_role;
+
+-- Marks that every chunk of a run is stored: store_import_chunk refuses new
+-- ones with IMPORT_STAGING_CLOSED, and with chunks.requireClosedStaging
+-- finish_import_run waits for it. Closing again keeps the first time; a run
+-- that is not pending or running answers IMPORT_RUN_NOT_RUNNING.
+create or replace function "better_supabase"."close_import_staging"(run uuid)
+returns timestamptz
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_run "better_supabase"."import_runs";
+begin
+  select * into v_run from "better_supabase"."import_runs" r where r."id" = close_import_staging.run for update;
+  if not found then
+    raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
+  end if;
+  if v_run."status" not in ('pending', 'running') then
+    raise exception 'the import is not running' using errcode = 'PT409', hint = 'IMPORT_RUN_NOT_RUNNING';
+  end if;
+  update "better_supabase"."import_runs" r set "staging_closed_at" = coalesce(r."staging_closed_at", now())
+  where r."id" = close_import_staging.run
+  returning r."staging_closed_at" into v_run."staging_closed_at";
+  return v_run."staging_closed_at";
+end;
+$$;
+revoke execute on function "better_supabase"."close_import_staging"(uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."close_import_staging"(uuid) to service_role;
 
 -- Writes every pending chunk of a dry run in one transaction and rolls it back
 -- at the end, so a later entity resolves the rows an earlier one would create
@@ -14314,7 +14669,9 @@ set search_path = ''
 as $$
 declare
   v_canceled integer := 0;
+  v_failed integer := 0;
   v_cleared integer;
+  v_stale "better_supabase"."import_runs";
 begin
   update "better_supabase"."import_chunks" x set "items" = null
   where x."items" is not null
@@ -14324,7 +14681,7 @@ begin
           or (r."status" = 'failed' and r."finished_at" < now() - interval '7 days'))
       or (x."status" = 'failed' and x."done_at" < now() - interval '7 days'));
   get diagnostics v_cleared = row_count;
-  return jsonb_build_object('cleared', v_cleared, 'canceled', v_canceled);
+  return jsonb_build_object('cleared', v_cleared, 'canceled', v_canceled, 'failed', v_failed);
 end;
 $$;
 revoke execute on function "better_supabase"."import_chunk_maintenance"() from public, anon, authenticated;

@@ -24,6 +24,8 @@ import {
   chunkMaintenance,
   chunkSummary,
   chunkTable,
+  openWaveSql,
+  requireClosedStaging,
 } from "./imports-chunks.ts";
 import { importContract as contract } from "./imports-contract.ts";
 import {
@@ -122,7 +124,7 @@ function build(ctx: BlockSqlContext): string {
   const unique = `(${x("tenant")}, ${x("source")}, ${x("scope")}, ${x("entity")}, ${x("externalKey")}, ${x("role")})`;
 
   const runJson = (alias: string): string =>
-    `jsonb_build_object('id', ${alias}.${r("id")}, 'organizationId', ${alias}.${r("tenant")}, 'source', ${alias}.${r("source")}, 'status', ${alias}.${r("status")}, 'outcome', ${alias}.${r("outcome")}, 'plan', ${alias}.${r("plan")}, 'mapping', ${alias}.${r("mapping")}, 'counts', ${alias}.${r("counts")}, 'errors', ${alias}.${r("errors")}, 'dryRun', ${alias}.${r("dryRun")}, 'full', ${alias}.${r("full")}, 'inputChecksum', ${alias}.${r("inputChecksum")}, 'correlationId', ${alias}.${r("correlationId")}, 'mapperVersion', ${alias}.${r("mapperVersion")}, 'scopeAliases', ${alias}.${r("scopeAliases")}, 'leaseUntil', ${alias}.${r("leaseUntil")}, 'heartbeatAt', ${alias}.${r("heartbeatAt")}, 'createdBy', ${alias}.${r("createdBy")}, 'createdAt', ${alias}.${r("createdAt")}, 'startedAt', ${alias}.${r("startedAt")}, 'finishedAt', ${alias}.${r("finishedAt")}, 'issues', ${importIssueCounts(ctx, `${alias}.${r("id")}`)}, 'chunks', ${chunkSummary(ctx, `${alias}.${r("id")}`)})`;
+    `jsonb_build_object('id', ${alias}.${r("id")}, 'organizationId', ${alias}.${r("tenant")}, 'source', ${alias}.${r("source")}, 'status', ${alias}.${r("status")}, 'outcome', ${alias}.${r("outcome")}, 'plan', ${alias}.${r("plan")}, 'mapping', ${alias}.${r("mapping")}, 'counts', ${alias}.${r("counts")}, 'errors', ${alias}.${r("errors")}, 'dryRun', ${alias}.${r("dryRun")}, 'full', ${alias}.${r("full")}, 'inputChecksum', ${alias}.${r("inputChecksum")}, 'correlationId', ${alias}.${r("correlationId")}, 'mapperVersion', ${alias}.${r("mapperVersion")}, 'scopeAliases', ${alias}.${r("scopeAliases")}, 'leaseUntil', ${alias}.${r("leaseUntil")}, 'heartbeatAt', ${alias}.${r("heartbeatAt")}, 'stagingClosedAt', ${alias}.${r("stagingClosedAt")}, 'createdBy', ${alias}.${r("createdBy")}, 'createdAt', ${alias}.${r("createdAt")}, 'startedAt', ${alias}.${r("startedAt")}, 'finishedAt', ${alias}.${r("finishedAt")}, 'issues', ${importIssueCounts(ctx, `${alias}.${r("id")}`)}, 'chunks', ${chunkSummary(ctx, `${alias}.${r("id")}`)})`;
 
   const list = {
     name: "list_import_runs",
@@ -178,6 +180,7 @@ alter table ${runs} add column if not exists ${r("plan")} jsonb;
 alter table ${runs} add column if not exists ${r("outcome")} text;
 alter table ${runs} add column if not exists ${r("leaseUntil")} timestamptz;
 alter table ${runs} add column if not exists ${r("heartbeatAt")} timestamptz;
+alter table ${runs} add column if not exists ${r("stagingClosedAt")} timestamptz;
 alter table ${runs} drop constraint if exists ${sqlIdent(`${runsName}_status_check`)};
 ${ensureCheck(runs, `bsb_${runsName}_status`, status)}
 ${lockTable(runs, { read: true })}
@@ -781,16 +784,7 @@ begin
   if v_run.${r("status")} <> 'running' then
     ${conflict("IMPORT_RUN_NOT_RUNNING", "the import is not running")}
   end if;
-  if coalesce((v_run.${r("plan")} ->> 'unordered')::boolean, false) is distinct from true
-    and jsonb_typeof(v_run.${r("plan")} -> 'waves') = 'array'
-    and exists (
-      select 1 from jsonb_array_elements(v_run.${r("plan")} -> 'waves') with ordinality as w(wave, n)
-      where w.wave ? v_entity and exists (
-        select 1 from jsonb_array_elements(v_run.${r("plan")} -> 'waves') with ordinality as earlier(wave, n)
-        cross join lateral jsonb_array_elements_text(earlier.wave) dep(entity)
-        join ${ctx.table("chunks")} c on c.${ctx.col("chunks", "run")} = v_run_id
-          and c.${ctx.col("chunks", "entity")} = dep.entity and c.${ctx.col("chunks", "status")} <> 'done'
-        where earlier.n < w.n)) then
+  if ${openWaveSql(ctx, "v_run", "v_run_id", "v_entity")} then
     ${fail("IMPORT_DEPENDENCY_OPEN", "an earlier import wave still has open chunks", "55000")}
   end if;
 
@@ -913,7 +907,14 @@ begin
   if exists (select 1 from ${ctx.table("chunks")} c where c.${ctx.col("chunks", "run")} = v_run_id and c.${ctx.col("chunks", "status")} <> 'done') then
     ${conflict("IMPORT_CHUNKS_OPEN", "the import has chunks that are not done")}
   end if;
-  v_counts := v_run.${r("counts")};
+${
+  requireClosedStaging(ctx)
+    ? `  if v_run.${r("stagingClosedAt")} is null then
+    ${conflict("IMPORT_STAGING_OPEN", "the import's staging is not closed yet")}
+  end if;
+`
+    : ""
+}  v_counts := v_run.${r("counts")};
 
   if v_run.${r("full")} then
     for v_entity in select k.key from jsonb_object_keys(v_run.${r("counts")}) k(key) loop
