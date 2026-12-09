@@ -73,6 +73,16 @@ export type InvoicesSqlOptions = {
     readonly description?: string;
     readonly fields?: Readonly<Record<string, unknown>>;
   };
+  /**
+   * The one line the `open_item` import writes for the open balance.
+   * `description` replaces `openingTitleTemplate` on the line (`{number}` is
+   * the document number); `fields` sets columns your schema files add to the
+   * line table, such as a required line type.
+   */
+  readonly openItemLine?: {
+    readonly description?: string;
+    readonly fields?: Readonly<Record<string, unknown>>;
+  };
   readonly quoteLineValues?: Readonly<
     Record<string, Readonly<Record<string, string>>>
   >;
@@ -134,6 +144,8 @@ export const invoicesSqlOptions: BlockOptionsSchema<InvoicesSqlOptions> =
     depositKind: option.string(),
     depositLine:
       option.unknown<NonNullable<InvoicesSqlOptions["depositLine"]>>(),
+    openItemLine:
+      option.unknown<NonNullable<InvoicesSqlOptions["openItemLine"]>>(),
     quoteLineValues:
       option.unknown<NonNullable<InvoicesSqlOptions["quoteLineValues"]>>(),
     purchasePrefix: option.string({ default: "BILL-" }),

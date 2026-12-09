@@ -51,6 +51,14 @@ export interface InvoiceNames
     readonly description: string;
     readonly fields: Readonly<Record<string, unknown>>;
   };
+  /**
+   * `options.openItemLine`; `description` undefined keeps
+   * `openingTitleTemplate`.
+   */
+  readonly openItemLine: {
+    readonly description: string | undefined;
+    readonly fields: Readonly<Record<string, unknown>>;
+  };
   readonly quoteLineValues: Readonly<
     Record<string, Readonly<Record<string, string>>>
   >;

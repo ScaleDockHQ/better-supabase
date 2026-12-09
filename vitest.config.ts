@@ -14,7 +14,7 @@ export default defineConfig({
       "apps/examples/nextjs",
       "tests/bundle",
       "tests/next-build",
-      "tests/validation-centrakit",
+      "tests/validation-large-app",
       "tests/validation-recipes",
       "tests/validation-presets",
       "tests/validation-crm",

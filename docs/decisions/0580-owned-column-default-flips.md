@@ -15,4 +15,4 @@ ADR 0373 held the flip until the renames merged. They have, and `codemod owned-c
 
 ## Consequences
 
-An app that did not run the codemod loses the features whose columns its table lacks. The next `upgrade` output shows the missing statements, and doctor BS622 lists the columns. Declaring them restores the feature. The CentraKit and example fixtures declare theirs, and a unit test covers the flip and its opt-out.
+An app that did not run the codemod loses the features whose columns its table lacks. The next `upgrade` output shows the missing statements, and doctor BS622 lists the columns. Declaring them restores the feature. The large app and example fixtures declare theirs, and a unit test covers the flip and its opt-out.

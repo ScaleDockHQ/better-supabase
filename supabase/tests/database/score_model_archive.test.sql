@@ -111,7 +111,7 @@ select set_config(
 );
 select throws_ok(
   format('select better_supabase.restore_score_model(%L)', current_setting('test.model')),
-  '42501', null, 'another organization can''t restore the model'
+  'P0002', null, 'another organization can''t restore the model, which answers as missing'
 );
 
 select set_config(

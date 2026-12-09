@@ -8,7 +8,7 @@
 
 `bsb_document_freeze` is a deferred constraint trigger. Its function returned early when
 `importing()` was true, but the function runs at commit and `import_upsert_batch` restores the
-import flag before that. CentraKit measured 47,668 freezes, about 219 s, in one import.
+import flag before that. An adopter measured one freeze per issued invoice in one import, minutes in total.
 
 ## Decision
 

@@ -1,0 +1,24 @@
+{
+  "name": "@better-supabase/validation-large-app",
+  "private": true,
+  "description": "A large multi-tenant schema adopting every SaaS SQL module, against the local stack.",
+  "type": "module",
+  "scripts": {
+    "lint": "oxlint",
+    "sql:check": "better-supabase upgrade --check",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@better-supabase/typescript-config": "workspace:*",
+    "@supabase/supabase-js": "catalog:",
+    "@types/node": "catalog:",
+    "@types/pg": "catalog:",
+    "better-supabase": "workspace:*",
+    "oxlint": "catalog:",
+    "pg": "catalog:",
+    "temporal-polyfill": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

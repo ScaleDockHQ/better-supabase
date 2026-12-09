@@ -16,7 +16,7 @@ with `55000`, which PostgREST answers with 400, so an app could not tell a
 stale screen from a broken request. The leave block already had the rule
 that the requester decides only when nobody else can
 (`selfDecideWhenTopOfChain`, `otherDecider` in `approvals-tenant.ts`), but
-apps could not ask it, so CentraKit copied it into SQL of its own.
+apps could not ask it, so an adopting app copied it into SQL of its own.
 
 ## Decision
 

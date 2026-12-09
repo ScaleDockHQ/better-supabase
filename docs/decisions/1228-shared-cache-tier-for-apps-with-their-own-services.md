@@ -38,7 +38,7 @@ failed read for everyone.
 table guard to a `db` the app builds itself, and refuses a `db` that doesn't
 run as the caller: another user, the service role or no session.
 `inTenantFill` in `better-supabase/testing` runs a service the way a tenant
-fill does, and the CentraKit fixture tests a customer service under the guard.
+fill does, and the large app fixture tests a customer service under the guard.
 
 `postgresKeptLease()` in `better-supabase/cache-postgres` returns only the
 lease of `postgresKeptStore()`, and `vercelRuntimeCacheAdapter` takes it as
@@ -58,7 +58,7 @@ maintainer run on a preview deployment.
 
 ### Permission filters inside a shared function
 
-Added after 0.85, when CentraKit's payload functions all failed BS430 because
+Added after 0.85, when an adopter's payload functions all failed BS430 because
 each narrowed its rows with a provider helper that reads the caller. A
 provider may list such helpers in `permissionFilters`, each with the position
 of its permission key argument. BS430 admits a call to one when the key is a
