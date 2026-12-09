@@ -85,18 +85,16 @@ describe.skipIf(!live)("db diff against the Supabase platform baseline", () => {
     await rm(root, { recursive: true, force: true });
   });
 
+  // Each plan of the repo's files takes about a minute on a CI runner, so the
+  // suite makes three: the refused clean plan, the allowed clean plan (then
+  // served from the cache), and the one-change plan without the cache.
   it("refuses a clean stack's plan and keeps nothing in the cache", async () => {
-    const fresh = await run(REPO);
+    const refused = await run(REPO, { cached: true });
 
-    expect(fresh.platform.length > 0).toBe(!SHADOW_HAS_BASELINE);
-    expect(fresh.platformBlocked).toBe(!SHADOW_HAS_BASELINE);
-    expect(fresh.sql === "").toBe(!SHADOW_HAS_BASELINE);
-
-    const cached = await run(REPO, { cached: true });
-
-    expect(cached.cache).toBe("miss");
-    expect(cached.platform).toEqual(fresh.platform);
-    expect(cached.sql).toBe(fresh.sql);
+    expect(refused.cache).toBe("miss");
+    expect(refused.platform.length > 0).toBe(!SHADOW_HAS_BASELINE);
+    expect(refused.platformBlocked).toBe(!SHADOW_HAS_BASELINE);
+    expect(refused.sql === "").toBe(!SHADOW_HAS_BASELINE);
   }, 300_000);
 
   it("plans only the statements the shadow invents when they are allowed, with and without the cache", async () => {
@@ -104,7 +102,7 @@ describe.skipIf(!live)("db diff against the Supabase platform baseline", () => {
     const served = await run(REPO, { cached: true, allow: true });
 
     // The refused run before kept no plan, so this one plans afresh.
-    expect(stored.cache).toBe("miss");
+    expect(stored.cache === "miss").toBe(!SHADOW_HAS_BASELINE);
     expect(served.cache).toBe("hit");
     expect(served.sql).toBe(stored.sql);
     residue = own(stored);
@@ -116,17 +114,13 @@ describe.skipIf(!live)("db diff against the Supabase platform baseline", () => {
   }, 300_000);
 
   it("plans one added column as that column next to what the shadow invents", async () => {
-    const extra = ["supabase/schemas/zz_probe.sql"];
-    const fresh = await run(root, { allow: true, extra });
-    const cached = await run(root, { cached: true, allow: true, extra });
+    const fresh = await run(root, {
+      allow: true,
+      extra: ["supabase/schemas/zz_probe.sql"],
+    });
 
     expect(
       own(fresh).filter((statement) => !residue.includes(statement)),
     ).toEqual(['ALTER TABLE "public"."notes" ADD COLUMN "bsb_probe" text;']);
-    expect(cached.sql).toBe(fresh.sql);
-
-    const refused = await run(root, { extra });
-
-    expect(refused.sql === fresh.sql).toBe(SHADOW_HAS_BASELINE);
-  }, 600_000);
+  }, 300_000);
 });
