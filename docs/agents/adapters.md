@@ -18,6 +18,18 @@ the clients (`client`, `client/native`) and the local-first entries
   routes typed with `never` params (`src/edge/routes.ts`): a cast from the
   key-typed map to a record of handlers is not comparable.
 
+## Removed upstream adapters
+
+`@supabase/server` deprecated its Hono, H3, Elysia and NestJS adapters on
+2026-10-05 and removes them on 2026-12-01 (Supabase Middleware 1.0 went stable
+on 2026-09-30). None of better-supabase's adapters imports them, directly or
+through a re-export: the server and every adapter run on `@supabase/middleware`
+entries and the bridges in `src/bridges` (ADR 0008), and token verification
+uses core `@supabase/server` (ADR 1314). `tests/server/removed-upstream-apis.test.ts`
+fails on a new import of `@supabase/server/adapters/*` in the library, the apps
+or the scripts. `@supabase/server/middleware/*` and `/core` are supported.
+The row for this is in the Upstream issues page under `supabase/server`.
+
 ## Hooks
 
 - A hook reads the latest props from an effect through `useEffectEvent`, and
