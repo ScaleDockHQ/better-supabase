@@ -15,7 +15,6 @@ import { blockFields } from "../../core/block-fields.ts";
 import { withBlockHooks } from "../../core/block-hooks.ts";
 import { subjectRefOf } from "../../core/block-subjects.ts";
 import { requireTenant } from "../../core/block-tenant.ts";
-import { conditionsOf } from "../automations/automations.ts";
 import { compact } from "../sales-shared.ts";
 import {
   applyTemporal,
@@ -228,6 +227,19 @@ function stepsOf(value: unknown): SlaEscalationStep[] {
   );
 }
 
+/**
+ * The criteria column holds a tree that `upsert_sla_policy` checked with
+ * `rule_check`, so a group is enough here. The automations block's full check
+ * is left out to keep it out of this bundle.
+ */
+function isGroup(value: unknown): value is FilterQuery {
+  return (
+    isRecord(value) &&
+    value["type"] === "group" &&
+    Array.isArray(value["rules"])
+  );
+}
+
 function targetsOf(
   value: unknown,
 ): Readonly<Record<string, SlaTarget>> | undefined {
@@ -280,9 +292,7 @@ function policyOf(value: unknown): SlaPolicy {
     warnAtPercent: minutes(row["warn_at_percent"]) ?? 80,
     businessHours: row["business_hours"] === true,
     escalations: stepsOf(row["escalations"]),
-    criteria: isRecord(row["criteria"])
-      ? conditionsOf(row["criteria"])
-      : undefined,
+    criteria: isGroup(row["criteria"]) ? row["criteria"] : undefined,
     targets: targetsOf(row["targets"]),
     calendarId: optionalText(row["calendar_id"]),
     fields: isRecord(row["fields"]) ? row["fields"] : {},
