@@ -67,6 +67,25 @@ describe("recordGuard", () => {
     );
   });
 
+  it("hides the record with a read test other than a permission, such as membership", () => {
+    const member = recordGuard({
+      ...options,
+      read: { test: (tenant) => `${tenant} in (select app.my_orgs())` },
+    });
+
+    expect(member)
+      .toBe(`if not (auth.role() = 'service_role' or v_org in (select app.my_orgs())) then
+    ${MISSING}
+  end if;
+  if not (auth.role() = 'service_role' or app.can(v_org, 'notes.write')) then
+    ${FORBIDDEN}
+  end if;`);
+    expect(recordLeaks(guarded(member))).toEqual([]);
+    expect(recordGuard({ ...options, write: undefined })).not.toContain(
+      "notes.write",
+    );
+  });
+
   it("leaves nothing for doctor's BS125 check to report, where a bare permission guard does", () => {
     const bare = permissionGuard({
       scope,

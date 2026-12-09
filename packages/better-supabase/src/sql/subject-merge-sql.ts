@@ -147,6 +147,11 @@ export interface RecordMerge {
   readonly table: string;
   /** The SQL that refuses a caller who may not merge, for tenant `tenant`. */
   readonly guard: (tenant: string) => string;
+  /**
+   * The read check on each record before anything else looks at it: SQL that
+   * runs `missing` for a caller who can't read records in `tenant`.
+   */
+  readonly hidden: (tenant: string, missing: string) => string;
   readonly notFound: readonly [code: string, message: string];
   readonly invalid: readonly [code: string, message: string];
   /** Logical columns set to null on drop, such as a unique email. */
@@ -212,6 +217,8 @@ begin
   if v_keep.${col("id")} is null or v_drop.${col("id")} is null then
     ${fail(merge.notFound[0], merge.notFound[1], "P0002")}
   end if;
+  ${merge.hidden(`v_keep.${col("tenant")}`, fail(merge.notFound[0], merge.notFound[1], "P0002"))}
+  ${merge.hidden(`v_drop.${col("tenant")}`, fail(merge.notFound[0], merge.notFound[1], "P0002"))}
   if v_keep.${col("tenant")} <> v_drop.${col("tenant")} or v_keep.${col("id")} = v_drop.${col("id")} or v_drop.${col("mergedInto")} is not null then
     ${fail(merge.invalid[0], merge.invalid[1], "22023")}
   end if;

@@ -12,6 +12,7 @@ import {
 import { subjectInTenant } from "../subject-check-sql.ts";
 import {
   CODE_SYSTEMS,
+  medicationGuard,
   medicationJson,
   medicationKeys,
   medicationTimeZone,
@@ -288,9 +289,7 @@ begin
   if not found then
     ${fail("MEDICATION_ORDER_NOT_FOUND", "medication order not found", "P0002")}
   end if;
-  if not ${allowed(`v_row.${o("tenant")}`, prescribe)} then
-    ${forbidden("not allowed to prescribe medication")}
-  end if;
+  ${medicationGuard(ctx, `v_row.${o("tenant")}`, fail("MEDICATION_ORDER_NOT_FOUND", "medication order not found", "P0002"), prescribe, "not allowed to prescribe medication")}
   if approve_medication_order.signature_id is null then
     ${fail("MEDICATION_SIGNATURE_INVALID", "approving an order needs a signature", "22023")}
   end if;
@@ -449,9 +448,7 @@ begin
   if not found then
     ${medicationNotFound}
   end if;
-  if not ${allowed(`v_medication.${m("tenant")}`, prescribe)} then
-    ${forbidden("not allowed to change the medication catalog")}
-  end if;
+  ${medicationGuard(ctx, `v_medication.${m("tenant")}`, medicationNotFound, prescribe, "not allowed to change the medication catalog")}
   update ${medications} x set ${m("archivedAt")} = coalesce(x.${m("archivedAt")}, now())${touch("medications")}
   where x.${m("id")} = v_medication.${m("id")}
   returning x.* into v_medication;
@@ -475,9 +472,7 @@ begin
   if not found then
     ${medicationNotFound}
   end if;
-  if not ${allowed(`v_medication.${m("tenant")}`, prescribe)} then
-    ${forbidden("not allowed to change the medication catalog")}
-  end if;
+  ${medicationGuard(ctx, `v_medication.${m("tenant")}`, medicationNotFound, prescribe, "not allowed to change the medication catalog")}
   update ${medications} x set ${m("archivedAt")} = null${touch("medications")}
   where x.${m("id")} = v_medication.${m("id")}
   returning x.* into v_medication;
@@ -666,9 +661,7 @@ begin
   if not found then
     ${orderNotFound}
   end if;
-  if not ${allowed(`v_row.${o("tenant")}`, prescribe)} then
-    ${forbidden("not allowed to prescribe medication")}
-  end if;
+  ${medicationGuard(ctx, `v_row.${o("tenant")}`, orderNotFound, prescribe, "not allowed to prescribe medication")}
   if v_row.${o("status")} = 'stopped' then
     ${inactive}
   end if;
@@ -706,9 +699,7 @@ begin
   if not found then
     ${orderNotFound}
   end if;
-  if not ${allowed(`v_row.${o("tenant")}`, prescribe)} then
-    ${forbidden("not allowed to prescribe medication")}
-  end if;
+  ${medicationGuard(ctx, `v_row.${o("tenant")}`, orderNotFound, prescribe, "not allowed to prescribe medication")}
   if v_row.${o("status")} = 'stopped' then
     ${inactive}
   end if;
@@ -746,9 +737,7 @@ begin
   if not found then
     ${orderNotFound}
   end if;
-  if not ${allowed(`v_row.${o("tenant")}`, prescribe)} then
-    ${forbidden("not allowed to prescribe medication")}
-  end if;
+  ${medicationGuard(ctx, `v_row.${o("tenant")}`, orderNotFound, prescribe, "not allowed to prescribe medication")}
   if v_reason is null then
     ${reasonRequired}
   end if;

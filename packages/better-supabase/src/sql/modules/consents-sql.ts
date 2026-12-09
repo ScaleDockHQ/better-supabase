@@ -1,6 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { recordGuard } from "../record-guard.ts";
 import { fail, SERVICE_CALLER } from "../shared.ts";
 import {
   representationActive,
@@ -107,6 +108,17 @@ export interface ConsentsSql {
   readonly forbidden: (message: string) => string;
   readonly missing: string;
   readonly purposeMissing: string;
+  /**
+   * The guard after a purpose is loaded by id: a caller who isn't a member of
+   * its organization, the purposes' read test, gets `missing`, and a member
+   * without `permission` gets `CONSENT_FORBIDDEN` with `message`.
+   */
+  readonly purposeGuard: (
+    tenant: string,
+    missing: string,
+    permission?: string,
+    message?: string,
+  ) => string;
   readonly purposeJson: (row: string) => string;
   /** A consents row with its purpose row as JSON, `active` included. */
   readonly consentJson: (row: string, purpose: string) => string;
@@ -285,6 +297,16 @@ export function consentsSql(ctx: BlockSqlContext): ConsentsSql {
       "no such consent purpose",
       "P0002",
     ),
+    purposeGuard: (tenant, missing, permission, message = "") =>
+      recordGuard({
+        scope: ctx.scope,
+        tenant,
+        read: { test: (id) => `${id} in (select ${ctx.scope.members()})` },
+        write: permission,
+        missing,
+        forbidden: fail("CONSENT_FORBIDDEN", message),
+        service: SERVICE_CALLER,
+      }),
     purposeJson,
     consentJson,
     active,

@@ -6,7 +6,8 @@ import {
   SUPPLIER_STATUSES,
 } from "../../blocks/contacts/roles.ts";
 import { sqlString } from "../../core/template.ts";
-import { fail, SERVICE_CALLER, userGrant } from "../shared.ts";
+import { fail, userGrant } from "../shared.ts";
+import { partyGuard } from "./contacts-guard.ts";
 import { holderTypes } from "./qualifications-shared.ts";
 
 export { PARTY_ROLES } from "../../blocks/contacts/roles.ts";
@@ -308,9 +309,7 @@ ${lookup(names, party)}
   if v_kind is null then
     ${fail("PARTY_NOT_FOUND", "company or person not found", "P0002")}
   end if;
-  if not (${SERVICE_CALLER} or ${names.scope.can("v_tenant", names.write)}) then
-    ${fail("PARTY_FORBIDDEN", "not allowed to change companies and people")}
-  end if;
+  ${partyGuard(names, "v_tenant", fail("PARTY_NOT_FOUND", "company or person not found", "P0002"), names.write)}
   if not (v_roles <@ ${names.roles}) then
     ${fail("PARTY_ROLES_INVALID", "unknown party role", "22023")}
   end if;${updates}
@@ -386,9 +385,7 @@ ${lookup(names, party)}
   if v_kind is null then
     ${fail("PARTY_NOT_FOUND", "company or person not found", "P0002")}
   end if;
-  if not (${SERVICE_CALLER} or ${names.scope.can("v_tenant", names.approveSupplier)}) then
-    ${fail("PARTY_FORBIDDEN", "not allowed to approve suppliers")}
-  end if;
+  ${partyGuard(names, "v_tenant", fail("PARTY_NOT_FOUND", "company or person not found", "P0002"), names.approveSupplier, "not allowed to approve suppliers")}
   if v_status is not null and v_status not in (${statusList}) then
     ${fail("PARTY_SUPPLIER_STATUS_INVALID", "a supplier status is approved, conditional or blocked", "22023")}
   end if;
@@ -440,9 +437,7 @@ begin
   if v_tenant is null then
     ${fail("PARTY_NOT_FOUND", "company not found", "P0002")}
   end if;
-  if not (${SERVICE_CALLER} or ${names.scope.can("v_tenant", names.read)}) then
-    ${fail("PARTY_FORBIDDEN", "not allowed to read companies and people")}
-  end if;
+  ${partyGuard(names, "v_tenant", fail("PARTY_NOT_FOUND", "company not found", "P0002"), names.read)}
   v_gaps := ${gaps}(v_tenant, 'company', jsonb_build_object('holderId', ${name}.party::text));
   return case when exists (
     select 1 from jsonb_array_elements(v_gaps) g where g ->> 'status' in ('missing', 'expired')

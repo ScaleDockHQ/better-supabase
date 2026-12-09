@@ -6,6 +6,7 @@ import { DELIVERY_CHANNELS } from "../../blocks/contacts/roles.ts";
 import { sqlString } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { fail, SERVICE_CALLER, serviceGrant, userGrant } from "../shared.ts";
+import { partyGuard } from "./contacts-guard.ts";
 import { EMAIL_PATTERN } from "./contacts-identities.ts";
 import { lookup } from "./contacts-roles.ts";
 import { appUniqueIndex, lockModuleTable } from "./over-app.ts";
@@ -215,9 +216,7 @@ begin
   if v_tenant is null then
     return false;
   end if;
-  if not ${allowed("v_tenant", names.manage)} then
-    ${fail("PARTY_FORBIDDEN", "not allowed to manage payment terms")}
-  end if;
+  ${partyGuard(names, "v_tenant", "return false;", names.manage, "not allowed to manage payment terms")}
   delete from ${t("terms")} x where x.${x("id")} = delete_payment_term.id;
   return found;
 end;
@@ -243,9 +242,7 @@ ${lookup(names, "set_document_delivery_preferences.party")}
   if v_kind is null then
     ${fail("PARTY_NOT_FOUND", "company or person not found", "P0002")}
   end if;
-  if not ${allowed("v_tenant", names.write)} then
-    ${fail("PARTY_FORBIDDEN", "not allowed to change companies and people")}
-  end if;
+  ${partyGuard(names, "v_tenant", fail("PARTY_NOT_FOUND", "company or person not found", "P0002"), names.write)}
   if jsonb_typeof(set_document_delivery_preferences.prefs) is distinct from 'array'
     or jsonb_array_length(set_document_delivery_preferences.prefs) > 100
     or exists (

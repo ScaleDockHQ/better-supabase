@@ -88,6 +88,8 @@ describe("recordMergeFunction", () => {
     name: "merge_people",
     table: "people",
     guard: (tenant: string) => `perform guard(${tenant});`,
+    hidden: (tenant: string, missing: string) =>
+      `perform hidden(${tenant}, '${missing}');`,
     notFound: ["NOT_FOUND", "not found"],
     invalid: ["INVALID", "invalid"],
     clear: ["email"],
@@ -104,6 +106,9 @@ describe("recordMergeFunction", () => {
       "perform better_supabase.merge_subject_refs('better_supabase.people', merge_people.keep::text, merge_people.drop::text);",
     );
     expect(sql).toContain('perform guard(v_keep."tenant_id");');
+    expect(sql.indexOf('perform hidden(v_drop."tenant_id"')).toBeLessThan(
+      sql.indexOf("'INVALID'"),
+    );
     expect(sql).toContain(
       "perform record(merge_people.keep, merge_people.drop);",
     );

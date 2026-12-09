@@ -13,6 +13,7 @@ import {
   administrationJson,
   administrationRecord,
   doubleCheck,
+  medicationGuard,
   medicationJson,
   medicationKeys,
   medicationTimeZone,
@@ -223,6 +224,7 @@ begin
     ${fail("MEDICATION_ADMINISTRATION_NOT_FOUND", "medication dose not found", "P0002")}
   end if;
   select * into v_order from ${orders} x where x.${o("id")} = v_row.${a("order")};
+  ${medicationGuard(ctx, `v_order.${o("tenant")}`, fail("MEDICATION_ADMINISTRATION_NOT_FOUND", "medication dose not found", "P0002"))}
   if not ${mayAdminister("v_order")} then
     ${forbidden("not allowed to administer medication")}
   end if;
@@ -304,6 +306,7 @@ begin
   if not found then
     ${fail("MEDICATION_ORDER_NOT_FOUND", "medication order not found", "P0002")}
   end if;
+  ${medicationGuard(ctx, `v_order.${o("tenant")}`, fail("MEDICATION_ORDER_NOT_FOUND", "medication order not found", "P0002"))}
   if not ${mayAdminister("v_order")} then
     ${forbidden("not allowed to administer medication")}
   end if;

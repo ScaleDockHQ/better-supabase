@@ -154,9 +154,7 @@ begin
   if not found then
     ${q.kindMissing}
   end if;
-  if not ${q.allowed(`v_row.${k("tenant")}`, q.manage)} then
-    ${q.forbidden("not allowed to manage case kinds")}
-  end if;
+  ${q.hidden(`v_row.${k("tenant")}`, q.kindMissing, q.manage, "not allowed to manage case kinds")}
   if v_row.${k("archivedAt")} is null then
     update ${kinds} x set ${k("archivedAt")} = now(), ${k("updatedAt")} = now()
     where x.${k("id")} = v_row.${k("id")}
@@ -183,9 +181,7 @@ begin
   if not found then
     ${q.kindMissing}
   end if;
-  if not ${q.allowed(`v_row.${k("tenant")}`, q.manage)} then
-    ${q.forbidden("not allowed to manage case kinds")}
-  end if;
+  ${q.hidden(`v_row.${k("tenant")}`, q.kindMissing, q.manage, "not allowed to manage case kinds")}
   if v_row.${k("archivedAt")} is not null then
     update ${kinds} x set ${k("archivedAt")} = null, ${k("updatedAt")} = now()
     where x.${k("id")} = v_row.${k("id")}
@@ -480,6 +476,7 @@ function changeFunctions(q: CasesSql): string {
   if not found then
     ${q.missing}
   end if;
+  ${q.hidden(`v_row.${c("tenant")}`, q.missing)}
   if not ${q.ownerOr("v_row", q.write)} then
     ${q.forbidden("not allowed to change this case")}
   end if;
@@ -522,6 +519,7 @@ begin
   if not found then
     ${q.missing}
   end if;
+  ${q.hidden(`v_row.${c("tenant")}`, q.missing)}
   v_old := v_row;
   if not ${q.ownerOr("v_row", q.write)} then
     ${q.forbidden("not allowed to change this case")}
@@ -657,6 +655,7 @@ function actionFunctions(ctx: BlockSqlContext, q: CasesSql): string {
   if not found then
     ${q.missing}
   end if;
+  ${q.hidden(`v_row.${c("tenant")}`, q.missing)}
   if not ${q.ownerOr("v_row", q.write)} then
     ${q.forbidden("not allowed to change this case")}
   end if;
@@ -780,6 +779,7 @@ begin
     ${fail("CASE_ACTION_NOT_FOUND", "no such case action", "P0002")}
   end if;
   select * into v_row from ${cases} x where x.${c("id")} = v_action.${a("case")} for update;
+  ${q.hidden(`v_row.${c("tenant")}`, fail("CASE_ACTION_NOT_FOUND", "no such case action", "P0002"))}
   if not ${q.ownerOr("v_row", q.write)} then
     ${q.forbidden("not allowed to change this case")}
   end if;

@@ -139,9 +139,7 @@ begin
   if not found then
     ${q.missing}
   end if;
-  if not ${q.allowed(`v_row.${c("tenant")}`, q.read)} then
-    ${q.forbidden("not allowed to read cases")}
-  end if;
+  ${q.hidden(`v_row.${c("tenant")}`, q.missing)}
   select * into v_kind from ${kinds} x where x.${k("id")} = v_row.${c("kind")};
   return ${caseJson("v_row")} || jsonb_build_object(
     'kind', ${kindJson("v_kind")},

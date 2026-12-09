@@ -63,9 +63,9 @@ select is(
 );
 select throws_ok(
   $$select better_supabase.set_supplier_status((select id from ids where name = 'acme'), 'blocked')$$,
-  '42501',
-  'not allowed to approve suppliers',
-  'another organization''s owner can''t change the status'
+  'P0002',
+  'company or person not found',
+  'another organization''s owner gets the company as missing'
 );
 
 select * from finish();

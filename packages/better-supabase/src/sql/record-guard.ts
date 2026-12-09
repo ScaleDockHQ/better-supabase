@@ -15,13 +15,17 @@ export interface RecordGuardOptions {
   readonly scope: BlockSqlScope;
   /** The loaded record's organization, a SQL expression such as `v_tenant`. */
   readonly tenant: string;
-  /** The permission that lets a caller see the record. */
-  readonly read: string;
   /**
-   * The permission the function needs. Pass `read` again for a function that
-   * only reads the record.
+   * The permission that lets a caller see the record, or, for a block whose
+   * read path checks something else such as membership, that check as a SQL
+   * boolean expression of the organization (`{ test }`).
    */
-  readonly write: string;
+  readonly read: string | { readonly test: (tenant: string) => string };
+  /**
+   * The permission the function needs. Leave it out, or pass `read` again, for
+   * a function that only reads the record.
+   */
+  readonly write?: string | undefined;
   /**
    * The PL/pgSQL the function runs for an id that doesn't exist: a `raise` with
    * the block's not-found hint, or a `return`.
@@ -64,15 +68,22 @@ export function permissionGuard(options: PermissionGuardOptions): string {
 export function recordGuard(options: RecordGuardOptions): string {
   const { scope, tenant, service } = options;
 
-  const hidden = permissionGuard({
-    scope,
-    tenant,
-    service,
-    permission: options.read,
-    refused: options.missing,
-  });
+  const { read, write } = options;
 
-  if (options.write === options.read) {
+  const hidden =
+    typeof read === "string"
+      ? permissionGuard({
+          scope,
+          tenant,
+          service,
+          permission: read,
+          refused: options.missing,
+        })
+      : `if not (${service} or ${read.test(tenant)}) then
+    ${options.missing}
+  end if;`;
+
+  if (write === undefined || write === read) {
     return hidden;
   }
 
@@ -80,7 +91,7 @@ export function recordGuard(options: RecordGuardOptions): string {
     scope,
     tenant,
     service,
-    permission: options.write,
+    permission: write,
     refused: options.forbidden,
   });
 

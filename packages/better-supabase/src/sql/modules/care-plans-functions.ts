@@ -28,14 +28,17 @@ const titleCheck = (q: CarePlansSql, value: string, what: string): string => `
  * Loads plans row `id` into `v_plan` for update and checks the caller holds
  * `permission` and can read the client.
  */
-const getPlan = (q: CarePlansSql, id: string, permission: string): string => `
+const getPlan = (
+  q: CarePlansSql,
+  id: string,
+  permission: string,
+  missing = q.missing,
+): string => `
   select * into v_plan from ${q.plans} x where x.${q.p("id")} = ${id} for update;
   if not found then
     ${q.missing}
   end if;
-  if not ${q.allowed(`v_plan.${q.p("tenant")}`, permission)} then
-    ${q.forbidden("not allowed to change this care plan")}
-  end if;
+  ${q.hidden(`v_plan.${q.p("tenant")}`, missing, permission, "not allowed to change this care plan")}
   if not ${q.clientReadable("v_plan")} then
     ${q.forbidden("not allowed to read this client")}
   end if;`;
@@ -289,11 +292,11 @@ declare
 begin
   select * into v_row from ${problems} y where y.${pr("id")} = update_care_plan_problem.problem_id;
   if not found then
-    ${fail("CARE_PLAN_NOT_FOUND", "no such problem on a care plan", "P0002")}
-  end if;
+    ${q.problemMissing}
+  end if;${getPlan(q, `v_row.${pr("plan")}`, `case when (update_care_plan_problem.changes - 'status') = '{}'::jsonb then ${q.evaluate} else ${q.write} end`, q.problemMissing)}
   if jsonb_typeof(update_care_plan_problem.changes) is distinct from 'object' then
     ${q.invalid("changes must be an object")}
-  end if;${getPlan(q, `v_row.${pr("plan")}`, `case when (update_care_plan_problem.changes - 'status') = '{}'::jsonb then ${q.evaluate} else ${q.write} end`)}
+  end if;
   if v_plan.${p("status")} = 'archived' then
     ${q.archived}
   end if;
@@ -354,8 +357,8 @@ declare
 begin
   select * into v_problem from ${problems} y where y.${pr("id")} = create_care_plan_goal.problem_id;
   if not found then
-    ${fail("CARE_PLAN_NOT_FOUND", "no such problem on a care plan", "P0002")}
-  end if;${getPlan(q, `v_problem.${pr("plan")}`, q.write)}${draftOnly(q)}
+    ${q.problemMissing}
+  end if;${getPlan(q, `v_problem.${pr("plan")}`, q.write, q.problemMissing)}${draftOnly(q)}
   if jsonb_typeof(create_care_plan_goal.input) is distinct from 'object' then
     ${q.invalid("input must be an object")}
   end if;${titleCheck(q, "v_title", "a goal")}${objectCheck(q, "create_care_plan_goal.input", "measure")}${rankCheck(q, "create_care_plan_goal.input")}
@@ -393,10 +396,10 @@ begin
   select * into v_row from ${goals} z where z.${g("id")} = update_care_plan_goal.goal_id;
   if not found then
     ${q.goalMissing}
-  end if;
+  end if;${getPlan(q, `v_row.${g("plan")}`, `case when (update_care_plan_goal.changes - 'status') = '{}'::jsonb then ${q.evaluate} else ${q.write} end`, q.goalMissing)}
   if jsonb_typeof(update_care_plan_goal.changes) is distinct from 'object' then
     ${q.invalid("changes must be an object")}
-  end if;${getPlan(q, `v_row.${g("plan")}`, `case when (update_care_plan_goal.changes - 'status') = '{}'::jsonb then ${q.evaluate} else ${q.write} end`)}
+  end if;
   if v_plan.${p("status")} = 'archived' then
     ${q.archived}
   end if;
@@ -488,7 +491,7 @@ begin
   select * into v_goal from ${goals} z where z.${g("id")} = create_care_plan_action.goal_id;
   if not found then
     ${q.goalMissing}
-  end if;${getPlan(q, `v_goal.${g("plan")}`, q.write)}${draftOnly(q)}
+  end if;${getPlan(q, `v_goal.${g("plan")}`, q.write, q.goalMissing)}${draftOnly(q)}
   if jsonb_typeof(create_care_plan_action.input) is distinct from 'object' then
     ${q.invalid("input must be an object")}
   end if;${titleCheck(q, "v_title", "an action")}${checks("create_care_plan_action.input")}
@@ -536,11 +539,11 @@ declare
 begin
   select * into v_row from ${actions} w where w.${a("id")} = update_care_plan_action.action_id;
   if not found then
-    ${fail("CARE_PLAN_NOT_FOUND", "no such action on a care plan", "P0002")}
-  end if;
+    ${q.actionMissing}
+  end if;${getPlan(q, `v_row.${a("plan")}`, q.write, q.actionMissing)}
   if jsonb_typeof(update_care_plan_action.changes) is distinct from 'object' then
     ${q.invalid("changes must be an object")}
-  end if;${getPlan(q, `v_row.${a("plan")}`, q.write)}
+  end if;
   if v_plan.${p("status")} = 'archived' then
     ${q.archived}
   end if;

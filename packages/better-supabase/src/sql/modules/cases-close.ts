@@ -174,9 +174,7 @@ begin
   if not found then
     ${q.missing}
   end if;
-  if not ${q.allowed(`v_row.${c("tenant")}`, q.read)} then
-    ${q.forbidden("not allowed to read cases")}
-  end if;
+  ${q.hidden(`v_row.${c("tenant")}`, q.missing)}
   return ${fn("case_blockers_of")}(v_row);
 end;
 $$;
@@ -252,9 +250,7 @@ function transitions(ctx: BlockSqlContext, q: CasesSql): string {
   if not found then
     ${q.missing}
   end if;
-  if not ${q.allowed(`v_row.${c("tenant")}`, q.close)} then
-    ${q.forbidden("not allowed to close, cancel or reopen cases")}
-  end if;`;
+  ${q.hidden(`v_row.${c("tenant")}`, q.missing, q.close, "not allowed to close, cancel or reopen cases")}`;
 
   const reason = (name: string, arg: string): string =>
     `if length(${name}.${arg}) > 4000 then
@@ -280,6 +276,7 @@ begin
   if not found then
     ${q.missing}
   end if;
+  ${q.hidden(`v_row.${c("tenant")}`, q.missing)}
   if not ${q.ownerOr("v_row", q.close)} then
     ${q.forbidden("not allowed to close this case")}
   end if;

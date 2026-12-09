@@ -2,7 +2,8 @@ import type { BlockSqlContext } from "../context.ts";
 import type { PartyNames } from "./contacts-functions.ts";
 
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
-import { fail, SERVICE_CALLER, userGrant } from "../shared.ts";
+import { fail, userGrant } from "../shared.ts";
+import { partyGuard } from "./contacts-guard.ts";
 import { roleJson } from "./contacts-roles.ts";
 import { appUniqueIndex, lockModuleTable } from "./over-app.ts";
 
@@ -61,12 +62,6 @@ export function identityFunctions(
   // An identity under fixed keys, whatever the app names its columns.
   const json = (alias: string): string =>
     `jsonb_build_object('id', ${alias}.${ic("id")}, 'tenant_id', ${alias}.${ic("tenant")}, 'person_id', ${alias}.${ic("person")}, 'channel', ${alias}.${ic("channel")}, 'address', ${alias}.${ic("address")}, 'verified_at', ${verified ? `${alias}.${ic("verifiedAt")}` : "null"}, 'created_at', ${ctx.has("identities", "createdAt") ? `${alias}.${ic("createdAt")}` : "null"})`;
-
-  const guard = (
-    tenant: string,
-  ): string => `if not (${SERVICE_CALLER} or ${ctx.scope.can(tenant, names.write)}) then
-    ${fail("PARTY_FORBIDDEN", "not allowed to change companies and people")}
-  end if;`;
 
   const text = (key: string): string => `nullif(trim(input ->> '${key}'), '')`;
 
@@ -233,7 +228,7 @@ begin
   if v_tenant is null then
     ${fail("PARTY_NOT_FOUND", "person not found", "P0002")}
   end if;
-  ${guard("v_tenant")}
+  ${partyGuard(names, "v_tenant", fail("PARTY_NOT_FOUND", "person not found", "P0002"), names.write)}
   if v_channel is null or v_address is null then
     ${fail("PARTY_IDENTITY_INVALID", "an identity needs a channel and an address", "22023")}
   end if;
@@ -273,7 +268,7 @@ begin
   if v_tenant is null then
     return false;
   end if;
-  ${guard("v_tenant")}
+  ${partyGuard(names, "v_tenant", "return false;", names.write)}
   delete from ${t("identities")} i where i.${ic("id")} = delete_person_identity.identity;
   return true;
 end;

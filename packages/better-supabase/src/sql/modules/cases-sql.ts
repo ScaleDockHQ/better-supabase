@@ -2,6 +2,7 @@ import type { BlockSqlContext, ExtraColumn } from "../context.ts";
 
 import { isRecord } from "../../core/guards.ts";
 import { sqlString } from "../../core/template.ts";
+import { recordGuard } from "../record-guard.ts";
 import { entityType } from "../resolved-names.ts";
 import { extraFieldsJson, fail, SERVICE_CALLER } from "../shared.ts";
 import { OPERATIONS } from "./permissions-model.ts";
@@ -274,6 +275,17 @@ export interface CasesSql {
   readonly allowed: (tenant: string, permission: string) => string;
   /** `allowed`, or the caller owns the case in `row`. */
   readonly ownerOr: (row: string, permission: string) => string;
+  /**
+   * The guard after a lookup by id: a caller who can't read cases in `tenant`
+   * gets `missing`, and one without `permission` gets `CASE_FORBIDDEN` with
+   * `message`. Without `permission`, only the read check.
+   */
+  readonly hidden: (
+    tenant: string,
+    missing: string,
+    permission?: string,
+    message?: string,
+  ) => string;
   readonly invalid: (message: string) => string;
   readonly forbidden: (message: string) => string;
   readonly missing: string;
@@ -370,6 +382,16 @@ export function casesSql(ctx: BlockSqlContext): CasesSql {
     close: ctx.permission("close", OPERATIONS["cases.close"]),
     manage: ctx.permission("manage", OPERATIONS["cases.manage"]),
     allowed,
+    hidden: (tenant, missing, permission = read, message = "") =>
+      recordGuard({
+        scope: ctx.scope,
+        tenant,
+        read,
+        write: permission,
+        missing,
+        forbidden: fail("CASE_FORBIDDEN", message),
+        service: SERVICE_CALLER,
+      }),
     ownerOr: (row, permission) =>
       `(${allowed(`${row}.${c("tenant")}`, permission)} or (coalesce(${row}.${c("owner")} = (select auth.uid()), false) and ${allowed(`${row}.${c("tenant")}`, read)}))`,
     invalid: (message) => fail("CASE_INVALID", message, "22023"),
