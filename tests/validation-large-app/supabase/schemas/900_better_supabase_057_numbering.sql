@@ -1,6 +1,6 @@
 -- better-supabase module: numbering
 -- @bsb-block numbering@1 managed
--- @bsb-hash sha256:82c6fb07a82665701ef2fc33f0cedae0faf13a27e9782ca60de8427d06dbfae7
+-- @bsb-hash sha256:6a938fce0e5954f920882118dabfce1a93be9433935faad89efd9fb291f1cabb
 -- Gapless numbers per tenant, entity and period. next_number locks the row in the caller's transaction, and a trigger fills the document column so a separate round trip cannot open a gap.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -13,6 +13,29 @@ alter table "large_app"."organization_number_sequences" enable row level securit
 grant all on "large_app"."organization_number_sequences" to service_role;
 create unique index if not exists number_sequences_series_key on "large_app"."organization_number_sequences" ("tenant_id", "entity", "scope", "period");
 
+-- Numbering rules: per tenant and entity, the first enabled rule by priority
+-- whose scope (legal entity) and conditions match the row picks the pattern.
+-- Every rule keeps its own gapless counters, per legal entity and period.
+create table "better_supabase"."number_rules" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "entity" text not null,
+  "priority" integer not null constraint bsb_number_rules_priority_check check ("priority" >= 0 and "priority" <= 1000000),
+  "name" text not null default '',
+  -- The legal entity (its id as text; '' is the default entity). Null matches every entity.
+  "scope" text,
+  -- Column values the row must hold, as a jsonb object: {"currency": "EUR"}.
+  "conditions" jsonb not null default '{}'::jsonb constraint bsb_number_rules_conditions_check check (jsonb_typeof("conditions") = 'object'),
+  "format" text not null,
+  "period" text not null default 'format' constraint bsb_number_rules_period_check check ("period" in ('none', 'year', 'month', 'format')),
+  "enabled" boolean not null default true,
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now(),
+  unique ("tenant_id", "entity", "priority")
+);
+alter table "better_supabase"."number_rules" enable row level security;
+revoke all on "better_supabase"."number_rules" from public, anon, authenticated;
+grant all on "better_supabase"."number_rules" to service_role;
 create or replace function better_supabase.format_assigned_number(template text, n bigint, at timestamptz)
 returns text
 language plpgsql
@@ -262,6 +285,197 @@ end;
 $$;
 revoke execute on function "better_supabase"."set_fixed_number"(text, text, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."set_fixed_number"(text, text, text) to service_role;
+
+-- The first enabled rule of the tenant and entity, by priority, that matches
+-- the legal entity scope and the row (as jsonb). Returns the pattern with its
+-- {field:name} placeholders filled, the counter's series key and the period.
+-- No row: no rule matches, and the entity's own format applies.
+create or replace function "better_supabase"."number_rule_for"(p_tenant uuid, p_entity text, p_scope text, p_at timestamptz, p_row jsonb)
+returns table (rule_id uuid, rule_format text, rule_series text, rule_period text)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_rule record;
+  v_format text;
+  v_key text;
+  v_value text;
+  v_values text := '';
+begin
+  select r."id" as id, r."format" as format, r."period" as period
+  into v_rule
+  from "better_supabase"."number_rules" r
+  where r."tenant_id" = p_tenant
+    and r."entity" = p_entity
+    and r."enabled"
+    and (r."scope" is null or r."scope" = coalesce(p_scope, ''))
+    and p_row @> r."conditions"
+  order by r."priority", r."id"
+  limit 1;
+  if not found then
+    return;
+  end if;
+  v_format := v_rule.format;
+  for v_key in select (regexp_matches(v_rule.format, '\{field:([a-z_][a-z0-9_]*)\}', 'g'))[1] loop
+    v_value := p_row ->> v_key;
+    if v_value is null or v_value = '' or v_value ~ '[{}]' then
+      raise exception 'a field the number pattern uses is empty or holds a brace' using errcode = '22023', hint = 'NUMBER_RULE_FIELD_INVALID';
+    end if;
+    v_format := replace(v_format, '{field:' || v_key || '}', v_value);
+    v_values := v_values || chr(31) || v_value;
+  end loop;
+  return query select
+    v_rule.id,
+    v_format,
+    'rule:' || v_rule.id::text || ':' || coalesce(p_scope, '') || v_values,
+    case v_rule.period
+      when 'none' then ''
+      when 'year' then to_char(p_at at time zone 'utc', 'YYYY')
+      when 'month' then to_char(p_at at time zone 'utc', 'YYYY-MM')
+      else better_supabase.number_format_period(v_rule.format, p_at)
+    end;
+end;
+$$;
+revoke execute on function "better_supabase"."number_rule_for"(uuid, text, text, timestamptz, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."number_rule_for"(uuid, text, text, timestamptz, jsonb) to service_role;
+
+-- The next number of a rule's counter: the same lock-then-increment as
+-- next_number, so it is gapless in the caller's transaction and a rollback
+-- releases the number. Called by the numbering trigger, service role only.
+create or replace function "better_supabase"."next_rule_number"(p_tenant uuid, p_entity text, p_series text, p_period text)
+returns bigint
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_n bigint;
+begin
+  if not ((large_app.authz_actor_may_write())) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  declare
+    v_hook regprocedure := to_regprocedure('"public"."before_number_assign"(uuid, text, text)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid, $2::text, $3::text)', v_hook::oid::regproc)
+        using p_tenant, p_entity, p_period;
+    end if;
+  end;
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_tenant::text || ':' || p_entity || ':' || p_series || ':' || p_period, 0));
+  insert into "large_app"."organization_number_sequences" ("tenant_id", "entity", "scope", "period", "last_number")
+  values (p_tenant, better_supabase.as_column_type(p_entity, (null::"large_app"."organization_number_sequences")."entity"), p_series, p_period, 1)
+  on conflict ("tenant_id", "entity", "scope", "period")
+  do update set "last_number" = "large_app"."organization_number_sequences"."last_number" + 1, "updated_at" = now()
+  returning "last_number" into v_n;
+  perform "better_supabase".emit_event('number.assigned', jsonb_build_object('organizationId', p_tenant, 'entity', p_entity, 'period', p_period, 'number', v_n), 'number-sequences/' || p_entity, (p_tenant)::text, null, 'domain');
+  perform better_supabase.audit_event(
+    event_type => 'number.assigned',
+    category => 'data',
+    target_type => 'number_sequence',
+    record_id => p_entity,
+    summary => 'assigned ' || v_n::text,
+    tenant => (p_tenant)::uuid,
+    metadata => jsonb_build_object('organizationId', p_tenant, 'entity', p_entity, 'period', p_period, 'number', v_n)
+  );
+  declare
+    v_hook regprocedure := to_regprocedure('"public"."after_number_assign"(uuid, text, bigint)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid, $2::text, $3::bigint)', v_hook::oid::regproc)
+        using p_tenant, p_entity, v_n;
+    end if;
+  end;
+  return v_n;
+end;
+$$;
+revoke execute on function "better_supabase"."next_rule_number"(uuid, text, text, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."next_rule_number"(uuid, text, text, text) to service_role;
+
+-- Creates or replaces the rule at (tenant, entity, priority). The pattern
+-- takes {YYYY}, {YY}, {MM}, {DD}, a run of # for the counter (#####) and
+-- {field:column} for a column of the row; {n:5} and the lowercase date tokens
+-- of the entity formats work too. Exactly one counter is required.
+create or replace function "better_supabase"."put_number_rule"(
+  p_tenant uuid,
+  p_entity text,
+  p_priority integer,
+  p_format text,
+  p_scope text default null,
+  p_conditions jsonb default '{}'::jsonb,
+  p_period text default 'format',
+  p_name text default '',
+  p_enabled boolean default true
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_format text := coalesce(p_format, '');
+  v_id uuid;
+begin
+  if not ((large_app.authz_actor_may_write())) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (false) then
+    raise exception 'this sequence does not take rules' using errcode = '22023', hint = 'NUMBER_ENTITY_UNKNOWN';
+  end if;
+  v_format := replace(replace(replace(replace(v_format, '{YYYY}', '{yyyy}'), '{YY}', '{yy}'), '{MM}', '{mm}'), '{DD}', '{dd}');
+  while v_format ~ '#' loop
+    v_format := regexp_replace(v_format, '#+', '{n:' || length((regexp_match(v_format, '#+'))[1]) || '}');
+  end loop;
+  if length(v_format) not between 1 and 80
+    or (select count(*) from regexp_matches(v_format, '\{n(:[0-9]+)?\}', 'g')) <> 1 then
+    raise exception 'a rule pattern is 1 to 80 characters with exactly one counter, such as INV-{YYYY}-#####' using errcode = '22023', hint = 'NUMBER_RULE_INVALID';
+  end if;
+  if p_priority is null or p_priority not between 0 and 1000000
+    or coalesce(p_period, 'format') not in ('none', 'year', 'month', 'format')
+    or jsonb_typeof(coalesce(p_conditions, '{}'::jsonb)) <> 'object' then
+    raise exception 'a rule needs a priority from 0 to 1000000, a period of none, year, month or format, and object conditions' using errcode = '22023', hint = 'NUMBER_RULE_INVALID';
+  end if;
+  insert into "better_supabase"."number_rules" ("tenant_id", "entity", "priority", "name", "scope", "conditions", "format", "period", "enabled")
+  values (p_tenant, p_entity, p_priority, coalesce(p_name, ''), p_scope, coalesce(p_conditions, '{}'::jsonb), v_format, coalesce(p_period, 'format'), coalesce(p_enabled, true))
+  on conflict ("tenant_id", "entity", "priority")
+  do update set
+    "name" = excluded."name",
+    "scope" = excluded."scope",
+    "conditions" = excluded."conditions",
+    "format" = excluded."format",
+    "period" = excluded."period",
+    "enabled" = excluded."enabled",
+    "updated_at" = now()
+  returning "id" into v_id;
+  return v_id;
+end;
+$$;
+revoke execute on function "better_supabase"."put_number_rule"(uuid, text, integer, text, text, jsonb, text, text, boolean) from public, anon, authenticated;
+grant execute on function "better_supabase"."put_number_rule"(uuid, text, integer, text, text, jsonb, text, text, boolean) to service_role;
+
+-- Deletes the rule at (tenant, entity, priority). Its counters stay in
+-- number_sequences, so a rule put back at that priority never reuses a number.
+create or replace function "better_supabase"."delete_number_rule"(p_tenant uuid, p_entity text, p_priority integer)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not ((large_app.authz_actor_may_write())) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  delete from "better_supabase"."number_rules" r
+  where r."tenant_id" = p_tenant
+    and r."entity" = p_entity
+    and r."priority" = p_priority;
+  return found;
+end;
+$$;
+revoke execute on function "better_supabase"."delete_number_rule"(uuid, text, integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."delete_number_rule"(uuid, text, integer) to service_role;
 
 create or replace function "better_supabase"."number_format"(p_tenant uuid, p_entity text)
 returns text
