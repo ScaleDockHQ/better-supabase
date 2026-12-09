@@ -390,12 +390,9 @@ export const MCP_TOOLS: EntityApiEmitter = {
         ...(blockSchemas.length > 0 ? ["entityWireSchema"] : []),
       ];
 
-      const core =
-        has("list") ||
-        entity.tenant.list === true ||
-        Object.values(entity.tenant).some(Boolean)
-          ? ["dbError", "err"]
-          : [];
+      const usesTenant = Object.values(entity.tenant).some(Boolean);
+
+      const core = has("list") || usesTenant ? ["dbError", "err"] : [];
 
       const idSpec =
         'id: { kind: "string", minLength: 1, description: "The record\'s id." }';
@@ -478,7 +475,7 @@ export const MCP_TOOLS: EntityApiEmitter = {
                 ");",
                 "",
               ]),
-          ...(core.length > 0
+          ...(usesTenant
             ? [
                 "const noTenant = () =>",
                 '  err(dbError("forbidden", "The caller has no active organization"));',

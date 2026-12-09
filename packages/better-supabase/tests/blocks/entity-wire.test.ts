@@ -108,3 +108,34 @@ describe("entityWireSchema", () => {
     });
   });
 });
+
+describe("entityWireSchema on values it leaves alone", () => {
+  it("passes non-string Temporal values, unsafe numbers and plain fields to the schema", async () => {
+    const schema = entityWireSchema(
+      entitySchema<{ on?: Temporal.PlainDate; n?: bigint; tag?: string }>({
+        fields: {
+          on: { kind: "plainDate", optional: true },
+          n: { kind: "bigint", optional: true },
+          tag: { kind: "string", optional: true },
+        },
+      }),
+    );
+
+    const typed = Temporal.PlainDate.from("2027-02-03");
+
+    const kept = await schema["~standard"].validate({ on: typed, tag: "x" });
+
+    expect("value" in kept ? kept.value.on : undefined).toBe(typed);
+
+    const refused = await schema["~standard"].validate({ on: 5, n: 1.5 });
+
+    expect(refused.issues?.map((issue) => issue.path)).toStrictEqual([
+      ["on"],
+      ["n"],
+    ]);
+
+    const nulls = await schema["~standard"].validate({ on: undefined });
+
+    expect(nulls.issues).toHaveLength(1);
+  });
+});
