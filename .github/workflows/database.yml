@@ -116,6 +116,21 @@ jobs:
             sh -c 'printf %s "$SUPABASE_DB_URL" | pnpm better-supabase gen --save-snapshot --cwd . --db-url-stdin --check' \
             || { echo "supabase/snapshot.json is stale. Run pnpm supabase:reset, then pnpm better-supabase gen --save-snapshot --cwd ."; exit 1; }
 
+      - name: TEMP write the snapshot
+        if: failure()
+        run: |
+          # shellcheck disable=SC2016
+          pnpm exec dotenv -e .env.development.local -- \
+            sh -c 'printf %s "$SUPABASE_DB_URL" | pnpm better-supabase gen --save-snapshot --cwd . --db-url-stdin' || true
+
+      - name: TEMP upload the snapshot
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: tmp-snapshot
+          path: supabase/snapshot.json
+          retention-days: 1
+
       - name: pgTAP
         # supabase test db can't shard (supabase/cli#8000) and fails a file that prints nothing
         # for about six minutes (supabase/cli#8001). db test runs the files with psql on one
