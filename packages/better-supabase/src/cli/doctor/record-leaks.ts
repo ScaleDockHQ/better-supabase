@@ -567,6 +567,32 @@ const isNotFound = (event: BodyEvent): boolean =>
  * caller without access gets: the code and hint of that raise, or the return.
  */
 function fallbackOf(fn: ParsedFunction, event: BodyEvent): string | undefined {
+  const text = fallbackStatement(fn, event);
+
+  if (text === undefined) {
+    return undefined;
+  }
+
+  if (/^return\b/i.test(text)) {
+    return text.replaceAll(/\s+/g, " ").replace(/;$/, "");
+  }
+
+  const code =
+    /\berrcode\s*=\s*'([^']+)'/i.exec(text)?.[1]?.toUpperCase() ?? "P0001";
+
+  const hint = /\bhint\s*=\s*'([^']+)'/i.exec(text)?.[1] ?? "";
+
+  return `${code}${hint === "" ? "" : ` ${hint}`}`;
+}
+
+/**
+ * The statement right after the `if` of a raise or return that only a caller
+ * who passes an access check reaches: what everyone else gets.
+ */
+function fallbackStatement(
+  fn: ParsedFunction,
+  event: BodyEvent,
+): string | undefined {
   if (!asksAccess(event.condition) || /^\s*not\b/i.test(event.condition)) {
     return undefined;
   }
@@ -581,18 +607,30 @@ function fallbackOf(fn: ParsedFunction, event: BodyEvent): string | undefined {
   }
 
   const end = event.at + after[0].length;
-  const text = fn.body.slice(end - after[1]!.length, end);
 
-  if (/^return\b/i.test(text)) {
-    return text.replaceAll(/\s+/g, " ").replace(/;$/, "");
+  return fn.body.slice(end - after[1]!.length, end);
+}
+
+/** `fallbackOf` with the raise's message, as `answerText` gives it. */
+function fallbackText(
+  fn: ParsedFunction,
+  event: BodyEvent,
+): string | undefined {
+  const text = fallbackStatement(fn, event);
+
+  if (text === undefined || !/^raise\b/i.test(text)) {
+    return undefined;
   }
 
-  const code =
-    /\berrcode\s*=\s*'([^']+)'/i.exec(text)?.[1]?.toUpperCase() ?? "P0001";
-
-  const hint = /\bhint\s*=\s*'([^']+)'/i.exec(text)?.[1] ?? "";
-
-  return `${code}${hint === "" ? "" : ` ${hint}`}`;
+  return answerText({
+    kind: "raise",
+    condition: "",
+    code:
+      /\berrcode\s*=\s*'([^']+)'/i.exec(text)?.[1]?.toUpperCase() ?? "P0001",
+    hint: /\bhint\s*=\s*'([^']+)'/i.exec(text)?.[1] ?? "",
+    text,
+    at: 0,
+  });
 }
 
 const answerOf = (event: BodyEvent): string =>
@@ -664,7 +702,10 @@ function leakOf(fn: ParsedFunction): RecordLeak | undefined {
         event.kind === "raise" &&
         missing.kind === "raise" &&
         event.code === missing.code &&
-        answerText(event) !== answerText(missing)
+        answerText(event) !== answerText(missing) &&
+        // A raise only a reader reaches, with the missing answer after it
+        // for everyone else, still hides the record.
+        fallbackText(fn, event) !== answerText(missing)
       ) {
         return {
           schema: fn.schema,

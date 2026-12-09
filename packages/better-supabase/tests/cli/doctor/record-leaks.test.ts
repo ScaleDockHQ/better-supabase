@@ -159,6 +159,26 @@ $$;`;
     );
   });
 
+  it("skips another not-found only a reader reaches, with the missing answer for everyone else", () => {
+    const nested = leaky("edit_note").replace(
+      "  if not public.has_permission(v_org, 'notes.write') then\n    raise exception 'not allowed' using errcode = '42501', hint = 'NOTE_FORBIDDEN';\n  end if;",
+      "  if not public.has_permission(v_org, 'notes.write') then\n    if public.has_permission(v_org, 'notes.read') then\n      raise exception 'note not shared with you' using errcode = 'P0002', hint = 'NOTE_NOT_SHARED';\n    end if;\n    raise exception 'note not found' using errcode = 'P0002', hint = 'NOTE_NOT_FOUND';\n  end if;",
+    );
+
+    // Everyone else gets another not-found than a missing id: still a leak.
+    const other = nested.replace(
+      "    raise exception 'note not found' using errcode = 'P0002', hint = 'NOTE_NOT_FOUND';\n  end if;\n  update",
+      "    raise exception 'no note you can read' using errcode = 'P0002', hint = 'NOTE_NOT_FOUND';\n  end if;\n  update",
+    );
+
+    expect(nested).toContain("hint = 'NOTE_NOT_SHARED'");
+    expect(other).toContain("'no note you can read'");
+    expect(recordLeaks(nested)).toEqual([]);
+    expect(recordLeaks(other)).toMatchObject([
+      { kind: "not-found-then-other-not-found" },
+    ]);
+  });
+
   it("skips a refusal only a reader reaches, with the missing answer for everyone else", () => {
     const nested = leaky("edit_note").replace(
       "  if not public.has_permission(v_org, 'notes.write') then\n    raise exception 'not allowed' using errcode = '42501', hint = 'NOTE_FORBIDDEN';\n  end if;",
