@@ -99,15 +99,15 @@ select set_config(
 
 select throws_ok(
   format($$select better_supabase.transfer_allocation(%L, 'order', 'o5', null)$$, current_setting('t.b')),
-  '42501',
-  null,
-  'a stranger cannot move the allocation'
+  'P0002',
+  'allocation not found',
+  'a stranger cannot move the allocation, which answers as a missing one'
 );
 select throws_ok(
   format($$select better_supabase.release_allocation(%L)$$, current_setting('t.b')),
-  '42501',
-  null,
-  'a stranger cannot release the allocation'
+  'P0002',
+  'allocation not found',
+  'a stranger cannot release the allocation, which answers as a missing one'
 );
 
 select * from finish();

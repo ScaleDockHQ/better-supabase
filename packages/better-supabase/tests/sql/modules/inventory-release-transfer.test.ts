@@ -200,14 +200,15 @@ end $$;`,
 ${SETUP}
   v_id := (better_supabase.allocate_stock('${TENANT}', v_variant, v_here, 10, 'quote', 'q-1', 'l-1') ->> 'id')::uuid;
   -- An app's own security definer function runs as the owner with the caller's
-  -- claims: the checked function refuses, the unchecked one doesn't.
+  -- claims: the checked function refuses, the unchecked one doesn't. The caller
+  -- can't read the organization, so the allocation answers as a missing one.
   perform set_config('request.jwt.claims', '{"role":"authenticated","sub":"00000000-0000-4000-8000-0000000000aa"}', true);
   perform set_config('request.jwt.claim.role', 'authenticated', true);
   v_failed := false;
   begin
     perform better_supabase.transfer_allocation(v_id, 'order', 'o-1', 'l-1');
   exception when others then
-    v_failed := sqlerrm like '%not allowed%';
+    v_failed := sqlerrm = 'allocation not found';
   end;
   if not v_failed then
     raise exception 'the checked transfer ran without the permission';

@@ -355,7 +355,7 @@ declare
   v_active boolean;
 begin
   ${getLocation(ctx, "set_location_active.location")}
-  ${guard(names.scope, names.manage, "v_tenant")}
+  ${recordAccess(names, names.manage, "v_tenant", fail("INVENTORY_LOCATION_NOT_FOUND", "location not found", "P0002"))}
   update ${locations} x set ${loc.setActive("coalesce(set_location_active.active, true)")}, ${l("updatedAt")} = now()
   where x.${l("id")} = set_location_active.location;
   return true;
@@ -378,7 +378,7 @@ begin
   if v_tenant is null then
     return false;
   end if;
-  ${guard(names.scope, names.manage, "v_tenant")}
+  ${recordAccess(names, names.manage, "v_tenant", "return false;")}
   if exists (select 1 from ${ledger.table("accounts")} x join ${ledger.table("entries")} y on y.${le("account")} = x.${la("id")}
       where x.${la("tenant")} = v_tenant and x.${la("managedBy")} = 'inventory' and x.${la("kind")} = 'stock'
         and x.${la("metadata")} ->> 'locationId' = delete_location.location::text)
@@ -412,7 +412,13 @@ export function stockFunctions(
   ): string =>
     variantReorderBranch(
       ctx,
-      (tenant) => guard(names.scope, names.manage, tenant),
+      (tenant) =>
+        recordAccess(
+          names,
+          names.manage,
+          tenant,
+          fail("INVENTORY_VARIANT_NOT_FOUND", "variant not found", "P0002"),
+        ),
       name,
       check,
       set,
@@ -469,7 +475,7 @@ declare
   v_available numeric;
 begin
   ${getLocation(ctx, "adjust_stock.location")}
-  ${guard(names.scope, names.manage, "v_tenant")}
+  ${recordAccess(names, names.manage, "v_tenant", fail("INVENTORY_LOCATION_NOT_FOUND", "location not found", "P0002"))}
   ${variantCheck(ctx, "adjust_stock.variant", "v_tenant")}
   if adjust_stock.quantity is null or adjust_stock.quantity = 0 then
     ${fail("INVENTORY_QUANTITY_INVALID", "the quantity must not be zero", "22023")}
@@ -519,7 +525,7 @@ declare
   v_lot uuid := nullif(count_stock.detail ->> 'lotId', '')::uuid;
 begin
   ${getLocation(ctx, "count_stock.location")}
-  ${guard(names.scope, names.manage, "v_tenant")}
+  ${recordAccess(names, names.manage, "v_tenant", fail("INVENTORY_LOCATION_NOT_FOUND", "location not found", "P0002"))}
   ${variantCheck(ctx, "count_stock.variant", "v_tenant")}
   if count_stock.counted is null or count_stock.counted < 0 then
     ${fail("INVENTORY_QUANTITY_INVALID", "the counted quantity must be zero or more", "22023")}
@@ -565,7 +571,7 @@ declare
   v_active boolean;
 begin
   ${variant("set_reorder_point", pointCheck, [["reorderPoint", "set_reorder_point.reorder_point"]])}${getLocation(ctx, "set_reorder_point.location")}
-  ${guard(names.scope, names.manage, "v_tenant")}
+  ${recordAccess(names, names.manage, "v_tenant", fail("INVENTORY_LOCATION_NOT_FOUND", "location not found", "P0002"))}
   ${variantCheck(ctx, "set_reorder_point.variant", "v_tenant")}
   ${pointCheck}${levelSettingCheck("set_reorder_point", [["reorderPoint", "set_reorder_point.reorder_point"]])}
   ${levelUpsert(
@@ -592,7 +598,7 @@ declare
   v_active boolean;
 begin
   ${variant("set_reorder_quantity", quantityCheck, [["reorderQuantity", "set_reorder_quantity.reorder_quantity"]])}${getLocation(ctx, "set_reorder_quantity.location")}
-  ${guard(names.scope, names.manage, "v_tenant")}
+  ${recordAccess(names, names.manage, "v_tenant", fail("INVENTORY_LOCATION_NOT_FOUND", "location not found", "P0002"))}
   ${variantCheck(ctx, "set_reorder_quantity.variant", "v_tenant")}
   ${quantityCheck}${levelSettingCheck("set_reorder_quantity", [["reorderQuantity", "set_reorder_quantity.reorder_quantity"]])}
   ${levelUpsert(
@@ -636,8 +642,8 @@ declare
   v_tenant ${ctx.idType};
   v_active boolean;
 begin
-  ${variantReorderBranch(ctx, (tenant) => guard(names.scope, names.manage, tenant), name, check, set)}${getLocation(ctx, `${name}.location`)}
-  ${guard(names.scope, names.manage, "v_tenant")}
+  ${variantReorderBranch(ctx, (tenant) => recordAccess(names, names.manage, tenant, fail("INVENTORY_VARIANT_NOT_FOUND", "variant not found", "P0002")), name, check, set)}${getLocation(ctx, `${name}.location`)}
+  ${recordAccess(names, names.manage, "v_tenant", fail("INVENTORY_LOCATION_NOT_FOUND", "location not found", "P0002"))}
   ${variantCheck(ctx, `${name}.variant`, "v_tenant")}
   ${check}${reorderSettingCheck(ctx, "levels", `x.${lv("variant")} = ${name}.variant and x.${lv("location")} = ${name}.location`, set)}
   ${reorderUpsert(
@@ -741,7 +747,7 @@ declare
   v_expires timestamptz := coalesce(reserve_stock.expires_at, now() + interval '15 minutes');
 begin
   ${getLocation(ctx, "reserve_stock.location")}
-  ${guard(names.scope, names.reserve, "v_tenant")}
+  ${recordAccess(names, names.reserve, "v_tenant", fail("INVENTORY_LOCATION_NOT_FOUND", "location not found", "P0002"))}
   if not v_active then
     ${fail("INVENTORY_LOCATION_INACTIVE", "the location is inactive", "55000")}
   end if;
@@ -818,7 +824,7 @@ begin
   if not found then
     ${fail("INVENTORY_RESERVATION_NOT_FOUND", "reservation not found", "P0002")}
   end if;
-  ${guard(names.scope, names.reserve, "v_row.tenant")}
+  ${recordAccess(names, names.reserve, "v_row.tenant", fail("INVENTORY_RESERVATION_NOT_FOUND", "reservation not found", "P0002"))}
   if v_row.status <> 'active' then
     ${fail("INVENTORY_RESERVATION_CLOSED", "the reservation is no longer active", "55000")}
   end if;
@@ -857,7 +863,7 @@ begin
   if not found then
     return false;
   end if;
-  ${guard(names.scope, names.reserve, "v_row.tenant")}
+  ${recordAccess(names, names.reserve, "v_row.tenant", "return false;")}
   if v_row.status <> 'active' then
     return false;
   end if;
