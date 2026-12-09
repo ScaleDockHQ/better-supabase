@@ -2,6 +2,7 @@ import type { BlockSqlContext, ExtraColumn } from "../context.ts";
 
 import { isRecord } from "../../core/guards.ts";
 import { sqlString } from "../../core/template.ts";
+import { recordGuard } from "../record-guard.ts";
 import { extraFieldsJson, fail, SERVICE_CALLER } from "../shared.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 
@@ -312,6 +313,11 @@ export interface RisksSql {
   readonly invalid: (message: string) => string;
   readonly forbidden: (message: string) => string;
   readonly missing: string;
+  /**
+   * After a lookup by id: runs `missing` for a caller without `risks.read` in
+   * the risk's organization, as for an id that doesn't exist.
+   */
+  readonly hide: (tenant: string) => string;
   readonly closed: string;
   readonly matrixMissing: string;
   /** The score of `likelihood` and `impact` on matrix row `matrix`. */
@@ -357,6 +363,8 @@ export function risksSql(ctx: BlockSqlContext): RisksSql {
     has("assessments", column) ? `${row}.${a(column)}` : "null";
 
   const extras = ctx.extraColumns("risks", RISK_RESERVED);
+  const read = ctx.permission("read", OPERATIONS["risks.read"]);
+  const missing = fail("RISK_NOT_FOUND", "no such risk", "P0002");
 
   const relations =
     ctx.installed("relations") && ctx.of("relations").mode !== "custom"
@@ -386,7 +394,7 @@ export function risksSql(ctx: BlockSqlContext): RisksSql {
     defaultMatrix: defaultMatrixOf(ctx),
     versions: ctx.of("versions"),
     relations,
-    read: ctx.permission("read", OPERATIONS["risks.read"]),
+    read,
     write: ctx.permission("write", OPERATIONS["risks.write"]),
     assess: ctx.permission("assess", OPERATIONS["risks.assess"]),
     manage: ctx.permission("manage", OPERATIONS["risks.manage"]),
@@ -394,7 +402,16 @@ export function risksSql(ctx: BlockSqlContext): RisksSql {
       `(${SERVICE_CALLER} or (${tenant} is not null and ${ctx.can("tenant", tenant, permission)}))`,
     invalid: (message) => fail("RISK_INVALID", message, "22023"),
     forbidden: (message) => fail("RISK_FORBIDDEN", message),
-    missing: fail("RISK_NOT_FOUND", "no such risk", "P0002"),
+    missing,
+    hide: (tenant) =>
+      recordGuard({
+        scope: ctx.scope,
+        tenant,
+        read,
+        missing,
+        forbidden: missing,
+        service: SERVICE_CALLER,
+      }),
     closed: fail("RISK_CLOSED", "the risk is closed", "55000"),
     matrixMissing: fail(
       "RISK_MATRIX_NOT_FOUND",

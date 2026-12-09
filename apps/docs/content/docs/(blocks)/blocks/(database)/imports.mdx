@@ -212,21 +212,96 @@ and `customers` sets `search.statement: true` (see
 fire six search trigger calls instead of 3,000. The search index is refreshed
 once per record when the run closes.
 
-These blocks contribute targets:
+These blocks contribute targets (most only when they own their tables):
 
-| Block           | Entity                 | Writes                                                                                |
-| --------------- | ---------------------- | ------------------------------------------------------------------------------------- |
-| `catalog`       | `supplier_item`        | A supplier's price list row, by supplier and code                                     |
-| `catalog`       | `product_identifier`   | An EAN or a supplier or manufacturer code on a variant                                |
-| `catalog`       | `discount_group`       | A customer or product discount group, with the customers of a customer group          |
-| `catalog`       | `party_discount_group` | One party in one customer discount group, or out of it when the group is empty        |
-| `catalog`       | `discount_rule`        | A rule of the discount matrix, by group codes                                         |
-| `inventory`     | `stock_count`          | An open stock count with its lines, by location                                       |
-| `invoices`      | `invoice_allocation`   | A link from an existing receipt to an invoice, with no new ledger entry               |
-| `custom-fields` | `field_value`          | A custom field value of a record the record map knows, checked against its field type |
+| Block                | Entities                                                                                                                           |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `accounting`         | `accounting_account`, `accounting_journal`, `accounting_entry`, `accounting_opening_balance`                                       |
+| `assets`             | `asset`, `asset_identifier`, `meter_reading`, `due_check`                                                                          |
+| `attachments`        | `attachment`                                                                                                                       |
+| `catalog`            | `product`, `product_category`, `supplier_item`, `product_identifier`, `discount_group`, `discount_rule`, `party_discount_group`    |
+| `contacts`           | `party`, `party_contact`, `contact_method`, `party_location`, `party_bank_account`, `payment_term`, `document_delivery_preference` |
+| `custom-fields`      | `field_value`                                                                                                                      |
+| `data-lifecycle`     | `data_lifecycle_row`                                                                                                               |
+| `document-templates` | `document_template`, `document_text_block`                                                                                         |
+| `inventory`          | `stock_count`, `stock_allocation`                                                                                                  |
+| `invoices`           | `invoice`, `credit_note`, `open_item`, `invoice_allocation`                                                                        |
+| `orders`             | `order`                                                                                                                            |
+| `organizations`      | `organization_profile`                                                                                                             |
+| `quotes`             | `quote`                                                                                                                            |
+| `tax`                | `tax_code`, `tax_rate`                                                                                                             |
+| Your app             | Each key of `options.targets`, written by your own `write` function                                                                |
 
-The [catalog page](/docs/blocks/catalog#importing-price-lists-and-codes) lists
-the `data` each one takes.
+Each block's page lists the `data` its entities take, such as the
+[catalog page](/docs/blocks/catalog#importing-price-lists-and-codes) for price
+lists and codes.
+
+### Your own targets
+
+An app table gets a target the same way a block does, so an import into it
+needs no SQL outside the two functions the target names. A target for a
+`work_orders` table with a historical number:
+
+```sql title="supabase/schemas/public/functions/import_work_order.sql"
+create or replace function public.import_work_order(run uuid, item jsonb, subject_id text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant uuid := (item ->> 'tenant')::uuid;
+  v_data jsonb := item -> 'data';
+  v_id uuid;
+  v_updated timestamptz;
+begin
+  if subject_id is null then
+    insert into public.work_orders (tenant_id, number, title)
+    values (v_tenant, v_data ->> 'number', v_data ->> 'title')
+    returning id, updated_at into v_id, v_updated;
+  else
+    update public.work_orders set title = v_data ->> 'title', updated_at = now()
+    where id = subject_id::uuid and tenant_id = v_tenant
+    returning id, updated_at into v_id, v_updated;
+  end if;
+  return jsonb_build_object('subjectId', v_id::text, 'updatedAt', v_updated);
+end;
+$$;
+revoke execute on function public.import_work_order(uuid, jsonb, text) from public, anon, authenticated;
+grant execute on function public.import_work_order(uuid, jsonb, text) to service_role;
+
+create or replace function public.import_work_order_updated_at(subject_id text)
+returns timestamptz
+language sql
+stable
+security definer
+set search_path = ''
+as $$ select updated_at from public.work_orders where id = subject_id::uuid $$;
+revoke execute on function public.import_work_order_updated_at(text) from public, anon, authenticated;
+grant execute on function public.import_work_order_updated_at(text) to service_role;
+```
+
+With `work_order` in `config.recordTypes`, the bare name follows the
+convention and picks up both functions:
+
+```ts title="better-supabase.config.ts"
+blocks: [
+  { block: "imports", options: { targets: ["work_order"] } },
+],
+```
+
+`import_upsert_batch` passes `item.tenant` from the run, so a target never
+trusts a tenant from the file. An app target then behaves like a built-in
+one: its items go through the record map, the content hash, the conflict check
+against `updatedAt` and the chunks, and its counts, conflicts and issues
+appear under its entity name in the run. `better_supabase.import_entities()`
+(service role) lists it next to the block entities. `importTargetsOf` reads
+block manifests only, so an import page that lists what a file can fill adds
+the app's own entities from its config. An entity a block already imports
+needs `replaces: true` on the app's entry; without it `upgrade` names the
+clash. A numbered table can take a historical number with
+`set_fixed_number` (see [Numbering](/docs/blocks/numbering#imports-and-historical-numbers)),
+and a table numbered by its own trigger reads the number from `data` as above.
 
 Pass `target: { entity, item }` to `defineImport` and `hooks.upsertBatch` to
 `runImport` to write a file through the record map instead of `insert`.

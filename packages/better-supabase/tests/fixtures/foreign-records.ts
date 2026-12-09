@@ -258,7 +258,7 @@ export function foreignRecordTests(suite: ForeignRecordsSuite): void {
       .filter((file) => file.kind === "schema")
       .map((file) =>
         file.contents.replaceAll(
-          /^create extension[^;]*btree_gist[^;]*;$/gimu,
+          /^create extension[^;]*(?:btree_gist|pg_jsonschema)[^;]*;$/gimu,
           "",
         ),
       );
@@ -268,9 +268,16 @@ export function foreignRecordTests(suite: ForeignRecordsSuite): void {
       ...schema,
     ]);
 
+    // PGlite has no pg_jsonschema; a suite that needs its validator stubs it
+    // in `prelude`.
     const data = rendered
       .filter((file) => file.kind === "data")
-      .map((file) => file.contents);
+      .map((file) =>
+        file.contents.replaceAll(
+          /^create extension[^;]*pg_jsonschema[^;]*;$/gimu,
+          "",
+        ),
+      );
 
     const setup = `do $$
 declare
