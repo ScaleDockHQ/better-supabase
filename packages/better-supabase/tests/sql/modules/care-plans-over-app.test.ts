@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import type { AnyBlocksConfig } from "../../../src/config/blocks.ts";
+import type { LiteLayout } from "../../support/lite-layouts.ts";
 
 import { renderBlocks } from "../../../src/sql/render.ts";
-import { liteStack } from "../../../src/testing/lite.ts";
+import { liteLayouts } from "../../support/lite-layouts.ts";
 
 const TENANT = "11111111-1111-4111-8111-111111111111";
 
@@ -70,16 +71,14 @@ const SERVICE = `perform set_config('request.jwt.claims', '{"role":"service_role
 /** Lite migrates and seeds PGlite in process; booting takes a second or more. */
 const BOOT = { timeout: 120_000 };
 
-async function run(
-  check: string,
+const layoutOf = (
   layout: Parameters<typeof renderBlocks>[1] = {},
   app = "",
   modules: readonly string[] = BASE,
-): Promise<void> {
+): LiteLayout => {
   const files = renderBlocks(modules, layout);
 
-  await using stack = await liteStack({
-    driver: "pglite",
+  return {
     migrations: [
       ROLES,
       PGCRYPTO,
@@ -92,12 +91,9 @@ async function run(
       ...files
         .filter((file) => file.kind === "data")
         .map((file) => file.contents),
-      check,
     ],
-  });
-
-  expect(stack.url).not.toBe("");
-}
+  };
+};
 
 /**
  * Builds a draft for client c-1 with one problem, goal, intervention and
@@ -176,6 +172,37 @@ begin
 end;
 $$;`;
 
+const CODED: Parameters<typeof renderBlocks>[1] = {
+  modules: {
+    "care-plans": {
+      options: { codeSystems: ["icd-10"], measureKinds: ["sensor"] },
+    },
+  },
+};
+
+const WITH_SIGNATURES = [
+  ...BASE,
+  "approvals",
+  "tasks",
+  "signatures",
+  "notifications",
+];
+
+// One database per layout for the file; each check is rolled back.
+const db = liteLayouts([
+  layoutOf(),
+  layoutOf({ modules: BLOCKS, ownTables: OWN_TABLES }, APP),
+  layoutOf(CODED),
+  layoutOf({}, "", WITH_SIGNATURES),
+]);
+
+const run = (
+  check: string,
+  layout: Parameters<typeof renderBlocks>[1] = {},
+  app = "",
+  modules: readonly string[] = BASE,
+): Promise<void> => db.run(layoutOf(layout, app, modules), check);
+
 describe("care-plans over the app's table", BOOT, () => {
   it("drafts, publishes, evaluates, supersedes and archives a plan", async () => {
     await expect(run(LIFECYCLE)).resolves.toBeUndefined();
@@ -214,14 +241,6 @@ $$;`),
   });
 
   it("checks the code system, the measure kind and the review interval", async () => {
-    const layout = {
-      modules: {
-        "care-plans": {
-          options: { codeSystems: ["icd-10"], measureKinds: ["sensor"] },
-        },
-      },
-    };
-
     await expect(
       run(
         `do $$
@@ -235,7 +254,7 @@ begin
   perform better_supabase.create_care_plan_problem(v_id, '{"codeSystem": "snomed", "title": "B"}'::jsonb);
 end;
 $$;`,
-        layout,
+        CODED,
       ),
     ).rejects.toThrow(/code system/);
 
@@ -249,7 +268,7 @@ begin
   perform better_supabase.create_care_plan_action(v_goal, '{"kind": "measure", "measureKind": "seclusion", "title": "B"}'::jsonb);
 end;
 $$;`,
-        layout,
+        CODED,
       ),
     ).rejects.toThrow(/measureKind/);
 
@@ -295,7 +314,7 @@ end;
 $$;`,
         {},
         "",
-        [...BASE, "approvals", "tasks", "signatures", "notifications"],
+        WITH_SIGNATURES,
       ),
     ).resolves.toBeUndefined();
   });
