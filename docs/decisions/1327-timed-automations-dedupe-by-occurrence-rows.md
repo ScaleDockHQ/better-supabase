@@ -1,4 +1,4 @@
-# 1326: Timed automations dedupe by occurrence rows and start at activation
+# 1327: Timed automations dedupe by occurrence rows and start at activation
 
 - Status: accepted
 - Date: 2026-12-09
