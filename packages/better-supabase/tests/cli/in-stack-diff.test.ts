@@ -8,6 +8,7 @@ import type { PgDelta } from "../../src/cli/in-stack-diff.ts";
 
 import { createPlanStore } from "../../src/cli/cache/plan-store.ts";
 import {
+  CloneRefusedError,
   cloneStackDatabase,
   inStackDiff,
   isShadowFailure,
@@ -20,6 +21,49 @@ import {
 import { fakeConnect } from "./fixtures/fake-connect.ts";
 
 const STACK_URL = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+
+/** What the co-located shadow invents on a clean Supabase stack. */
+const PLATFORM_ACTIONS = [
+  {
+    sql: 'ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "public" REVOKE ALL ON TABLES FROM "anon";',
+    verb: "alter",
+    change: { kind: "attribute", name: "acl" },
+    dataLoss: "none",
+    subject: {
+      kind: "defaultPrivilege",
+      role: "postgres",
+      schema: "public",
+      objtype: "r",
+      grantee: "anon",
+    },
+  },
+  {
+    sql: 'REVOKE ALL ON TABLE "public"."todos" FROM "anon";',
+    verb: "drop",
+    dataLoss: "none",
+    subject: {
+      kind: "acl",
+      grantee: "anon",
+      target: { kind: "table", schema: "public", name: "todos" },
+    },
+  },
+  {
+    sql: 'REVOKE ALL ON SCHEMA "public" FROM "anon";',
+    verb: "drop",
+    dataLoss: "none",
+    subject: {
+      kind: "acl",
+      grantee: "anon",
+      target: { kind: "schema", name: "public" },
+    },
+  },
+  {
+    sql: 'DROP EXTENSION "uuid-ossp";',
+    verb: "drop",
+    dataLoss: "none",
+    subject: { kind: "extension", name: "uuid-ossp" },
+  },
+];
 
 describe("in-stack diff helpers", () => {
   it("recognises a shadow database that could not start", () => {
@@ -104,6 +148,10 @@ describe("inStackDiff", () => {
       applied?: string[];
       candidates?: FakeCandidate[];
       destructive?: boolean;
+      /** Adds the statements a co-located shadow invents on a Supabase stack. */
+      platform?: boolean;
+      /** Rejects the plan the way pg-delta's shadow load does. */
+      loadFails?: boolean;
       provisionFails?: boolean;
       loadDiagnostics?: {
         code: string;
@@ -148,7 +196,23 @@ describe("inStackDiff", () => {
     });
 
     const delta = {
-      supabaseProfile: { id: "supabase" },
+      supabaseProfile: { id: "supabase", policy: { id: "supabase" } },
+      flattenPolicy: () => ({
+        assumedDefaultGrants: [
+          {
+            creatingRole: "postgres",
+            schema: "public",
+            objtype: "r",
+            grantee: "anon",
+          },
+          {
+            creatingRole: "postgres",
+            schema: null,
+            objtype: "r",
+            grantee: "anon",
+          },
+        ],
+      }),
       isBlockingDiagnostic: (
         item: { code: string; severity: string },
         flags: { strictCoverage?: boolean },
@@ -206,16 +270,43 @@ describe("inStackDiff", () => {
         accepted.push(planOptions.acceptRenames ?? []);
         profiles.push(planOptions.profile.id);
 
+        if (options.loadFails === true) {
+          const error = Object.assign(
+            new Error(
+              "shadow load stuck after 5 round(s): 1 file(s) cannot apply",
+            ),
+            {
+              name: "ShadowLoadError",
+              details: [
+                {
+                  message:
+                    "function extensions.uuid_generate_v4() does not exist",
+                },
+                { code: "no_message" },
+              ],
+            },
+          );
+
+          return Promise.reject(error);
+        }
+
         return Promise.resolve({
           plan: {
             renameCandidates: options.candidates ?? [],
             actions: [
-              { sql: "create table a ()", verb: "create", dataLoss: "none" },
+              {
+                sql: "create table a ()",
+                verb: "create",
+                dataLoss: "none",
+                subject: { kind: "table", schema: "app", name: "a" },
+              },
               {
                 sql: "drop table b;",
                 verb: "drop",
                 dataLoss: options.destructive === true ? "destructive" : "none",
+                subject: { kind: "table", schema: "app", name: "b" },
               },
+              ...(options.platform === true ? PLATFORM_ACTIONS : []),
             ],
           },
           loadDiagnostics: options.loadDiagnostics ?? [],
@@ -465,6 +556,65 @@ describe("inStackDiff", () => {
     expect(result.proof).toMatchObject({ status: "skipped" });
   });
 
+  it("gives the sessions that held the stack as the reason the proof was skipped", async () => {
+    const refused = new CloneRefusedError(new Error("in use"), [
+      { role: "worker", application: "", superuser: false },
+    ]);
+
+    const result = await inStackDiff({
+      ...harness().base,
+      prove: true,
+      cloneStack: () => Promise.reject(refused),
+    });
+
+    expect(result.proof).toEqual({
+      status: "skipped",
+      reason:
+        "the stack could not be cloned: `create database ... template` needs the stack's database to have no other session, and a session as worker stayed connected",
+    });
+  });
+
+  it("refuses the statements the shadow invents unless they are allowed", async () => {
+    const refused = await inStackDiff(harness({ platform: true }).base);
+
+    expect(refused.sql).toBe("");
+    expect(refused.platformBlocked).toBe(true);
+    expect(refused.platform.map((statement) => statement.kind)).toEqual([
+      "default privileges",
+      "default grant",
+      "default grant",
+      "extension",
+    ]);
+
+    const allowed = await inStackDiff({
+      ...harness({ platform: true }).base,
+      allowPlatformStatements: true,
+    });
+
+    expect(allowed.platformBlocked).toBe(false);
+    expect(allowed.sql).toContain('DROP EXTENSION "uuid-ossp";');
+    expect(allowed.sql).toContain("create table a ()");
+  });
+
+  it("finds nothing to refuse in a plan of the files' own objects", async () => {
+    const result = await inStackDiff(harness().base);
+
+    expect(result.platform).toEqual([]);
+    expect(result.platformBlocked).toBe(false);
+  });
+
+  it("explains a shadow load that fails on an object Supabase starts with", async () => {
+    const h = harness({ loadFails: true });
+
+    await expect(inStackDiff(h.base)).rejects.toMatchObject({
+      code: "failed",
+      message: expect.stringMatching(
+        /shadow load stuck[\s\S]*uuid_generate_v4\(\) does not exist[\s\S]*does not start from the baseline[\s\S]*declarative sync/u,
+      ),
+    });
+    expect(h.events).toContain("cleanup");
+  });
+
   it("treats an unreadable migrations table as nothing applied", async () => {
     const h = harness();
 
@@ -694,6 +844,33 @@ describe("inStackDiff", () => {
       expect(printed(reused)).toBe(printed(fresh));
     });
 
+    it("keeps no plan it refused for the statements the shadow invents", async () => {
+      const refused = await inStackDiff(
+        cached(harness({ platform: true }).base),
+      );
+
+      expect(refused.platformBlocked).toBe(true);
+      expect(refused.cache).toBe("miss");
+
+      const again = harness({ platform: true });
+      const second = await inStackDiff(cached(again.base));
+
+      expect(second.cache).toBe("miss");
+      expect(again.events).toContain("plan supabase/schemas/a.sql");
+
+      const allowed = await inStackDiff({
+        ...cached(harness({ platform: true }).base),
+        allowPlatformStatements: true,
+      });
+
+      const hit = await inStackDiff(cached(harness({ platform: true }).base));
+
+      expect(allowed.cache).toBe("miss");
+      expect(hit.cache).toBe("hit");
+      expect(hit.platformBlocked).toBe(true);
+      expect(hit.sql).toBe("");
+    });
+
     it("plans again when the target fingerprint changes", async () => {
       await inStackDiff(cached(harness().base));
       fingerprint = "b";
@@ -881,7 +1058,10 @@ describe("inStackDiff", () => {
 });
 
 describe("cloneStackDatabase", () => {
-  function fakePool(failures: number) {
+  function fakePool(
+    failures: number,
+    sessions: Record<string, unknown>[] = [],
+  ) {
     const calls: string[] = [];
     let left = failures;
 
@@ -897,6 +1077,10 @@ describe("cloneStackDatabase", () => {
 
         if (text.startsWith("drop database")) {
           return Promise.reject(new Error("database is in use"));
+        }
+
+        if (text.includes("pg_roles")) {
+          return Promise.resolve({ rows: sessions });
         }
 
         return Promise.resolve({ rows: [] });
@@ -953,5 +1137,26 @@ describe("cloneStackDatabase", () => {
       "source database is being accessed",
     );
     expect(calls.at(-1)).toBe("end");
+  });
+
+  it("names the session that kept the stack from being copied", async () => {
+    const { open } = fakePool(2, [
+      {
+        role: "supabase_admin",
+        application: "pg_cron scheduler",
+        superuser: true,
+      },
+      { role: "postgres", application: "pg_net 0.20.4", superuser: false },
+    ]);
+
+    const refused = await cloneStackDatabase(STACK_URL, open).catch(
+      (error: unknown) => error,
+    );
+
+    expect(refused).toBeInstanceOf(CloneRefusedError);
+    expect((refused as CloneRefusedError).blockers).toHaveLength(2);
+    expect((refused as Error).message).toBe(
+      "the stack could not be cloned: `create database ... template` needs the stack's database to have no other session, and pg_cron scheduler as supabase_admin (a superuser) and pg_net 0.20.4 as postgres stayed connected. A stack that runs pg_cron cannot be cloned by the postgres role, which cannot end a superuser's session",
+    );
   });
 });

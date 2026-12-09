@@ -31,6 +31,11 @@ import {
 } from "../in-stack-diff.ts";
 import { requirePgDelta } from "../pg-delta-only.ts";
 import {
+  BASELINE_ADVICE,
+  BASELINE_REASON,
+  platformSummary,
+} from "../platform-statements.ts";
+import {
   declarativeSchemasDir,
   readSupabaseConfig,
   schemaPaths,
@@ -175,6 +180,11 @@ const DIFF_ARGS = {
     description:
       "Write the migration even when it drops tables or columns, or changes a column type",
   },
+  "allow-platform-statements": {
+    type: "boolean",
+    description:
+      "Write the migration even when it changes default privileges, drops an extension, or grants in a schema with default grants. The in-stack shadow invents these on a Supabase stack, so by default the diff stops",
+  },
   "no-strict-coverage": {
     type: "boolean",
     description:
@@ -184,6 +194,11 @@ const DIFF_ARGS = {
     type: "boolean",
     description:
       "Apply the plan to a clone of the local stack and refuse it unless it converges and keeps the data (disconnects the stack's services for a moment)",
+  },
+  "allow-unproven": {
+    type: "boolean",
+    description:
+      "With --prove, write the migration even when the stack could not be cloned for the proof. By default the diff stops",
   },
   "no-cache": {
     type: "boolean",
@@ -404,6 +419,7 @@ export async function runDbDiff(
     schemasDir: declarativeSchemasDir(toml, workflow),
     migrations,
     allowDataLoss: args["allow-data-loss"] === true,
+    allowPlatformStatements: args["allow-platform-statements"] === true,
     ...(config.sql.assumed === undefined
       ? {}
       : { assumed: config.sql.assumed }),
@@ -436,6 +452,7 @@ export async function runDbDiff(
     issues: result.issues,
     blocking: result.blocking,
     custom: result.custom,
+    platform: result.platform,
     ...(result.proof === undefined ? {} : { proof: result.proof }),
   };
 
@@ -448,6 +465,24 @@ export async function runDbDiff(
         .join(
           "\n",
         )}\nDeliver those objects in a migration or \`_custom/\` file, or run again with --no-strict-coverage to leave them out.`,
+      data,
+    };
+  }
+
+  if (result.platformBlocked) {
+    return {
+      code: 1,
+      errorCode: "check_failed",
+      error: platformRefusal(result),
+      data,
+    };
+  }
+
+  if (result.proof?.status === "skipped" && args["allow-unproven"] !== true) {
+    return {
+      code: 1,
+      errorCode: "check_failed",
+      error: `The plan was not proved, so nothing was written: ${result.proof.reason}.\nNo supported way copies a running Supabase stack for the proof yet. Run again with --allow-unproven to write the plan without one.`,
       data,
     };
   }
@@ -511,6 +546,24 @@ export async function runDbDiff(
     output: `Wrote ${display(config.root, path)}. Review it before you apply it.`,
     data: { ...data, file: display(config.root, path) },
   };
+}
+
+/** Why the plan was refused, what it holds, and what to use instead. */
+function platformRefusal(result: InStackDiffResult): string {
+  const warnings = result.diagnostics.flatMap((diagnostic) =>
+    diagnostic.code === "unmanaged_member_acl"
+      ? [`pg-delta: ${diagnostic.message}`]
+      : [],
+  );
+
+  return [
+    "The plan holds statements the in-stack shadow invents, so nothing was written:",
+    ...platformSummary(result.platform),
+    BASELINE_REASON,
+    ...[...new Set(warnings)].slice(0, 1),
+    BASELINE_ADVICE,
+    "Run again with --allow-platform-statements only if you mean to change default privileges or drop an extension.",
+  ].join("\n");
 }
 
 export const dbDiffCommand: AnyCommand = defineCliCommand({

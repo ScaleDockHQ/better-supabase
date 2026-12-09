@@ -17,6 +17,7 @@ import type { PlanCache, StoredPlan } from "./cache/plan-store.ts";
 import type { PgQueryable } from "./db.ts";
 import type { CliEnv } from "./env.ts";
 import type { PlanScope } from "./plan-scope.ts";
+import type { PlatformStatement } from "./platform-statements.ts";
 
 import { gatePlan } from "../create/index.ts";
 import { isStoredPlan, planKey } from "./cache/plan-store.ts";
@@ -30,6 +31,11 @@ import {
   scopedProfile,
   scopeKeyPart,
 } from "./plan-scope.ts";
+import {
+  BASELINE_ADVICE,
+  BASELINE_REASON,
+  platformStatements,
+} from "./platform-statements.ts";
 
 /**
  * Schemas the platform owns. The declarative files may add policies to their
@@ -133,6 +139,12 @@ export interface InStackDiffOptions {
   /** Let destructive actions through (`--allow-data-loss`). */
   readonly allowDataLoss?: boolean;
   /**
+   * Let the statements the co-located shadow invents through
+   * (`--allow-platform-statements`): default privilege changes, extension drops
+   * and grants in schemas with default grants (ADR 1325).
+   */
+  readonly allowPlatformStatements?: boolean;
+  /**
    * Schemas and pgmq queues the files do not own (`sql.assumed`). pg-delta
    * leaves them out of the plan, and the scope is part of the cache key.
    */
@@ -185,6 +197,16 @@ export interface InStackDiffResult {
   readonly blocking: readonly Diagnostic[];
   /** The proof's verdict, `skipped` with the reason when no clone was made. */
   readonly proof?: ProofResult;
+  /**
+   * The plan's statements the co-located shadow is known to invent, because it
+   * does not start from the Supabase platform baseline (ADR 1325).
+   */
+  readonly platform: readonly PlatformStatement[];
+  /**
+   * `true` when `platform` is not empty and `allowPlatformStatements` is off:
+   * nothing is written and no plan is cached.
+   */
+  readonly platformBlocked: boolean;
   /** `_custom/` files whose delivery to the database is not accounted for. */
   readonly custom: readonly CustomReport[];
   /**
@@ -470,12 +492,15 @@ export async function inStackDiff(
 
     log(`Planning ${String(files.length)} schema file(s) with pg-delta`);
 
-    const result = await delta.planSchemaFiles(
-      pair.target,
-      pair.scratch,
-      files,
-      { profile, ...PLAN_OPTIONS, acceptRenames: accept },
-    );
+    const result = await delta
+      .planSchemaFiles(pair.target, pair.scratch, files, {
+        profile,
+        ...PLAN_OPTIONS,
+        acceptRenames: accept,
+      })
+      .catch((cause: unknown) => {
+        throw shadowLoadFailure(cause);
+      });
 
     const entry = key === undefined ? undefined : toStored(delta, result);
 
@@ -535,8 +560,21 @@ export async function inStackDiff(
         !(isUnmodeledKind(diagnostic) && exempt.has(unmodeledKind(diagnostic))),
     );
 
+    const platform = platformStatements(
+      result.plan.actions,
+      defaultGrantSchemas(delta, profile),
+    );
+
+    const platformBlocked =
+      platform.length > 0 && options.allowPlatformStatements !== true;
+
+    // A refused plan is not kept, so the next run plans and refuses it again.
+    if (platformBlocked) {
+      pending.clear();
+    }
+
     const sql =
-      gate.blocked || blocking.length > 0
+      gate.blocked || blocking.length > 0 || platformBlocked
         ? ""
         : actionsSql(result.plan.actions);
 
@@ -562,6 +600,8 @@ export async function inStackDiff(
       diagnostics,
       skipped: [...result.skipped],
       blocking,
+      platform,
+      platformBlocked,
       ...(proof === undefined ? {} : { proof }),
     };
   } finally {
@@ -664,6 +704,123 @@ async function customDelivery(
 const quoteIdent = (name: string): string => `"${name.replaceAll('"', '""')}"`;
 
 /**
+ * The schemas whose create-time grants pg-delta's profile says the load
+ * database injects (`assumedDefaultGrants`, `public` on Supabase). The
+ * co-located shadow injects none of them.
+ */
+function defaultGrantSchemas(
+  delta: Pick<PgDelta, "flattenPolicy">,
+  profile: { readonly policy?: Parameters<PgDelta["flattenPolicy"]>[0] },
+): ReadonlySet<string> {
+  if (profile.policy === undefined) {
+    return new Set();
+  }
+
+  return new Set(
+    delta
+      .flattenPolicy(profile.policy)
+      .assumedDefaultGrants.flatMap((grant) =>
+        grant.schema === null ? [] : [grant.schema],
+      ),
+  );
+}
+
+const LOAD_DETAILS = 5;
+
+/**
+ * Pg-delta's shadow load failure with what it means here: a file that uses an
+ * object a Supabase database starts with (an extension's function, say) cannot
+ * load into a shadow that does not have it. Any other error is returned as is.
+ */
+export function shadowLoadFailure(cause: unknown): unknown {
+  if (!(cause instanceof Error) || cause.name !== "ShadowLoadError") {
+    return cause;
+  }
+
+  // SAFETY: pg-delta's ShadowLoadError carries `details: Diagnostic[]`; each
+  // entry is read only for a string `message`, checked below.
+  const details =
+    "details" in cause && Array.isArray(cause.details)
+      ? (cause.details as readonly { readonly message?: unknown }[])
+      : [];
+
+  const lines = details
+    .flatMap((detail) =>
+      typeof detail.message === "string" ? [`  ${detail.message}`] : [],
+    )
+    .slice(0, LOAD_DETAILS);
+
+  return new CliError(
+    "failed",
+    [
+      `pg-delta could not load the schema files into its shadow database: ${cause.message}`,
+      ...lines,
+      `If a file uses an extension or another object a Supabase database starts with, this is why: ${BASELINE_REASON}`,
+      BASELINE_ADVICE,
+    ].join("\n"),
+    { suggestion: "supabase db schema declarative sync" },
+  );
+}
+
+/** A session that kept the stack's database from being copied. */
+export interface CloneBlocker {
+  readonly role: string;
+  readonly application: string;
+  readonly superuser: boolean;
+}
+
+/** The stack could not be copied for the proof; names who held it. */
+export class CloneRefusedError extends Error {
+  readonly blockers: readonly CloneBlocker[];
+
+  constructor(cause: unknown, blockers: readonly CloneBlocker[]) {
+    const held = blockers
+      .map(
+        (blocker) =>
+          `${blocker.application === "" ? "a session" : blocker.application} as ${blocker.role}${blocker.superuser ? " (a superuser)" : ""}`,
+      )
+      .join(" and ");
+
+    const cron = blockers.some(
+      (blocker) => blocker.superuser && blocker.application.includes("pg_cron"),
+    )
+      ? ". A stack that runs pg_cron cannot be cloned by the postgres role, which cannot end a superuser's session"
+      : "";
+
+    super(
+      held === ""
+        ? `the stack could not be cloned (${cause instanceof Error ? cause.message : String(cause)})`
+        : `the stack could not be cloned: \`create database ... template\` needs the stack's database to have no other session, and ${held} stayed connected${cron}`,
+    );
+    this.name = "CloneRefusedError";
+    this.blockers = blockers;
+  }
+}
+
+/** The sessions on the source database other than ours. */
+async function cloneBlockers(
+  pool: PoolHandle,
+  source: string,
+): Promise<readonly CloneBlocker[]> {
+  const { rows } = await pool
+    .query<{
+      role: string | null;
+      application: string | null;
+      superuser: boolean | null;
+    }>(
+      "select a.usename as role, a.application_name as application, r.rolsuper as superuser from pg_stat_activity a left join pg_roles r on r.rolname = a.usename where a.datname = $1 and a.pid <> pg_backend_pid() order by 1, 2",
+      [source],
+    )
+    .catch(() => ({ rows: [] }));
+
+  return rows.map((row) => ({
+    role: row.role ?? "",
+    application: row.application ?? "",
+    superuser: row.superuser === true,
+  }));
+}
+
+/**
  * Copies the stack's database with `create database ... template`, which needs
  * no other session on the source. The stack's services are disconnected first
  * and reconnect on their own. Retries once because a service can reconnect
@@ -695,8 +852,10 @@ export async function cloneStackDatabase(
   try {
     await create().catch(create);
   } catch (cause) {
+    const blockers = await cloneBlockers(pool, source);
+
     await pool.end();
-    throw cause;
+    throw new CloneRefusedError(cause, blockers);
   }
 
   const clone = new URL(url);
@@ -762,7 +921,8 @@ async function exemptKinds(
 /**
  * Applies the plan to a clone of the stack and reports what pg-delta's proof
  * found: leftover drift, a failed action, or rows that changed. A stack that
- * cannot be cloned skips the proof with the reason; it never fails the diff.
+ * cannot be cloned skips the proof with the reason, and `db diff` fails on a
+ * skipped proof unless `--allow-unproven` is set (ADR 1325).
  */
 async function proveOnClone(
   delta: PgDelta,
@@ -783,7 +943,10 @@ async function proveOnClone(
   } catch (cause) {
     return {
       status: "skipped",
-      reason: `the stack could not be cloned (${cause instanceof Error ? cause.message : String(cause)})`,
+      reason:
+        cause instanceof CloneRefusedError
+          ? cause.message
+          : `the stack could not be cloned (${cause instanceof Error ? cause.message : String(cause)})`,
     };
   }
 
