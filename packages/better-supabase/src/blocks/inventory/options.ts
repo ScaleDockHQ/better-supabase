@@ -66,6 +66,15 @@ export type InventorySqlOptions = {
    * creating a second allocation. Default `false`.
    */
   readonly mergeTransfers?: boolean;
+  /**
+   * `true` checks the shape of a reorder setting, on stock levels and on the
+   * variant-wide settings: a reorder point needs a reorder quantity or a
+   * maximum, and a maximum is at least the reorder point. The setters refuse a
+   * call that breaks them with `INVENTORY_REORDER_INVALID`, so set the quantity
+   * or maximum before the point. The table checks are added not valid and
+   * validated once no row breaks them. Default `false`.
+   */
+  readonly reorderChecks?: boolean;
 };
 
 export const inventorySqlOptions: BlockOptionsSchema<InventorySqlOptions> =
@@ -83,4 +92,5 @@ export const inventorySqlOptions: BlockOptionsSchema<InventorySqlOptions> =
     releasedAllocations: option.string({ default: "keep" }),
     transferBackorders: option.boolean({ default: true }),
     mergeTransfers: option.boolean({ default: false }),
+    reorderChecks: option.boolean({ default: false }),
   });

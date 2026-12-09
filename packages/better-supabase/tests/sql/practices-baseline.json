@@ -266,7 +266,7 @@
     "row-triggers": 1
   },
   "inventory": {
-    "security-definer-functions": 355
+    "security-definer-functions": 367
   },
   "invitations": {
     "security-definer-functions": 78,

@@ -924,6 +924,7 @@ export const BLOCK_HINT_MESSAGES: Readonly<Record<BlockHint, string>> = {
   "INVENTORY_SERIAL_IN_STOCK": "A serial number is already in stock.",
   "INVENTORY_SERIAL_NOT_IN_STOCK": "A serial number isn't in stock at this location.",
   "INVENTORY_SUPPLIER_INVALID": "Supplier_type and supplier_id go together.",
+  "INVENTORY_SUPPLIER_NOT_FOUND": "Supplier not found in this organization.",
   "INVENTORY_TRACKING_INVALID": "Tracking must be one of none, lot, serial.",
   "INVENTORY_TRANSFER_NOT_FOUND": "Transfer not found.",
   "INVENTORY_TRANSFER_SAME_LOCATION": "A transfer needs two different locations.",

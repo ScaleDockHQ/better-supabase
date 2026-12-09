@@ -1,6 +1,6 @@
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:739d9ae244037b4acaab3b127d15b61c45846e0602b9a17dd60a25e8ea835a6e
+-- @bsb-hash sha256:71d9e679d3bdefe60226707fd5f8a6dc3c85d0282abfb4b47d818959b9d6351a
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2113,6 +2113,7 @@ revoke execute on function "better_supabase"."set_reorder_maximum"(uuid, uuid, n
 grant execute on function "better_supabase"."set_reorder_maximum"(uuid, uuid, numeric) to authenticated, service_role;
 
 -- Sets the supplier a level is reordered from, as a type and id of the app's.
+-- A type in config.recordTypes must name a record of the level's organization.
 -- Both null clear it.
 create or replace function "better_supabase"."set_reorder_supplier"(variant uuid, location uuid, supplier_type text, supplier_id text)
 returns boolean
@@ -2140,6 +2141,81 @@ begin
   if (set_reorder_supplier.supplier_type is null) <> (set_reorder_supplier.supplier_id is null) then
     raise exception 'supplier_type and supplier_id go together' using errcode = '22023', hint = 'INVENTORY_SUPPLIER_INVALID';
   end if;
+  if set_reorder_supplier.supplier_type in ('message', 'conversation', 'channel', 'company', 'person', 'deal', 'course', 'post', 'activity', 'quote', 'work_item', 'work_project', 'employee', 'ledger_account', 'invoice', 'product', 'product_variant', 'rfq', 'till', 'order', 'calendar_event', 'booking', 'asset', 'asset_location', 'lease', 'expense_report', 'expense_line', 'donation_fund', 'warranty_claim', 'work_order', 'shipment', 'contract', 'control', 'compliance_policy', 'qualification_type', 'risk', 'case', 'inspection', 'inspection_program', 'inspection_finding', 'form', 'meeting', 'meeting_decision', 'maintenance_plan', 'dam_usage_right', 'lims_sample', 'tax_code', 'production_order', 'work_center', 'bank_account', 'care_plan', 'incident', 'advisory', 'advisory_product', 'vulnerability', 'content_entry', 'document', 'customer', 'drive_node', 'organization', 'application', 'change_request', 'project', 'task') then
+    begin
+      if (case set_reorder_supplier.supplier_type
+      when 'message' then (select s."tenant_id"::text from "better_supabase"."messages" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'conversation' then (select s."tenant_id"::text from "better_supabase"."conversations" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'channel' then (select s."tenant_id"::text from "better_supabase"."channels" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'company' then (select s."tenant_id"::text from "better_supabase"."companies" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'person' then (select s."tenant_id"::text from "better_supabase"."people" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'deal' then (select s."tenant_id"::text from "better_supabase"."deals" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'course' then (select s."tenant_id"::text from "better_supabase"."courses" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'post' then (select s."tenant_id"::text from "better_supabase"."posts" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'activity' then (select s."tenant_id"::text from "better_supabase"."activities" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'quote' then (select s."tenant_id"::text from "better_supabase"."quotes" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'work_item' then (select s."tenant_id"::text from "better_supabase"."work_items" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'work_project' then (select s."tenant_id"::text from "better_supabase"."work_projects" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'employee' then (select s."tenant_id"::text from "better_supabase"."employees" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'ledger_account' then (select s."tenant_id"::text from "better_supabase"."ledger_accounts" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'invoice' then (select s."tenant_id"::text from "better_supabase"."invoices" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'product' then (select s."tenant_id"::text from "better_supabase"."products" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'product_variant' then (select s."tenant_id"::text from "better_supabase"."product_variants" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'rfq' then (select s."tenant_id"::text from "better_supabase"."rfqs" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'till' then (select s."tenant_id"::text from "better_supabase"."tills" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'order' then (select s."tenant_id"::text from "better_supabase"."orders" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'calendar_event' then (select s."tenant_id"::text from "better_supabase"."calendar_events" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'booking' then (select s."tenant_id"::text from "better_supabase"."bookings" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'asset' then (select s."tenant_id"::text from "better_supabase"."assets" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'asset_location' then (select s."tenant_id"::text from "better_supabase"."asset_locations" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'lease' then (select s."tenant_id"::text from "better_supabase"."leases" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'expense_report' then (select s."tenant_id"::text from "better_supabase"."expense_reports" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'expense_line' then (select s."tenant_id"::text from "better_supabase"."expense_lines" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'donation_fund' then (select s."tenant_id"::text from "better_supabase"."donation_funds" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'warranty_claim' then (select s."tenant_id"::text from "better_supabase"."warranty_claims" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'work_order' then (select s."tenant_id"::text from "better_supabase"."work_orders" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'shipment' then (select s."tenant_id"::text from "better_supabase"."shipments" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'contract' then (select s."tenant_id"::text from "better_supabase"."contracts" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'control' then (select s."tenant_id"::text from "better_supabase"."controls" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'compliance_policy' then (select s."tenant_id"::text from "better_supabase"."compliance_policies" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'qualification_type' then (select s."tenant_id"::text from "better_supabase"."qualification_types" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'risk' then (select s."tenant_id"::text from "better_supabase"."risks" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'case' then (select s."tenant_id"::text from "better_supabase"."cases" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'inspection' then (select s."tenant_id"::text from "better_supabase"."inspections" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'inspection_program' then (select s."tenant_id"::text from "better_supabase"."inspection_programs" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'inspection_finding' then (select s."tenant_id"::text from "better_supabase"."inspection_findings" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'form' then (select s."tenant_id"::text from "better_supabase"."forms" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'meeting' then (select s."tenant_id"::text from "better_supabase"."meetings" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'meeting_decision' then (select s."tenant_id"::text from "better_supabase"."meeting_decisions" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'maintenance_plan' then (select s."tenant_id"::text from "better_supabase"."maintenance_plans" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'dam_usage_right' then (select s."tenant_id"::text from "better_supabase"."dam_usage_rights" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'lims_sample' then (select s."tenant_id"::text from "better_supabase"."lims_samples" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'tax_code' then (select s."tenant_id"::text from "better_supabase"."tax_codes" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'production_order' then (select s."tenant_id"::text from "better_supabase"."production_orders" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'work_center' then (select s."tenant_id"::text from "better_supabase"."work_centers" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'bank_account' then (select s."tenant_id"::text from "better_supabase"."bank_accounts" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'care_plan' then (select s."tenant_id"::text from "better_supabase"."care_plans" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'incident' then (select s."tenant_id"::text from "better_supabase"."incidents" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'advisory' then (select s."tenant_id"::text from "better_supabase"."advisories" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'advisory_product' then (select s."tenant_id"::text from "better_supabase"."advisory_products" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'vulnerability' then (select s."tenant_id"::text from "better_supabase"."vulnerabilities" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'content_entry' then (select s."tenant_id"::text from "better_supabase"."content_entries" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'document' then (select s."tenant_id"::text from "better_supabase"."documents" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'customer' then (select s."organization_id"::text from "public"."customers" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'drive_node' then (select s."tenant_id"::text from "better_supabase"."drive_nodes" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'organization' then (select s."id"::text from "public"."organizations" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'application' then (select s."tenant_id"::text from "better_supabase"."applications" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'change_request' then (select s."organization_id"::text from "public"."change_requests" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'project' then (select s."organization_id"::text from "public"."projects" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      when 'task' then (select s."organization_id"::text from "public"."tasks" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
+      else null::text
+    end) is distinct from v_tenant::text then
+        raise exception 'supplier not found in this organization' using errcode = 'P0002', hint = 'INVENTORY_SUPPLIER_NOT_FOUND';
+      end if;
+    exception when invalid_text_representation then
+      raise exception 'supplier not found in this organization' using errcode = 'P0002', hint = 'INVENTORY_SUPPLIER_NOT_FOUND';
+    end;
+  end if;
   insert into "better_supabase"."stock_levels" as x ("tenant_id", "variant_id", "location_id", "reorder_supplier_type", "reorder_supplier_id")
   values (v_tenant, set_reorder_supplier.variant, set_reorder_supplier.location, set_reorder_supplier.supplier_type, set_reorder_supplier.supplier_id)
   on conflict ("variant_id", "location_id") do update
@@ -2149,6 +2225,73 @@ end;
 $$;
 revoke execute on function "better_supabase"."set_reorder_supplier"(uuid, uuid, text, text) from public, anon;
 grant execute on function "better_supabase"."set_reorder_supplier"(uuid, uuid, text, text) to authenticated, service_role;
+
+-- Clears the reorder setting of a level: its reorder point, quantity, maximum
+-- and supplier become null. The level and its stock stay. False when the
+-- variant has no level at the location. Another organization's location or
+-- variant fails as one that doesn't exist.
+create or replace function "better_supabase"."clear_level_reorder"(variant uuid, location uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant uuid;
+  v_active boolean;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select x."tenant_id", x."active" into v_tenant, v_active from "better_supabase"."inventory_locations" x where x."id" = clear_level_reorder.location;
+  if v_tenant is null then
+    raise exception 'location not found' using errcode = 'P0002', hint = 'INVENTORY_LOCATION_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'inventory.read'), false)) then
+    raise exception 'location not found' using errcode = 'P0002', hint = 'INVENTORY_LOCATION_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'inventory.manage'), false)) then
+    raise exception 'not allowed to change this inventory' using errcode = '42501', hint = 'INVENTORY_FORBIDDEN';
+  end if;
+  if not exists (select 1 from "better_supabase"."product_variants" cv where cv."id" = clear_level_reorder.variant and cv."tenant_id" = v_tenant) then
+    raise exception 'variant not found in this organization' using errcode = 'P0002', hint = 'INVENTORY_VARIANT_NOT_FOUND';
+  end if;
+  update "better_supabase"."stock_levels" x
+  set "reorder_point" = null, "reorder_quantity" = null, "max_level" = null, "reorder_supplier_type" = null, "reorder_supplier_id" = null, "updated_at" = now()
+  where x."variant_id" = clear_level_reorder.variant and x."location_id" = clear_level_reorder.location;
+  return found;
+end;
+$$;
+revoke execute on function "better_supabase"."clear_level_reorder"(uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."clear_level_reorder"(uuid, uuid) to authenticated, service_role;
+
+-- Clears every reorder setting that names supplier supplier_type/supplier_id,
+-- in organization tenant when given, and answers how many it changed. For the
+-- service role only: call it from a security definer after delete trigger on
+-- the supplier table, passing the deleted row's organization.
+create or replace function "better_supabase"."clear_reorder_supplier"(supplier_type text, supplier_id text, tenant uuid default null)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_rows integer;
+  v_cleared integer := 0;
+begin
+  if clear_reorder_supplier.supplier_type is null or clear_reorder_supplier.supplier_id is null then
+    raise exception 'supplier_type and supplier_id go together' using errcode = '22023', hint = 'INVENTORY_SUPPLIER_INVALID';
+  end if;
+  update "better_supabase"."stock_levels" x set "reorder_supplier_type" = null, "reorder_supplier_id" = null, "updated_at" = now()
+  where x."reorder_supplier_type" = clear_reorder_supplier.supplier_type and x."reorder_supplier_id" = clear_reorder_supplier.supplier_id
+    and (clear_reorder_supplier.tenant is null or x."tenant_id" = clear_reorder_supplier.tenant);
+  get diagnostics v_rows = row_count;
+  v_cleared := v_cleared + v_rows;
+  return v_cleared;
+end;
+$$;
+revoke execute on function "better_supabase"."clear_reorder_supplier"(text, text, uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."clear_reorder_supplier"(text, text, uuid) to service_role;
 
 -- What the books say is at a position now: a serial number counts 1 when it is
 -- in stock at the location; a bin or lot is that bucket; neither is the level's
@@ -5897,6 +6040,9 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
 
+-- Helpers for the module's policies and triggers have no entry point.
+
+
 create or replace function "api"."set_stock_item"(variant uuid, unit text, scale smallint, tracking text, tracks_expiry boolean, costing text, currency text)
 returns jsonb
 language sql
@@ -6154,6 +6300,15 @@ set search_path = ''
 as $$ select "better_supabase"."set_reorder_supplier"($1, $2, $3, $4) $$;
 revoke execute on function "api"."set_reorder_supplier"(uuid, uuid, text, text) from public, anon;
 grant execute on function "api"."set_reorder_supplier"(uuid, uuid, text, text) to authenticated, service_role;
+
+create or replace function "api"."clear_level_reorder"(variant uuid, location uuid)
+returns boolean
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."clear_level_reorder"($1, $2) $$;
+revoke execute on function "api"."clear_level_reorder"(uuid, uuid) from public, anon;
+grant execute on function "api"."clear_level_reorder"(uuid, uuid) to authenticated, service_role;
 
 create or replace function "api"."open_stock_count"(tenant uuid, location uuid, attrs jsonb default null)
 returns jsonb

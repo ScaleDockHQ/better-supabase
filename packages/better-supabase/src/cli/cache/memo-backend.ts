@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 
+import type { ModuleRenderEntry } from "../../sql/index.ts";
 import type { DiskStore } from "./disk-store.ts";
 import type { DiskModuleStore } from "./module-store.ts";
 
@@ -142,5 +143,34 @@ export async function installMemo(root: string): Promise<void> {
       active?.modules.flush();
       active?.facts.flush();
     });
+  }
+}
+
+/**
+ * Runs `run` with module renders held in memory, over the project's store when
+ * it has one. The first render of each module stays: a probe renders the
+ * baseline once, and each removal it tries renders again only the modules whose
+ * inputs the removal changed, because every other module's held render still
+ * reads the same layout. Nothing the run renders reaches the store, so a probe
+ * does not replace the project's renders with its trial ones.
+ */
+export async function withHeldRenders<T>(run: () => Promise<T>): Promise<T> {
+  const outer = active?.modules;
+  const held = new Map<string, ModuleRenderEntry>();
+
+  setModuleRenderStore({
+    salt: outer?.salt ?? "held",
+    get: (id) => held.get(id) ?? outer?.get(id),
+    set: (id, entry) => {
+      if (!held.has(id)) {
+        held.set(id, entry);
+      }
+    },
+  });
+
+  try {
+    return await run();
+  } finally {
+    setModuleRenderStore(outer);
   }
 }

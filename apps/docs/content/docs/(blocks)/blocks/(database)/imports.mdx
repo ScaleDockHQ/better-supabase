@@ -76,6 +76,12 @@ from `imports.resolve` points at a row that is gone, so a target with a foreign
 key to it fails. A contact of a customer created earlier in the same run is
 the typical case.
 
+`process_import_dry_run` reads and writes the block's chunk table
+(`tables.chunks`). Over an adopted chunk table it works through the column
+mapping, as long as the table keeps a unique key on the run, entity and chunk
+columns and its status column takes the block's values (`pending`, `claimed`,
+`done` and `failed`).
+
 Store every chunk of a dry run first, then call
 `imports.chunks.processDryRun(runId)` (`process_import_dry_run(run)`, service
 role). It writes every pending chunk in one transaction, in the waves of the
@@ -510,6 +516,12 @@ only. Like `upsert_location`, it fires no event; the location is created under
 the imports manage key the run already checked, not inventory's.
 
 ## Pull state for API sources
+
+`advance_import_pull` stores a staged page in the block's chunk table
+(`tables.chunks`), the same table `store_import_chunk` writes. An adopted
+chunk table works through its column mapping when it keeps a unique key on the
+run, entity and chunk columns and its status column takes the block's values,
+as for [dry runs across entities](#dry-runs-across-entities).
 
 An API source pulls pages from another system on a schedule. With
 `imports.options.pulls: "cursor"`, the block keeps one `import_pulls` row per

@@ -1,6 +1,9 @@
 import type { BlockSqlContext, BlockSqlTableSpec } from "../context.ts";
 
-import { fail, lockTable } from "../shared.ts";
+import { sqlString } from "../../core/template.ts";
+import { ensureCheck, fail, lockTable } from "../shared.ts";
+import { subjectTenant } from "../subject-check-sql.ts";
+import { registeredSubjects } from "../subject-registry.ts";
 
 /** Column accessors for one logical table. */
 const columns =
@@ -36,6 +39,250 @@ export const VARIANT_REORDER_TABLE: BlockSqlTableSpec = {
     "reorderSupplierId",
   ],
 };
+
+/** The tables that hold reorder settings. */
+type ReorderTable = "levels" | "variantReorder";
+
+/** The three numbers of a reorder setting. */
+const REORDER_NUMBERS: ReadonlySet<string> = new Set([
+  "reorderPoint",
+  "reorderQuantity",
+  "maxLevel",
+]);
+
+/**
+ * Whether `options.reorderChecks` is on: a reorder point needs a reorder
+ * quantity or a maximum, and a maximum is at least the reorder point. Off by
+ * default, because the setters write one number per call and a point set before
+ * its quantity is a valid step on the way.
+ */
+const reorderChecks = (ctx: BlockSqlContext): boolean =>
+  ctx.flag("reorderChecks", false);
+
+/**
+ * The two checks of `options.reorderChecks` over table `table`, as SQL over its
+ * unqualified columns: `shape` (a point needs a quantity or a maximum) and
+ * `max` (the maximum is at least the point). A check is left out when the table
+ * lacks its columns.
+ */
+function reorderTableChecks(
+  ctx: BlockSqlContext,
+  table: ReorderTable,
+): readonly { readonly name: string; readonly expression: string }[] {
+  const has = (column: string): boolean => ctx.has(table, column);
+  const c = columns(ctx, table);
+  const point = c("reorderPoint");
+
+  const ends = ["reorderQuantity", "maxLevel"]
+    .filter(has)
+    .map((column) => c(column));
+
+  const prefix =
+    table === "levels" ? "stock_levels" : ctx.tableName(table).name;
+
+  return [
+    ...(ends.length === 0
+      ? []
+      : [
+          {
+            name: `bsb_${prefix}_reorder_shape`,
+            expression: `${point} is null or ${ends.map((end) => `${end} is not null`).join(" or ")}`,
+          },
+        ]),
+    ...(has("maxLevel")
+      ? [
+          {
+            name: `bsb_${prefix}_reorder_max`,
+            expression: `${c("maxLevel")} is null or ${point} is null or ${c("maxLevel")} >= ${point}`,
+          },
+        ]
+      : []),
+  ];
+}
+
+/**
+ * The checks of `options.reorderChecks` on `table`, added not valid so a
+ * migration over rows that break them can't fail. The module's data step
+ * validates each one when no row breaks it (`reorderValidation`).
+ */
+export function reorderConstraints(
+  ctx: BlockSqlContext,
+  table: ReorderTable,
+): string {
+  if (!reorderChecks(ctx) || !ctx.hasTable(table)) {
+    return "";
+  }
+
+  return reorderTableChecks(ctx, table)
+    .map(
+      (check) =>
+        `\n${ensureCheck(ctx.table(table), check.name, check.expression, { notValid: true })}`,
+    )
+    .join("");
+}
+
+/**
+ * Validates each check of `options.reorderChecks` that is not valid yet, when
+ * no row breaks it, and otherwise raises a warning with the number of rows that
+ * break it and a query that finds them. A row that breaks one keeps the check
+ * unvalidated: new writes to that row, a stock movement included, then fail
+ * until its setting is fixed.
+ */
+export function reorderValidation(ctx: BlockSqlContext): string {
+  if (ctx.mode === "custom" || !reorderChecks(ctx)) {
+    return "";
+  }
+
+  const tables: readonly ReorderTable[] = ["levels", "variantReorder"];
+
+  return tables
+    .filter((table) => ctx.hasTable(table))
+    .flatMap((table) =>
+      reorderTableChecks(ctx, table).map(
+        (check) => `do $$
+declare
+  v_breaking bigint;
+begin
+  if exists (select 1 from pg_constraint where conrelid = ${sqlString(ctx.table(table))}::regclass
+      and conname = ${sqlString(check.name)} and not convalidated) then
+    select count(*) into v_breaking from ${ctx.table(table)} where not (${check.expression});
+    if v_breaking = 0 then
+      alter table ${ctx.table(table)} validate constraint ${check.name};
+    else
+      raise warning '% rows of % break check %, which stays not valid', v_breaking, ${sqlString(ctx.table(table))}, ${sqlString(check.name)}
+        using hint = ${sqlString(`select * from ${ctx.table(table)} where not (${check.expression})`)};
+    end if;
+  end if;
+end;
+$$;`,
+      ),
+    )
+    .join("\n");
+}
+
+/**
+ * PL/pgSQL that refuses a reorder setting the checks of `options.reorderChecks`
+ * would refuse, before a `set_reorder_*` function writes it. `set` holds the
+ * numbers the call writes; the others are read from the row `where` (over alias
+ * `x`) finds, or null without one.
+ */
+export function reorderSettingCheck(
+  ctx: BlockSqlContext,
+  table: ReorderTable,
+  where: string,
+  set: readonly (readonly [string, string])[],
+): string {
+  if (
+    !reorderChecks(ctx) ||
+    !set.some(([column]) => REORDER_NUMBERS.has(column))
+  ) {
+    return "";
+  }
+
+  const c = columns(ctx, table);
+
+  const value = (column: string): string => {
+    const given = set.find(([name]) => name === column);
+
+    if (given !== undefined) {
+      return given[1];
+    }
+
+    return ctx.has(table, column)
+      ? `(select x.${c(column)} from ${ctx.table(table)} x where ${where})`
+      : "null::numeric";
+  };
+
+  const point = value("reorderPoint");
+  const max = value("maxLevel");
+
+  const ends = ["reorderQuantity", "maxLevel"].filter((column) =>
+    ctx.has(table, column),
+  );
+
+  const needsEnd =
+    ends.length === 0
+      ? ""
+      : `
+  if ${point} is not null and ${ends.map((column) => `${value(column)} is null`).join(" and ")} then
+    ${fail("INVENTORY_REORDER_INVALID", "a reorder point needs a reorder quantity or a maximum", "22023")}
+  end if;`;
+
+  const order = ctx.has(table, "maxLevel")
+    ? `
+  if ${max} is not null and ${point} is not null and ${max} < ${point} then
+    ${fail("INVENTORY_REORDER_INVALID", "the maximum must be at least the reorder point", "22023")}
+  end if;`
+    : "";
+
+  return `${needsEnd}${order}`;
+}
+
+/**
+ * Wraps the upsert `upsert` of a reorder setter so that, with
+ * `options.reorderChecks`, an existing row is updated in place first. Postgres
+ * checks the row an insert proposes before `on conflict` turns it into an
+ * update, and that row holds only the number the call sets, so the shape check
+ * would refuse it.
+ */
+export function reorderUpsert(
+  ctx: BlockSqlContext,
+  table: ReorderTable,
+  where: string,
+  set: readonly (readonly [string, string])[],
+  upsert: string,
+): string {
+  if (!reorderChecks(ctx)) {
+    return upsert;
+  }
+
+  const c = columns(ctx, table);
+
+  return `update ${ctx.table(table)} x set ${set.map(([column, value]) => `${c(column)} = ${value}`).join(", ")}, ${c("updatedAt")} = now()
+  where ${where};
+  if not found then
+    ${upsert.trim()}
+  end if;`;
+}
+
+/**
+ * PL/pgSQL that refuses a reorder supplier of a type in `config.recordTypes`
+ * that names no record of tenant `tenant`. A type outside `config.recordTypes`
+ * has no table to check and is stored as given. A foreign key can't span the
+ * type and id pair, so this is the setter's check.
+ */
+export function supplierCheck(
+  ctx: BlockSqlContext,
+  type: string,
+  id: string,
+  tenant: string,
+): string {
+  const types = registeredSubjects(ctx.subjects, ctx.naming)
+    .filter((subject) => subject.tenant !== undefined)
+    .map((subject) => sqlString(subject.type));
+
+  if (types.length === 0) {
+    return "";
+  }
+
+  const missing = fail(
+    "INVENTORY_SUPPLIER_NOT_FOUND",
+    "supplier not found in this organization",
+    "P0002",
+  );
+
+  // An id that isn't of the record type's key type names no record.
+  return `
+  if ${type} in (${types.join(", ")}) then
+    begin
+      if ${subjectTenant(ctx, type, id)} is distinct from ${tenant}::text then
+        ${missing}
+      end if;
+    exception when invalid_text_representation then
+      ${missing}
+    end;
+  end if;`;
+}
 
 /** Whether the block keeps variant-wide reorder settings. */
 const variantReorder = (ctx: BlockSqlContext): boolean =>
@@ -87,7 +334,7 @@ create table if not exists ${t} (
   ${r("reorderPoint")} ${quantity} check (${r("reorderPoint")} >= 0),${optional}
   ${r("updatedAt")} timestamptz not null default now()
 );
-create index if not exists ${name}_tenant_idx on ${t} (${r("tenant")}, ${r("variant")});${key}
+create index if not exists ${name}_tenant_idx on ${t} (${r("tenant")}, ${r("variant")});${key}${reorderConstraints(ctx, "variantReorder")}
 ${lockTable(t, { read: true })}
 ${read("variantReorder")}
 `;
@@ -124,11 +371,17 @@ export function variantReorderBranch(
       ${fail("INVENTORY_VARIANT_NOT_FOUND", "variant not found", "P0002")}
     end if;
     ${guard("v_tenant")}
-    ${check}
-    insert into ${ctx.table("variantReorder")} as x (${r("tenant")}, ${r("variant")}, ${cols.join(", ")})
+    ${check}${reorderSettingCheck(ctx, "variantReorder", `x.${r("variant")} = ${name}.variant`, set)}
+    ${reorderUpsert(
+      ctx,
+      "variantReorder",
+      `x.${r("variant")} = ${name}.variant`,
+      set,
+      `insert into ${ctx.table("variantReorder")} as x (${r("tenant")}, ${r("variant")}, ${cols.join(", ")})
     values (v_tenant, ${name}.variant, ${set.map(([, value]) => value).join(", ")})
     on conflict (${r("variant")}) do update
-      set ${cols.map((column) => `${column} = excluded.${column}`).join(", ")}, ${r("updatedAt")} = now();
+      set ${cols.map((column) => `${column} = excluded.${column}`).join(", ")}, ${r("updatedAt")} = now();`,
+    )}
     return true;
   end if;
   `;

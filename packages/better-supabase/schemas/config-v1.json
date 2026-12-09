@@ -6929,6 +6929,10 @@
               "mergeTransfers": {
                 "type": "boolean",
                 "default": false
+              },
+              "reorderChecks": {
+                "type": "boolean",
+                "default": false
               }
             }
           }

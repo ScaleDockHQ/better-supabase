@@ -62,6 +62,12 @@ import {
 } from "./inventory-purchasing.ts";
 import { INVENTORY_READS, inventoryReads } from "./inventory-reads.ts";
 import {
+  reorderClearContract,
+  reorderClearFunctions,
+} from "./inventory-reorder-clear.ts";
+import {
+  reorderConstraints,
+  reorderValidation,
   VARIANT_REORDER_TABLE,
   variantReorderTable,
 } from "./inventory-reorder.ts";
@@ -229,6 +235,7 @@ const NAMES: BlockSqlNames = {
     "releasedAllocations",
     "transferBackorders",
     "mergeTransfers",
+    "reorderChecks",
   ],
   hooks: [
     "before_stock_adjust",
@@ -512,7 +519,7 @@ create table if not exists ${t("levels")} (
   primary key (${lv("variant")}, ${lv("location")})
 );
 create index if not exists stock_levels_location_idx on ${t("levels")} (${lv("location")});
-create index if not exists stock_levels_tenant_idx on ${t("levels")} (${lv("tenant")}, ${lv("variant")});
+create index if not exists stock_levels_tenant_idx on ${t("levels")} (${lv("tenant")}, ${lv("variant")});${reorderConstraints(ctx, "levels")}
 ${lockTable(t("levels"), { read: true })}
 ${read("levels")}
 ${variantReorderTable(ctx, read, variants, QUANTITY)}
@@ -662,7 +669,7 @@ function build(ctx: BlockSqlContext): string {
 -- weighted average cost, reservations with expiry, allocations with
 -- backorders, transfers, purchase requisitions and purchase orders with
 -- receiving into goods receipts.
-${tables(ctx, names)}${stockLedger(ctx, names)}${trackingFunctions(ctx, names)}${allocationFunctions(ctx, names)}${allocationImportFunctions(ctx, names)}${addressColumn(ctx)}${locationFunctions(ctx, names)}${addressFunctions(ctx, names)}${stockFunctions(ctx, names)}${countFunctions(ctx, names)}${reservationFunctions(ctx, names)}${transferFunctions(ctx, names)}${purchaseOrderFunctions(ctx, names)}${requisitionFunctions(ctx, names)}${inventoryReads(ctx)}${inventoryPages(ctx)}${accountingSourcesSql(ctx, inventoryAccountingSources(ctx))}`;
+${tables(ctx, names)}${stockLedger(ctx, names)}${trackingFunctions(ctx, names)}${allocationFunctions(ctx, names)}${allocationImportFunctions(ctx, names)}${addressColumn(ctx)}${locationFunctions(ctx, names)}${addressFunctions(ctx, names)}${stockFunctions(ctx, names)}${reorderClearFunctions(ctx, names)}${countFunctions(ctx, names)}${reservationFunctions(ctx, names)}${transferFunctions(ctx, names)}${purchaseOrderFunctions(ctx, names)}${requisitionFunctions(ctx, names)}${inventoryReads(ctx)}${inventoryPages(ctx)}${accountingSourcesSql(ctx, inventoryAccountingSources(ctx))}`;
 }
 
 const ALLOCATION_CONTRACT: readonly BlockSqlContractFunction[] = [
@@ -805,6 +812,7 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
           },
         ]
       : []),
+    ...reorderClearContract(ctx),
     {
       name: "reserve_stock",
       args: ["uuid", "uuid", "numeric", "text", "text", "timestamptz"],
@@ -951,6 +959,9 @@ export const INVENTORY: BlockSqlDefinition = {
   },
   contract,
   build,
+  data: reorderValidation,
+  // An app's own security definer trigger calls it; the Data API never does.
+  internal: ["clear_reorder_supplier"],
 };
 
 /** The optional reorder maximum and supplier columns of a stock level. */

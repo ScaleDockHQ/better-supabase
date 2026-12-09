@@ -204,8 +204,9 @@ export interface BlockSql {
   readonly ownTypes?: (ctx: BlockSqlContext) => readonly string[];
   /**
    * Functions granted to `anon` or `authenticated` only so the module's
-   * policies and triggers can call them as the client. `api` writes no entry
-   * point for them.
+   * policies and triggers can call them as the client, and service-role
+   * functions only the app's own SQL calls. `api` writes no entry point for
+   * them.
    */
   readonly internal?: readonly string[];
   /**
