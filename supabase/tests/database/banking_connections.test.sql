@@ -1,4 +1,4 @@
--- Bank connections and cross-source import dedupe (ADR 1326). The Acme owner
+-- Bank connections and cross-source import dedupe (ADR 1327). The Acme owner
 -- (…a1) links a bank account to a feed provider with a tenant-bound
 -- credential_ref, the renewal sweep announces a consent that ends soon once,
 -- and an import over a day a feed already holds adds nothing. Run with

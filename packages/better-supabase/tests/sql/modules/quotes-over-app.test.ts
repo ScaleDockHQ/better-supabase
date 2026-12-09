@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import type { AnyBlocksConfig } from "../../../src/config/blocks.ts";
+import type { LiteLayout } from "../../support/lite-layouts.ts";
 
-import { liteStack } from "../../../src/testing/lite.ts";
+import { liteLayouts } from "../../support/lite-layouts.ts";
 import { renderBlocks } from "../app-columns.ts";
 
 const TENANT = "11111111-1111-4111-8111-111111111111";
@@ -138,14 +139,52 @@ interface Over {
 
 const QUOTES: Over = { app: APP, blocks: BLOCKS, own: OWN_TABLES };
 
-async function run(check: string, over: Over = QUOTES): Promise<void> {
+const APP_LINE_TABLE: Over = {
+  app: `${APP}${APP_LINES}`,
+  blocks: LINE_BLOCKS,
+  own: { ...OWN_TABLES, "public.proposal_lines": "app.sql" },
+};
+
+const LINE_EXTRA_COLUMNS: Over = {
+  app: `${APP}${APP_LINES}
+alter table public.proposal_lines add column kind text not null default 'line',
+  add column line_type text,
+  add constraint proposal_lines_kind check (kind <> 'line' or line_type is not null);`,
+  blocks: {
+    quotes: {
+      ...LINE_BLOCKS["quotes"],
+      options: {
+        lineExtraColumns: {
+          kind: "text not null default 'line'",
+          line_type: "text",
+        },
+      },
+    },
+  },
+  own: { ...OWN_TABLES, "public.proposal_lines": "app.sql" },
+};
+
+const PUBLISHED_STATUS: Over = {
+  app: APP.replace(
+    "('draft', 'sent', 'viewed', 'accepted', 'rejected', 'changes_requested', 'expired', 'withdrawn')",
+    "('draft', 'published', 'accepted', 'rejected', 'changes_requested', 'expired', 'withdrawn')",
+  ),
+  blocks: {
+    quotes: {
+      ...BLOCKS["quotes"],
+      values: { quotes: { status: { sent: "published", viewed: null } } },
+    },
+  },
+  own: OWN_TABLES,
+};
+
+const layoutOf = (over: Over): LiteLayout => {
   const files = renderBlocks(["quotes"], {
     modules: over.blocks,
     ownTables: over.own,
   });
 
-  await using stack = await liteStack({
-    driver: "pglite",
+  return {
     migrations: [
       ROLES,
       PGCRYPTO,
@@ -158,12 +197,20 @@ async function run(check: string, over: Over = QUOTES): Promise<void> {
       ...files
         .filter((file) => file.kind === "data")
         .map((file) => file.contents),
-      check,
     ],
-  });
+  };
+};
 
-  expect(stack.url).not.toBe("");
-}
+// One database per layout for the file; each check is rolled back.
+const db = liteLayouts([
+  layoutOf(QUOTES),
+  layoutOf(APP_LINE_TABLE),
+  layoutOf(LINE_EXTRA_COLUMNS),
+  layoutOf(PUBLISHED_STATUS),
+]);
+
+const run = (check: string, over: Over = QUOTES): Promise<void> =>
+  db.run(layoutOf(over), check);
 
 describe("quotes over the app's tables", BOOT, () => {
   it("creates, sends, revises and answers a quote in an enum status column", async () => {
@@ -234,11 +281,7 @@ begin
   end if;
 end;
 $$;`,
-        {
-          app: `${APP}${APP_LINES}`,
-          blocks: LINE_BLOCKS,
-          own: { ...OWN_TABLES, "public.proposal_lines": "app.sql" },
-        },
+        APP_LINE_TABLE,
       ),
     ).resolves.toBeUndefined();
   });
@@ -258,24 +301,7 @@ begin
   end if;
 end;
 $$;`,
-        {
-          app: `${APP}${APP_LINES}
-alter table public.proposal_lines add column kind text not null default 'line',
-  add column line_type text,
-  add constraint proposal_lines_kind check (kind <> 'line' or line_type is not null);`,
-          blocks: {
-            quotes: {
-              ...LINE_BLOCKS["quotes"],
-              options: {
-                lineExtraColumns: {
-                  kind: "text not null default 'line'",
-                  line_type: "text",
-                },
-              },
-            },
-          },
-          own: { ...OWN_TABLES, "public.proposal_lines": "app.sql" },
-        },
+        LINE_EXTRA_COLUMNS,
       ),
     ).resolves.toBeUndefined();
   });
@@ -306,21 +332,7 @@ begin
   end if;
 end;
 $$;`,
-        {
-          app: APP.replace(
-            "('draft', 'sent', 'viewed', 'accepted', 'rejected', 'changes_requested', 'expired', 'withdrawn')",
-            "('draft', 'published', 'accepted', 'rejected', 'changes_requested', 'expired', 'withdrawn')",
-          ),
-          blocks: {
-            quotes: {
-              ...BLOCKS["quotes"],
-              values: {
-                quotes: { status: { sent: "published", viewed: null } },
-              },
-            },
-          },
-          own: OWN_TABLES,
-        },
+        PUBLISHED_STATUS,
       ),
     ).resolves.toBeUndefined();
   });

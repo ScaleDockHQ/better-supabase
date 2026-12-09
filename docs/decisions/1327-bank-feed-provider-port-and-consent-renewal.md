@@ -1,4 +1,4 @@
-# 1326: A bank feed provider port with linked accounts and consent renewal
+# 1327: A bank feed provider port with linked accounts and consent renewal
 
 - Status: accepted
 - Date: 2026-12-09

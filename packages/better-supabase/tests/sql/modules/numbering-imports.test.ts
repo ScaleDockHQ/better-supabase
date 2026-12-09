@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
+import type { LiteLayout } from "../../support/lite-layouts.ts";
+
 import { renderBlocks } from "../../../src/sql/render.ts";
-import { liteStack } from "../../../src/testing/lite.ts";
+import { liteLayouts } from "../../support/lite-layouts.ts";
 
 const TENANT = "11111111-1111-4111-8111-111111111111";
 
@@ -21,7 +23,7 @@ const SERVICE = `perform set_config('request.jwt.claims', '{"role":"service_role
 
 const BOOT = { timeout: 90_000 };
 
-async function run(check: string): Promise<void> {
+const layoutOf = (): LiteLayout => {
   const files = renderBlocks(
     ["invoices", "numbering", "legal-entities", "imports"],
     {
@@ -40,8 +42,7 @@ async function run(check: string): Promise<void> {
     },
   );
 
-  await using stack = await liteStack({
-    driver: "pglite",
+  return {
     migrations: [
       ROLES,
       ...files
@@ -52,17 +53,19 @@ async function run(check: string): Promise<void> {
       ...files
         .filter((file) => file.kind === "data")
         .map((file) => file.contents),
-      check,
     ],
-  });
-
-  expect(stack.url).not.toBe("");
-}
+  };
+};
 
 const draft = (title: string, entity = "null"): string =>
   `(select x.id from (select (better_supabase.create_invoice('${TENANT}', '{"title": "${title}", "currency": "EUR"}'::jsonb,
     '[{"description": "Work", "quantity": 1, "unitAmount": "10000"}]'::jsonb) ->> 'id')::uuid as id) x
     where (select better_supabase.__set_entity(x.id, ${entity})) is not null)`;
+
+// One database per layout for the file; each check is rolled back.
+const db = liteLayouts([layoutOf()]);
+
+const run = (check: string): Promise<void> => db.run(layoutOf(), check);
 
 describe("numbering for imports", BOOT, () => {
   it("keeps fixed numbers per series and continues above them", async () => {
