@@ -1,6 +1,7 @@
 import type { InventoryFunction, ResolvedConfig } from "../config/index.ts";
 import type { AccessPolicy } from "./tag-statements.ts";
 
+import { blockSubjectKeySources } from "../config/block-subjects.ts";
 import { parseBsbComment } from "./bsb-tags.ts";
 import { modulePermissionKeys } from "./introspect.ts";
 import { accessPolicies } from "./tag-statements.ts";
@@ -89,6 +90,13 @@ function blockActions(config: ResolvedConfig): ActionListing[] {
 function recordTypeActions(config: ResolvedConfig): ActionListing[] {
   const provider = config.authorization?.actionKeys?.recordTypes ?? {};
 
+  // A block's record types carry every key already resolved, with its source.
+  const blockSources = blockSubjectKeySources(
+    config.blockNames,
+    config.blocks,
+    config.authorization?.actionKeys,
+  );
+
   const types = new Set([
     ...Object.keys(config.subjects),
     ...Object.keys(provider),
@@ -105,6 +113,18 @@ function recordTypeActions(config: ResolvedConfig): ActionListing[] {
 
     return [...actions].map((action) => {
       const entry = permissions[action];
+      const source = blockSources[type]?.[action];
+
+      if (source !== undefined) {
+        return {
+          kind: "recordType",
+          name: type,
+          action,
+          key: text(entry) ?? null,
+          source:
+            source === "config" || source === "default" ? source : "provider",
+        };
+      }
 
       const fromConfig = text(entry) ?? text(own(entry, "key"));
 

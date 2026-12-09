@@ -259,7 +259,9 @@ pnpm better-supabase config actions --json
 instance, record type, bucket and topic, with the permission key the action
 resolves to and where the key came from. `source` is `config` when the config
 names the key, `provider` when `authorization.actionKeys` does, and `default`
-when the block derives it. `key` is `null` when nothing names a key for the
+when the block derives it. A record type a block registers reports the source
+of the key its checks use: `provider` for the provider's record type or block
+key, and `default` for the block's own key, not `config`. `key` is `null` when nothing names a key for the
 action, such as a topic's `send` that the provider doesn't list. The JSON has
 `version: 1` and a schema in
 [`config-actions-v1.json`](https://unpkg.com/better-supabase/schemas/config-actions-v1.json).

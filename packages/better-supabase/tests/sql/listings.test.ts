@@ -25,6 +25,42 @@ function configWith(
 }
 
 describe("listActions", () => {
+  it("names the true source of a block record type's keys", () => {
+    const config = resolveConfig(
+      {
+        blocks: ["contacts"],
+        authorization: {
+          apiVersion: 1,
+          name: "stub",
+          functions: {},
+          actionKeys: {
+            blocks: { contacts: { read: "contacts.view" } },
+            recordTypes: { person: { read: "people.view" } },
+          },
+        },
+      } as never,
+      "/project",
+    );
+
+    const rows = listActions(config).filter((row) => row.kind === "recordType");
+
+    const find = (name: string, action: string) =>
+      rows.find((row) => row.name === name && row.action === action);
+
+    expect(find("person", "read")).toMatchObject({
+      key: "people.view",
+      source: "provider",
+    });
+    expect(find("company", "read")).toMatchObject({
+      key: "contacts.view",
+      source: "provider",
+    });
+    expect(find("person", "write")).toMatchObject({
+      key: "contacts.write",
+      source: "default",
+    });
+  });
+
   it("names the key and its source for every kind", () => {
     const config = configWith(
       {

@@ -280,3 +280,86 @@ describe("a block permissions entry its record types read", () => {
     );
   });
 });
+
+describe("a block permissions entry under both provider levels", () => {
+  const withEntry = (read: string) =>
+    resolveConfig(
+      {
+        blocks: {
+          contacts: { permissions: { read } },
+          relations: { on: ["person", "company"] },
+        },
+        authorization: {
+          ...stubProvider,
+          actionKeys: {
+            blocks: { contacts: { read: "contacts.view" } },
+            recordTypes: {
+              person: { read: "people.view" },
+              company: { read: "people.view" },
+            },
+          },
+        },
+        // SAFETY: resolveConfig's input type leaves out the provider, which
+        // defineConfig types; the object is a full config.
+      } as never,
+      "/project",
+    );
+
+  const paths = async (read: string) =>
+    (await probeRestated(withEntry(read))).map((entry) => entry.path);
+
+  it("keeps an entry equal to the block key when the record type keys differ", async () => {
+    expect(await paths("contacts.view")).not.toContain(
+      "blocks.contacts.permissions.read",
+    );
+  });
+
+  it("keeps an entry that changes the key", async () => {
+    expect(await paths("crm.see")).not.toContain(
+      "blocks.contacts.permissions.read",
+    );
+  });
+
+  it("reports an entry equal to every provider key it would fall back to", async () => {
+    const config = resolveConfig(
+      {
+        blocks: {
+          contacts: { permissions: { read: "contacts.view" } },
+          relations: { on: ["person", "company"] },
+        },
+        authorization: {
+          ...stubProvider,
+          actionKeys: {
+            blocks: { contacts: { read: "contacts.view" } },
+            recordTypes: {
+              person: { read: "contacts.view" },
+              company: { read: "contacts.view" },
+            },
+          },
+        },
+        // SAFETY: as above.
+      } as never,
+      "/project",
+    );
+
+    expect((await probeRestated(config)).map((entry) => entry.path)).toContain(
+      "blocks.contacts.permissions.read",
+    );
+  });
+
+  it("reports an entry equal to the block's default", async () => {
+    const config = resolveConfig(
+      {
+        blocks: {
+          contacts: { permissions: { read: "contacts.read" } },
+          relations: { on: ["person", "company"] },
+        },
+      },
+      "/project",
+    );
+
+    expect((await probeRestated(config)).map((entry) => entry.path)).toContain(
+      "blocks.contacts.permissions.read",
+    );
+  });
+});
