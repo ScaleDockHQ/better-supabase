@@ -195,8 +195,17 @@ docs cite them. The ledger below says what each number decided.
 - A quote or invoice whose number is taken fails by default. With
   `data.onTaken: 'next_free'` the import issues the next free number and
   warns `IMPORT_NUMBER_REASSIGNED`; any other value is
-  `IMPORT_ITEM_INVALID`. Orders and other numbered entities still fail
+  `IMPORT_ITEM_INVALID`
   ([0432](archive/0432-imports-reissue-a-taken-number-on-request.md)).
+  `set_fixed_number(entity, number, 'next_free')` does the same for an
+  entity that counts its own numbers without a numbering sequence (work
+  items, cases, deals and the rest of `assignNumberSql`'s callers): a taken
+  number falls back to the next one, the replaced number goes to
+  `better_supabase.number_reassigned`, and `import_apply_batch` turns it into
+  the item warning. An entity with a numbering sequence and orders still
+  fail, because a sequence number may repeat across periods.
+- `list_import_source_runs` checks the permission that lists a tenant's
+  runs, like `list_import_runs`.
 
 ### Import targets and built-in entities
 

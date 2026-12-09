@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_064_imports.sql
 -- better-supabase module: imports
 -- @bsb-block imports@4 managed
--- @bsb-hash sha256:902ed4c6bd7ee1e1c4d5f39efca229e80df48eaec282c7c5c99f5755ad090bdf
+-- @bsb-hash sha256:45e1231f22ced29738050455abbe9f15f04d8a11e65ed638a1b4ed342fb123bd
 -- Import runs and the external record map. import_upsert_batch writes items through the targets blocks and the app register, skips equal content, reports rows a user changed since the last import and marks missing keys on full runs. The dry run, parsing and mapping live in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -970,19 +970,27 @@ revoke execute on function "better_supabase"."list_import_sources"() from public
 grant execute on function "better_supabase"."list_import_sources"() to authenticated, service_role;
 
 -- Every run of the tenant, whoever started it: the CLI, an API or the UI.
+-- Needs the permission that lists the tenant's runs.
 create or replace function "better_supabase"."list_import_source_runs"(tenant uuid, source text default null)
 returns jsonb
-language sql
+language plpgsql
 stable
 security definer
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(jsonb_build_object(
-    'id', r."id", 'source', r."source", 'status', r."status", 'createdAt', r."created_at"
-  ) order by r."created_at" desc), '[]'::jsonb)
-  from "better_supabase"."import_runs" r
-  where r."tenant_id" = list_import_source_runs.tenant
-    and (list_import_source_runs.source is null or r."source" = list_import_source_runs.source)
+begin
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', list_import_source_runs.tenant, 'imports.manage'), false)) then
+    raise exception 'not allowed to list imports' using errcode = '42501', hint = 'IMPORT_FORBIDDEN';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object(
+      'id', r."id", 'source', r."source", 'status', r."status", 'createdAt', r."created_at"
+    ) order by r."created_at" desc), '[]'::jsonb)
+    from "better_supabase"."import_runs" r
+    where r."tenant_id" = list_import_source_runs.tenant
+      and (list_import_source_runs.source is null or r."source" = list_import_source_runs.source)
+  );
+end;
 $$;
 revoke execute on function "better_supabase"."list_import_source_runs"(uuid, text) from public, anon;
 grant execute on function "better_supabase"."list_import_source_runs"(uuid, text) to authenticated, service_role;
@@ -1194,6 +1202,12 @@ begin
     where coalesce(s.value ->> 'role', 'primary') = 'primary' and nullif(s.value ->> 'subjectId', '') is not null
   ) then
     raise exception 'the import target returned no primary subject' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+
+  -- set_fixed_number(..., 'next_free') replaced a taken number.
+  if nullif(current_setting('better_supabase.number_reassigned', true), '') is not null then
+    v_warnings := v_warnings || jsonb_build_array(jsonb_build_object('code', 'IMPORT_NUMBER_REASSIGNED', 'message', 'number ' || current_setting('better_supabase.number_reassigned', true) || ' was taken; the next free number was assigned', 'entity', v_entity, 'key', v_key));
+    perform set_config('better_supabase.number_reassigned', '', true);
   end if;
 
   for v_subject in select s.value from jsonb_array_elements(v_subjects) s loop
@@ -2193,7 +2207,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_064_imports.sql
 -- better-supabase module: imports
 -- @bsb-block imports@4 managed
--- @bsb-hash sha256:24c9949e6e1f783b939e8cd69e2df1318f502924c435dc42a7d5b3e300fefe8e
+-- @bsb-hash sha256:1952c95bbdcb1489fee3d89205b492c57622c7ddd9a0f33067ff70197ae2cecf
 -- Import runs and the external record map. import_upsert_batch writes items through the targets blocks and the app register, skips equal content, reports rows a user changed since the last import and marks missing keys on full runs. The dry run, parsing and mapping live in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3181,19 +3195,27 @@ revoke execute on function "better_supabase"."list_import_sources"() from public
 grant execute on function "better_supabase"."list_import_sources"() to authenticated, service_role;
 
 -- Every run of the tenant, whoever started it: the CLI, an API or the UI.
+-- Needs the permission that lists the tenant's runs.
 create or replace function "better_supabase"."list_import_source_runs"(tenant uuid, source text default null)
 returns jsonb
-language sql
+language plpgsql
 stable
 security definer
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(jsonb_build_object(
-    'id', r."id", 'source', r."source", 'status', r."status", 'createdAt', r."created_at"
-  ) order by r."created_at" desc), '[]'::jsonb)
-  from "better_supabase"."import_runs" r
-  where r."tenant_id" = list_import_source_runs.tenant
-    and (list_import_source_runs.source is null or r."source" = list_import_source_runs.source)
+begin
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', list_import_source_runs.tenant, 'imports.manage'), false)) then
+    raise exception 'not allowed to list imports' using errcode = '42501', hint = 'IMPORT_FORBIDDEN';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object(
+      'id', r."id", 'source', r."source", 'status', r."status", 'createdAt', r."created_at"
+    ) order by r."created_at" desc), '[]'::jsonb)
+    from "better_supabase"."import_runs" r
+    where r."tenant_id" = list_import_source_runs.tenant
+      and (list_import_source_runs.source is null or r."source" = list_import_source_runs.source)
+  );
+end;
 $$;
 revoke execute on function "better_supabase"."list_import_source_runs"(uuid, text) from public, anon;
 grant execute on function "better_supabase"."list_import_source_runs"(uuid, text) to authenticated, service_role;
@@ -3472,6 +3494,12 @@ begin
     where coalesce(s.value ->> 'role', 'primary') = 'primary' and nullif(s.value ->> 'subjectId', '') is not null
   ) then
     raise exception 'the import target returned no primary subject' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+
+  -- set_fixed_number(..., 'next_free') replaced a taken number.
+  if nullif(current_setting('better_supabase.number_reassigned', true), '') is not null then
+    v_warnings := v_warnings || jsonb_build_array(jsonb_build_object('code', 'IMPORT_NUMBER_REASSIGNED', 'message', 'number ' || current_setting('better_supabase.number_reassigned', true) || ' was taken; the next free number was assigned', 'entity', v_entity, 'key', v_key));
+    perform set_config('better_supabase.number_reassigned', '', true);
   end if;
 
   for v_subject in select s.value from jsonb_array_elements(v_subjects) s loop
@@ -3840,6 +3868,12 @@ begin
     raise exception 'the import target returned no primary subject' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
   end if;
 
+  -- set_fixed_number(..., 'next_free') replaced a taken number.
+  if nullif(current_setting('better_supabase.number_reassigned', true), '') is not null then
+    v_warnings := v_warnings || jsonb_build_array(jsonb_build_object('code', 'IMPORT_NUMBER_REASSIGNED', 'message', 'number ' || current_setting('better_supabase.number_reassigned', true) || ' was taken; the next free number was assigned', 'entity', v_entity, 'key', v_key));
+    perform set_config('better_supabase.number_reassigned', '', true);
+  end if;
+
   for v_subject in select s.value from jsonb_array_elements(v_subjects) s loop
     if jsonb_typeof(v_subject -> 'warnings') = 'array' then
       v_warnings := v_warnings || (select coalesce(jsonb_agg(w.value || jsonb_build_object('entity', v_entity, 'key', v_key)), '[]'::jsonb) from jsonb_array_elements(v_subject -> 'warnings') w);
@@ -4046,6 +4080,12 @@ begin
     where coalesce(s.value ->> 'role', 'primary') = 'primary' and nullif(s.value ->> 'subjectId', '') is not null
   ) then
     raise exception 'the import target returned no primary subject' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+
+  -- set_fixed_number(..., 'next_free') replaced a taken number.
+  if nullif(current_setting('better_supabase.number_reassigned', true), '') is not null then
+    v_warnings := v_warnings || jsonb_build_array(jsonb_build_object('code', 'IMPORT_NUMBER_REASSIGNED', 'message', 'number ' || current_setting('better_supabase.number_reassigned', true) || ' was taken; the next free number was assigned', 'entity', v_entity, 'key', v_key));
+    perform set_config('better_supabase.number_reassigned', '', true);
   end if;
 
   for v_subject in select s.value from jsonb_array_elements(v_subjects) s loop
@@ -5047,7 +5087,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_064_imports.sql
 -- better-supabase module: imports
 -- @bsb-block imports@4 managed
--- @bsb-hash sha256:23453248a35b2cbfa83a2369d04e8609b59dd604463bcc6fcd9f7930fb81bed9
+-- @bsb-hash sha256:c83951ae1129f4d9b45800ad173ab873df2effe701bb2d83a92407b325b36634
 -- Import runs and the external record map. import_upsert_batch writes items through the targets blocks and the app register, skips equal content, reports rows a user changed since the last import and marks missing keys on full runs. The dry run, parsing and mapping live in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6021,19 +6061,27 @@ revoke execute on function "app_private"."list_import_sources"() from public, an
 grant execute on function "app_private"."list_import_sources"() to authenticated, service_role;
 
 -- Every run of the tenant, whoever started it: the CLI, an API or the UI.
+-- Needs the permission that lists the tenant's runs.
 create or replace function "app_private"."list_import_source_runs"(tenant uuid, source text default null)
 returns jsonb
-language sql
+language plpgsql
 stable
 security definer
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(jsonb_build_object(
-    'id', r."id", 'source', r."source", 'status', r."status", 'createdAt', r."created_at"
-  ) order by r."created_at" desc), '[]'::jsonb)
-  from "app_private"."import_runs" r
-  where r."tenant_id" = list_import_source_runs.tenant
-    and (list_import_source_runs.source is null or r."source" = list_import_source_runs.source)
+begin
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', list_import_source_runs.tenant, 'imports.manage'), false)) then
+    raise exception 'not allowed to list imports' using errcode = '42501', hint = 'IMPORT_FORBIDDEN';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object(
+      'id', r."id", 'source', r."source", 'status', r."status", 'createdAt', r."created_at"
+    ) order by r."created_at" desc), '[]'::jsonb)
+    from "app_private"."import_runs" r
+    where r."tenant_id" = list_import_source_runs.tenant
+      and (list_import_source_runs.source is null or r."source" = list_import_source_runs.source)
+  );
+end;
 $$;
 revoke execute on function "app_private"."list_import_source_runs"(uuid, text) from public, anon;
 grant execute on function "app_private"."list_import_source_runs"(uuid, text) to authenticated, service_role;
@@ -6245,6 +6293,12 @@ begin
     where coalesce(s.value ->> 'role', 'primary') = 'primary' and nullif(s.value ->> 'subjectId', '') is not null
   ) then
     raise exception 'the import target returned no primary subject' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+
+  -- set_fixed_number(..., 'next_free') replaced a taken number.
+  if nullif(current_setting('better_supabase.number_reassigned', true), '') is not null then
+    v_warnings := v_warnings || jsonb_build_array(jsonb_build_object('code', 'IMPORT_NUMBER_REASSIGNED', 'message', 'number ' || current_setting('better_supabase.number_reassigned', true) || ' was taken; the next free number was assigned', 'entity', v_entity, 'key', v_key));
+    perform set_config('better_supabase.number_reassigned', '', true);
   end if;
 
   for v_subject in select s.value from jsonb_array_elements(v_subjects) s loop
@@ -7244,7 +7298,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_064_imports.sql
 -- better-supabase module: imports
 -- @bsb-block imports@4 managed
--- @bsb-hash sha256:70f0c8dfdbaaac5d9f20288f64b51a932f2cdb54f5e6de3f863ca317e46177a2
+-- @bsb-hash sha256:d8ebce10939be322d47692bcd4009b0e4213b7def66fa8160c16c9a16cfbc460
 -- Import runs and the external record map. import_upsert_batch writes items through the targets blocks and the app register, skips equal content, reports rows a user changed since the last import and marks missing keys on full runs. The dry run, parsing and mapping live in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8213,19 +8267,27 @@ revoke execute on function "better_supabase"."list_import_sources"() from public
 grant execute on function "better_supabase"."list_import_sources"() to authenticated, service_role;
 
 -- Every run of the tenant, whoever started it: the CLI, an API or the UI.
+-- Needs the permission that lists the tenant's runs.
 create or replace function "better_supabase"."list_import_source_runs"(tenant uuid, source text default null)
 returns jsonb
-language sql
+language plpgsql
 stable
 security definer
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(jsonb_build_object(
-    'id', r."id", 'source', r."source", 'status', r."status", 'createdAt', r."created_at"
-  ) order by r."created_at" desc), '[]'::jsonb)
-  from "better_supabase"."import_runs" r
-  where r."tenant_id" = list_import_source_runs.tenant
-    and (list_import_source_runs.source is null or r."source" = list_import_source_runs.source)
+begin
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', list_import_source_runs.tenant, 'imports.manage'), false)) then
+    raise exception 'not allowed to list imports' using errcode = '42501', hint = 'IMPORT_FORBIDDEN';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object(
+      'id', r."id", 'source', r."source", 'status', r."status", 'createdAt', r."created_at"
+    ) order by r."created_at" desc), '[]'::jsonb)
+    from "better_supabase"."import_runs" r
+    where r."tenant_id" = list_import_source_runs.tenant
+      and (list_import_source_runs.source is null or r."source" = list_import_source_runs.source)
+  );
+end;
 $$;
 revoke execute on function "better_supabase"."list_import_source_runs"(uuid, text) from public, anon;
 grant execute on function "better_supabase"."list_import_source_runs"(uuid, text) to authenticated, service_role;
@@ -8437,6 +8499,12 @@ begin
     where coalesce(s.value ->> 'role', 'primary') = 'primary' and nullif(s.value ->> 'subjectId', '') is not null
   ) then
     raise exception 'the import target returned no primary subject' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+
+  -- set_fixed_number(..., 'next_free') replaced a taken number.
+  if nullif(current_setting('better_supabase.number_reassigned', true), '') is not null then
+    v_warnings := v_warnings || jsonb_build_array(jsonb_build_object('code', 'IMPORT_NUMBER_REASSIGNED', 'message', 'number ' || current_setting('better_supabase.number_reassigned', true) || ' was taken; the next free number was assigned', 'entity', v_entity, 'key', v_key));
+    perform set_config('better_supabase.number_reassigned', '', true);
   end if;
 
   for v_subject in select s.value from jsonb_array_elements(v_subjects) s loop
@@ -9785,7 +9853,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_064_imports.sql
 -- better-supabase module: imports
 -- @bsb-block imports@4 managed
--- @bsb-hash sha256:eece2c2d2dc09d6cf93998cee2ea3b04254abd9c2b457511bcee02b7792b7141
+-- @bsb-hash sha256:30148d64acef76b9cf9e1a538fcb4f885d6fbced4681145df3875fc583d2c14c
 -- Import runs and the external record map. import_upsert_batch writes items through the targets blocks and the app register, skips equal content, reports rows a user changed since the last import and marks missing keys on full runs. The dry run, parsing and mapping live in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10731,19 +10799,27 @@ revoke execute on function "better_supabase"."list_import_sources"() from public
 grant execute on function "better_supabase"."list_import_sources"() to authenticated, service_role;
 
 -- Every run of the tenant, whoever started it: the CLI, an API or the UI.
+-- Needs the permission that lists the tenant's runs.
 create or replace function "better_supabase"."list_import_source_runs"(tenant uuid, source text default null)
 returns jsonb
-language sql
+language plpgsql
 stable
 security definer
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(jsonb_build_object(
-    'id', r."id", 'source', r."source", 'status', r."status", 'createdAt', r."created_at"
-  ) order by r."created_at" desc), '[]'::jsonb)
-  from "better_supabase"."import_runs" r
-  where r."tenant_id" = list_import_source_runs.tenant
-    and (list_import_source_runs.source is null or r."source" = list_import_source_runs.source)
+begin
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', list_import_source_runs.tenant, 'imports.manage'), false)) then
+    raise exception 'not allowed to list imports' using errcode = '42501', hint = 'IMPORT_FORBIDDEN';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object(
+      'id', r."id", 'source', r."source", 'status', r."status", 'createdAt', r."created_at"
+    ) order by r."created_at" desc), '[]'::jsonb)
+    from "better_supabase"."import_runs" r
+    where r."tenant_id" = list_import_source_runs.tenant
+      and (list_import_source_runs.source is null or r."source" = list_import_source_runs.source)
+  );
+end;
 $$;
 revoke execute on function "better_supabase"."list_import_source_runs"(uuid, text) from public, anon;
 grant execute on function "better_supabase"."list_import_source_runs"(uuid, text) to authenticated, service_role;
@@ -10955,6 +11031,12 @@ begin
     where coalesce(s.value ->> 'role', 'primary') = 'primary' and nullif(s.value ->> 'subjectId', '') is not null
   ) then
     raise exception 'the import target returned no primary subject' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+
+  -- set_fixed_number(..., 'next_free') replaced a taken number.
+  if nullif(current_setting('better_supabase.number_reassigned', true), '') is not null then
+    v_warnings := v_warnings || jsonb_build_array(jsonb_build_object('code', 'IMPORT_NUMBER_REASSIGNED', 'message', 'number ' || current_setting('better_supabase.number_reassigned', true) || ' was taken; the next free number was assigned', 'entity', v_entity, 'key', v_key));
+    perform set_config('better_supabase.number_reassigned', '', true);
   end if;
 
   for v_subject in select s.value from jsonb_array_elements(v_subjects) s loop
@@ -11954,7 +12036,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_064_imports.sql
 -- better-supabase module: imports
 -- @bsb-block imports@4 managed
--- @bsb-hash sha256:d848ee0489b1b8db6fe06cfccfa209e554f45151423d6f69c68525bb2af4fca0
+-- @bsb-hash sha256:ae182281dd9fa586b775187d3a08a4951c69a5a00619d3a16bfa89e11c7961bc
 -- Import runs and the external record map. import_upsert_batch writes items through the targets blocks and the app register, skips equal content, reports rows a user changed since the last import and marks missing keys on full runs. The dry run, parsing and mapping live in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12923,19 +13005,27 @@ revoke execute on function "better_supabase"."list_import_sources"() from public
 grant execute on function "better_supabase"."list_import_sources"() to authenticated, service_role;
 
 -- Every run of the tenant, whoever started it: the CLI, an API or the UI.
+-- Needs the permission that lists the tenant's runs.
 create or replace function "better_supabase"."list_import_source_runs"(tenant uuid, source text default null)
 returns jsonb
-language sql
+language plpgsql
 stable
 security definer
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(jsonb_build_object(
-    'id', r."id", 'source', r."source", 'status', r."status", 'createdAt', r."created_at"
-  ) order by r."created_at" desc), '[]'::jsonb)
-  from "better_supabase"."import_runs" r
-  where r."org_id" = list_import_source_runs.tenant
-    and (list_import_source_runs.source is null or r."source" = list_import_source_runs.source)
+begin
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', list_import_source_runs.tenant, 'imports.manage'), false)) then
+    raise exception 'not allowed to list imports' using errcode = '42501', hint = 'IMPORT_FORBIDDEN';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object(
+      'id', r."id", 'source', r."source", 'status', r."status", 'createdAt', r."created_at"
+    ) order by r."created_at" desc), '[]'::jsonb)
+    from "better_supabase"."import_runs" r
+    where r."org_id" = list_import_source_runs.tenant
+      and (list_import_source_runs.source is null or r."source" = list_import_source_runs.source)
+  );
+end;
 $$;
 revoke execute on function "better_supabase"."list_import_source_runs"(uuid, text) from public, anon;
 grant execute on function "better_supabase"."list_import_source_runs"(uuid, text) to authenticated, service_role;
@@ -13147,6 +13237,12 @@ begin
     where coalesce(s.value ->> 'role', 'primary') = 'primary' and nullif(s.value ->> 'subjectId', '') is not null
   ) then
     raise exception 'the import target returned no primary subject' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+
+  -- set_fixed_number(..., 'next_free') replaced a taken number.
+  if nullif(current_setting('better_supabase.number_reassigned', true), '') is not null then
+    v_warnings := v_warnings || jsonb_build_array(jsonb_build_object('code', 'IMPORT_NUMBER_REASSIGNED', 'message', 'number ' || current_setting('better_supabase.number_reassigned', true) || ' was taken; the next free number was assigned', 'entity', v_entity, 'key', v_key));
+    perform set_config('better_supabase.number_reassigned', '', true);
   end if;
 
   for v_subject in select s.value from jsonb_array_elements(v_subjects) s loop

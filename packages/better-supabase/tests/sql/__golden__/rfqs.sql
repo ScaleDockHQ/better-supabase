@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_168_rfqs.sql
 -- better-supabase module: rfqs
 -- @bsb-block rfqs@1 managed
--- @bsb-hash sha256:04a7c2d6aba84bd77a0f874403b58922f28b09b7b6f89b1d1ff149574a5126b7
+-- @bsb-hash sha256:b1f729cbb40a513c4c9d43e7763ad8e291bbf8c2fc6f0f0a54581e2858e3d25b
 -- Requests for quotation to invited suppliers, their quotes per line, a side by side comparison and an award that marks the winner and can create the purchase order.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -175,7 +175,15 @@ begin
       raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
     end if;
     v_seq := coalesce(substring(v_number from '([0-9]+)$')::bigint, 0);
-    perform set_config('better_supabase.fixed_number', '', true);
+    if split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 3) = 'next_free' and exists (select 1 from "better_supabase"."rfqs" x where x."tenant_id" = create_rfq.tenant and x."sequence" = v_seq) then
+      perform set_config('better_supabase.number_reassigned', v_number, true);
+      perform set_config('better_supabase.fixed_number', '', true);
+      perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(create_rfq.tenant::text || ':rfq', 0));
+      select coalesce(max(x."sequence"), 0) + 1 into v_seq from "better_supabase"."rfqs" x where x."tenant_id" = create_rfq.tenant;
+      v_number := 'RFQ-' || v_seq::text;
+    else
+      perform set_config('better_supabase.fixed_number', '', true);
+    end if;
   else
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(create_rfq.tenant::text || ':rfq', 0));
   select coalesce(max(x."sequence"), 0) + 1 into v_seq from "better_supabase"."rfqs" x where x."tenant_id" = create_rfq.tenant;
@@ -1117,7 +1125,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_168_rfqs.sql
 -- better-supabase module: rfqs
 -- @bsb-block rfqs@1 managed
--- @bsb-hash sha256:cb2fc83335c6c4311b2fd44953f3844b8438a009bfbd81482ef18ffeeea196db
+-- @bsb-hash sha256:3190363501eb6d5af01321d7e0ca01be6ba216e91fa3b2c0b30092406d9e50dc
 -- Requests for quotation to invited suppliers, their quotes per line, a side by side comparison and an award that marks the winner and can create the purchase order.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1291,7 +1299,15 @@ begin
       raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
     end if;
     v_seq := coalesce(substring(v_number from '([0-9]+)$')::bigint, 0);
-    perform set_config('better_supabase.fixed_number', '', true);
+    if split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 3) = 'next_free' and exists (select 1 from "better_supabase"."rfqs" x where x."tenant_id" = create_rfq.tenant and x."sequence" = v_seq) then
+      perform set_config('better_supabase.number_reassigned', v_number, true);
+      perform set_config('better_supabase.fixed_number', '', true);
+      perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(create_rfq.tenant::text || ':rfq', 0));
+      select coalesce(max(x."sequence"), 0) + 1 into v_seq from "better_supabase"."rfqs" x where x."tenant_id" = create_rfq.tenant;
+      v_number := 'RFQ-' || v_seq::text;
+    else
+      perform set_config('better_supabase.fixed_number', '', true);
+    end if;
   else
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(create_rfq.tenant::text || ':rfq', 0));
   select coalesce(max(x."sequence"), 0) + 1 into v_seq from "better_supabase"."rfqs" x where x."tenant_id" = create_rfq.tenant;
@@ -2324,7 +2340,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_168_rfqs.sql
 -- better-supabase module: rfqs
 -- @bsb-block rfqs@1 managed
--- @bsb-hash sha256:588f578242038052013ad9df7f276e774ca06a2d155e149de9c0dba8cb1709d5
+-- @bsb-hash sha256:85d66b6edb40ff5eb07acb5a22d7732eea4c6c614d7d1129d1c4338a884f011b
 -- Requests for quotation to invited suppliers, their quotes per line, a side by side comparison and an award that marks the winner and can create the purchase order.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2503,7 +2519,15 @@ begin
       raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
     end if;
     v_seq := coalesce(substring(v_number from '([0-9]+)$')::bigint, 0);
-    perform set_config('better_supabase.fixed_number', '', true);
+    if split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 3) = 'next_free' and exists (select 1 from "app_private"."rfqs" x where x."tenant_id" = create_rfq.tenant and x."sequence" = v_seq) then
+      perform set_config('better_supabase.number_reassigned', v_number, true);
+      perform set_config('better_supabase.fixed_number', '', true);
+      perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(create_rfq.tenant::text || ':rfq', 0));
+      select coalesce(max(x."sequence"), 0) + 1 into v_seq from "app_private"."rfqs" x where x."tenant_id" = create_rfq.tenant;
+      v_number := 'RFQ-' || v_seq::text;
+    else
+      perform set_config('better_supabase.fixed_number', '', true);
+    end if;
   else
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(create_rfq.tenant::text || ':rfq', 0));
   select coalesce(max(x."sequence"), 0) + 1 into v_seq from "app_private"."rfqs" x where x."tenant_id" = create_rfq.tenant;
@@ -3445,7 +3469,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_168_rfqs.sql
 -- better-supabase module: rfqs
 -- @bsb-block rfqs@1 managed
--- @bsb-hash sha256:4fe55dd635ea9591c9976ad4eccb3587204a8f82df59717d18c92e3940e5e432
+-- @bsb-hash sha256:d4a417a30af403e5cddba373f1ae2c4404f8821335fb1179e6c5eb5c788eb467
 -- Requests for quotation to invited suppliers, their quotes per line, a side by side comparison and an award that marks the winner and can create the purchase order.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3619,7 +3643,15 @@ begin
       raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
     end if;
     v_seq := coalesce(substring(v_number from '([0-9]+)$')::bigint, 0);
-    perform set_config('better_supabase.fixed_number', '', true);
+    if split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 3) = 'next_free' and exists (select 1 from "better_supabase"."rfqs" x where x."tenant_id" = create_rfq.tenant and x."sequence" = v_seq) then
+      perform set_config('better_supabase.number_reassigned', v_number, true);
+      perform set_config('better_supabase.fixed_number', '', true);
+      perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(create_rfq.tenant::text || ':rfq', 0));
+      select coalesce(max(x."sequence"), 0) + 1 into v_seq from "better_supabase"."rfqs" x where x."tenant_id" = create_rfq.tenant;
+      v_number := 'RFQ-' || v_seq::text;
+    else
+      perform set_config('better_supabase.fixed_number', '', true);
+    end if;
   else
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(create_rfq.tenant::text || ':rfq', 0));
   select coalesce(max(x."sequence"), 0) + 1 into v_seq from "better_supabase"."rfqs" x where x."tenant_id" = create_rfq.tenant;
@@ -4685,7 +4717,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_168_rfqs.sql
 -- better-supabase module: rfqs
 -- @bsb-block rfqs@1 managed
--- @bsb-hash sha256:42b90500ad3b5000f192bb718ceff262bee0c50a7a0265104113b196df559d29
+-- @bsb-hash sha256:054e022a032c38662405ad2ce171b911b21e291b18680ffc7989e8522325577d
 -- Requests for quotation to invited suppliers, their quotes per line, a side by side comparison and an award that marks the winner and can create the purchase order.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4849,7 +4881,15 @@ begin
       raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
     end if;
     v_seq := coalesce(substring(v_number from '([0-9]+)$')::bigint, 0);
-    perform set_config('better_supabase.fixed_number', '', true);
+    if split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 3) = 'next_free' and exists (select 1 from "better_supabase"."rfqs" x where x."tenant_id" = create_rfq.tenant and x."sequence" = v_seq) then
+      perform set_config('better_supabase.number_reassigned', v_number, true);
+      perform set_config('better_supabase.fixed_number', '', true);
+      perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(create_rfq.tenant::text || ':rfq', 0));
+      select coalesce(max(x."sequence"), 0) + 1 into v_seq from "better_supabase"."rfqs" x where x."tenant_id" = create_rfq.tenant;
+      v_number := 'RFQ-' || v_seq::text;
+    else
+      perform set_config('better_supabase.fixed_number', '', true);
+    end if;
   else
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(create_rfq.tenant::text || ':rfq', 0));
   select coalesce(max(x."sequence"), 0) + 1 into v_seq from "better_supabase"."rfqs" x where x."tenant_id" = create_rfq.tenant;
@@ -5784,7 +5824,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_168_rfqs.sql
 -- better-supabase module: rfqs
 -- @bsb-block rfqs@1 managed
--- @bsb-hash sha256:0d330c3ce4cf776db250126c9146f46586d4c45e552b086a7ebdcd26a80aaffa
+-- @bsb-hash sha256:7132cafe7de7b25f964c5f3005f14297cfd8efa088185364b8832d3e67526fe2
 -- Requests for quotation to invited suppliers, their quotes per line, a side by side comparison and an award that marks the winner and can create the purchase order.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5958,7 +5998,15 @@ begin
       raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
     end if;
     v_seq := coalesce(substring(v_number from '([0-9]+)$')::bigint, 0);
-    perform set_config('better_supabase.fixed_number', '', true);
+    if split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 3) = 'next_free' and exists (select 1 from "better_supabase"."rfqs" x where x."org_id" = create_rfq.tenant and x."sequence" = v_seq) then
+      perform set_config('better_supabase.number_reassigned', v_number, true);
+      perform set_config('better_supabase.fixed_number', '', true);
+      perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(create_rfq.tenant::text || ':rfq', 0));
+      select coalesce(max(x."sequence"), 0) + 1 into v_seq from "better_supabase"."rfqs" x where x."org_id" = create_rfq.tenant;
+      v_number := 'RFQ-' || v_seq::text;
+    else
+      perform set_config('better_supabase.fixed_number', '', true);
+    end if;
   else
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(create_rfq.tenant::text || ':rfq', 0));
   select coalesce(max(x."sequence"), 0) + 1 into v_seq from "better_supabase"."rfqs" x where x."org_id" = create_rfq.tenant;

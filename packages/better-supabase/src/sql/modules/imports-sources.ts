@@ -1,5 +1,6 @@
 import type { BlockSqlContext } from "../context.ts";
 
+import { AUTH_ROLE_SERVICE, permissionGuard } from "../record-guard.ts";
 import {
   fail,
   lockTable,
@@ -8,8 +9,11 @@ import {
   userGrant,
 } from "../shared.ts";
 
-/** The registry an integration catalog reads, and the runs any client started. */
-export function importSourcesSql(ctx: BlockSqlContext): string {
+/**
+ * The registry an integration catalog reads, and the runs any client started.
+ * `manage` is the permission key that lists a tenant's runs.
+ */
+export function importSourcesSql(ctx: BlockSqlContext, manage: string): string {
   const fn = (name: string): string => ctx.fn(name);
   const runs = ctx.table("runs");
   const r = (column: string): string => ctx.col("runs", column);
@@ -65,19 +69,31 @@ $$;
 ${userGrant(`${fn("list_import_sources")}()`)}
 
 -- Every run of the tenant, whoever started it: the CLI, an API or the UI.
+-- Needs the permission that lists the tenant's runs.
 create or replace function ${fn("list_import_source_runs")}(tenant ${ctx.idType}, source text default null)
 returns jsonb
-language sql
+language plpgsql
 stable
 security definer
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(jsonb_build_object(
-    'id', r.${r("id")}, 'source', r.${r("source")}, 'status', r.${r("status")}, 'createdAt', r.${r("createdAt")}
-  ) order by r.${r("createdAt")} desc), '[]'::jsonb)
-  from ${runs} r
-  where r.${r("tenant")} = list_import_source_runs.tenant
-    and (list_import_source_runs.source is null or r.${r("source")} = list_import_source_runs.source)
+begin
+  ${permissionGuard({
+    scope: ctx.scope,
+    tenant: "list_import_source_runs.tenant",
+    permission: manage,
+    service: AUTH_ROLE_SERVICE,
+    refused: fail("IMPORT_FORBIDDEN", "not allowed to list imports"),
+  })}
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object(
+      'id', r.${r("id")}, 'source', r.${r("source")}, 'status', r.${r("status")}, 'createdAt', r.${r("createdAt")}
+    ) order by r.${r("createdAt")} desc), '[]'::jsonb)
+    from ${runs} r
+    where r.${r("tenant")} = list_import_source_runs.tenant
+      and (list_import_source_runs.source is null or r.${r("source")} = list_import_source_runs.source)
+  );
+end;
 $$;
 ${userGrant(`${fn("list_import_source_runs")}(${ctx.idType}, text)`)}
 `;
