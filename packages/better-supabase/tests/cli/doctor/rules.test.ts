@@ -713,6 +713,52 @@ describe("generated and module files (BS303, BS304)", () => {
     );
   });
 
+  it("names an Insert type that requires a column a repository extension fills", async () => {
+    const ctx = rooted({ blocks: { "updated-at": {}, "created-by": {} } });
+    const files = await renderFiles(ctx.config, ctx.snapshot);
+
+    for (const file of files) {
+      await write(file.path, file.contents);
+    }
+
+    expect(await run("BS303", ctx)).toEqual([]);
+
+    const main = files.find((file) =>
+      file.contents.includes("export type Models = {"),
+    )!;
+
+    // The module an earlier release wrote for a view, or under
+    // `stamp: "trigger"`: the extension's columns are required on Insert.
+    const lines = main.contents.split("\n");
+
+    const insert = lines.indexOf(
+      "    Insert: {",
+      lines.indexOf("  customers: {"),
+    );
+
+    const created = lines.indexOf("      created_at?: string;", insert);
+
+    const updatedBy = lines.indexOf(
+      "      updated_by?: string | null;",
+      insert,
+    );
+
+    lines[created] = "      created_at: string;";
+    lines[updatedBy] = "      updated_by: string | null;";
+    await write(main.path, lines.join("\n"));
+
+    const findings = await run("BS303", ctx);
+
+    expect(findings.map(({ target, location }) => [target, location])).toEqual([
+      [main.path, { file: main.path, line: 1 }],
+      ["customers.created_at", { file: main.path, line: created + 1 }],
+      ["customers.updated_by", { file: main.path, line: updatedBy + 1 }],
+    ]);
+    expect(findings[1]?.message).toBe(
+      `${main.path}: the Insert type of customers requires created_at, which the timestamps() extension fills. A create or upsert that passes it fails with invalid_request unless it passes { override: true }. Run \`better-supabase gen\`, then drop the value from those calls or pass { override: true } where it is meant.`,
+    );
+  });
+
   it("renders api-keys scopes from the provider's permissions, and skips without them", async () => {
     const config: BetterSupabaseConfig = {
       blocks: { "api-keys": { options: { scopes: "catalog" } } },
