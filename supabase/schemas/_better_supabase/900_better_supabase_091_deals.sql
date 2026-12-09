@@ -1,6 +1,6 @@
 -- better-supabase module: deals
 -- @bsb-block deals@1 managed
--- @bsb-hash sha256:6cd19ee3a0d481c761a87032e73e302311ba9c8ae3dc3752b8938edfab312619
+-- @bsb-hash sha256:d2925a0d3fcf0c57d25438cd99b17e5f6779e16e2f9e293162507d8b179f73ff
 -- Deals on pipelines: amounts in minor units, a company and contacts, a deal team, line items, forecast calls with attainment, close-date slips, a next step, locking and batched edits with per-change rejections.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -956,12 +956,21 @@ declare
   v_parent uuid := set_deal_lines.parent;
   v_tenant uuid;
   v_currency text;
+  v_open boolean;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  select x."tenant_id", x."currency" into v_tenant, v_currency from "better_supabase"."deals" x where x."id" = v_parent and not (x."locked");
+  select x."tenant_id", x."currency", coalesce(not (x."locked"), false) into v_tenant, v_currency, v_open from "better_supabase"."deals" x where x."id" = v_parent;
   if v_tenant is null then
+    raise exception 'no such record, or its lines are locked' using errcode = 'P0002', hint = 'LINES_RECORD_INVALID';
+  end if;
+  if not exists (select 1 from "better_supabase"."deals" x where x."id" = v_parent and ((auth.role() = 'service_role') or (coalesce(better_supabase.can('tenant', x."tenant_id", 'deals.read'), false) and (true or coalesce(x."owner_id" = auth.uid(), false)
+      or coalesce(better_supabase.can('tenant', x."tenant_id", 'deals.manage'), false)
+      or exists (select 1 from "better_supabase"."deal_members" mm where mm."deal_id" = x."id" and mm."user_id" = auth.uid()))))) then
+    raise exception 'no such record, or its lines are locked' using errcode = 'P0002', hint = 'LINES_RECORD_INVALID';
+  end if;
+  if not v_open then
     raise exception 'no such record, or its lines are locked' using errcode = 'P0002', hint = 'LINES_RECORD_INVALID';
   end if;
   if not exists (select 1 from "better_supabase"."deals" x where x."id" = v_parent and ((auth.role() = 'service_role') or (coalesce(better_supabase.can('tenant', x."tenant_id", 'deals.write'), false) and (true or coalesce(x."owner_id" = auth.uid(), false)

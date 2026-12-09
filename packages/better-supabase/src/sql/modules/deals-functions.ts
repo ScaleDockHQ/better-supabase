@@ -229,6 +229,15 @@ export function dealFunctions(ctx: BlockSqlContext, n: DealNames): string {
       or ${ctx.scope.can(`${alias}.${d("tenant")}`, n.manage)}
       or exists (select 1 from ${t("members")} mm where mm.${m("deal")} = ${alias}.${d("id")} and mm.${m("user")} = auth.uid()))))`;
 
+  // Whether the caller can read deal row `alias`, as the deals select policy
+  // decides.
+  const readable = (alias: string): string =>
+    `(${n.service} or (${ctx.scope.can(`${alias}.${d("tenant")}`, n.read)} and (${
+      n.readAll ? "true" : "false"
+    } or coalesce(${alias}.${d("owner")} = auth.uid(), false)
+      or ${ctx.scope.can(`${alias}.${d("tenant")}`, n.manage)}
+      or exists (select 1 from ${t("members")} mm where mm.${m("deal")} = ${alias}.${d("id")} and mm.${m("user")} = auth.uid()))))`;
+
   const has = (column: string): boolean => n.has("deals", column);
 
   const probability = has("probability")
@@ -819,6 +828,7 @@ ${lineItemsSql(
   },
   {
     setter: "set_deal_lines",
+    readable,
     guard: `if not exists (select 1 from ${t("deals")} x where x.${d("id")} = v_parent and ${editable("x")}) then
     ${fail("DEAL_NOT_FOUND", "no such deal you can edit", "P0002")}
   end if;`,
