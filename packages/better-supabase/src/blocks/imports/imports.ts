@@ -882,6 +882,10 @@ export function createImports(options: ImportsOptions): Imports {
             return { status: "skipped" as const };
           }
 
+          if (row["waiting"] === true) {
+            return { status: "waiting" as const };
+          }
+
           return row["failed"] === true
             ? {
                 status: "failed" as const,
@@ -927,8 +931,13 @@ export function createImports(options: ImportsOptions): Imports {
             claimed: toCount(row["claimed"]),
             done: toCount(row["done"]),
             failed: toCount(row["failed"]),
+            stagingClosed: row["stagingClosed"] === true,
           };
         }),
+      closeStaging: (runId) =>
+        call("close_import_staging", { run: runId }, (value) =>
+          requiredInstant(value, "close_import_staging"),
+        ),
     },
     markRunning: (id) =>
       call("mark_import_running", { id }, (value) => value === true),
