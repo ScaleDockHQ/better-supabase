@@ -106,7 +106,10 @@ export interface BlockSqlTableSpec {
    * option is not that value, so the table stays off until the app turns the
    * option on.
    */
-  readonly omitUnless?: { readonly option: string; readonly value: string };
+  readonly omitUnless?: {
+    readonly option: string;
+    readonly value: string | boolean;
+  };
   /**
    * This table is absent unless `blocks.<name>.tables.<table>` maps it: the
    * module never creates it and only reads the app's table.

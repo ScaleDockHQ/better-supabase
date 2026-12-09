@@ -6784,6 +6784,9 @@
               },
               "pulls": {
                 "type": "string"
+              },
+              "mappingProfiles": {
+                "type": "boolean"
               }
             }
           }

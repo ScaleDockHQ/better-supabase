@@ -8480,6 +8480,7 @@
       "ImportEntityCounts",
       "ImportItem",
       "ImportKey",
+      "ImportMapping",
       "ImportPreview",
       "ImportRowError",
       "ImportRun",

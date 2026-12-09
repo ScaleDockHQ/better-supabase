@@ -1223,10 +1223,11 @@ export default defineConfig({
         // per entity instead of one per row (ADR 0141).
         events: { "customer.imported": "tag", "customer.synced": "emit" },
         audit: "summary",
-        // Items may carry the source's own hash, and API sources keep a
-        // pull cursor per organization.
+        // Items may carry the source's own hash, API sources keep a pull
+        // cursor per organization, and a mapping screen stores its answers.
         clientHash: true,
         pulls: "cursor",
+        mappingProfiles: true,
       },
     },
     // Brand starters reach the organizations whose `brand` matches.
