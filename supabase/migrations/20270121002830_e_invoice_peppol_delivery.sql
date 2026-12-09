@@ -1,5 +1,9 @@
 SET local check_function_bodies = off;
 
+-- The e-invoice tables are small; fail fast rather than queue every read and
+-- write behind a long query that holds them.
+SET local lock_timeout = '5s';
+
 -- The message id and state checks are replaced below by wider ones: a ready
 -- delivery has no message id yet, and the log has three more states. Nothing
 -- the old checks allowed is refused.
