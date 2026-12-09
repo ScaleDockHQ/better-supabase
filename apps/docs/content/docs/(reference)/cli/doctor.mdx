@@ -4129,3 +4129,30 @@ first apply and re-plans the same grant or revoke every time
 ([supabase/pg-toolbelt#628](https://github.com/supabase/pg-toolbelt/issues/628),
 [#631](https://github.com/supabase/pg-toolbelt/issues/631)). Keep objects owned
 by `postgres`, or change the owner in a hand-written migration.
+
+### BS739
+
+**Warning: invoices post tax by rate while the tax return sums by tax code.**
+The [tax](/docs/blocks/tax) and [accounting](/docs/blocks/accounting) blocks are
+installed, and an [invoices](/docs/blocks/invoices) entry maps
+`columns.lines.taxCode` to `null`. The accounting entry of an issued invoice
+then groups its lines by VAT rate alone, so its revenue and tax lines carry no
+tax code, while the tax return sums each box by tax code. Codes that share a
+rate, such as 0 percent exempt, reverse charge, intra-EU supplies and exports,
+post as one line, and the ledger no longer matches the return box by box. Map
+`lines.taxCode` to the column of your invoice lines table that holds each
+line's tax code:
+
+```ts title="better-supabase.config.ts"
+blocks: [
+  "tax",
+  "accounting",
+  {
+    block: "invoices",
+    tables: { lines: "public.invoice_lines" },
+    columns: { lines: { taxCode: "tax_code" } },
+  },
+],
+```
+
+The finding names the entry by its key in `blocks`.
