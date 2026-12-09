@@ -48,6 +48,7 @@ import {
   importRunGuard,
 } from "./imports-issues.ts";
 import { importLifecycleSql, rebaseImportSql } from "./imports-lifecycle.ts";
+import { mappingSql } from "./imports-mappings.ts";
 import { IMPORT_NAMES } from "./imports-names.ts";
 import { pullSql } from "./imports-pulls.ts";
 import { importSourcesSql } from "./imports-sources.ts";
@@ -1028,7 +1029,7 @@ ${rebaseImportSql(
   ),
 )}
 
-${chunkEnqueue(ctx, runs)}${chunkFunctions(ctx, runs)}${dryRunProcess(ctx, runs, mergeCounts)}${pullSql(ctx, runs, manage)}${chunkMaintenance(ctx, runs)}${hashFunctions(ctx, runs)}`;
+${chunkEnqueue(ctx, runs)}${chunkFunctions(ctx, runs)}${dryRunProcess(ctx, runs, mergeCounts)}${pullSql(ctx, runs, manage)}${mappingSql(ctx, manage)}${chunkMaintenance(ctx, runs)}${hashFunctions(ctx, runs)}`;
 }
 
 export const IMPORTS: BlockSqlDefinition = {

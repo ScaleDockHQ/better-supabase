@@ -13,6 +13,7 @@ import { archiveRestoreContract } from "../archive-sql.ts";
 import { inferredColumn } from "../inferred-bindings.ts";
 import { link } from "../links.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { recordGuard } from "../record-guard.ts";
 import {
   extraFieldsArg,
   extraFieldsJson,
@@ -370,6 +371,21 @@ function build(ctx: BlockSqlContext): string {
     "timesheet not found",
     "P0002",
   );
+
+  // Runs `missing` unless the caller sees entry `row` as time_entries_read
+  // decides: the entry is their own, or they hold the read permission.
+  const hideEntry = (row: string, missing: string): string =>
+    recordGuard({
+      scope: ctx.scope,
+      tenant: `${row}.${e("tenant")}`,
+      read: {
+        test: (tenant) =>
+          `(${ownedByMe(row)} or ${ctx.can("tenant", tenant, read)})`,
+      },
+      missing,
+      forbidden: missing,
+      service: SERVICE_CALLER,
+    });
 
   const extras = ctx.extraColumns("entries", RESERVED);
   const extra = extraFieldsArg(extras);
@@ -808,6 +824,7 @@ begin
   if not found then
     ${entryNotFound}
   end if;
+  ${hideEntry("v_row", entryNotFound)}
   v_previous_started_at := v_row.${e("startedAt")};${durationMode ? `\n  v_ended := ${ended("v_row")};` : ""}
   if not (${SERVICE_CALLER} or (${ownedByMe("v_row")} and ${ctx.can("tenant", `v_row.${e("tenant")}`, track)}) or ${ctx.can("tenant", `v_row.${e("tenant")}`, manage)}${writer(`v_row.${e("tenant")}`, `v_row.${employeeMode ? e("employee") : e("user")}`)}) then
     ${forbidden("not allowed to change this entry")}
@@ -875,6 +892,7 @@ ${userGrant(`${fn("update_time_entry")}(uuid, jsonb)`)}
 
 ${archiveSql(ctx, {
   entryNotFound,
+  hidden: hideEntry("v_row", entryNotFound),
   forbidden,
   ownerOrManage: `(${ownedByMe("v_row")} and ${ctx.can("tenant", `v_row.${e("tenant")}`, track)}) or ${ctx.can("tenant", `v_row.${e("tenant")}`, manage)}${writer(`v_row.${e("tenant")}`, `v_row.${employeeMode ? e("employee") : e("user")}`)}`,
   running,
@@ -944,6 +962,7 @@ ${timeEntryPageSql({
   myEmployee,
   canTrack: (tenant) => ctx.can("tenant", tenant, track),
   canRead: (tenant) => ctx.can("tenant", tenant, read),
+  hidden: hideEntry("v_row", "return null;"),
   forbidden,
 })}
 

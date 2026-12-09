@@ -12,6 +12,11 @@ export interface ScoreArchiveParts {
   readonly modelRecord: (type: string, row: string, summary: string) => string;
   readonly modelMissing: string;
   readonly forbidden: (message: string) => string;
+  /**
+   * Runs `missing` for a model the caller can't read, as for one that doesn't
+   * exist.
+   */
+  readonly hide: (missing: string) => string;
 }
 
 /**
@@ -33,6 +38,7 @@ export function archiveFunctions(
     modelRecord,
     modelMissing,
     forbidden,
+    hide,
   } = parts;
 
   if (!ctx.has("models", "archivedAt")) {
@@ -59,6 +65,7 @@ begin
   if not found then
     ${modelMissing}
   end if;
+  ${hide(modelMissing)}
   if not (${SERVICE_CALLER} or ${ctx.can("tenant", `v_row.${m("tenant")}`, manage)}) then
     ${forbidden("not allowed to manage score models")}
   end if;

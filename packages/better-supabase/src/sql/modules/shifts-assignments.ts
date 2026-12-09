@@ -8,6 +8,7 @@ import {
   userGrant,
 } from "../shared.ts";
 import { moduleOperations } from "./permissions-model.ts";
+import { hideShiftRecord } from "./shifts-guard.ts";
 import {
   assignmentJson,
   assignmentRecord,
@@ -302,6 +303,7 @@ begin
   if not found then
     ${shiftNotFound}
   end if;
+  ${hideShiftRecord(ctx, "shift", "v_shift", shiftNotFound)}
   if not ${allowed(`v_shift.${s("tenant")}`, write)} then
     ${forbidden("not allowed to assign shifts")}
   end if;
@@ -350,6 +352,7 @@ begin
   if not found then
     ${assignmentNotFound}
   end if;
+  ${hideShiftRecord(ctx, "assignment", "v_row", assignmentNotFound)}
   if not ${allowed(`v_row.${a("tenant")}`, write)} then
     ${forbidden("not allowed to assign shifts")}
   end if;
@@ -426,6 +429,7 @@ begin
   if not found then
     ${assignmentNotFound}
   end if;
+  ${hideShiftRecord(ctx, "assignment", "v_row", assignmentNotFound)}
   if not ${allowed(`v_row.${a("tenant")}`, manage)} then
     ${forbidden("not allowed to decide shift requests")}
   end if;
@@ -483,6 +487,7 @@ begin
   if not found then
     ${assignmentNotFound}
   end if;
+  ${hideShiftRecord(ctx, "assignment", "v_row", assignmentNotFound)}
   if not (v_row.${a("user")} = (select auth.uid()) or ${allowed(`v_row.${a("tenant")}`, write)}) then
     ${forbidden("not allowed to swap this shift")}
   end if;

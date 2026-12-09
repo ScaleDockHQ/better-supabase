@@ -2674,6 +2674,10 @@
     "message": "the lines don"
   },
   {
+    "code": "IMPORT_MAPPING_CHANGED",
+    "message": "the mapping changed since it was read; read it again"
+  },
+  {
     "code": "IMPORT_NAME_FALLBACK",
     "message": "the party name came from a fallback"
   },
@@ -2695,7 +2699,7 @@
   },
   {
     "code": "IMPORT_PULL_SOURCE_MISMATCH",
-    "message": "the staged run imports another source than the pull"
+    "message": "the run imports another source than the pull"
   },
   {
     "code": "IMPORT_REF_CREATED"

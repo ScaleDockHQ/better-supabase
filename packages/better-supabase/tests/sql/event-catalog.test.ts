@@ -32,6 +32,7 @@ const RECORDED = (() => {
       orders: { options: { kitchen: true } },
       passes: { options: { credits: true } },
       drive: { options: { drives: true } },
+      imports: { options: { pulls: "cursor" } },
     },
   });
 
@@ -92,6 +93,10 @@ const OPTIONAL = new Set([
   "approval_policy.created",
   "approval_policy.updated",
   "approval_policy.deleted",
+  // Recorded only with blocks.imports.options.mappingProfiles.
+  "import_mapping.created",
+  "import_mapping.updated",
+  "import_mapping.deleted",
   // Recorded only for a machine that turns lifecycle calls on.
   "status.paused",
   "status.resumed",

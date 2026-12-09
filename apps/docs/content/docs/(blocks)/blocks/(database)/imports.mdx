@@ -635,6 +635,42 @@ the rules of `upsert_location`. It works with inventory's own locations table
 only. Like `upsert_location`, it fires no event; the location is created under
 the imports manage key the run already checked, not inventory's.
 
+## Stored mappings
+
+A mapping screen asks a user which column of a file fills which field. With
+`imports.options.mappingProfiles: true`, the block keeps the confirmed answer
+in `import_mappings`, one row per tenant and source, so the next run of the
+source starts from it. Members with the imports manage permission read and
+write the rows through three functions, and a select policy on the same
+permission lets them read the table:
+
+```ts
+const stored = await imports.mappings.get({ organizationId, source: "legacy" });
+
+const saved = await imports.mappings.upsert({
+  organizationId,
+  source: "legacy",
+  mapping: { Klant: "displayName", Postcode: "postalCode" },
+  expectedVersion: stored.ok ? (stored.data?.version ?? null) : null,
+});
+```
+
+`mapping` is any JSON object; the block stores it as given. `version` starts at
+1 and rises by one on each save. `upsert` takes the version the caller read, or
+`null` for a source with no stored mapping, and a different stored version
+fails with `IMPORT_MAPPING_CHANGED` (409), so two editors never overwrite each
+other. `delete({ organizationId, source, expectedVersion })` follows the same
+rule and returns `false` when nothing is stored. A caller without the
+permission gets `IMPORT_FORBIDDEN` whether or not the tenant has a mapping.
+Each save and delete records `import_mapping.created`, `import_mapping.updated`
+or `import_mapping.deleted` with an audit entry under `configuration`, and
+the audit block's row trigger covers the table when its `blockTables` is
+`all`. The rows
+go with a tenant export and purge. The SQL functions are
+`get_import_mapping(tenant, source)`,
+`save_import_mapping(tenant, source, mapping, expected_version)` and
+`delete_import_mapping(tenant, source, expected_version)`.
+
 ## Pull state for API sources
 
 `advance_import_pull` stores a staged page in the block's chunk table
@@ -645,19 +681,32 @@ as for [dry runs across entities](#dry-runs-across-entities).
 
 An API source pulls pages from another system on a schedule. With
 `imports.options.pulls: "cursor"`, the block keeps one `import_pulls` row per
-tenant and source: the cursor, the claim of the worker that pulls, the last
+tenant, source and connection key: the cursor, the claim of the worker that pulls, the last
 success, the last error with a failure count, and when the next pull is due.
 Members with the imports manage permission read the rows; only the service
 role writes them, through these functions:
 
-| Function                                                             | What it does                                                                                                                                                                                                                                       |
-| -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `claim_import_pull(tenant, source, lease?)`                          | Claims the pull for `lease` seconds (1 to 3,600, default 300) and answers `{ claim, cursor, runId, lastSuccessAt, failures }`, or null while a live claim holds it. The first claim creates the row.                                               |
-| `advance_import_pull(tenant, source, claim, cursor, stage?)`         | Moves the cursor and renews the lease. `stage` `{ run, entity, chunk, items }` also stores that chunk, in the same transaction, so the cursor never runs ahead of its page. The run must import the pull's source (`IMPORT_PULL_SOURCE_MISMATCH`). |
-| `complete_import_pull(tenant, source, claim, cursor?, next_due_at?)` | Releases the claim, clears the error and sets when the next pull is due.                                                                                                                                                                           |
-| `fail_import_pull(tenant, source, claim, message, retry_at?)`        | Releases the claim, keeps the last advanced cursor, records the error and counts the failure.                                                                                                                                                      |
-| `due_import_pulls(row_limit?)`                                       | The due pulls that no live claim holds, oldest first, for a scheduler.                                                                                                                                                                             |
-| `import_hashes(tenant, source, entity, keys)`                        | The stored content hash of each known key, as `{ "<key>": "<hash>" }` (keys given as `{ key, scope }` answer `"<scope>\u001f<key>"`), up to 1,000 keys.                                                                                            |
+| Function                                                                         | What it does                                                                                                                                                                                                                                                                                 |
+| -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `claim_import_pull(tenant, source, lease?, key?)`                                | Claims the pull for `lease` seconds (1 to 3,600, default 300) and answers `{ claim, cursor, runId, lastSuccessAt, failures }`, or null while a live claim holds it. The first claim creates the row.                                                                                         |
+| `advance_import_pull(tenant, source, claim, cursor, stage?, key?, run?)`         | Moves the cursor and renews the lease. `stage` `{ run, entity, chunk, items }` also stores that chunk, in the same transaction, so the cursor never runs ahead of its page. `run` records the run the pull feeds when the app stages chunks itself; with a stage it must be the stage's run. |
+| `complete_import_pull(tenant, source, claim, cursor?, next_due_at?, key?, run?)` | Releases the claim, clears the error, sets when the next pull is due and, with `run`, records the run the pull fed.                                                                                                                                                                          |
+| `fail_import_pull(tenant, source, claim, message, retry_at?, key?)`              | Releases the claim, keeps the last advanced cursor, records the error (2,000 characters) and counts the failure.                                                                                                                                                                             |
+| `delete_import_pull(tenant, source, key?)`                                       | Removes the pull of a connection that went away, so a new connection starts without the old cursor. It also removes a pull under a live claim, whose next call then fails with `IMPORT_PULL_NOT_HELD`. Answers whether a pull was removed.                                                   |
+| `due_import_pulls(row_limit?)`                                                   | The due pulls that no live claim holds, oldest first, as `{ organizationId, source, key, nextDueAt, failures }`, for a scheduler.                                                                                                                                                            |
+| `import_hashes(tenant, source, entity, keys)`                                    | The stored content hash of each known key, as `{ "<key>": "<hash>" }` (keys given as `{ key, scope }` answer `"<scope>\u001f<key>"`), up to 1,000 keys.                                                                                                                                      |
+
+`key` names one connection of a source, such as one of two accounts a tenant
+has at the same provider. Each key has its own cursor, claim and due time;
+leave it out (`''`) for a source with one connection, as before. A run given
+as `run` must belong to the pull's tenant, or the call fails with
+`IMPORT_NOT_FOUND` as for a run that does not exist, and must import the
+pull's source (`IMPORT_PULL_SOURCE_MISMATCH`).
+
+With the audit module installed, a failed pull, a pull that completes after a
+failure and a deleted pull each write one audit entry (`import_pull.failed`,
+`import_pull.recovered`, `import_pull.deleted`, category `integration`); a
+cursor, lease or timestamp change writes none.
 
 A wrong or expired claim fails with `IMPORT_PULL_NOT_HELD` (PT409). The row is
 keyed by source text, the same source its runs import, so an app that keys its

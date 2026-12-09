@@ -247,7 +247,6 @@ function tables(ctx: BlockSqlContext): string {
     );
 
   return `
-${reviewHiddenFunction(q)}
 create table if not exists ${cycles} (
   ${y("id")} uuid primary key default gen_random_uuid(),
   ${y("tenant")} ${ctx.idType} not null,
@@ -324,6 +323,7 @@ create table if not exists ${reviews} (
 create index if not exists ${name("reviews", "parent_idx")} on ${reviews} (${r("tenant")}, ${r("appraisal")});
 create index if not exists ${name("reviews", "reviewer_idx")} on ${reviews} (${r("tenant")}, ${r("reviewer")}) where ${r("submittedAt")} is null;
 ${lockTable(reviews, { read: true })}
+${reviewHiddenFunction(q)}
 ${readPolicy("reviews", r("tenant"), `not ${q.fn("appraisal_review_hidden")}(${r("id")})`)}
 
 create table if not exists ${calibrations} (

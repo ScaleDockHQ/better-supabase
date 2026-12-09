@@ -460,6 +460,10 @@ export interface SaasEventData {
   /** The lifecycle flag of a `status.flagged` event, and whether it is now on. */
   readonly flag?: string;
   readonly enabled?: boolean;
+  /** The import source of an `import_mapping.*` event. */
+  readonly source?: string;
+  /** The stored version of an `import_mapping.*` event. */
+  readonly version?: number;
 }
 
 /** Events from the calendar and bookings blocks. */

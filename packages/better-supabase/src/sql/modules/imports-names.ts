@@ -2,6 +2,7 @@ import type { ImportsEvents } from "../../blocks/imports/events.ts";
 import type { BlockSqlEvents, BlockSqlNames } from "../context.ts";
 
 import { CHUNK_TABLE } from "./imports-chunks.ts";
+import { MAPPING_TABLE } from "./imports-mappings.ts";
 import { PULL_TABLE } from "./imports-pulls.ts";
 
 const EVENTS: BlockSqlEvents<ImportsEvents> = {
@@ -17,6 +18,31 @@ const EVENTS: BlockSqlEvents<ImportsEvents> = {
     subject: "imports",
     payload: ["organizationId", "id", "entity", "counts"],
   },
+  "import_mapping.created": {
+    subject: "import-mappings",
+    payload: ["organizationId", "source", "version"],
+  },
+  "import_mapping.updated": {
+    subject: "import-mappings",
+    payload: ["organizationId", "source", "version"],
+  },
+  "import_mapping.deleted": {
+    subject: "import-mappings",
+    payload: ["organizationId", "source", "version"],
+  },
+  // Audit-only: name is the source and id the connection key.
+  "import_pull.failed": {
+    subject: "import-pulls",
+    payload: ["organizationId", "name", "id", "error"],
+  },
+  "import_pull.recovered": {
+    subject: "import-pulls",
+    payload: ["organizationId", "name", "id", "error"],
+  },
+  "import_pull.deleted": {
+    subject: "import-pulls",
+    payload: ["organizationId", "name", "id", "error"],
+  },
 };
 
 /** Tables, events and the source-column migration of the imports module. */
@@ -30,6 +56,7 @@ export const IMPORT_NAMES: BlockSqlNames = {
     "chunks",
     "clientHash",
     "pulls",
+    "mappingProfiles",
   ],
   tables: {
     runs: {
@@ -88,6 +115,7 @@ export const IMPORT_NAMES: BlockSqlNames = {
     },
     chunks: CHUNK_TABLE,
     pulls: PULL_TABLE,
+    mappings: MAPPING_TABLE,
     refs: {
       name: "import_refs",
       app: {},
