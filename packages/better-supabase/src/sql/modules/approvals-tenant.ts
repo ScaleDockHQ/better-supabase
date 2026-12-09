@@ -265,6 +265,11 @@ export function otherDecider(
     )`;
 }
 
+/**
+ * SQL that is true when an active manager with a login is up the requester's
+ * reporting chain and is an active member of the tenant (a suspended manager
+ * can't decide), or `undefined` without the employees module.
+ */
 export function hasActiveManager(
   ctx: BlockSqlContext,
   args: {
@@ -275,9 +280,24 @@ export function hasActiveManager(
 ): string | undefined {
   const employees = employeesOf(ctx);
 
-  return employees === undefined
-    ? undefined
-    : `exists ${chainMembers(employees, args.requester, args.tenant, args.employee)}`;
+  if (employees === undefined) {
+    return undefined;
+  }
+
+  const chain = chainMembers(
+    employees,
+    args.requester,
+    args.tenant,
+    args.employee,
+  );
+
+  const members = ctx.of("memberships");
+  const m = (column: string): string => members.col("memberships", column);
+
+  return `exists (
+      select 1 from ${members.table("memberships")} am
+      where am.${m("tenant")} = ${args.tenant} and am.${m("user")} in ${chain}${activeMembership(ctx, "am")}
+    )`;
 }
 
 /** The users of the active managers up the requester's reporting chain. */

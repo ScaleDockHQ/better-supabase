@@ -541,6 +541,87 @@ $$;`,
     },
   );
 
+  describe("a suspended manager up the chain", () => {
+    const SUSPENDED = `${TOP}
+update better_supabase.memberships set disabled_at = now()
+  where organization_id = '${TENANT}' and user_id = '${CAROL}';
+`;
+
+    it("lets the leave requester decide their own leave", async () => {
+      await expect(
+        run(
+          ["employees", "leave"],
+          { leave: { options: { selfDecideWhenTopOfChain: true } } },
+          `do $$
+begin
+  ${as(ALICE)}
+  if not better_supabase.leave_self_decides('${TENANT}') then
+    raise exception 'a suspended manager keeps Alice from deciding her leave';
+  end if;
+end;
+$$;`,
+          SUSPENDED,
+        ),
+      ).resolves.toBeUndefined();
+    });
+
+    it("lets the expense owner decide their own claim", async () => {
+      await expect(
+        run(
+          ["employees", "expenses"],
+          {
+            expenses: {
+              tables: { reports: null, lines: null },
+              options: {
+                standaloneApprovals: true,
+                selfDecideWhenTopOfChain: true,
+              },
+            },
+          },
+          `do $$
+declare
+  v_expense uuid;
+begin
+  ${as(ALICE)}
+  v_expense := (better_supabase.create_expense('${TENANT}', '2099-03-02', 900, 'EUR') ->> 'id')::uuid;
+  perform better_supabase.submit_expense(v_expense);
+  if not better_supabase.expense_self_decides(v_expense) then
+    raise exception 'a suspended manager keeps Alice from deciding her claim';
+  end if;
+end;
+$$;`,
+          SUSPENDED,
+        ),
+      ).resolves.toBeUndefined();
+    });
+
+    it("approves the owner's week at once", async () => {
+      await expect(
+        run(
+          ["employees", "time-entries"],
+          {
+            "time-entries": {
+              options: { selfApproveWhenTopOfChain: true, overlap: "allow" },
+            },
+          },
+          `do $$
+declare
+  v_sheet jsonb;
+begin
+  ${as(ALICE)}
+  perform better_supabase.log_time('${TENANT}', '2099-03-02T09:00:00Z', '2099-03-02T10:00:00Z');
+  v_sheet := better_supabase.submit_timesheet('${TENANT}', '2099-03-02');
+  if v_sheet ->> 'status' <> 'approved' then
+    raise exception 'a suspended manager keeps Alice''s week at %', v_sheet;
+  end if;
+end;
+$$;`,
+          SUSPENDED,
+        ),
+      ).resolves.toBeUndefined();
+    });
+  });
+
   it("refuses self approval when a policy step doesn't name the approve key", () => {
     expect(() =>
       renderBlocks(["employees", "time-entries"], {
