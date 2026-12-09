@@ -138,8 +138,43 @@ exception when others then
 end;
 $$;
 
--- The [start, end) bounds of a date value ({ date, time, relative }) in the
--- same ordering as rule_moment, the way dateBounds resolves them.
+-- A dynamic date token (today, today-3d, today+2w, today+1mo, today-1y, now,
+-- now+2h, now-30min) as the { relative } value parseDateToken returns, or
+-- null when the text is no token.
+create or replace function ${fn("rule_token")}(token text)
+returns jsonb
+language plpgsql
+immutable
+set search_path = ''
+as $$
+declare
+  v_match text[] := regexp_match(trim(token), '^(today|now)(?:([+-])([0-9]{1,6})(d|w|mo|y|h|min))?$');
+  v_unit text;
+begin
+  if v_match is null then
+    return null;
+  end if;
+  if v_match[2] is null then
+    return jsonb_build_object('relative', jsonb_build_object('unit', case v_match[1] when 'today' then 'day' else 'minute' end, 'offset', 0));
+  end if;
+  v_unit := case
+    when v_match[1] = 'today' and v_match[4] = 'd' then 'day'
+    when v_match[1] = 'today' and v_match[4] = 'w' then 'week'
+    when v_match[1] = 'today' and v_match[4] = 'mo' then 'month'
+    when v_match[1] = 'today' and v_match[4] = 'y' then 'year'
+    when v_match[1] = 'now' and v_match[4] = 'h' then 'hour'
+    when v_match[1] = 'now' and v_match[4] = 'min' then 'minute'
+  end;
+  if v_unit is null then
+    return null;
+  end if;
+  return jsonb_build_object('relative', jsonb_build_object('unit', v_unit, 'offset', (case v_match[2] when '-' then -1 else 1 end) * v_match[3]::integer));
+end;
+$$;
+
+-- The [start, end) bounds of a date value ({ date, time, relative } or a
+-- dynamic date token) in the same ordering as rule_moment, the way dateBounds
+-- resolves them. hour and minute units are instants, cut to the minute.
 create or replace function ${fn("rule_bounds")}(kind text, value jsonb, time_zone text, now timestamptz)
 returns timestamp[]
 language plpgsql
@@ -147,12 +182,33 @@ stable
 set search_path = ''
 as $$
 declare
+  v_value jsonb := case when jsonb_typeof(value) = 'string' then ${fn("rule_token")}(value #>> '{}') else value end;
   v_day date;
   v_offset integer;
   v_time time;
   v_from timestamp;
   v_to timestamp;
+  v_wall timestamp;
 begin
+  if v_value is null then
+    return null;
+  end if;
+  if v_value -> 'relative' ->> 'unit' in ('hour', 'minute') then
+    v_offset := (v_value -> 'relative' ->> 'offset')::integer;
+    v_wall := date_trunc('minute', (rule_bounds.now at time zone rule_bounds.time_zone)
+      + case v_value -> 'relative' ->> 'unit' when 'hour' then make_interval(hours => v_offset) else make_interval(mins => v_offset) end);
+    if kind = 'date' then
+      return array[v_wall::date::timestamp, (v_wall::date + 1)::timestamp];
+    end if;
+    if kind = 'timestamp' then
+      return array[v_wall, v_wall + interval '1 minute'];
+    end if;
+    return array[
+      (v_wall at time zone rule_bounds.time_zone) at time zone 'UTC',
+      ((v_wall + interval '1 minute') at time zone rule_bounds.time_zone) at time zone 'UTC'
+    ];
+  end if;
+  value := v_value;
   if jsonb_typeof(value -> 'relative') = 'object' then
     v_day := (rule_bounds.now at time zone rule_bounds.time_zone)::date;
     v_offset := coalesce((value -> 'relative' ->> 'offset')::integer, 0);
@@ -199,6 +255,9 @@ begin
       and v_at < (${fn("rule_bounds")}(kind, operand -> 1, time_zone, now))[2];
   end if;
   v_bounds := ${fn("rule_bounds")}(kind, operand, time_zone, now);
+  if v_bounds is null then
+    return null;
+  end if;
   case operator
     when 'is' then return v_at >= v_bounds[1] and v_at < v_bounds[2];
     when 'is_before' then return v_at < v_bounds[1];
@@ -408,5 +467,71 @@ stable
 set search_path = ''
 as $$
   select (${fn("rule_evaluate")}(conditions, subject, fields, time_zone, now) ->> 'matched')::boolean
+$$;
+
+-- A rule's from_conditions on the record as it was: { matched, results } with
+-- the result ids prefixed "from:". No from_conditions always match; a record
+-- that was not there before (old_subject null) matches none.
+create or replace function ${fn("rule_from_evaluate")}(from_conditions jsonb, old_subject jsonb, fields jsonb, time_zone text default 'UTC', now timestamptz default now())
+returns jsonb
+language plpgsql
+stable
+set search_path = ''
+as $$
+declare
+  v_eval jsonb;
+begin
+  if from_conditions is null or jsonb_typeof(from_conditions) = 'null' then
+    return jsonb_build_object('matched', true, 'results', '{}'::jsonb);
+  end if;
+  if old_subject is null or jsonb_typeof(old_subject) = 'null' then
+    return jsonb_build_object('matched', false, 'results', '{}'::jsonb);
+  end if;
+  v_eval := ${fn("rule_evaluate")}(from_conditions, old_subject, fields, time_zone, now);
+  return jsonb_build_object(
+    'matched', (v_eval ->> 'matched')::boolean,
+    'results', coalesce((select jsonb_object_agg('from:' || e.key, e.value) from jsonb_each(v_eval -> 'results') e), '{}'::jsonb)
+  );
+end;
+$$;
+
+-- When a timed rule comes due for a record: the date field's value plus
+-- timing.offset in timing.unit (minute, hour, day, week or month). Days, weeks
+-- and months count on the wall clock in time_zone; a date field starts at
+-- midnight there. Null when the record has no date.
+create or replace function ${fn("rule_due")}(timing jsonb, subject jsonb, fields jsonb, time_zone text default 'UTC')
+returns timestamptz
+language plpgsql
+stable
+set search_path = ''
+as $$
+declare
+  v_field jsonb := fields -> (timing ->> 'field');
+  v_text text;
+  v_base timestamptz;
+  v_offset integer := (timing ->> 'offset')::integer;
+begin
+  if v_field is null then
+    return null;
+  end if;
+  v_text := ${fn("rule_text")}(subject #> string_to_array(v_field ->> 'column', '.'));
+  if v_text is null or v_text = '' then
+    return null;
+  end if;
+  v_base := case coalesce(v_field ->> 'columnType', 'timestamptz')
+    when 'date' then left(v_text, 10)::date::timestamp at time zone time_zone
+    when 'timestamp' then v_text::timestamp at time zone time_zone
+    else v_text::timestamptz
+  end;
+  return case timing ->> 'unit'
+    when 'minute' then v_base + make_interval(mins => v_offset)
+    when 'hour' then v_base + make_interval(hours => v_offset)
+    when 'day' then ((v_base at time zone time_zone) + make_interval(days => v_offset)) at time zone time_zone
+    when 'week' then ((v_base at time zone time_zone) + make_interval(weeks => v_offset)) at time zone time_zone
+    when 'month' then ((v_base at time zone time_zone) + make_interval(months => v_offset)) at time zone time_zone
+  end;
+exception when others then
+  return null;
+end;
 $$;`;
 }

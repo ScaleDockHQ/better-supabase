@@ -38,8 +38,59 @@ export type FilterQuery<V = unknown> = FilterGroupNode<V>;
 
 /** A calendar offset from today, resolved when the query runs. */
 export interface FilterRelativeDate {
-  readonly unit: "day" | "week" | "month" | "year";
+  /**
+   * `day` to `year` count calendar days from today and resolve to a day; `hour`
+   * and `minute` count from the current instant and resolve to a minute.
+   */
+  readonly unit: "day" | "week" | "month" | "year" | "hour" | "minute";
   readonly offset: number;
+}
+
+/**
+ * A dynamic date as text: `today`, `today-3d`, `today+2w`, `today+1mo`,
+ * `today-1y`, `now`, `now+2h` or `now-30min`. It resolves the way the matching
+ * `{ relative }` value does, in the evaluation's time zone.
+ */
+export type FilterDateToken = string;
+
+const DATE_TOKEN = /^(today|now)(?:([+-])(\d{1,6})(d|w|mo|y|h|min))?$/;
+
+const TOKEN_UNITS: Readonly<
+  Record<string, Readonly<Record<string, FilterRelativeDate["unit"]>>>
+> = {
+  today: { d: "day", w: "week", mo: "month", y: "year" },
+  now: { h: "hour", min: "minute" },
+};
+
+/**
+ * The relative date a dynamic date token stands for, or `undefined` when the
+ * text is no token. `today` counts days, weeks, months and years; `now` counts
+ * hours and minutes.
+ */
+export function parseDateToken(token: string): FilterDateValue | undefined {
+  const match = DATE_TOKEN.exec(token.trim());
+
+  if (match === null) {
+    return undefined;
+  }
+
+  const [, base = "", sign, amount, suffix] = match;
+
+  if (sign === undefined || amount === undefined || suffix === undefined) {
+    return {
+      relative: { unit: base === "today" ? "day" : "minute", offset: 0 },
+    };
+  }
+
+  const unit = TOKEN_UNITS[base]?.[suffix];
+
+  if (unit === undefined) {
+    return undefined;
+  }
+
+  return {
+    relative: { unit, offset: (sign === "-" ? -1 : 1) * Number(amount) },
+  };
 }
 
 /**
@@ -403,7 +454,7 @@ export interface FilterLimits {
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
-const UNITS = new Set(["day", "week", "month", "year"]);
+const UNITS = new Set(["day", "week", "month", "year", "hour", "minute"]);
 
 function validDay(date: string): boolean {
   if (!DATE.test(date)) {
@@ -421,6 +472,12 @@ function validDay(date: string): boolean {
 }
 
 function dateValueIssue(value: unknown): string | undefined {
+  if (typeof value === "string") {
+    return parseDateToken(value) === undefined
+      ? "Must be a date value or a token such as today, today-3d or now+2h"
+      : undefined;
+  }
+
   if (!isRecord(value)) {
     return "Must be a date value";
   }
@@ -443,7 +500,7 @@ function dateValueIssue(value: unknown): string | undefined {
       !Number.isSafeInteger(relative["offset"]) ||
       Math.abs(Number(relative["offset"])) > 100_000)
   ) {
-    return "relative must be { unit: day | week | month | year, offset: whole number }";
+    return "relative must be { unit: day | week | month | year | hour | minute, offset: whole number }";
   }
 
   if (time !== undefined && (typeof time !== "string" || !TIME.test(time))) {
@@ -741,7 +798,7 @@ export interface FilterClock {
 /** Resolves date values to bounds in the column's own representation. */
 export function dateBounds(
   field: { readonly columnMeta: { readonly type: string } },
-  value: FilterDateValue,
+  input: FilterDateValue | FilterDateToken,
   clock: FilterClock,
 ): { readonly start: string; readonly end: string } {
   const T = optionalTemporal();
@@ -750,9 +807,45 @@ export function dateBounds(
     throw new TypeError(TEMPORAL_MISSING);
   }
 
+  const value = typeof input === "string" ? parseDateToken(input) : input;
+
+  if (value === undefined) {
+    throw new TypeError(`"${String(input)}" is no date token`);
+  }
+
   const zone = clock.timeZone ?? "UTC";
   const now = clock.now ?? T.Now.instant();
+  const kind = field.columnMeta.type;
   let day: Temporal.PlainDate;
+
+  if (value.relative?.unit === "hour" || value.relative?.unit === "minute") {
+    // An instant: the wall clock in the zone, cut to the minute.
+    const { unit, offset } = value.relative;
+
+    const at = now
+      .toZonedDateTimeISO(zone)
+      .add(unit === "hour" ? { hours: offset } : { minutes: offset })
+      .round({ smallestUnit: "minute", roundingMode: "floor" });
+
+    if (kind === "date") {
+      const start = at.toPlainDate();
+
+      return {
+        start: start.toString(),
+        end: start.add({ days: 1 }).toString(),
+      };
+    }
+
+    return kind === "timestamp"
+      ? {
+          start: at.toPlainDateTime().toString(),
+          end: at.toPlainDateTime().add({ minutes: 1 }).toString(),
+        }
+      : {
+          start: at.toInstant().toString(),
+          end: at.add({ minutes: 1 }).toInstant().toString(),
+        };
+  }
 
   if (value.relative) {
     const today = now.toZonedDateTimeISO(zone).toPlainDate();
@@ -769,8 +862,6 @@ export function dateBounds(
   } else {
     day = T.PlainDate.from(value.date ?? "");
   }
-
-  const kind = field.columnMeta.type;
 
   if (kind === "date") {
     return { start: day.toString(), end: day.add({ days: 1 }).toString() };

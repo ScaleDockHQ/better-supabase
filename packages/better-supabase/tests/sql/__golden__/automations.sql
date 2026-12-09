@@ -1,13 +1,15 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_111_automations.sql
 -- better-supabase module: automations
--- @bsb-block automations@2 managed
--- @bsb-hash sha256:d7a43fc4308c3a31f9eae7523c76f35a958350a2923a1ecb3dd4973d8556d0de
+-- @bsb-block automations@3 managed
+-- @bsb-hash sha256:fa5ed1d33b6bbd0abc5ad3ff96975d432a71fe87c34a4b4973e2d54a6c7a85c4
 -- Tenant-editable automations: a filter tree over a subject type's field catalog, tested when a trigger event happens, with action references the action registry runs. Blocks ship default automations (rule_defaults) that every organization gets a copy of, may turn off or edit, and can reset. rule_matches() evaluates a tree in SQL the same way evaluateFilterQuery does in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 -- Tenant rules: a FilterQuery over a subject type's fields, tested when the
--- trigger event happens, and the actions the app runs when it matches.
+-- trigger event happens, and the actions the app runs when it matches. A rule
+-- with from_conditions also tests the record as it was (a transition); a rule
+-- with timing fires when a date field plus an offset comes due.
 create table "better_supabase"."automations" (
   "id" uuid primary key default gen_random_uuid(),
   "tenant_id" uuid not null,
@@ -19,6 +21,9 @@ create table "better_supabase"."automations" (
   "actions" jsonb not null default '[]'::jsonb constraint bsb_automations_actions_check check (jsonb_typeof("actions") = 'array'),
   "enabled" boolean not null default false,
   "stop_processing" boolean not null default false,
+  "from_conditions" jsonb,
+  "timing" jsonb,
+  "activated_at" timestamptz,
   "rank" text collate "C" not null default 'V',
   "version" integer not null default 1,
   "created_by" uuid references auth.users (id) on delete set null default auth.uid(),
@@ -92,6 +97,22 @@ create index "automation_evaluations_tenant_idx" on "better_supabase"."automatio
 alter table "better_supabase"."automation_evaluations" enable row level security;
 revoke all on "better_supabase"."automation_evaluations" from public, anon, authenticated;
 grant all on "better_supabase"."automation_evaluations" to service_role;
+
+-- One row per rule, record and occurrence a timed rule has fired for: the
+-- occurrence is the instant it came due, so a changed date fires once more and
+-- a repeated run fires nothing. The dedupe lives here, not on the subject.
+create table "better_supabase"."automation_occurrences" (
+  "tenant_id" uuid not null,
+  "rule_id" uuid not null references "better_supabase"."automations" ("id") on delete cascade,
+  "subject_id" text not null,
+  "occurrence" text not null,
+  "fired_at" timestamptz not null default now(),
+  primary key ("rule_id", "subject_id", "occurrence")
+);
+create index "automation_occurrences_tenant_idx" on "better_supabase"."automation_occurrences" ("tenant_id", "fired_at" desc);
+alter table "better_supabase"."automation_occurrences" enable row level security;
+revoke all on "better_supabase"."automation_occurrences" from public, anon, authenticated;
+grant all on "better_supabase"."automation_occurrences" to service_role;
 
 -- The fields rules may test, per subject type. The app declares them in code
 -- (defineRuleFields) and syncs them with the service role.
@@ -220,8 +241,43 @@ exception when others then
 end;
 $$;
 
--- The [start, end) bounds of a date value ({ date, time, relative }) in the
--- same ordering as rule_moment, the way dateBounds resolves them.
+-- A dynamic date token (today, today-3d, today+2w, today+1mo, today-1y, now,
+-- now+2h, now-30min) as the { relative } value parseDateToken returns, or
+-- null when the text is no token.
+create or replace function "better_supabase"."rule_token"(token text)
+returns jsonb
+language plpgsql
+immutable
+set search_path = ''
+as $$
+declare
+  v_match text[] := regexp_match(trim(token), '^(today|now)(?:([+-])([0-9]{1,6})(d|w|mo|y|h|min))?$');
+  v_unit text;
+begin
+  if v_match is null then
+    return null;
+  end if;
+  if v_match[2] is null then
+    return jsonb_build_object('relative', jsonb_build_object('unit', case v_match[1] when 'today' then 'day' else 'minute' end, 'offset', 0));
+  end if;
+  v_unit := case
+    when v_match[1] = 'today' and v_match[4] = 'd' then 'day'
+    when v_match[1] = 'today' and v_match[4] = 'w' then 'week'
+    when v_match[1] = 'today' and v_match[4] = 'mo' then 'month'
+    when v_match[1] = 'today' and v_match[4] = 'y' then 'year'
+    when v_match[1] = 'now' and v_match[4] = 'h' then 'hour'
+    when v_match[1] = 'now' and v_match[4] = 'min' then 'minute'
+  end;
+  if v_unit is null then
+    return null;
+  end if;
+  return jsonb_build_object('relative', jsonb_build_object('unit', v_unit, 'offset', (case v_match[2] when '-' then -1 else 1 end) * v_match[3]::integer));
+end;
+$$;
+
+-- The [start, end) bounds of a date value ({ date, time, relative } or a
+-- dynamic date token) in the same ordering as rule_moment, the way dateBounds
+-- resolves them. hour and minute units are instants, cut to the minute.
 create or replace function "better_supabase"."rule_bounds"(kind text, value jsonb, time_zone text, now timestamptz)
 returns timestamp[]
 language plpgsql
@@ -229,12 +285,33 @@ stable
 set search_path = ''
 as $$
 declare
+  v_value jsonb := case when jsonb_typeof(value) = 'string' then "better_supabase"."rule_token"(value #>> '{}') else value end;
   v_day date;
   v_offset integer;
   v_time time;
   v_from timestamp;
   v_to timestamp;
+  v_wall timestamp;
 begin
+  if v_value is null then
+    return null;
+  end if;
+  if v_value -> 'relative' ->> 'unit' in ('hour', 'minute') then
+    v_offset := (v_value -> 'relative' ->> 'offset')::integer;
+    v_wall := date_trunc('minute', (rule_bounds.now at time zone rule_bounds.time_zone)
+      + case v_value -> 'relative' ->> 'unit' when 'hour' then make_interval(hours => v_offset) else make_interval(mins => v_offset) end);
+    if kind = 'date' then
+      return array[v_wall::date::timestamp, (v_wall::date + 1)::timestamp];
+    end if;
+    if kind = 'timestamp' then
+      return array[v_wall, v_wall + interval '1 minute'];
+    end if;
+    return array[
+      (v_wall at time zone rule_bounds.time_zone) at time zone 'UTC',
+      ((v_wall + interval '1 minute') at time zone rule_bounds.time_zone) at time zone 'UTC'
+    ];
+  end if;
+  value := v_value;
   if jsonb_typeof(value -> 'relative') = 'object' then
     v_day := (rule_bounds.now at time zone rule_bounds.time_zone)::date;
     v_offset := coalesce((value -> 'relative' ->> 'offset')::integer, 0);
@@ -281,6 +358,9 @@ begin
       and v_at < ("better_supabase"."rule_bounds"(kind, operand -> 1, time_zone, now))[2];
   end if;
   v_bounds := "better_supabase"."rule_bounds"(kind, operand, time_zone, now);
+  if v_bounds is null then
+    return null;
+  end if;
   case operator
     when 'is' then return v_at >= v_bounds[1] and v_at < v_bounds[2];
     when 'is_before' then return v_at < v_bounds[1];
@@ -492,6 +572,72 @@ as $$
   select ("better_supabase"."rule_evaluate"(conditions, subject, fields, time_zone, now) ->> 'matched')::boolean
 $$;
 
+-- A rule's from_conditions on the record as it was: { matched, results } with
+-- the result ids prefixed "from:". No from_conditions always match; a record
+-- that was not there before (old_subject null) matches none.
+create or replace function "better_supabase"."rule_from_evaluate"(from_conditions jsonb, old_subject jsonb, fields jsonb, time_zone text default 'UTC', now timestamptz default now())
+returns jsonb
+language plpgsql
+stable
+set search_path = ''
+as $$
+declare
+  v_eval jsonb;
+begin
+  if from_conditions is null or jsonb_typeof(from_conditions) = 'null' then
+    return jsonb_build_object('matched', true, 'results', '{}'::jsonb);
+  end if;
+  if old_subject is null or jsonb_typeof(old_subject) = 'null' then
+    return jsonb_build_object('matched', false, 'results', '{}'::jsonb);
+  end if;
+  v_eval := "better_supabase"."rule_evaluate"(from_conditions, old_subject, fields, time_zone, now);
+  return jsonb_build_object(
+    'matched', (v_eval ->> 'matched')::boolean,
+    'results', coalesce((select jsonb_object_agg('from:' || e.key, e.value) from jsonb_each(v_eval -> 'results') e), '{}'::jsonb)
+  );
+end;
+$$;
+
+-- When a timed rule comes due for a record: the date field's value plus
+-- timing.offset in timing.unit (minute, hour, day, week or month). Days, weeks
+-- and months count on the wall clock in time_zone; a date field starts at
+-- midnight there. Null when the record has no date.
+create or replace function "better_supabase"."rule_due"(timing jsonb, subject jsonb, fields jsonb, time_zone text default 'UTC')
+returns timestamptz
+language plpgsql
+stable
+set search_path = ''
+as $$
+declare
+  v_field jsonb := fields -> (timing ->> 'field');
+  v_text text;
+  v_base timestamptz;
+  v_offset integer := (timing ->> 'offset')::integer;
+begin
+  if v_field is null then
+    return null;
+  end if;
+  v_text := "better_supabase"."rule_text"(subject #> string_to_array(v_field ->> 'column', '.'));
+  if v_text is null or v_text = '' then
+    return null;
+  end if;
+  v_base := case coalesce(v_field ->> 'columnType', 'timestamptz')
+    when 'date' then left(v_text, 10)::date::timestamp at time zone time_zone
+    when 'timestamp' then v_text::timestamp at time zone time_zone
+    else v_text::timestamptz
+  end;
+  return case timing ->> 'unit'
+    when 'minute' then v_base + make_interval(mins => v_offset)
+    when 'hour' then v_base + make_interval(hours => v_offset)
+    when 'day' then ((v_base at time zone time_zone) + make_interval(days => v_offset)) at time zone time_zone
+    when 'week' then ((v_base at time zone time_zone) + make_interval(weeks => v_offset)) at time zone time_zone
+    when 'month' then ((v_base at time zone time_zone) + make_interval(months => v_offset)) at time zone time_zone
+  end;
+exception when others then
+  return null;
+end;
+$$;
+
 -- Checks a tree against a field map and the operator table; returns the
 -- number of conditions. Raises AUTOMATION_INVALID with the reason.
 create or replace function "better_supabase"."rule_check"(node jsonb, fields jsonb, depth integer default 1)
@@ -532,7 +678,8 @@ begin
       raise exception 'The field % has no operator %', v_path, v_operator using errcode = '22023', hint = 'RULE_OPERATOR_INVALID';
     end if;
     if (v_arity = 'one' and coalesce(jsonb_typeof(node -> 'value'), 'null') = 'null')
-      or (v_arity = 'one' and v_field ->> 'type' = 'date' and jsonb_typeof(node -> 'value') is distinct from 'object')
+      or (v_arity = 'one' and v_field ->> 'type' = 'date' and not (jsonb_typeof(node -> 'value') = 'object' or (jsonb_typeof(node -> 'value') = 'string' and "better_supabase"."rule_token"(node ->> 'value') is not null)))
+      or (v_arity = 'range' and v_field ->> 'type' = 'date' and exists (select 1 from jsonb_array_elements(node -> 'value') b where jsonb_typeof(b.value) = 'string' and "better_supabase"."rule_token"(b.value #>> '{}') is null))
       or (v_arity = 'many' and (jsonb_typeof(node -> 'value') is distinct from 'array' or jsonb_array_length(node -> 'value') not between 1 and 100))
       or (v_arity = 'range' and (jsonb_typeof(node -> 'value') is distinct from 'array' or jsonb_array_length(node -> 'value') <> 2)) then
       raise exception 'The condition on % has no valid value for %', v_path, v_operator using errcode = '22023', hint = 'RULE_VALUE_INVALID';
@@ -657,6 +804,9 @@ declare
   v_stop boolean;
   v_fields jsonb;
   v_action jsonb;
+  v_from jsonb;
+  v_timing jsonb;
+  v_activated timestamptz;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -678,7 +828,9 @@ begin
     end if;
   end if;
   v_subject_type := coalesce(v_old."subject_type", rule ->> 'subjectType');
-  v_trigger := coalesce(rule ->> 'trigger', v_old."trigger");
+  v_from := case when rule ? 'fromConditions' then nullif(rule -> 'fromConditions', 'null'::jsonb) else v_old."from_conditions" end;
+  v_timing := case when rule ? 'timing' then nullif(rule -> 'timing', 'null'::jsonb) else v_old."timing" end;
+  v_trigger := coalesce(rule ->> 'trigger', v_old."trigger", case when v_timing is not null then v_subject_type || '.due' end);
   v_name := coalesce(nullif(trim(rule ->> 'name'), ''), v_old."name");
   v_description := case when rule ? 'description' then nullif(trim(rule ->> 'description'), '') else v_old."description" end;
   v_conditions := coalesce(rule -> 'conditions', v_old."conditions", '{"id": "root", "type": "group", "combinator": "and", "rules": []}'::jsonb);
@@ -702,6 +854,36 @@ begin
     raise exception 'No rule fields for %; sync them first', v_subject_type using errcode = '22023', hint = 'RULE_SUBJECT_UNKNOWN';
   end if;
   perform "better_supabase"."rule_check"(v_conditions, v_fields, 1);
+  if v_from is not null then
+    if jsonb_typeof(v_from) is distinct from 'object' or v_from ->> 'type' is distinct from 'group' then
+      raise exception 'fromConditions must be a group' using errcode = '22023', hint = 'AUTOMATION_INVALID';
+    end if;
+    perform "better_supabase"."rule_check"(v_from, v_fields, 1);
+  end if;
+  if v_timing is not null then
+    if v_from is not null then
+      raise exception 'A timed rule can''t also have fromConditions' using errcode = '22023', hint = 'AUTOMATION_INVALID';
+    end if;
+    if jsonb_typeof(v_timing) is distinct from 'object'
+      or jsonb_typeof(v_timing -> 'field') is distinct from 'string'
+      or jsonb_typeof(v_timing -> 'offset') is distinct from 'number'
+      or (v_timing ->> 'offset') !~ '^-?[0-9]{1,6}$'
+      or v_timing ->> 'unit' is null or v_timing ->> 'unit' not in ('minute', 'hour', 'day', 'week', 'month')
+      or (v_timing ? 'catchUpMinutes' and (jsonb_typeof(v_timing -> 'catchUpMinutes') is distinct from 'number'
+        or (v_timing ->> 'catchUpMinutes') !~ '^[0-9]{1,6}$' or (v_timing ->> 'catchUpMinutes')::integer < 1)) then
+      raise exception 'timing is { field, offset, unit: minute | hour | day | week | month, catchUpMinutes? }' using errcode = '22023', hint = 'AUTOMATION_INVALID';
+    end if;
+    if v_fields -> (v_timing ->> 'field') is null then
+      raise exception 'No rule field %', v_timing ->> 'field' using errcode = '22023', hint = 'RULE_FIELD_UNKNOWN';
+    end if;
+    if v_fields -> (v_timing ->> 'field') ->> 'type' <> 'date' then
+      raise exception 'timing.field must be a date field' using errcode = '22023', hint = 'AUTOMATION_INVALID';
+    end if;
+  end if;
+  v_activated := case
+    when v_enabled and (not coalesce(v_old."enabled", false) or v_old."timing" is distinct from v_timing) then now()
+    else v_old."activated_at"
+  end;
   if jsonb_typeof(v_actions) is distinct from 'array' or jsonb_array_length(v_actions) > 20 then
     raise exception 'actions must be an array of at most 20 entries' using errcode = '22023', hint = 'AUTOMATION_ACTIONS_INVALID';
   end if;
@@ -721,8 +903,8 @@ begin
     end if;
   end;
   if v_old."id" is null then
-    insert into "better_supabase"."automations" ("tenant_id", "subject_type", "trigger", "name", "description", "conditions", "actions", "enabled", "stop_processing", "rank")
-    values (upsert_rule.tenant, v_subject_type, v_trigger, v_name, v_description, v_conditions, v_actions, v_enabled, v_stop,
+    insert into "better_supabase"."automations" ("tenant_id", "subject_type", "trigger", "name", "description", "conditions", "actions", "enabled", "stop_processing", "from_conditions", "timing", "activated_at", "rank")
+    values (upsert_rule.tenant, v_subject_type, v_trigger, v_name, v_description, v_conditions, v_actions, v_enabled, v_stop, v_from, v_timing, v_activated,
       case
     when (select max(x."rank" collate "C") from "better_supabase"."automations" x where x."tenant_id" = upsert_rule.tenant and x."subject_type" = v_subject_type) is null then 'V'
     when length(substring((select max(x."rank" collate "C") from "better_supabase"."automations" x where x."tenant_id" = upsert_rule.tenant and x."subject_type" = v_subject_type) from '^z*')) = length((select max(x."rank" collate "C") from "better_supabase"."automations" x where x."tenant_id" = upsert_rule.tenant and x."subject_type" = v_subject_type)) then (select max(x."rank" collate "C") from "better_supabase"."automations" x where x."tenant_id" = upsert_rule.tenant and x."subject_type" = v_subject_type) || 'V'
@@ -732,8 +914,10 @@ begin
   elsif v_old."trigger" = v_trigger and v_old."name" = v_name
     and v_old."description" is not distinct from v_description
     and v_old."conditions" = v_conditions and v_old."actions" = v_actions
+    and v_old."from_conditions" is not distinct from v_from
+    and v_old."timing" is not distinct from v_timing
     and v_old."enabled" = v_enabled and v_old."stop_processing" = v_stop then
-    return jsonb_build_object('id', v_old."id", 'organizationId', v_old."tenant_id", 'subjectType', v_old."subject_type", 'trigger', v_old."trigger", 'name', v_old."name", 'description', v_old."description", 'conditions', v_old."conditions", 'actions', v_old."actions", 'enabled', v_old."enabled", 'stopProcessing', v_old."stop_processing", 'rank', v_old."rank", 'version', v_old."version", 'createdBy', v_old."created_by", 'updatedBy', v_old."updated_by", 'createdAt', v_old."created_at", 'updatedAt', v_old."updated_at", 'defaultKey', v_old."default_key");
+    return jsonb_build_object('id', v_old."id", 'organizationId', v_old."tenant_id", 'subjectType', v_old."subject_type", 'trigger', v_old."trigger", 'name', v_old."name", 'description', v_old."description", 'conditions', v_old."conditions", 'actions', v_old."actions", 'enabled', v_old."enabled", 'stopProcessing', v_old."stop_processing", 'rank', v_old."rank", 'version', v_old."version", 'createdBy', v_old."created_by", 'updatedBy', v_old."updated_by", 'createdAt', v_old."created_at", 'updatedAt', v_old."updated_at", 'defaultKey', v_old."default_key", 'fromConditions', v_old."from_conditions", 'timing', v_old."timing", 'activatedAt', v_old."activated_at");
   else
     update "better_supabase"."automations" x set
       "trigger" = v_trigger,
@@ -743,6 +927,9 @@ begin
       "actions" = v_actions,
       "enabled" = v_enabled,
       "stop_processing" = v_stop,
+      "from_conditions" = v_from,
+      "timing" = v_timing,
+      "activated_at" = v_activated,
       "version" = x."version" + 1,
       "updated_by" = auth.uid(),
       "updated_at" = now()
@@ -770,7 +957,7 @@ begin
         using v_row."id";
     end if;
   end;
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key");
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key", 'fromConditions', v_row."from_conditions", 'timing', v_row."timing", 'activatedAt', v_row."activated_at");
 end;
 $$;
 
@@ -787,7 +974,7 @@ begin
   end if;
   perform "better_supabase"."install_default_rules"(rules_list.tenant);
   return (
-    select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'trigger', x."trigger", 'name', x."name", 'description', x."description", 'conditions', x."conditions", 'actions', x."actions", 'enabled', x."enabled", 'stopProcessing', x."stop_processing", 'rank', x."rank", 'version', x."version", 'createdBy', x."created_by", 'updatedBy', x."updated_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at", 'defaultKey', x."default_key") order by x."subject_type", x."trigger", x."rank" collate "C"), '[]'::jsonb)
+    select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'trigger', x."trigger", 'name', x."name", 'description', x."description", 'conditions', x."conditions", 'actions', x."actions", 'enabled', x."enabled", 'stopProcessing', x."stop_processing", 'rank', x."rank", 'version', x."version", 'createdBy', x."created_by", 'updatedBy', x."updated_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at", 'defaultKey', x."default_key", 'fromConditions', x."from_conditions", 'timing', x."timing", 'activatedAt', x."activated_at") order by x."subject_type", x."trigger", x."rank" collate "C"), '[]'::jsonb)
     from "better_supabase"."automations" x
     where x."tenant_id" = rules_list.tenant
       and (rules_list.subject_type is null or x."subject_type" = rules_list.subject_type)
@@ -812,7 +999,7 @@ begin
   if v_row."id" is null or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'automations.read'), false)) then
     return null;
   end if;
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key");
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key", 'fromConditions', v_row."from_conditions", 'timing', v_row."timing", 'activatedAt', v_row."activated_at");
 end;
 $$;
 
@@ -863,16 +1050,16 @@ begin
     raise exception 'Publishing rules needs the publish permission' using errcode = '42501', hint = 'AUTOMATION_FORBIDDEN';
   end if;
   if v_row."enabled" = coalesce(set_rule_enabled.enabled, false) then
-    return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key");
+    return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key", 'fromConditions', v_row."from_conditions", 'timing', v_row."timing", 'activatedAt', v_row."activated_at");
   end if;
-  update "better_supabase"."automations" x set "enabled" = coalesce(set_rule_enabled.enabled, false), "updated_by" = auth.uid(), "updated_at" = now()
+  update "better_supabase"."automations" x set "enabled" = coalesce(set_rule_enabled.enabled, false), "activated_at" = case when coalesce(set_rule_enabled.enabled, false) then now() else x."activated_at" end, "updated_by" = auth.uid(), "updated_at" = now()
   where x."id" = v_row."id" returning * into v_row;
   if v_row."enabled" then
     null;
   else
     null;
   end if;
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key");
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key", 'fromConditions', v_row."from_conditions", 'timing', v_row."timing", 'activatedAt', v_row."activated_at");
 end;
 $$;
 
@@ -901,7 +1088,7 @@ begin
   end if;
   update "better_supabase"."automations" x set "rank" = rank_rule.rank, "updated_at" = now()
   where x."id" = v_row."id" returning * into v_row;
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key");
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key", 'fromConditions', v_row."from_conditions", 'timing', v_row."timing", 'activatedAt', v_row."activated_at");
 end;
 $$;
 
@@ -949,8 +1136,12 @@ end;
 $$;
 
 -- The enabled rules for a trigger that match subject, in rank order, each
--- with its results; a matched rule with stop_processing ends the list.
-create or replace function "better_supabase"."matching_rules"(tenant uuid, subject_type text, trigger text, subject jsonb, time_zone text default 'UTC')
+-- with its results; a matched rule with stop_processing ends the list. A rule
+-- with from_conditions also needs old_subject (the record as it was) to match
+-- them: a record that was not there before matches none. Timed rules never
+-- match an event.
+
+create or replace function "better_supabase"."matching_rules"(tenant uuid, subject_type text, trigger text, subject jsonb, time_zone text default 'UTC', old_subject jsonb default null)
 returns jsonb
 language plpgsql
 stable
@@ -961,6 +1152,7 @@ declare
   v_fields jsonb;
   v_rule "better_supabase"."automations";
   v_result jsonb;
+  v_from jsonb;
   v_matches jsonb := '[]'::jsonb;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', matching_rules.tenant, 'automations.read'), false)) then
@@ -970,12 +1162,14 @@ begin
   for v_rule in
     select * from "better_supabase"."automations" x
     where x."tenant_id" = matching_rules.tenant and x."subject_type" = matching_rules.subject_type
-      and x."trigger" = matching_rules.trigger and x."enabled"
+      and x."trigger" = matching_rules.trigger and x."enabled" and x."timing" is null
     order by x."rank" collate "C"
   loop
     v_result := "better_supabase"."rule_evaluate"(v_rule."conditions", matching_rules.subject, v_fields, coalesce(matching_rules.time_zone, 'UTC'), now());
+    v_from := "better_supabase"."rule_from_evaluate"(v_rule."from_conditions", matching_rules.old_subject, v_fields, coalesce(matching_rules.time_zone, 'UTC'), now());
+    v_result := jsonb_build_object('matched', (v_result ->> 'matched')::boolean and (v_from ->> 'matched')::boolean, 'results', (v_result -> 'results') || (v_from -> 'results'));
     if (v_result ->> 'matched')::boolean then
-      v_matches := v_matches || jsonb_build_array(jsonb_build_object('rule', jsonb_build_object('id', v_rule."id", 'organizationId', v_rule."tenant_id", 'subjectType', v_rule."subject_type", 'trigger', v_rule."trigger", 'name', v_rule."name", 'description', v_rule."description", 'conditions', v_rule."conditions", 'actions', v_rule."actions", 'enabled', v_rule."enabled", 'stopProcessing', v_rule."stop_processing", 'rank', v_rule."rank", 'version', v_rule."version", 'createdBy', v_rule."created_by", 'updatedBy', v_rule."updated_by", 'createdAt', v_rule."created_at", 'updatedAt', v_rule."updated_at", 'defaultKey', v_rule."default_key"), 'results', v_result -> 'results'));
+      v_matches := v_matches || jsonb_build_array(jsonb_build_object('rule', jsonb_build_object('id', v_rule."id", 'organizationId', v_rule."tenant_id", 'subjectType', v_rule."subject_type", 'trigger', v_rule."trigger", 'name', v_rule."name", 'description', v_rule."description", 'conditions', v_rule."conditions", 'actions', v_rule."actions", 'enabled', v_rule."enabled", 'stopProcessing', v_rule."stop_processing", 'rank', v_rule."rank", 'version', v_rule."version", 'createdBy', v_rule."created_by", 'updatedBy', v_rule."updated_by", 'createdAt', v_rule."created_at", 'updatedAt', v_rule."updated_at", 'defaultKey', v_rule."default_key", 'fromConditions', v_rule."from_conditions", 'timing', v_rule."timing", 'activatedAt', v_rule."activated_at"), 'results', v_result -> 'results'));
       exit when v_rule."stop_processing";
     end if;
   end loop;
@@ -1025,7 +1219,9 @@ $$;
 -- For database triggers and jobs (service role): evaluates the enabled rules for a
 -- trigger, logs each one live and returns the matches as matching_rules does. A null
 -- subject_type tests every rule for the trigger against its own subject type's fields.
-create or replace function "better_supabase"."run_rules"(tenant uuid, subject_type text, trigger text, subject_id text, subject jsonb, time_zone text default 'UTC')
+-- old_subject is the record as it was, for rules with from_conditions.
+
+create or replace function "better_supabase"."run_rules"(tenant uuid, subject_type text, trigger text, subject_id text, subject jsonb, time_zone text default 'UTC', old_subject jsonb default null)
 returns jsonb
 language plpgsql
 security definer
@@ -1035,6 +1231,7 @@ declare
   v_fields jsonb;
   v_rule "better_supabase"."automations";
   v_result jsonb;
+  v_from jsonb;
   v_matches jsonb := '[]'::jsonb;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
@@ -1046,20 +1243,210 @@ begin
     select * from "better_supabase"."automations" x
     where x."tenant_id" = run_rules.tenant
       and (run_rules.subject_type is null or x."subject_type" = run_rules.subject_type)
-      and x."trigger" = run_rules.trigger and x."enabled"
+      and x."trigger" = run_rules.trigger and x."enabled" and x."timing" is null
     order by x."rank" collate "C"
   loop
     if run_rules.subject_type is null then
       v_fields := "better_supabase"."rule_field_map"(v_rule."subject_type");
     end if;
     v_result := "better_supabase"."rule_evaluate"(v_rule."conditions", run_rules.subject, v_fields, coalesce(run_rules.time_zone, 'UTC'), now());
+    v_from := "better_supabase"."rule_from_evaluate"(v_rule."from_conditions", run_rules.old_subject, v_fields, coalesce(run_rules.time_zone, 'UTC'), now());
+    v_result := jsonb_build_object('matched', (v_result ->> 'matched')::boolean and (v_from ->> 'matched')::boolean, 'results', (v_result -> 'results') || (v_from -> 'results'));
     perform "better_supabase"."record_rule_evaluation"(v_rule."id", run_rules.subject_id, (v_result ->> 'matched')::boolean, v_result -> 'results', 'live');
     if (v_result ->> 'matched')::boolean then
-      v_matches := v_matches || jsonb_build_array(jsonb_build_object('rule', jsonb_build_object('id', v_rule."id", 'organizationId', v_rule."tenant_id", 'subjectType', v_rule."subject_type", 'trigger', v_rule."trigger", 'name', v_rule."name", 'description', v_rule."description", 'conditions', v_rule."conditions", 'actions', v_rule."actions", 'enabled', v_rule."enabled", 'stopProcessing', v_rule."stop_processing", 'rank', v_rule."rank", 'version', v_rule."version", 'createdBy', v_rule."created_by", 'updatedBy', v_rule."updated_by", 'createdAt', v_rule."created_at", 'updatedAt', v_rule."updated_at", 'defaultKey', v_rule."default_key"), 'results', v_result -> 'results'));
+      v_matches := v_matches || jsonb_build_array(jsonb_build_object('rule', jsonb_build_object('id', v_rule."id", 'organizationId', v_rule."tenant_id", 'subjectType', v_rule."subject_type", 'trigger', v_rule."trigger", 'name', v_rule."name", 'description', v_rule."description", 'conditions', v_rule."conditions", 'actions', v_rule."actions", 'enabled', v_rule."enabled", 'stopProcessing', v_rule."stop_processing", 'rank', v_rule."rank", 'version', v_rule."version", 'createdBy', v_rule."created_by", 'updatedBy', v_rule."updated_by", 'createdAt', v_rule."created_at", 'updatedAt', v_rule."updated_at", 'defaultKey', v_rule."default_key", 'fromConditions', v_rule."from_conditions", 'timing', v_rule."timing", 'activatedAt', v_rule."activated_at"), 'results', v_result -> 'results'));
       exit when v_rule."stop_processing";
     end if;
   end loop;
   return v_matches;
+end;
+$$;
+
+-- For a job (service role, which reads the locked tables itself): fires a timed rule for the records in items, an
+-- array of { id, subject }. A record fires when its date plus the rule's offset
+-- came due after the rule was turned on (and within timing.catchUpMinutes,
+-- default one day), its conditions are true now and no row in the occurrences
+-- table says it already fired for that due time. Returns the records that
+-- fired: { subjectId, occurrence, due, results }.
+create or replace function "better_supabase"."run_timed_rule"(rule uuid, items jsonb, time_zone text default 'UTC', at timestamptz default now())
+returns jsonb
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_rule "better_supabase"."automations";
+  v_fields jsonb;
+  v_item jsonb;
+  v_due timestamptz;
+  v_since timestamptz;
+  v_result jsonb;
+  v_key text;
+  v_inserted integer;
+  v_fired jsonb := '[]'::jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role runs timed rules' using errcode = '42501', hint = 'AUTOMATION_FORBIDDEN';
+  end if;
+  select * into v_rule from "better_supabase"."automations" x where x."id" = run_timed_rule.rule;
+  if v_rule."id" is null then
+    raise exception 'No rule has this id' using errcode = 'P0002', hint = 'AUTOMATION_NOT_FOUND';
+  end if;
+  if not v_rule."enabled" or v_rule."timing" is null then
+    return v_fired;
+  end if;
+  if jsonb_typeof(run_timed_rule.items) is distinct from 'array' then
+    raise exception 'items must be an array of { id, subject }' using errcode = '22023', hint = 'AUTOMATION_INVALID';
+  end if;
+  v_fields := "better_supabase"."rule_field_map"(v_rule."subject_type");
+  v_since := greatest(
+    coalesce(v_rule."activated_at", '-infinity'::timestamptz),
+    run_timed_rule.at - make_interval(mins => coalesce((v_rule."timing" ->> 'catchUpMinutes')::integer, 1440))
+  );
+  for v_item in select x.value from jsonb_array_elements(run_timed_rule.items) x loop
+    v_due := "better_supabase"."rule_due"(v_rule."timing", v_item -> 'subject', v_fields, coalesce(run_timed_rule.time_zone, 'UTC'));
+    if v_due is null or v_due > run_timed_rule.at or v_due <= v_since then
+      continue;
+    end if;
+    v_result := "better_supabase"."rule_evaluate"(v_rule."conditions", v_item -> 'subject', v_fields, coalesce(run_timed_rule.time_zone, 'UTC'), run_timed_rule.at);
+    if not (v_result ->> 'matched')::boolean then
+      continue;
+    end if;
+    v_key := to_char(v_due at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"');
+    insert into "better_supabase"."automation_occurrences" ("tenant_id", "rule_id", "subject_id", "occurrence")
+    values (v_rule."tenant_id", v_rule."id", v_item ->> 'id', v_key)
+    on conflict do nothing;
+    get diagnostics v_inserted = row_count;
+    if v_inserted = 0 then
+      continue;
+    end if;
+    perform "better_supabase"."record_rule_evaluation"(v_rule."id", v_item ->> 'id', true, v_result -> 'results', 'live');
+    v_fired := v_fired || jsonb_build_array(jsonb_build_object('subjectId', v_item ->> 'id', 'occurrence', v_key, 'due', v_due, 'results', v_result -> 'results'));
+  end loop;
+  return v_fired;
+end;
+$$;
+
+-- For a job (service role): the enabled timed rules, of one organization or
+-- of all of them when tenant is null.
+create or replace function "better_supabase"."timed_rules"(tenant uuid default null)
+returns jsonb
+language plpgsql
+stable
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role lists timed rules' using errcode = '42501', hint = 'AUTOMATION_FORBIDDEN';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'trigger', x."trigger", 'name', x."name", 'description', x."description", 'conditions', x."conditions", 'actions', x."actions", 'enabled', x."enabled", 'stopProcessing', x."stop_processing", 'rank', x."rank", 'version', x."version", 'createdBy', x."created_by", 'updatedBy', x."updated_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at", 'defaultKey', x."default_key", 'fromConditions', x."from_conditions", 'timing', x."timing", 'activatedAt', x."activated_at") order by x."tenant_id", x."rank" collate "C"), '[]'::jsonb)
+    from "better_supabase"."automations" x
+    where x."enabled" and x."timing" is not null
+      and (timed_rules.tenant is null or x."tenant_id" = timed_rules.tenant)
+  );
+end;
+$$;
+
+-- Which of the records in items a rule would fire for, without running anything
+-- (needs the read permission). rule is { id } for a stored rule or a draft
+-- { subjectType, conditions, fromConditions, timing }; items is an array of { id,
+-- subject, previous }. Each entry has a status: fires (a run now fires it),
+-- scheduled (a timed rule comes due later), expired (it came due before the rule
+-- was turned on, or longer ago than the catch-up window, so it never fires),
+-- fired (it fired for this due time), no_match (the conditions or the
+-- transition are false) and no_date (the record lacks the date). A draft or a
+-- disabled rule counts as turned on at "at".
+create or replace function "better_supabase"."preview_rule"(tenant uuid, rule jsonb, items jsonb, time_zone text default 'UTC', at timestamptz default now())
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_rule "better_supabase"."automations";
+  v_subject_type text;
+  v_conditions jsonb;
+  v_from jsonb;
+  v_timing jsonb;
+  v_since timestamptz;
+  v_fields jsonb;
+  v_item jsonb;
+  v_result jsonb;
+  v_transition jsonb;
+  v_due timestamptz;
+  v_key text;
+  v_status text;
+  v_out jsonb := '[]'::jsonb;
+  v_zone text := coalesce(preview_rule.time_zone, 'UTC');
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', preview_rule.tenant, 'automations.read'), false)) then
+    raise exception 'You may not read this organization''s rules' using errcode = '42501', hint = 'AUTOMATION_FORBIDDEN';
+  end if;
+  if jsonb_typeof(preview_rule.rule) is distinct from 'object' or jsonb_typeof(preview_rule.items) is distinct from 'array' then
+    raise exception 'rule must be an object and items an array of { id, subject }' using errcode = '22023', hint = 'AUTOMATION_INVALID';
+  end if;
+  if preview_rule.rule ? 'id' then
+    select * into v_rule from "better_supabase"."automations" x where x."id" = (preview_rule.rule ->> 'id')::uuid and x."tenant_id" = preview_rule.tenant;
+    if v_rule."id" is null then
+      raise exception 'No rule in this organization has this id' using errcode = 'P0002', hint = 'AUTOMATION_NOT_FOUND';
+    end if;
+    v_subject_type := v_rule."subject_type";
+    v_conditions := v_rule."conditions";
+    v_from := v_rule."from_conditions";
+    v_timing := v_rule."timing";
+    v_since := case when v_rule."enabled" then v_rule."activated_at" end;
+  else
+    v_subject_type := preview_rule.rule ->> 'subjectType';
+    v_conditions := coalesce(preview_rule.rule -> 'conditions', '{"id": "root", "type": "group", "combinator": "and", "rules": []}'::jsonb);
+    v_from := nullif(preview_rule.rule -> 'fromConditions', 'null'::jsonb);
+    v_timing := nullif(preview_rule.rule -> 'timing', 'null'::jsonb);
+  end if;
+  v_fields := "better_supabase"."rule_field_map"(v_subject_type);
+  if v_fields = '{}'::jsonb then
+    raise exception 'No rule fields for %; sync them first', v_subject_type using errcode = '22023', hint = 'RULE_SUBJECT_UNKNOWN';
+  end if;
+  perform "better_supabase"."rule_check"(v_conditions, v_fields, 1);
+  if v_from is not null then
+    perform "better_supabase"."rule_check"(v_from, v_fields, 1);
+  end if;
+  v_since := greatest(
+    coalesce(v_since, preview_rule.at),
+    preview_rule.at - make_interval(mins => coalesce((v_timing ->> 'catchUpMinutes')::integer, 1440))
+  );
+  for v_item in select x.value from jsonb_array_elements(preview_rule.items) x loop
+    v_result := "better_supabase"."rule_evaluate"(v_conditions, v_item -> 'subject', v_fields, v_zone, preview_rule.at);
+    v_transition := "better_supabase"."rule_from_evaluate"(v_from, v_item -> 'previous', v_fields, v_zone, preview_rule.at);
+    v_due := null;
+    v_key := null;
+    if v_timing is null then
+      v_status := case when (v_result ->> 'matched')::boolean and (v_transition ->> 'matched')::boolean then 'fires' else 'no_match' end;
+    else
+      v_due := "better_supabase"."rule_due"(v_timing, v_item -> 'subject', v_fields, v_zone);
+      if v_due is not null then
+        v_key := to_char(v_due at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"');
+      end if;
+      v_status := case
+        when v_due is null then 'no_date'
+        when not (v_result ->> 'matched')::boolean then 'no_match'
+        when v_rule."id" is not null and exists (
+          select 1 from "better_supabase"."automation_occurrences" y
+          where y."rule_id" = v_rule."id" and y."subject_id" = v_item ->> 'id' and y."occurrence" = v_key
+        ) then 'fired'
+        when v_due <= v_since then 'expired'
+        when v_due > preview_rule.at then 'scheduled'
+        else 'fires'
+      end;
+    end if;
+    v_out := v_out || jsonb_build_array(jsonb_build_object(
+      'subjectId', v_item ->> 'id',
+      'status', v_status,
+      'due', v_due,
+      'occurrence', v_key,
+      'results', (v_result -> 'results') || (v_transition -> 'results')
+    ));
+  end loop;
+  return v_out;
 end;
 $$;
 
@@ -1130,7 +1517,7 @@ begin
   values (v_row."id", v_row."version", v_row."tenant_id", v_row."name", v_row."conditions", v_row."actions", auth.uid())
   on conflict do nothing;
   null;
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key");
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key", 'fromConditions', v_row."from_conditions", 'timing', v_row."timing", 'activatedAt', v_row."activated_at");
 end;
 $$;
 
@@ -1186,6 +1573,12 @@ revoke execute on function "better_supabase"."rule_evaluate"(jsonb, jsonb, jsonb
 grant execute on function "better_supabase"."rule_evaluate"(jsonb, jsonb, jsonb, text, timestamptz) to anon, authenticated, service_role;
 revoke execute on function "better_supabase"."rule_matches"(jsonb, jsonb, jsonb, text, timestamptz) from public;
 grant execute on function "better_supabase"."rule_matches"(jsonb, jsonb, jsonb, text, timestamptz) to anon, authenticated, service_role;
+revoke execute on function "better_supabase"."rule_token"(text) from public;
+grant execute on function "better_supabase"."rule_token"(text) to anon, authenticated, service_role;
+revoke execute on function "better_supabase"."rule_from_evaluate"(jsonb, jsonb, jsonb, text, timestamptz) from public;
+grant execute on function "better_supabase"."rule_from_evaluate"(jsonb, jsonb, jsonb, text, timestamptz) to anon, authenticated, service_role;
+revoke execute on function "better_supabase"."rule_due"(jsonb, jsonb, jsonb, text) from public;
+grant execute on function "better_supabase"."rule_due"(jsonb, jsonb, jsonb, text) to anon, authenticated, service_role;
 revoke execute on function "better_supabase"."rule_check"(jsonb, jsonb, integer) from public;
 grant execute on function "better_supabase"."rule_check"(jsonb, jsonb, integer) to anon, authenticated, service_role;
 revoke execute on function "better_supabase"."rule_fields_list"(text) from public, anon;
@@ -1208,43 +1601,51 @@ revoke execute on function "better_supabase"."delete_rule"(uuid) from public, an
 grant execute on function "better_supabase"."delete_rule"(uuid) to authenticated, service_role;
 revoke execute on function "better_supabase"."reset_default_rule"(uuid) from public, anon;
 grant execute on function "better_supabase"."reset_default_rule"(uuid) to authenticated, service_role;
-revoke execute on function "better_supabase"."matching_rules"(uuid, text, text, jsonb, text) from public, anon;
-grant execute on function "better_supabase"."matching_rules"(uuid, text, text, jsonb, text) to authenticated, service_role;
+revoke execute on function "better_supabase"."matching_rules"(uuid, text, text, jsonb, text, jsonb) from public, anon;
+grant execute on function "better_supabase"."matching_rules"(uuid, text, text, jsonb, text, jsonb) to authenticated, service_role;
 revoke execute on function "better_supabase"."record_rule_evaluation"(uuid, text, boolean, jsonb, text) from public, anon;
 grant execute on function "better_supabase"."record_rule_evaluation"(uuid, text, boolean, jsonb, text) to authenticated, service_role;
 revoke execute on function "better_supabase"."rule_evaluations_list"(uuid, timestamptz, integer) from public, anon;
 grant execute on function "better_supabase"."rule_evaluations_list"(uuid, timestamptz, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."preview_rule"(uuid, jsonb, jsonb, text, timestamptz) from public, anon;
+grant execute on function "better_supabase"."preview_rule"(uuid, jsonb, jsonb, text, timestamptz) to authenticated, service_role;
 revoke execute on function "better_supabase"."sync_rule_fields"(text, jsonb) from public, anon, authenticated;
 grant execute on function "better_supabase"."sync_rule_fields"(text, jsonb) to service_role;
-revoke execute on function "better_supabase"."run_rules"(uuid, text, text, text, jsonb, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."run_rules"(uuid, text, text, text, jsonb, text) to service_role;
+revoke execute on function "better_supabase"."run_rules"(uuid, text, text, text, jsonb, text, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."run_rules"(uuid, text, text, text, jsonb, text, jsonb) to service_role;
 revoke execute on function "better_supabase"."install_default_rules"(uuid) from public, anon, authenticated;
 grant execute on function "better_supabase"."install_default_rules"(uuid) to service_role;
+revoke execute on function "better_supabase"."run_timed_rule"(uuid, jsonb, text, timestamptz) from public, anon, authenticated;
+grant execute on function "better_supabase"."run_timed_rule"(uuid, jsonb, text, timestamptz) to service_role;
+revoke execute on function "better_supabase"."timed_rules"(uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."timed_rules"(uuid) to service_role;
 
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_111_automations.sql
 -- better-supabase module: automations
 -- @bsb-block-data automations
--- @bsb-hash sha256:72f65e29bd899329dc93590f2a8a8b8b1eebc558ce6675ce1623394c33a949ee
+-- @bsb-hash sha256:bcde1f70ed02e4864b1fca7c08bf07cdf9702e0525bc9fbf14cd9ba936d946fe
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('automations', 2, 'managed')
+values ('automations', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== with every module: schema supabase/schemas/900_better_supabase_111_automations.sql
 -- better-supabase module: automations
--- @bsb-block automations@2 managed
--- @bsb-hash sha256:77d6178ed97d5c523c374c01d619967a37723ffa09bc973e30d2594d5f9e5579
+-- @bsb-block automations@3 managed
+-- @bsb-hash sha256:a4f68b4ee9501a7165b8f8942a6796a95b5d01d9a8a75a84c42b61ef4445a6c1
 -- Tenant-editable automations: a filter tree over a subject type's field catalog, tested when a trigger event happens, with action references the action registry runs. Blocks ship default automations (rule_defaults) that every organization gets a copy of, may turn off or edit, and can reset. rule_matches() evaluates a tree in SQL the same way evaluateFilterQuery does in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 -- Tenant rules: a FilterQuery over a subject type's fields, tested when the
--- trigger event happens, and the actions the app runs when it matches.
+-- trigger event happens, and the actions the app runs when it matches. A rule
+-- with from_conditions also tests the record as it was (a transition); a rule
+-- with timing fires when a date field plus an offset comes due.
 create table "better_supabase"."automations" (
   "id" uuid primary key default gen_random_uuid(),
   "tenant_id" uuid not null,
@@ -1256,6 +1657,9 @@ create table "better_supabase"."automations" (
   "actions" jsonb not null default '[]'::jsonb constraint bsb_automations_actions_check check (jsonb_typeof("actions") = 'array'),
   "enabled" boolean not null default false,
   "stop_processing" boolean not null default false,
+  "from_conditions" jsonb,
+  "timing" jsonb,
+  "activated_at" timestamptz,
   "rank" text collate "C" not null default 'V',
   "version" integer not null default 1,
   "created_by" uuid references auth.users (id) on delete set null default auth.uid(),
@@ -1329,6 +1733,22 @@ create index "automation_evaluations_tenant_idx" on "better_supabase"."automatio
 alter table "better_supabase"."automation_evaluations" enable row level security;
 revoke all on "better_supabase"."automation_evaluations" from public, anon, authenticated;
 grant all on "better_supabase"."automation_evaluations" to service_role;
+
+-- One row per rule, record and occurrence a timed rule has fired for: the
+-- occurrence is the instant it came due, so a changed date fires once more and
+-- a repeated run fires nothing. The dedupe lives here, not on the subject.
+create table "better_supabase"."automation_occurrences" (
+  "tenant_id" uuid not null,
+  "rule_id" uuid not null references "better_supabase"."automations" ("id") on delete cascade,
+  "subject_id" text not null,
+  "occurrence" text not null,
+  "fired_at" timestamptz not null default now(),
+  primary key ("rule_id", "subject_id", "occurrence")
+);
+create index "automation_occurrences_tenant_idx" on "better_supabase"."automation_occurrences" ("tenant_id", "fired_at" desc);
+alter table "better_supabase"."automation_occurrences" enable row level security;
+revoke all on "better_supabase"."automation_occurrences" from public, anon, authenticated;
+grant all on "better_supabase"."automation_occurrences" to service_role;
 
 -- The fields rules may test, per subject type. The app declares them in code
 -- (defineRuleFields) and syncs them with the service role.
@@ -1457,8 +1877,43 @@ exception when others then
 end;
 $$;
 
--- The [start, end) bounds of a date value ({ date, time, relative }) in the
--- same ordering as rule_moment, the way dateBounds resolves them.
+-- A dynamic date token (today, today-3d, today+2w, today+1mo, today-1y, now,
+-- now+2h, now-30min) as the { relative } value parseDateToken returns, or
+-- null when the text is no token.
+create or replace function "better_supabase"."rule_token"(token text)
+returns jsonb
+language plpgsql
+immutable
+set search_path = ''
+as $$
+declare
+  v_match text[] := regexp_match(trim(token), '^(today|now)(?:([+-])([0-9]{1,6})(d|w|mo|y|h|min))?$');
+  v_unit text;
+begin
+  if v_match is null then
+    return null;
+  end if;
+  if v_match[2] is null then
+    return jsonb_build_object('relative', jsonb_build_object('unit', case v_match[1] when 'today' then 'day' else 'minute' end, 'offset', 0));
+  end if;
+  v_unit := case
+    when v_match[1] = 'today' and v_match[4] = 'd' then 'day'
+    when v_match[1] = 'today' and v_match[4] = 'w' then 'week'
+    when v_match[1] = 'today' and v_match[4] = 'mo' then 'month'
+    when v_match[1] = 'today' and v_match[4] = 'y' then 'year'
+    when v_match[1] = 'now' and v_match[4] = 'h' then 'hour'
+    when v_match[1] = 'now' and v_match[4] = 'min' then 'minute'
+  end;
+  if v_unit is null then
+    return null;
+  end if;
+  return jsonb_build_object('relative', jsonb_build_object('unit', v_unit, 'offset', (case v_match[2] when '-' then -1 else 1 end) * v_match[3]::integer));
+end;
+$$;
+
+-- The [start, end) bounds of a date value ({ date, time, relative } or a
+-- dynamic date token) in the same ordering as rule_moment, the way dateBounds
+-- resolves them. hour and minute units are instants, cut to the minute.
 create or replace function "better_supabase"."rule_bounds"(kind text, value jsonb, time_zone text, now timestamptz)
 returns timestamp[]
 language plpgsql
@@ -1466,12 +1921,33 @@ stable
 set search_path = ''
 as $$
 declare
+  v_value jsonb := case when jsonb_typeof(value) = 'string' then "better_supabase"."rule_token"(value #>> '{}') else value end;
   v_day date;
   v_offset integer;
   v_time time;
   v_from timestamp;
   v_to timestamp;
+  v_wall timestamp;
 begin
+  if v_value is null then
+    return null;
+  end if;
+  if v_value -> 'relative' ->> 'unit' in ('hour', 'minute') then
+    v_offset := (v_value -> 'relative' ->> 'offset')::integer;
+    v_wall := date_trunc('minute', (rule_bounds.now at time zone rule_bounds.time_zone)
+      + case v_value -> 'relative' ->> 'unit' when 'hour' then make_interval(hours => v_offset) else make_interval(mins => v_offset) end);
+    if kind = 'date' then
+      return array[v_wall::date::timestamp, (v_wall::date + 1)::timestamp];
+    end if;
+    if kind = 'timestamp' then
+      return array[v_wall, v_wall + interval '1 minute'];
+    end if;
+    return array[
+      (v_wall at time zone rule_bounds.time_zone) at time zone 'UTC',
+      ((v_wall + interval '1 minute') at time zone rule_bounds.time_zone) at time zone 'UTC'
+    ];
+  end if;
+  value := v_value;
   if jsonb_typeof(value -> 'relative') = 'object' then
     v_day := (rule_bounds.now at time zone rule_bounds.time_zone)::date;
     v_offset := coalesce((value -> 'relative' ->> 'offset')::integer, 0);
@@ -1518,6 +1994,9 @@ begin
       and v_at < ("better_supabase"."rule_bounds"(kind, operand -> 1, time_zone, now))[2];
   end if;
   v_bounds := "better_supabase"."rule_bounds"(kind, operand, time_zone, now);
+  if v_bounds is null then
+    return null;
+  end if;
   case operator
     when 'is' then return v_at >= v_bounds[1] and v_at < v_bounds[2];
     when 'is_before' then return v_at < v_bounds[1];
@@ -1729,6 +2208,72 @@ as $$
   select ("better_supabase"."rule_evaluate"(conditions, subject, fields, time_zone, now) ->> 'matched')::boolean
 $$;
 
+-- A rule's from_conditions on the record as it was: { matched, results } with
+-- the result ids prefixed "from:". No from_conditions always match; a record
+-- that was not there before (old_subject null) matches none.
+create or replace function "better_supabase"."rule_from_evaluate"(from_conditions jsonb, old_subject jsonb, fields jsonb, time_zone text default 'UTC', now timestamptz default now())
+returns jsonb
+language plpgsql
+stable
+set search_path = ''
+as $$
+declare
+  v_eval jsonb;
+begin
+  if from_conditions is null or jsonb_typeof(from_conditions) = 'null' then
+    return jsonb_build_object('matched', true, 'results', '{}'::jsonb);
+  end if;
+  if old_subject is null or jsonb_typeof(old_subject) = 'null' then
+    return jsonb_build_object('matched', false, 'results', '{}'::jsonb);
+  end if;
+  v_eval := "better_supabase"."rule_evaluate"(from_conditions, old_subject, fields, time_zone, now);
+  return jsonb_build_object(
+    'matched', (v_eval ->> 'matched')::boolean,
+    'results', coalesce((select jsonb_object_agg('from:' || e.key, e.value) from jsonb_each(v_eval -> 'results') e), '{}'::jsonb)
+  );
+end;
+$$;
+
+-- When a timed rule comes due for a record: the date field's value plus
+-- timing.offset in timing.unit (minute, hour, day, week or month). Days, weeks
+-- and months count on the wall clock in time_zone; a date field starts at
+-- midnight there. Null when the record has no date.
+create or replace function "better_supabase"."rule_due"(timing jsonb, subject jsonb, fields jsonb, time_zone text default 'UTC')
+returns timestamptz
+language plpgsql
+stable
+set search_path = ''
+as $$
+declare
+  v_field jsonb := fields -> (timing ->> 'field');
+  v_text text;
+  v_base timestamptz;
+  v_offset integer := (timing ->> 'offset')::integer;
+begin
+  if v_field is null then
+    return null;
+  end if;
+  v_text := "better_supabase"."rule_text"(subject #> string_to_array(v_field ->> 'column', '.'));
+  if v_text is null or v_text = '' then
+    return null;
+  end if;
+  v_base := case coalesce(v_field ->> 'columnType', 'timestamptz')
+    when 'date' then left(v_text, 10)::date::timestamp at time zone time_zone
+    when 'timestamp' then v_text::timestamp at time zone time_zone
+    else v_text::timestamptz
+  end;
+  return case timing ->> 'unit'
+    when 'minute' then v_base + make_interval(mins => v_offset)
+    when 'hour' then v_base + make_interval(hours => v_offset)
+    when 'day' then ((v_base at time zone time_zone) + make_interval(days => v_offset)) at time zone time_zone
+    when 'week' then ((v_base at time zone time_zone) + make_interval(weeks => v_offset)) at time zone time_zone
+    when 'month' then ((v_base at time zone time_zone) + make_interval(months => v_offset)) at time zone time_zone
+  end;
+exception when others then
+  return null;
+end;
+$$;
+
 -- Checks a tree against a field map and the operator table; returns the
 -- number of conditions. Raises AUTOMATION_INVALID with the reason.
 create or replace function "better_supabase"."rule_check"(node jsonb, fields jsonb, depth integer default 1)
@@ -1769,7 +2314,8 @@ begin
       raise exception 'The field % has no operator %', v_path, v_operator using errcode = '22023', hint = 'RULE_OPERATOR_INVALID';
     end if;
     if (v_arity = 'one' and coalesce(jsonb_typeof(node -> 'value'), 'null') = 'null')
-      or (v_arity = 'one' and v_field ->> 'type' = 'date' and jsonb_typeof(node -> 'value') is distinct from 'object')
+      or (v_arity = 'one' and v_field ->> 'type' = 'date' and not (jsonb_typeof(node -> 'value') = 'object' or (jsonb_typeof(node -> 'value') = 'string' and "better_supabase"."rule_token"(node ->> 'value') is not null)))
+      or (v_arity = 'range' and v_field ->> 'type' = 'date' and exists (select 1 from jsonb_array_elements(node -> 'value') b where jsonb_typeof(b.value) = 'string' and "better_supabase"."rule_token"(b.value #>> '{}') is null))
       or (v_arity = 'many' and (jsonb_typeof(node -> 'value') is distinct from 'array' or jsonb_array_length(node -> 'value') not between 1 and 100))
       or (v_arity = 'range' and (jsonb_typeof(node -> 'value') is distinct from 'array' or jsonb_array_length(node -> 'value') <> 2)) then
       raise exception 'The condition on % has no valid value for %', v_path, v_operator using errcode = '22023', hint = 'RULE_VALUE_INVALID';
@@ -1894,6 +2440,9 @@ declare
   v_stop boolean;
   v_fields jsonb;
   v_action jsonb;
+  v_from jsonb;
+  v_timing jsonb;
+  v_activated timestamptz;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -1915,7 +2464,9 @@ begin
     end if;
   end if;
   v_subject_type := coalesce(v_old."subject_type", rule ->> 'subjectType');
-  v_trigger := coalesce(rule ->> 'trigger', v_old."trigger");
+  v_from := case when rule ? 'fromConditions' then nullif(rule -> 'fromConditions', 'null'::jsonb) else v_old."from_conditions" end;
+  v_timing := case when rule ? 'timing' then nullif(rule -> 'timing', 'null'::jsonb) else v_old."timing" end;
+  v_trigger := coalesce(rule ->> 'trigger', v_old."trigger", case when v_timing is not null then v_subject_type || '.due' end);
   v_name := coalesce(nullif(trim(rule ->> 'name'), ''), v_old."name");
   v_description := case when rule ? 'description' then nullif(trim(rule ->> 'description'), '') else v_old."description" end;
   v_conditions := coalesce(rule -> 'conditions', v_old."conditions", '{"id": "root", "type": "group", "combinator": "and", "rules": []}'::jsonb);
@@ -1939,6 +2490,36 @@ begin
     raise exception 'No rule fields for %; sync them first', v_subject_type using errcode = '22023', hint = 'RULE_SUBJECT_UNKNOWN';
   end if;
   perform "better_supabase"."rule_check"(v_conditions, v_fields, 1);
+  if v_from is not null then
+    if jsonb_typeof(v_from) is distinct from 'object' or v_from ->> 'type' is distinct from 'group' then
+      raise exception 'fromConditions must be a group' using errcode = '22023', hint = 'AUTOMATION_INVALID';
+    end if;
+    perform "better_supabase"."rule_check"(v_from, v_fields, 1);
+  end if;
+  if v_timing is not null then
+    if v_from is not null then
+      raise exception 'A timed rule can''t also have fromConditions' using errcode = '22023', hint = 'AUTOMATION_INVALID';
+    end if;
+    if jsonb_typeof(v_timing) is distinct from 'object'
+      or jsonb_typeof(v_timing -> 'field') is distinct from 'string'
+      or jsonb_typeof(v_timing -> 'offset') is distinct from 'number'
+      or (v_timing ->> 'offset') !~ '^-?[0-9]{1,6}$'
+      or v_timing ->> 'unit' is null or v_timing ->> 'unit' not in ('minute', 'hour', 'day', 'week', 'month')
+      or (v_timing ? 'catchUpMinutes' and (jsonb_typeof(v_timing -> 'catchUpMinutes') is distinct from 'number'
+        or (v_timing ->> 'catchUpMinutes') !~ '^[0-9]{1,6}$' or (v_timing ->> 'catchUpMinutes')::integer < 1)) then
+      raise exception 'timing is { field, offset, unit: minute | hour | day | week | month, catchUpMinutes? }' using errcode = '22023', hint = 'AUTOMATION_INVALID';
+    end if;
+    if v_fields -> (v_timing ->> 'field') is null then
+      raise exception 'No rule field %', v_timing ->> 'field' using errcode = '22023', hint = 'RULE_FIELD_UNKNOWN';
+    end if;
+    if v_fields -> (v_timing ->> 'field') ->> 'type' <> 'date' then
+      raise exception 'timing.field must be a date field' using errcode = '22023', hint = 'AUTOMATION_INVALID';
+    end if;
+  end if;
+  v_activated := case
+    when v_enabled and (not coalesce(v_old."enabled", false) or v_old."timing" is distinct from v_timing) then now()
+    else v_old."activated_at"
+  end;
   if jsonb_typeof(v_actions) is distinct from 'array' or jsonb_array_length(v_actions) > 20 then
     raise exception 'actions must be an array of at most 20 entries' using errcode = '22023', hint = 'AUTOMATION_ACTIONS_INVALID';
   end if;
@@ -1958,8 +2539,8 @@ begin
     end if;
   end;
   if v_old."id" is null then
-    insert into "better_supabase"."automations" ("tenant_id", "subject_type", "trigger", "name", "description", "conditions", "actions", "enabled", "stop_processing", "rank")
-    values (upsert_rule.tenant, v_subject_type, v_trigger, v_name, v_description, v_conditions, v_actions, v_enabled, v_stop,
+    insert into "better_supabase"."automations" ("tenant_id", "subject_type", "trigger", "name", "description", "conditions", "actions", "enabled", "stop_processing", "from_conditions", "timing", "activated_at", "rank")
+    values (upsert_rule.tenant, v_subject_type, v_trigger, v_name, v_description, v_conditions, v_actions, v_enabled, v_stop, v_from, v_timing, v_activated,
       case
     when (select max(x."rank" collate "C") from "better_supabase"."automations" x where x."tenant_id" = upsert_rule.tenant and x."subject_type" = v_subject_type) is null then 'V'
     when length(substring((select max(x."rank" collate "C") from "better_supabase"."automations" x where x."tenant_id" = upsert_rule.tenant and x."subject_type" = v_subject_type) from '^z*')) = length((select max(x."rank" collate "C") from "better_supabase"."automations" x where x."tenant_id" = upsert_rule.tenant and x."subject_type" = v_subject_type)) then (select max(x."rank" collate "C") from "better_supabase"."automations" x where x."tenant_id" = upsert_rule.tenant and x."subject_type" = v_subject_type) || 'V'
@@ -1969,8 +2550,10 @@ begin
   elsif v_old."trigger" = v_trigger and v_old."name" = v_name
     and v_old."description" is not distinct from v_description
     and v_old."conditions" = v_conditions and v_old."actions" = v_actions
+    and v_old."from_conditions" is not distinct from v_from
+    and v_old."timing" is not distinct from v_timing
     and v_old."enabled" = v_enabled and v_old."stop_processing" = v_stop then
-    return jsonb_build_object('id', v_old."id", 'organizationId', v_old."tenant_id", 'subjectType', v_old."subject_type", 'trigger', v_old."trigger", 'name', v_old."name", 'description', v_old."description", 'conditions', v_old."conditions", 'actions', v_old."actions", 'enabled', v_old."enabled", 'stopProcessing', v_old."stop_processing", 'rank', v_old."rank", 'version', v_old."version", 'createdBy', v_old."created_by", 'updatedBy', v_old."updated_by", 'createdAt', v_old."created_at", 'updatedAt', v_old."updated_at", 'defaultKey', v_old."default_key");
+    return jsonb_build_object('id', v_old."id", 'organizationId', v_old."tenant_id", 'subjectType', v_old."subject_type", 'trigger', v_old."trigger", 'name', v_old."name", 'description', v_old."description", 'conditions', v_old."conditions", 'actions', v_old."actions", 'enabled', v_old."enabled", 'stopProcessing', v_old."stop_processing", 'rank', v_old."rank", 'version', v_old."version", 'createdBy', v_old."created_by", 'updatedBy', v_old."updated_by", 'createdAt', v_old."created_at", 'updatedAt', v_old."updated_at", 'defaultKey', v_old."default_key", 'fromConditions', v_old."from_conditions", 'timing', v_old."timing", 'activatedAt', v_old."activated_at");
   else
     update "better_supabase"."automations" x set
       "trigger" = v_trigger,
@@ -1980,6 +2563,9 @@ begin
       "actions" = v_actions,
       "enabled" = v_enabled,
       "stop_processing" = v_stop,
+      "from_conditions" = v_from,
+      "timing" = v_timing,
+      "activated_at" = v_activated,
       "version" = x."version" + 1,
       "updated_by" = auth.uid(),
       "updated_at" = now()
@@ -2047,7 +2633,7 @@ begin
         using v_row."id";
     end if;
   end;
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key");
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key", 'fromConditions', v_row."from_conditions", 'timing', v_row."timing", 'activatedAt', v_row."activated_at");
 end;
 $$;
 
@@ -2064,7 +2650,7 @@ begin
   end if;
   perform "better_supabase"."install_default_rules"(rules_list.tenant);
   return (
-    select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'trigger', x."trigger", 'name', x."name", 'description', x."description", 'conditions', x."conditions", 'actions', x."actions", 'enabled', x."enabled", 'stopProcessing', x."stop_processing", 'rank', x."rank", 'version', x."version", 'createdBy', x."created_by", 'updatedBy', x."updated_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at", 'defaultKey', x."default_key") order by x."subject_type", x."trigger", x."rank" collate "C"), '[]'::jsonb)
+    select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'trigger', x."trigger", 'name', x."name", 'description', x."description", 'conditions', x."conditions", 'actions', x."actions", 'enabled', x."enabled", 'stopProcessing', x."stop_processing", 'rank', x."rank", 'version', x."version", 'createdBy', x."created_by", 'updatedBy', x."updated_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at", 'defaultKey', x."default_key", 'fromConditions', x."from_conditions", 'timing', x."timing", 'activatedAt', x."activated_at") order by x."subject_type", x."trigger", x."rank" collate "C"), '[]'::jsonb)
     from "better_supabase"."automations" x
     where x."tenant_id" = rules_list.tenant
       and (rules_list.subject_type is null or x."subject_type" = rules_list.subject_type)
@@ -2089,7 +2675,7 @@ begin
   if v_row."id" is null or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'automations.read'), false)) then
     return null;
   end if;
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key");
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key", 'fromConditions', v_row."from_conditions", 'timing', v_row."timing", 'activatedAt', v_row."activated_at");
 end;
 $$;
 
@@ -2140,9 +2726,9 @@ begin
     raise exception 'Publishing rules needs the publish permission' using errcode = '42501', hint = 'AUTOMATION_FORBIDDEN';
   end if;
   if v_row."enabled" = coalesce(set_rule_enabled.enabled, false) then
-    return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key");
+    return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key", 'fromConditions', v_row."from_conditions", 'timing', v_row."timing", 'activatedAt', v_row."activated_at");
   end if;
-  update "better_supabase"."automations" x set "enabled" = coalesce(set_rule_enabled.enabled, false), "updated_by" = auth.uid(), "updated_at" = now()
+  update "better_supabase"."automations" x set "enabled" = coalesce(set_rule_enabled.enabled, false), "activated_at" = case when coalesce(set_rule_enabled.enabled, false) then now() else x."activated_at" end, "updated_by" = auth.uid(), "updated_at" = now()
   where x."id" = v_row."id" returning * into v_row;
   if v_row."enabled" then
     perform "better_supabase".emit_event('automation.enabled', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'ruleId', v_row."id"::text, 'name', v_row."name", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'version', v_row."version"), 'rules/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/automations');
@@ -2169,7 +2755,7 @@ begin
     actor_id => auth.uid()
   );
   end if;
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key");
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key", 'fromConditions', v_row."from_conditions", 'timing', v_row."timing", 'activatedAt', v_row."activated_at");
 end;
 $$;
 
@@ -2198,7 +2784,7 @@ begin
   end if;
   update "better_supabase"."automations" x set "rank" = rank_rule.rank, "updated_at" = now()
   where x."id" = v_row."id" returning * into v_row;
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key");
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key", 'fromConditions', v_row."from_conditions", 'timing', v_row."timing", 'activatedAt', v_row."activated_at");
 end;
 $$;
 
@@ -2256,8 +2842,12 @@ end;
 $$;
 
 -- The enabled rules for a trigger that match subject, in rank order, each
--- with its results; a matched rule with stop_processing ends the list.
-create or replace function "better_supabase"."matching_rules"(tenant uuid, subject_type text, trigger text, subject jsonb, time_zone text default 'UTC')
+-- with its results; a matched rule with stop_processing ends the list. A rule
+-- with from_conditions also needs old_subject (the record as it was) to match
+-- them: a record that was not there before matches none. Timed rules never
+-- match an event.
+
+create or replace function "better_supabase"."matching_rules"(tenant uuid, subject_type text, trigger text, subject jsonb, time_zone text default 'UTC', old_subject jsonb default null)
 returns jsonb
 language plpgsql
 stable
@@ -2268,6 +2858,7 @@ declare
   v_fields jsonb;
   v_rule "better_supabase"."automations";
   v_result jsonb;
+  v_from jsonb;
   v_matches jsonb := '[]'::jsonb;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', matching_rules.tenant, 'automations.read'), false)) then
@@ -2277,12 +2868,14 @@ begin
   for v_rule in
     select * from "better_supabase"."automations" x
     where x."tenant_id" = matching_rules.tenant and x."subject_type" = matching_rules.subject_type
-      and x."trigger" = matching_rules.trigger and x."enabled"
+      and x."trigger" = matching_rules.trigger and x."enabled" and x."timing" is null
     order by x."rank" collate "C"
   loop
     v_result := "better_supabase"."rule_evaluate"(v_rule."conditions", matching_rules.subject, v_fields, coalesce(matching_rules.time_zone, 'UTC'), now());
+    v_from := "better_supabase"."rule_from_evaluate"(v_rule."from_conditions", matching_rules.old_subject, v_fields, coalesce(matching_rules.time_zone, 'UTC'), now());
+    v_result := jsonb_build_object('matched', (v_result ->> 'matched')::boolean and (v_from ->> 'matched')::boolean, 'results', (v_result -> 'results') || (v_from -> 'results'));
     if (v_result ->> 'matched')::boolean then
-      v_matches := v_matches || jsonb_build_array(jsonb_build_object('rule', jsonb_build_object('id', v_rule."id", 'organizationId', v_rule."tenant_id", 'subjectType', v_rule."subject_type", 'trigger', v_rule."trigger", 'name', v_rule."name", 'description', v_rule."description", 'conditions', v_rule."conditions", 'actions', v_rule."actions", 'enabled', v_rule."enabled", 'stopProcessing', v_rule."stop_processing", 'rank', v_rule."rank", 'version', v_rule."version", 'createdBy', v_rule."created_by", 'updatedBy', v_rule."updated_by", 'createdAt', v_rule."created_at", 'updatedAt', v_rule."updated_at", 'defaultKey', v_rule."default_key"), 'results', v_result -> 'results'));
+      v_matches := v_matches || jsonb_build_array(jsonb_build_object('rule', jsonb_build_object('id', v_rule."id", 'organizationId', v_rule."tenant_id", 'subjectType', v_rule."subject_type", 'trigger', v_rule."trigger", 'name', v_rule."name", 'description', v_rule."description", 'conditions', v_rule."conditions", 'actions', v_rule."actions", 'enabled', v_rule."enabled", 'stopProcessing', v_rule."stop_processing", 'rank', v_rule."rank", 'version', v_rule."version", 'createdBy', v_rule."created_by", 'updatedBy', v_rule."updated_by", 'createdAt', v_rule."created_at", 'updatedAt', v_rule."updated_at", 'defaultKey', v_rule."default_key", 'fromConditions', v_rule."from_conditions", 'timing', v_rule."timing", 'activatedAt', v_rule."activated_at"), 'results', v_result -> 'results'));
       exit when v_rule."stop_processing";
     end if;
   end loop;
@@ -2332,7 +2925,9 @@ $$;
 -- For database triggers and jobs (service role): evaluates the enabled rules for a
 -- trigger, logs each one live and returns the matches as matching_rules does. A null
 -- subject_type tests every rule for the trigger against its own subject type's fields.
-create or replace function "better_supabase"."run_rules"(tenant uuid, subject_type text, trigger text, subject_id text, subject jsonb, time_zone text default 'UTC')
+-- old_subject is the record as it was, for rules with from_conditions.
+
+create or replace function "better_supabase"."run_rules"(tenant uuid, subject_type text, trigger text, subject_id text, subject jsonb, time_zone text default 'UTC', old_subject jsonb default null)
 returns jsonb
 language plpgsql
 security definer
@@ -2342,6 +2937,7 @@ declare
   v_fields jsonb;
   v_rule "better_supabase"."automations";
   v_result jsonb;
+  v_from jsonb;
   v_matches jsonb := '[]'::jsonb;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
@@ -2353,20 +2949,210 @@ begin
     select * from "better_supabase"."automations" x
     where x."tenant_id" = run_rules.tenant
       and (run_rules.subject_type is null or x."subject_type" = run_rules.subject_type)
-      and x."trigger" = run_rules.trigger and x."enabled"
+      and x."trigger" = run_rules.trigger and x."enabled" and x."timing" is null
     order by x."rank" collate "C"
   loop
     if run_rules.subject_type is null then
       v_fields := "better_supabase"."rule_field_map"(v_rule."subject_type");
     end if;
     v_result := "better_supabase"."rule_evaluate"(v_rule."conditions", run_rules.subject, v_fields, coalesce(run_rules.time_zone, 'UTC'), now());
+    v_from := "better_supabase"."rule_from_evaluate"(v_rule."from_conditions", run_rules.old_subject, v_fields, coalesce(run_rules.time_zone, 'UTC'), now());
+    v_result := jsonb_build_object('matched', (v_result ->> 'matched')::boolean and (v_from ->> 'matched')::boolean, 'results', (v_result -> 'results') || (v_from -> 'results'));
     perform "better_supabase"."record_rule_evaluation"(v_rule."id", run_rules.subject_id, (v_result ->> 'matched')::boolean, v_result -> 'results', 'live');
     if (v_result ->> 'matched')::boolean then
-      v_matches := v_matches || jsonb_build_array(jsonb_build_object('rule', jsonb_build_object('id', v_rule."id", 'organizationId', v_rule."tenant_id", 'subjectType', v_rule."subject_type", 'trigger', v_rule."trigger", 'name', v_rule."name", 'description', v_rule."description", 'conditions', v_rule."conditions", 'actions', v_rule."actions", 'enabled', v_rule."enabled", 'stopProcessing', v_rule."stop_processing", 'rank', v_rule."rank", 'version', v_rule."version", 'createdBy', v_rule."created_by", 'updatedBy', v_rule."updated_by", 'createdAt', v_rule."created_at", 'updatedAt', v_rule."updated_at", 'defaultKey', v_rule."default_key"), 'results', v_result -> 'results'));
+      v_matches := v_matches || jsonb_build_array(jsonb_build_object('rule', jsonb_build_object('id', v_rule."id", 'organizationId', v_rule."tenant_id", 'subjectType', v_rule."subject_type", 'trigger', v_rule."trigger", 'name', v_rule."name", 'description', v_rule."description", 'conditions', v_rule."conditions", 'actions', v_rule."actions", 'enabled', v_rule."enabled", 'stopProcessing', v_rule."stop_processing", 'rank', v_rule."rank", 'version', v_rule."version", 'createdBy', v_rule."created_by", 'updatedBy', v_rule."updated_by", 'createdAt', v_rule."created_at", 'updatedAt', v_rule."updated_at", 'defaultKey', v_rule."default_key", 'fromConditions', v_rule."from_conditions", 'timing', v_rule."timing", 'activatedAt', v_rule."activated_at"), 'results', v_result -> 'results'));
       exit when v_rule."stop_processing";
     end if;
   end loop;
   return v_matches;
+end;
+$$;
+
+-- For a job (service role, which reads the locked tables itself): fires a timed rule for the records in items, an
+-- array of { id, subject }. A record fires when its date plus the rule's offset
+-- came due after the rule was turned on (and within timing.catchUpMinutes,
+-- default one day), its conditions are true now and no row in the occurrences
+-- table says it already fired for that due time. Returns the records that
+-- fired: { subjectId, occurrence, due, results }.
+create or replace function "better_supabase"."run_timed_rule"(rule uuid, items jsonb, time_zone text default 'UTC', at timestamptz default now())
+returns jsonb
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_rule "better_supabase"."automations";
+  v_fields jsonb;
+  v_item jsonb;
+  v_due timestamptz;
+  v_since timestamptz;
+  v_result jsonb;
+  v_key text;
+  v_inserted integer;
+  v_fired jsonb := '[]'::jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role runs timed rules' using errcode = '42501', hint = 'AUTOMATION_FORBIDDEN';
+  end if;
+  select * into v_rule from "better_supabase"."automations" x where x."id" = run_timed_rule.rule;
+  if v_rule."id" is null then
+    raise exception 'No rule has this id' using errcode = 'P0002', hint = 'AUTOMATION_NOT_FOUND';
+  end if;
+  if not v_rule."enabled" or v_rule."timing" is null then
+    return v_fired;
+  end if;
+  if jsonb_typeof(run_timed_rule.items) is distinct from 'array' then
+    raise exception 'items must be an array of { id, subject }' using errcode = '22023', hint = 'AUTOMATION_INVALID';
+  end if;
+  v_fields := "better_supabase"."rule_field_map"(v_rule."subject_type");
+  v_since := greatest(
+    coalesce(v_rule."activated_at", '-infinity'::timestamptz),
+    run_timed_rule.at - make_interval(mins => coalesce((v_rule."timing" ->> 'catchUpMinutes')::integer, 1440))
+  );
+  for v_item in select x.value from jsonb_array_elements(run_timed_rule.items) x loop
+    v_due := "better_supabase"."rule_due"(v_rule."timing", v_item -> 'subject', v_fields, coalesce(run_timed_rule.time_zone, 'UTC'));
+    if v_due is null or v_due > run_timed_rule.at or v_due <= v_since then
+      continue;
+    end if;
+    v_result := "better_supabase"."rule_evaluate"(v_rule."conditions", v_item -> 'subject', v_fields, coalesce(run_timed_rule.time_zone, 'UTC'), run_timed_rule.at);
+    if not (v_result ->> 'matched')::boolean then
+      continue;
+    end if;
+    v_key := to_char(v_due at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"');
+    insert into "better_supabase"."automation_occurrences" ("tenant_id", "rule_id", "subject_id", "occurrence")
+    values (v_rule."tenant_id", v_rule."id", v_item ->> 'id', v_key)
+    on conflict do nothing;
+    get diagnostics v_inserted = row_count;
+    if v_inserted = 0 then
+      continue;
+    end if;
+    perform "better_supabase"."record_rule_evaluation"(v_rule."id", v_item ->> 'id', true, v_result -> 'results', 'live');
+    v_fired := v_fired || jsonb_build_array(jsonb_build_object('subjectId', v_item ->> 'id', 'occurrence', v_key, 'due', v_due, 'results', v_result -> 'results'));
+  end loop;
+  return v_fired;
+end;
+$$;
+
+-- For a job (service role): the enabled timed rules, of one organization or
+-- of all of them when tenant is null.
+create or replace function "better_supabase"."timed_rules"(tenant uuid default null)
+returns jsonb
+language plpgsql
+stable
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role lists timed rules' using errcode = '42501', hint = 'AUTOMATION_FORBIDDEN';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'trigger', x."trigger", 'name', x."name", 'description', x."description", 'conditions', x."conditions", 'actions', x."actions", 'enabled', x."enabled", 'stopProcessing', x."stop_processing", 'rank', x."rank", 'version', x."version", 'createdBy', x."created_by", 'updatedBy', x."updated_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at", 'defaultKey', x."default_key", 'fromConditions', x."from_conditions", 'timing', x."timing", 'activatedAt', x."activated_at") order by x."tenant_id", x."rank" collate "C"), '[]'::jsonb)
+    from "better_supabase"."automations" x
+    where x."enabled" and x."timing" is not null
+      and (timed_rules.tenant is null or x."tenant_id" = timed_rules.tenant)
+  );
+end;
+$$;
+
+-- Which of the records in items a rule would fire for, without running anything
+-- (needs the read permission). rule is { id } for a stored rule or a draft
+-- { subjectType, conditions, fromConditions, timing }; items is an array of { id,
+-- subject, previous }. Each entry has a status: fires (a run now fires it),
+-- scheduled (a timed rule comes due later), expired (it came due before the rule
+-- was turned on, or longer ago than the catch-up window, so it never fires),
+-- fired (it fired for this due time), no_match (the conditions or the
+-- transition are false) and no_date (the record lacks the date). A draft or a
+-- disabled rule counts as turned on at "at".
+create or replace function "better_supabase"."preview_rule"(tenant uuid, rule jsonb, items jsonb, time_zone text default 'UTC', at timestamptz default now())
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_rule "better_supabase"."automations";
+  v_subject_type text;
+  v_conditions jsonb;
+  v_from jsonb;
+  v_timing jsonb;
+  v_since timestamptz;
+  v_fields jsonb;
+  v_item jsonb;
+  v_result jsonb;
+  v_transition jsonb;
+  v_due timestamptz;
+  v_key text;
+  v_status text;
+  v_out jsonb := '[]'::jsonb;
+  v_zone text := coalesce(preview_rule.time_zone, 'UTC');
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', preview_rule.tenant, 'automations.read'), false)) then
+    raise exception 'You may not read this organization''s rules' using errcode = '42501', hint = 'AUTOMATION_FORBIDDEN';
+  end if;
+  if jsonb_typeof(preview_rule.rule) is distinct from 'object' or jsonb_typeof(preview_rule.items) is distinct from 'array' then
+    raise exception 'rule must be an object and items an array of { id, subject }' using errcode = '22023', hint = 'AUTOMATION_INVALID';
+  end if;
+  if preview_rule.rule ? 'id' then
+    select * into v_rule from "better_supabase"."automations" x where x."id" = (preview_rule.rule ->> 'id')::uuid and x."tenant_id" = preview_rule.tenant;
+    if v_rule."id" is null then
+      raise exception 'No rule in this organization has this id' using errcode = 'P0002', hint = 'AUTOMATION_NOT_FOUND';
+    end if;
+    v_subject_type := v_rule."subject_type";
+    v_conditions := v_rule."conditions";
+    v_from := v_rule."from_conditions";
+    v_timing := v_rule."timing";
+    v_since := case when v_rule."enabled" then v_rule."activated_at" end;
+  else
+    v_subject_type := preview_rule.rule ->> 'subjectType';
+    v_conditions := coalesce(preview_rule.rule -> 'conditions', '{"id": "root", "type": "group", "combinator": "and", "rules": []}'::jsonb);
+    v_from := nullif(preview_rule.rule -> 'fromConditions', 'null'::jsonb);
+    v_timing := nullif(preview_rule.rule -> 'timing', 'null'::jsonb);
+  end if;
+  v_fields := "better_supabase"."rule_field_map"(v_subject_type);
+  if v_fields = '{}'::jsonb then
+    raise exception 'No rule fields for %; sync them first', v_subject_type using errcode = '22023', hint = 'RULE_SUBJECT_UNKNOWN';
+  end if;
+  perform "better_supabase"."rule_check"(v_conditions, v_fields, 1);
+  if v_from is not null then
+    perform "better_supabase"."rule_check"(v_from, v_fields, 1);
+  end if;
+  v_since := greatest(
+    coalesce(v_since, preview_rule.at),
+    preview_rule.at - make_interval(mins => coalesce((v_timing ->> 'catchUpMinutes')::integer, 1440))
+  );
+  for v_item in select x.value from jsonb_array_elements(preview_rule.items) x loop
+    v_result := "better_supabase"."rule_evaluate"(v_conditions, v_item -> 'subject', v_fields, v_zone, preview_rule.at);
+    v_transition := "better_supabase"."rule_from_evaluate"(v_from, v_item -> 'previous', v_fields, v_zone, preview_rule.at);
+    v_due := null;
+    v_key := null;
+    if v_timing is null then
+      v_status := case when (v_result ->> 'matched')::boolean and (v_transition ->> 'matched')::boolean then 'fires' else 'no_match' end;
+    else
+      v_due := "better_supabase"."rule_due"(v_timing, v_item -> 'subject', v_fields, v_zone);
+      if v_due is not null then
+        v_key := to_char(v_due at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"');
+      end if;
+      v_status := case
+        when v_due is null then 'no_date'
+        when not (v_result ->> 'matched')::boolean then 'no_match'
+        when v_rule."id" is not null and exists (
+          select 1 from "better_supabase"."automation_occurrences" y
+          where y."rule_id" = v_rule."id" and y."subject_id" = v_item ->> 'id' and y."occurrence" = v_key
+        ) then 'fired'
+        when v_due <= v_since then 'expired'
+        when v_due > preview_rule.at then 'scheduled'
+        else 'fires'
+      end;
+    end if;
+    v_out := v_out || jsonb_build_array(jsonb_build_object(
+      'subjectId', v_item ->> 'id',
+      'status', v_status,
+      'due', v_due,
+      'occurrence', v_key,
+      'results', (v_result -> 'results') || (v_transition -> 'results')
+    ));
+  end loop;
+  return v_out;
 end;
 $$;
 
@@ -2447,7 +3233,7 @@ begin
     metadata => jsonb_build_object('organizationId', v_row."tenant_id"::text, 'ruleId', v_row."id"::text, 'name', v_row."name", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'version', v_row."version"),
     actor_id => auth.uid()
   );
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key");
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key", 'fromConditions', v_row."from_conditions", 'timing', v_row."timing", 'activatedAt', v_row."activated_at");
 end;
 $$;
 
@@ -2503,6 +3289,12 @@ revoke execute on function "better_supabase"."rule_evaluate"(jsonb, jsonb, jsonb
 grant execute on function "better_supabase"."rule_evaluate"(jsonb, jsonb, jsonb, text, timestamptz) to anon, authenticated, service_role;
 revoke execute on function "better_supabase"."rule_matches"(jsonb, jsonb, jsonb, text, timestamptz) from public;
 grant execute on function "better_supabase"."rule_matches"(jsonb, jsonb, jsonb, text, timestamptz) to anon, authenticated, service_role;
+revoke execute on function "better_supabase"."rule_token"(text) from public;
+grant execute on function "better_supabase"."rule_token"(text) to anon, authenticated, service_role;
+revoke execute on function "better_supabase"."rule_from_evaluate"(jsonb, jsonb, jsonb, text, timestamptz) from public;
+grant execute on function "better_supabase"."rule_from_evaluate"(jsonb, jsonb, jsonb, text, timestamptz) to anon, authenticated, service_role;
+revoke execute on function "better_supabase"."rule_due"(jsonb, jsonb, jsonb, text) from public;
+grant execute on function "better_supabase"."rule_due"(jsonb, jsonb, jsonb, text) to anon, authenticated, service_role;
 revoke execute on function "better_supabase"."rule_check"(jsonb, jsonb, integer) from public;
 grant execute on function "better_supabase"."rule_check"(jsonb, jsonb, integer) to anon, authenticated, service_role;
 revoke execute on function "better_supabase"."rule_fields_list"(text) from public, anon;
@@ -2525,18 +3317,24 @@ revoke execute on function "better_supabase"."delete_rule"(uuid) from public, an
 grant execute on function "better_supabase"."delete_rule"(uuid) to authenticated, service_role;
 revoke execute on function "better_supabase"."reset_default_rule"(uuid) from public, anon;
 grant execute on function "better_supabase"."reset_default_rule"(uuid) to authenticated, service_role;
-revoke execute on function "better_supabase"."matching_rules"(uuid, text, text, jsonb, text) from public, anon;
-grant execute on function "better_supabase"."matching_rules"(uuid, text, text, jsonb, text) to authenticated, service_role;
+revoke execute on function "better_supabase"."matching_rules"(uuid, text, text, jsonb, text, jsonb) from public, anon;
+grant execute on function "better_supabase"."matching_rules"(uuid, text, text, jsonb, text, jsonb) to authenticated, service_role;
 revoke execute on function "better_supabase"."record_rule_evaluation"(uuid, text, boolean, jsonb, text) from public, anon;
 grant execute on function "better_supabase"."record_rule_evaluation"(uuid, text, boolean, jsonb, text) to authenticated, service_role;
 revoke execute on function "better_supabase"."rule_evaluations_list"(uuid, timestamptz, integer) from public, anon;
 grant execute on function "better_supabase"."rule_evaluations_list"(uuid, timestamptz, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."preview_rule"(uuid, jsonb, jsonb, text, timestamptz) from public, anon;
+grant execute on function "better_supabase"."preview_rule"(uuid, jsonb, jsonb, text, timestamptz) to authenticated, service_role;
 revoke execute on function "better_supabase"."sync_rule_fields"(text, jsonb) from public, anon, authenticated;
 grant execute on function "better_supabase"."sync_rule_fields"(text, jsonb) to service_role;
-revoke execute on function "better_supabase"."run_rules"(uuid, text, text, text, jsonb, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."run_rules"(uuid, text, text, text, jsonb, text) to service_role;
+revoke execute on function "better_supabase"."run_rules"(uuid, text, text, text, jsonb, text, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."run_rules"(uuid, text, text, text, jsonb, text, jsonb) to service_role;
 revoke execute on function "better_supabase"."install_default_rules"(uuid) from public, anon, authenticated;
 grant execute on function "better_supabase"."install_default_rules"(uuid) to service_role;
+revoke execute on function "better_supabase"."run_timed_rule"(uuid, jsonb, text, timestamptz) from public, anon, authenticated;
+grant execute on function "better_supabase"."run_timed_rule"(uuid, jsonb, text, timestamptz) to service_role;
+revoke execute on function "better_supabase"."timed_rules"(uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."timed_rules"(uuid) to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.automations deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"automation","event_prefix":"automation"}');
@@ -2544,21 +3342,21 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_111_automations.sql
 -- better-supabase module: automations
 -- @bsb-block-data automations
--- @bsb-hash sha256:72f65e29bd899329dc93590f2a8a8b8b1eebc558ce6675ce1623394c33a949ee
+-- @bsb-hash sha256:bcde1f70ed02e4864b1fca7c08bf07cdf9702e0525bc9fbf14cd9ba936d946fe
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('automations', 2, 'managed')
+values ('automations', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_111_automations.sql
 -- better-supabase module: automations
--- @bsb-block automations@2 managed
--- @bsb-hash sha256:7d369bc9764396cfd27f3cbe9d4b606d85a34b5241ee23eb8b10ea0f46d4aa2a
+-- @bsb-block automations@3 managed
+-- @bsb-hash sha256:4d6b0b01ab80a66074e38e4aac11eeb47379676f85743a162a718e47166085b0
 -- Tenant-editable automations: a filter tree over a subject type's field catalog, tested when a trigger event happens, with action references the action registry runs. Blocks ship default automations (rule_defaults) that every organization gets a copy of, may turn off or edit, and can reset. rule_matches() evaluates a tree in SQL the same way evaluateFilterQuery does in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2569,7 +3367,9 @@ alter default privileges for role postgres in schema "app_private" revoke all on
 alter default privileges for role postgres in schema "app_private" revoke all on sequences from public, anon, authenticated;
 alter default privileges for role postgres in schema "app_private" revoke all on functions from public, anon, authenticated;
 -- Tenant rules: a FilterQuery over a subject type's fields, tested when the
--- trigger event happens, and the actions the app runs when it matches.
+-- trigger event happens, and the actions the app runs when it matches. A rule
+-- with from_conditions also tests the record as it was (a transition); a rule
+-- with timing fires when a date field plus an offset comes due.
 create table "app_private"."automations" (
   "id" uuid primary key default gen_random_uuid(),
   "tenant_id" uuid not null,
@@ -2581,6 +3381,9 @@ create table "app_private"."automations" (
   "actions" jsonb not null default '[]'::jsonb constraint bsb_automations_actions_check check (jsonb_typeof("actions") = 'array'),
   "enabled" boolean not null default false,
   "stop_processing" boolean not null default false,
+  "from_conditions" jsonb,
+  "timing" jsonb,
+  "activated_at" timestamptz,
   "rank" text collate "C" not null default 'V',
   "version" integer not null default 1,
   "created_by" uuid references auth.users (id) on delete set null default auth.uid(),
@@ -2654,6 +3457,22 @@ create index "automation_evaluations_tenant_idx" on "app_private"."automation_ev
 alter table "app_private"."automation_evaluations" enable row level security;
 revoke all on "app_private"."automation_evaluations" from public, anon, authenticated;
 grant all on "app_private"."automation_evaluations" to service_role;
+
+-- One row per rule, record and occurrence a timed rule has fired for: the
+-- occurrence is the instant it came due, so a changed date fires once more and
+-- a repeated run fires nothing. The dedupe lives here, not on the subject.
+create table "app_private"."automation_occurrences" (
+  "tenant_id" uuid not null,
+  "rule_id" uuid not null references "app_private"."automations" ("id") on delete cascade,
+  "subject_id" text not null,
+  "occurrence" text not null,
+  "fired_at" timestamptz not null default now(),
+  primary key ("rule_id", "subject_id", "occurrence")
+);
+create index "automation_occurrences_tenant_idx" on "app_private"."automation_occurrences" ("tenant_id", "fired_at" desc);
+alter table "app_private"."automation_occurrences" enable row level security;
+revoke all on "app_private"."automation_occurrences" from public, anon, authenticated;
+grant all on "app_private"."automation_occurrences" to service_role;
 
 -- The fields rules may test, per subject type. The app declares them in code
 -- (defineRuleFields) and syncs them with the service role.
@@ -2782,8 +3601,43 @@ exception when others then
 end;
 $$;
 
--- The [start, end) bounds of a date value ({ date, time, relative }) in the
--- same ordering as rule_moment, the way dateBounds resolves them.
+-- A dynamic date token (today, today-3d, today+2w, today+1mo, today-1y, now,
+-- now+2h, now-30min) as the { relative } value parseDateToken returns, or
+-- null when the text is no token.
+create or replace function "app_private"."rule_token"(token text)
+returns jsonb
+language plpgsql
+immutable
+set search_path = ''
+as $$
+declare
+  v_match text[] := regexp_match(trim(token), '^(today|now)(?:([+-])([0-9]{1,6})(d|w|mo|y|h|min))?$');
+  v_unit text;
+begin
+  if v_match is null then
+    return null;
+  end if;
+  if v_match[2] is null then
+    return jsonb_build_object('relative', jsonb_build_object('unit', case v_match[1] when 'today' then 'day' else 'minute' end, 'offset', 0));
+  end if;
+  v_unit := case
+    when v_match[1] = 'today' and v_match[4] = 'd' then 'day'
+    when v_match[1] = 'today' and v_match[4] = 'w' then 'week'
+    when v_match[1] = 'today' and v_match[4] = 'mo' then 'month'
+    when v_match[1] = 'today' and v_match[4] = 'y' then 'year'
+    when v_match[1] = 'now' and v_match[4] = 'h' then 'hour'
+    when v_match[1] = 'now' and v_match[4] = 'min' then 'minute'
+  end;
+  if v_unit is null then
+    return null;
+  end if;
+  return jsonb_build_object('relative', jsonb_build_object('unit', v_unit, 'offset', (case v_match[2] when '-' then -1 else 1 end) * v_match[3]::integer));
+end;
+$$;
+
+-- The [start, end) bounds of a date value ({ date, time, relative } or a
+-- dynamic date token) in the same ordering as rule_moment, the way dateBounds
+-- resolves them. hour and minute units are instants, cut to the minute.
 create or replace function "app_private"."rule_bounds"(kind text, value jsonb, time_zone text, now timestamptz)
 returns timestamp[]
 language plpgsql
@@ -2791,12 +3645,33 @@ stable
 set search_path = ''
 as $$
 declare
+  v_value jsonb := case when jsonb_typeof(value) = 'string' then "app_private"."rule_token"(value #>> '{}') else value end;
   v_day date;
   v_offset integer;
   v_time time;
   v_from timestamp;
   v_to timestamp;
+  v_wall timestamp;
 begin
+  if v_value is null then
+    return null;
+  end if;
+  if v_value -> 'relative' ->> 'unit' in ('hour', 'minute') then
+    v_offset := (v_value -> 'relative' ->> 'offset')::integer;
+    v_wall := date_trunc('minute', (rule_bounds.now at time zone rule_bounds.time_zone)
+      + case v_value -> 'relative' ->> 'unit' when 'hour' then make_interval(hours => v_offset) else make_interval(mins => v_offset) end);
+    if kind = 'date' then
+      return array[v_wall::date::timestamp, (v_wall::date + 1)::timestamp];
+    end if;
+    if kind = 'timestamp' then
+      return array[v_wall, v_wall + interval '1 minute'];
+    end if;
+    return array[
+      (v_wall at time zone rule_bounds.time_zone) at time zone 'UTC',
+      ((v_wall + interval '1 minute') at time zone rule_bounds.time_zone) at time zone 'UTC'
+    ];
+  end if;
+  value := v_value;
   if jsonb_typeof(value -> 'relative') = 'object' then
     v_day := (rule_bounds.now at time zone rule_bounds.time_zone)::date;
     v_offset := coalesce((value -> 'relative' ->> 'offset')::integer, 0);
@@ -2843,6 +3718,9 @@ begin
       and v_at < ("app_private"."rule_bounds"(kind, operand -> 1, time_zone, now))[2];
   end if;
   v_bounds := "app_private"."rule_bounds"(kind, operand, time_zone, now);
+  if v_bounds is null then
+    return null;
+  end if;
   case operator
     when 'is' then return v_at >= v_bounds[1] and v_at < v_bounds[2];
     when 'is_before' then return v_at < v_bounds[1];
@@ -3054,6 +3932,72 @@ as $$
   select ("app_private"."rule_evaluate"(conditions, subject, fields, time_zone, now) ->> 'matched')::boolean
 $$;
 
+-- A rule's from_conditions on the record as it was: { matched, results } with
+-- the result ids prefixed "from:". No from_conditions always match; a record
+-- that was not there before (old_subject null) matches none.
+create or replace function "app_private"."rule_from_evaluate"(from_conditions jsonb, old_subject jsonb, fields jsonb, time_zone text default 'UTC', now timestamptz default now())
+returns jsonb
+language plpgsql
+stable
+set search_path = ''
+as $$
+declare
+  v_eval jsonb;
+begin
+  if from_conditions is null or jsonb_typeof(from_conditions) = 'null' then
+    return jsonb_build_object('matched', true, 'results', '{}'::jsonb);
+  end if;
+  if old_subject is null or jsonb_typeof(old_subject) = 'null' then
+    return jsonb_build_object('matched', false, 'results', '{}'::jsonb);
+  end if;
+  v_eval := "app_private"."rule_evaluate"(from_conditions, old_subject, fields, time_zone, now);
+  return jsonb_build_object(
+    'matched', (v_eval ->> 'matched')::boolean,
+    'results', coalesce((select jsonb_object_agg('from:' || e.key, e.value) from jsonb_each(v_eval -> 'results') e), '{}'::jsonb)
+  );
+end;
+$$;
+
+-- When a timed rule comes due for a record: the date field's value plus
+-- timing.offset in timing.unit (minute, hour, day, week or month). Days, weeks
+-- and months count on the wall clock in time_zone; a date field starts at
+-- midnight there. Null when the record has no date.
+create or replace function "app_private"."rule_due"(timing jsonb, subject jsonb, fields jsonb, time_zone text default 'UTC')
+returns timestamptz
+language plpgsql
+stable
+set search_path = ''
+as $$
+declare
+  v_field jsonb := fields -> (timing ->> 'field');
+  v_text text;
+  v_base timestamptz;
+  v_offset integer := (timing ->> 'offset')::integer;
+begin
+  if v_field is null then
+    return null;
+  end if;
+  v_text := "app_private"."rule_text"(subject #> string_to_array(v_field ->> 'column', '.'));
+  if v_text is null or v_text = '' then
+    return null;
+  end if;
+  v_base := case coalesce(v_field ->> 'columnType', 'timestamptz')
+    when 'date' then left(v_text, 10)::date::timestamp at time zone time_zone
+    when 'timestamp' then v_text::timestamp at time zone time_zone
+    else v_text::timestamptz
+  end;
+  return case timing ->> 'unit'
+    when 'minute' then v_base + make_interval(mins => v_offset)
+    when 'hour' then v_base + make_interval(hours => v_offset)
+    when 'day' then ((v_base at time zone time_zone) + make_interval(days => v_offset)) at time zone time_zone
+    when 'week' then ((v_base at time zone time_zone) + make_interval(weeks => v_offset)) at time zone time_zone
+    when 'month' then ((v_base at time zone time_zone) + make_interval(months => v_offset)) at time zone time_zone
+  end;
+exception when others then
+  return null;
+end;
+$$;
+
 -- Checks a tree against a field map and the operator table; returns the
 -- number of conditions. Raises AUTOMATION_INVALID with the reason.
 create or replace function "app_private"."rule_check"(node jsonb, fields jsonb, depth integer default 1)
@@ -3094,7 +4038,8 @@ begin
       raise exception 'The field % has no operator %', v_path, v_operator using errcode = '22023', hint = 'RULE_OPERATOR_INVALID';
     end if;
     if (v_arity = 'one' and coalesce(jsonb_typeof(node -> 'value'), 'null') = 'null')
-      or (v_arity = 'one' and v_field ->> 'type' = 'date' and jsonb_typeof(node -> 'value') is distinct from 'object')
+      or (v_arity = 'one' and v_field ->> 'type' = 'date' and not (jsonb_typeof(node -> 'value') = 'object' or (jsonb_typeof(node -> 'value') = 'string' and "app_private"."rule_token"(node ->> 'value') is not null)))
+      or (v_arity = 'range' and v_field ->> 'type' = 'date' and exists (select 1 from jsonb_array_elements(node -> 'value') b where jsonb_typeof(b.value) = 'string' and "app_private"."rule_token"(b.value #>> '{}') is null))
       or (v_arity = 'many' and (jsonb_typeof(node -> 'value') is distinct from 'array' or jsonb_array_length(node -> 'value') not between 1 and 100))
       or (v_arity = 'range' and (jsonb_typeof(node -> 'value') is distinct from 'array' or jsonb_array_length(node -> 'value') <> 2)) then
       raise exception 'The condition on % has no valid value for %', v_path, v_operator using errcode = '22023', hint = 'RULE_VALUE_INVALID';
@@ -3219,6 +4164,9 @@ declare
   v_stop boolean;
   v_fields jsonb;
   v_action jsonb;
+  v_from jsonb;
+  v_timing jsonb;
+  v_activated timestamptz;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -3240,7 +4188,9 @@ begin
     end if;
   end if;
   v_subject_type := coalesce(v_old."subject_type", rule ->> 'subjectType');
-  v_trigger := coalesce(rule ->> 'trigger', v_old."trigger");
+  v_from := case when rule ? 'fromConditions' then nullif(rule -> 'fromConditions', 'null'::jsonb) else v_old."from_conditions" end;
+  v_timing := case when rule ? 'timing' then nullif(rule -> 'timing', 'null'::jsonb) else v_old."timing" end;
+  v_trigger := coalesce(rule ->> 'trigger', v_old."trigger", case when v_timing is not null then v_subject_type || '.due' end);
   v_name := coalesce(nullif(trim(rule ->> 'name'), ''), v_old."name");
   v_description := case when rule ? 'description' then nullif(trim(rule ->> 'description'), '') else v_old."description" end;
   v_conditions := coalesce(rule -> 'conditions', v_old."conditions", '{"id": "root", "type": "group", "combinator": "and", "rules": []}'::jsonb);
@@ -3264,6 +4214,36 @@ begin
     raise exception 'No rule fields for %; sync them first', v_subject_type using errcode = '22023', hint = 'RULE_SUBJECT_UNKNOWN';
   end if;
   perform "app_private"."rule_check"(v_conditions, v_fields, 1);
+  if v_from is not null then
+    if jsonb_typeof(v_from) is distinct from 'object' or v_from ->> 'type' is distinct from 'group' then
+      raise exception 'fromConditions must be a group' using errcode = '22023', hint = 'AUTOMATION_INVALID';
+    end if;
+    perform "app_private"."rule_check"(v_from, v_fields, 1);
+  end if;
+  if v_timing is not null then
+    if v_from is not null then
+      raise exception 'A timed rule can''t also have fromConditions' using errcode = '22023', hint = 'AUTOMATION_INVALID';
+    end if;
+    if jsonb_typeof(v_timing) is distinct from 'object'
+      or jsonb_typeof(v_timing -> 'field') is distinct from 'string'
+      or jsonb_typeof(v_timing -> 'offset') is distinct from 'number'
+      or (v_timing ->> 'offset') !~ '^-?[0-9]{1,6}$'
+      or v_timing ->> 'unit' is null or v_timing ->> 'unit' not in ('minute', 'hour', 'day', 'week', 'month')
+      or (v_timing ? 'catchUpMinutes' and (jsonb_typeof(v_timing -> 'catchUpMinutes') is distinct from 'number'
+        or (v_timing ->> 'catchUpMinutes') !~ '^[0-9]{1,6}$' or (v_timing ->> 'catchUpMinutes')::integer < 1)) then
+      raise exception 'timing is { field, offset, unit: minute | hour | day | week | month, catchUpMinutes? }' using errcode = '22023', hint = 'AUTOMATION_INVALID';
+    end if;
+    if v_fields -> (v_timing ->> 'field') is null then
+      raise exception 'No rule field %', v_timing ->> 'field' using errcode = '22023', hint = 'RULE_FIELD_UNKNOWN';
+    end if;
+    if v_fields -> (v_timing ->> 'field') ->> 'type' <> 'date' then
+      raise exception 'timing.field must be a date field' using errcode = '22023', hint = 'AUTOMATION_INVALID';
+    end if;
+  end if;
+  v_activated := case
+    when v_enabled and (not coalesce(v_old."enabled", false) or v_old."timing" is distinct from v_timing) then now()
+    else v_old."activated_at"
+  end;
   if jsonb_typeof(v_actions) is distinct from 'array' or jsonb_array_length(v_actions) > 20 then
     raise exception 'actions must be an array of at most 20 entries' using errcode = '22023', hint = 'AUTOMATION_ACTIONS_INVALID';
   end if;
@@ -3283,8 +4263,8 @@ begin
     end if;
   end;
   if v_old."id" is null then
-    insert into "app_private"."automations" ("tenant_id", "subject_type", "trigger", "name", "description", "conditions", "actions", "enabled", "stop_processing", "rank")
-    values (upsert_rule.tenant, v_subject_type, v_trigger, v_name, v_description, v_conditions, v_actions, v_enabled, v_stop,
+    insert into "app_private"."automations" ("tenant_id", "subject_type", "trigger", "name", "description", "conditions", "actions", "enabled", "stop_processing", "from_conditions", "timing", "activated_at", "rank")
+    values (upsert_rule.tenant, v_subject_type, v_trigger, v_name, v_description, v_conditions, v_actions, v_enabled, v_stop, v_from, v_timing, v_activated,
       case
     when (select max(x."rank" collate "C") from "app_private"."automations" x where x."tenant_id" = upsert_rule.tenant and x."subject_type" = v_subject_type) is null then 'V'
     when length(substring((select max(x."rank" collate "C") from "app_private"."automations" x where x."tenant_id" = upsert_rule.tenant and x."subject_type" = v_subject_type) from '^z*')) = length((select max(x."rank" collate "C") from "app_private"."automations" x where x."tenant_id" = upsert_rule.tenant and x."subject_type" = v_subject_type)) then (select max(x."rank" collate "C") from "app_private"."automations" x where x."tenant_id" = upsert_rule.tenant and x."subject_type" = v_subject_type) || 'V'
@@ -3294,8 +4274,10 @@ begin
   elsif v_old."trigger" = v_trigger and v_old."name" = v_name
     and v_old."description" is not distinct from v_description
     and v_old."conditions" = v_conditions and v_old."actions" = v_actions
+    and v_old."from_conditions" is not distinct from v_from
+    and v_old."timing" is not distinct from v_timing
     and v_old."enabled" = v_enabled and v_old."stop_processing" = v_stop then
-    return jsonb_build_object('id', v_old."id", 'organizationId', v_old."tenant_id", 'subjectType', v_old."subject_type", 'trigger', v_old."trigger", 'name', v_old."name", 'description', v_old."description", 'conditions', v_old."conditions", 'actions', v_old."actions", 'enabled', v_old."enabled", 'stopProcessing', v_old."stop_processing", 'rank', v_old."rank", 'version', v_old."version", 'createdBy', v_old."created_by", 'updatedBy', v_old."updated_by", 'createdAt', v_old."created_at", 'updatedAt', v_old."updated_at", 'defaultKey', v_old."default_key");
+    return jsonb_build_object('id', v_old."id", 'organizationId', v_old."tenant_id", 'subjectType', v_old."subject_type", 'trigger', v_old."trigger", 'name', v_old."name", 'description', v_old."description", 'conditions', v_old."conditions", 'actions', v_old."actions", 'enabled', v_old."enabled", 'stopProcessing', v_old."stop_processing", 'rank', v_old."rank", 'version', v_old."version", 'createdBy', v_old."created_by", 'updatedBy', v_old."updated_by", 'createdAt', v_old."created_at", 'updatedAt', v_old."updated_at", 'defaultKey', v_old."default_key", 'fromConditions', v_old."from_conditions", 'timing', v_old."timing", 'activatedAt', v_old."activated_at");
   else
     update "app_private"."automations" x set
       "trigger" = v_trigger,
@@ -3305,6 +4287,9 @@ begin
       "actions" = v_actions,
       "enabled" = v_enabled,
       "stop_processing" = v_stop,
+      "from_conditions" = v_from,
+      "timing" = v_timing,
+      "activated_at" = v_activated,
       "version" = x."version" + 1,
       "updated_by" = auth.uid(),
       "updated_at" = now()
@@ -3332,7 +4317,7 @@ begin
         using v_row."id";
     end if;
   end;
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key");
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key", 'fromConditions', v_row."from_conditions", 'timing', v_row."timing", 'activatedAt', v_row."activated_at");
 end;
 $$;
 
@@ -3349,7 +4334,7 @@ begin
   end if;
   perform "app_private"."install_default_rules"(rules_list.tenant);
   return (
-    select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'trigger', x."trigger", 'name', x."name", 'description', x."description", 'conditions', x."conditions", 'actions', x."actions", 'enabled', x."enabled", 'stopProcessing', x."stop_processing", 'rank', x."rank", 'version', x."version", 'createdBy', x."created_by", 'updatedBy', x."updated_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at", 'defaultKey', x."default_key") order by x."subject_type", x."trigger", x."rank" collate "C"), '[]'::jsonb)
+    select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'trigger', x."trigger", 'name', x."name", 'description', x."description", 'conditions', x."conditions", 'actions', x."actions", 'enabled', x."enabled", 'stopProcessing', x."stop_processing", 'rank', x."rank", 'version', x."version", 'createdBy', x."created_by", 'updatedBy', x."updated_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at", 'defaultKey', x."default_key", 'fromConditions', x."from_conditions", 'timing', x."timing", 'activatedAt', x."activated_at") order by x."subject_type", x."trigger", x."rank" collate "C"), '[]'::jsonb)
     from "app_private"."automations" x
     where x."tenant_id" = rules_list.tenant
       and (rules_list.subject_type is null or x."subject_type" = rules_list.subject_type)
@@ -3374,7 +4359,7 @@ begin
   if v_row."id" is null or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'automations.read'), false)) then
     return null;
   end if;
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key");
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key", 'fromConditions', v_row."from_conditions", 'timing', v_row."timing", 'activatedAt', v_row."activated_at");
 end;
 $$;
 
@@ -3425,16 +4410,16 @@ begin
     raise exception 'Publishing rules needs the publish permission' using errcode = '42501', hint = 'AUTOMATION_FORBIDDEN';
   end if;
   if v_row."enabled" = coalesce(set_rule_enabled.enabled, false) then
-    return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key");
+    return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key", 'fromConditions', v_row."from_conditions", 'timing', v_row."timing", 'activatedAt', v_row."activated_at");
   end if;
-  update "app_private"."automations" x set "enabled" = coalesce(set_rule_enabled.enabled, false), "updated_by" = auth.uid(), "updated_at" = now()
+  update "app_private"."automations" x set "enabled" = coalesce(set_rule_enabled.enabled, false), "activated_at" = case when coalesce(set_rule_enabled.enabled, false) then now() else x."activated_at" end, "updated_by" = auth.uid(), "updated_at" = now()
   where x."id" = v_row."id" returning * into v_row;
   if v_row."enabled" then
     null;
   else
     null;
   end if;
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key");
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key", 'fromConditions', v_row."from_conditions", 'timing', v_row."timing", 'activatedAt', v_row."activated_at");
 end;
 $$;
 
@@ -3463,7 +4448,7 @@ begin
   end if;
   update "app_private"."automations" x set "rank" = rank_rule.rank, "updated_at" = now()
   where x."id" = v_row."id" returning * into v_row;
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key");
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key", 'fromConditions', v_row."from_conditions", 'timing', v_row."timing", 'activatedAt', v_row."activated_at");
 end;
 $$;
 
@@ -3511,8 +4496,12 @@ end;
 $$;
 
 -- The enabled rules for a trigger that match subject, in rank order, each
--- with its results; a matched rule with stop_processing ends the list.
-create or replace function "app_private"."matching_rules"(tenant uuid, subject_type text, trigger text, subject jsonb, time_zone text default 'UTC')
+-- with its results; a matched rule with stop_processing ends the list. A rule
+-- with from_conditions also needs old_subject (the record as it was) to match
+-- them: a record that was not there before matches none. Timed rules never
+-- match an event.
+
+create or replace function "app_private"."matching_rules"(tenant uuid, subject_type text, trigger text, subject jsonb, time_zone text default 'UTC', old_subject jsonb default null)
 returns jsonb
 language plpgsql
 stable
@@ -3523,6 +4512,7 @@ declare
   v_fields jsonb;
   v_rule "app_private"."automations";
   v_result jsonb;
+  v_from jsonb;
   v_matches jsonb := '[]'::jsonb;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', matching_rules.tenant, 'automations.read'), false)) then
@@ -3532,12 +4522,14 @@ begin
   for v_rule in
     select * from "app_private"."automations" x
     where x."tenant_id" = matching_rules.tenant and x."subject_type" = matching_rules.subject_type
-      and x."trigger" = matching_rules.trigger and x."enabled"
+      and x."trigger" = matching_rules.trigger and x."enabled" and x."timing" is null
     order by x."rank" collate "C"
   loop
     v_result := "app_private"."rule_evaluate"(v_rule."conditions", matching_rules.subject, v_fields, coalesce(matching_rules.time_zone, 'UTC'), now());
+    v_from := "app_private"."rule_from_evaluate"(v_rule."from_conditions", matching_rules.old_subject, v_fields, coalesce(matching_rules.time_zone, 'UTC'), now());
+    v_result := jsonb_build_object('matched', (v_result ->> 'matched')::boolean and (v_from ->> 'matched')::boolean, 'results', (v_result -> 'results') || (v_from -> 'results'));
     if (v_result ->> 'matched')::boolean then
-      v_matches := v_matches || jsonb_build_array(jsonb_build_object('rule', jsonb_build_object('id', v_rule."id", 'organizationId', v_rule."tenant_id", 'subjectType', v_rule."subject_type", 'trigger', v_rule."trigger", 'name', v_rule."name", 'description', v_rule."description", 'conditions', v_rule."conditions", 'actions', v_rule."actions", 'enabled', v_rule."enabled", 'stopProcessing', v_rule."stop_processing", 'rank', v_rule."rank", 'version', v_rule."version", 'createdBy', v_rule."created_by", 'updatedBy', v_rule."updated_by", 'createdAt', v_rule."created_at", 'updatedAt', v_rule."updated_at", 'defaultKey', v_rule."default_key"), 'results', v_result -> 'results'));
+      v_matches := v_matches || jsonb_build_array(jsonb_build_object('rule', jsonb_build_object('id', v_rule."id", 'organizationId', v_rule."tenant_id", 'subjectType', v_rule."subject_type", 'trigger', v_rule."trigger", 'name', v_rule."name", 'description', v_rule."description", 'conditions', v_rule."conditions", 'actions', v_rule."actions", 'enabled', v_rule."enabled", 'stopProcessing', v_rule."stop_processing", 'rank', v_rule."rank", 'version', v_rule."version", 'createdBy', v_rule."created_by", 'updatedBy', v_rule."updated_by", 'createdAt', v_rule."created_at", 'updatedAt', v_rule."updated_at", 'defaultKey', v_rule."default_key", 'fromConditions', v_rule."from_conditions", 'timing', v_rule."timing", 'activatedAt', v_rule."activated_at"), 'results', v_result -> 'results'));
       exit when v_rule."stop_processing";
     end if;
   end loop;
@@ -3587,7 +4579,9 @@ $$;
 -- For database triggers and jobs (service role): evaluates the enabled rules for a
 -- trigger, logs each one live and returns the matches as matching_rules does. A null
 -- subject_type tests every rule for the trigger against its own subject type's fields.
-create or replace function "app_private"."run_rules"(tenant uuid, subject_type text, trigger text, subject_id text, subject jsonb, time_zone text default 'UTC')
+-- old_subject is the record as it was, for rules with from_conditions.
+
+create or replace function "app_private"."run_rules"(tenant uuid, subject_type text, trigger text, subject_id text, subject jsonb, time_zone text default 'UTC', old_subject jsonb default null)
 returns jsonb
 language plpgsql
 security definer
@@ -3597,6 +4591,7 @@ declare
   v_fields jsonb;
   v_rule "app_private"."automations";
   v_result jsonb;
+  v_from jsonb;
   v_matches jsonb := '[]'::jsonb;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
@@ -3608,20 +4603,210 @@ begin
     select * from "app_private"."automations" x
     where x."tenant_id" = run_rules.tenant
       and (run_rules.subject_type is null or x."subject_type" = run_rules.subject_type)
-      and x."trigger" = run_rules.trigger and x."enabled"
+      and x."trigger" = run_rules.trigger and x."enabled" and x."timing" is null
     order by x."rank" collate "C"
   loop
     if run_rules.subject_type is null then
       v_fields := "app_private"."rule_field_map"(v_rule."subject_type");
     end if;
     v_result := "app_private"."rule_evaluate"(v_rule."conditions", run_rules.subject, v_fields, coalesce(run_rules.time_zone, 'UTC'), now());
+    v_from := "app_private"."rule_from_evaluate"(v_rule."from_conditions", run_rules.old_subject, v_fields, coalesce(run_rules.time_zone, 'UTC'), now());
+    v_result := jsonb_build_object('matched', (v_result ->> 'matched')::boolean and (v_from ->> 'matched')::boolean, 'results', (v_result -> 'results') || (v_from -> 'results'));
     perform "app_private"."record_rule_evaluation"(v_rule."id", run_rules.subject_id, (v_result ->> 'matched')::boolean, v_result -> 'results', 'live');
     if (v_result ->> 'matched')::boolean then
-      v_matches := v_matches || jsonb_build_array(jsonb_build_object('rule', jsonb_build_object('id', v_rule."id", 'organizationId', v_rule."tenant_id", 'subjectType', v_rule."subject_type", 'trigger', v_rule."trigger", 'name', v_rule."name", 'description', v_rule."description", 'conditions', v_rule."conditions", 'actions', v_rule."actions", 'enabled', v_rule."enabled", 'stopProcessing', v_rule."stop_processing", 'rank', v_rule."rank", 'version', v_rule."version", 'createdBy', v_rule."created_by", 'updatedBy', v_rule."updated_by", 'createdAt', v_rule."created_at", 'updatedAt', v_rule."updated_at", 'defaultKey', v_rule."default_key"), 'results', v_result -> 'results'));
+      v_matches := v_matches || jsonb_build_array(jsonb_build_object('rule', jsonb_build_object('id', v_rule."id", 'organizationId', v_rule."tenant_id", 'subjectType', v_rule."subject_type", 'trigger', v_rule."trigger", 'name', v_rule."name", 'description', v_rule."description", 'conditions', v_rule."conditions", 'actions', v_rule."actions", 'enabled', v_rule."enabled", 'stopProcessing', v_rule."stop_processing", 'rank', v_rule."rank", 'version', v_rule."version", 'createdBy', v_rule."created_by", 'updatedBy', v_rule."updated_by", 'createdAt', v_rule."created_at", 'updatedAt', v_rule."updated_at", 'defaultKey', v_rule."default_key", 'fromConditions', v_rule."from_conditions", 'timing', v_rule."timing", 'activatedAt', v_rule."activated_at"), 'results', v_result -> 'results'));
       exit when v_rule."stop_processing";
     end if;
   end loop;
   return v_matches;
+end;
+$$;
+
+-- For a job (service role, which reads the locked tables itself): fires a timed rule for the records in items, an
+-- array of { id, subject }. A record fires when its date plus the rule's offset
+-- came due after the rule was turned on (and within timing.catchUpMinutes,
+-- default one day), its conditions are true now and no row in the occurrences
+-- table says it already fired for that due time. Returns the records that
+-- fired: { subjectId, occurrence, due, results }.
+create or replace function "app_private"."run_timed_rule"(rule uuid, items jsonb, time_zone text default 'UTC', at timestamptz default now())
+returns jsonb
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_rule "app_private"."automations";
+  v_fields jsonb;
+  v_item jsonb;
+  v_due timestamptz;
+  v_since timestamptz;
+  v_result jsonb;
+  v_key text;
+  v_inserted integer;
+  v_fired jsonb := '[]'::jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role runs timed rules' using errcode = '42501', hint = 'AUTOMATION_FORBIDDEN';
+  end if;
+  select * into v_rule from "app_private"."automations" x where x."id" = run_timed_rule.rule;
+  if v_rule."id" is null then
+    raise exception 'No rule has this id' using errcode = 'P0002', hint = 'AUTOMATION_NOT_FOUND';
+  end if;
+  if not v_rule."enabled" or v_rule."timing" is null then
+    return v_fired;
+  end if;
+  if jsonb_typeof(run_timed_rule.items) is distinct from 'array' then
+    raise exception 'items must be an array of { id, subject }' using errcode = '22023', hint = 'AUTOMATION_INVALID';
+  end if;
+  v_fields := "app_private"."rule_field_map"(v_rule."subject_type");
+  v_since := greatest(
+    coalesce(v_rule."activated_at", '-infinity'::timestamptz),
+    run_timed_rule.at - make_interval(mins => coalesce((v_rule."timing" ->> 'catchUpMinutes')::integer, 1440))
+  );
+  for v_item in select x.value from jsonb_array_elements(run_timed_rule.items) x loop
+    v_due := "app_private"."rule_due"(v_rule."timing", v_item -> 'subject', v_fields, coalesce(run_timed_rule.time_zone, 'UTC'));
+    if v_due is null or v_due > run_timed_rule.at or v_due <= v_since then
+      continue;
+    end if;
+    v_result := "app_private"."rule_evaluate"(v_rule."conditions", v_item -> 'subject', v_fields, coalesce(run_timed_rule.time_zone, 'UTC'), run_timed_rule.at);
+    if not (v_result ->> 'matched')::boolean then
+      continue;
+    end if;
+    v_key := to_char(v_due at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"');
+    insert into "app_private"."automation_occurrences" ("tenant_id", "rule_id", "subject_id", "occurrence")
+    values (v_rule."tenant_id", v_rule."id", v_item ->> 'id', v_key)
+    on conflict do nothing;
+    get diagnostics v_inserted = row_count;
+    if v_inserted = 0 then
+      continue;
+    end if;
+    perform "app_private"."record_rule_evaluation"(v_rule."id", v_item ->> 'id', true, v_result -> 'results', 'live');
+    v_fired := v_fired || jsonb_build_array(jsonb_build_object('subjectId', v_item ->> 'id', 'occurrence', v_key, 'due', v_due, 'results', v_result -> 'results'));
+  end loop;
+  return v_fired;
+end;
+$$;
+
+-- For a job (service role): the enabled timed rules, of one organization or
+-- of all of them when tenant is null.
+create or replace function "app_private"."timed_rules"(tenant uuid default null)
+returns jsonb
+language plpgsql
+stable
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role lists timed rules' using errcode = '42501', hint = 'AUTOMATION_FORBIDDEN';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'trigger', x."trigger", 'name', x."name", 'description', x."description", 'conditions', x."conditions", 'actions', x."actions", 'enabled', x."enabled", 'stopProcessing', x."stop_processing", 'rank', x."rank", 'version', x."version", 'createdBy', x."created_by", 'updatedBy', x."updated_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at", 'defaultKey', x."default_key", 'fromConditions', x."from_conditions", 'timing', x."timing", 'activatedAt', x."activated_at") order by x."tenant_id", x."rank" collate "C"), '[]'::jsonb)
+    from "app_private"."automations" x
+    where x."enabled" and x."timing" is not null
+      and (timed_rules.tenant is null or x."tenant_id" = timed_rules.tenant)
+  );
+end;
+$$;
+
+-- Which of the records in items a rule would fire for, without running anything
+-- (needs the read permission). rule is { id } for a stored rule or a draft
+-- { subjectType, conditions, fromConditions, timing }; items is an array of { id,
+-- subject, previous }. Each entry has a status: fires (a run now fires it),
+-- scheduled (a timed rule comes due later), expired (it came due before the rule
+-- was turned on, or longer ago than the catch-up window, so it never fires),
+-- fired (it fired for this due time), no_match (the conditions or the
+-- transition are false) and no_date (the record lacks the date). A draft or a
+-- disabled rule counts as turned on at "at".
+create or replace function "app_private"."preview_rule"(tenant uuid, rule jsonb, items jsonb, time_zone text default 'UTC', at timestamptz default now())
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_rule "app_private"."automations";
+  v_subject_type text;
+  v_conditions jsonb;
+  v_from jsonb;
+  v_timing jsonb;
+  v_since timestamptz;
+  v_fields jsonb;
+  v_item jsonb;
+  v_result jsonb;
+  v_transition jsonb;
+  v_due timestamptz;
+  v_key text;
+  v_status text;
+  v_out jsonb := '[]'::jsonb;
+  v_zone text := coalesce(preview_rule.time_zone, 'UTC');
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', preview_rule.tenant, 'automations.read'), false)) then
+    raise exception 'You may not read this organization''s rules' using errcode = '42501', hint = 'AUTOMATION_FORBIDDEN';
+  end if;
+  if jsonb_typeof(preview_rule.rule) is distinct from 'object' or jsonb_typeof(preview_rule.items) is distinct from 'array' then
+    raise exception 'rule must be an object and items an array of { id, subject }' using errcode = '22023', hint = 'AUTOMATION_INVALID';
+  end if;
+  if preview_rule.rule ? 'id' then
+    select * into v_rule from "app_private"."automations" x where x."id" = (preview_rule.rule ->> 'id')::uuid and x."tenant_id" = preview_rule.tenant;
+    if v_rule."id" is null then
+      raise exception 'No rule in this organization has this id' using errcode = 'P0002', hint = 'AUTOMATION_NOT_FOUND';
+    end if;
+    v_subject_type := v_rule."subject_type";
+    v_conditions := v_rule."conditions";
+    v_from := v_rule."from_conditions";
+    v_timing := v_rule."timing";
+    v_since := case when v_rule."enabled" then v_rule."activated_at" end;
+  else
+    v_subject_type := preview_rule.rule ->> 'subjectType';
+    v_conditions := coalesce(preview_rule.rule -> 'conditions', '{"id": "root", "type": "group", "combinator": "and", "rules": []}'::jsonb);
+    v_from := nullif(preview_rule.rule -> 'fromConditions', 'null'::jsonb);
+    v_timing := nullif(preview_rule.rule -> 'timing', 'null'::jsonb);
+  end if;
+  v_fields := "app_private"."rule_field_map"(v_subject_type);
+  if v_fields = '{}'::jsonb then
+    raise exception 'No rule fields for %; sync them first', v_subject_type using errcode = '22023', hint = 'RULE_SUBJECT_UNKNOWN';
+  end if;
+  perform "app_private"."rule_check"(v_conditions, v_fields, 1);
+  if v_from is not null then
+    perform "app_private"."rule_check"(v_from, v_fields, 1);
+  end if;
+  v_since := greatest(
+    coalesce(v_since, preview_rule.at),
+    preview_rule.at - make_interval(mins => coalesce((v_timing ->> 'catchUpMinutes')::integer, 1440))
+  );
+  for v_item in select x.value from jsonb_array_elements(preview_rule.items) x loop
+    v_result := "app_private"."rule_evaluate"(v_conditions, v_item -> 'subject', v_fields, v_zone, preview_rule.at);
+    v_transition := "app_private"."rule_from_evaluate"(v_from, v_item -> 'previous', v_fields, v_zone, preview_rule.at);
+    v_due := null;
+    v_key := null;
+    if v_timing is null then
+      v_status := case when (v_result ->> 'matched')::boolean and (v_transition ->> 'matched')::boolean then 'fires' else 'no_match' end;
+    else
+      v_due := "app_private"."rule_due"(v_timing, v_item -> 'subject', v_fields, v_zone);
+      if v_due is not null then
+        v_key := to_char(v_due at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"');
+      end if;
+      v_status := case
+        when v_due is null then 'no_date'
+        when not (v_result ->> 'matched')::boolean then 'no_match'
+        when v_rule."id" is not null and exists (
+          select 1 from "app_private"."automation_occurrences" y
+          where y."rule_id" = v_rule."id" and y."subject_id" = v_item ->> 'id' and y."occurrence" = v_key
+        ) then 'fired'
+        when v_due <= v_since then 'expired'
+        when v_due > preview_rule.at then 'scheduled'
+        else 'fires'
+      end;
+    end if;
+    v_out := v_out || jsonb_build_array(jsonb_build_object(
+      'subjectId', v_item ->> 'id',
+      'status', v_status,
+      'due', v_due,
+      'occurrence', v_key,
+      'results', (v_result -> 'results') || (v_transition -> 'results')
+    ));
+  end loop;
+  return v_out;
 end;
 $$;
 
@@ -3692,7 +4877,7 @@ begin
   values (v_row."id", v_row."version", v_row."tenant_id", v_row."name", v_row."conditions", v_row."actions", auth.uid())
   on conflict do nothing;
   null;
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key");
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key", 'fromConditions', v_row."from_conditions", 'timing', v_row."timing", 'activatedAt', v_row."activated_at");
 end;
 $$;
 
@@ -3748,6 +4933,12 @@ revoke execute on function "app_private"."rule_evaluate"(jsonb, jsonb, jsonb, te
 grant execute on function "app_private"."rule_evaluate"(jsonb, jsonb, jsonb, text, timestamptz) to anon, authenticated, service_role;
 revoke execute on function "app_private"."rule_matches"(jsonb, jsonb, jsonb, text, timestamptz) from public;
 grant execute on function "app_private"."rule_matches"(jsonb, jsonb, jsonb, text, timestamptz) to anon, authenticated, service_role;
+revoke execute on function "app_private"."rule_token"(text) from public;
+grant execute on function "app_private"."rule_token"(text) to anon, authenticated, service_role;
+revoke execute on function "app_private"."rule_from_evaluate"(jsonb, jsonb, jsonb, text, timestamptz) from public;
+grant execute on function "app_private"."rule_from_evaluate"(jsonb, jsonb, jsonb, text, timestamptz) to anon, authenticated, service_role;
+revoke execute on function "app_private"."rule_due"(jsonb, jsonb, jsonb, text) from public;
+grant execute on function "app_private"."rule_due"(jsonb, jsonb, jsonb, text) to anon, authenticated, service_role;
 revoke execute on function "app_private"."rule_check"(jsonb, jsonb, integer) from public;
 grant execute on function "app_private"."rule_check"(jsonb, jsonb, integer) to anon, authenticated, service_role;
 revoke execute on function "app_private"."rule_fields_list"(text) from public, anon;
@@ -3770,43 +4961,51 @@ revoke execute on function "app_private"."delete_rule"(uuid) from public, anon;
 grant execute on function "app_private"."delete_rule"(uuid) to authenticated, service_role;
 revoke execute on function "app_private"."reset_default_rule"(uuid) from public, anon;
 grant execute on function "app_private"."reset_default_rule"(uuid) to authenticated, service_role;
-revoke execute on function "app_private"."matching_rules"(uuid, text, text, jsonb, text) from public, anon;
-grant execute on function "app_private"."matching_rules"(uuid, text, text, jsonb, text) to authenticated, service_role;
+revoke execute on function "app_private"."matching_rules"(uuid, text, text, jsonb, text, jsonb) from public, anon;
+grant execute on function "app_private"."matching_rules"(uuid, text, text, jsonb, text, jsonb) to authenticated, service_role;
 revoke execute on function "app_private"."record_rule_evaluation"(uuid, text, boolean, jsonb, text) from public, anon;
 grant execute on function "app_private"."record_rule_evaluation"(uuid, text, boolean, jsonb, text) to authenticated, service_role;
 revoke execute on function "app_private"."rule_evaluations_list"(uuid, timestamptz, integer) from public, anon;
 grant execute on function "app_private"."rule_evaluations_list"(uuid, timestamptz, integer) to authenticated, service_role;
+revoke execute on function "app_private"."preview_rule"(uuid, jsonb, jsonb, text, timestamptz) from public, anon;
+grant execute on function "app_private"."preview_rule"(uuid, jsonb, jsonb, text, timestamptz) to authenticated, service_role;
 revoke execute on function "app_private"."sync_rule_fields"(text, jsonb) from public, anon, authenticated;
 grant execute on function "app_private"."sync_rule_fields"(text, jsonb) to service_role;
-revoke execute on function "app_private"."run_rules"(uuid, text, text, text, jsonb, text) from public, anon, authenticated;
-grant execute on function "app_private"."run_rules"(uuid, text, text, text, jsonb, text) to service_role;
+revoke execute on function "app_private"."run_rules"(uuid, text, text, text, jsonb, text, jsonb) from public, anon, authenticated;
+grant execute on function "app_private"."run_rules"(uuid, text, text, text, jsonb, text, jsonb) to service_role;
 revoke execute on function "app_private"."install_default_rules"(uuid) from public, anon, authenticated;
 grant execute on function "app_private"."install_default_rules"(uuid) to service_role;
+revoke execute on function "app_private"."run_timed_rule"(uuid, jsonb, text, timestamptz) from public, anon, authenticated;
+grant execute on function "app_private"."run_timed_rule"(uuid, jsonb, text, timestamptz) to service_role;
+revoke execute on function "app_private"."timed_rules"(uuid) from public, anon, authenticated;
+grant execute on function "app_private"."timed_rules"(uuid) to service_role;
 
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_111_automations.sql
 -- better-supabase module: automations
 -- @bsb-block-data automations
--- @bsb-hash sha256:72f65e29bd899329dc93590f2a8a8b8b1eebc558ce6675ce1623394c33a949ee
+-- @bsb-hash sha256:bcde1f70ed02e4864b1fca7c08bf07cdf9702e0525bc9fbf14cd9ba936d946fe
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('automations', 2, 'managed')
+values ('automations', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== api schema: schema supabase/schemas/900_better_supabase_111_automations.sql
 -- better-supabase module: automations
--- @bsb-block automations@2 managed
--- @bsb-hash sha256:bffa54ada4e5dbca1141fc3dcb270899f8c94971fe84ea8a2884c3845c32e29f
+-- @bsb-block automations@3 managed
+-- @bsb-hash sha256:92bf8bcda11a07cf2f58cc6e74547f15f816600d431654af4abcf9f7602956e0
 -- Tenant-editable automations: a filter tree over a subject type's field catalog, tested when a trigger event happens, with action references the action registry runs. Blocks ship default automations (rule_defaults) that every organization gets a copy of, may turn off or edit, and can reset. rule_matches() evaluates a tree in SQL the same way evaluateFilterQuery does in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 -- Tenant rules: a FilterQuery over a subject type's fields, tested when the
--- trigger event happens, and the actions the app runs when it matches.
+-- trigger event happens, and the actions the app runs when it matches. A rule
+-- with from_conditions also tests the record as it was (a transition); a rule
+-- with timing fires when a date field plus an offset comes due.
 create table "better_supabase"."automations" (
   "id" uuid primary key default gen_random_uuid(),
   "tenant_id" uuid not null,
@@ -3818,6 +5017,9 @@ create table "better_supabase"."automations" (
   "actions" jsonb not null default '[]'::jsonb constraint bsb_automations_actions_check check (jsonb_typeof("actions") = 'array'),
   "enabled" boolean not null default false,
   "stop_processing" boolean not null default false,
+  "from_conditions" jsonb,
+  "timing" jsonb,
+  "activated_at" timestamptz,
   "rank" text collate "C" not null default 'V',
   "version" integer not null default 1,
   "created_by" uuid references auth.users (id) on delete set null default auth.uid(),
@@ -3891,6 +5093,22 @@ create index "automation_evaluations_tenant_idx" on "better_supabase"."automatio
 alter table "better_supabase"."automation_evaluations" enable row level security;
 revoke all on "better_supabase"."automation_evaluations" from public, anon, authenticated;
 grant all on "better_supabase"."automation_evaluations" to service_role;
+
+-- One row per rule, record and occurrence a timed rule has fired for: the
+-- occurrence is the instant it came due, so a changed date fires once more and
+-- a repeated run fires nothing. The dedupe lives here, not on the subject.
+create table "better_supabase"."automation_occurrences" (
+  "tenant_id" uuid not null,
+  "rule_id" uuid not null references "better_supabase"."automations" ("id") on delete cascade,
+  "subject_id" text not null,
+  "occurrence" text not null,
+  "fired_at" timestamptz not null default now(),
+  primary key ("rule_id", "subject_id", "occurrence")
+);
+create index "automation_occurrences_tenant_idx" on "better_supabase"."automation_occurrences" ("tenant_id", "fired_at" desc);
+alter table "better_supabase"."automation_occurrences" enable row level security;
+revoke all on "better_supabase"."automation_occurrences" from public, anon, authenticated;
+grant all on "better_supabase"."automation_occurrences" to service_role;
 
 -- The fields rules may test, per subject type. The app declares them in code
 -- (defineRuleFields) and syncs them with the service role.
@@ -4019,8 +5237,43 @@ exception when others then
 end;
 $$;
 
--- The [start, end) bounds of a date value ({ date, time, relative }) in the
--- same ordering as rule_moment, the way dateBounds resolves them.
+-- A dynamic date token (today, today-3d, today+2w, today+1mo, today-1y, now,
+-- now+2h, now-30min) as the { relative } value parseDateToken returns, or
+-- null when the text is no token.
+create or replace function "better_supabase"."rule_token"(token text)
+returns jsonb
+language plpgsql
+immutable
+set search_path = ''
+as $$
+declare
+  v_match text[] := regexp_match(trim(token), '^(today|now)(?:([+-])([0-9]{1,6})(d|w|mo|y|h|min))?$');
+  v_unit text;
+begin
+  if v_match is null then
+    return null;
+  end if;
+  if v_match[2] is null then
+    return jsonb_build_object('relative', jsonb_build_object('unit', case v_match[1] when 'today' then 'day' else 'minute' end, 'offset', 0));
+  end if;
+  v_unit := case
+    when v_match[1] = 'today' and v_match[4] = 'd' then 'day'
+    when v_match[1] = 'today' and v_match[4] = 'w' then 'week'
+    when v_match[1] = 'today' and v_match[4] = 'mo' then 'month'
+    when v_match[1] = 'today' and v_match[4] = 'y' then 'year'
+    when v_match[1] = 'now' and v_match[4] = 'h' then 'hour'
+    when v_match[1] = 'now' and v_match[4] = 'min' then 'minute'
+  end;
+  if v_unit is null then
+    return null;
+  end if;
+  return jsonb_build_object('relative', jsonb_build_object('unit', v_unit, 'offset', (case v_match[2] when '-' then -1 else 1 end) * v_match[3]::integer));
+end;
+$$;
+
+-- The [start, end) bounds of a date value ({ date, time, relative } or a
+-- dynamic date token) in the same ordering as rule_moment, the way dateBounds
+-- resolves them. hour and minute units are instants, cut to the minute.
 create or replace function "better_supabase"."rule_bounds"(kind text, value jsonb, time_zone text, now timestamptz)
 returns timestamp[]
 language plpgsql
@@ -4028,12 +5281,33 @@ stable
 set search_path = ''
 as $$
 declare
+  v_value jsonb := case when jsonb_typeof(value) = 'string' then "better_supabase"."rule_token"(value #>> '{}') else value end;
   v_day date;
   v_offset integer;
   v_time time;
   v_from timestamp;
   v_to timestamp;
+  v_wall timestamp;
 begin
+  if v_value is null then
+    return null;
+  end if;
+  if v_value -> 'relative' ->> 'unit' in ('hour', 'minute') then
+    v_offset := (v_value -> 'relative' ->> 'offset')::integer;
+    v_wall := date_trunc('minute', (rule_bounds.now at time zone rule_bounds.time_zone)
+      + case v_value -> 'relative' ->> 'unit' when 'hour' then make_interval(hours => v_offset) else make_interval(mins => v_offset) end);
+    if kind = 'date' then
+      return array[v_wall::date::timestamp, (v_wall::date + 1)::timestamp];
+    end if;
+    if kind = 'timestamp' then
+      return array[v_wall, v_wall + interval '1 minute'];
+    end if;
+    return array[
+      (v_wall at time zone rule_bounds.time_zone) at time zone 'UTC',
+      ((v_wall + interval '1 minute') at time zone rule_bounds.time_zone) at time zone 'UTC'
+    ];
+  end if;
+  value := v_value;
   if jsonb_typeof(value -> 'relative') = 'object' then
     v_day := (rule_bounds.now at time zone rule_bounds.time_zone)::date;
     v_offset := coalesce((value -> 'relative' ->> 'offset')::integer, 0);
@@ -4080,6 +5354,9 @@ begin
       and v_at < ("better_supabase"."rule_bounds"(kind, operand -> 1, time_zone, now))[2];
   end if;
   v_bounds := "better_supabase"."rule_bounds"(kind, operand, time_zone, now);
+  if v_bounds is null then
+    return null;
+  end if;
   case operator
     when 'is' then return v_at >= v_bounds[1] and v_at < v_bounds[2];
     when 'is_before' then return v_at < v_bounds[1];
@@ -4291,6 +5568,72 @@ as $$
   select ("better_supabase"."rule_evaluate"(conditions, subject, fields, time_zone, now) ->> 'matched')::boolean
 $$;
 
+-- A rule's from_conditions on the record as it was: { matched, results } with
+-- the result ids prefixed "from:". No from_conditions always match; a record
+-- that was not there before (old_subject null) matches none.
+create or replace function "better_supabase"."rule_from_evaluate"(from_conditions jsonb, old_subject jsonb, fields jsonb, time_zone text default 'UTC', now timestamptz default now())
+returns jsonb
+language plpgsql
+stable
+set search_path = ''
+as $$
+declare
+  v_eval jsonb;
+begin
+  if from_conditions is null or jsonb_typeof(from_conditions) = 'null' then
+    return jsonb_build_object('matched', true, 'results', '{}'::jsonb);
+  end if;
+  if old_subject is null or jsonb_typeof(old_subject) = 'null' then
+    return jsonb_build_object('matched', false, 'results', '{}'::jsonb);
+  end if;
+  v_eval := "better_supabase"."rule_evaluate"(from_conditions, old_subject, fields, time_zone, now);
+  return jsonb_build_object(
+    'matched', (v_eval ->> 'matched')::boolean,
+    'results', coalesce((select jsonb_object_agg('from:' || e.key, e.value) from jsonb_each(v_eval -> 'results') e), '{}'::jsonb)
+  );
+end;
+$$;
+
+-- When a timed rule comes due for a record: the date field's value plus
+-- timing.offset in timing.unit (minute, hour, day, week or month). Days, weeks
+-- and months count on the wall clock in time_zone; a date field starts at
+-- midnight there. Null when the record has no date.
+create or replace function "better_supabase"."rule_due"(timing jsonb, subject jsonb, fields jsonb, time_zone text default 'UTC')
+returns timestamptz
+language plpgsql
+stable
+set search_path = ''
+as $$
+declare
+  v_field jsonb := fields -> (timing ->> 'field');
+  v_text text;
+  v_base timestamptz;
+  v_offset integer := (timing ->> 'offset')::integer;
+begin
+  if v_field is null then
+    return null;
+  end if;
+  v_text := "better_supabase"."rule_text"(subject #> string_to_array(v_field ->> 'column', '.'));
+  if v_text is null or v_text = '' then
+    return null;
+  end if;
+  v_base := case coalesce(v_field ->> 'columnType', 'timestamptz')
+    when 'date' then left(v_text, 10)::date::timestamp at time zone time_zone
+    when 'timestamp' then v_text::timestamp at time zone time_zone
+    else v_text::timestamptz
+  end;
+  return case timing ->> 'unit'
+    when 'minute' then v_base + make_interval(mins => v_offset)
+    when 'hour' then v_base + make_interval(hours => v_offset)
+    when 'day' then ((v_base at time zone time_zone) + make_interval(days => v_offset)) at time zone time_zone
+    when 'week' then ((v_base at time zone time_zone) + make_interval(weeks => v_offset)) at time zone time_zone
+    when 'month' then ((v_base at time zone time_zone) + make_interval(months => v_offset)) at time zone time_zone
+  end;
+exception when others then
+  return null;
+end;
+$$;
+
 -- Checks a tree against a field map and the operator table; returns the
 -- number of conditions. Raises AUTOMATION_INVALID with the reason.
 create or replace function "better_supabase"."rule_check"(node jsonb, fields jsonb, depth integer default 1)
@@ -4331,7 +5674,8 @@ begin
       raise exception 'The field % has no operator %', v_path, v_operator using errcode = '22023', hint = 'RULE_OPERATOR_INVALID';
     end if;
     if (v_arity = 'one' and coalesce(jsonb_typeof(node -> 'value'), 'null') = 'null')
-      or (v_arity = 'one' and v_field ->> 'type' = 'date' and jsonb_typeof(node -> 'value') is distinct from 'object')
+      or (v_arity = 'one' and v_field ->> 'type' = 'date' and not (jsonb_typeof(node -> 'value') = 'object' or (jsonb_typeof(node -> 'value') = 'string' and "better_supabase"."rule_token"(node ->> 'value') is not null)))
+      or (v_arity = 'range' and v_field ->> 'type' = 'date' and exists (select 1 from jsonb_array_elements(node -> 'value') b where jsonb_typeof(b.value) = 'string' and "better_supabase"."rule_token"(b.value #>> '{}') is null))
       or (v_arity = 'many' and (jsonb_typeof(node -> 'value') is distinct from 'array' or jsonb_array_length(node -> 'value') not between 1 and 100))
       or (v_arity = 'range' and (jsonb_typeof(node -> 'value') is distinct from 'array' or jsonb_array_length(node -> 'value') <> 2)) then
       raise exception 'The condition on % has no valid value for %', v_path, v_operator using errcode = '22023', hint = 'RULE_VALUE_INVALID';
@@ -4456,6 +5800,9 @@ declare
   v_stop boolean;
   v_fields jsonb;
   v_action jsonb;
+  v_from jsonb;
+  v_timing jsonb;
+  v_activated timestamptz;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -4477,7 +5824,9 @@ begin
     end if;
   end if;
   v_subject_type := coalesce(v_old."subject_type", rule ->> 'subjectType');
-  v_trigger := coalesce(rule ->> 'trigger', v_old."trigger");
+  v_from := case when rule ? 'fromConditions' then nullif(rule -> 'fromConditions', 'null'::jsonb) else v_old."from_conditions" end;
+  v_timing := case when rule ? 'timing' then nullif(rule -> 'timing', 'null'::jsonb) else v_old."timing" end;
+  v_trigger := coalesce(rule ->> 'trigger', v_old."trigger", case when v_timing is not null then v_subject_type || '.due' end);
   v_name := coalesce(nullif(trim(rule ->> 'name'), ''), v_old."name");
   v_description := case when rule ? 'description' then nullif(trim(rule ->> 'description'), '') else v_old."description" end;
   v_conditions := coalesce(rule -> 'conditions', v_old."conditions", '{"id": "root", "type": "group", "combinator": "and", "rules": []}'::jsonb);
@@ -4501,6 +5850,36 @@ begin
     raise exception 'No rule fields for %; sync them first', v_subject_type using errcode = '22023', hint = 'RULE_SUBJECT_UNKNOWN';
   end if;
   perform "better_supabase"."rule_check"(v_conditions, v_fields, 1);
+  if v_from is not null then
+    if jsonb_typeof(v_from) is distinct from 'object' or v_from ->> 'type' is distinct from 'group' then
+      raise exception 'fromConditions must be a group' using errcode = '22023', hint = 'AUTOMATION_INVALID';
+    end if;
+    perform "better_supabase"."rule_check"(v_from, v_fields, 1);
+  end if;
+  if v_timing is not null then
+    if v_from is not null then
+      raise exception 'A timed rule can''t also have fromConditions' using errcode = '22023', hint = 'AUTOMATION_INVALID';
+    end if;
+    if jsonb_typeof(v_timing) is distinct from 'object'
+      or jsonb_typeof(v_timing -> 'field') is distinct from 'string'
+      or jsonb_typeof(v_timing -> 'offset') is distinct from 'number'
+      or (v_timing ->> 'offset') !~ '^-?[0-9]{1,6}$'
+      or v_timing ->> 'unit' is null or v_timing ->> 'unit' not in ('minute', 'hour', 'day', 'week', 'month')
+      or (v_timing ? 'catchUpMinutes' and (jsonb_typeof(v_timing -> 'catchUpMinutes') is distinct from 'number'
+        or (v_timing ->> 'catchUpMinutes') !~ '^[0-9]{1,6}$' or (v_timing ->> 'catchUpMinutes')::integer < 1)) then
+      raise exception 'timing is { field, offset, unit: minute | hour | day | week | month, catchUpMinutes? }' using errcode = '22023', hint = 'AUTOMATION_INVALID';
+    end if;
+    if v_fields -> (v_timing ->> 'field') is null then
+      raise exception 'No rule field %', v_timing ->> 'field' using errcode = '22023', hint = 'RULE_FIELD_UNKNOWN';
+    end if;
+    if v_fields -> (v_timing ->> 'field') ->> 'type' <> 'date' then
+      raise exception 'timing.field must be a date field' using errcode = '22023', hint = 'AUTOMATION_INVALID';
+    end if;
+  end if;
+  v_activated := case
+    when v_enabled and (not coalesce(v_old."enabled", false) or v_old."timing" is distinct from v_timing) then now()
+    else v_old."activated_at"
+  end;
   if jsonb_typeof(v_actions) is distinct from 'array' or jsonb_array_length(v_actions) > 20 then
     raise exception 'actions must be an array of at most 20 entries' using errcode = '22023', hint = 'AUTOMATION_ACTIONS_INVALID';
   end if;
@@ -4520,8 +5899,8 @@ begin
     end if;
   end;
   if v_old."id" is null then
-    insert into "better_supabase"."automations" ("tenant_id", "subject_type", "trigger", "name", "description", "conditions", "actions", "enabled", "stop_processing", "rank")
-    values (upsert_rule.tenant, v_subject_type, v_trigger, v_name, v_description, v_conditions, v_actions, v_enabled, v_stop,
+    insert into "better_supabase"."automations" ("tenant_id", "subject_type", "trigger", "name", "description", "conditions", "actions", "enabled", "stop_processing", "from_conditions", "timing", "activated_at", "rank")
+    values (upsert_rule.tenant, v_subject_type, v_trigger, v_name, v_description, v_conditions, v_actions, v_enabled, v_stop, v_from, v_timing, v_activated,
       case
     when (select max(x."rank" collate "C") from "better_supabase"."automations" x where x."tenant_id" = upsert_rule.tenant and x."subject_type" = v_subject_type) is null then 'V'
     when length(substring((select max(x."rank" collate "C") from "better_supabase"."automations" x where x."tenant_id" = upsert_rule.tenant and x."subject_type" = v_subject_type) from '^z*')) = length((select max(x."rank" collate "C") from "better_supabase"."automations" x where x."tenant_id" = upsert_rule.tenant and x."subject_type" = v_subject_type)) then (select max(x."rank" collate "C") from "better_supabase"."automations" x where x."tenant_id" = upsert_rule.tenant and x."subject_type" = v_subject_type) || 'V'
@@ -4531,8 +5910,10 @@ begin
   elsif v_old."trigger" = v_trigger and v_old."name" = v_name
     and v_old."description" is not distinct from v_description
     and v_old."conditions" = v_conditions and v_old."actions" = v_actions
+    and v_old."from_conditions" is not distinct from v_from
+    and v_old."timing" is not distinct from v_timing
     and v_old."enabled" = v_enabled and v_old."stop_processing" = v_stop then
-    return jsonb_build_object('id', v_old."id", 'organizationId', v_old."tenant_id", 'subjectType', v_old."subject_type", 'trigger', v_old."trigger", 'name', v_old."name", 'description', v_old."description", 'conditions', v_old."conditions", 'actions', v_old."actions", 'enabled', v_old."enabled", 'stopProcessing', v_old."stop_processing", 'rank', v_old."rank", 'version', v_old."version", 'createdBy', v_old."created_by", 'updatedBy', v_old."updated_by", 'createdAt', v_old."created_at", 'updatedAt', v_old."updated_at", 'defaultKey', v_old."default_key");
+    return jsonb_build_object('id', v_old."id", 'organizationId', v_old."tenant_id", 'subjectType', v_old."subject_type", 'trigger', v_old."trigger", 'name', v_old."name", 'description', v_old."description", 'conditions', v_old."conditions", 'actions', v_old."actions", 'enabled', v_old."enabled", 'stopProcessing', v_old."stop_processing", 'rank', v_old."rank", 'version', v_old."version", 'createdBy', v_old."created_by", 'updatedBy', v_old."updated_by", 'createdAt', v_old."created_at", 'updatedAt', v_old."updated_at", 'defaultKey', v_old."default_key", 'fromConditions', v_old."from_conditions", 'timing', v_old."timing", 'activatedAt', v_old."activated_at");
   else
     update "better_supabase"."automations" x set
       "trigger" = v_trigger,
@@ -4542,6 +5923,9 @@ begin
       "actions" = v_actions,
       "enabled" = v_enabled,
       "stop_processing" = v_stop,
+      "from_conditions" = v_from,
+      "timing" = v_timing,
+      "activated_at" = v_activated,
       "version" = x."version" + 1,
       "updated_by" = auth.uid(),
       "updated_at" = now()
@@ -4569,7 +5953,7 @@ begin
         using v_row."id";
     end if;
   end;
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key");
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key", 'fromConditions', v_row."from_conditions", 'timing', v_row."timing", 'activatedAt', v_row."activated_at");
 end;
 $$;
 
@@ -4586,7 +5970,7 @@ begin
   end if;
   perform "better_supabase"."install_default_rules"(rules_list.tenant);
   return (
-    select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'trigger', x."trigger", 'name', x."name", 'description', x."description", 'conditions', x."conditions", 'actions', x."actions", 'enabled', x."enabled", 'stopProcessing', x."stop_processing", 'rank', x."rank", 'version', x."version", 'createdBy', x."created_by", 'updatedBy', x."updated_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at", 'defaultKey', x."default_key") order by x."subject_type", x."trigger", x."rank" collate "C"), '[]'::jsonb)
+    select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'trigger', x."trigger", 'name', x."name", 'description', x."description", 'conditions', x."conditions", 'actions', x."actions", 'enabled', x."enabled", 'stopProcessing', x."stop_processing", 'rank', x."rank", 'version', x."version", 'createdBy', x."created_by", 'updatedBy', x."updated_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at", 'defaultKey', x."default_key", 'fromConditions', x."from_conditions", 'timing', x."timing", 'activatedAt', x."activated_at") order by x."subject_type", x."trigger", x."rank" collate "C"), '[]'::jsonb)
     from "better_supabase"."automations" x
     where x."tenant_id" = rules_list.tenant
       and (rules_list.subject_type is null or x."subject_type" = rules_list.subject_type)
@@ -4611,7 +5995,7 @@ begin
   if v_row."id" is null or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'automations.read'), false)) then
     return null;
   end if;
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key");
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key", 'fromConditions', v_row."from_conditions", 'timing', v_row."timing", 'activatedAt', v_row."activated_at");
 end;
 $$;
 
@@ -4662,16 +6046,16 @@ begin
     raise exception 'Publishing rules needs the publish permission' using errcode = '42501', hint = 'AUTOMATION_FORBIDDEN';
   end if;
   if v_row."enabled" = coalesce(set_rule_enabled.enabled, false) then
-    return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key");
+    return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key", 'fromConditions', v_row."from_conditions", 'timing', v_row."timing", 'activatedAt', v_row."activated_at");
   end if;
-  update "better_supabase"."automations" x set "enabled" = coalesce(set_rule_enabled.enabled, false), "updated_by" = auth.uid(), "updated_at" = now()
+  update "better_supabase"."automations" x set "enabled" = coalesce(set_rule_enabled.enabled, false), "activated_at" = case when coalesce(set_rule_enabled.enabled, false) then now() else x."activated_at" end, "updated_by" = auth.uid(), "updated_at" = now()
   where x."id" = v_row."id" returning * into v_row;
   if v_row."enabled" then
     null;
   else
     null;
   end if;
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key");
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key", 'fromConditions', v_row."from_conditions", 'timing', v_row."timing", 'activatedAt', v_row."activated_at");
 end;
 $$;
 
@@ -4700,7 +6084,7 @@ begin
   end if;
   update "better_supabase"."automations" x set "rank" = rank_rule.rank, "updated_at" = now()
   where x."id" = v_row."id" returning * into v_row;
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key");
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key", 'fromConditions', v_row."from_conditions", 'timing', v_row."timing", 'activatedAt', v_row."activated_at");
 end;
 $$;
 
@@ -4748,8 +6132,12 @@ end;
 $$;
 
 -- The enabled rules for a trigger that match subject, in rank order, each
--- with its results; a matched rule with stop_processing ends the list.
-create or replace function "better_supabase"."matching_rules"(tenant uuid, subject_type text, trigger text, subject jsonb, time_zone text default 'UTC')
+-- with its results; a matched rule with stop_processing ends the list. A rule
+-- with from_conditions also needs old_subject (the record as it was) to match
+-- them: a record that was not there before matches none. Timed rules never
+-- match an event.
+
+create or replace function "better_supabase"."matching_rules"(tenant uuid, subject_type text, trigger text, subject jsonb, time_zone text default 'UTC', old_subject jsonb default null)
 returns jsonb
 language plpgsql
 stable
@@ -4760,6 +6148,7 @@ declare
   v_fields jsonb;
   v_rule "better_supabase"."automations";
   v_result jsonb;
+  v_from jsonb;
   v_matches jsonb := '[]'::jsonb;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', matching_rules.tenant, 'automations.read'), false)) then
@@ -4769,12 +6158,14 @@ begin
   for v_rule in
     select * from "better_supabase"."automations" x
     where x."tenant_id" = matching_rules.tenant and x."subject_type" = matching_rules.subject_type
-      and x."trigger" = matching_rules.trigger and x."enabled"
+      and x."trigger" = matching_rules.trigger and x."enabled" and x."timing" is null
     order by x."rank" collate "C"
   loop
     v_result := "better_supabase"."rule_evaluate"(v_rule."conditions", matching_rules.subject, v_fields, coalesce(matching_rules.time_zone, 'UTC'), now());
+    v_from := "better_supabase"."rule_from_evaluate"(v_rule."from_conditions", matching_rules.old_subject, v_fields, coalesce(matching_rules.time_zone, 'UTC'), now());
+    v_result := jsonb_build_object('matched', (v_result ->> 'matched')::boolean and (v_from ->> 'matched')::boolean, 'results', (v_result -> 'results') || (v_from -> 'results'));
     if (v_result ->> 'matched')::boolean then
-      v_matches := v_matches || jsonb_build_array(jsonb_build_object('rule', jsonb_build_object('id', v_rule."id", 'organizationId', v_rule."tenant_id", 'subjectType', v_rule."subject_type", 'trigger', v_rule."trigger", 'name', v_rule."name", 'description', v_rule."description", 'conditions', v_rule."conditions", 'actions', v_rule."actions", 'enabled', v_rule."enabled", 'stopProcessing', v_rule."stop_processing", 'rank', v_rule."rank", 'version', v_rule."version", 'createdBy', v_rule."created_by", 'updatedBy', v_rule."updated_by", 'createdAt', v_rule."created_at", 'updatedAt', v_rule."updated_at", 'defaultKey', v_rule."default_key"), 'results', v_result -> 'results'));
+      v_matches := v_matches || jsonb_build_array(jsonb_build_object('rule', jsonb_build_object('id', v_rule."id", 'organizationId', v_rule."tenant_id", 'subjectType', v_rule."subject_type", 'trigger', v_rule."trigger", 'name', v_rule."name", 'description', v_rule."description", 'conditions', v_rule."conditions", 'actions', v_rule."actions", 'enabled', v_rule."enabled", 'stopProcessing', v_rule."stop_processing", 'rank', v_rule."rank", 'version', v_rule."version", 'createdBy', v_rule."created_by", 'updatedBy', v_rule."updated_by", 'createdAt', v_rule."created_at", 'updatedAt', v_rule."updated_at", 'defaultKey', v_rule."default_key", 'fromConditions', v_rule."from_conditions", 'timing', v_rule."timing", 'activatedAt', v_rule."activated_at"), 'results', v_result -> 'results'));
       exit when v_rule."stop_processing";
     end if;
   end loop;
@@ -4824,7 +6215,9 @@ $$;
 -- For database triggers and jobs (service role): evaluates the enabled rules for a
 -- trigger, logs each one live and returns the matches as matching_rules does. A null
 -- subject_type tests every rule for the trigger against its own subject type's fields.
-create or replace function "better_supabase"."run_rules"(tenant uuid, subject_type text, trigger text, subject_id text, subject jsonb, time_zone text default 'UTC')
+-- old_subject is the record as it was, for rules with from_conditions.
+
+create or replace function "better_supabase"."run_rules"(tenant uuid, subject_type text, trigger text, subject_id text, subject jsonb, time_zone text default 'UTC', old_subject jsonb default null)
 returns jsonb
 language plpgsql
 security definer
@@ -4834,6 +6227,7 @@ declare
   v_fields jsonb;
   v_rule "better_supabase"."automations";
   v_result jsonb;
+  v_from jsonb;
   v_matches jsonb := '[]'::jsonb;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
@@ -4845,20 +6239,210 @@ begin
     select * from "better_supabase"."automations" x
     where x."tenant_id" = run_rules.tenant
       and (run_rules.subject_type is null or x."subject_type" = run_rules.subject_type)
-      and x."trigger" = run_rules.trigger and x."enabled"
+      and x."trigger" = run_rules.trigger and x."enabled" and x."timing" is null
     order by x."rank" collate "C"
   loop
     if run_rules.subject_type is null then
       v_fields := "better_supabase"."rule_field_map"(v_rule."subject_type");
     end if;
     v_result := "better_supabase"."rule_evaluate"(v_rule."conditions", run_rules.subject, v_fields, coalesce(run_rules.time_zone, 'UTC'), now());
+    v_from := "better_supabase"."rule_from_evaluate"(v_rule."from_conditions", run_rules.old_subject, v_fields, coalesce(run_rules.time_zone, 'UTC'), now());
+    v_result := jsonb_build_object('matched', (v_result ->> 'matched')::boolean and (v_from ->> 'matched')::boolean, 'results', (v_result -> 'results') || (v_from -> 'results'));
     perform "better_supabase"."record_rule_evaluation"(v_rule."id", run_rules.subject_id, (v_result ->> 'matched')::boolean, v_result -> 'results', 'live');
     if (v_result ->> 'matched')::boolean then
-      v_matches := v_matches || jsonb_build_array(jsonb_build_object('rule', jsonb_build_object('id', v_rule."id", 'organizationId', v_rule."tenant_id", 'subjectType', v_rule."subject_type", 'trigger', v_rule."trigger", 'name', v_rule."name", 'description', v_rule."description", 'conditions', v_rule."conditions", 'actions', v_rule."actions", 'enabled', v_rule."enabled", 'stopProcessing', v_rule."stop_processing", 'rank', v_rule."rank", 'version', v_rule."version", 'createdBy', v_rule."created_by", 'updatedBy', v_rule."updated_by", 'createdAt', v_rule."created_at", 'updatedAt', v_rule."updated_at", 'defaultKey', v_rule."default_key"), 'results', v_result -> 'results'));
+      v_matches := v_matches || jsonb_build_array(jsonb_build_object('rule', jsonb_build_object('id', v_rule."id", 'organizationId', v_rule."tenant_id", 'subjectType', v_rule."subject_type", 'trigger', v_rule."trigger", 'name', v_rule."name", 'description', v_rule."description", 'conditions', v_rule."conditions", 'actions', v_rule."actions", 'enabled', v_rule."enabled", 'stopProcessing', v_rule."stop_processing", 'rank', v_rule."rank", 'version', v_rule."version", 'createdBy', v_rule."created_by", 'updatedBy', v_rule."updated_by", 'createdAt', v_rule."created_at", 'updatedAt', v_rule."updated_at", 'defaultKey', v_rule."default_key", 'fromConditions', v_rule."from_conditions", 'timing', v_rule."timing", 'activatedAt', v_rule."activated_at"), 'results', v_result -> 'results'));
       exit when v_rule."stop_processing";
     end if;
   end loop;
   return v_matches;
+end;
+$$;
+
+-- For a job (service role, which reads the locked tables itself): fires a timed rule for the records in items, an
+-- array of { id, subject }. A record fires when its date plus the rule's offset
+-- came due after the rule was turned on (and within timing.catchUpMinutes,
+-- default one day), its conditions are true now and no row in the occurrences
+-- table says it already fired for that due time. Returns the records that
+-- fired: { subjectId, occurrence, due, results }.
+create or replace function "better_supabase"."run_timed_rule"(rule uuid, items jsonb, time_zone text default 'UTC', at timestamptz default now())
+returns jsonb
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_rule "better_supabase"."automations";
+  v_fields jsonb;
+  v_item jsonb;
+  v_due timestamptz;
+  v_since timestamptz;
+  v_result jsonb;
+  v_key text;
+  v_inserted integer;
+  v_fired jsonb := '[]'::jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role runs timed rules' using errcode = '42501', hint = 'AUTOMATION_FORBIDDEN';
+  end if;
+  select * into v_rule from "better_supabase"."automations" x where x."id" = run_timed_rule.rule;
+  if v_rule."id" is null then
+    raise exception 'No rule has this id' using errcode = 'P0002', hint = 'AUTOMATION_NOT_FOUND';
+  end if;
+  if not v_rule."enabled" or v_rule."timing" is null then
+    return v_fired;
+  end if;
+  if jsonb_typeof(run_timed_rule.items) is distinct from 'array' then
+    raise exception 'items must be an array of { id, subject }' using errcode = '22023', hint = 'AUTOMATION_INVALID';
+  end if;
+  v_fields := "better_supabase"."rule_field_map"(v_rule."subject_type");
+  v_since := greatest(
+    coalesce(v_rule."activated_at", '-infinity'::timestamptz),
+    run_timed_rule.at - make_interval(mins => coalesce((v_rule."timing" ->> 'catchUpMinutes')::integer, 1440))
+  );
+  for v_item in select x.value from jsonb_array_elements(run_timed_rule.items) x loop
+    v_due := "better_supabase"."rule_due"(v_rule."timing", v_item -> 'subject', v_fields, coalesce(run_timed_rule.time_zone, 'UTC'));
+    if v_due is null or v_due > run_timed_rule.at or v_due <= v_since then
+      continue;
+    end if;
+    v_result := "better_supabase"."rule_evaluate"(v_rule."conditions", v_item -> 'subject', v_fields, coalesce(run_timed_rule.time_zone, 'UTC'), run_timed_rule.at);
+    if not (v_result ->> 'matched')::boolean then
+      continue;
+    end if;
+    v_key := to_char(v_due at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"');
+    insert into "better_supabase"."automation_occurrences" ("tenant_id", "rule_id", "subject_id", "occurrence")
+    values (v_rule."tenant_id", v_rule."id", v_item ->> 'id', v_key)
+    on conflict do nothing;
+    get diagnostics v_inserted = row_count;
+    if v_inserted = 0 then
+      continue;
+    end if;
+    perform "better_supabase"."record_rule_evaluation"(v_rule."id", v_item ->> 'id', true, v_result -> 'results', 'live');
+    v_fired := v_fired || jsonb_build_array(jsonb_build_object('subjectId', v_item ->> 'id', 'occurrence', v_key, 'due', v_due, 'results', v_result -> 'results'));
+  end loop;
+  return v_fired;
+end;
+$$;
+
+-- For a job (service role): the enabled timed rules, of one organization or
+-- of all of them when tenant is null.
+create or replace function "better_supabase"."timed_rules"(tenant uuid default null)
+returns jsonb
+language plpgsql
+stable
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role lists timed rules' using errcode = '42501', hint = 'AUTOMATION_FORBIDDEN';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'trigger', x."trigger", 'name', x."name", 'description', x."description", 'conditions', x."conditions", 'actions', x."actions", 'enabled', x."enabled", 'stopProcessing', x."stop_processing", 'rank', x."rank", 'version', x."version", 'createdBy', x."created_by", 'updatedBy', x."updated_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at", 'defaultKey', x."default_key", 'fromConditions', x."from_conditions", 'timing', x."timing", 'activatedAt', x."activated_at") order by x."tenant_id", x."rank" collate "C"), '[]'::jsonb)
+    from "better_supabase"."automations" x
+    where x."enabled" and x."timing" is not null
+      and (timed_rules.tenant is null or x."tenant_id" = timed_rules.tenant)
+  );
+end;
+$$;
+
+-- Which of the records in items a rule would fire for, without running anything
+-- (needs the read permission). rule is { id } for a stored rule or a draft
+-- { subjectType, conditions, fromConditions, timing }; items is an array of { id,
+-- subject, previous }. Each entry has a status: fires (a run now fires it),
+-- scheduled (a timed rule comes due later), expired (it came due before the rule
+-- was turned on, or longer ago than the catch-up window, so it never fires),
+-- fired (it fired for this due time), no_match (the conditions or the
+-- transition are false) and no_date (the record lacks the date). A draft or a
+-- disabled rule counts as turned on at "at".
+create or replace function "better_supabase"."preview_rule"(tenant uuid, rule jsonb, items jsonb, time_zone text default 'UTC', at timestamptz default now())
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_rule "better_supabase"."automations";
+  v_subject_type text;
+  v_conditions jsonb;
+  v_from jsonb;
+  v_timing jsonb;
+  v_since timestamptz;
+  v_fields jsonb;
+  v_item jsonb;
+  v_result jsonb;
+  v_transition jsonb;
+  v_due timestamptz;
+  v_key text;
+  v_status text;
+  v_out jsonb := '[]'::jsonb;
+  v_zone text := coalesce(preview_rule.time_zone, 'UTC');
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', preview_rule.tenant, 'automations.read'), false)) then
+    raise exception 'You may not read this organization''s rules' using errcode = '42501', hint = 'AUTOMATION_FORBIDDEN';
+  end if;
+  if jsonb_typeof(preview_rule.rule) is distinct from 'object' or jsonb_typeof(preview_rule.items) is distinct from 'array' then
+    raise exception 'rule must be an object and items an array of { id, subject }' using errcode = '22023', hint = 'AUTOMATION_INVALID';
+  end if;
+  if preview_rule.rule ? 'id' then
+    select * into v_rule from "better_supabase"."automations" x where x."id" = (preview_rule.rule ->> 'id')::uuid and x."tenant_id" = preview_rule.tenant;
+    if v_rule."id" is null then
+      raise exception 'No rule in this organization has this id' using errcode = 'P0002', hint = 'AUTOMATION_NOT_FOUND';
+    end if;
+    v_subject_type := v_rule."subject_type";
+    v_conditions := v_rule."conditions";
+    v_from := v_rule."from_conditions";
+    v_timing := v_rule."timing";
+    v_since := case when v_rule."enabled" then v_rule."activated_at" end;
+  else
+    v_subject_type := preview_rule.rule ->> 'subjectType';
+    v_conditions := coalesce(preview_rule.rule -> 'conditions', '{"id": "root", "type": "group", "combinator": "and", "rules": []}'::jsonb);
+    v_from := nullif(preview_rule.rule -> 'fromConditions', 'null'::jsonb);
+    v_timing := nullif(preview_rule.rule -> 'timing', 'null'::jsonb);
+  end if;
+  v_fields := "better_supabase"."rule_field_map"(v_subject_type);
+  if v_fields = '{}'::jsonb then
+    raise exception 'No rule fields for %; sync them first', v_subject_type using errcode = '22023', hint = 'RULE_SUBJECT_UNKNOWN';
+  end if;
+  perform "better_supabase"."rule_check"(v_conditions, v_fields, 1);
+  if v_from is not null then
+    perform "better_supabase"."rule_check"(v_from, v_fields, 1);
+  end if;
+  v_since := greatest(
+    coalesce(v_since, preview_rule.at),
+    preview_rule.at - make_interval(mins => coalesce((v_timing ->> 'catchUpMinutes')::integer, 1440))
+  );
+  for v_item in select x.value from jsonb_array_elements(preview_rule.items) x loop
+    v_result := "better_supabase"."rule_evaluate"(v_conditions, v_item -> 'subject', v_fields, v_zone, preview_rule.at);
+    v_transition := "better_supabase"."rule_from_evaluate"(v_from, v_item -> 'previous', v_fields, v_zone, preview_rule.at);
+    v_due := null;
+    v_key := null;
+    if v_timing is null then
+      v_status := case when (v_result ->> 'matched')::boolean and (v_transition ->> 'matched')::boolean then 'fires' else 'no_match' end;
+    else
+      v_due := "better_supabase"."rule_due"(v_timing, v_item -> 'subject', v_fields, v_zone);
+      if v_due is not null then
+        v_key := to_char(v_due at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"');
+      end if;
+      v_status := case
+        when v_due is null then 'no_date'
+        when not (v_result ->> 'matched')::boolean then 'no_match'
+        when v_rule."id" is not null and exists (
+          select 1 from "better_supabase"."automation_occurrences" y
+          where y."rule_id" = v_rule."id" and y."subject_id" = v_item ->> 'id' and y."occurrence" = v_key
+        ) then 'fired'
+        when v_due <= v_since then 'expired'
+        when v_due > preview_rule.at then 'scheduled'
+        else 'fires'
+      end;
+    end if;
+    v_out := v_out || jsonb_build_array(jsonb_build_object(
+      'subjectId', v_item ->> 'id',
+      'status', v_status,
+      'due', v_due,
+      'occurrence', v_key,
+      'results', (v_result -> 'results') || (v_transition -> 'results')
+    ));
+  end loop;
+  return v_out;
 end;
 $$;
 
@@ -4929,7 +6513,7 @@ begin
   values (v_row."id", v_row."version", v_row."tenant_id", v_row."name", v_row."conditions", v_row."actions", auth.uid())
   on conflict do nothing;
   null;
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key");
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key", 'fromConditions', v_row."from_conditions", 'timing', v_row."timing", 'activatedAt', v_row."activated_at");
 end;
 $$;
 
@@ -4985,6 +6569,12 @@ revoke execute on function "better_supabase"."rule_evaluate"(jsonb, jsonb, jsonb
 grant execute on function "better_supabase"."rule_evaluate"(jsonb, jsonb, jsonb, text, timestamptz) to anon, authenticated, service_role;
 revoke execute on function "better_supabase"."rule_matches"(jsonb, jsonb, jsonb, text, timestamptz) from public;
 grant execute on function "better_supabase"."rule_matches"(jsonb, jsonb, jsonb, text, timestamptz) to anon, authenticated, service_role;
+revoke execute on function "better_supabase"."rule_token"(text) from public;
+grant execute on function "better_supabase"."rule_token"(text) to anon, authenticated, service_role;
+revoke execute on function "better_supabase"."rule_from_evaluate"(jsonb, jsonb, jsonb, text, timestamptz) from public;
+grant execute on function "better_supabase"."rule_from_evaluate"(jsonb, jsonb, jsonb, text, timestamptz) to anon, authenticated, service_role;
+revoke execute on function "better_supabase"."rule_due"(jsonb, jsonb, jsonb, text) from public;
+grant execute on function "better_supabase"."rule_due"(jsonb, jsonb, jsonb, text) to anon, authenticated, service_role;
 revoke execute on function "better_supabase"."rule_check"(jsonb, jsonb, integer) from public;
 grant execute on function "better_supabase"."rule_check"(jsonb, jsonb, integer) to anon, authenticated, service_role;
 revoke execute on function "better_supabase"."rule_fields_list"(text) from public, anon;
@@ -5007,18 +6597,24 @@ revoke execute on function "better_supabase"."delete_rule"(uuid) from public, an
 grant execute on function "better_supabase"."delete_rule"(uuid) to authenticated, service_role;
 revoke execute on function "better_supabase"."reset_default_rule"(uuid) from public, anon;
 grant execute on function "better_supabase"."reset_default_rule"(uuid) to authenticated, service_role;
-revoke execute on function "better_supabase"."matching_rules"(uuid, text, text, jsonb, text) from public, anon;
-grant execute on function "better_supabase"."matching_rules"(uuid, text, text, jsonb, text) to authenticated, service_role;
+revoke execute on function "better_supabase"."matching_rules"(uuid, text, text, jsonb, text, jsonb) from public, anon;
+grant execute on function "better_supabase"."matching_rules"(uuid, text, text, jsonb, text, jsonb) to authenticated, service_role;
 revoke execute on function "better_supabase"."record_rule_evaluation"(uuid, text, boolean, jsonb, text) from public, anon;
 grant execute on function "better_supabase"."record_rule_evaluation"(uuid, text, boolean, jsonb, text) to authenticated, service_role;
 revoke execute on function "better_supabase"."rule_evaluations_list"(uuid, timestamptz, integer) from public, anon;
 grant execute on function "better_supabase"."rule_evaluations_list"(uuid, timestamptz, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."preview_rule"(uuid, jsonb, jsonb, text, timestamptz) from public, anon;
+grant execute on function "better_supabase"."preview_rule"(uuid, jsonb, jsonb, text, timestamptz) to authenticated, service_role;
 revoke execute on function "better_supabase"."sync_rule_fields"(text, jsonb) from public, anon, authenticated;
 grant execute on function "better_supabase"."sync_rule_fields"(text, jsonb) to service_role;
-revoke execute on function "better_supabase"."run_rules"(uuid, text, text, text, jsonb, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."run_rules"(uuid, text, text, text, jsonb, text) to service_role;
+revoke execute on function "better_supabase"."run_rules"(uuid, text, text, text, jsonb, text, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."run_rules"(uuid, text, text, text, jsonb, text, jsonb) to service_role;
 revoke execute on function "better_supabase"."install_default_rules"(uuid) from public, anon, authenticated;
 grant execute on function "better_supabase"."install_default_rules"(uuid) to service_role;
+revoke execute on function "better_supabase"."run_timed_rule"(uuid, jsonb, text, timestamptz) from public, anon, authenticated;
+grant execute on function "better_supabase"."run_timed_rule"(uuid, jsonb, text, timestamptz) to service_role;
+revoke execute on function "better_supabase"."timed_rules"(uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."timed_rules"(uuid) to service_role;
 
 -- blocks.automations.api: entry points for the Data API.
 create schema if not exists "api";
@@ -5144,6 +6740,36 @@ as $$ select "better_supabase"."rule_matches"($1, $2, $3, $4, $5) $$;
 revoke execute on function "api"."rule_matches"(jsonb, jsonb, jsonb, text, timestamptz) from public;
 grant execute on function "api"."rule_matches"(jsonb, jsonb, jsonb, text, timestamptz) to anon, authenticated, service_role;
 
+create or replace function "api"."rule_token"(token text)
+returns jsonb
+language sql
+immutable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."rule_token"($1) $$;
+revoke execute on function "api"."rule_token"(text) from public;
+grant execute on function "api"."rule_token"(text) to anon, authenticated, service_role;
+
+create or replace function "api"."rule_from_evaluate"(from_conditions jsonb, old_subject jsonb, fields jsonb, time_zone text default 'UTC', now timestamptz default now())
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."rule_from_evaluate"($1, $2, $3, $4, $5) $$;
+revoke execute on function "api"."rule_from_evaluate"(jsonb, jsonb, jsonb, text, timestamptz) from public;
+grant execute on function "api"."rule_from_evaluate"(jsonb, jsonb, jsonb, text, timestamptz) to anon, authenticated, service_role;
+
+create or replace function "api"."rule_due"(timing jsonb, subject jsonb, fields jsonb, time_zone text default 'UTC')
+returns timestamptz
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."rule_due"($1, $2, $3, $4) $$;
+revoke execute on function "api"."rule_due"(jsonb, jsonb, jsonb, text) from public;
+grant execute on function "api"."rule_due"(jsonb, jsonb, jsonb, text) to anon, authenticated, service_role;
+
 create or replace function "api"."rule_check"(node jsonb, fields jsonb, depth integer default 1)
 returns integer
 language sql
@@ -5248,15 +6874,15 @@ as $$ select "better_supabase"."reset_default_rule"($1) $$;
 revoke execute on function "api"."reset_default_rule"(uuid) from public, anon;
 grant execute on function "api"."reset_default_rule"(uuid) to authenticated, service_role;
 
-create or replace function "api"."matching_rules"(tenant uuid, subject_type text, trigger text, subject jsonb, time_zone text default 'UTC')
+create or replace function "api"."matching_rules"(tenant uuid, subject_type text, trigger text, subject jsonb, time_zone text default 'UTC', old_subject jsonb default null)
 returns jsonb
 language sql
 stable
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."matching_rules"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."matching_rules"(uuid, text, text, jsonb, text) from public, anon;
-grant execute on function "api"."matching_rules"(uuid, text, text, jsonb, text) to authenticated, service_role;
+as $$ select "better_supabase"."matching_rules"($1, $2, $3, $4, $5, $6) $$;
+revoke execute on function "api"."matching_rules"(uuid, text, text, jsonb, text, jsonb) from public, anon;
+grant execute on function "api"."matching_rules"(uuid, text, text, jsonb, text, jsonb) to authenticated, service_role;
 
 create or replace function "api"."record_rule_evaluation"(rule uuid, subject_id text, matched boolean, results jsonb default '{}'::jsonb, mode text default 'live')
 returns jsonb
@@ -5277,6 +6903,16 @@ as $$ select "better_supabase"."rule_evaluations_list"($1, $2, $3) $$;
 revoke execute on function "api"."rule_evaluations_list"(uuid, timestamptz, integer) from public, anon;
 grant execute on function "api"."rule_evaluations_list"(uuid, timestamptz, integer) to authenticated, service_role;
 
+create or replace function "api"."preview_rule"(tenant uuid, rule jsonb, items jsonb, time_zone text default 'UTC', at timestamptz default now())
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."preview_rule"($1, $2, $3, $4, $5) $$;
+revoke execute on function "api"."preview_rule"(uuid, jsonb, jsonb, text, timestamptz) from public, anon;
+grant execute on function "api"."preview_rule"(uuid, jsonb, jsonb, text, timestamptz) to authenticated, service_role;
+
 create or replace function "api"."sync_rule_fields"(subject_type text, fields jsonb)
 returns integer
 language sql
@@ -5286,14 +6922,14 @@ as $$ select "better_supabase"."sync_rule_fields"($1, $2) $$;
 revoke execute on function "api"."sync_rule_fields"(text, jsonb) from public, anon, authenticated;
 grant execute on function "api"."sync_rule_fields"(text, jsonb) to service_role;
 
-create or replace function "api"."run_rules"(tenant uuid, subject_type text, trigger text, subject_id text, subject jsonb, time_zone text default 'UTC')
+create or replace function "api"."run_rules"(tenant uuid, subject_type text, trigger text, subject_id text, subject jsonb, time_zone text default 'UTC', old_subject jsonb default null)
 returns jsonb
 language sql
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."run_rules"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."run_rules"(uuid, text, text, text, jsonb, text) from public, anon, authenticated;
-grant execute on function "api"."run_rules"(uuid, text, text, text, jsonb, text) to service_role;
+as $$ select "better_supabase"."run_rules"($1, $2, $3, $4, $5, $6, $7) $$;
+revoke execute on function "api"."run_rules"(uuid, text, text, text, jsonb, text, jsonb) from public, anon, authenticated;
+grant execute on function "api"."run_rules"(uuid, text, text, text, jsonb, text, jsonb) to service_role;
 
 create or replace function "api"."install_default_rules"(tenant uuid)
 returns integer
@@ -5304,30 +6940,51 @@ as $$ select "better_supabase"."install_default_rules"($1) $$;
 revoke execute on function "api"."install_default_rules"(uuid) from public, anon, authenticated;
 grant execute on function "api"."install_default_rules"(uuid) to service_role;
 
+create or replace function "api"."run_timed_rule"(rule uuid, items jsonb, time_zone text default 'UTC', at timestamptz default now())
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."run_timed_rule"($1, $2, $3, $4) $$;
+revoke execute on function "api"."run_timed_rule"(uuid, jsonb, text, timestamptz) from public, anon, authenticated;
+grant execute on function "api"."run_timed_rule"(uuid, jsonb, text, timestamptz) to service_role;
+
+create or replace function "api"."timed_rules"(tenant uuid default null)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."timed_rules"($1) $$;
+revoke execute on function "api"."timed_rules"(uuid) from public, anon, authenticated;
+grant execute on function "api"."timed_rules"(uuid) to service_role;
+
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_111_automations.sql
 -- better-supabase module: automations
 -- @bsb-block-data automations
--- @bsb-hash sha256:72f65e29bd899329dc93590f2a8a8b8b1eebc558ce6675ce1623394c33a949ee
+-- @bsb-hash sha256:bcde1f70ed02e4864b1fca7c08bf07cdf9702e0525bc9fbf14cd9ba936d946fe
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('automations', 2, 'managed')
+values ('automations', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_111_automations.sql
 -- better-supabase module: automations
--- @bsb-block automations@2 managed
--- @bsb-hash sha256:81a3e5677b31079c9bb3ef9ac5a448351e7864f3297fd44fe8fcc1a54da49590
+-- @bsb-block automations@3 managed
+-- @bsb-hash sha256:fe5e3378bc2857389a8438aa7e683617944a0864032d7c0be040d724d65dce83
 -- Tenant-editable automations: a filter tree over a subject type's field catalog, tested when a trigger event happens, with action references the action registry runs. Blocks ship default automations (rule_defaults) that every organization gets a copy of, may turn off or edit, and can reset. rule_matches() evaluates a tree in SQL the same way evaluateFilterQuery does in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 -- Tenant rules: a FilterQuery over a subject type's fields, tested when the
--- trigger event happens, and the actions the app runs when it matches.
+-- trigger event happens, and the actions the app runs when it matches. A rule
+-- with from_conditions also tests the record as it was (a transition); a rule
+-- with timing fires when a date field plus an offset comes due.
 -- better_supabase.automations is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."automations" add column if not exists "id" uuid default gen_random_uuid();
 alter table "better_supabase"."automations" add column if not exists "tenant_id" uuid;
@@ -5339,6 +6996,9 @@ alter table "better_supabase"."automations" add column if not exists "conditions
 alter table "better_supabase"."automations" add column if not exists "actions" jsonb not null default '[]'::jsonb constraint bsb_automations_actions_check check (jsonb_typeof("actions") = 'array');
 alter table "better_supabase"."automations" add column if not exists "enabled" boolean not null default false;
 alter table "better_supabase"."automations" add column if not exists "stop_processing" boolean not null default false;
+alter table "better_supabase"."automations" add column if not exists "from_conditions" jsonb;
+alter table "better_supabase"."automations" add column if not exists "timing" jsonb;
+alter table "better_supabase"."automations" add column if not exists "activated_at" timestamptz;
 alter table "better_supabase"."automations" add column if not exists "rank" text collate "C" not null default 'V';
 alter table "better_supabase"."automations" add column if not exists "version" integer not null default 1;
 alter table "better_supabase"."automations" add column if not exists "created_by" uuid references auth.users (id) on delete set null default auth.uid();
@@ -5350,6 +7010,9 @@ create index if not exists "automations_created_by_idx" on "better_supabase"."au
 create index if not exists "automations_updated_by_idx" on "better_supabase"."automations" ("updated_by") where "updated_by" is not null;
 alter table "better_supabase"."automations" add column if not exists "default_key" text;
 create unique index if not exists "automations_default_key_idx" on "better_supabase"."automations" ("tenant_id", "default_key") where "default_key" is not null;
+alter table "better_supabase"."automations" add column if not exists "from_conditions" jsonb;
+alter table "better_supabase"."automations" add column if not exists "timing" jsonb;
+alter table "better_supabase"."automations" add column if not exists "activated_at" timestamptz;
 alter table "better_supabase"."automations" enable row level security;
 grant all on "better_supabase"."automations" to service_role;
 
@@ -5405,6 +7068,20 @@ create index if not exists "automation_evaluations_rule_idx" on "better_supabase
 create index if not exists "automation_evaluations_tenant_idx" on "better_supabase"."automation_evaluations" ("tenant_id", "evaluated_at" desc);
 alter table "better_supabase"."automation_evaluations" enable row level security;
 grant all on "better_supabase"."automation_evaluations" to service_role;
+
+-- One row per rule, record and occurrence a timed rule has fired for: the
+-- occurrence is the instant it came due, so a changed date fires once more and
+-- a repeated run fires nothing. The dedupe lives here, not on the subject.
+-- better_supabase.automation_occurrences is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."automation_occurrences" add column if not exists "tenant_id" uuid;
+alter table "better_supabase"."automation_occurrences" add column if not exists "rule_id" uuid references "better_supabase"."automations" ("id") on delete cascade;
+alter table "better_supabase"."automation_occurrences" add column if not exists "subject_id" text;
+alter table "better_supabase"."automation_occurrences" add column if not exists "occurrence" text;
+alter table "better_supabase"."automation_occurrences" add column if not exists "fired_at" timestamptz not null default now();
+create index if not exists "automation_occurrences_tenant_idx" on "better_supabase"."automation_occurrences" ("tenant_id", "fired_at" desc);
+create unique index if not exists "bsb_automation_occurrences_occurrence_key" on "better_supabase"."automation_occurrences" ("rule_id", "subject_id", "occurrence");
+alter table "better_supabase"."automation_occurrences" enable row level security;
+grant all on "better_supabase"."automation_occurrences" to service_role;
 
 -- The fields rules may test, per subject type. The app declares them in code
 -- (defineRuleFields) and syncs them with the service role.
@@ -5530,8 +7207,43 @@ exception when others then
 end;
 $$;
 
--- The [start, end) bounds of a date value ({ date, time, relative }) in the
--- same ordering as rule_moment, the way dateBounds resolves them.
+-- A dynamic date token (today, today-3d, today+2w, today+1mo, today-1y, now,
+-- now+2h, now-30min) as the { relative } value parseDateToken returns, or
+-- null when the text is no token.
+create or replace function "better_supabase"."rule_token"(token text)
+returns jsonb
+language plpgsql
+immutable
+set search_path = ''
+as $$
+declare
+  v_match text[] := regexp_match(trim(token), '^(today|now)(?:([+-])([0-9]{1,6})(d|w|mo|y|h|min))?$');
+  v_unit text;
+begin
+  if v_match is null then
+    return null;
+  end if;
+  if v_match[2] is null then
+    return jsonb_build_object('relative', jsonb_build_object('unit', case v_match[1] when 'today' then 'day' else 'minute' end, 'offset', 0));
+  end if;
+  v_unit := case
+    when v_match[1] = 'today' and v_match[4] = 'd' then 'day'
+    when v_match[1] = 'today' and v_match[4] = 'w' then 'week'
+    when v_match[1] = 'today' and v_match[4] = 'mo' then 'month'
+    when v_match[1] = 'today' and v_match[4] = 'y' then 'year'
+    when v_match[1] = 'now' and v_match[4] = 'h' then 'hour'
+    when v_match[1] = 'now' and v_match[4] = 'min' then 'minute'
+  end;
+  if v_unit is null then
+    return null;
+  end if;
+  return jsonb_build_object('relative', jsonb_build_object('unit', v_unit, 'offset', (case v_match[2] when '-' then -1 else 1 end) * v_match[3]::integer));
+end;
+$$;
+
+-- The [start, end) bounds of a date value ({ date, time, relative } or a
+-- dynamic date token) in the same ordering as rule_moment, the way dateBounds
+-- resolves them. hour and minute units are instants, cut to the minute.
 create or replace function "better_supabase"."rule_bounds"(kind text, value jsonb, time_zone text, now timestamptz)
 returns timestamp[]
 language plpgsql
@@ -5539,12 +7251,33 @@ stable
 set search_path = ''
 as $$
 declare
+  v_value jsonb := case when jsonb_typeof(value) = 'string' then "better_supabase"."rule_token"(value #>> '{}') else value end;
   v_day date;
   v_offset integer;
   v_time time;
   v_from timestamp;
   v_to timestamp;
+  v_wall timestamp;
 begin
+  if v_value is null then
+    return null;
+  end if;
+  if v_value -> 'relative' ->> 'unit' in ('hour', 'minute') then
+    v_offset := (v_value -> 'relative' ->> 'offset')::integer;
+    v_wall := date_trunc('minute', (rule_bounds.now at time zone rule_bounds.time_zone)
+      + case v_value -> 'relative' ->> 'unit' when 'hour' then make_interval(hours => v_offset) else make_interval(mins => v_offset) end);
+    if kind = 'date' then
+      return array[v_wall::date::timestamp, (v_wall::date + 1)::timestamp];
+    end if;
+    if kind = 'timestamp' then
+      return array[v_wall, v_wall + interval '1 minute'];
+    end if;
+    return array[
+      (v_wall at time zone rule_bounds.time_zone) at time zone 'UTC',
+      ((v_wall + interval '1 minute') at time zone rule_bounds.time_zone) at time zone 'UTC'
+    ];
+  end if;
+  value := v_value;
   if jsonb_typeof(value -> 'relative') = 'object' then
     v_day := (rule_bounds.now at time zone rule_bounds.time_zone)::date;
     v_offset := coalesce((value -> 'relative' ->> 'offset')::integer, 0);
@@ -5591,6 +7324,9 @@ begin
       and v_at < ("better_supabase"."rule_bounds"(kind, operand -> 1, time_zone, now))[2];
   end if;
   v_bounds := "better_supabase"."rule_bounds"(kind, operand, time_zone, now);
+  if v_bounds is null then
+    return null;
+  end if;
   case operator
     when 'is' then return v_at >= v_bounds[1] and v_at < v_bounds[2];
     when 'is_before' then return v_at < v_bounds[1];
@@ -5802,6 +7538,72 @@ as $$
   select ("better_supabase"."rule_evaluate"(conditions, subject, fields, time_zone, now) ->> 'matched')::boolean
 $$;
 
+-- A rule's from_conditions on the record as it was: { matched, results } with
+-- the result ids prefixed "from:". No from_conditions always match; a record
+-- that was not there before (old_subject null) matches none.
+create or replace function "better_supabase"."rule_from_evaluate"(from_conditions jsonb, old_subject jsonb, fields jsonb, time_zone text default 'UTC', now timestamptz default now())
+returns jsonb
+language plpgsql
+stable
+set search_path = ''
+as $$
+declare
+  v_eval jsonb;
+begin
+  if from_conditions is null or jsonb_typeof(from_conditions) = 'null' then
+    return jsonb_build_object('matched', true, 'results', '{}'::jsonb);
+  end if;
+  if old_subject is null or jsonb_typeof(old_subject) = 'null' then
+    return jsonb_build_object('matched', false, 'results', '{}'::jsonb);
+  end if;
+  v_eval := "better_supabase"."rule_evaluate"(from_conditions, old_subject, fields, time_zone, now);
+  return jsonb_build_object(
+    'matched', (v_eval ->> 'matched')::boolean,
+    'results', coalesce((select jsonb_object_agg('from:' || e.key, e.value) from jsonb_each(v_eval -> 'results') e), '{}'::jsonb)
+  );
+end;
+$$;
+
+-- When a timed rule comes due for a record: the date field's value plus
+-- timing.offset in timing.unit (minute, hour, day, week or month). Days, weeks
+-- and months count on the wall clock in time_zone; a date field starts at
+-- midnight there. Null when the record has no date.
+create or replace function "better_supabase"."rule_due"(timing jsonb, subject jsonb, fields jsonb, time_zone text default 'UTC')
+returns timestamptz
+language plpgsql
+stable
+set search_path = ''
+as $$
+declare
+  v_field jsonb := fields -> (timing ->> 'field');
+  v_text text;
+  v_base timestamptz;
+  v_offset integer := (timing ->> 'offset')::integer;
+begin
+  if v_field is null then
+    return null;
+  end if;
+  v_text := "better_supabase"."rule_text"(subject #> string_to_array(v_field ->> 'column', '.'));
+  if v_text is null or v_text = '' then
+    return null;
+  end if;
+  v_base := case coalesce(v_field ->> 'columnType', 'timestamptz')
+    when 'date' then left(v_text, 10)::date::timestamp at time zone time_zone
+    when 'timestamp' then v_text::timestamp at time zone time_zone
+    else v_text::timestamptz
+  end;
+  return case timing ->> 'unit'
+    when 'minute' then v_base + make_interval(mins => v_offset)
+    when 'hour' then v_base + make_interval(hours => v_offset)
+    when 'day' then ((v_base at time zone time_zone) + make_interval(days => v_offset)) at time zone time_zone
+    when 'week' then ((v_base at time zone time_zone) + make_interval(weeks => v_offset)) at time zone time_zone
+    when 'month' then ((v_base at time zone time_zone) + make_interval(months => v_offset)) at time zone time_zone
+  end;
+exception when others then
+  return null;
+end;
+$$;
+
 -- Checks a tree against a field map and the operator table; returns the
 -- number of conditions. Raises AUTOMATION_INVALID with the reason.
 create or replace function "better_supabase"."rule_check"(node jsonb, fields jsonb, depth integer default 1)
@@ -5842,7 +7644,8 @@ begin
       raise exception 'The field % has no operator %', v_path, v_operator using errcode = '22023', hint = 'RULE_OPERATOR_INVALID';
     end if;
     if (v_arity = 'one' and coalesce(jsonb_typeof(node -> 'value'), 'null') = 'null')
-      or (v_arity = 'one' and v_field ->> 'type' = 'date' and jsonb_typeof(node -> 'value') is distinct from 'object')
+      or (v_arity = 'one' and v_field ->> 'type' = 'date' and not (jsonb_typeof(node -> 'value') = 'object' or (jsonb_typeof(node -> 'value') = 'string' and "better_supabase"."rule_token"(node ->> 'value') is not null)))
+      or (v_arity = 'range' and v_field ->> 'type' = 'date' and exists (select 1 from jsonb_array_elements(node -> 'value') b where jsonb_typeof(b.value) = 'string' and "better_supabase"."rule_token"(b.value #>> '{}') is null))
       or (v_arity = 'many' and (jsonb_typeof(node -> 'value') is distinct from 'array' or jsonb_array_length(node -> 'value') not between 1 and 100))
       or (v_arity = 'range' and (jsonb_typeof(node -> 'value') is distinct from 'array' or jsonb_array_length(node -> 'value') <> 2)) then
       raise exception 'The condition on % has no valid value for %', v_path, v_operator using errcode = '22023', hint = 'RULE_VALUE_INVALID';
@@ -5967,6 +7770,9 @@ declare
   v_stop boolean;
   v_fields jsonb;
   v_action jsonb;
+  v_from jsonb;
+  v_timing jsonb;
+  v_activated timestamptz;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -5988,7 +7794,9 @@ begin
     end if;
   end if;
   v_subject_type := coalesce(v_old."subject_type", rule ->> 'subjectType');
-  v_trigger := coalesce(rule ->> 'trigger', v_old."trigger");
+  v_from := case when rule ? 'fromConditions' then nullif(rule -> 'fromConditions', 'null'::jsonb) else v_old."from_conditions" end;
+  v_timing := case when rule ? 'timing' then nullif(rule -> 'timing', 'null'::jsonb) else v_old."timing" end;
+  v_trigger := coalesce(rule ->> 'trigger', v_old."trigger", case when v_timing is not null then v_subject_type || '.due' end);
   v_name := coalesce(nullif(trim(rule ->> 'name'), ''), v_old."name");
   v_description := case when rule ? 'description' then nullif(trim(rule ->> 'description'), '') else v_old."description" end;
   v_conditions := coalesce(rule -> 'conditions', v_old."conditions", '{"id": "root", "type": "group", "combinator": "and", "rules": []}'::jsonb);
@@ -6012,6 +7820,36 @@ begin
     raise exception 'No rule fields for %; sync them first', v_subject_type using errcode = '22023', hint = 'RULE_SUBJECT_UNKNOWN';
   end if;
   perform "better_supabase"."rule_check"(v_conditions, v_fields, 1);
+  if v_from is not null then
+    if jsonb_typeof(v_from) is distinct from 'object' or v_from ->> 'type' is distinct from 'group' then
+      raise exception 'fromConditions must be a group' using errcode = '22023', hint = 'AUTOMATION_INVALID';
+    end if;
+    perform "better_supabase"."rule_check"(v_from, v_fields, 1);
+  end if;
+  if v_timing is not null then
+    if v_from is not null then
+      raise exception 'A timed rule can''t also have fromConditions' using errcode = '22023', hint = 'AUTOMATION_INVALID';
+    end if;
+    if jsonb_typeof(v_timing) is distinct from 'object'
+      or jsonb_typeof(v_timing -> 'field') is distinct from 'string'
+      or jsonb_typeof(v_timing -> 'offset') is distinct from 'number'
+      or (v_timing ->> 'offset') !~ '^-?[0-9]{1,6}$'
+      or v_timing ->> 'unit' is null or v_timing ->> 'unit' not in ('minute', 'hour', 'day', 'week', 'month')
+      or (v_timing ? 'catchUpMinutes' and (jsonb_typeof(v_timing -> 'catchUpMinutes') is distinct from 'number'
+        or (v_timing ->> 'catchUpMinutes') !~ '^[0-9]{1,6}$' or (v_timing ->> 'catchUpMinutes')::integer < 1)) then
+      raise exception 'timing is { field, offset, unit: minute | hour | day | week | month, catchUpMinutes? }' using errcode = '22023', hint = 'AUTOMATION_INVALID';
+    end if;
+    if v_fields -> (v_timing ->> 'field') is null then
+      raise exception 'No rule field %', v_timing ->> 'field' using errcode = '22023', hint = 'RULE_FIELD_UNKNOWN';
+    end if;
+    if v_fields -> (v_timing ->> 'field') ->> 'type' <> 'date' then
+      raise exception 'timing.field must be a date field' using errcode = '22023', hint = 'AUTOMATION_INVALID';
+    end if;
+  end if;
+  v_activated := case
+    when v_enabled and (not coalesce(v_old."enabled", false) or v_old."timing" is distinct from v_timing) then now()
+    else v_old."activated_at"
+  end;
   if jsonb_typeof(v_actions) is distinct from 'array' or jsonb_array_length(v_actions) > 20 then
     raise exception 'actions must be an array of at most 20 entries' using errcode = '22023', hint = 'AUTOMATION_ACTIONS_INVALID';
   end if;
@@ -6031,8 +7869,8 @@ begin
     end if;
   end;
   if v_old."id" is null then
-    insert into "better_supabase"."automations" ("tenant_id", "subject_type", "trigger", "name", "description", "conditions", "actions", "enabled", "stop_processing", "rank")
-    values (upsert_rule.tenant, v_subject_type, v_trigger, v_name, v_description, v_conditions, v_actions, v_enabled, v_stop,
+    insert into "better_supabase"."automations" ("tenant_id", "subject_type", "trigger", "name", "description", "conditions", "actions", "enabled", "stop_processing", "from_conditions", "timing", "activated_at", "rank")
+    values (upsert_rule.tenant, v_subject_type, v_trigger, v_name, v_description, v_conditions, v_actions, v_enabled, v_stop, v_from, v_timing, v_activated,
       case
     when (select max(x."rank" collate "C") from "better_supabase"."automations" x where x."tenant_id" = upsert_rule.tenant and x."subject_type" = v_subject_type) is null then 'V'
     when length(substring((select max(x."rank" collate "C") from "better_supabase"."automations" x where x."tenant_id" = upsert_rule.tenant and x."subject_type" = v_subject_type) from '^z*')) = length((select max(x."rank" collate "C") from "better_supabase"."automations" x where x."tenant_id" = upsert_rule.tenant and x."subject_type" = v_subject_type)) then (select max(x."rank" collate "C") from "better_supabase"."automations" x where x."tenant_id" = upsert_rule.tenant and x."subject_type" = v_subject_type) || 'V'
@@ -6042,8 +7880,10 @@ begin
   elsif v_old."trigger" = v_trigger and v_old."name" = v_name
     and v_old."description" is not distinct from v_description
     and v_old."conditions" = v_conditions and v_old."actions" = v_actions
+    and v_old."from_conditions" is not distinct from v_from
+    and v_old."timing" is not distinct from v_timing
     and v_old."enabled" = v_enabled and v_old."stop_processing" = v_stop then
-    return jsonb_build_object('id', v_old."id", 'organizationId', v_old."tenant_id", 'subjectType', v_old."subject_type", 'trigger', v_old."trigger", 'name', v_old."name", 'description', v_old."description", 'conditions', v_old."conditions", 'actions', v_old."actions", 'enabled', v_old."enabled", 'stopProcessing', v_old."stop_processing", 'rank', v_old."rank", 'version', v_old."version", 'createdBy', v_old."created_by", 'updatedBy', v_old."updated_by", 'createdAt', v_old."created_at", 'updatedAt', v_old."updated_at", 'defaultKey', v_old."default_key");
+    return jsonb_build_object('id', v_old."id", 'organizationId', v_old."tenant_id", 'subjectType', v_old."subject_type", 'trigger', v_old."trigger", 'name', v_old."name", 'description', v_old."description", 'conditions', v_old."conditions", 'actions', v_old."actions", 'enabled', v_old."enabled", 'stopProcessing', v_old."stop_processing", 'rank', v_old."rank", 'version', v_old."version", 'createdBy', v_old."created_by", 'updatedBy', v_old."updated_by", 'createdAt', v_old."created_at", 'updatedAt', v_old."updated_at", 'defaultKey', v_old."default_key", 'fromConditions', v_old."from_conditions", 'timing', v_old."timing", 'activatedAt', v_old."activated_at");
   else
     update "better_supabase"."automations" x set
       "trigger" = v_trigger,
@@ -6053,6 +7893,9 @@ begin
       "actions" = v_actions,
       "enabled" = v_enabled,
       "stop_processing" = v_stop,
+      "from_conditions" = v_from,
+      "timing" = v_timing,
+      "activated_at" = v_activated,
       "version" = x."version" + 1,
       "updated_by" = auth.uid(),
       "updated_at" = now()
@@ -6080,7 +7923,7 @@ begin
         using v_row."id";
     end if;
   end;
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key");
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key", 'fromConditions', v_row."from_conditions", 'timing', v_row."timing", 'activatedAt', v_row."activated_at");
 end;
 $$;
 
@@ -6097,7 +7940,7 @@ begin
   end if;
   perform "better_supabase"."install_default_rules"(rules_list.tenant);
   return (
-    select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'trigger', x."trigger", 'name', x."name", 'description', x."description", 'conditions', x."conditions", 'actions', x."actions", 'enabled', x."enabled", 'stopProcessing', x."stop_processing", 'rank', x."rank", 'version', x."version", 'createdBy', x."created_by", 'updatedBy', x."updated_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at", 'defaultKey', x."default_key") order by x."subject_type", x."trigger", x."rank" collate "C"), '[]'::jsonb)
+    select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'trigger', x."trigger", 'name', x."name", 'description', x."description", 'conditions', x."conditions", 'actions', x."actions", 'enabled', x."enabled", 'stopProcessing', x."stop_processing", 'rank', x."rank", 'version', x."version", 'createdBy', x."created_by", 'updatedBy', x."updated_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at", 'defaultKey', x."default_key", 'fromConditions', x."from_conditions", 'timing', x."timing", 'activatedAt', x."activated_at") order by x."subject_type", x."trigger", x."rank" collate "C"), '[]'::jsonb)
     from "better_supabase"."automations" x
     where x."tenant_id" = rules_list.tenant
       and (rules_list.subject_type is null or x."subject_type" = rules_list.subject_type)
@@ -6122,7 +7965,7 @@ begin
   if v_row."id" is null or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'automations.read'), false)) then
     return null;
   end if;
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key");
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key", 'fromConditions', v_row."from_conditions", 'timing', v_row."timing", 'activatedAt', v_row."activated_at");
 end;
 $$;
 
@@ -6173,16 +8016,16 @@ begin
     raise exception 'Publishing rules needs the publish permission' using errcode = '42501', hint = 'AUTOMATION_FORBIDDEN';
   end if;
   if v_row."enabled" = coalesce(set_rule_enabled.enabled, false) then
-    return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key");
+    return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key", 'fromConditions', v_row."from_conditions", 'timing', v_row."timing", 'activatedAt', v_row."activated_at");
   end if;
-  update "better_supabase"."automations" x set "enabled" = coalesce(set_rule_enabled.enabled, false), "updated_by" = auth.uid(), "updated_at" = now()
+  update "better_supabase"."automations" x set "enabled" = coalesce(set_rule_enabled.enabled, false), "activated_at" = case when coalesce(set_rule_enabled.enabled, false) then now() else x."activated_at" end, "updated_by" = auth.uid(), "updated_at" = now()
   where x."id" = v_row."id" returning * into v_row;
   if v_row."enabled" then
     null;
   else
     null;
   end if;
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key");
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key", 'fromConditions', v_row."from_conditions", 'timing', v_row."timing", 'activatedAt', v_row."activated_at");
 end;
 $$;
 
@@ -6211,7 +8054,7 @@ begin
   end if;
   update "better_supabase"."automations" x set "rank" = rank_rule.rank, "updated_at" = now()
   where x."id" = v_row."id" returning * into v_row;
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key");
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key", 'fromConditions', v_row."from_conditions", 'timing', v_row."timing", 'activatedAt', v_row."activated_at");
 end;
 $$;
 
@@ -6259,8 +8102,12 @@ end;
 $$;
 
 -- The enabled rules for a trigger that match subject, in rank order, each
--- with its results; a matched rule with stop_processing ends the list.
-create or replace function "better_supabase"."matching_rules"(tenant uuid, subject_type text, trigger text, subject jsonb, time_zone text default 'UTC')
+-- with its results; a matched rule with stop_processing ends the list. A rule
+-- with from_conditions also needs old_subject (the record as it was) to match
+-- them: a record that was not there before matches none. Timed rules never
+-- match an event.
+
+create or replace function "better_supabase"."matching_rules"(tenant uuid, subject_type text, trigger text, subject jsonb, time_zone text default 'UTC', old_subject jsonb default null)
 returns jsonb
 language plpgsql
 stable
@@ -6271,6 +8118,7 @@ declare
   v_fields jsonb;
   v_rule "better_supabase"."automations";
   v_result jsonb;
+  v_from jsonb;
   v_matches jsonb := '[]'::jsonb;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', matching_rules.tenant, 'automations.read'), false)) then
@@ -6280,12 +8128,14 @@ begin
   for v_rule in
     select * from "better_supabase"."automations" x
     where x."tenant_id" = matching_rules.tenant and x."subject_type" = matching_rules.subject_type
-      and x."trigger" = matching_rules.trigger and x."enabled"
+      and x."trigger" = matching_rules.trigger and x."enabled" and x."timing" is null
     order by x."rank" collate "C"
   loop
     v_result := "better_supabase"."rule_evaluate"(v_rule."conditions", matching_rules.subject, v_fields, coalesce(matching_rules.time_zone, 'UTC'), now());
+    v_from := "better_supabase"."rule_from_evaluate"(v_rule."from_conditions", matching_rules.old_subject, v_fields, coalesce(matching_rules.time_zone, 'UTC'), now());
+    v_result := jsonb_build_object('matched', (v_result ->> 'matched')::boolean and (v_from ->> 'matched')::boolean, 'results', (v_result -> 'results') || (v_from -> 'results'));
     if (v_result ->> 'matched')::boolean then
-      v_matches := v_matches || jsonb_build_array(jsonb_build_object('rule', jsonb_build_object('id', v_rule."id", 'organizationId', v_rule."tenant_id", 'subjectType', v_rule."subject_type", 'trigger', v_rule."trigger", 'name', v_rule."name", 'description', v_rule."description", 'conditions', v_rule."conditions", 'actions', v_rule."actions", 'enabled', v_rule."enabled", 'stopProcessing', v_rule."stop_processing", 'rank', v_rule."rank", 'version', v_rule."version", 'createdBy', v_rule."created_by", 'updatedBy', v_rule."updated_by", 'createdAt', v_rule."created_at", 'updatedAt', v_rule."updated_at", 'defaultKey', v_rule."default_key"), 'results', v_result -> 'results'));
+      v_matches := v_matches || jsonb_build_array(jsonb_build_object('rule', jsonb_build_object('id', v_rule."id", 'organizationId', v_rule."tenant_id", 'subjectType', v_rule."subject_type", 'trigger', v_rule."trigger", 'name', v_rule."name", 'description', v_rule."description", 'conditions', v_rule."conditions", 'actions', v_rule."actions", 'enabled', v_rule."enabled", 'stopProcessing', v_rule."stop_processing", 'rank', v_rule."rank", 'version', v_rule."version", 'createdBy', v_rule."created_by", 'updatedBy', v_rule."updated_by", 'createdAt', v_rule."created_at", 'updatedAt', v_rule."updated_at", 'defaultKey', v_rule."default_key", 'fromConditions', v_rule."from_conditions", 'timing', v_rule."timing", 'activatedAt', v_rule."activated_at"), 'results', v_result -> 'results'));
       exit when v_rule."stop_processing";
     end if;
   end loop;
@@ -6335,7 +8185,9 @@ $$;
 -- For database triggers and jobs (service role): evaluates the enabled rules for a
 -- trigger, logs each one live and returns the matches as matching_rules does. A null
 -- subject_type tests every rule for the trigger against its own subject type's fields.
-create or replace function "better_supabase"."run_rules"(tenant uuid, subject_type text, trigger text, subject_id text, subject jsonb, time_zone text default 'UTC')
+-- old_subject is the record as it was, for rules with from_conditions.
+
+create or replace function "better_supabase"."run_rules"(tenant uuid, subject_type text, trigger text, subject_id text, subject jsonb, time_zone text default 'UTC', old_subject jsonb default null)
 returns jsonb
 language plpgsql
 security definer
@@ -6345,6 +8197,7 @@ declare
   v_fields jsonb;
   v_rule "better_supabase"."automations";
   v_result jsonb;
+  v_from jsonb;
   v_matches jsonb := '[]'::jsonb;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
@@ -6356,20 +8209,210 @@ begin
     select * from "better_supabase"."automations" x
     where x."tenant_id" = run_rules.tenant
       and (run_rules.subject_type is null or x."subject_type" = run_rules.subject_type)
-      and x."trigger" = run_rules.trigger and x."enabled"
+      and x."trigger" = run_rules.trigger and x."enabled" and x."timing" is null
     order by x."rank" collate "C"
   loop
     if run_rules.subject_type is null then
       v_fields := "better_supabase"."rule_field_map"(v_rule."subject_type");
     end if;
     v_result := "better_supabase"."rule_evaluate"(v_rule."conditions", run_rules.subject, v_fields, coalesce(run_rules.time_zone, 'UTC'), now());
+    v_from := "better_supabase"."rule_from_evaluate"(v_rule."from_conditions", run_rules.old_subject, v_fields, coalesce(run_rules.time_zone, 'UTC'), now());
+    v_result := jsonb_build_object('matched', (v_result ->> 'matched')::boolean and (v_from ->> 'matched')::boolean, 'results', (v_result -> 'results') || (v_from -> 'results'));
     perform "better_supabase"."record_rule_evaluation"(v_rule."id", run_rules.subject_id, (v_result ->> 'matched')::boolean, v_result -> 'results', 'live');
     if (v_result ->> 'matched')::boolean then
-      v_matches := v_matches || jsonb_build_array(jsonb_build_object('rule', jsonb_build_object('id', v_rule."id", 'organizationId', v_rule."tenant_id", 'subjectType', v_rule."subject_type", 'trigger', v_rule."trigger", 'name', v_rule."name", 'description', v_rule."description", 'conditions', v_rule."conditions", 'actions', v_rule."actions", 'enabled', v_rule."enabled", 'stopProcessing', v_rule."stop_processing", 'rank', v_rule."rank", 'version', v_rule."version", 'createdBy', v_rule."created_by", 'updatedBy', v_rule."updated_by", 'createdAt', v_rule."created_at", 'updatedAt', v_rule."updated_at", 'defaultKey', v_rule."default_key"), 'results', v_result -> 'results'));
+      v_matches := v_matches || jsonb_build_array(jsonb_build_object('rule', jsonb_build_object('id', v_rule."id", 'organizationId', v_rule."tenant_id", 'subjectType', v_rule."subject_type", 'trigger', v_rule."trigger", 'name', v_rule."name", 'description', v_rule."description", 'conditions', v_rule."conditions", 'actions', v_rule."actions", 'enabled', v_rule."enabled", 'stopProcessing', v_rule."stop_processing", 'rank', v_rule."rank", 'version', v_rule."version", 'createdBy', v_rule."created_by", 'updatedBy', v_rule."updated_by", 'createdAt', v_rule."created_at", 'updatedAt', v_rule."updated_at", 'defaultKey', v_rule."default_key", 'fromConditions', v_rule."from_conditions", 'timing', v_rule."timing", 'activatedAt', v_rule."activated_at"), 'results', v_result -> 'results'));
       exit when v_rule."stop_processing";
     end if;
   end loop;
   return v_matches;
+end;
+$$;
+
+-- For a job (service role, which reads the locked tables itself): fires a timed rule for the records in items, an
+-- array of { id, subject }. A record fires when its date plus the rule's offset
+-- came due after the rule was turned on (and within timing.catchUpMinutes,
+-- default one day), its conditions are true now and no row in the occurrences
+-- table says it already fired for that due time. Returns the records that
+-- fired: { subjectId, occurrence, due, results }.
+create or replace function "better_supabase"."run_timed_rule"(rule uuid, items jsonb, time_zone text default 'UTC', at timestamptz default now())
+returns jsonb
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_rule "better_supabase"."automations";
+  v_fields jsonb;
+  v_item jsonb;
+  v_due timestamptz;
+  v_since timestamptz;
+  v_result jsonb;
+  v_key text;
+  v_inserted integer;
+  v_fired jsonb := '[]'::jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role runs timed rules' using errcode = '42501', hint = 'AUTOMATION_FORBIDDEN';
+  end if;
+  select * into v_rule from "better_supabase"."automations" x where x."id" = run_timed_rule.rule;
+  if v_rule."id" is null then
+    raise exception 'No rule has this id' using errcode = 'P0002', hint = 'AUTOMATION_NOT_FOUND';
+  end if;
+  if not v_rule."enabled" or v_rule."timing" is null then
+    return v_fired;
+  end if;
+  if jsonb_typeof(run_timed_rule.items) is distinct from 'array' then
+    raise exception 'items must be an array of { id, subject }' using errcode = '22023', hint = 'AUTOMATION_INVALID';
+  end if;
+  v_fields := "better_supabase"."rule_field_map"(v_rule."subject_type");
+  v_since := greatest(
+    coalesce(v_rule."activated_at", '-infinity'::timestamptz),
+    run_timed_rule.at - make_interval(mins => coalesce((v_rule."timing" ->> 'catchUpMinutes')::integer, 1440))
+  );
+  for v_item in select x.value from jsonb_array_elements(run_timed_rule.items) x loop
+    v_due := "better_supabase"."rule_due"(v_rule."timing", v_item -> 'subject', v_fields, coalesce(run_timed_rule.time_zone, 'UTC'));
+    if v_due is null or v_due > run_timed_rule.at or v_due <= v_since then
+      continue;
+    end if;
+    v_result := "better_supabase"."rule_evaluate"(v_rule."conditions", v_item -> 'subject', v_fields, coalesce(run_timed_rule.time_zone, 'UTC'), run_timed_rule.at);
+    if not (v_result ->> 'matched')::boolean then
+      continue;
+    end if;
+    v_key := to_char(v_due at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"');
+    insert into "better_supabase"."automation_occurrences" ("tenant_id", "rule_id", "subject_id", "occurrence")
+    values (v_rule."tenant_id", v_rule."id", v_item ->> 'id', v_key)
+    on conflict do nothing;
+    get diagnostics v_inserted = row_count;
+    if v_inserted = 0 then
+      continue;
+    end if;
+    perform "better_supabase"."record_rule_evaluation"(v_rule."id", v_item ->> 'id', true, v_result -> 'results', 'live');
+    v_fired := v_fired || jsonb_build_array(jsonb_build_object('subjectId', v_item ->> 'id', 'occurrence', v_key, 'due', v_due, 'results', v_result -> 'results'));
+  end loop;
+  return v_fired;
+end;
+$$;
+
+-- For a job (service role): the enabled timed rules, of one organization or
+-- of all of them when tenant is null.
+create or replace function "better_supabase"."timed_rules"(tenant uuid default null)
+returns jsonb
+language plpgsql
+stable
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role lists timed rules' using errcode = '42501', hint = 'AUTOMATION_FORBIDDEN';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'trigger', x."trigger", 'name', x."name", 'description', x."description", 'conditions', x."conditions", 'actions', x."actions", 'enabled', x."enabled", 'stopProcessing', x."stop_processing", 'rank', x."rank", 'version', x."version", 'createdBy', x."created_by", 'updatedBy', x."updated_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at", 'defaultKey', x."default_key", 'fromConditions', x."from_conditions", 'timing', x."timing", 'activatedAt', x."activated_at") order by x."tenant_id", x."rank" collate "C"), '[]'::jsonb)
+    from "better_supabase"."automations" x
+    where x."enabled" and x."timing" is not null
+      and (timed_rules.tenant is null or x."tenant_id" = timed_rules.tenant)
+  );
+end;
+$$;
+
+-- Which of the records in items a rule would fire for, without running anything
+-- (needs the read permission). rule is { id } for a stored rule or a draft
+-- { subjectType, conditions, fromConditions, timing }; items is an array of { id,
+-- subject, previous }. Each entry has a status: fires (a run now fires it),
+-- scheduled (a timed rule comes due later), expired (it came due before the rule
+-- was turned on, or longer ago than the catch-up window, so it never fires),
+-- fired (it fired for this due time), no_match (the conditions or the
+-- transition are false) and no_date (the record lacks the date). A draft or a
+-- disabled rule counts as turned on at "at".
+create or replace function "better_supabase"."preview_rule"(tenant uuid, rule jsonb, items jsonb, time_zone text default 'UTC', at timestamptz default now())
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_rule "better_supabase"."automations";
+  v_subject_type text;
+  v_conditions jsonb;
+  v_from jsonb;
+  v_timing jsonb;
+  v_since timestamptz;
+  v_fields jsonb;
+  v_item jsonb;
+  v_result jsonb;
+  v_transition jsonb;
+  v_due timestamptz;
+  v_key text;
+  v_status text;
+  v_out jsonb := '[]'::jsonb;
+  v_zone text := coalesce(preview_rule.time_zone, 'UTC');
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', preview_rule.tenant, 'automations.read'), false)) then
+    raise exception 'You may not read this organization''s rules' using errcode = '42501', hint = 'AUTOMATION_FORBIDDEN';
+  end if;
+  if jsonb_typeof(preview_rule.rule) is distinct from 'object' or jsonb_typeof(preview_rule.items) is distinct from 'array' then
+    raise exception 'rule must be an object and items an array of { id, subject }' using errcode = '22023', hint = 'AUTOMATION_INVALID';
+  end if;
+  if preview_rule.rule ? 'id' then
+    select * into v_rule from "better_supabase"."automations" x where x."id" = (preview_rule.rule ->> 'id')::uuid and x."tenant_id" = preview_rule.tenant;
+    if v_rule."id" is null then
+      raise exception 'No rule in this organization has this id' using errcode = 'P0002', hint = 'AUTOMATION_NOT_FOUND';
+    end if;
+    v_subject_type := v_rule."subject_type";
+    v_conditions := v_rule."conditions";
+    v_from := v_rule."from_conditions";
+    v_timing := v_rule."timing";
+    v_since := case when v_rule."enabled" then v_rule."activated_at" end;
+  else
+    v_subject_type := preview_rule.rule ->> 'subjectType';
+    v_conditions := coalesce(preview_rule.rule -> 'conditions', '{"id": "root", "type": "group", "combinator": "and", "rules": []}'::jsonb);
+    v_from := nullif(preview_rule.rule -> 'fromConditions', 'null'::jsonb);
+    v_timing := nullif(preview_rule.rule -> 'timing', 'null'::jsonb);
+  end if;
+  v_fields := "better_supabase"."rule_field_map"(v_subject_type);
+  if v_fields = '{}'::jsonb then
+    raise exception 'No rule fields for %; sync them first', v_subject_type using errcode = '22023', hint = 'RULE_SUBJECT_UNKNOWN';
+  end if;
+  perform "better_supabase"."rule_check"(v_conditions, v_fields, 1);
+  if v_from is not null then
+    perform "better_supabase"."rule_check"(v_from, v_fields, 1);
+  end if;
+  v_since := greatest(
+    coalesce(v_since, preview_rule.at),
+    preview_rule.at - make_interval(mins => coalesce((v_timing ->> 'catchUpMinutes')::integer, 1440))
+  );
+  for v_item in select x.value from jsonb_array_elements(preview_rule.items) x loop
+    v_result := "better_supabase"."rule_evaluate"(v_conditions, v_item -> 'subject', v_fields, v_zone, preview_rule.at);
+    v_transition := "better_supabase"."rule_from_evaluate"(v_from, v_item -> 'previous', v_fields, v_zone, preview_rule.at);
+    v_due := null;
+    v_key := null;
+    if v_timing is null then
+      v_status := case when (v_result ->> 'matched')::boolean and (v_transition ->> 'matched')::boolean then 'fires' else 'no_match' end;
+    else
+      v_due := "better_supabase"."rule_due"(v_timing, v_item -> 'subject', v_fields, v_zone);
+      if v_due is not null then
+        v_key := to_char(v_due at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"');
+      end if;
+      v_status := case
+        when v_due is null then 'no_date'
+        when not (v_result ->> 'matched')::boolean then 'no_match'
+        when v_rule."id" is not null and exists (
+          select 1 from "better_supabase"."automation_occurrences" y
+          where y."rule_id" = v_rule."id" and y."subject_id" = v_item ->> 'id' and y."occurrence" = v_key
+        ) then 'fired'
+        when v_due <= v_since then 'expired'
+        when v_due > preview_rule.at then 'scheduled'
+        else 'fires'
+      end;
+    end if;
+    v_out := v_out || jsonb_build_array(jsonb_build_object(
+      'subjectId', v_item ->> 'id',
+      'status', v_status,
+      'due', v_due,
+      'occurrence', v_key,
+      'results', (v_result -> 'results') || (v_transition -> 'results')
+    ));
+  end loop;
+  return v_out;
 end;
 $$;
 
@@ -6440,7 +8483,7 @@ begin
   values (v_row."id", v_row."version", v_row."tenant_id", v_row."name", v_row."conditions", v_row."actions", auth.uid())
   on conflict do nothing;
   null;
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key");
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key", 'fromConditions', v_row."from_conditions", 'timing', v_row."timing", 'activatedAt', v_row."activated_at");
 end;
 $$;
 
@@ -6496,6 +8539,12 @@ revoke execute on function "better_supabase"."rule_evaluate"(jsonb, jsonb, jsonb
 grant execute on function "better_supabase"."rule_evaluate"(jsonb, jsonb, jsonb, text, timestamptz) to anon, authenticated, service_role;
 revoke execute on function "better_supabase"."rule_matches"(jsonb, jsonb, jsonb, text, timestamptz) from public;
 grant execute on function "better_supabase"."rule_matches"(jsonb, jsonb, jsonb, text, timestamptz) to anon, authenticated, service_role;
+revoke execute on function "better_supabase"."rule_token"(text) from public;
+grant execute on function "better_supabase"."rule_token"(text) to anon, authenticated, service_role;
+revoke execute on function "better_supabase"."rule_from_evaluate"(jsonb, jsonb, jsonb, text, timestamptz) from public;
+grant execute on function "better_supabase"."rule_from_evaluate"(jsonb, jsonb, jsonb, text, timestamptz) to anon, authenticated, service_role;
+revoke execute on function "better_supabase"."rule_due"(jsonb, jsonb, jsonb, text) from public;
+grant execute on function "better_supabase"."rule_due"(jsonb, jsonb, jsonb, text) to anon, authenticated, service_role;
 revoke execute on function "better_supabase"."rule_check"(jsonb, jsonb, integer) from public;
 grant execute on function "better_supabase"."rule_check"(jsonb, jsonb, integer) to anon, authenticated, service_role;
 revoke execute on function "better_supabase"."rule_fields_list"(text) from public, anon;
@@ -6518,43 +8567,51 @@ revoke execute on function "better_supabase"."delete_rule"(uuid) from public, an
 grant execute on function "better_supabase"."delete_rule"(uuid) to authenticated, service_role;
 revoke execute on function "better_supabase"."reset_default_rule"(uuid) from public, anon;
 grant execute on function "better_supabase"."reset_default_rule"(uuid) to authenticated, service_role;
-revoke execute on function "better_supabase"."matching_rules"(uuid, text, text, jsonb, text) from public, anon;
-grant execute on function "better_supabase"."matching_rules"(uuid, text, text, jsonb, text) to authenticated, service_role;
+revoke execute on function "better_supabase"."matching_rules"(uuid, text, text, jsonb, text, jsonb) from public, anon;
+grant execute on function "better_supabase"."matching_rules"(uuid, text, text, jsonb, text, jsonb) to authenticated, service_role;
 revoke execute on function "better_supabase"."record_rule_evaluation"(uuid, text, boolean, jsonb, text) from public, anon;
 grant execute on function "better_supabase"."record_rule_evaluation"(uuid, text, boolean, jsonb, text) to authenticated, service_role;
 revoke execute on function "better_supabase"."rule_evaluations_list"(uuid, timestamptz, integer) from public, anon;
 grant execute on function "better_supabase"."rule_evaluations_list"(uuid, timestamptz, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."preview_rule"(uuid, jsonb, jsonb, text, timestamptz) from public, anon;
+grant execute on function "better_supabase"."preview_rule"(uuid, jsonb, jsonb, text, timestamptz) to authenticated, service_role;
 revoke execute on function "better_supabase"."sync_rule_fields"(text, jsonb) from public, anon, authenticated;
 grant execute on function "better_supabase"."sync_rule_fields"(text, jsonb) to service_role;
-revoke execute on function "better_supabase"."run_rules"(uuid, text, text, text, jsonb, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."run_rules"(uuid, text, text, text, jsonb, text) to service_role;
+revoke execute on function "better_supabase"."run_rules"(uuid, text, text, text, jsonb, text, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."run_rules"(uuid, text, text, text, jsonb, text, jsonb) to service_role;
 revoke execute on function "better_supabase"."install_default_rules"(uuid) from public, anon, authenticated;
 grant execute on function "better_supabase"."install_default_rules"(uuid) to service_role;
+revoke execute on function "better_supabase"."run_timed_rule"(uuid, jsonb, text, timestamptz) from public, anon, authenticated;
+grant execute on function "better_supabase"."run_timed_rule"(uuid, jsonb, text, timestamptz) to service_role;
+revoke execute on function "better_supabase"."timed_rules"(uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."timed_rules"(uuid) to service_role;
 
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_111_automations.sql
 -- better-supabase module: automations
 -- @bsb-block-data automations
--- @bsb-hash sha256:72f65e29bd899329dc93590f2a8a8b8b1eebc558ce6675ce1623394c33a949ee
+-- @bsb-hash sha256:bcde1f70ed02e4864b1fca7c08bf07cdf9702e0525bc9fbf14cd9ba936d946fe
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('automations', 2, 'managed')
+values ('automations', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_111_automations.sql
 -- better-supabase module: automations
--- @bsb-block automations@2 managed
--- @bsb-hash sha256:57183b1f5af47efea751a0e3f278799b1c050e9ec651cc4340e49af4047ce0d2
+-- @bsb-block automations@3 managed
+-- @bsb-hash sha256:468c1d7e9292c4235764c38b328124d2e8938bef36c4b486f9682cef33f02104
 -- Tenant-editable automations: a filter tree over a subject type's field catalog, tested when a trigger event happens, with action references the action registry runs. Blocks ship default automations (rule_defaults) that every organization gets a copy of, may turn off or edit, and can reset. rule_matches() evaluates a tree in SQL the same way evaluateFilterQuery does in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 -- Tenant rules: a FilterQuery over a subject type's fields, tested when the
--- trigger event happens, and the actions the app runs when it matches.
+-- trigger event happens, and the actions the app runs when it matches. A rule
+-- with from_conditions also tests the record as it was (a transition); a rule
+-- with timing fires when a date field plus an offset comes due.
 create table "better_supabase"."automations" (
   "id" uuid primary key default gen_random_uuid(),
   "org_id" uuid not null,
@@ -6566,6 +8623,9 @@ create table "better_supabase"."automations" (
   "actions" jsonb not null default '[]'::jsonb constraint bsb_automations_actions_check check (jsonb_typeof("actions") = 'array'),
   "enabled" boolean not null default false,
   "stop_processing" boolean not null default false,
+  "from_conditions" jsonb,
+  "timing" jsonb,
+  "activated_at" timestamptz,
   "rank" text collate "C" not null default 'V',
   "version" integer not null default 1,
   "created_by" uuid references auth.users (id) on delete set null default auth.uid(),
@@ -6639,6 +8699,22 @@ create index "automation_evaluations_tenant_idx" on "better_supabase"."automatio
 alter table "better_supabase"."automation_evaluations" enable row level security;
 revoke all on "better_supabase"."automation_evaluations" from public, anon, authenticated;
 grant all on "better_supabase"."automation_evaluations" to service_role;
+
+-- One row per rule, record and occurrence a timed rule has fired for: the
+-- occurrence is the instant it came due, so a changed date fires once more and
+-- a repeated run fires nothing. The dedupe lives here, not on the subject.
+create table "better_supabase"."automation_occurrences" (
+  "org_id" uuid not null,
+  "rule_id" uuid not null references "better_supabase"."automations" ("id") on delete cascade,
+  "subject_id" text not null,
+  "occurrence" text not null,
+  "fired_at" timestamptz not null default now(),
+  primary key ("rule_id", "subject_id", "occurrence")
+);
+create index "automation_occurrences_tenant_idx" on "better_supabase"."automation_occurrences" ("org_id", "fired_at" desc);
+alter table "better_supabase"."automation_occurrences" enable row level security;
+revoke all on "better_supabase"."automation_occurrences" from public, anon, authenticated;
+grant all on "better_supabase"."automation_occurrences" to service_role;
 
 -- The fields rules may test, per subject type. The app declares them in code
 -- (defineRuleFields) and syncs them with the service role.
@@ -6767,8 +8843,43 @@ exception when others then
 end;
 $$;
 
--- The [start, end) bounds of a date value ({ date, time, relative }) in the
--- same ordering as rule_moment, the way dateBounds resolves them.
+-- A dynamic date token (today, today-3d, today+2w, today+1mo, today-1y, now,
+-- now+2h, now-30min) as the { relative } value parseDateToken returns, or
+-- null when the text is no token.
+create or replace function "better_supabase"."rule_token"(token text)
+returns jsonb
+language plpgsql
+immutable
+set search_path = ''
+as $$
+declare
+  v_match text[] := regexp_match(trim(token), '^(today|now)(?:([+-])([0-9]{1,6})(d|w|mo|y|h|min))?$');
+  v_unit text;
+begin
+  if v_match is null then
+    return null;
+  end if;
+  if v_match[2] is null then
+    return jsonb_build_object('relative', jsonb_build_object('unit', case v_match[1] when 'today' then 'day' else 'minute' end, 'offset', 0));
+  end if;
+  v_unit := case
+    when v_match[1] = 'today' and v_match[4] = 'd' then 'day'
+    when v_match[1] = 'today' and v_match[4] = 'w' then 'week'
+    when v_match[1] = 'today' and v_match[4] = 'mo' then 'month'
+    when v_match[1] = 'today' and v_match[4] = 'y' then 'year'
+    when v_match[1] = 'now' and v_match[4] = 'h' then 'hour'
+    when v_match[1] = 'now' and v_match[4] = 'min' then 'minute'
+  end;
+  if v_unit is null then
+    return null;
+  end if;
+  return jsonb_build_object('relative', jsonb_build_object('unit', v_unit, 'offset', (case v_match[2] when '-' then -1 else 1 end) * v_match[3]::integer));
+end;
+$$;
+
+-- The [start, end) bounds of a date value ({ date, time, relative } or a
+-- dynamic date token) in the same ordering as rule_moment, the way dateBounds
+-- resolves them. hour and minute units are instants, cut to the minute.
 create or replace function "better_supabase"."rule_bounds"(kind text, value jsonb, time_zone text, now timestamptz)
 returns timestamp[]
 language plpgsql
@@ -6776,12 +8887,33 @@ stable
 set search_path = ''
 as $$
 declare
+  v_value jsonb := case when jsonb_typeof(value) = 'string' then "better_supabase"."rule_token"(value #>> '{}') else value end;
   v_day date;
   v_offset integer;
   v_time time;
   v_from timestamp;
   v_to timestamp;
+  v_wall timestamp;
 begin
+  if v_value is null then
+    return null;
+  end if;
+  if v_value -> 'relative' ->> 'unit' in ('hour', 'minute') then
+    v_offset := (v_value -> 'relative' ->> 'offset')::integer;
+    v_wall := date_trunc('minute', (rule_bounds.now at time zone rule_bounds.time_zone)
+      + case v_value -> 'relative' ->> 'unit' when 'hour' then make_interval(hours => v_offset) else make_interval(mins => v_offset) end);
+    if kind = 'date' then
+      return array[v_wall::date::timestamp, (v_wall::date + 1)::timestamp];
+    end if;
+    if kind = 'timestamp' then
+      return array[v_wall, v_wall + interval '1 minute'];
+    end if;
+    return array[
+      (v_wall at time zone rule_bounds.time_zone) at time zone 'UTC',
+      ((v_wall + interval '1 minute') at time zone rule_bounds.time_zone) at time zone 'UTC'
+    ];
+  end if;
+  value := v_value;
   if jsonb_typeof(value -> 'relative') = 'object' then
     v_day := (rule_bounds.now at time zone rule_bounds.time_zone)::date;
     v_offset := coalesce((value -> 'relative' ->> 'offset')::integer, 0);
@@ -6828,6 +8960,9 @@ begin
       and v_at < ("better_supabase"."rule_bounds"(kind, operand -> 1, time_zone, now))[2];
   end if;
   v_bounds := "better_supabase"."rule_bounds"(kind, operand, time_zone, now);
+  if v_bounds is null then
+    return null;
+  end if;
   case operator
     when 'is' then return v_at >= v_bounds[1] and v_at < v_bounds[2];
     when 'is_before' then return v_at < v_bounds[1];
@@ -7039,6 +9174,72 @@ as $$
   select ("better_supabase"."rule_evaluate"(conditions, subject, fields, time_zone, now) ->> 'matched')::boolean
 $$;
 
+-- A rule's from_conditions on the record as it was: { matched, results } with
+-- the result ids prefixed "from:". No from_conditions always match; a record
+-- that was not there before (old_subject null) matches none.
+create or replace function "better_supabase"."rule_from_evaluate"(from_conditions jsonb, old_subject jsonb, fields jsonb, time_zone text default 'UTC', now timestamptz default now())
+returns jsonb
+language plpgsql
+stable
+set search_path = ''
+as $$
+declare
+  v_eval jsonb;
+begin
+  if from_conditions is null or jsonb_typeof(from_conditions) = 'null' then
+    return jsonb_build_object('matched', true, 'results', '{}'::jsonb);
+  end if;
+  if old_subject is null or jsonb_typeof(old_subject) = 'null' then
+    return jsonb_build_object('matched', false, 'results', '{}'::jsonb);
+  end if;
+  v_eval := "better_supabase"."rule_evaluate"(from_conditions, old_subject, fields, time_zone, now);
+  return jsonb_build_object(
+    'matched', (v_eval ->> 'matched')::boolean,
+    'results', coalesce((select jsonb_object_agg('from:' || e.key, e.value) from jsonb_each(v_eval -> 'results') e), '{}'::jsonb)
+  );
+end;
+$$;
+
+-- When a timed rule comes due for a record: the date field's value plus
+-- timing.offset in timing.unit (minute, hour, day, week or month). Days, weeks
+-- and months count on the wall clock in time_zone; a date field starts at
+-- midnight there. Null when the record has no date.
+create or replace function "better_supabase"."rule_due"(timing jsonb, subject jsonb, fields jsonb, time_zone text default 'UTC')
+returns timestamptz
+language plpgsql
+stable
+set search_path = ''
+as $$
+declare
+  v_field jsonb := fields -> (timing ->> 'field');
+  v_text text;
+  v_base timestamptz;
+  v_offset integer := (timing ->> 'offset')::integer;
+begin
+  if v_field is null then
+    return null;
+  end if;
+  v_text := "better_supabase"."rule_text"(subject #> string_to_array(v_field ->> 'column', '.'));
+  if v_text is null or v_text = '' then
+    return null;
+  end if;
+  v_base := case coalesce(v_field ->> 'columnType', 'timestamptz')
+    when 'date' then left(v_text, 10)::date::timestamp at time zone time_zone
+    when 'timestamp' then v_text::timestamp at time zone time_zone
+    else v_text::timestamptz
+  end;
+  return case timing ->> 'unit'
+    when 'minute' then v_base + make_interval(mins => v_offset)
+    when 'hour' then v_base + make_interval(hours => v_offset)
+    when 'day' then ((v_base at time zone time_zone) + make_interval(days => v_offset)) at time zone time_zone
+    when 'week' then ((v_base at time zone time_zone) + make_interval(weeks => v_offset)) at time zone time_zone
+    when 'month' then ((v_base at time zone time_zone) + make_interval(months => v_offset)) at time zone time_zone
+  end;
+exception when others then
+  return null;
+end;
+$$;
+
 -- Checks a tree against a field map and the operator table; returns the
 -- number of conditions. Raises AUTOMATION_INVALID with the reason.
 create or replace function "better_supabase"."rule_check"(node jsonb, fields jsonb, depth integer default 1)
@@ -7079,7 +9280,8 @@ begin
       raise exception 'The field % has no operator %', v_path, v_operator using errcode = '22023', hint = 'RULE_OPERATOR_INVALID';
     end if;
     if (v_arity = 'one' and coalesce(jsonb_typeof(node -> 'value'), 'null') = 'null')
-      or (v_arity = 'one' and v_field ->> 'type' = 'date' and jsonb_typeof(node -> 'value') is distinct from 'object')
+      or (v_arity = 'one' and v_field ->> 'type' = 'date' and not (jsonb_typeof(node -> 'value') = 'object' or (jsonb_typeof(node -> 'value') = 'string' and "better_supabase"."rule_token"(node ->> 'value') is not null)))
+      or (v_arity = 'range' and v_field ->> 'type' = 'date' and exists (select 1 from jsonb_array_elements(node -> 'value') b where jsonb_typeof(b.value) = 'string' and "better_supabase"."rule_token"(b.value #>> '{}') is null))
       or (v_arity = 'many' and (jsonb_typeof(node -> 'value') is distinct from 'array' or jsonb_array_length(node -> 'value') not between 1 and 100))
       or (v_arity = 'range' and (jsonb_typeof(node -> 'value') is distinct from 'array' or jsonb_array_length(node -> 'value') <> 2)) then
       raise exception 'The condition on % has no valid value for %', v_path, v_operator using errcode = '22023', hint = 'RULE_VALUE_INVALID';
@@ -7204,6 +9406,9 @@ declare
   v_stop boolean;
   v_fields jsonb;
   v_action jsonb;
+  v_from jsonb;
+  v_timing jsonb;
+  v_activated timestamptz;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -7225,7 +9430,9 @@ begin
     end if;
   end if;
   v_subject_type := coalesce(v_old."subject_type", rule ->> 'subjectType');
-  v_trigger := coalesce(rule ->> 'trigger', v_old."trigger");
+  v_from := case when rule ? 'fromConditions' then nullif(rule -> 'fromConditions', 'null'::jsonb) else v_old."from_conditions" end;
+  v_timing := case when rule ? 'timing' then nullif(rule -> 'timing', 'null'::jsonb) else v_old."timing" end;
+  v_trigger := coalesce(rule ->> 'trigger', v_old."trigger", case when v_timing is not null then v_subject_type || '.due' end);
   v_name := coalesce(nullif(trim(rule ->> 'name'), ''), v_old."name");
   v_description := case when rule ? 'description' then nullif(trim(rule ->> 'description'), '') else v_old."description" end;
   v_conditions := coalesce(rule -> 'conditions', v_old."conditions", '{"id": "root", "type": "group", "combinator": "and", "rules": []}'::jsonb);
@@ -7249,6 +9456,36 @@ begin
     raise exception 'No rule fields for %; sync them first', v_subject_type using errcode = '22023', hint = 'RULE_SUBJECT_UNKNOWN';
   end if;
   perform "better_supabase"."rule_check"(v_conditions, v_fields, 1);
+  if v_from is not null then
+    if jsonb_typeof(v_from) is distinct from 'object' or v_from ->> 'type' is distinct from 'group' then
+      raise exception 'fromConditions must be a group' using errcode = '22023', hint = 'AUTOMATION_INVALID';
+    end if;
+    perform "better_supabase"."rule_check"(v_from, v_fields, 1);
+  end if;
+  if v_timing is not null then
+    if v_from is not null then
+      raise exception 'A timed rule can''t also have fromConditions' using errcode = '22023', hint = 'AUTOMATION_INVALID';
+    end if;
+    if jsonb_typeof(v_timing) is distinct from 'object'
+      or jsonb_typeof(v_timing -> 'field') is distinct from 'string'
+      or jsonb_typeof(v_timing -> 'offset') is distinct from 'number'
+      or (v_timing ->> 'offset') !~ '^-?[0-9]{1,6}$'
+      or v_timing ->> 'unit' is null or v_timing ->> 'unit' not in ('minute', 'hour', 'day', 'week', 'month')
+      or (v_timing ? 'catchUpMinutes' and (jsonb_typeof(v_timing -> 'catchUpMinutes') is distinct from 'number'
+        or (v_timing ->> 'catchUpMinutes') !~ '^[0-9]{1,6}$' or (v_timing ->> 'catchUpMinutes')::integer < 1)) then
+      raise exception 'timing is { field, offset, unit: minute | hour | day | week | month, catchUpMinutes? }' using errcode = '22023', hint = 'AUTOMATION_INVALID';
+    end if;
+    if v_fields -> (v_timing ->> 'field') is null then
+      raise exception 'No rule field %', v_timing ->> 'field' using errcode = '22023', hint = 'RULE_FIELD_UNKNOWN';
+    end if;
+    if v_fields -> (v_timing ->> 'field') ->> 'type' <> 'date' then
+      raise exception 'timing.field must be a date field' using errcode = '22023', hint = 'AUTOMATION_INVALID';
+    end if;
+  end if;
+  v_activated := case
+    when v_enabled and (not coalesce(v_old."enabled", false) or v_old."timing" is distinct from v_timing) then now()
+    else v_old."activated_at"
+  end;
   if jsonb_typeof(v_actions) is distinct from 'array' or jsonb_array_length(v_actions) > 20 then
     raise exception 'actions must be an array of at most 20 entries' using errcode = '22023', hint = 'AUTOMATION_ACTIONS_INVALID';
   end if;
@@ -7268,8 +9505,8 @@ begin
     end if;
   end;
   if v_old."id" is null then
-    insert into "better_supabase"."automations" ("org_id", "subject_type", "trigger", "name", "description", "conditions", "actions", "enabled", "stop_processing", "rank")
-    values (upsert_rule.tenant, v_subject_type, v_trigger, v_name, v_description, v_conditions, v_actions, v_enabled, v_stop,
+    insert into "better_supabase"."automations" ("org_id", "subject_type", "trigger", "name", "description", "conditions", "actions", "enabled", "stop_processing", "from_conditions", "timing", "activated_at", "rank")
+    values (upsert_rule.tenant, v_subject_type, v_trigger, v_name, v_description, v_conditions, v_actions, v_enabled, v_stop, v_from, v_timing, v_activated,
       case
     when (select max(x."rank" collate "C") from "better_supabase"."automations" x where x."org_id" = upsert_rule.tenant and x."subject_type" = v_subject_type) is null then 'V'
     when length(substring((select max(x."rank" collate "C") from "better_supabase"."automations" x where x."org_id" = upsert_rule.tenant and x."subject_type" = v_subject_type) from '^z*')) = length((select max(x."rank" collate "C") from "better_supabase"."automations" x where x."org_id" = upsert_rule.tenant and x."subject_type" = v_subject_type)) then (select max(x."rank" collate "C") from "better_supabase"."automations" x where x."org_id" = upsert_rule.tenant and x."subject_type" = v_subject_type) || 'V'
@@ -7279,8 +9516,10 @@ begin
   elsif v_old."trigger" = v_trigger and v_old."name" = v_name
     and v_old."description" is not distinct from v_description
     and v_old."conditions" = v_conditions and v_old."actions" = v_actions
+    and v_old."from_conditions" is not distinct from v_from
+    and v_old."timing" is not distinct from v_timing
     and v_old."enabled" = v_enabled and v_old."stop_processing" = v_stop then
-    return jsonb_build_object('id', v_old."id", 'organizationId', v_old."org_id", 'subjectType', v_old."subject_type", 'trigger', v_old."trigger", 'name', v_old."name", 'description', v_old."description", 'conditions', v_old."conditions", 'actions', v_old."actions", 'enabled', v_old."enabled", 'stopProcessing', v_old."stop_processing", 'rank', v_old."rank", 'version', v_old."version", 'createdBy', v_old."created_by", 'updatedBy', v_old."updated_by", 'createdAt', v_old."created_at", 'updatedAt', v_old."updated_at", 'defaultKey', v_old."default_key");
+    return jsonb_build_object('id', v_old."id", 'organizationId', v_old."org_id", 'subjectType', v_old."subject_type", 'trigger', v_old."trigger", 'name', v_old."name", 'description', v_old."description", 'conditions', v_old."conditions", 'actions', v_old."actions", 'enabled', v_old."enabled", 'stopProcessing', v_old."stop_processing", 'rank', v_old."rank", 'version', v_old."version", 'createdBy', v_old."created_by", 'updatedBy', v_old."updated_by", 'createdAt', v_old."created_at", 'updatedAt', v_old."updated_at", 'defaultKey', v_old."default_key", 'fromConditions', v_old."from_conditions", 'timing', v_old."timing", 'activatedAt', v_old."activated_at");
   else
     update "better_supabase"."automations" x set
       "trigger" = v_trigger,
@@ -7290,6 +9529,9 @@ begin
       "actions" = v_actions,
       "enabled" = v_enabled,
       "stop_processing" = v_stop,
+      "from_conditions" = v_from,
+      "timing" = v_timing,
+      "activated_at" = v_activated,
       "version" = x."version" + 1,
       "updated_by" = auth.uid(),
       "updated_at" = now()
@@ -7317,7 +9559,7 @@ begin
         using v_row."id";
     end if;
   end;
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key");
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key", 'fromConditions', v_row."from_conditions", 'timing', v_row."timing", 'activatedAt', v_row."activated_at");
 end;
 $$;
 
@@ -7334,7 +9576,7 @@ begin
   end if;
   perform "better_supabase"."install_default_rules"(rules_list.tenant);
   return (
-    select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."org_id", 'subjectType', x."subject_type", 'trigger', x."trigger", 'name', x."name", 'description', x."description", 'conditions', x."conditions", 'actions', x."actions", 'enabled', x."enabled", 'stopProcessing', x."stop_processing", 'rank', x."rank", 'version', x."version", 'createdBy', x."created_by", 'updatedBy', x."updated_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at", 'defaultKey', x."default_key") order by x."subject_type", x."trigger", x."rank" collate "C"), '[]'::jsonb)
+    select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."org_id", 'subjectType', x."subject_type", 'trigger', x."trigger", 'name', x."name", 'description', x."description", 'conditions', x."conditions", 'actions', x."actions", 'enabled', x."enabled", 'stopProcessing', x."stop_processing", 'rank', x."rank", 'version', x."version", 'createdBy', x."created_by", 'updatedBy', x."updated_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at", 'defaultKey', x."default_key", 'fromConditions', x."from_conditions", 'timing', x."timing", 'activatedAt', x."activated_at") order by x."subject_type", x."trigger", x."rank" collate "C"), '[]'::jsonb)
     from "better_supabase"."automations" x
     where x."org_id" = rules_list.tenant
       and (rules_list.subject_type is null or x."subject_type" = rules_list.subject_type)
@@ -7359,7 +9601,7 @@ begin
   if v_row."id" is null or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."org_id", 'automations.read'), false)) then
     return null;
   end if;
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key");
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key", 'fromConditions', v_row."from_conditions", 'timing', v_row."timing", 'activatedAt', v_row."activated_at");
 end;
 $$;
 
@@ -7410,16 +9652,16 @@ begin
     raise exception 'Publishing rules needs the publish permission' using errcode = '42501', hint = 'AUTOMATION_FORBIDDEN';
   end if;
   if v_row."enabled" = coalesce(set_rule_enabled.enabled, false) then
-    return jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key");
+    return jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key", 'fromConditions', v_row."from_conditions", 'timing', v_row."timing", 'activatedAt', v_row."activated_at");
   end if;
-  update "better_supabase"."automations" x set "enabled" = coalesce(set_rule_enabled.enabled, false), "updated_by" = auth.uid(), "updated_at" = now()
+  update "better_supabase"."automations" x set "enabled" = coalesce(set_rule_enabled.enabled, false), "activated_at" = case when coalesce(set_rule_enabled.enabled, false) then now() else x."activated_at" end, "updated_by" = auth.uid(), "updated_at" = now()
   where x."id" = v_row."id" returning * into v_row;
   if v_row."enabled" then
     null;
   else
     null;
   end if;
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key");
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key", 'fromConditions', v_row."from_conditions", 'timing', v_row."timing", 'activatedAt', v_row."activated_at");
 end;
 $$;
 
@@ -7448,7 +9690,7 @@ begin
   end if;
   update "better_supabase"."automations" x set "rank" = rank_rule.rank, "updated_at" = now()
   where x."id" = v_row."id" returning * into v_row;
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key");
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key", 'fromConditions', v_row."from_conditions", 'timing', v_row."timing", 'activatedAt', v_row."activated_at");
 end;
 $$;
 
@@ -7496,8 +9738,12 @@ end;
 $$;
 
 -- The enabled rules for a trigger that match subject, in rank order, each
--- with its results; a matched rule with stop_processing ends the list.
-create or replace function "better_supabase"."matching_rules"(tenant uuid, subject_type text, trigger text, subject jsonb, time_zone text default 'UTC')
+-- with its results; a matched rule with stop_processing ends the list. A rule
+-- with from_conditions also needs old_subject (the record as it was) to match
+-- them: a record that was not there before matches none. Timed rules never
+-- match an event.
+
+create or replace function "better_supabase"."matching_rules"(tenant uuid, subject_type text, trigger text, subject jsonb, time_zone text default 'UTC', old_subject jsonb default null)
 returns jsonb
 language plpgsql
 stable
@@ -7508,6 +9754,7 @@ declare
   v_fields jsonb;
   v_rule "better_supabase"."automations";
   v_result jsonb;
+  v_from jsonb;
   v_matches jsonb := '[]'::jsonb;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', matching_rules.tenant, 'automations.read'), false)) then
@@ -7517,12 +9764,14 @@ begin
   for v_rule in
     select * from "better_supabase"."automations" x
     where x."org_id" = matching_rules.tenant and x."subject_type" = matching_rules.subject_type
-      and x."trigger" = matching_rules.trigger and x."enabled"
+      and x."trigger" = matching_rules.trigger and x."enabled" and x."timing" is null
     order by x."rank" collate "C"
   loop
     v_result := "better_supabase"."rule_evaluate"(v_rule."conditions", matching_rules.subject, v_fields, coalesce(matching_rules.time_zone, 'UTC'), now());
+    v_from := "better_supabase"."rule_from_evaluate"(v_rule."from_conditions", matching_rules.old_subject, v_fields, coalesce(matching_rules.time_zone, 'UTC'), now());
+    v_result := jsonb_build_object('matched', (v_result ->> 'matched')::boolean and (v_from ->> 'matched')::boolean, 'results', (v_result -> 'results') || (v_from -> 'results'));
     if (v_result ->> 'matched')::boolean then
-      v_matches := v_matches || jsonb_build_array(jsonb_build_object('rule', jsonb_build_object('id', v_rule."id", 'organizationId', v_rule."org_id", 'subjectType', v_rule."subject_type", 'trigger', v_rule."trigger", 'name', v_rule."name", 'description', v_rule."description", 'conditions', v_rule."conditions", 'actions', v_rule."actions", 'enabled', v_rule."enabled", 'stopProcessing', v_rule."stop_processing", 'rank', v_rule."rank", 'version', v_rule."version", 'createdBy', v_rule."created_by", 'updatedBy', v_rule."updated_by", 'createdAt', v_rule."created_at", 'updatedAt', v_rule."updated_at", 'defaultKey', v_rule."default_key"), 'results', v_result -> 'results'));
+      v_matches := v_matches || jsonb_build_array(jsonb_build_object('rule', jsonb_build_object('id', v_rule."id", 'organizationId', v_rule."org_id", 'subjectType', v_rule."subject_type", 'trigger', v_rule."trigger", 'name', v_rule."name", 'description', v_rule."description", 'conditions', v_rule."conditions", 'actions', v_rule."actions", 'enabled', v_rule."enabled", 'stopProcessing', v_rule."stop_processing", 'rank', v_rule."rank", 'version', v_rule."version", 'createdBy', v_rule."created_by", 'updatedBy', v_rule."updated_by", 'createdAt', v_rule."created_at", 'updatedAt', v_rule."updated_at", 'defaultKey', v_rule."default_key", 'fromConditions', v_rule."from_conditions", 'timing', v_rule."timing", 'activatedAt', v_rule."activated_at"), 'results', v_result -> 'results'));
       exit when v_rule."stop_processing";
     end if;
   end loop;
@@ -7572,7 +9821,9 @@ $$;
 -- For database triggers and jobs (service role): evaluates the enabled rules for a
 -- trigger, logs each one live and returns the matches as matching_rules does. A null
 -- subject_type tests every rule for the trigger against its own subject type's fields.
-create or replace function "better_supabase"."run_rules"(tenant uuid, subject_type text, trigger text, subject_id text, subject jsonb, time_zone text default 'UTC')
+-- old_subject is the record as it was, for rules with from_conditions.
+
+create or replace function "better_supabase"."run_rules"(tenant uuid, subject_type text, trigger text, subject_id text, subject jsonb, time_zone text default 'UTC', old_subject jsonb default null)
 returns jsonb
 language plpgsql
 security definer
@@ -7582,6 +9833,7 @@ declare
   v_fields jsonb;
   v_rule "better_supabase"."automations";
   v_result jsonb;
+  v_from jsonb;
   v_matches jsonb := '[]'::jsonb;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
@@ -7593,20 +9845,210 @@ begin
     select * from "better_supabase"."automations" x
     where x."org_id" = run_rules.tenant
       and (run_rules.subject_type is null or x."subject_type" = run_rules.subject_type)
-      and x."trigger" = run_rules.trigger and x."enabled"
+      and x."trigger" = run_rules.trigger and x."enabled" and x."timing" is null
     order by x."rank" collate "C"
   loop
     if run_rules.subject_type is null then
       v_fields := "better_supabase"."rule_field_map"(v_rule."subject_type");
     end if;
     v_result := "better_supabase"."rule_evaluate"(v_rule."conditions", run_rules.subject, v_fields, coalesce(run_rules.time_zone, 'UTC'), now());
+    v_from := "better_supabase"."rule_from_evaluate"(v_rule."from_conditions", run_rules.old_subject, v_fields, coalesce(run_rules.time_zone, 'UTC'), now());
+    v_result := jsonb_build_object('matched', (v_result ->> 'matched')::boolean and (v_from ->> 'matched')::boolean, 'results', (v_result -> 'results') || (v_from -> 'results'));
     perform "better_supabase"."record_rule_evaluation"(v_rule."id", run_rules.subject_id, (v_result ->> 'matched')::boolean, v_result -> 'results', 'live');
     if (v_result ->> 'matched')::boolean then
-      v_matches := v_matches || jsonb_build_array(jsonb_build_object('rule', jsonb_build_object('id', v_rule."id", 'organizationId', v_rule."org_id", 'subjectType', v_rule."subject_type", 'trigger', v_rule."trigger", 'name', v_rule."name", 'description', v_rule."description", 'conditions', v_rule."conditions", 'actions', v_rule."actions", 'enabled', v_rule."enabled", 'stopProcessing', v_rule."stop_processing", 'rank', v_rule."rank", 'version', v_rule."version", 'createdBy', v_rule."created_by", 'updatedBy', v_rule."updated_by", 'createdAt', v_rule."created_at", 'updatedAt', v_rule."updated_at", 'defaultKey', v_rule."default_key"), 'results', v_result -> 'results'));
+      v_matches := v_matches || jsonb_build_array(jsonb_build_object('rule', jsonb_build_object('id', v_rule."id", 'organizationId', v_rule."org_id", 'subjectType', v_rule."subject_type", 'trigger', v_rule."trigger", 'name', v_rule."name", 'description', v_rule."description", 'conditions', v_rule."conditions", 'actions', v_rule."actions", 'enabled', v_rule."enabled", 'stopProcessing', v_rule."stop_processing", 'rank', v_rule."rank", 'version', v_rule."version", 'createdBy', v_rule."created_by", 'updatedBy', v_rule."updated_by", 'createdAt', v_rule."created_at", 'updatedAt', v_rule."updated_at", 'defaultKey', v_rule."default_key", 'fromConditions', v_rule."from_conditions", 'timing', v_rule."timing", 'activatedAt', v_rule."activated_at"), 'results', v_result -> 'results'));
       exit when v_rule."stop_processing";
     end if;
   end loop;
   return v_matches;
+end;
+$$;
+
+-- For a job (service role, which reads the locked tables itself): fires a timed rule for the records in items, an
+-- array of { id, subject }. A record fires when its date plus the rule's offset
+-- came due after the rule was turned on (and within timing.catchUpMinutes,
+-- default one day), its conditions are true now and no row in the occurrences
+-- table says it already fired for that due time. Returns the records that
+-- fired: { subjectId, occurrence, due, results }.
+create or replace function "better_supabase"."run_timed_rule"(rule uuid, items jsonb, time_zone text default 'UTC', at timestamptz default now())
+returns jsonb
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_rule "better_supabase"."automations";
+  v_fields jsonb;
+  v_item jsonb;
+  v_due timestamptz;
+  v_since timestamptz;
+  v_result jsonb;
+  v_key text;
+  v_inserted integer;
+  v_fired jsonb := '[]'::jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role runs timed rules' using errcode = '42501', hint = 'AUTOMATION_FORBIDDEN';
+  end if;
+  select * into v_rule from "better_supabase"."automations" x where x."id" = run_timed_rule.rule;
+  if v_rule."id" is null then
+    raise exception 'No rule has this id' using errcode = 'P0002', hint = 'AUTOMATION_NOT_FOUND';
+  end if;
+  if not v_rule."enabled" or v_rule."timing" is null then
+    return v_fired;
+  end if;
+  if jsonb_typeof(run_timed_rule.items) is distinct from 'array' then
+    raise exception 'items must be an array of { id, subject }' using errcode = '22023', hint = 'AUTOMATION_INVALID';
+  end if;
+  v_fields := "better_supabase"."rule_field_map"(v_rule."subject_type");
+  v_since := greatest(
+    coalesce(v_rule."activated_at", '-infinity'::timestamptz),
+    run_timed_rule.at - make_interval(mins => coalesce((v_rule."timing" ->> 'catchUpMinutes')::integer, 1440))
+  );
+  for v_item in select x.value from jsonb_array_elements(run_timed_rule.items) x loop
+    v_due := "better_supabase"."rule_due"(v_rule."timing", v_item -> 'subject', v_fields, coalesce(run_timed_rule.time_zone, 'UTC'));
+    if v_due is null or v_due > run_timed_rule.at or v_due <= v_since then
+      continue;
+    end if;
+    v_result := "better_supabase"."rule_evaluate"(v_rule."conditions", v_item -> 'subject', v_fields, coalesce(run_timed_rule.time_zone, 'UTC'), run_timed_rule.at);
+    if not (v_result ->> 'matched')::boolean then
+      continue;
+    end if;
+    v_key := to_char(v_due at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"');
+    insert into "better_supabase"."automation_occurrences" ("org_id", "rule_id", "subject_id", "occurrence")
+    values (v_rule."org_id", v_rule."id", v_item ->> 'id', v_key)
+    on conflict do nothing;
+    get diagnostics v_inserted = row_count;
+    if v_inserted = 0 then
+      continue;
+    end if;
+    perform "better_supabase"."record_rule_evaluation"(v_rule."id", v_item ->> 'id', true, v_result -> 'results', 'live');
+    v_fired := v_fired || jsonb_build_array(jsonb_build_object('subjectId', v_item ->> 'id', 'occurrence', v_key, 'due', v_due, 'results', v_result -> 'results'));
+  end loop;
+  return v_fired;
+end;
+$$;
+
+-- For a job (service role): the enabled timed rules, of one organization or
+-- of all of them when tenant is null.
+create or replace function "better_supabase"."timed_rules"(tenant uuid default null)
+returns jsonb
+language plpgsql
+stable
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role lists timed rules' using errcode = '42501', hint = 'AUTOMATION_FORBIDDEN';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."org_id", 'subjectType', x."subject_type", 'trigger', x."trigger", 'name', x."name", 'description', x."description", 'conditions', x."conditions", 'actions', x."actions", 'enabled', x."enabled", 'stopProcessing', x."stop_processing", 'rank', x."rank", 'version', x."version", 'createdBy', x."created_by", 'updatedBy', x."updated_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at", 'defaultKey', x."default_key", 'fromConditions', x."from_conditions", 'timing', x."timing", 'activatedAt', x."activated_at") order by x."org_id", x."rank" collate "C"), '[]'::jsonb)
+    from "better_supabase"."automations" x
+    where x."enabled" and x."timing" is not null
+      and (timed_rules.tenant is null or x."org_id" = timed_rules.tenant)
+  );
+end;
+$$;
+
+-- Which of the records in items a rule would fire for, without running anything
+-- (needs the read permission). rule is { id } for a stored rule or a draft
+-- { subjectType, conditions, fromConditions, timing }; items is an array of { id,
+-- subject, previous }. Each entry has a status: fires (a run now fires it),
+-- scheduled (a timed rule comes due later), expired (it came due before the rule
+-- was turned on, or longer ago than the catch-up window, so it never fires),
+-- fired (it fired for this due time), no_match (the conditions or the
+-- transition are false) and no_date (the record lacks the date). A draft or a
+-- disabled rule counts as turned on at "at".
+create or replace function "better_supabase"."preview_rule"(tenant uuid, rule jsonb, items jsonb, time_zone text default 'UTC', at timestamptz default now())
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_rule "better_supabase"."automations";
+  v_subject_type text;
+  v_conditions jsonb;
+  v_from jsonb;
+  v_timing jsonb;
+  v_since timestamptz;
+  v_fields jsonb;
+  v_item jsonb;
+  v_result jsonb;
+  v_transition jsonb;
+  v_due timestamptz;
+  v_key text;
+  v_status text;
+  v_out jsonb := '[]'::jsonb;
+  v_zone text := coalesce(preview_rule.time_zone, 'UTC');
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', preview_rule.tenant, 'automations.read'), false)) then
+    raise exception 'You may not read this organization''s rules' using errcode = '42501', hint = 'AUTOMATION_FORBIDDEN';
+  end if;
+  if jsonb_typeof(preview_rule.rule) is distinct from 'object' or jsonb_typeof(preview_rule.items) is distinct from 'array' then
+    raise exception 'rule must be an object and items an array of { id, subject }' using errcode = '22023', hint = 'AUTOMATION_INVALID';
+  end if;
+  if preview_rule.rule ? 'id' then
+    select * into v_rule from "better_supabase"."automations" x where x."id" = (preview_rule.rule ->> 'id')::uuid and x."org_id" = preview_rule.tenant;
+    if v_rule."id" is null then
+      raise exception 'No rule in this organization has this id' using errcode = 'P0002', hint = 'AUTOMATION_NOT_FOUND';
+    end if;
+    v_subject_type := v_rule."subject_type";
+    v_conditions := v_rule."conditions";
+    v_from := v_rule."from_conditions";
+    v_timing := v_rule."timing";
+    v_since := case when v_rule."enabled" then v_rule."activated_at" end;
+  else
+    v_subject_type := preview_rule.rule ->> 'subjectType';
+    v_conditions := coalesce(preview_rule.rule -> 'conditions', '{"id": "root", "type": "group", "combinator": "and", "rules": []}'::jsonb);
+    v_from := nullif(preview_rule.rule -> 'fromConditions', 'null'::jsonb);
+    v_timing := nullif(preview_rule.rule -> 'timing', 'null'::jsonb);
+  end if;
+  v_fields := "better_supabase"."rule_field_map"(v_subject_type);
+  if v_fields = '{}'::jsonb then
+    raise exception 'No rule fields for %; sync them first', v_subject_type using errcode = '22023', hint = 'RULE_SUBJECT_UNKNOWN';
+  end if;
+  perform "better_supabase"."rule_check"(v_conditions, v_fields, 1);
+  if v_from is not null then
+    perform "better_supabase"."rule_check"(v_from, v_fields, 1);
+  end if;
+  v_since := greatest(
+    coalesce(v_since, preview_rule.at),
+    preview_rule.at - make_interval(mins => coalesce((v_timing ->> 'catchUpMinutes')::integer, 1440))
+  );
+  for v_item in select x.value from jsonb_array_elements(preview_rule.items) x loop
+    v_result := "better_supabase"."rule_evaluate"(v_conditions, v_item -> 'subject', v_fields, v_zone, preview_rule.at);
+    v_transition := "better_supabase"."rule_from_evaluate"(v_from, v_item -> 'previous', v_fields, v_zone, preview_rule.at);
+    v_due := null;
+    v_key := null;
+    if v_timing is null then
+      v_status := case when (v_result ->> 'matched')::boolean and (v_transition ->> 'matched')::boolean then 'fires' else 'no_match' end;
+    else
+      v_due := "better_supabase"."rule_due"(v_timing, v_item -> 'subject', v_fields, v_zone);
+      if v_due is not null then
+        v_key := to_char(v_due at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"');
+      end if;
+      v_status := case
+        when v_due is null then 'no_date'
+        when not (v_result ->> 'matched')::boolean then 'no_match'
+        when v_rule."id" is not null and exists (
+          select 1 from "better_supabase"."automation_occurrences" y
+          where y."rule_id" = v_rule."id" and y."subject_id" = v_item ->> 'id' and y."occurrence" = v_key
+        ) then 'fired'
+        when v_due <= v_since then 'expired'
+        when v_due > preview_rule.at then 'scheduled'
+        else 'fires'
+      end;
+    end if;
+    v_out := v_out || jsonb_build_array(jsonb_build_object(
+      'subjectId', v_item ->> 'id',
+      'status', v_status,
+      'due', v_due,
+      'occurrence', v_key,
+      'results', (v_result -> 'results') || (v_transition -> 'results')
+    ));
+  end loop;
+  return v_out;
 end;
 $$;
 
@@ -7677,7 +10119,7 @@ begin
   values (v_row."id", v_row."version", v_row."org_id", v_row."name", v_row."conditions", v_row."actions", auth.uid())
   on conflict do nothing;
   null;
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key");
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'name', v_row."name", 'description', v_row."description", 'conditions', v_row."conditions", 'actions', v_row."actions", 'enabled', v_row."enabled", 'stopProcessing', v_row."stop_processing", 'rank', v_row."rank", 'version', v_row."version", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'defaultKey', v_row."default_key", 'fromConditions', v_row."from_conditions", 'timing', v_row."timing", 'activatedAt', v_row."activated_at");
 end;
 $$;
 
@@ -7733,6 +10175,12 @@ revoke execute on function "better_supabase"."rule_evaluate"(jsonb, jsonb, jsonb
 grant execute on function "better_supabase"."rule_evaluate"(jsonb, jsonb, jsonb, text, timestamptz) to anon, authenticated, service_role;
 revoke execute on function "better_supabase"."rule_matches"(jsonb, jsonb, jsonb, text, timestamptz) from public;
 grant execute on function "better_supabase"."rule_matches"(jsonb, jsonb, jsonb, text, timestamptz) to anon, authenticated, service_role;
+revoke execute on function "better_supabase"."rule_token"(text) from public;
+grant execute on function "better_supabase"."rule_token"(text) to anon, authenticated, service_role;
+revoke execute on function "better_supabase"."rule_from_evaluate"(jsonb, jsonb, jsonb, text, timestamptz) from public;
+grant execute on function "better_supabase"."rule_from_evaluate"(jsonb, jsonb, jsonb, text, timestamptz) to anon, authenticated, service_role;
+revoke execute on function "better_supabase"."rule_due"(jsonb, jsonb, jsonb, text) from public;
+grant execute on function "better_supabase"."rule_due"(jsonb, jsonb, jsonb, text) to anon, authenticated, service_role;
 revoke execute on function "better_supabase"."rule_check"(jsonb, jsonb, integer) from public;
 grant execute on function "better_supabase"."rule_check"(jsonb, jsonb, integer) to anon, authenticated, service_role;
 revoke execute on function "better_supabase"."rule_fields_list"(text) from public, anon;
@@ -7755,29 +10203,35 @@ revoke execute on function "better_supabase"."delete_rule"(uuid) from public, an
 grant execute on function "better_supabase"."delete_rule"(uuid) to authenticated, service_role;
 revoke execute on function "better_supabase"."reset_default_rule"(uuid) from public, anon;
 grant execute on function "better_supabase"."reset_default_rule"(uuid) to authenticated, service_role;
-revoke execute on function "better_supabase"."matching_rules"(uuid, text, text, jsonb, text) from public, anon;
-grant execute on function "better_supabase"."matching_rules"(uuid, text, text, jsonb, text) to authenticated, service_role;
+revoke execute on function "better_supabase"."matching_rules"(uuid, text, text, jsonb, text, jsonb) from public, anon;
+grant execute on function "better_supabase"."matching_rules"(uuid, text, text, jsonb, text, jsonb) to authenticated, service_role;
 revoke execute on function "better_supabase"."record_rule_evaluation"(uuid, text, boolean, jsonb, text) from public, anon;
 grant execute on function "better_supabase"."record_rule_evaluation"(uuid, text, boolean, jsonb, text) to authenticated, service_role;
 revoke execute on function "better_supabase"."rule_evaluations_list"(uuid, timestamptz, integer) from public, anon;
 grant execute on function "better_supabase"."rule_evaluations_list"(uuid, timestamptz, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."preview_rule"(uuid, jsonb, jsonb, text, timestamptz) from public, anon;
+grant execute on function "better_supabase"."preview_rule"(uuid, jsonb, jsonb, text, timestamptz) to authenticated, service_role;
 revoke execute on function "better_supabase"."sync_rule_fields"(text, jsonb) from public, anon, authenticated;
 grant execute on function "better_supabase"."sync_rule_fields"(text, jsonb) to service_role;
-revoke execute on function "better_supabase"."run_rules"(uuid, text, text, text, jsonb, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."run_rules"(uuid, text, text, text, jsonb, text) to service_role;
+revoke execute on function "better_supabase"."run_rules"(uuid, text, text, text, jsonb, text, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."run_rules"(uuid, text, text, text, jsonb, text, jsonb) to service_role;
 revoke execute on function "better_supabase"."install_default_rules"(uuid) from public, anon, authenticated;
 grant execute on function "better_supabase"."install_default_rules"(uuid) to service_role;
+revoke execute on function "better_supabase"."run_timed_rule"(uuid, jsonb, text, timestamptz) from public, anon, authenticated;
+grant execute on function "better_supabase"."run_timed_rule"(uuid, jsonb, text, timestamptz) to service_role;
+revoke execute on function "better_supabase"."timed_rules"(uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."timed_rules"(uuid) to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_111_automations.sql
 -- better-supabase module: automations
 -- @bsb-block-data automations
--- @bsb-hash sha256:72f65e29bd899329dc93590f2a8a8b8b1eebc558ce6675ce1623394c33a949ee
+-- @bsb-hash sha256:bcde1f70ed02e4864b1fca7c08bf07cdf9702e0525bc9fbf14cd9ba936d946fe
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('automations', 2, 'managed')
+values ('automations', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();

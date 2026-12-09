@@ -268,6 +268,218 @@ export function webhookAction(webhooks: RuleWebhooks): Action {
   });
 }
 
+/** One file attached to a rule's email. */
+export interface RuleEmailAttachment {
+  readonly filename: string;
+  readonly contentType: string;
+  /** The file's bytes, or text for a text file. */
+  readonly content: Uint8Array | string;
+}
+
+/** The email the `email` action hands to the mailer. */
+export interface RuleEmail {
+  /** One address per message. */
+  readonly to: string;
+  readonly subject: string;
+  readonly text?: string;
+  readonly html?: string;
+  readonly replyTo?: string;
+  readonly attachments: readonly RuleEmailAttachment[];
+  /**
+   * The same for every retry of the action for this event or occurrence; pass
+   * it to the provider as its idempotency key, so a retry sends once.
+   */
+  readonly key: string;
+  /**
+   * The template the message was rendered from, when `config.template` named
+   * one.
+   */
+  readonly template?: string;
+}
+
+/**
+ * Sends one email through your provider, such as a Resend or SES client or the
+ * notifications block's email channel. Return a `Result`, or let it throw.
+ */
+export type RuleMailer = (
+  email: RuleEmail,
+) => Result<unknown> | PromiseLike<Result<unknown>>;
+
+/**
+ * An email template as the action stores it: `{{ field }}` merge fields
+ * allowed.
+ */
+export interface RuleEmailTemplate {
+  readonly subject: string;
+  readonly text?: string;
+  readonly html?: string;
+}
+
+export interface EmailActionOptions {
+  readonly mailer: RuleMailer;
+  /** Templates by key, named in `config.template`. */
+  readonly templates?: Readonly<Record<string, RuleEmailTemplate>>;
+  /**
+   * Fills merge fields: `renderMergeFields` from
+   * `better-supabase/blocks/templates` fits. `escape: "html"` is passed for the
+   * HTML body. Without it the text is sent as written.
+   */
+  readonly render?: (
+    text: string,
+    values: Readonly<Record<string, unknown>>,
+    escape?: "html",
+  ) => string;
+  /**
+   * Attachments by name, named in `config.attachments`: each builds the file
+   * for one record, such as the contract's PDF. `undefined` skips the
+   * attachment.
+   */
+  readonly attachments?: Readonly<
+    Record<
+      string,
+      (
+        call: ActionCall,
+      ) =>
+        | RuleEmailAttachment
+        | undefined
+        | PromiseLike<RuleEmailAttachment | undefined>
+    >
+  >;
+}
+
+function readPath(record: unknown, path: string): unknown {
+  let value: unknown = record;
+
+  for (const key of path.split(".")) {
+    if (typeof value !== "object" || value === null) {
+      return undefined;
+    }
+
+    // SAFETY: a non-null object was checked above.
+    value = (value as Readonly<Record<string, unknown>>)[key];
+  }
+
+  return value;
+}
+
+/**
+ * The `email` action: sends an email to the addresses in `config.to` and in the
+ * payload column `config.toField` names (dotted for a nested value), from the
+ * template in `config.template` or the `config.subject`, `config.text` and
+ * `config.html` written in the rule, with the files `config.attachments` names:
+ * `{ kind: "email", config: { toField: "owner.email", template:
+ * "contract-ending", attachments: ["contract"] } }`. Merge fields read the
+ * payload, then `config.data`, with `rule` as the rule's name.
+ */
+export function emailAction(options: EmailActionOptions): Action {
+  return defineAction({
+    kind: "email",
+    title: "Send an email",
+    run: async (call) => {
+      const { action, context, origin } = call;
+      const config = action.config;
+      const toField = textConfig(config, "toField");
+      const listed = config?.["to"];
+
+      const read =
+        toField === undefined ? undefined : readPath(context.payload, toField);
+
+      const recipients = [...new Set([listed, read].flat())].filter(
+        (value): value is string =>
+          typeof value === "string" && value.includes("@"),
+      );
+
+      if (recipients.length === 0) {
+        return invalid(
+          call,
+          "without a recipient (config.to or a filled config.toField)",
+        );
+      }
+
+      const templateKey = textConfig(config, "template");
+
+      const stored =
+        templateKey === undefined
+          ? undefined
+          : options.templates?.[templateKey];
+
+      if (templateKey !== undefined && stored === undefined) {
+        return invalid(call, `with the unknown template "${templateKey}"`);
+      }
+
+      const body: RuleEmailTemplate | undefined =
+        stored ??
+        (textConfig(config, "subject") === undefined
+          ? undefined
+          : {
+              subject: textConfig(config, "subject") ?? "",
+              ...(textConfig(config, "text") === undefined
+                ? {}
+                : { text: textConfig(config, "text") ?? "" }),
+              ...(textConfig(config, "html") === undefined
+                ? {}
+                : { html: textConfig(config, "html") ?? "" }),
+            });
+
+      if (body === undefined) {
+        return invalid(call, "without config.template or config.subject");
+      }
+
+      const data = config?.["data"];
+
+      const values: Readonly<Record<string, unknown>> = {
+        ...context.payload,
+        ...(typeof data === "object" && data !== null ? data : {}),
+        rule: origin.name,
+      };
+
+      const fill = (text: string, escape?: "html"): string =>
+        options.render === undefined
+          ? text
+          : options.render(text, values, escape);
+
+      const attachments: RuleEmailAttachment[] = [];
+      const names = config?.["attachments"];
+
+      for (const name of Array.isArray(names) ? names : []) {
+        const build =
+          typeof name === "string" ? options.attachments?.[name] : undefined;
+
+        if (build === undefined) {
+          return invalid(call, `with the unknown attachment "${String(name)}"`);
+        }
+
+        const file = await build(call);
+
+        if (file !== undefined) {
+          attachments.push(file);
+        }
+      }
+
+      const replyTo = textConfig(config, "replyTo");
+
+      for (const to of recipients) {
+        const sent = await options.mailer({
+          to,
+          subject: fill(body.subject),
+          ...(body.text === undefined ? {} : { text: fill(body.text) }),
+          ...(body.html === undefined ? {} : { html: fill(body.html, "html") }),
+          ...(replyTo === undefined ? {} : { replyTo }),
+          attachments,
+          key: recipients.length === 1 ? call.key : `${call.key}:${to}`,
+          ...(templateKey === undefined ? {} : { template: templateKey }),
+        });
+
+        if (!sent.ok) {
+          return sent;
+        }
+      }
+
+      return ok(recipients);
+    },
+  });
+}
+
 /** The part of the workflow editor client the action calls. */
 export interface RuleWorkflows {
   run(input: {
