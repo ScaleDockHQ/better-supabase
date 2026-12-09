@@ -24,6 +24,25 @@ describe("authErrorKind", () => {
     );
   });
 
+  it("reads a confirmation email Auth could not send as email-delivery", () => {
+    expect(
+      authErrorKind({
+        code: "unexpected_failure",
+        status: 500,
+        message: "Error sending confirmation email",
+      }),
+    ).toBe("email-delivery");
+    expect(authErrorKind({ message: "Error sending magic link email" })).toBe(
+      "email-delivery",
+    );
+    expect(authErrorKind({ code: "email_delivery_failed" })).toBe(
+      "email-delivery",
+    );
+    expect(authErrorKind({ code: "unexpected_failure", status: 500 })).toBe(
+      "retryable",
+    );
+  });
+
   it("falls back to the message, then to unknown", () => {
     expect(authErrorKind({ message: "Invalid login credentials" })).toBe(
       "invalid-credentials",

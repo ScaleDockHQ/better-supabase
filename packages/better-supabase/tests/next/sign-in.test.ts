@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { authErrorKind } from "../../src/auth/error-kind.ts";
 import { resolveAuth } from "../../src/auth/resolve.ts";
 import { ssrSession } from "../../src/auth/session.ts";
 import { createSupabase } from "../../src/core/define.ts";
@@ -938,6 +939,37 @@ describe("auth flows", () => {
     });
     expect(await sessionToken()).toBeUndefined();
   });
+
+  it.each([
+    {
+      status: 500,
+      code: "unexpected_failure",
+      msg: "Error sending confirmation email",
+    },
+    { status: 422, code: "hook_timeout", msg: "Failed to reach hook" },
+  ])(
+    "reports a confirmation email Auth could not send ($code)",
+    async ({ status, code, msg }) => {
+      const { bsb } = setup(() =>
+        Response.json(
+          { code, msg },
+          { status, headers: { "x-supabase-api-version": "2024-01-01" } },
+        ),
+      );
+
+      const signed = await createAuthFlows(bsb).signUp({
+        email: "a@b.test",
+        password: "pw",
+        redirectTo: CALLBACK,
+      });
+
+      expect(signed).toMatchObject({
+        ok: false,
+        error: { kind: "network", code: "email_delivery_failed" },
+      });
+      expect(authErrorKind(signed.error)).toBe("email-delivery");
+    },
+  );
 
   it("tells the app when a sign-up hits an existing account, without saying so in an error", async () => {
     const { bsb } = setup(() =>

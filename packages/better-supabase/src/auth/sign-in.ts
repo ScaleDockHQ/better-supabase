@@ -6,6 +6,7 @@ import type { DbError } from "../core/errors.ts";
 
 import { dbError } from "../core/errors.ts";
 import { isRecord } from "../core/guards.ts";
+import { authErrorKind } from "./error-kind.ts";
 
 export { safeRedirectPath } from "./safe-redirect.ts";
 
@@ -80,17 +81,30 @@ export interface AuthorizeUrlParams {
 
 /**
  * An auth-js error as a `DbError`. Auth's own message can tell whether an
- * account exists, so only its `code` is kept.
+ * account exists, so only its `code` is kept. When Auth could not send the
+ * email, or, for a call that sends one (`sendsEmail`), an Auth hook such as
+ * Send Email failed, it is a `network` error with the code
+ * `email_delivery_failed`, which `authErrorKind` reads as `email-delivery`.
  */
 export function authFailure(
   error: AuthError,
   what: string,
   timedOut: boolean,
+  sendsEmail = false,
 ): DbError {
   const code = error.code === undefined ? {} : { code: error.code };
 
   if (timedOut) {
     return dbError("timeout", `${what} timed out`);
+  }
+
+  if (
+    authErrorKind(error) === "email-delivery" ||
+    (sendsEmail && error.code?.startsWith("hook_") === true)
+  ) {
+    return dbError("network", `${what} could not send the email`, {
+      code: "email_delivery_failed",
+    });
   }
 
   if (error.name === "AuthInvalidTokenResponseError") {

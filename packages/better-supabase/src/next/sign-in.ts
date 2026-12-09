@@ -74,7 +74,11 @@ export interface PasskeySignInFinish {
 interface Flow {
   readonly auth: SupabaseClient["auth"];
   readonly writes: CookieWrite[];
-  failed(error: AuthError, what: string): ActionResult<never>;
+  failed(
+    error: AuthError,
+    what: string,
+    sendsEmail?: boolean,
+  ): ActionResult<never>;
   /** Like `failed`, for a passkey flow's `WebAuthnError` or `AuthError`. */
   passkeyFailed(error: Error, what: string): ActionResult<never>;
 }
@@ -322,10 +326,10 @@ function authFlows<C, P>(deps: AuthFlowDeps<C, P>): AuthFlows {
     return {
       auth: client.auth,
       writes,
-      failed: (error, what) => ({
+      failed: (error, what, sendsEmail) => ({
         ok: false,
         data: null,
-        error: authFailure(error, what, timedOut),
+        error: authFailure(error, what, timedOut, sendsEmail),
       }),
       passkeyFailed: (error, what) => ({
         ok: false,
@@ -370,7 +374,7 @@ function authFlows<C, P>(deps: AuthFlowDeps<C, P>): AuthFlows {
     await keep(started.writes);
 
     return error
-      ? started.failed(error, what)
+      ? started.failed(error, what, true)
       : { ok: true, data: null, error: null };
   };
 
