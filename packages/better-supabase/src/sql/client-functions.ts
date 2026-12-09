@@ -289,7 +289,7 @@ const CLIENT_FUNCTIONS: Readonly<Record<string, string>> = {
     "cancel_signature_request create_signature_request decline_signature_request get_signature_request list_signature_requests page_signature_requests sign_signature",
   "signing-keys":
     "create_signing_key delete_signing_keys note_signing_key_exp purge_signing_keys retire_signing_key signing_jwks signing_key",
-  sla: "check_sla_clocks record_sla_event sla_clocks_of sla_due_at start_sla_clocks upsert_sla_policy",
+  sla: "check_sla_clocks delete_sla_calendar list_sla_calendars record_sla_event sla_clocks_of sla_due_at start_sla_clocks upsert_sla_calendar upsert_sla_policy",
   sso: "check_sso_provider create_organization_domain delete_organization_domain organization_domain page_organization_domains page_sso_providers register_sso_provider scim_delete_group scim_delete_user scim_get_group scim_get_user scim_list_groups scim_list_users scim_save_group scim_save_user sso_domain_for sso_provider unregister_sso_provider update_organization_domain verify_organization_domain",
   "state-machine":
     "list_status_history list_status_stages pause_lifecycle resume_lifecycle set_lifecycle_flag status_state transition",

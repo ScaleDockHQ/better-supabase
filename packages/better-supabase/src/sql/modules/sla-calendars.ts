@@ -1,6 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { recordGuard } from "../record-guard.ts";
 import { fail, userGrant } from "../shared.ts";
 import {
   registeredIdMatches,
@@ -142,9 +143,15 @@ begin
   if v_tenant is null then
     return false;
   end if;
-  if not (${service} or ${ctx.scope.can("v_tenant", manage)}) then
-    ${fail("SLA_FORBIDDEN", "not allowed to manage service levels")}
-  end if;
+  ${recordGuard({
+    scope: ctx.scope,
+    tenant: "v_tenant",
+    read,
+    write: manage,
+    missing: "return false;",
+    forbidden: fail("SLA_FORBIDDEN", "not allowed to manage service levels"),
+    service,
+  })}
   delete from ${t("calendars")} x where x.${c("id")} = delete_sla_calendar.calendar;
   return true;
 end;

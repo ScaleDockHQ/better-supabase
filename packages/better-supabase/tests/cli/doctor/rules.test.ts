@@ -2800,6 +2800,22 @@ describe("attachments subject on block-wide keys (BS345)", () => {
     ]);
   });
 
+  it("skips a record-shares grant, which only widens who may write", async () => {
+    const shareGrant =
+      "((id = ANY (ARRAY( SELECT better_supabase.try_column_type(r.r, NULL::uuid) AS try_column_type FROM better_supabase.shared_record_ids('note'::text, 'write'::text) r(r)))) AND ( SELECT better_supabase.actor_may_write() AS actor_may_write))";
+
+    expect(
+      await run(
+        "BS345",
+        context(
+          withPolicies(tenantOnly, shareGrant),
+          {},
+          config({ note: { table: "notes" } }),
+        ),
+      ),
+    ).toEqual([]);
+  });
+
   it("passes a subject whose uploads follow the table's own update policies", async () => {
     expect(
       await run(

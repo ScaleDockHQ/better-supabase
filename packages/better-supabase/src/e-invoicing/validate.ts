@@ -357,20 +357,20 @@ interface Checker {
 }
 
 function checkCore(root: Tree, credit: boolean, check: Checker): void {
-  const require = (rule: string, present: unknown): void => {
+  const requireValue = (rule: string, present: unknown): void => {
     if (present === undefined) {
       check.fatal(rule);
     }
   };
 
-  require("BR-01", text(root, "CustomizationID"));
-  require("BR-02", text(root, "ID"));
-  require("BR-03", text(root, "IssueDate"));
-  require("BR-04", text(
-    root,
-    credit ? "CreditNoteTypeCode" : "InvoiceTypeCode",
-  ));
-  require("BR-05", text(root, "DocumentCurrencyCode"));
+  requireValue("BR-01", text(root, "CustomizationID"));
+  requireValue("BR-02", text(root, "ID"));
+  requireValue("BR-03", text(root, "IssueDate"));
+  requireValue(
+    "BR-04",
+    text(root, credit ? "CreditNoteTypeCode" : "InvoiceTypeCode"),
+  );
+  requireValue("BR-05", text(root, "DocumentCurrencyCode"));
 
   for (const [role, name, address, country] of [
     ["AccountingSupplierParty", "BR-06", "BR-08", "BR-09"],
@@ -379,9 +379,12 @@ function checkCore(root: Tree, credit: boolean, check: Checker): void {
     const party = child(child(root, role), "Party");
     const postal = child(party, "PostalAddress");
 
-    require(name, text(child(party, "PartyLegalEntity"), "RegistrationName"));
-    require(address, postal);
-    require(country, text(child(postal, "Country"), "IdentificationCode"));
+    requireValue(
+      name,
+      text(child(party, "PartyLegalEntity"), "RegistrationName"),
+    );
+    requireValue(address, postal);
+    requireValue(country, text(child(postal, "Country"), "IdentificationCode"));
   }
 
   const totals = child(root, "LegalMonetaryTotal");
@@ -390,10 +393,10 @@ function checkCore(root: Tree, credit: boolean, check: Checker): void {
   const inclusive = decimalOf(text(totals, "TaxInclusiveAmount"));
   const payable = decimalOf(text(totals, "PayableAmount"));
 
-  require("BR-12", lineTotal);
-  require("BR-13", exclusive);
-  require("BR-14", inclusive);
-  require("BR-15", payable);
+  requireValue("BR-12", lineTotal);
+  requireValue("BR-13", exclusive);
+  requireValue("BR-14", inclusive);
+  requireValue("BR-15", payable);
 
   const lines = children(root, credit ? "CreditNoteLine" : "InvoiceLine");
 

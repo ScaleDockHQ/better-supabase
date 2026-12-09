@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block sla@1 managed
--- @bsb-hash sha256:596a35b29642f119a630d17bead5a16015a4bbbeec55dc2da047801d5f340d2d
+-- @bsb-hash sha256:e13a2c65169db89c66f58d4a9546534907dd745981b0266027744accba57be66
 -- Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -343,6 +343,9 @@ begin
   end if;
   select x."tenant_id" into v_tenant from "better_supabase"."sla_calendars" x where x."id" = delete_sla_calendar.calendar;
   if v_tenant is null then
+    return false;
+  end if;
+  if not ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_tenant, 'sla.read'), false)) then
     return false;
   end if;
   if not ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_tenant, 'sla.manage'), false)) then
@@ -693,7 +696,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block sla@1 managed
--- @bsb-hash sha256:5d402e1d44d071310a837a1cd04c3f71cf0b6a249cb025f47054f4011587bcbe
+-- @bsb-hash sha256:f120f8e07381181c998ccc7ac695f13294191f9e663b4bc9224725df486bf695
 -- Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1042,6 +1045,9 @@ begin
   end if;
   select x."tenant_id" into v_tenant from "better_supabase"."sla_calendars" x where x."id" = delete_sla_calendar.calendar;
   if v_tenant is null then
+    return false;
+  end if;
+  if not ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_tenant, 'sla.read'), false)) then
     return false;
   end if;
   if not ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_tenant, 'sla.manage'), false)) then
@@ -1466,7 +1472,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block sla@1 managed
--- @bsb-hash sha256:bbedc0d78411d3ec95ef152b851add5297fca3ee9a23034b64f2151da874524a
+-- @bsb-hash sha256:afad5d8e64b239aee38d6881ed69baf5d8490b21e57aae0aa0a2e6d264ad3fb9
 -- Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1813,6 +1819,9 @@ begin
   end if;
   select x."tenant_id" into v_tenant from "app_private"."sla_calendars" x where x."id" = delete_sla_calendar.calendar;
   if v_tenant is null then
+    return false;
+  end if;
+  if not ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_tenant, 'sla.read'), false)) then
     return false;
   end if;
   if not ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_tenant, 'sla.manage'), false)) then
@@ -2163,7 +2172,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block sla@1 managed
--- @bsb-hash sha256:eb24ee376e30bf559599e0242ba1a58229e9e8c147e06595370c452b3e23861e
+-- @bsb-hash sha256:221732f39a3ad52e8b35c165276506de9cc5b3518679770e9c839f6b85b1345b
 -- Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2505,6 +2514,9 @@ begin
   end if;
   select x."tenant_id" into v_tenant from "better_supabase"."sla_calendars" x where x."id" = delete_sla_calendar.calendar;
   if v_tenant is null then
+    return false;
+  end if;
+  if not ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_tenant, 'sla.read'), false)) then
     return false;
   end if;
   if not ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_tenant, 'sla.manage'), false)) then
@@ -2946,7 +2958,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block sla@1 managed
--- @bsb-hash sha256:6d12ac383714061b9a51438fd768b9113e78ce9cccaddfa17b93ed1d65c27db8
+-- @bsb-hash sha256:777a337087794716c9849bc62892939b77458ff1da3dffac1b7b2d1500a8b1ae
 -- Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3278,6 +3290,9 @@ begin
   end if;
   select x."tenant_id" into v_tenant from "better_supabase"."sla_calendars" x where x."id" = delete_sla_calendar.calendar;
   if v_tenant is null then
+    return false;
+  end if;
+  if not ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_tenant, 'sla.read'), false)) then
     return false;
   end if;
   if not ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_tenant, 'sla.manage'), false)) then
@@ -3628,7 +3643,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block sla@1 managed
--- @bsb-hash sha256:7fecad0bc504515bb54902b2a8d1b29f99f09f0c93f2d4fac95b70e9e57d7420
+-- @bsb-hash sha256:75aa2d07d7b139e8842cd3657a1971baf8cf7ff9d288526cbda287d535158ea3
 -- Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3970,6 +3985,9 @@ begin
   end if;
   select x."org_id" into v_tenant from "better_supabase"."sla_calendars" x where x."id" = delete_sla_calendar.calendar;
   if v_tenant is null then
+    return false;
+  end if;
+  if not ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_tenant, 'sla.read'), false)) then
     return false;
   end if;
   if not ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_tenant, 'sla.manage'), false)) then

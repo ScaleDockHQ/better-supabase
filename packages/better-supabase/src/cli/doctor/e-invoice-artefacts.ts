@@ -1,7 +1,7 @@
-import type { EInvoiceArtefactSet } from "../../e-invoicing/artefacts.ts";
+import type { EInvoiceArtefactSet } from "../../e-invoicing/index.ts";
 import type { DoctorContext, FindingInput, Rule } from "./rules.ts";
 
-import { E_INVOICE_ARTEFACTS } from "../../e-invoicing/artefacts.ts";
+import { E_INVOICE_ARTEFACTS } from "../../e-invoicing/index.ts";
 
 /** Today as `YYYY-MM-DD` in UTC. */
 const today = (): string => new Date().toISOString().slice(0, 10);

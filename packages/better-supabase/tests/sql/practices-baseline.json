@@ -61,7 +61,7 @@
     "row-triggers": 18
   },
   "assignment": {
-    "security-definer-functions": 36
+    "security-definer-functions": 48
   },
   "attachments": {
     "security-definer-functions": 71,
@@ -274,7 +274,7 @@
     "row-triggers": 6
   },
   "invoices": {
-    "security-definer-functions": 425,
+    "security-definer-functions": 443,
     "row-triggers": 18
   },
   "knowledge": {
@@ -533,7 +533,7 @@
     "row-triggers": 5
   },
   "sla": {
-    "security-definer-functions": 24
+    "security-definer-functions": 49
   },
   "sso": {
     "security-definer-functions": 78
