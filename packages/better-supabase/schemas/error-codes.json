@@ -2717,8 +2717,19 @@
     "message": "the import is not running"
   },
   {
+    "code": "IMPORT_RUN_STALE"
+  },
+  {
     "code": "IMPORT_SERIES_DECREASE",
     "message": "the reading is below the previous one and was stored with reason import"
+  },
+  {
+    "code": "IMPORT_STAGING_CLOSED",
+    "message": "the import"
+  },
+  {
+    "code": "IMPORT_STAGING_OPEN",
+    "message": "the import"
   },
   {
     "code": "IMPORT_STATUS_MISMATCH",
@@ -3408,7 +3419,7 @@
   },
   {
     "code": "INVOICE_PURCHASE_ORDER_UNSUPPORTED",
-    "message": "purchase orders need the inventory block"
+    "message": "purchase orders need the inventory block or the app"
   },
   {
     "code": "INVOICE_QUOTE_NOT_ACCEPTED",

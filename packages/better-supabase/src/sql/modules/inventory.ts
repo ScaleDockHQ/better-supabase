@@ -943,6 +943,7 @@ export const INVENTORY: BlockSqlDefinition = {
     "approvals",
     "inspections",
     "templates",
+    "orders",
   ],
   target: "schema",
   modes: ["managed", "custom"],

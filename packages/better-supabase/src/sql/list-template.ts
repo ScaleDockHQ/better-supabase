@@ -118,9 +118,12 @@ export function searchPattern(filters = "v_filters"): string {
     else '%' || replace(replace(replace(${text}, '\\', '\\\\'), '%', '\\%'), '_', '\\_') || '%' end`;
 }
 
-/** The first value of a list filter as text (a scalar is its own first value). */
+/**
+ * The first value of a list filter as text (a scalar is its own first value). A
+ * missing, null or empty filter, `[]` included, reads as null.
+ */
 export function filterFirst(key: string, filters = "v_filters"): string {
-  return `nullif(coalesce(${filters} #>> '{${key},0}', ${filters} ->> '${key}'), '')`;
+  return `nullif(case when jsonb_typeof(${filters} -> '${key}') = 'array' then ${filters} #>> '{${key},0}' else ${filters} ->> '${key}' end, '')`;
 }
 
 /**

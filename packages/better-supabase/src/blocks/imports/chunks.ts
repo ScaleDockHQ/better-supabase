@@ -9,9 +9,12 @@ export interface ImportChunkOutcome {
   /**
    * `processed` after this call wrote the chunk, `done` when an earlier call
    * had, `skipped` when the chunk is missing or another worker holds it, and
-   * `failed` when `fail` marked it (store it again to retry).
+   * `failed` when `fail` marked it (store it again to retry). `skipped` also
+   * covers a run that is no longer running. `waiting` means an earlier wave of
+   * the run still has open chunks: the chunk went back on the `imports` queue
+   * with a delay, so the job succeeded without spending an attempt.
    */
-  readonly status: "processed" | "done" | "skipped" | "failed";
+  readonly status: "processed" | "done" | "skipped" | "failed" | "waiting";
   /** The message `fail` gave, for a failed chunk. */
   readonly message?: string;
   readonly inserted?: number;
@@ -66,7 +69,17 @@ export interface ImportChunks {
     message: string;
     final?: boolean;
   }): AsyncResult<boolean>;
-  progress(runId: string): AsyncResult<ImportChunkProgress>;
+  /** Chunk counts, and whether `closeStaging` ran for the run. */
+  progress(
+    runId: string,
+  ): AsyncResult<ImportChunkProgress & { readonly stagingClosed: boolean }>;
+  /**
+   * Marks that every chunk of the run is stored: `store` refuses new chunks
+   * with `IMPORT_STAGING_CLOSED`, and with `chunks.requireClosedStaging`
+   * `finishRun` waits for it (`IMPORT_STAGING_OPEN`). Answers when staging
+   * closed; closing again keeps the first time.
+   */
+  closeStaging(runId: string): AsyncResult<Temporal.Instant>;
   /**
    * Writes every pending chunk of a dry run in one transaction, in wave order,
    * and rolls it back at the end, so a later entity resolves the rows an
@@ -129,8 +142,8 @@ export interface ImportChunkAttempt {
  * A queue job handler for the `imports` queue: it processes the chunk the job
  * names and throws a failure so the queue retries it. On the job's last attempt
  * it first marks the chunk failed with `final`, so the run fails instead of
- * waiting for a chunk no worker will write. A chunk that is done or held by
- * another worker is a success.
+ * waiting for a chunk no worker will write. A chunk that is done, held by
+ * another worker or waiting for an earlier wave is a success.
  */
 export function importChunkHandler(
   imports: Pick<Imports, "chunks">,

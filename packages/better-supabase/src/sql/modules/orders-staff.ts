@@ -3,6 +3,7 @@ import type { OrdersNames } from "./orders-shared.ts";
 
 import { fail, userGrant } from "../shared.ts";
 import { allocateLines } from "./orders-documents.ts";
+import { staffCreditSql, withCreditWarnings } from "./orders-procurement.ts";
 import {
   columns,
   hiddenGuard,
@@ -136,6 +137,17 @@ ${userGrant(`${fn("release_order_hold")}(uuid)`)}
 `
     : "";
 
+  const credit = staffCreditSql(ctx, {
+    customer: "v_order.customer",
+    party: ctx.has("orders", "partyId")
+      ? `(select x.${o("partyId")} from ${orders} x where x.${o("id")} = v_order.id)`
+      : "null",
+    tenant: "v_order.tenant",
+    currency: "v_order.currency",
+    amount: "v_order.total",
+    exclude: "v_order.id",
+  });
+
   return `
 -- Confirms a draft order: it is allocated stock at the best location (or
 -- location), the rest on backorder, and records order.placed. A draft that
@@ -150,16 +162,16 @@ declare
   v_order record;
   v_line record;
   v_allocation jsonb;
-  v_claims text;
+  v_claims text;${credit === "" ? "" : "\n  v_warnings jsonb;"}
 begin
   ${load("confirm_draft_order.order_id")}
   ${hiddenGuard(names, names.manage, "v_order.tenant", missing)}
   if v_order.status::text <> 'draft' then
     ${fail("ORDERS_TRANSITION_INVALID", "only a draft order can be confirmed", "55000")}
-  end if;
+  end if;${credit}
   perform ${fn("order_transition")}(v_order.id, 'confirmed');${allocateLines(ctx, "confirm_draft_order.location")}
   ${placed}
-  return ${fn("order_json")}(v_order.id);
+  return ${withCreditWarnings(credit, `${fn("order_json")}(v_order.id)`)};
 end;
 $$;
 ${userGrant(`${fn("confirm_draft_order")}(uuid, uuid)`)}

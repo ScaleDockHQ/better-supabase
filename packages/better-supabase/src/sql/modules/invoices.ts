@@ -85,7 +85,12 @@ import {
   OPEN_ITEMS_TABLE,
   rebuildOpenItemsData,
 } from "./invoices-open-store.ts";
-import { PURCHASE_COLUMNS, purchaseNames } from "./invoices-purchase.ts";
+import {
+  PURCHASE_COLUMNS,
+  PURCHASE_ORDER_LINES_TABLE,
+  PURCHASE_ORDERS_TABLE,
+  purchaseNames,
+} from "./invoices-purchase.ts";
 import { repairContract } from "./invoices-repair.ts";
 import {
   LINE_SOURCES_TABLE,
@@ -368,6 +373,8 @@ const NAMES: BlockSqlNames = {
     approvals: APPROVALS_TABLE,
     eEndpoints: E_ENDPOINTS_TABLE,
     eDeliveries: E_DELIVERIES_TABLE,
+    purchaseOrders: PURCHASE_ORDERS_TABLE,
+    purchaseOrderLines: PURCHASE_ORDER_LINES_TABLE,
   },
 };
 

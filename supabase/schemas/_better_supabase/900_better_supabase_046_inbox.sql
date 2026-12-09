@@ -1,6 +1,6 @@
 -- better-supabase module: inbox
 -- @bsb-block inbox@11 managed
--- @bsb-hash sha256:064e9133ee9eb3ad6031451cf675d56e56272403fa3e078b8e3556295b2f5a1b
+-- @bsb-hash sha256:646a44daed0f8b36f48a263977b63a8c5833212a4f0ec216eedc08bd8a749489
 -- Conversations with contacts across the in-app widget and chat channels, on the messaging core: inboxes, members and teams, contacts who are people of the contacts block, messages and internal notes with scanned files, mentions, assignment, bot hand-off, read state, delivery status, stored webhook events, message templates, scheduled replies and reply drafts, including ai drafts staff review. Staff read with inbox.read; contacts read their own conversations without the notes; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1582,7 +1582,7 @@ declare
   v_filters jsonb := coalesce(page_inbox_conversations.filters, '{}'::jsonb);
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
-  v_assignee text := nullif(coalesce(v_filters #>> '{assignee,0}', v_filters ->> 'assignee'), '');
+  v_assignee text := nullif(case when jsonb_typeof(v_filters -> 'assignee') = 'array' then v_filters #>> '{assignee,0}' else v_filters ->> 'assignee' end, '');
   v_sla_minutes integer;
   v_tags uuid[];
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
@@ -1613,11 +1613,11 @@ begin
     v_tags := array(select jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'tagId') = 'array' then v_filters -> 'tagId' else jsonb_build_array(v_filters -> 'tagId') end))::uuid[];
   end if;
   v_sla_minutes := 60;
-  if nullif(coalesce(v_filters #>> '{slaMinutes,0}', v_filters ->> 'slaMinutes'), '') is not null then
-    if nullif(coalesce(v_filters #>> '{slaMinutes,0}', v_filters ->> 'slaMinutes'), '') !~ '^[1-9][0-9]{0,5}$' then
+  if nullif(case when jsonb_typeof(v_filters -> 'slaMinutes') = 'array' then v_filters #>> '{slaMinutes,0}' else v_filters ->> 'slaMinutes' end, '') is not null then
+    if nullif(case when jsonb_typeof(v_filters -> 'slaMinutes') = 'array' then v_filters #>> '{slaMinutes,0}' else v_filters ->> 'slaMinutes' end, '') !~ '^[1-9][0-9]{0,5}$' then
       raise exception 'slaMinutes is a whole number of minutes, at least 1' using errcode = '22023', hint = 'INBOX_INVALID';
     end if;
-    v_sla_minutes := nullif(coalesce(v_filters #>> '{slaMinutes,0}', v_filters ->> 'slaMinutes'), '')::integer;
+    v_sla_minutes := nullif(case when jsonb_typeof(v_filters -> 'slaMinutes') = 'array' then v_filters #>> '{slaMinutes,0}' else v_filters ->> 'slaMinutes' end, '')::integer;
   end if;
   if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then v_filters -> 'inboxId' when jsonb_typeof(v_filters -> 'inboxId') in ('string', 'number') then jsonb_build_array(v_filters -> 'inboxId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'teamId') = 'array' then v_filters -> 'teamId' when jsonb_typeof(v_filters -> 'teamId') in ('string', 'number') then jsonb_build_array(v_filters -> 'teamId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'contactId') = 'array' then v_filters -> 'contactId' when jsonb_typeof(v_filters -> 'contactId') in ('string', 'number') then jsonb_build_array(v_filters -> 'contactId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
     raise exception 'inboxId, teamId and contactId are uuids' using errcode = '22023', hint = 'INBOX_INVALID';

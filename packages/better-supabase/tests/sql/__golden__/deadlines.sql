@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_172_deadlines.sql
 -- better-supabase module: deadlines
 -- @bsb-block deadlines@2 managed
--- @bsb-hash sha256:e574ca4380c05f0531718de4eea91eea474cfcc55403b366c7a6bfad98bf8c5b
+-- @bsb-hash sha256:9478ae64542274e51efe4ee0a2ed08650ac05876130ec8e82b8017f9ecd6b908
 -- Platform-owned rule sets per jurisdiction and kind, versioned and approved once with a content hash: ordered groups of rules with conditions, exceptions, a deadline grammar, a counting block with holidays and opaque meta. Each group yields a subject's deadline from its facts: due on a date (one per month for a periodic rule), unknown with the facts still missing, pending, undated, or not covered, not applicable, not required or barred; recomputed when facts arrive and satisfied by a recorded action.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1732,7 +1732,7 @@ begin
     raise exception 'filters must be an object' using errcode = '22023', hint = 'DEADLINE_INVALID';
   end if;
   begin
-    v_before := nullif(coalesce(v_filters #>> '{dueBefore,0}', v_filters ->> 'dueBefore'), '')::date;
+    v_before := nullif(case when jsonb_typeof(v_filters -> 'dueBefore') = 'array' then v_filters #>> '{dueBefore,0}' else v_filters ->> 'dueBefore' end, '')::date;
   exception when others then
     raise exception 'dueBefore must be a date' using errcode = '22023', hint = 'DEADLINE_INVALID';
   end;
@@ -2177,7 +2177,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_172_deadlines.sql
 -- better-supabase module: deadlines
 -- @bsb-block deadlines@2 managed
--- @bsb-hash sha256:c89ffb9a4d6fe6a94faf16380606c54bec47b20c20668ef2db8a6aae9c424a4f
+-- @bsb-hash sha256:3cef377a8a41395d9c4683efeec89299669d817c461a71bef4effbca0c8a379c
 -- Platform-owned rule sets per jurisdiction and kind, versioned and approved once with a content hash: ordered groups of rules with conditions, exceptions, a deadline grammar, a counting block with holidays and opaque meta. Each group yields a subject's deadline from its facts: due on a date (one per month for a periodic rule), unknown with the facts still missing, pending, undated, or not covered, not applicable, not required or barred; recomputed when facts arrive and satisfied by a recorded action.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3937,7 +3937,7 @@ begin
     raise exception 'filters must be an object' using errcode = '22023', hint = 'DEADLINE_INVALID';
   end if;
   begin
-    v_before := nullif(coalesce(v_filters #>> '{dueBefore,0}', v_filters ->> 'dueBefore'), '')::date;
+    v_before := nullif(case when jsonb_typeof(v_filters -> 'dueBefore') = 'array' then v_filters #>> '{dueBefore,0}' else v_filters ->> 'dueBefore' end, '')::date;
   exception when others then
     raise exception 'dueBefore must be a date' using errcode = '22023', hint = 'DEADLINE_INVALID';
   end;
@@ -4385,7 +4385,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_172_deadlines.sql
 -- better-supabase module: deadlines
 -- @bsb-block deadlines@2 managed
--- @bsb-hash sha256:49f3b1cdbb1639d6030f0ab70930a641bed0e72773f1d66e5ddc8670969e092a
+-- @bsb-hash sha256:cd71a65a7d3c2c323f42adf105de8eca1068f2f84c146bf0e6ea099725a0432a
 -- Platform-owned rule sets per jurisdiction and kind, versioned and approved once with a content hash: ordered groups of rules with conditions, exceptions, a deadline grammar, a counting block with holidays and opaque meta. Each group yields a subject's deadline from its facts: due on a date (one per month for a periodic rule), unknown with the facts still missing, pending, undated, or not covered, not applicable, not required or barred; recomputed when facts arrive and satisfied by a recorded action.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6121,7 +6121,7 @@ begin
     raise exception 'filters must be an object' using errcode = '22023', hint = 'DEADLINE_INVALID';
   end if;
   begin
-    v_before := nullif(coalesce(v_filters #>> '{dueBefore,0}', v_filters ->> 'dueBefore'), '')::date;
+    v_before := nullif(case when jsonb_typeof(v_filters -> 'dueBefore') = 'array' then v_filters #>> '{dueBefore,0}' else v_filters ->> 'dueBefore' end, '')::date;
   exception when others then
     raise exception 'dueBefore must be a date' using errcode = '22023', hint = 'DEADLINE_INVALID';
   end;
@@ -6566,7 +6566,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_172_deadlines.sql
 -- better-supabase module: deadlines
 -- @bsb-block deadlines@2 managed
--- @bsb-hash sha256:00f656db8bdbd3770c157d751f3e00a3801be6925acedd83e2b743b5721363c8
+-- @bsb-hash sha256:536313f19974ff78dfbf0c85b6f569c939fbffcd59a5e9a37af5175c4c732ba1
 -- Platform-owned rule sets per jurisdiction and kind, versioned and approved once with a content hash: ordered groups of rules with conditions, exceptions, a deadline grammar, a counting block with holidays and opaque meta. Each group yields a subject's deadline from its facts: due on a date (one per month for a periodic rule), unknown with the facts still missing, pending, undated, or not covered, not applicable, not required or barred; recomputed when facts arrive and satisfied by a recorded action.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8297,7 +8297,7 @@ begin
     raise exception 'filters must be an object' using errcode = '22023', hint = 'DEADLINE_INVALID';
   end if;
   begin
-    v_before := nullif(coalesce(v_filters #>> '{dueBefore,0}', v_filters ->> 'dueBefore'), '')::date;
+    v_before := nullif(case when jsonb_typeof(v_filters -> 'dueBefore') = 'array' then v_filters #>> '{dueBefore,0}' else v_filters ->> 'dueBefore' end, '')::date;
   exception when others then
     raise exception 'dueBefore must be a date' using errcode = '22023', hint = 'DEADLINE_INVALID';
   end;
@@ -8872,7 +8872,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_172_deadlines.sql
 -- better-supabase module: deadlines
 -- @bsb-block deadlines@2 managed
--- @bsb-hash sha256:1c61f984f4177a72d70f1e7fe01b102267c6d8c43c123d1b9b952a8e4e9417d9
+-- @bsb-hash sha256:6a5157c70dee216d8c9d64e01941ff2ee49b124d89032f9048dfdd41d9f8fca4
 -- Platform-owned rule sets per jurisdiction and kind, versioned and approved once with a content hash: ordered groups of rules with conditions, exceptions, a deadline grammar, a counting block with holidays and opaque meta. Each group yields a subject's deadline from its facts: due on a date (one per month for a periodic rule), unknown with the facts still missing, pending, undated, or not covered, not applicable, not required or barred; recomputed when facts arrive and satisfied by a recorded action.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10592,7 +10592,7 @@ begin
     raise exception 'filters must be an object' using errcode = '22023', hint = 'DEADLINE_INVALID';
   end if;
   begin
-    v_before := nullif(coalesce(v_filters #>> '{dueBefore,0}', v_filters ->> 'dueBefore'), '')::date;
+    v_before := nullif(case when jsonb_typeof(v_filters -> 'dueBefore') = 'array' then v_filters #>> '{dueBefore,0}' else v_filters ->> 'dueBefore' end, '')::date;
   exception when others then
     raise exception 'dueBefore must be a date' using errcode = '22023', hint = 'DEADLINE_INVALID';
   end;
@@ -11037,7 +11037,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_172_deadlines.sql
 -- better-supabase module: deadlines
 -- @bsb-block deadlines@2 managed
--- @bsb-hash sha256:4aee413c7a3f887681a2c9a6f1eb0446e4798838ae41a8d8982d1ca29a9795fe
+-- @bsb-hash sha256:7e6b9ccb5760fe21f160e20fdf99bae8b16d706bb39b8313487997620dde8436
 -- Platform-owned rule sets per jurisdiction and kind, versioned and approved once with a content hash: ordered groups of rules with conditions, exceptions, a deadline grammar, a counting block with holidays and opaque meta. Each group yields a subject's deadline from its facts: due on a date (one per month for a periodic rule), unknown with the facts still missing, pending, undated, or not covered, not applicable, not required or barred; recomputed when facts arrive and satisfied by a recorded action.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12768,7 +12768,7 @@ begin
     raise exception 'filters must be an object' using errcode = '22023', hint = 'DEADLINE_INVALID';
   end if;
   begin
-    v_before := nullif(coalesce(v_filters #>> '{dueBefore,0}', v_filters ->> 'dueBefore'), '')::date;
+    v_before := nullif(case when jsonb_typeof(v_filters -> 'dueBefore') = 'array' then v_filters #>> '{dueBefore,0}' else v_filters ->> 'dueBefore' end, '')::date;
   exception when others then
     raise exception 'dueBefore must be a date' using errcode = '22023', hint = 'DEADLINE_INVALID';
   end;
