@@ -157,41 +157,84 @@ export interface ReadTracker {
   readonly wrap: <T>(root: ReadRoot, value: T) => T;
 }
 
+/** The reads recorded under one path, and the proxies handed out below it. */
+interface TrackedNode {
+  readonly root: ReadRoot;
+  readonly path: readonly string[];
+  /** One read per kind and key below `path` (`""` for `path` itself). */
+  readonly reads: Map<string, Read>;
+  /** The proxy for each own key holding a plain object or array. */
+  readonly children: Map<
+    string,
+    { readonly real: object; readonly proxy: object }
+  >;
+}
+
 /**
  * A tracker for one render. The proxies forward to the real values, hold a
  * stand-in target (so a frozen input never breaks a proxy invariant) and hand
  * out proxies for nested plain objects and arrays. A map, set or class instance
  * is returned as it is and recorded as a whole.
+ *
+ * Each path gets one proxy for the life of the tracker, so reading the same
+ * nested value twice gives the same object, as it does without tracking, and
+ * the reads under a path are kept with it, keyed by kind and key, so a read
+ * already recorded costs a lookup and no new text. Everything lives in the
+ * tracker's closure and goes when the tracker does.
  */
 export function createReadTracker(): ReadTracker {
-  const reads = new Map<string, Read>();
+  const nodes: TrackedNode[] = [];
+
+  const roots = new Map<
+    ReadRoot,
+    { readonly real: object; readonly proxy: object }
+  >();
+
   let blocked = false;
 
+  /** Records a read of `key` below `node` (`""` for the node itself). */
   const record = (
-    root: ReadRoot,
-    path: readonly string[],
+    node: TrackedNode,
+    key: string,
     kind: Read["kind"],
-    seen: string | undefined,
+    seen: () => string | undefined,
   ): void => {
-    if (seen === undefined) {
+    const id = `${kind}\u0000${key}`;
+
+    if (node.reads.has(id)) {
+      return;
+    }
+
+    const text = seen();
+
+    if (text === undefined) {
       blocked = true;
 
       return;
     }
 
-    reads.set(`${root}\u0000${kind}\u0000${path.join("\u0000")}`, {
-      root,
-      path,
+    node.reads.set(id, {
+      root: node.root,
+      path: key === "" && kind === "keys" ? node.path : [...node.path, key],
       kind,
-      seen,
+      seen: text,
     });
   };
 
-  const view = (
-    real: object,
-    root: ReadRoot,
-    path: readonly string[],
-  ): object => {
+  /** `record` for a read of the node's own path (the root's type). */
+  const recordOwn = (
+    node: TrackedNode,
+    kind: Read["kind"],
+    seen: string,
+  ): void => {
+    const id = `${kind}\u0000`;
+
+    if (!node.reads.has(id)) {
+      node.reads.set(id, { root: node.root, path: node.path, kind, seen });
+    }
+  };
+
+  const view = (real: object, node: TrackedNode): object => {
     const proxy = new Proxy(Array.isArray(real) ? [] : {}, {
       get(_target, key) {
         if (typeof key === "symbol") {
@@ -207,13 +250,10 @@ export function createReadTracker(): ReadTracker {
             const found = real.includes(search, from);
 
             if (typeof search === "string" && from === undefined) {
-              record(root, [...path, search], "member", found ? "1" : "0");
+              record(node, search, "member", () => (found ? "1" : "0"));
             } else {
               for (const [index, item] of real.entries()) {
-                record(
-                  root,
-                  [...path, String(index)],
-                  "value",
+                record(node, String(index), "value", () =>
                   digest(stableText(item) ?? ""),
                 );
               }
@@ -229,10 +269,8 @@ export function createReadTracker(): ReadTracker {
           return (real as Record<string, unknown>)[key];
         }
 
-        const child = [...path, key];
-
         if (!own) {
-          record(root, child, "has", "0");
+          record(node, key, "has", () => "0");
 
           return;
         }
@@ -241,9 +279,9 @@ export function createReadTracker(): ReadTracker {
         const value = (real as Record<string, unknown>)[key];
 
         if (trackable(value)) {
-          record(root, child, "type", kindOf(value));
+          record(node, key, "type", () => kindOf(value));
 
-          return view(value, root, child);
+          return childOf(node, key, value);
         }
 
         if (typeof value === "function" || typeof value === "symbol") {
@@ -252,14 +290,13 @@ export function createReadTracker(): ReadTracker {
           return value;
         }
 
-        const text = stableText(value);
         const object = typeof value === "object" && value !== null;
-        record(
-          root,
-          child,
-          object ? "whole" : "value",
-          text === undefined ? undefined : digest(text),
-        );
+
+        record(node, key, object ? "whole" : "value", () => {
+          const text = stableText(value);
+
+          return text === undefined ? undefined : digest(text);
+        });
 
         return value;
       },
@@ -267,10 +304,7 @@ export function createReadTracker(): ReadTracker {
         const present = Reflect.has(real, key);
 
         if (typeof key === "string") {
-          record(
-            root,
-            [...path, key],
-            "has",
+          record(node, key, "has", () =>
             Object.hasOwn(real, key) ? "1" : "0",
           );
         }
@@ -280,10 +314,7 @@ export function createReadTracker(): ReadTracker {
       ownKeys() {
         const keys = Reflect.ownKeys(real);
 
-        record(
-          root,
-          path,
-          "keys",
+        record(node, "", "keys", () =>
           digest(JSON.stringify(keys.filter((key) => typeof key === "string"))),
         );
 
@@ -337,18 +368,57 @@ export function createReadTracker(): ReadTracker {
     return proxy;
   };
 
+  /** The one proxy of `value` at `key` below `parent`. */
+  const childOf = (parent: TrackedNode, key: string, value: object): object => {
+    const held = parent.children.get(key);
+
+    if (held?.real === value) {
+      return held.proxy;
+    }
+
+    const node: TrackedNode = {
+      root: parent.root,
+      path: [...parent.path, key],
+      reads: new Map(),
+      children: new Map(),
+    };
+
+    nodes.push(node);
+    const proxy = view(value, node);
+    parent.children.set(key, { real: value, proxy });
+
+    return proxy;
+  };
+
   return {
-    reads: () => [...reads.values()],
+    reads: () => nodes.flatMap((node) => [...node.reads.values()]),
     uncacheable: () => blocked,
     wrap<T>(root: ReadRoot, value: T): T {
       if (!trackable(value)) {
         return value;
       }
 
-      record(root, [], "type", kindOf(value));
+      const held = roots.get(root);
+
+      if (held?.real === value) {
+        // SAFETY: the held proxy was made from `value`, so it has its type.
+        return held.proxy as T;
+      }
+
+      const node: TrackedNode = {
+        root,
+        path: [],
+        reads: new Map(),
+        children: new Map(),
+      };
+
+      nodes.push(node);
+      recordOwn(node, "type", kindOf(value));
+      const proxy = view(value, node);
+      roots.set(root, { real: value, proxy });
 
       // SAFETY: the proxy forwards every operation to `value`, so it has the type of `value`.
-      return view(value, root, []) as T;
+      return proxy as T;
     },
   };
 }
