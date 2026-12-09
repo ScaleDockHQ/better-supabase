@@ -435,7 +435,7 @@
     "brotli": 439354
   },
   "/[locale]/(app)/customers/page": {
-    "raw": 1685306,
+    "raw": 1686341,
     "gzip": 541254,
     "brotli": 471947
   },
@@ -915,12 +915,12 @@
     "brotli": 419050
   },
   "/[locale]/(app)/risks/page": {
-    "raw": 1667856,
+    "raw": 1668895,
     "gzip": 534209,
     "brotli": 465756
   },
   "/[locale]/(app)/rules/[rule]/page": {
-    "raw": 1495301,
+    "raw": 1497464,
     "gzip": 483324,
     "brotli": 421583
   },
@@ -1350,7 +1350,7 @@
     "brotli": 457256
   },
   "/[locale]/(app)/workflows/runs/[run]/page": {
-    "raw": 1403665,
+    "raw": 1404814,
     "gzip": 450012,
     "brotli": 391866
   },
@@ -1360,7 +1360,7 @@
     "brotli": 459167
   },
   "/[locale]/(app)/workflows/templates/page": {
-    "raw": 1350484,
+    "raw": 1351542,
     "gzip": 432558,
     "brotli": 376618
   },
