@@ -128,6 +128,21 @@ describe.skipIf(!live)("organizations member guards", () => {
         member.id,
       ]);
       expect(await role(member)).toBe("owner");
+
+      // The identity checks keep their own trigger under an external guard,
+      // and it runs before the app's.
+      await s.client.query(`
+        grant update on ${schema}.team_members to authenticated;
+        create policy bsb_test_update on ${schema}.team_members for update to authenticated
+          using (true) with check (true);
+      `);
+      await s.asRole(admin);
+      expect(
+        await s.hint(
+          `update ${schema}.team_members set user_id = $3 where organization_id = $1 and user_id = $2`,
+          [organization, member.id, admin.id],
+        ),
+      ).toBe("ORGANIZATION_MEMBER_IDENTITY");
     } finally {
       await s.close();
     }
@@ -183,6 +198,121 @@ describe.skipIf(!live)("organizations member guards", () => {
       expect(await role(newcomer)).toBe("owner");
       expect(await role(member)).toBe("viewer");
       expect(await role(owner)).toBe("owner");
+    } finally {
+      await s.close();
+    }
+  });
+
+  it("refuses a client write that moves a membership to another user or tenant, or inserts one", async () => {
+    const s = await BlockSession.open(pool);
+
+    try {
+      await s.install(["organizations"]);
+      const owner = await s.user("owner");
+      const admin = await s.user("admin");
+      const member = await s.user("member");
+      const outsider = await s.user("outsider");
+      const organization = await s.organization(owner, { admin, member });
+      const other = await s.organization(owner, { admin });
+      // An app policy that lets members write membership rows, as an app's own
+      // member-update rule would.
+      await s.client.query(`
+        grant insert, update on better_supabase.memberships to authenticated;
+        create policy bsb_test_insert on better_supabase.memberships for insert to authenticated
+          with check (true);
+        create policy bsb_test_update on better_supabase.memberships for update to authenticated
+          using (true) with check (true);
+      `);
+
+      await s.asRole(admin);
+
+      const move = (column: string, value: string) =>
+        s.hint(
+          `update better_supabase.memberships set ${column} = $3 where organization_id = $1 and user_id = $2`,
+          [organization, member.id, value],
+        );
+
+      expect(await move("user_id", outsider.id)).toBe(
+        "ORGANIZATION_MEMBER_IDENTITY",
+      );
+      expect(await move("organization_id", other)).toBe(
+        "ORGANIZATION_MEMBER_IDENTITY",
+      );
+      expect(
+        await s.hint(
+          "insert into better_supabase.memberships (organization_id, user_id, role) values ($1, $2, 'viewer')",
+          [organization, outsider.id],
+        ),
+      ).toBe("ORGANIZATION_MEMBER_INSERT");
+      // A role change through the same policy still goes to the role guard.
+      expect(await move("role", "viewer")).toBe("no error");
+
+      // The block's own functions still seat and move members.
+      await s.as(owner);
+      expect(
+        await s.hint("better_supabase.update_member_role($1, $2, 'member')", [
+          organization,
+          member.id,
+        ]),
+      ).toBe("no error");
+    } finally {
+      await s.close();
+    }
+  });
+
+  it("lets a client insert a membership only with the named insert key for that organization", async () => {
+    const s = await BlockSession.open(pool);
+
+    try {
+      // The admin role holds members.update_role, a plain member does not.
+      await s.install(["organizations"], {
+        modules: {
+          organizations: {
+            permissions: { insertMember: "members.update_role" },
+          },
+        },
+      });
+      const owner = await s.user("owner");
+      const admin = await s.user("admin");
+      const member = await s.user("member");
+      const elsewhere = await s.user("elsewhere");
+      const newcomer = await s.user("newcomer");
+      const climber = await s.user("climber");
+      const organization = await s.organization(owner, { admin, member });
+      const other = await s.organization(elsewhere, { member: admin });
+      await s.client.query(`
+        grant insert on better_supabase.memberships to authenticated;
+        create policy bsb_test_insert on better_supabase.memberships for insert to authenticated
+          with check (true);
+      `);
+
+      const insert = (tenant: string, user: { id: string }, role: string) =>
+        s.hint(
+          "insert into better_supabase.memberships (organization_id, user_id, role) values ($1, $2, $3)",
+          [tenant, user.id, role],
+        );
+
+      await s.asRole(admin);
+      expect(await insert(organization, newcomer, "viewer")).toBe("no error");
+      // The role ceiling still applies to an inserted row.
+      expect(await insert(organization, climber, "owner")).toBe(
+        "ORGANIZATION_ROLE_CEILING",
+      );
+      // The key counts only for the row's own organization.
+      expect(await insert(other, climber, "viewer")).toBe(
+        "ORGANIZATION_MEMBER_INSERT",
+      );
+
+      await s.asRole(member);
+      expect(await insert(organization, climber, "viewer")).toBe(
+        "ORGANIZATION_MEMBER_INSERT",
+      );
+
+      // Nobody seats themselves into an organization where they hold nothing.
+      await s.asRole(climber);
+      expect(await insert(organization, climber, "viewer")).toBe(
+        "ORGANIZATION_MEMBER_INSERT",
+      );
     } finally {
       await s.close();
     }

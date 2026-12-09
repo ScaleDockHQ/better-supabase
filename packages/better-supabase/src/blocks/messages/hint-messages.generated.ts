@@ -1285,6 +1285,8 @@ export const BLOCK_HINT_MESSAGES: Readonly<Record<BlockHint, string>> = {
   "ORGANIZATION_FORBIDDEN": "An organization needs an owner.",
   "ORGANIZATION_INVALID": "After and offset are two ways to page; pass one.",
   "ORGANIZATION_LEGAL_HOLD": "A legal hold covers this organization, so it can't be purged.",
+  "ORGANIZATION_MEMBER_IDENTITY": "A membership keeps its user and organization.",
+  "ORGANIZATION_MEMBER_INSERT": "Add members through an invitation or the organization functions.",
   "ORGANIZATION_MEMBER_SUSPENDED": "The new owner is suspended.",
   "ORGANIZATION_NOT_FOUND": "Organization not found.",
   "ORGANIZATION_NOT_MEMBER": "Not a member.",
