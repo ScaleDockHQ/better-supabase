@@ -7657,7 +7657,8 @@
       "customFieldsBlock",
       "customFieldsEvents",
       "defineFieldPack",
-      "FIELD_PACK_KEY_PATTERN"
+      "FIELD_PACK_KEY_PATTERN",
+      "fieldValueItems"
     ],
     "types": [
       "CustomFields",
@@ -7670,7 +7671,9 @@
       "FieldPack",
       "FieldPackField",
       "FieldPackInstall",
+      "FieldScope",
       "FieldValue",
+      "FieldValueMapping",
       "SetFieldInput"
     ]
   },
