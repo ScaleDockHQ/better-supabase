@@ -31,6 +31,13 @@ export interface AssetEventData {
   readonly assigneeId: string | null;
 }
 
+/** `asset.transferred`: an asset moved to a new owner or into stock. */
+export interface AssetTransferredEventData extends AssetEventData {
+  /** `customer`, `stock`, `trade_in`, `loan` or `rental`. */
+  readonly ownership: string;
+  readonly previousOwnership: string | null;
+}
+
 /** `asset.depreciated`: one month of an asset's depreciation was booked. */
 export interface AssetDepreciatedEventData {
   readonly organizationId: string;
@@ -70,6 +77,7 @@ export type AssetsEvents = {
   readonly "asset.updated": AssetEventData;
   readonly "asset.assigned": AssetEventData;
   readonly "asset.released": AssetEventData;
+  readonly "asset.transferred": AssetTransferredEventData;
   readonly "asset.depreciated": AssetDepreciatedEventData;
   readonly "asset.disposed": AssetDisposedEventData;
 };
@@ -84,6 +92,7 @@ export const assetsEvents: Events<AssetsEvents> = defineEvents({
   "asset.updated": event<AssetEventData>(),
   "asset.assigned": event<AssetEventData>(),
   "asset.released": event<AssetEventData>(),
+  "asset.transferred": event<AssetTransferredEventData>(),
   "asset.depreciated": event<AssetDepreciatedEventData>(),
   "asset.disposed": event<AssetDisposedEventData>(),
 });

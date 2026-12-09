@@ -37,7 +37,7 @@ const CLIENT_FUNCTIONS: Readonly<Record<string, string>> = {
   approvals:
     "approval_requirement cancel_approval consume_approval decide_approval decide_approval_items delegate_approval delete_approval_policy get_approval get_approvals is_approved list_approval_policies list_approvals page_approvals record_approval_created request_approval request_approval_items settle_approval upsert_approval_policy",
   assets:
-    "archive_asset_location asset_assignment_history asset_locations_at assets_near assign_asset create_asset create_asset_location dispose_asset get_asset get_asset_location list_asset_depreciations list_asset_locations list_assets page_assets release_asset restore_asset_location run_asset_depreciation set_asset_link update_asset update_asset_location",
+    "archive_asset_location asset_assignment_history asset_locations_at assets_near assign_asset create_asset create_asset_location dispose_asset get_asset get_asset_location list_asset_depreciations list_asset_locations list_assets page_assets release_asset restore_asset_location run_asset_depreciation set_asset_link set_asset_parent transfer_asset update_asset update_asset_location",
   assignment:
     "assign_subject assignment_history delete_assignment_queue list_assignment_queues set_assignment_members upsert_assignment_queue",
   attachments:

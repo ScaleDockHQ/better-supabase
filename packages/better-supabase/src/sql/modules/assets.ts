@@ -14,6 +14,8 @@ import {
 } from "../accounting-sources-sql.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { fail, triggerGrant, schemaPreamble } from "../shared.ts";
+import { moveSubjectRows, subjectMergeHandler } from "../subject-merge-sql.ts";
+import { registeredSubjects } from "../subject-registry.ts";
 import {
   assetAccountingSources,
   DEPRECIATION_COLUMNS,
@@ -30,6 +32,7 @@ import {
   hasCoordinates,
 } from "./assets-functions.ts";
 import { assetImportSql, assetImportTargets } from "./assets-import.ts";
+import { lineLinks, ownershipCheck } from "./assets-links.ts";
 import { meterImportTargets, meterReadingsSql } from "./assets-meters.ts";
 import { lockModuleTable } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
@@ -74,6 +77,10 @@ const EVENTS: BlockSqlEvents<AssetsEvents> = {
   "asset.updated": { subject: "assets", payload: ASSET_PAYLOAD },
   "asset.assigned": { subject: "assets", payload: ASSET_PAYLOAD },
   "asset.released": { subject: "assets", payload: ASSET_PAYLOAD },
+  "asset.transferred": {
+    subject: "assets",
+    payload: [...ASSET_PAYLOAD, "ownership", "previousOwnership"],
+  },
   "asset.depreciated": {
     subject: "assets",
     payload: [
@@ -162,6 +169,7 @@ const NAMES: BlockSqlNames = {
         modelYear: "model_year",
         ownership: "ownership",
         product: "product_id",
+        parent: "parent_id",
         status: "status",
         assigneeType: "assignee_type",
         assigneeId: "assignee_id",
@@ -182,6 +190,7 @@ const NAMES: BlockSqlNames = {
         "modelYear",
         "ownership",
         "product",
+        "parent",
         "latitude",
         "longitude",
         "metadata",
@@ -202,11 +211,12 @@ const NAMES: BlockSqlNames = {
         assigneeType: "assignee_type",
         assigneeId: "assignee_id",
         note: "note",
+        ownership: "ownership",
         assignedBy: "assigned_by",
         assignedAt: "assigned_at",
         releasedAt: "released_at",
       },
-      optional: ["note", "assignedBy"],
+      optional: ["note", "ownership", "assignedBy"],
     },
     meterReadings: {
       name: "asset_meter_readings",
@@ -334,6 +344,12 @@ create index if not exists ${sqlIdent(`${ctx.of("bookings").tableName("resources
       ? `alter table ${ctx.of("tasks").table("items")} add column if not exists asset_id uuid references ${assets} (${s("id")}) on delete set null;
 create index if not exists ${sqlIdent(`${ctx.of("tasks").tableName("items").name}_asset_idx`)} on ${ctx.of("tasks").table("items")} (asset_id) where asset_id is not null;`
       : "",
+    ...lineLinks(ctx).map(
+      (
+        line,
+      ) => `alter table ${line.table} add column if not exists asset_id uuid references ${assets} (${s("id")}) on delete set null;
+create index if not exists ${sqlIdent(`${line.name}_asset_idx`)} on ${line.table} (asset_id) where asset_id is not null;`,
+    ),
   ]
     .filter((part) => part !== "")
     .join("\n");
@@ -364,7 +380,7 @@ create table if not exists ${assets} (
   ${s("tenant")} ${idType} not null,
   ${s("location")} uuid references ${locations} (${l("id")}) on delete set null,
   ${s("kind")} text not null check (${s("kind")} ~ '^[a-z][a-z0-9_]{0,62}$'),
-  ${s("name")} text not null check (length(${s("name")}) between 1 and 200),${ctx.has("assets", "tag") ? "\n  -- The asset tag, unique per organization." : ""}${column("assets", "tag", (tag) => `${tag} text check (${tag} is null or length(${tag}) between 1 and 100)`)}${column("assets", "serial", (serial) => `${serial} text check (${serial} is null or length(${serial}) <= 200)`)}${column("assets", "make", (make) => `${make} text`)}${column("assets", "model", (model) => `${model} text`)}${column("assets", "modelYear", (year) => `${year} integer`)}${column("assets", "ownership", (ownership) => `${ownership} text check (${ownership} is null or ${ownership} in ('customer', 'stock', 'trade_in', 'loan', 'rental'))`)}${column("assets", "product", (product) => `${product} uuid`)}
+  ${s("name")} text not null check (length(${s("name")}) between 1 and 200),${ctx.has("assets", "tag") ? "\n  -- The asset tag, unique per organization." : ""}${column("assets", "tag", (tag) => `${tag} text check (${tag} is null or length(${tag}) between 1 and 100)`)}${column("assets", "serial", (serial) => `${serial} text check (${serial} is null or length(${serial}) <= 200)`)}${column("assets", "make", (make) => `${make} text`)}${column("assets", "model", (model) => `${model} text`)}${column("assets", "modelYear", (year) => `${year} integer`)}${column("assets", "ownership", (ownership) => `${ownership} text ${ownershipCheck(ownership)}`)}${column("assets", "product", (product) => `${product} uuid`)}${ctx.has("assets", "parent") ? "\n  -- The asset this one is part of or fitted to, such as a tractor's loader." : ""}${column("assets", "parent", (parent) => `${parent} uuid references ${assets} (${s("id")}) on delete set null`)}
   ${s("status")} text not null default 'active' check (${s("status")} in ('active', 'maintenance', 'retired')),
   -- member (a user id) or a subject type such as party, with its id.
   ${s("assigneeType")} text check (${s("assigneeType")} is null or ${s("assigneeType")} ~ '^[a-z][a-z0-9_-]{0,62}$'),
@@ -382,14 +398,14 @@ create table if not exists ${assets} (
 );
 create index if not exists ${name("assets", "location_idx")} on ${assets} (${s("location")}, ${s("tenant")});
 create index if not exists ${name("assets", "assignee_idx")} on ${assets} (${s("tenant")}, ${s("assigneeType")}, ${s("assigneeId")}) where ${s("assigneeType")} is not null;
-create index if not exists ${name("assets", "kind_idx")} on ${assets} (${s("tenant")}, ${s("kind")}, ${s("status")});${tracked ? `\ncreate index if not exists ${name("assets", "coordinates_idx")} on ${assets} (${s("tenant")}, ${s("latitude")}, ${s("longitude")}) where ${s("latitude")} is not null;` : ""}
+create index if not exists ${name("assets", "kind_idx")} on ${assets} (${s("tenant")}, ${s("kind")}, ${s("status")});${ctx.has("assets", "parent") ? `\ncreate index if not exists ${name("assets", "parent_idx")} on ${assets} (${s("parent")}) where ${s("parent")} is not null;` : ""}${tracked ? `\ncreate index if not exists ${name("assets", "coordinates_idx")} on ${assets} (${s("tenant")}, ${s("latitude")}, ${s("longitude")}) where ${s("latitude")} is not null;` : ""}
 ${postgis && tracked ? `create index if not exists ${name("assets", "point_idx")} on ${assets} using gist (point);\n` : ""}
 create table if not exists ${assignments} (
   ${g("id")} uuid primary key default gen_random_uuid(),
   ${g("tenant")} ${idType} not null,
   ${g("asset")} uuid not null references ${assets} (${s("id")}) on delete cascade,
   ${g("assigneeType")} text not null,
-  ${g("assigneeId")} text not null,${column("assignments", "note", (note) => `${note} text check (${note} is null or length(${note}) <= 2000)`)}${column("assignments", "assignedBy", (by) => `${by} uuid`)}
+  ${g("assigneeId")} text not null,${column("assignments", "note", (note) => `${note} text check (${note} is null or length(${note}) <= 2000)`)}${column("assignments", "ownership", (ownership) => `${ownership} text ${ownershipCheck(ownership)}`)}${column("assignments", "assignedBy", (by) => `${by} uuid`)}
   ${g("assignedAt")} timestamptz not null default now(),
   ${g("releasedAt")} timestamptz
 );
@@ -447,6 +463,7 @@ ${triggerGrant(`${fn("asset_location_check_parent")}()`)}
 drop trigger if exists ${ctx.trigger("asset_locations_parent")} on ${locations};
 create trigger ${ctx.trigger("asset_locations_parent")} before insert or update of ${l("parent")} on ${locations}
   for each row execute function ${fn("asset_location_check_parent")}();
+${ctx.has("assets", "parent") ? assetParentCheck(ctx) : ""}
 ${depreciationTables(ctx)}
 ${links}
 `
@@ -459,7 +476,86 @@ ${meterReadingsSql(ctx)}
 ${dueChecksSql(ctx)}
 ${depreciationFunctions(ctx)}
 ${assetImportSql(ctx)}
-${accountingSourcesSql(ctx, assetAccountingSources(ctx))}`;
+${accountingSourcesSql(ctx, assetAccountingSources(ctx))}
+${assetsSubjectMerge(ctx)}`;
+}
+
+// A parent asset is in the same organization and never one of the asset's own
+// parts, so the parts stay a tree.
+function assetParentCheck(ctx: BlockSqlContext): string {
+  const assets = ctx.table("assets");
+  const s = (column: string): string => ctx.col("assets", column);
+  const fn = ctx.fn("asset_check_parent");
+
+  return `create or replace function ${fn}()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if new.${s("parent")} is null then
+    return new;
+  end if;
+  if not exists (
+    select 1 from ${assets} x where x.${s("id")} = new.${s("parent")} and x.${s("tenant")} = new.${s("tenant")}
+  ) then
+    ${fail("ASSETS_PARENT_NOT_FOUND", "the parent asset doesn't exist in this organization", "P0002")}
+  end if;
+  if new.${s("parent")} = new.${s("id")} or (tg_op = 'UPDATE' and exists (
+    with recursive up as (
+      select x.${s("id")} as id, x.${s("parent")} as parent, 1 as depth from ${assets} x where x.${s("id")} = new.${s("parent")}
+      union all
+      select x.${s("id")}, x.${s("parent")}, up.depth + 1 from ${assets} x join up on x.${s("id")} = up.parent where up.depth < 64
+    )
+    select 1 from up where up.id = new.${s("id")}
+  )) then
+    ${fail("ASSETS_PARENT_CYCLE", "an asset can't be part of one of its own parts", "23514")}
+  end if;
+  return new;
+end;
+$$;
+${triggerGrant(`${fn}()`)}
+drop trigger if exists ${ctx.trigger("assets_parent")} on ${assets};
+create trigger ${ctx.trigger("assets_parent")} before insert or update of ${s("parent")} on ${assets}
+  for each row execute function ${fn}();`;
+}
+
+// Moves the assets a merged record holds, and their assignment history, to
+// the record that is kept.
+function assetsSubjectMerge(ctx: BlockSqlContext): string {
+  if (ctx.mode === "custom") {
+    return "";
+  }
+
+  const subjects = registeredSubjects(ctx.subjects, ctx.naming).map(
+    (subject) =>
+      [
+        subject.type,
+        { table: `${subject.schema}.${subject.table}`, extra: {} },
+      ] as const,
+  );
+
+  return subjectMergeHandler(
+    ctx,
+    subjects,
+    `${moveSubjectRows(
+      {
+        table: ctx.table("assets"),
+        type: ctx.col("assets", "assigneeType"),
+        id: ctx.col("assets", "assigneeId"),
+      },
+      "v_type",
+    )}
+    ${moveSubjectRows(
+      {
+        table: ctx.table("assignments"),
+        type: ctx.col("assignments", "assigneeType"),
+        id: ctx.col("assignments", "assigneeId"),
+      },
+      "v_type",
+    )}`,
+  );
 }
 
 function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
@@ -489,6 +585,18 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
       args: ["uuid", "text", "text", "text"],
       returns: "jsonb",
     },
+    ...(ctx.has("assets", "ownership")
+      ? [
+          {
+            name: "transfer_asset",
+            args: ["uuid", "text", "text", "text", "text"],
+            returns: "jsonb",
+          },
+        ]
+      : []),
+    ...(ctx.has("assets", "parent")
+      ? [{ name: "set_asset_parent", args: ["uuid", "uuid"], returns: "jsonb" }]
+      : []),
     ...(depreciates(ctx)
       ? [
           {
@@ -507,14 +615,23 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
 }
 
 export const ASSETS: BlockSqlDefinition = {
-  internal: ["asset_location_check_parent"],
+  internal: ["asset_location_check_parent", "asset_check_parent"],
   name: "assets",
   scopes: ["tenant"],
   title: "Assets and locations",
   description:
     "A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.",
   requires: ["memberships", "permissions"],
-  integrates: ["accounting", "bookings", "tasks", "outbox", "audit"],
+  integrates: [
+    "accounting",
+    "bookings",
+    "tasks",
+    "orders",
+    "invoices",
+    "quotes",
+    "outbox",
+    "audit",
+  ],
   target: "schema",
   modes: ["managed", "custom"],
   names: NAMES,

@@ -3238,6 +3238,9 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "accounting",
         "bookings",
         "tasks",
+        "orders",
+        "invoices",
+        "quotes",
         "outbox",
         "audit",
         "imports"
@@ -3252,6 +3255,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "asset.depreciated",
         "asset.disposed",
         "asset.released",
+        "asset.transferred",
         "asset.updated",
         "asset_location.archived",
         "asset_location.created",

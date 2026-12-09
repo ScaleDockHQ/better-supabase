@@ -5791,6 +5791,9 @@ export const PRESET_CATALOG: PresetCatalog = {
         "accounting",
         "bookings",
         "tasks",
+        "orders",
+        "invoices",
+        "quotes",
         "outbox",
         "audit",
         "imports"
@@ -5853,6 +5856,7 @@ export const PRESET_CATALOG: PresetCatalog = {
               "modelYear": "model_year",
               "ownership": "ownership",
               "product": "product_id",
+              "parent": "parent_id",
               "status": "status",
               "assigneeType": "assignee_type",
               "assigneeId": "assignee_id",
@@ -17763,6 +17767,9 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "AssetInput"
         },
         {
+          "name": "AssetLineRef"
+        },
+        {
           "name": "AssetLinks"
         },
         {
@@ -17790,6 +17797,9 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "AssetLocationStep"
         },
         {
+          "name": "AssetOwnership"
+        },
+        {
           "name": "AssetPatch"
         },
         {
@@ -17812,6 +17822,9 @@ export const PRESET_CATALOG: PresetCatalog = {
         },
         {
           "name": "AssetStatus"
+        },
+        {
+          "name": "AssetTransferredEventData"
         }
       ],
       "record": [],
@@ -17826,6 +17839,7 @@ export const PRESET_CATALOG: PresetCatalog = {
           "asset.updated",
           "asset.assigned",
           "asset.released",
+          "asset.transferred",
           "asset.depreciated",
           "asset.disposed"
         ]

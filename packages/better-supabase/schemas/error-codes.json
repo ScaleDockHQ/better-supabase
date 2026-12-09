@@ -525,6 +525,14 @@
     "message": "asset not found"
   },
   {
+    "code": "ASSETS_PARENT_CYCLE",
+    "message": "an asset can"
+  },
+  {
+    "code": "ASSETS_PARENT_NOT_FOUND",
+    "message": "the parent asset doesn"
+  },
+  {
     "code": "ASSETS_POSTGIS_REQUIRED",
     "message": "areas need blocks.assets.options.postgis"
   },

@@ -126,6 +126,17 @@ export type AssetStatus = "active" | "maintenance" | "retired";
  */
 export type DepreciationMethod = "none" | "straight_line" | "declining_balance";
 
+/**
+ * Who an asset belongs to. `stock` has no owner; `trade_in` came in as part of
+ * a sale.
+ */
+export type AssetOwnership =
+  | "customer"
+  | "stock"
+  | "trade_in"
+  | "loan"
+  | "rental";
+
 /** Who or what holds an asset: `member` (a user id) or a record. */
 export interface AssetAssignee {
   readonly type: string;
@@ -136,6 +147,10 @@ export interface Asset {
   readonly id: string;
   readonly organizationId: string;
   readonly locationId?: string;
+  /** The asset this one is part of or fitted to. */
+  readonly parentId?: string;
+  /** Absent when the assets table has no ownership column. */
+  readonly ownership?: AssetOwnership;
   readonly kind: string;
   readonly name: string;
   /** The asset tag, unique in the organization. */
@@ -173,11 +188,23 @@ export interface AssetLinks {
   }[];
   /** Open work items, newest first, at most 50. */
   readonly tasks: readonly { readonly id: string; readonly title: string }[];
+  /** Order, invoice and quote lines that name the asset, at most 50 each. */
+  readonly orderLines: readonly AssetLineRef[];
+  readonly invoiceLines: readonly AssetLineRef[];
+  readonly quoteLines: readonly AssetLineRef[];
+}
+
+/** A sales line that names an asset, with the order, invoice or quote it is on. */
+export interface AssetLineRef {
+  readonly id: string;
+  readonly documentId: string;
 }
 
 export interface AssetDetail extends Asset {
   readonly locationPath: readonly AssetLocationStep[];
   readonly links: AssetLinks;
+  /** The assets fitted to this one, by name. Empty without a parent column. */
+  readonly parts: readonly Asset[];
   /** The depreciation booked so far, with an acquisition cost. */
   readonly accumulatedDepreciation?: Money;
   /** The acquisition cost less the depreciation booked. */
@@ -259,6 +286,8 @@ export interface AssetAssignment {
   readonly assetId: string;
   readonly assignee: AssetAssignee;
   readonly note?: string;
+  /** What the holder held the asset as, for an assignment made by `transfer`. */
+  readonly ownership?: AssetOwnership;
   readonly assignedBy?: string;
   readonly assignedAt: Temporal.Instant;
   readonly releasedAt?: Temporal.Instant;
@@ -281,7 +310,12 @@ export interface AssetsNear {
 
 /** A record that can name an asset. */
 export interface AssetLinkTarget {
-  readonly type: "booking_resource" | "task";
+  readonly type:
+    | "booking_resource"
+    | "task"
+    | "order_line"
+    | "invoice_line"
+    | "quote_line";
   readonly id: string;
 }
 
@@ -334,6 +368,26 @@ export interface Assets {
     },
   ): AsyncResult<Asset>;
   release(assetId: string): AsyncResult<Asset>;
+  /**
+   * Needs `assets.assign`. Moves the asset to a new owner in one step: sets
+   * `ownership`, ends the current assignment and, with an `owner`, opens one
+   * that records the ownership, so `assignments` reads as the owner history.
+   * `stock` takes no owner.
+   */
+  transfer(input: {
+    assetId: string;
+    ownership: AssetOwnership;
+    owner?: AssetAssignee;
+    note?: string;
+  }): AsyncResult<Asset>;
+  /**
+   * Needs `assets.manage`. Fits the asset to `parentId` (a loader to a
+   * tractor), or with `null` takes it off.
+   */
+  setParent(input: {
+    assetId: string;
+    parentId: string | null;
+  }): AsyncResult<Asset>;
   assignments(
     input: { assetId: string } & { readonly pageSize?: number },
   ): AsyncResult<readonly AssetAssignment[]>;
@@ -371,6 +425,25 @@ export interface Assets {
 }
 
 const STATUSES: readonly AssetStatus[] = ["active", "maintenance", "retired"];
+
+const OWNERSHIPS: readonly AssetOwnership[] = [
+  "customer",
+  "stock",
+  "trade_in",
+  "loan",
+  "rental",
+];
+
+const ownershipOf = (value: unknown): AssetOwnership | undefined =>
+  value === null || value === undefined
+    ? undefined
+    : enumOrThrow(value, OWNERSHIPS, "asset ownership");
+
+const lineRefsOf = (value: unknown, fn: string): readonly AssetLineRef[] =>
+  recordsOf(value ?? [], fn).map((link) => ({
+    id: textOf(link["id"]),
+    documentId: textOf(link["documentId"]),
+  }));
 
 const METHODS: readonly DepreciationMethod[] = [
   "none",
@@ -452,6 +525,8 @@ function assetOf(value: unknown, fn: string): Asset {
         : { type: assigneeType, id: assigneeId },
     ),
     ...optional("locationId", optionalText(row["locationId"])),
+    ...optional("parentId", optionalText(row["parentId"])),
+    ...optional("ownership", ownershipOf(row["ownership"])),
     ...optional("tag", optionalText(row["tag"])),
     ...optional("serialNumber", optionalText(row["serialNumber"])),
     ...optional("point", pointOf(row)),
@@ -527,6 +602,7 @@ function assignmentOf(value: unknown, fn: string): AssetAssignment {
     },
     assignedAt: requiredInstant(row["assignedAt"], "assignedAt"),
     ...optional("note", optionalText(row["note"])),
+    ...optional("ownership", ownershipOf(row["ownership"])),
     ...optional("assignedBy", optionalText(row["assignedBy"])),
     ...optional("releasedAt", optionalInstant(row["releasedAt"])),
   };
@@ -553,7 +629,11 @@ function assetDetailOf(value: unknown, fn: string): AssetDetail {
         id: textOf(link["id"]),
         title: textOf(link["title"]),
       })),
+      orderLines: lineRefsOf(links["orderLines"], fn),
+      invoiceLines: lineRefsOf(links["invoiceLines"], fn),
+      quoteLines: lineRefsOf(links["quoteLines"], fn),
     },
+    parts: recordsOf(row["parts"] ?? [], fn).map((part) => assetOf(part, fn)),
     ...optional("accumulatedDepreciation", amount("accumulatedDepreciation")),
     ...optional("bookValue", amount("bookValue")),
   };
@@ -767,6 +847,24 @@ export function createAssets(options: AssetsOptions): Assets {
     release: (assetId) =>
       call("release_asset", { asset_id: assetId }, (value) =>
         assetOf(value, "release_asset"),
+      ),
+    transfer: ({ assetId, ownership, owner, note }) =>
+      call(
+        "transfer_asset",
+        {
+          asset_id: assetId,
+          ownership,
+          owner_type: owner?.type ?? null,
+          owner_id: owner?.id ?? null,
+          note: note ?? null,
+        },
+        (value) => assetOf(value, "transfer_asset"),
+      ),
+    setParent: ({ assetId, parentId }) =>
+      call(
+        "set_asset_parent",
+        { asset_id: assetId, parent_id: parentId },
+        (value) => assetOf(value, "set_asset_parent"),
       ),
     assignments: ({ assetId, ...filter }) =>
       call(

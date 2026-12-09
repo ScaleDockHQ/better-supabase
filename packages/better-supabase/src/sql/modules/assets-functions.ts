@@ -16,8 +16,13 @@ import {
   depreciationJson,
   depreciationPatch,
 } from "./assets-depreciation.ts";
+import { lineLinks } from "./assets-links.ts";
+import { assetTransferSql } from "./assets-transfer.ts";
 import { asText } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
+
+/** The keys of an asset's links for order, invoice and quote lines. */
+const LINE_KEYS = ["orderLines", "invoiceLines", "quoteLines"] as const;
 
 /** Whether the module stores points and areas as PostGIS geography (ADR 0066). */
 export const assetsPostgis = (ctx: BlockSqlContext): boolean =>
@@ -149,6 +154,14 @@ export function assetsFunctions(ctx: BlockSqlContext): string {
       ? ctx.of("tasks")
       : undefined;
 
+  const salesLines = lineLinks(ctx);
+
+  const targetNames = [
+    ...(bookings ? ["booking_resource"] : []),
+    ...(tasks ? ["task"] : []),
+    ...salesLines.map((line) => line.type),
+  ].join(", ");
+
   const allowed = (tenant: string, permission: string): string =>
     `(${SERVICE_CALLER} or ${ctx.can("tenant", tenant, permission)})`;
 
@@ -191,7 +204,7 @@ export function assetsFunctions(ctx: BlockSqlContext): string {
     `jsonb_build_object('id', ${row}.${l("id")}, 'organizationId', ${row}.${l("tenant")}, 'parentId', ${row}.${l("parent")}, 'kind', ${row}.${l("kind")}, 'name', ${row}.${l("name")}, 'code', ${or("locations", row, "code")}, 'address', ${or("locations", row, "address")}, 'latitude', ${or("locations", row, "latitude")}, 'longitude', ${or("locations", row, "longitude")}, 'area', ${postgis ? `extensions.st_asgeojson(${row}.area::extensions.geometry)::jsonb` : "null::jsonb"}, 'metadata', ${or("locations", row, "metadata")}, 'archivedAt', ${row}.${l("archivedAt")}, 'createdAt', ${row}.${l("createdAt")}, 'updatedAt', ${row}.${l("updatedAt")})`;
 
   const assetJson = (row: string): string =>
-    `jsonb_build_object('id', ${row}.${s("id")}, 'organizationId', ${row}.${s("tenant")}, 'locationId', ${row}.${s("location")}, 'kind', ${row}.${s("kind")}, 'name', ${row}.${s("name")}, 'tag', ${or("assets", row, "tag")}, 'serialNumber', ${or("assets", row, "serial")}, 'status', ${row}.${s("status")}, 'assigneeType', ${row}.${s("assigneeType")}, 'assigneeId', ${row}.${s("assigneeId")}, 'latitude', ${or("assets", row, "latitude")}, 'longitude', ${or("assets", row, "longitude")}, 'metadata', ${or("assets", row, "metadata")}, 'retiredAt', ${or("assets", row, "retiredAt")}, 'createdBy', ${or("assets", row, "createdBy")}, 'createdAt', ${row}.${s("createdAt")}, 'updatedAt', ${row}.${s("updatedAt")})${depreciationJson(ctx, row)}`;
+    `jsonb_build_object('id', ${row}.${s("id")}, 'organizationId', ${row}.${s("tenant")}, 'locationId', ${row}.${s("location")}, 'parentId', ${or("assets", row, "parent")}, 'kind', ${row}.${s("kind")}, 'name', ${row}.${s("name")}, 'tag', ${or("assets", row, "tag")}, 'serialNumber', ${or("assets", row, "serial")}, 'ownership', ${or("assets", row, "ownership")}, 'status', ${row}.${s("status")}, 'assigneeType', ${row}.${s("assigneeType")}, 'assigneeId', ${row}.${s("assigneeId")}, 'latitude', ${or("assets", row, "latitude")}, 'longitude', ${or("assets", row, "longitude")}, 'metadata', ${or("assets", row, "metadata")}, 'retiredAt', ${or("assets", row, "retiredAt")}, 'createdBy', ${or("assets", row, "createdBy")}, 'createdAt', ${row}.${s("createdAt")}, 'updatedAt', ${row}.${s("updatedAt")})${depreciationJson(ctx, row)}`;
 
   const createdKeys = [
     { expr: `x.${s("createdAt")}`, dir: "desc", type: "timestamptz" },
@@ -239,7 +252,7 @@ export function assetsFunctions(ctx: BlockSqlContext): string {
   } as const;
 
   const assignmentJson = (row: string): string =>
-    `jsonb_build_object('id', ${row}.${g("id")}, 'assetId', ${row}.${g("asset")}, 'assigneeType', ${row}.${g("assigneeType")}, 'assigneeId', ${row}.${g("assigneeId")}, 'note', ${or("assignments", row, "note")}, 'assignedBy', ${or("assignments", row, "assignedBy")}, 'assignedAt', ${row}.${g("assignedAt")}, 'releasedAt', ${row}.${g("releasedAt")})`;
+    `jsonb_build_object('id', ${row}.${g("id")}, 'assetId', ${row}.${g("asset")}, 'assigneeType', ${row}.${g("assigneeType")}, 'assigneeId', ${row}.${g("assigneeId")}, 'note', ${or("assignments", row, "note")}, 'ownership', ${or("assignments", row, "ownership")}, 'assignedBy', ${or("assignments", row, "assignedBy")}, 'assignedAt', ${row}.${g("assignedAt")}, 'releasedAt', ${row}.${g("releasedAt")})`;
 
   const locationRecord = (type: string, row: string, summary: string): string =>
     ctx.record({
@@ -300,12 +313,23 @@ export function assetsFunctions(ctx: BlockSqlContext): string {
       tasks
         ? `'tasks', coalesce((select jsonb_agg(jsonb_build_object('id', z.id, 'title', z.title) order by z.created_at desc) from (select y.${tasks.col("items", "id")} as id, y.${tasks.col("items", "title")} as title, y.${tasks.col("items", "createdAt")} as created_at from ${tasks.table("items")} y where y.asset_id = ${asset} and y.${tasks.col("items", "closedAt")} is null order by y.${tasks.col("items", "createdAt")} desc limit 50) z), '[]'::jsonb)`
         : `'tasks', '[]'::jsonb`,
+      ...LINE_KEYS.map((key) => {
+        const line = salesLines.find((item) => item.key === key);
+
+        return line === undefined
+          ? `'${key}', '[]'::jsonb`
+          : `'${key}', coalesce((select jsonb_agg(jsonb_build_object('id', z.id, 'documentId', z.document)) from (select y.${line.id} as id, y.${line.document} as document from ${line.table} y where y.asset_id = ${asset} order by y.${line.id} limit 50) z), '[]'::jsonb)`;
+      }),
     ];
 
     return `jsonb_build_object(${parts.join(", ")})`;
   };
 
   const linkTargets = [
+    ...salesLines.map(
+      (line) => `when '${line.type}' then
+    select y.${line.tenant} into v_tenant from ${line.table} y where y.${line.id} = set_asset_link.target_id;`,
+    ),
     bookings
       ? `when 'booking_resource' then
     select y.${bookings.col("resources", "tenant")} into v_tenant from ${bookings.table("resources")} y where y.${bookings.col("resources", "id")} = set_asset_link.target_id;`
@@ -317,6 +341,11 @@ export function assetsFunctions(ctx: BlockSqlContext): string {
   ].filter((part) => part !== "");
 
   const linkWrites = [
+    ...salesLines.map(
+      (line) => `if set_asset_link.target_type = '${line.type}' then
+    update ${line.table} y set asset_id = set_asset_link.asset_id where y.${line.id} = set_asset_link.target_id;
+  end if;`,
+    ),
     bookings
       ? `if set_asset_link.target_type = 'booking_resource' then
     update ${bookings.table("resources")} y set asset_id = set_asset_link.asset_id where y.${bookings.col("resources", "id")} = set_asset_link.target_id;
@@ -328,6 +357,21 @@ export function assetsFunctions(ctx: BlockSqlContext): string {
   end if;`
       : "",
   ].filter((part) => part !== "");
+
+  const { transferSql, parentSql } = assetTransferSql(ctx, {
+    present,
+    readsAsset,
+    allowed,
+    forbidden,
+    invalid,
+    refuse,
+    releaseOpen,
+    also,
+    value,
+    assetJson,
+    assetRecord,
+    assetMissing,
+  });
 
   const near = (row: string, table: "locations" | "assets"): string => {
     const col = table === "locations" ? l : s;
@@ -773,6 +817,8 @@ begin
 end;
 $$;
 ${userGrant(`${fn("release_asset")}(uuid)`)}
+${transferSql}
+${parentSql}
 
 -- An asset with its location's path and the booking resources and open work
 -- items that name it.
@@ -793,7 +839,12 @@ begin
   end if;
   return ${assetJson("v_row")}${bookValueJson(ctx, "v_row")} || jsonb_build_object(
     'locationPath', case when v_row.${s("location")} is null then '[]'::jsonb else ${pathOf(`v_row.${s("location")}`)} end,
-    'links', ${links(`v_row.${s("id")}`)});
+    'links', ${links(`v_row.${s("id")}`)}${
+      ctx.has("assets", "parent")
+        ? `,
+    'parts', coalesce((select jsonb_agg(${assetJson("y")} order by y.${s("name")}, y.${s("id")}) from ${assets} y where y.${s("parent")} = v_row.${s("id")}), '[]'::jsonb)`
+        : ""
+    });
 end;
 $$;
 ${userGrant(`${fn("get_asset")}(uuid)`)}
@@ -981,8 +1032,9 @@ end;
 $$;
 ${userGrant(`${fn("asset_locations_at")}(${idType}, double precision, double precision)`)}
 
--- Names the asset a booking resource or a work item is about; a null
--- asset_id clears it. target_type is booking_resource or task.
+-- Names the asset a booking resource, a work item or an order, invoice or
+-- quote line is about; a null asset_id clears it. target_type is one of
+-- ${targetNames || "the installed link targets"}.
 create or replace function ${fn("set_asset_link")}(target_type text, target_id uuid, asset_id uuid default null)
 returns jsonb
 language plpgsql
@@ -997,12 +1049,12 @@ begin
     linkTargets.length === 0
       ? invalid(
           "ASSETS_LINK_UNSUPPORTED",
-          "install bookings or tasks to link assets",
+          "install bookings, tasks, orders, invoices or quotes to link assets",
         )
       : `case set_asset_link.target_type
   ${linkTargets.join("\n  ")}
   else
-    ${invalid("ASSETS_LINK_UNSUPPORTED", "target_type must be booking_resource or task")}
+    ${invalid("ASSETS_LINK_UNSUPPORTED", `target_type must be one of ${targetNames}`)}
   end case;
   if v_tenant is null then
     ${targetMissing}

@@ -137,6 +137,40 @@ organization's assets. `release(assetId)` ends the assignment, and
 `before_asset_assign` and `after_asset_assign` hooks run around an
 assignment.
 
+## Ownership and transfer
+
+An asset's `ownership` is `customer`, `stock`, `trade_in`, `loan` or
+`rental`. `transfer({ assetId, ownership, owner, note })` changes it in one
+step: it ends the current assignment, sets the ownership and, with an
+`owner`, opens an assignment that records the ownership. A workshop sells a
+tractor from stock, buys it back as a trade-in and sells it again, and
+`assignments(assetId)` reads as the owner history, with every work item
+still on the asset. `stock` takes no owner. A transfer needs
+`assets.assign`, runs the assignment hooks when it has an owner, and
+records `asset.transferred` with the new and the previous ownership.
+
+```ts
+await assets.transfer({
+  assetId: tractor.id,
+  ownership: "customer",
+  owner: { type: "company", id: farm.id },
+  note: "Invoice 2027-0412",
+});
+```
+
+When [contacts](/docs/blocks/contacts) merges two companies, or another
+module merges two records of a registered subject, the assets and the
+assignment history of the dropped record move to the kept one.
+
+## Parts
+
+`setParent({ assetId, parentId })` fits an asset to another, such as a front
+loader to a tractor or a battery to an e-bike, and `null` takes it off. It
+needs `assets.manage`. The parent is in the same organization and never one
+of the asset's own parts. `asset(assetId)` returns the fitted assets as
+`parts`, and each asset carries its `parentId`. A part keeps its own history
+and owner, so it can be sold with the tractor or on its own.
+
 ## Coordinates and PostGIS
 
 Locations and assets store `latitude` and `longitude`. `near({ latitude,
@@ -160,8 +194,13 @@ blocks: [{ block: "assets", options: { postgis: true } }],
 With [bookings](/docs/blocks/bookings) installed, booking resources get an
 `asset_id` column, so a meeting room or vehicle you book is an asset. With
 [work items](/docs/blocks/tasks) installed, work items get one for the
-asset a job is about. `link({ type: "booking_resource" | "task", id },
-assetId)` sets it, and `null` clears it. Locations and assets are registered
+asset a job is about. With [orders](/docs/blocks/orders),
+[invoices](/docs/blocks/invoices) or [quotes](/docs/blocks/quotes) installed,
+their lines get one too, for the vehicle a line sells, services or takes in
+trade. `link({ type, id }, assetId)` sets it, with `type` one of
+`booking_resource`, `task`, `order_line`, `invoice_line` and `quote_line`,
+and `null` clears it. `asset(assetId)` lists the lines as `orderLines`,
+`invoiceLines` and `quoteLines`, each with its `documentId`. Locations and assets are registered
 subjects, so [relations](/docs/blocks/relations), comments and attachments
 work on them.
 
@@ -229,6 +268,9 @@ against the cost on `fixed_asset`, and the difference to `disposal_gain` or
 | `ASSETS_CODE_TAKEN`               | a location with this code already exists                                  |
 | `ASSETS_TAG_TAKEN`                | an asset with this tag already exists                                     |
 | `ASSETS_LOCATION_CYCLE`           | the parent is one of the location's own sublocations                      |
+| `ASSETS_PARENT_NOT_FOUND`         | no parent asset with this id in the organization                          |
+| `ASSETS_PARENT_CYCLE`             | the parent is the asset itself or one of its own parts                    |
+| `ASSETS_OWNERSHIP_INVALID`        | the ownership isn't known, or stock was given an owner                    |
 | `ASSETS_LOCATION_IN_USE`          | the location still holds open sublocations or assets                      |
 | `ASSETS_RETIRED`                  | the asset is retired                                                      |
 | `ASSETS_ASSIGNEE_INVALID`         | the assignee isn't valid, or the member can't read assets                 |
@@ -236,8 +278,8 @@ against the cost on `fixed_asset`, and the difference to `disposal_gain` or
 | `ASSETS_RADIUS_INVALID`           | the radius isn't a positive number of meters                              |
 | `ASSETS_PATCH_INVALID`            | the patch names a key that can't be changed                               |
 | `ASSETS_POSTGIS_REQUIRED`         | `locationsAt` needs the `postgis` option                                  |
-| `ASSETS_LINK_UNSUPPORTED`         | the link target isn't a booking resource or a work item                   |
-| `ASSETS_LINK_TARGET_NOT_FOUND`    | no booking resource or work item with this id                             |
+| `ASSETS_LINK_UNSUPPORTED`         | the link target's module isn't installed                                  |
+| `ASSETS_LINK_TARGET_NOT_FOUND`    | no record of the link target's type with this id                          |
 | `ASSETS_DEPRECIATION_INVALID`     | the book value fields don't fit together, such as a method without a cost |
 | `ASSETS_DEPRECIATION_STARTED`     | the cost, currency or acquisition date changed after a month was booked   |
 | `ASSETS_DEPRECIATION_UNSUPPORTED` | the assets table has no book value columns                                |
@@ -248,7 +290,7 @@ against the cost on `fixed_asset`, and the difference to `disposal_gain` or
 
 `asset_location.created`, `asset_location.updated` and
 `asset_location.archived`, and `asset.created`, `asset.updated`,
-`asset.assigned`, `asset.released`, `asset.depreciated` (each booked month)
+`asset.assigned`, `asset.released`, `asset.transferred`, `asset.depreciated` (each booked month)
 and `asset.disposed`. The
 [events page](/docs/extending/events) lists their payloads.
 
