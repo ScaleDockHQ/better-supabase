@@ -1,0 +1,5 @@
+---
+"better-supabase": minor
+---
+
+`accounting` gets an exchange rate feed, realized exchange differences and unrealized revaluation. `FxRateProvider` is a versioned port (`apiVersion: 1`) and `ecbRateProvider()` reads the European Central Bank's euro reference rates from its daily or 90 day XML file, with no new dependency. `refreshFxRates()` stores them in each organization's functional currency (rates set by hand are kept), `setFxRates` stores a batch, and the block declares the `fx-rates` timer for `blockSchedules`. A payment on an invoice or bill now settles the receivable or payable at the rate stored when the document was issued and posts the difference to the `fx_gain` or `fx_loss` account in the payment's entry. `revalue({ organizationId, asOf })` posts the period-end revaluation of open foreign currency balances and its reversal on the first day of the next period. New SQL functions: `set_accounting_fx_rates`, `list_accounting_fx_targets` and `revalue_accounting_currencies`. New hint: `ACCOUNTING_FX_ACCOUNT_MISSING`. Run `better-supabase upgrade` to pick up the module.

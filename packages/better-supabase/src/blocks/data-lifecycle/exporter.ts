@@ -51,7 +51,9 @@ export interface DataExportJob {
 export interface DataExporter {
   /**
    * Writes one NDJSON file per table, then marks the export ready (which emits
-   * `data_export.completed`). A failure marks it failed and returns the error.
+   * `data_export.completed`). Tables `options.exportRequires` left out are
+   * listed with their permission key in `skipped.json`. A failure marks it
+   * failed and returns the error.
    */
   run(input: {
     exportId: string;
@@ -203,6 +205,30 @@ export function createDataExporter(options: DataExporterOptions): DataExporter {
 
         try {
           written = await write(claimed, stringsOf(value["tables"]), signal);
+
+          const skipped = Array.isArray(value["skipped"])
+            ? value["skipped"]
+            : [];
+
+          if (written.ok && skipped.length > 0) {
+            const path = `${claimed.id}/skipped.json`;
+
+            const uploaded = await stored(
+              options.storage
+                .from(claimed.bucket)
+                .upload(
+                  path,
+                  new Blob([`${JSON.stringify({ skipped }, null, 2)}\n`], {
+                    type: "application/json",
+                  }),
+                  { contentType: "application/json", upsert: true },
+                ),
+            );
+
+            written = uploaded.ok
+              ? ok([...written.data, path])
+              : err(uploaded.error);
+          }
         } catch (cause) {
           written = err(
             dbError(signal?.aborted ? "aborted" : "raised", errorText(cause), {

@@ -43,6 +43,13 @@ export {
   type PayrollExportFormat,
 } from "./format.ts";
 
+export {
+  loketPayrollFormat,
+  nmbrsPayrollFormat,
+  PayrollFormatError,
+  type DutchPayrollFormatOptions,
+} from "./format-dutch.ts";
+
 export { payrollExportEvents } from "./events.ts";
 
 export type {

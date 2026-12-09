@@ -30,6 +30,7 @@ export const automationsBlock: BlockOf<
   recipes: ["rule-builder"],
   actions: [
     { kind: "approvals.request", title: "Request an approval" },
+    { kind: "email", title: "Send an email" },
     { kind: "notify", title: "Send a notification" },
     { kind: "set_field", title: "Set a field" },
     { kind: "webhook", title: "Send a webhook" },

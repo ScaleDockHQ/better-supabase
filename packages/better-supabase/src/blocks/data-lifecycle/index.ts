@@ -45,6 +45,17 @@ export {
 } from "./purger.ts";
 
 export {
+  createFiscalRetention,
+  type FiscalArchiveExport,
+  type FiscalArchiveExportOptions,
+  type FiscalArchivePage,
+  type FiscalArchiveRow,
+  type FiscalRetention,
+  type FiscalRetentionOptions,
+  type FiscalRetentionStatus,
+} from "./fiscal.ts";
+
+export {
   createRetention,
   type LegalHold,
   type Retention,

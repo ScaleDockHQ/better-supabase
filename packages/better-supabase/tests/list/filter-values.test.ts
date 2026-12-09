@@ -120,7 +120,7 @@ describe("filter values", () => {
     ],
     [
       "an unknown unit",
-      rule("due", "is", { relative: { unit: "hour", offset: 1 } }),
+      rule("due", "is", { relative: { unit: "fortnight", offset: 1 } }),
       /relative/,
     ],
     [

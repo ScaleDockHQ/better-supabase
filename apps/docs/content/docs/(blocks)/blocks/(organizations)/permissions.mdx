@@ -16,3 +16,101 @@ better-supabase add permissions
 ```
 
 The [Permissions guide](/docs/repository/permissions) has the setup and the full reference.
+
+## Record shares
+
+A record share gives one member of the organization read or write on one
+record, without the role that would let them. It is for the case a role
+cannot express: a contractor on your team who needs one task, a colleague who
+should see one case. It is internal. [Guests](/docs/blocks/guests) cover people
+outside the organization, and [share links](/docs/blocks/share-links) cover
+anyone with a link.
+
+Install it with `better-supabase add record-shares`. A share holds the record,
+the member, a level and an optional expiry:
+
+- `read` lets the member read the record. `write` also lets them change it.
+  A share never deletes: delete stays with the role that holds the delete key.
+- An expired share grants nothing, and a share that is revoked, or whose
+  member leaves the organization, grants nothing at once.
+- A share never crosses organizations. The member must belong to the
+  organization, the record must belong to it, and every read joins the
+  caller's current memberships. The check runs in a trigger too, so a row
+  written by the service role is held to it.
+- Sharing needs the record type's share permission, `tasks.share` for a
+  task. The default owner, admin and member roles hold it. Sharing never
+  raises anyone's access: a `write` share also needs the key that changes the
+  record (`tasks.write`). Taking a share back needs the same permission, or
+  being the member who granted it. The same key also gates
+  [share links](/docs/blocks/share-links) to that record type.
+
+```ts title="src/features/tasks/share.ts"
+import { permissions } from "@/lib/supabase/blocks";
+
+const share = await permissions
+  .shareRecord({
+    record: { type: "task", id: taskId },
+    userId: contractorId,
+    level: "write",
+    expiresAt: Temporal.Now.instant().add({ hours: 24 * 14 }),
+  })
+  .orThrow();
+
+const shares = await permissions
+  .recordShares({ type: "task", id: taskId })
+  .orThrow();
+
+await permissions.revokeRecordShare(share.id).orThrow();
+
+// What the caller reaches through a share, for a "shared with me" list.
+const mine = await permissions.sharedWithMe({ type: "task" }).orThrow();
+```
+
+Sharing a record again replaces the level and the expiry. The calls need
+`organizationId` through the block's tenant, like the rest of the client.
+
+### Opt a table in
+
+A table opts in through its subject declaration. A block sets
+`permissions.share` on the entity (the `tasks` block does, with `tasks.share`).
+For your own table, name the key in `recordTypes`:
+
+```ts title="better-supabase.config.ts"
+export default defineConfig({
+  recordTypes: {
+    case: {
+      table: "public.cases",
+      tenant: "organization_id",
+      permissions: {
+        read: "cases.read",
+        write: "cases.write",
+        share: "cases.share",
+      },
+    },
+  },
+});
+```
+
+The `record-shares` module then adds two permissive policies to the table: a
+read policy over the caller's live shares, and an update policy over their
+write shares. Both are an index condition on the table's id column, over the
+`record_shares` index that leads with the member. Your own policies stay as
+they are, so a share only ever adds access. Nothing is installed when no
+table opts in.
+
+### Authorization providers
+
+Shares live in better-supabase's own table and do not call an authorization
+library. They work with the built-in roles and catalog models and with an
+[authorization provider](/docs/extending/authorization-providers): the share
+permission is checked through `can()` like any other key, and the share itself
+is read from `record_shares`.
+
+### Events
+
+| Event                  | When                                     | Payload                                                                            |
+| ---------------------- | ---------------------------------------- | ---------------------------------------------------------------------------------- |
+| `record_share.created` | A record is shared, or its share changes | `organizationId`, `id`, `subjectType`, `subjectId`, `userId`, `level`, `expiresAt` |
+| `record_share.revoked` | A share is taken back                    | the same                                                                           |
+
+Both are audited under the `access` category.

@@ -19,10 +19,31 @@ import {
   textOf,
 } from "../shared.ts";
 
-/** How a queue picks the next owner. */
-export type AssignmentStrategy = "round_robin" | "weighted";
+/**
+ * How a queue picks the next owner: `round_robin` the member assigned longest
+ * ago, `weighted` by weight, `load` the member with the fewest open items, and
+ * `field` the user a field of the record names.
+ */
+export type AssignmentStrategy = "round_robin" | "weighted" | "load" | "field";
 
-const STRATEGIES: readonly AssignmentStrategy[] = ["round_robin", "weighted"];
+const STRATEGIES: readonly AssignmentStrategy[] = [
+  "round_robin",
+  "weighted",
+  "load",
+  "field",
+];
+
+/** The hours a queue assigns in; outside them its members get no records. */
+export interface AssignmentHours {
+  /** An IANA time zone, `UTC` when left out. */
+  readonly timeZone?: string;
+  /** `HH:MM`. */
+  readonly start: string;
+  /** `HH:MM`, after `start`. */
+  readonly end: string;
+  /** ISO weekdays, 1 Monday to 7 Sunday; Monday to Friday when left out. */
+  readonly days?: readonly number[];
+}
 
 /** A member in a queue's rotation. */
 export interface AssignmentMember {
@@ -44,6 +65,14 @@ export interface AssignmentQueue {
   readonly strategy: AssignmentStrategy;
   /** The territory: records the queue takes. Undefined takes every record. */
   readonly conditions: FilterQuery | undefined;
+  /** For `field` queues: the record field that holds the assignee's user id. */
+  readonly field: string | undefined;
+  /** The most records a member takes per local day. Undefined has no cap. */
+  readonly dailyCap: number | undefined;
+  /** The most records a member takes per ISO week. Undefined has no cap. */
+  readonly weeklyCap: number | undefined;
+  /** Working hours; undefined assigns at any time. */
+  readonly hours: AssignmentHours | undefined;
   /** Queues are tried by rank, lowest first, then by name. */
   readonly rank: number;
   readonly enabled: boolean;
@@ -60,6 +89,14 @@ export interface AssignmentQueueInput {
   readonly strategy?: AssignmentStrategy;
   /** `null` clears the territory. */
   readonly conditions?: FilterQuery | null;
+  /** The record field of a `field` queue. */
+  readonly field?: string | null;
+  /** `null` removes the cap. */
+  readonly dailyCap?: number | null;
+  /** `null` removes the cap. */
+  readonly weeklyCap?: number | null;
+  /** `null` assigns at any time. */
+  readonly hours?: AssignmentHours | null;
   readonly rank?: number;
   readonly enabled?: boolean;
 }
@@ -100,8 +137,10 @@ export interface AssignmentClient {
   ): AsyncResult<AssignmentQueue[]>;
   /**
    * Picks an owner for a record from the first queue whose territory matches
-   * `fields` (keyed as the rule fields' columns). Undefined when no queue
-   * matches. Writing the owner onto the record is up to the app.
+   * `fields` (keyed as the rule fields' columns) and that has an available
+   * member: not on approved leave today (when the `leave` block is installed),
+   * inside the queue's hours and under its caps. Undefined when no queue picks.
+   * Writing the owner onto the record is up to the app.
    */
   assign(input: {
     organizationId: string;
@@ -145,6 +184,21 @@ function memberOf(row: Record<string, unknown>): AssignmentMember {
   };
 }
 
+function hoursOf(value: unknown): AssignmentHours | undefined {
+  if (value === null || value === undefined) {
+    return undefined;
+  }
+
+  const row = recordOf(value, "assignment hours");
+
+  return {
+    ...(typeof row["timeZone"] === "string" && { timeZone: row["timeZone"] }),
+    start: textOf(row["start"]),
+    end: textOf(row["end"]),
+    ...(Array.isArray(row["days"]) && { days: row["days"].map(Number) }),
+  };
+}
+
 function queueOf(value: unknown): AssignmentQueue {
   const row = recordOf(value, "assignment queue");
   const conditions = row["conditions"];
@@ -159,6 +213,11 @@ function queueOf(value: unknown): AssignmentQueue {
       conditions === null || conditions === undefined
         ? undefined
         : conditionsOf(conditions),
+    field: typeof row["field"] === "string" ? row["field"] : undefined,
+    dailyCap: typeof row["dailyCap"] === "number" ? row["dailyCap"] : undefined,
+    weeklyCap:
+      typeof row["weeklyCap"] === "number" ? row["weeklyCap"] : undefined,
+    hours: hoursOf(row["hours"]),
     rank: Number(row["rank"]),
     enabled: row["enabled"] === true,
     members: recordsOf(row["members"], "assignment queue members").map(

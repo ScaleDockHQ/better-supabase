@@ -270,6 +270,12 @@ function build(ctx: BlockSqlContext): string {
       },
     )})`;
 
+  // Who sees a request: a signer, or a reader of its organization who can read
+  // its subject, as get_signature_request decides. The requester keeps the
+  // request they sent, which cancel_signature_request lets them withdraw.
+  const seenRequest = (row: string): string =>
+    `(${SERVICE_CALLER} or coalesce(auth.uid() = any (${row}.${r("signers")}), false) or coalesce(${row}.${r("requestedBy")} = auth.uid(), false) or ${readableRequest(row)})`;
+
   const requestPage = {
     name: "page_signature_requests",
     from: requests,
@@ -564,6 +570,9 @@ begin
   if not found then
     ${notFound}
   end if;
+  if not ${seenRequest("v_req")} then
+    ${notFound}
+  end if;
   if not (v_me = any (v_req.${r("signers")})) then
     ${forbidden("not a signer on this request")}
   end if;
@@ -634,6 +643,9 @@ begin
   if not found then
     ${notFound}
   end if;
+  if not ${seenRequest("v_req")} then
+    ${notFound}
+  end if;
   if v_me is null or not (v_me = any (v_req.${r("signers")})) then
     ${forbidden("not a signer on this request")}
   end if;
@@ -661,6 +673,9 @@ declare
 begin
   select * into v_req from ${requests} x where x.${r("id")} = cancel_signature_request.request_id for update;
   if not found then
+    ${notFound}
+  end if;
+  if not ${seenRequest("v_req")} then
     ${notFound}
   end if;
   if not (${SERVICE_CALLER} or coalesce(v_req.${r("requestedBy")} = auth.uid(), false) or ${ctx.can("tenant", `v_req.${r("tenant")}`, manage)}) then
@@ -694,7 +709,7 @@ begin
     ${notFound}
   end if;
   if not (${SERVICE_CALLER} or coalesce(auth.uid() = any (v_req.${r("signers")}), false) or ${readableRequest("v_req")}) then
-    ${forbidden("not allowed to read this request")}
+    ${notFound}
   end if;
   select coalesce(jsonb_agg(${signatureJson("g")} order by g.${s("signedAt")}), '[]'::jsonb) into v_items
     from ${signatures} g where g.${s("request")} = v_req.${r("id")};

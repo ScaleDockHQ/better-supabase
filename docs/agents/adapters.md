@@ -18,6 +18,18 @@ the clients (`client`, `client/native`) and the local-first entries
   routes typed with `never` params (`src/edge/routes.ts`): a cast from the
   key-typed map to a record of handlers is not comparable.
 
+## Removed upstream adapters
+
+`@supabase/server` deprecated its Hono, H3, Elysia and NestJS adapters on
+2026-10-05 and removes them on 2026-12-01 (Supabase Middleware 1.0 went stable
+on 2026-09-30). None of better-supabase's adapters imports them, directly or
+through a re-export: the server and every adapter run on `@supabase/middleware`
+entries and the bridges in `src/bridges` (ADR 0008), and token verification
+uses core `@supabase/server` (ADR 1314). `tests/server/removed-upstream-apis.test.ts`
+fails on a new import of `@supabase/server/adapters/*` in the library, the apps
+or the scripts. `@supabase/server/middleware/*` and `/core` are supported.
+The row for this is in the Upstream issues page under `supabase/server`.
+
 ## Hooks
 
 - A hook reads the latest props from an effect through `useEffectEvent`, and
@@ -69,6 +81,20 @@ the clients (`client`, `client/native`) and the local-first entries
   tables to PostgREST, and `changes` drives `liveEngine`. The data contract
   suite in `tests/bindings/data-hooks.test.ts` runs on every engine; a new
   engine joins its list.
+
+## Offline packs
+
+- `definePack` lives in `src/powersync/pack.ts`; `powersync streams` compiles
+  packs in `src/cli/powersync/packs.ts` (pure, given a `PackSource`) and
+  `pack-streams.ts` builds that source from the rendered files. The shared
+  table readers are in `tables.ts`, so `streams.ts` stays under the line cap
+  and no module imports in a cycle.
+- CLI code imports SQL helpers through `../../sql/index.ts`, which the CLI
+  build keeps external as `better-supabase/sql`. Importing a file under
+  `src/sql` directly inlines the module context into the CLI chunk (it grew
+  the `./cli` closure by 174 KB gzip once).
+- A pack table's filter comes from its rendered select policies; a new policy
+  shape needs a branch in `accessTerm` before a pack can sync the table.
 
 ## Fixture modules for a block
 

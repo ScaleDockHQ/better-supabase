@@ -151,6 +151,8 @@ const total = await deals.count({ filters: { stageId: [stageId] } }).orThrow();
 const one = await deals.get(first.items[0].id).orThrow();
 ```
 
+With the [`custom-fields`](/docs/blocks/custom-fields) block installed, `page`, `facets` and `count` also filter on a deal's custom fields with `"field.<key>"`, and `page` sorts by `field.<key>` (text) or `fieldNumber.<key>`. See [Filtering and sorting lists](/docs/blocks/custom-fields#filtering-and-sorting-lists).
+
 A cursor belongs to the sort it came from, so start again from the first page when `sort` changes. A sort, filter, facet or text the entity does not declare returns an `invalid_input` error. [Block lists](/docs/extending/block-lists) describes the options every block list shares.
 
 ## Stages, winning and losing
@@ -218,7 +220,7 @@ The ReUI CRM Pipeline Workspace sends every gesture through one `actions.write(w
 | `DEAL_CHANGES_INVALID`   | `changes` isn't a list                                                      |
 | `DEAL_CONTACTS_INVALID`  | contacts aren't a list, or name two primaries                               |
 | `DEAL_MEMBERS_INVALID`   | members aren't a list                                                       |
-| `LINES_RECORD_INVALID`   | no such deal, or it is locked                                               |
+| `LINES_RECORD_INVALID`   | no such deal you can read, or it is locked                                  |
 | `LINES_INVALID`          | a line lacks a description, a positive quantity or an amount                |
 | `DEAL_CURRENCY_MISMATCH` | an `amount` or `existingAmount` change isn't in the deal's currency         |
 | `CURRENCY_MISMATCH`      | an amount isn't in the record's currency; returned before any database call |

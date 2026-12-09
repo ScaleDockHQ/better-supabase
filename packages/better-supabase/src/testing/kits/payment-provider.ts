@@ -1,5 +1,9 @@
 import type { Money } from "../../commerce/money.ts";
-import type { Payment, PaymentProvider } from "../../commerce/payments.ts";
+import type {
+  AnyPaymentProvider,
+  CreateMandateInput,
+  Payment,
+} from "../../commerce/payments.ts";
 import type { Result } from "../../core/result.ts";
 import type { WebhookInput } from "../../core/signatures.ts";
 import type { ConformanceReport } from "../conformance.ts";
@@ -7,7 +11,30 @@ import type { ConformanceReport } from "../conformance.ts";
 import { money } from "../../commerce/money.ts";
 import { conform, expect } from "../conformance.ts";
 
+/**
+ * What the kit needs to run the `apiVersion: 2` checks: a mandate to create
+ * and, optionally, a saved method that the provider declines.
+ */
+export interface TestSavedMethodsOptions {
+  /** Creates the mandate (and the method it authorizes) the kit charges. */
+  readonly mandate: CreateMandateInput;
+  /**
+   * A customer and saved method whose charge is declined (with Stripe, the test
+   * PaymentMethod `pm_card_chargeCustomerFail`). Without it the decline check
+   * is skipped.
+   */
+  readonly declined?: {
+    readonly customer: string;
+    readonly paymentMethod: string;
+  };
+}
+
 export interface TestPaymentProviderOptions {
+  /**
+   * Runs the version 2 checks (mandates, saved methods, off-session charges)
+   * against a provider with `apiVersion: 2`. Ignored for version 1.
+   */
+  readonly savedMethods?: TestSavedMethodsOptions;
   /** What the kit charges. Defaults to 10.00 EUR. */
   readonly amount?: Money;
   /**
@@ -46,12 +73,14 @@ const half = (value: Money): Money => ({
  * test account without cleanup.
  */
 export function testPaymentProvider(
-  provider: PaymentProvider,
+  provider: AnyPaymentProvider,
   options: TestPaymentProviderOptions = {},
 ): Promise<ConformanceReport> {
   const amount = options.amount ?? money(1000n, "EUR");
   const reference = (): string => `conformance-${crypto.randomUUID()}`;
   const { authorize, webhook } = options;
+  const saved = provider.apiVersion === 2 ? options.savedMethods : undefined;
+  const v2 = provider.apiVersion === 2 ? provider : undefined;
 
   const authorized = async (): Promise<Payment> => {
     const created = await provider
@@ -65,10 +94,13 @@ export function testPaymentProvider(
 
   return conform(`PaymentProvider "${provider.name}"`, [
     [
-      "has apiVersion 1 and a name",
+      "has apiVersion 1 or 2 and a name",
       () => {
         const version: unknown = provider.apiVersion;
-        expect(version === 1, `apiVersion is ${String(version)}`);
+        expect(
+          version === 1 || version === 2,
+          `apiVersion is ${String(version)}`,
+        );
         expect(provider.name.length > 0, "name is empty");
       },
     ],
@@ -222,6 +254,103 @@ export function testPaymentProvider(
         );
       },
     ],
+    v2 !== undefined &&
+      saved !== undefined && [
+        "creates a mandate and saves its method as the default",
+        async () => {
+          const mandate = await v2.createMandate(saved.mandate).orThrow();
+          expect(mandate.reference.length > 0, "the mandate has no reference");
+          expect(
+            mandate.scheme === saved.mandate.scheme,
+            `scheme is ${mandate.scheme}`,
+          );
+          expect(
+            mandate.sequence === "FRST",
+            `sequence is ${mandate.sequence}`,
+          );
+          expect(
+            mandate.preNotificationDays >= 1,
+            "the mandate has no pre-notification period",
+          );
+
+          const method = await v2
+            .setDefaultMethod(saved.mandate.customer, mandate.paymentMethodId)
+            .orThrow();
+
+          expect(method.isDefault, "the method is not the default");
+
+          const listed = await v2
+            .listPaymentMethods(saved.mandate.customer)
+            .orThrow();
+
+          const found = listed.find(
+            (entry) => entry.id === mandate.paymentMethodId,
+          );
+
+          expect(found !== undefined, "the saved method is not listed");
+          expect(found.isDefault, "the list lost the default flag");
+        },
+      ],
+    v2 !== undefined &&
+      saved !== undefined && [
+        "charges a saved method once for one idempotency key",
+        async () => {
+          const input = {
+            amount,
+            reference: reference(),
+            customer: saved.mandate.customer,
+          };
+
+          const key = crypto.randomUUID();
+
+          const first = await v2
+            .chargeSavedMethod(input, { idempotencyKey: key })
+            .orThrow();
+
+          const again = await v2
+            .chargeSavedMethod(input, { idempotencyKey: key })
+            .orThrow();
+
+          expect(
+            first.payment.id === again.payment.id,
+            "the same key charged twice",
+          );
+          expect(
+            first.failure === undefined,
+            `the charge failed: ${String(first.failure)}`,
+          );
+        },
+      ],
+    v2 !== undefined &&
+      saved?.declined !== undefined && [
+        "reports a declined charge as a failure with a retry date",
+        async () => {
+          const { customer, paymentMethod } = saved.declined ?? {
+            customer: "",
+            paymentMethod: "",
+          };
+
+          const charge = await v2
+            .chargeSavedMethod({
+              amount,
+              reference: reference(),
+              customer,
+              paymentMethod,
+              retry: { afterDays: [3, 5] },
+            })
+            .orThrow();
+
+          expect(charge.failure !== undefined, "the decline has no failure");
+          expect(
+            charge.payment.status === "failed",
+            `status is ${charge.payment.status}`,
+          );
+          expect(
+            charge.failure.retryable === (charge.nextAttemptAt !== undefined),
+            "nextAttemptAt does not follow retryable",
+          );
+        },
+      ],
     webhook !== undefined && [
       "parses a signed webhook and refuses a tampered one",
       async () => {

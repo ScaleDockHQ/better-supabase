@@ -1,13 +1,16 @@
 export {
   createSla,
   type Sla,
+  type SlaCalendar,
   type SlaClock,
   type SlaEvent,
+  type SlaHoliday,
   type SlaMetric,
   type SlaOptions,
   type SlaPolicy,
   type SlaPolicyInput,
   type SlaState,
+  type SlaTarget,
 } from "./sla.ts";
 
 export {

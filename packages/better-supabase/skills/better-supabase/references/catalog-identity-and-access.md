@@ -100,3 +100,16 @@ Links an email address or a chat user to an app user or a contact. Rows come onl
 - Client: `identitiesBlock` from `better-supabase/blocks/identities`
 - Modes: `managed`
 - Works with: `contacts`
+
+## record-shares
+
+Internal per-record shares: a member of the organization reads or changes one record without holding the role that would let them, never deletes it, and never across organizations. Works with the built-in permissions and with any authorization provider.
+
+- Title: Record shares
+- Docs: https://bettersupabase.com/docs/blocks/sql
+- Modes: `managed`, `custom`
+- Requires: `memberships`, `permissions`
+- Works with: `outbox`, `audit`, `subjects`, `tasks`
+- Entities: `record_share`
+- Tables: `record_shares`
+- Events: `record_share.created`, `record_share.revoked`

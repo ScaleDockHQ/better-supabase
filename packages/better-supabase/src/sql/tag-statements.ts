@@ -37,6 +37,12 @@ export interface TagRenderOptions {
    */
   readonly canIn?: string | undefined;
   /**
+   * The provider's `functions.tenantsWithPlan` template. A tag with
+   * `plan=<name>` also requires the tenant to be on that plan; without the
+   * template it is refused.
+   */
+  readonly tenantsWithPlan?: string | undefined;
+  /**
    * The provider's `functions.actorMayWrite` template. Without it the tag calls
    * `better_supabase.actor_may_write()`.
    */
@@ -216,16 +222,31 @@ function accessBlock(
   const policies = accessPolicies(schema, table, tag, options);
   const scope = options.scope ?? "organization";
 
+  const plan = arg(tag, "plan");
+
+  if (plan !== undefined && options.tenantsWithPlan === undefined) {
+    throw new TypeError(
+      "@bsb access plan= needs the authorization provider's functions.tenantsWithPlan",
+    );
+  }
+
+  const onPlan = (policy: AccessPolicy): string =>
+    plan === undefined || options.tenantsWithPlan === undefined
+      ? ""
+      : ` and ${quote(policy.tenantColumn)} = any(array(select t.id from ${fillTemplate("authorization.functions.tenantsWithPlan", options.tenantsWithPlan, { plan: sqlString(plan), scope })} as t(id)))`;
+
   const can = (policy: AccessPolicy): string => {
     if (options.canIn === undefined) {
-      return `${quote(policy.tenantColumn)} = any(array(select better_supabase.tenant_ids_with(${sqlString(policy.key)})))`;
+      const base = `${quote(policy.tenantColumn)} = any(array(select better_supabase.tenant_ids_with(${sqlString(policy.key)})))`;
+
+      return plan === undefined ? base : `(${base}${onPlan(policy)})`;
     }
 
     return `(${fillTemplate("authorization.functions.canIn", options.canIn, {
       permission: sqlString(policy.key),
       tenant: quote(policy.tenantColumn),
       scope,
-    })})`;
+    })}${onPlan(policy)})`;
   };
 
   const guardOf = (policy: AccessPolicy): string => {

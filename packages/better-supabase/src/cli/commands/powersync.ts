@@ -278,12 +278,14 @@ export async function runPowerSync(
           .map((key) => key.trim())
           .filter(Boolean);
 
-  if (keys.length === 0) {
+  const packs = settings?.packs ?? [];
+
+  if (keys.length === 0 && packs.length === 0) {
     return {
       code: 1,
       errorCode: "config_invalid",
       error:
-        "Name the block instances to sync: set gen.powersync.instances, or pass --instance notifications.",
+        "Name the block instances to sync: set gen.powersync.instances or gen.powersync.packs, or pass --instance notifications.",
     };
   }
 
@@ -349,6 +351,9 @@ export async function runPowerSync(
       projections: await projectionsOf(app),
       subjects: subjectsOf(config, app),
       children,
+      packs,
+      layout,
+      installed: config.blockNames,
       importFrom: settings?.import ?? "@powersync/common",
     });
   } catch (cause) {
@@ -392,7 +397,12 @@ export async function runPowerSync(
   const applied = await applyPlan(plan, args);
 
   return planResult(plan, applied, {
-    data: { instances: keys, tables: output.tables, children: output.children },
+    data: {
+      instances: keys,
+      tables: output.tables,
+      children: output.children,
+      packs: output.packs,
+    },
   });
 }
 

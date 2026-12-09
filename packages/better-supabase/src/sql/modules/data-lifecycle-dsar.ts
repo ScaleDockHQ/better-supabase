@@ -270,7 +270,7 @@ begin
     ${missing}
   end if;
   if not ${allowed(`v_row.${c("tenant")}`)} then
-    ${forbidden}
+    ${missing}
   end if;
   if v_row.${c("closedAt")} is not null then
     ${closed}
@@ -303,7 +303,7 @@ begin
     ${missing}
   end if;
   if not ${allowed(`v_row.${c("tenant")}`)} then
-    ${forbidden}
+    ${missing}
   end if;
   if v_row.${c("closedAt")} is not null then
     ${closed}
@@ -344,7 +344,7 @@ begin
     ${missing}
   end if;
   if not ${allowed(`v_row.${c("tenant")}`)} then
-    ${forbidden}
+    ${missing}
   end if;
   if v_row.${c("closedAt")} is not null then
     ${closed}
@@ -391,7 +391,7 @@ begin
     ${missing}
   end if;
   if not ${allowed(`v_row.${c("tenant")}`)} then
-    ${forbidden}
+    ${missing}
   end if;
   if v_row.${c("closedAt")} is not null then
     ${closed}
@@ -476,7 +476,7 @@ begin
     ${fail("DSAR_NOT_FOUND", "data subject request not found", "P0002")}
   end if;
   if not ${allowed(`v_row.${c("tenant")}`)} then
-    ${forbidden}
+    ${fail("DSAR_NOT_FOUND", "data subject request not found", "P0002")}
   end if;
   return ${json("v_row", "v_row")} || jsonb_build_object('overdue', v_row.${c("closedAt")} is null and v_row.${c("dueAt")} < now());
 end;

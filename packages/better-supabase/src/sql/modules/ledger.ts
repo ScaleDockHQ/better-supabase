@@ -120,7 +120,14 @@ const NAMES: BlockSqlNames = {
       name: "ledger_transactions",
       app: {},
       optional: ["memo", "memoKey", "memoParams"],
-      lifecycle: { tenant: "tenant", export: true },
+      lifecycle: {
+        tenant: "tenant",
+        export: true,
+        fiscal: {
+          from: "effectiveAt",
+          only: { column: "kind", like: "invoice.%" },
+        },
+      },
       columns: {
         id: "id",
         tenant: "tenant_id",
@@ -141,7 +148,11 @@ const NAMES: BlockSqlNames = {
     entries: {
       name: "ledger_entries",
       app: {},
-      lifecycle: { tenant: "tenant", export: true },
+      lifecycle: {
+        tenant: "tenant",
+        export: true,
+        fiscal: { parent: { table: "transactions", column: "transaction" } },
+      },
       columns: {
         id: "id",
         tenant: "tenant_id",

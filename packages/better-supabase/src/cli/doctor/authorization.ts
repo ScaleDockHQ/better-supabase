@@ -399,6 +399,10 @@ async function restatedDefaults(
     context.config,
   );
 
+  // The probe vouches for its entries together, not one by one: a render
+  // without all of them gives the same files.
+  const together = new Set(probed.map((entry) => entry.path));
+
   return [
     ...unprobed,
     ...mergeRestated(
@@ -428,7 +432,9 @@ async function restatedDefaults(
       }),
       probed,
     ).map((entry) => ({
-      message: `${entry.path} ${entry.reason}. Remove it: the default is the same.`,
+      message: together.has(entry.path)
+        ? `${entry.path} ${entry.reason}. Remove it with the other BS427 entries the render probe reports: a render without all of them gives the same files.`
+        : `${entry.path} ${entry.reason}. Remove it: the default is the same.`,
       target: entry.path,
     })),
   ];

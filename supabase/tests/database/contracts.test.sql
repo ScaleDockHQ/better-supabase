@@ -97,9 +97,9 @@ select is(
 );
 select throws_ok(
   $$select better_supabase.update_contract((select id from ids), '{"title":"Mine now"}'::jsonb)$$,
-  '42501',
+  'P0002',
   null,
-  'the Globex owner cannot change an Acme contract'
+  'the Globex owner cannot change an Acme contract, which answers as missing'
 );
 
 reset role;

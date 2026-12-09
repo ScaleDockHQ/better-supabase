@@ -2,7 +2,7 @@ import type { Money } from "../../commerce/money.ts";
 import type {
   Payment,
   PaymentEvent,
-  PaymentProvider,
+  AnyPaymentProvider,
 } from "../../commerce/payments.ts";
 import type { StockDetail } from "../../commerce/stock-detail.ts";
 import type {
@@ -76,7 +76,7 @@ export interface OrdersOptions<
    */
   readonly fields?: S;
   /** Takes the payment at checkout and the money back on refunds. */
-  readonly payments?: PaymentProvider;
+  readonly payments?: AnyPaymentProvider;
   /** Quotes tax at checkout and records the sale once the order is paid. */
   readonly tax?: TaxProvider;
   /**
@@ -877,15 +877,16 @@ export function createOrders<
       return ok(await reverseTax(completed.data));
     });
 
+  const ignored = (
+    event: string,
+    reason: string,
+  ): Result<PaymentEventOutcome> => ok({ event, kind: "ignored", reason });
+
   const handlePaymentEvent: Orders["handlePaymentEvent"] = (event) =>
     AsyncResult.from(async (): Promise<Result<PaymentEventOutcome>> => {
       if (event.type === "refund.succeeded" || event.type === "refund.failed") {
         if (event.refundId === undefined) {
-          return ok({
-            event: event.id,
-            kind: "ignored",
-            reason: "no refund id",
-          });
+          return ignored(event.id, "no refund id");
         }
 
         const completed = await completeRefund(
@@ -896,11 +897,7 @@ export function createOrders<
 
         if (!completed.ok) {
           if (completed.error.hint === "ORDERS_REFUND_NOT_FOUND") {
-            return ok({
-              event: event.id,
-              kind: "ignored",
-              reason: "unknown refund",
-            });
+            return ignored(event.id, "unknown refund");
           }
 
           return completed;
@@ -924,8 +921,11 @@ export function createOrders<
 
         payment = fetched.data;
       } else {
-        if (event.amount === undefined) {
-          return ok({ event: event.id, kind: "ignored", reason: "no amount" });
+        if (event.amount === undefined || event.type === "payment.reversed") {
+          return ignored(
+            event.id,
+            event.amount === undefined ? "no amount" : "reversal",
+          );
         }
 
         const status = PAYMENT_EVENT_STATUS[event.type];
@@ -951,11 +951,7 @@ export function createOrders<
 
       if (!stored.ok) {
         if (stored.error.hint === "ORDERS_ORDER_NOT_FOUND") {
-          return ok({
-            event: event.id,
-            kind: "ignored",
-            reason: "unknown order",
-          });
+          return ignored(event.id, "unknown order");
         }
 
         return stored;

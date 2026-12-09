@@ -357,6 +357,10 @@ begin
   if not found then
     ${fail("ACCESS_REQUEST_NOT_FOUND", "emergency access not found", "P0002")}
   end if;
+  -- A request the caller can't read answers as missing (access_requests_read).
+  if not (${SERVICE_CALLER} or coalesce(v_row.${c("user")} = auth.uid(), false) or ${ctx.can("tenant", `v_row.${c("tenant")}`, kit.read)}) then
+    ${fail("ACCESS_REQUEST_NOT_FOUND", "emergency access not found", "P0002")}
+  end if;
   if not (${SERVICE_CALLER} or ${ctx.can("tenant", `v_row.${c("tenant")}`, review)}) then
     ${fail("ACCESS_REQUEST_FORBIDDEN", "not allowed to review emergency access")}
   end if;

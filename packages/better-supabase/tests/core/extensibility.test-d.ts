@@ -39,7 +39,11 @@ import type {
   BuilderStarter,
   GraphCompiler,
 } from "../../src/blocks/workflow-editor/index.ts";
-import type { PaymentProvider, TaxProvider } from "../../src/commerce/index.ts";
+import type {
+  PaymentProvider,
+  PaymentProviderV2,
+  TaxProvider,
+} from "../../src/commerce/index.ts";
 import type {
   AuthorizationProvider,
   AuthorizationVersions,
@@ -78,6 +82,7 @@ import type {
 import type {
   EInvoiceChannel,
   EInvoiceFormat,
+  EInvoiceValidator,
 } from "../../src/e-invoicing/index.ts";
 import type { EveDocumentBackend } from "../../src/eve/index.ts";
 import type { EventSink } from "../../src/events/index.ts";
@@ -194,8 +199,12 @@ describe("extension interfaces", () => {
     expectTypeOf<NotificationChannel["apiVersion"]>().toEqualTypeOf<1>();
     expectTypeOf<DeliveryTransport["apiVersion"]>().toEqualTypeOf<1>();
     expectTypeOf<AuthorizationHooks["apiVersion"]>().toEqualTypeOf<1>();
-    expectTypeOf(stripePayments).returns.toExtend<PaymentProvider>();
+    expectTypeOf(stripePayments).returns.toExtend<PaymentProviderV2>();
     expectTypeOf<PaymentProvider["apiVersion"]>().toEqualTypeOf<1>();
+    expectTypeOf<PaymentProviderV2["apiVersion"]>().toEqualTypeOf<2>();
+    expectTypeOf<Omit<PaymentProviderV2, "apiVersion">>().toExtend<
+      Omit<PaymentProvider, "apiVersion">
+    >();
     expectTypeOf(fixedRates).returns.toExtend<TaxProvider>();
     expectTypeOf(stripeTax).returns.toExtend<TaxProvider>();
     expectTypeOf<TaxProvider["apiVersion"]>().toEqualTypeOf<1>();
@@ -203,6 +212,7 @@ describe("extension interfaces", () => {
     expectTypeOf<ShippingProvider["apiVersion"]>().toEqualTypeOf<1>();
     expectTypeOf<EInvoiceChannel["apiVersion"]>().toEqualTypeOf<1>();
     expectTypeOf<EInvoiceFormat["apiVersion"]>().toEqualTypeOf<1>();
+    expectTypeOf<EInvoiceValidator["apiVersion"]>().toEqualTypeOf<1>();
     expectTypeOf<FieldPack["apiVersion"]>().toEqualTypeOf<1>();
     expectTypeOf(standardWebhooks).returns.toExtend<WebhookSigner>();
     expectTypeOf(hmacSigner).returns.toExtend<WebhookSigner>();

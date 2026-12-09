@@ -234,6 +234,15 @@ const query = customerList.parse(await searchParams, {
 });
 ```
 
+A date value can also be a dynamic date token, written as text:
+`today`, `today-3d`, `today+2w`, `today+1mo` and `today-1y` count days, weeks,
+months and years from today, and `now`, `now+2h` and `now-30min` count hours and
+minutes from the current instant. A token means the same as the matching
+`relative` value (`today-3d` is `{ relative: { unit: 'day', offset: -3 } }`),
+and the `hour` and `minute` units resolve to a minute, not a day. `parseDateToken`
+reads a token. Rules in [automations](/docs/blocks/automations#dynamic-dates)
+use tokens in their conditions.
+
 A `timestamptz` column compares instants at the zone's midnight, a
 `timestamp` column local date-times, and a `date` column plain dates. The
 compiled filter is ordinary repository `where` input, so it reaches PostgREST,

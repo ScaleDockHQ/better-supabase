@@ -44,7 +44,7 @@ Deals on pipelines: amounts in minor units, a company and contacts, a deal team,
 - Client: `dealsBlock` from `better-supabase/blocks/deals`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `subjects`, `pipelines`
-- Works with: `outbox`, `notifications`, `numbering`, `activities`, `pipelines`
+- Works with: `outbox`, `notifications`, `numbering`, `activities`, `custom-fields`, `pipelines`
 - Entities: `deal`
 - Tables: `deals`
 - Permission keys: `deals.read`, `deals.write`, `deals.manage`

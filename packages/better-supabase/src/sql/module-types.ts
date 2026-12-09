@@ -1,6 +1,7 @@
 import type {
   AuthorizationActionKeys,
   AuthorizationApproval,
+  AuthorizationFieldWrite,
   AuthorizationFunctions,
   AuthorizationMembership,
   AuthorizationOperation,
@@ -372,7 +373,8 @@ export interface BlockSqlLayout {
   readonly policyGrants?: readonly TableGrant[];
   /**
    * The tables the schema files create, for
-   * `blocks['sessions'].options.policies`.
+   * `blocks['sessions'].options.policies` and the `autoTables` entries of
+   * `blocks['data-lifecycle'].options.exportRequires`.
    */
   readonly declaredTables?: readonly string[];
   /**
@@ -611,6 +613,13 @@ export interface BlockSqlAccessProvider {
   readonly teamIdsTruncatedClaim?: string;
   /** The wildcard grants `permission_matches` honours; unset is `all`. */
   readonly wildcards?: "all" | "prefix" | "none";
+  /** The provider's `fieldWrites`, by table name. */
+  readonly fieldWrites?: Readonly<Record<string, AuthorizationFieldWrite>>;
+  /**
+   * The tables the provider's `readLogged` lists. A `subjects` record type on
+   * one of them does not log its reads a second time.
+   */
+  readonly readLogged?: readonly string[];
 }
 
 /** Whether any of the module's tables can be a table the app already has. */

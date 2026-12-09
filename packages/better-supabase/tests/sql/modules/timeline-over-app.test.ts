@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { AnyBlocksConfig } from "../../../src/config/blocks.ts";
 
 import { renderBlocks } from "../../../src/sql/render.ts";
-import { liteStack } from "../../../src/testing/lite.ts";
+import { liteLayouts } from "../../support/lite-layouts.ts";
 
 const TENANT = "11111111-1111-4111-8111-111111111111";
 
@@ -57,41 +57,36 @@ const BLOCKS: AnyBlocksConfig = {
 const SERVICE = `perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
   perform set_config('request.jwt.claim.role', 'service_role', true);`;
 
-/** Lite migrates and seeds PGlite in process; booting takes a second or more. */
-const BOOT = { timeout: 60_000 };
+const files = renderBlocks(["memberships", "permissions", "timeline"], {
+  modules: BLOCKS,
+  ownTables: OWN_TABLES,
+});
 
-async function run(check: string): Promise<void> {
-  const files = renderBlocks(["memberships", "permissions", "timeline"], {
-    modules: BLOCKS,
-    ownTables: OWN_TABLES,
-  });
+// One database for the file, booted in beforeAll; each check runs in a
+// transaction that is rolled back.
+const LAYOUT = {
+  migrations: [
+    ROLES,
+    APP,
+    ...files
+      .filter((file) => file.kind === "schema")
+      .map((file) => file.contents),
+  ],
+  seed: files
+    .filter((file) => file.kind === "data")
+    .map((file) => file.contents),
+};
 
-  await using stack = await liteStack({
-    driver: "pglite",
-    migrations: [
-      ROLES,
-      APP,
-      ...files
-        .filter((file) => file.kind === "schema")
-        .map((file) => file.contents),
-    ],
-    seed: [
-      ...files
-        .filter((file) => file.kind === "data")
-        .map((file) => file.contents),
-      check,
-    ],
-  });
+const db = liteLayouts([LAYOUT]);
 
-  expect(stack.url).not.toBe("");
-}
+const run = (check: string): Promise<void> => db.run(LAYOUT, check);
 
 const BATCH = `'{"entries": [
   {"event_id": "e1", "organization_id": "${TENANT}", "type": "deal.won", "actor_id": "22222222-2222-4222-8222-222222222222", "summary": "Won", "subject_type": "deal", "subject_id": "d1", "occurred_at": "2099-01-01T10:00:00Z"},
   {"event_id": "e2", "organization_id": "${TENANT}", "type": "deal.lost", "subject_type": "deal", "subject_id": "d2", "occurred_at": "2099-01-02T10:00:00Z"}
 ]}'::jsonb`;
 
-describe("timeline over the app's tables", BOOT, () => {
+describe("timeline over the app's tables", () => {
   it("records a replayed batch once and lists it", async () => {
     await expect(
       run(`do $$

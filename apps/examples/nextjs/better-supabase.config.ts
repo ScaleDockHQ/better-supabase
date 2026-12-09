@@ -1,3 +1,4 @@
+/* oxlint-disable eslint/max-lines -- the pipeline field scope adds five lines past the limit. 1 finding. */
 import { driveSubject } from "better-supabase/blocks/drive";
 import { defineConfig } from "better-supabase/config";
 import { factories } from "better-supabase/generators/factories";
@@ -534,6 +535,8 @@ export default defineConfig({
     ],
     // Routes that need no other block (sign-in, the customers API) build their
     // server from this set and bundle no other block (ADR 0542).
+    // `gen api`: REST routes under `/api`, their OpenAPI document and MCP tools (ADR 1333).
+    entityApi: { entities: ["contracts.contract", "incidents.incident"] },
     serverBlocks: {
       core: ["permissions"],
       // `/api/v1` serves the app's tables next to the teams and permissions blocks.
@@ -647,6 +650,9 @@ export default defineConfig({
     // organization in `permission_overrides`. switch_organization writes
     // app_metadata.tenant_id; the token hook copies it into the access token.
     { block: "permissions", model: "catalog", activeTenant: "claim" },
+    // Internal per-record shares: a member reaches one work item without the
+    // role. Tasks opt in with tasks.share.
+    "record-shares",
     // The fixture audits none of its CRM tables (doctor BS315). Members with
     // `audit.read` read their organization's log, and the app's actions
     // record events as the signed-in user.
@@ -960,8 +966,15 @@ export default defineConfig({
     },
     { block: "saved-views", tables: { views: "shared_views" } },
     "sla",
-    // Encrypted definitions and sensitive values are audited when read.
-    { block: "custom-fields", options: { auditReads: true } },
+    // Encrypted definitions and sensitive values are audited when read. A field
+    // scoped to one pipeline applies only to that pipeline's deals.
+    {
+      block: "custom-fields",
+      options: {
+        auditReads: true,
+        scopes: { deal: { pipeline: "pipeline_id" } },
+      },
+    },
     // `work.setState` writes through a definer function: bulk rows run as the
     // caller, and the work items table is read-only for `authenticated`.
     {

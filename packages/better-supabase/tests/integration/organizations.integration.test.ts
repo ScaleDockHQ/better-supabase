@@ -1032,11 +1032,13 @@ describe.skipIf(!live)("organizations and invitations", () => {
       ).toBe("INVITATION_EXPIRED");
       await expire("1 day");
       await s.as("outsider");
+      // Without platform.invite the outsider can't read the invitation, so it
+      // gets the answer for a missing id.
       expect(
         await s.hint(`${schema}.update_invitation($1, null, 'support')`, [
           platform.id,
         ]),
-      ).toBe("INVITATION_FORBIDDEN");
+      ).toBe("INVITATION_INVALID");
       expect(
         await s.hint(`${schema}.accept_invitation_by_id($1)`, [platform.id]),
       ).toBe("INVITATION_EMAIL_MISMATCH");
@@ -1290,11 +1292,13 @@ describe.skipIf(!live)("organizations and invitations", () => {
       await s.value("better_supabase.accept_invitation($1)", [admin.token]);
 
       await s.as("outsider");
+      // The outsider can't read the organization's invitations, so it gets the
+      // answer for a missing id.
       expect(
         await s.hint("better_supabase.update_invitation($1, null, 'viewer')", [
           open.id,
         ]),
-      ).toBe("INVITATION_FORBIDDEN");
+      ).toBe("INVITATION_INVALID");
       await s.as("admin");
       expect(
         await s.hint("better_supabase.update_invitation($1, null, 'member')", [

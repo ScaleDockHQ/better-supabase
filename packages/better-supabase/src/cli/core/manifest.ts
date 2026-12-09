@@ -401,6 +401,22 @@ export const COMMANDS: readonly CommandSpec[] = [
       },
     ],
     effects: [FILES, READS_DATABASE, MANAGEMENT_API],
+    subcommands: [
+      {
+        name: "api",
+        description:
+          "Writes REST route handlers, an OpenAPI 3.1 document and MCP tools for the block entities in gen.entityApi, as code the app can edit",
+        docs: "/docs/cli/gen#gen-api",
+        examples: [
+          {
+            command: "better-supabase gen api",
+            description:
+              "Writes the routes, the document and the tools, keeping files the app edited",
+          },
+        ],
+        effects: [FILES],
+      },
+    ],
   },
   {
     name: "powersync",

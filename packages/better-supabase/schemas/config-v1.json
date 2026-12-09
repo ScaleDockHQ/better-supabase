@@ -1026,6 +1026,9 @@
                 },
                 "canIn": {
                   "type": "string"
+                },
+                "tenantsWithPlan": {
+                  "type": "string"
                 }
               },
               "required": ["idsWith", "isPlatform"],
@@ -1607,6 +1610,74 @@
             "wildcards": {
               "enum": ["all", "prefix", "none"],
               "type": "string"
+            },
+            "fieldWrites": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "columns": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "hint": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "fieldViews": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "view": {
+                    "type": "string"
+                  },
+                  "fieldsColumn": {
+                    "type": "string"
+                  }
+                },
+                "required": ["view"],
+                "additionalProperties": false
+              }
+            },
+            "readLogged": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "function": {
+                    "type": "string"
+                  },
+                  "permission": {
+                    "type": "string"
+                  },
+                  "args": {
+                    "type": "object",
+                    "properties": {
+                      "permission": {
+                        "type": "string"
+                      },
+                      "ids": {
+                        "type": "string"
+                      },
+                      "purpose": {
+                        "type": "string"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "purposeHint": {
+                    "type": "string"
+                  }
+                },
+                "required": ["function", "permission"],
+                "additionalProperties": false
+              }
             },
             "tables": {
               "type": "object",
@@ -2291,6 +2362,7 @@
               "reactions",
               "read-sets",
               "realtime-tables",
+              "record-shares",
               "recurrence",
               "referrals",
               "relations",
@@ -2490,6 +2562,7 @@
                   "reactions",
                   "read-sets",
                   "realtime-tables",
+                  "record-shares",
                   "recurrence",
                   "referrals",
                   "relations",
@@ -2953,6 +3026,9 @@
             },
             "realtime-tables": {
               "$ref": "#/$defs/blocks/realtime-tables"
+            },
+            "record-shares": {
+              "$ref": "#/$defs/blocks/record-shares"
             },
             "recurrence": {
               "$ref": "#/$defs/blocks/recurrence"
@@ -3481,6 +3557,84 @@
           "required": ["pages"],
           "additionalProperties": false
         },
+        "entityApi": {
+          "type": "object",
+          "properties": {
+            "entities": {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "entity": {
+                        "type": "string"
+                      },
+                      "operations": {
+                        "type": "array",
+                        "items": {
+                          "enum": ["list", "get", "create", "update", "delete"],
+                          "type": "string"
+                        }
+                      },
+                      "path": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["entity"],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            },
+            "basePath": {
+              "type": "string"
+            },
+            "emitters": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "appDir": {
+              "type": "string"
+            },
+            "server": {
+              "type": "object",
+              "properties": {
+                "module": {
+                  "type": "string"
+                },
+                "export": {
+                  "type": "string"
+                }
+              },
+              "required": ["module", "export"],
+              "additionalProperties": false
+            },
+            "dir": {
+              "type": "string"
+            },
+            "info": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": "string"
+                }
+              },
+              "required": ["title", "version"],
+              "additionalProperties": false
+            }
+          },
+          "required": ["entities"],
+          "additionalProperties": false
+        },
         "clientBlocks": {
           "type": "array",
           "items": {
@@ -3505,6 +3659,12 @@
                 "type": "string"
               },
               "minItems": 1
+            },
+            "packs": {
+              "type": "array",
+              "items": {
+                "type": "object"
+              }
             },
             "out": {
               "type": "string"
@@ -3533,7 +3693,6 @@
               }
             }
           },
-          "required": ["instances"],
           "additionalProperties": false
         },
         "api": {
@@ -5402,6 +5561,7 @@
                 "type": "boolean",
                 "default": true
               },
+              "emailLinks": {},
               "requestColumns": {}
             }
           }
@@ -6124,7 +6284,8 @@
                 "type": "string",
                 "default": "tenant"
               },
-              "packs": {}
+              "packs": {},
+              "scopes": {}
             }
           }
         }
@@ -6170,7 +6331,12 @@
                 "items": {
                   "type": "string"
                 }
-              }
+              },
+              "fiscalYearEnd": {
+                "type": "number",
+                "default": 12
+              },
+              "exportRequires": {}
             }
           }
         }
@@ -7737,6 +7903,13 @@
                 "type": "string",
                 "default": "admin"
               },
+              "hookAttributes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": []
+              },
               "ownerInvariant": {
                 "type": "boolean",
                 "default": true
@@ -7976,10 +8149,19 @@
               "columnGrants": {
                 "type": "boolean"
               },
+              "emailReadPermission": {
+                "type": "string"
+              },
               "metadata": {},
               "mirrorEmail": {
                 "type": "boolean",
                 "default": true
+              },
+              "privateColumns": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
               },
               "readPolicy": {},
               "reservedUsernames": {
@@ -8262,6 +8444,17 @@
         }
       },
       "realtime-tables": {
+        "$ref": "#/$defs/moduleConfig",
+        "type": "object",
+        "properties": {
+          "options": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {}
+          }
+        }
+      },
+      "record-shares": {
         "$ref": "#/$defs/moduleConfig",
         "type": "object",
         "properties": {
@@ -8945,6 +9138,10 @@
                 "type": "string"
               },
               "selfApproveWhenTopOfChain": {
+                "type": "boolean",
+                "default": false
+              },
+              "selfDecideWhenTopOfChain": {
                 "type": "boolean",
                 "default": false
               },

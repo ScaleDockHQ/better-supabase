@@ -1,6 +1,6 @@
 {
   "name": "better-supabase",
-  "version": "0.105.0",
+  "version": "0.106.0",
   "description": "A typed data layer for Supabase: generated repositories that return Results and run under RLS, auth helpers, framework adapters and a CLI.",
   "keywords": [
     "auth",
@@ -692,6 +692,11 @@
       "@better-supabase/source": "./src/e-invoicing/index.ts",
       "types": "./dist/e-invoicing/index.d.ts",
       "default": "./dist/e-invoicing/index.js"
+    },
+    "./e-invoicing/econnect": {
+      "@better-supabase/source": "./src/e-invoicing/econnect/index.ts",
+      "types": "./dist/e-invoicing/econnect/index.d.ts",
+      "default": "./dist/e-invoicing/econnect/index.js"
     },
     "./better-result": {
       "@better-supabase/source": "./src/better-result/index.ts",
@@ -2131,6 +2136,10 @@
       "./e-invoicing": {
         "types": "./dist/e-invoicing/index.d.ts",
         "default": "./dist/e-invoicing/index.js"
+      },
+      "./e-invoicing/econnect": {
+        "types": "./dist/e-invoicing/econnect/index.d.ts",
+        "default": "./dist/e-invoicing/econnect/index.js"
       },
       "./better-result": {
         "types": "./dist/better-result/index.d.ts",

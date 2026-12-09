@@ -112,7 +112,7 @@ export interface AssignmentEventData {
   readonly subjectId: string;
   /** The member the queue picked. */
   readonly userId: string;
-  readonly strategy: "round_robin" | "weighted";
+  readonly strategy: "round_robin" | "weighted" | "load" | "field";
 }
 
 /**

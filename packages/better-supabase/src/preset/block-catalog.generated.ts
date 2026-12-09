@@ -1824,7 +1824,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "name": "bookings",
       "title": "Bookings",
       "category": "Scheduling",
-      "description": "Bookable resources with weekly hours and exceptions, services with durations and buffers, and bookings that a gist exclusion constraint (btree_gist) keeps from overlapping per seat. Holds expire; recurring series book every occurrence; a share link opens public booking; confirmed bookings mirror into the calendar and reminders.",
+      "description": "Bookable resources with weekly hours and exceptions, services with durations and buffers, and bookings that a gist exclusion constraint (btree_gist) keeps from overlapping per seat. Parties take several seats and combine linked resources; a policy per service sets confirmation, deposits, a cancel window and fees; a waitlist offers freed slots. Holds expire; recurring series book every occurrence; a share link opens public booking; confirmed bookings mirror into the calendar and reminders.",
       "requires": [
         "memberships",
         "permissions",
@@ -1845,10 +1845,19 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "events": [
         "booking.archived",
         "booking.cancelled",
+        "booking.charge_added",
+        "booking.charge_paid",
+        "booking.charge_waived",
         "booking.confirmed",
         "booking.expired",
+        "booking.no_show_recorded",
         "booking.reserved",
-        "booking.restored"
+        "booking.restored",
+        "booking_waitlist_entry.claimed",
+        "booking_waitlist_entry.created",
+        "booking_waitlist_entry.expired",
+        "booking_waitlist_entry.offered",
+        "booking_waitlist_entry.withdrawn"
       ],
       "subpath": "better-supabase/blocks/bookings",
       "react": {
@@ -1963,6 +1972,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "state-machine",
         "employees",
         "automations",
+        "mfa",
         "housekeeping",
         "subjects"
       ],
@@ -2593,6 +2603,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "notifications",
         "numbering",
         "activities",
+        "custom-fields",
         "pipelines"
       ],
       "modes": [
@@ -2773,6 +2784,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "invoice.discount_applied",
         "invoice.dunning_escalated",
         "invoice.dunning_paused",
+        "invoice.e_invoice_approved",
         "invoice.e_invoice_delivered",
         "invoice.e_invoice_received",
         "invoice.e_invoice_rejected",
@@ -2795,7 +2807,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "name": "sla",
       "title": "Service levels",
       "category": "Work management",
-      "description": "Service levels on any registered record: first response, next response and resolution clocks from a policy per type and priority, business hours, pauses while the record waits, and warnings and breaches a job records.",
+      "description": "Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.",
       "requires": [
         "memberships",
         "permissions",
@@ -2805,6 +2817,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "outbox",
         "notifications",
         "tasks",
+        "automations",
         "subjects"
       ],
       "modes": [
@@ -3895,7 +3908,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "name": "assignment",
       "title": "Assignment",
       "category": "Work management",
-      "description": "Queues of members that pick an owner for new leads, deals or tickets: round robin or weighted, within a territory written as rule conditions, with a log of every pick.",
+      "description": "Queues of members that pick an owner for new leads, deals or tickets: round robin, weighted, fewest open items or a record field, within a territory written as rule conditions, skipping members on leave, outside hours or at a daily or weekly cap, with a log of every pick.",
       "requires": [
         "memberships",
         "permissions",
@@ -3903,7 +3916,9 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "integrates": [
         "outbox",
-        "data-lifecycle"
+        "data-lifecycle",
+        "leave",
+        "tasks"
       ],
       "modes": [
         "managed"
@@ -4616,6 +4631,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "custom"
       ],
       "events": [
+        "bank_connection.renewal_requested",
         "bank_statement.imported",
         "bank_transaction.matched",
         "bank_transaction.unmatched"
@@ -5563,6 +5579,33 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "subpath": null,
       "react": null,
       "docs": "/docs/blocks/rls-guard"
+    },
+    {
+      "name": "record-shares",
+      "title": "Record shares",
+      "category": "Identity & access",
+      "description": "Internal per-record shares: a member of the organization reads or changes one record without holding the role that would let them, never deletes it, and never across organizations. Works with the built-in permissions and with any authorization provider.",
+      "requires": [
+        "memberships",
+        "permissions"
+      ],
+      "integrates": [
+        "outbox",
+        "audit",
+        "subjects",
+        "tasks"
+      ],
+      "modes": [
+        "managed",
+        "custom"
+      ],
+      "events": [
+        "record_share.created",
+        "record_share.revoked"
+      ],
+      "subpath": null,
+      "react": null,
+      "docs": "/docs/blocks/sql"
     }
   ],
   "presets": [
@@ -7802,7 +7845,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "option-sets",
         "partners",
         "projects",
-        "rls-guard"
+        "rls-guard",
+        "record-shares"
       ]
     }
   ]

@@ -142,3 +142,26 @@ export type {
   ProgressNoteRouteOptions,
   ProgressNoteWrites,
 } from "./care.ts";
+
+export { definePack, isOfflinePack, packRoutes } from "./pack.ts";
+
+export type {
+  OfflinePack,
+  PackColumn,
+  PackCondition,
+  PackConflict,
+  PackLocalTable,
+  PackMerge,
+  PackMergeInput,
+  PackResolution,
+  PackRoutesOptions,
+  PackTable,
+  PackTableName,
+  PackTableOf,
+  PackTableRoute,
+  PackTables,
+  PackValue,
+  PackVia,
+  PackWhere,
+  WritableKey,
+} from "./pack.ts";

@@ -32,6 +32,13 @@ export interface Actor {
 export interface RequestContext {
   readonly actor?: Actor;
   readonly tenant?: string;
+  /**
+   * Why the caller reads: the purpose the `providerReads()` plugin passes to a
+   * provider's `readLogged` function, which refuses a purpose it does not list.
+   * Set it per request (`$with({ purpose })`), never from client input without
+   * checking it.
+   */
+  readonly purpose?: string;
   readonly claims?: Readonly<Record<string, unknown>>;
   /**
    * The server's request id (`ServerContext.requestId`): the `x-request-id`

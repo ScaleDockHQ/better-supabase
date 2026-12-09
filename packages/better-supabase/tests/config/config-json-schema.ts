@@ -198,7 +198,13 @@ export function renderConfigSchema(): string {
       // Schema keyword.
       ignoreActions: ["raw_check"],
       overrideSchema: ({ valibotSchema }) => {
-        if (valibotSchema === generator || valibotSchema === framework) {
+        // A generator, a framework binding and an offline pack are checked by
+        // a function.
+        if (
+          valibotSchema === generator ||
+          valibotSchema === framework ||
+          valibotSchema.type === "custom"
+        ) {
           return { type: "object" };
         }
 

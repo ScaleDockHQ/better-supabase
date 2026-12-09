@@ -1,4 +1,5 @@
 import type { AccessBlockConfig, AnyBlocksConfig } from "../config/blocks.ts";
+import type { SubjectsConfig } from "../config/types/subjects.ts";
 import type {
   BlockSqlContext,
   BlockSqlContextSource,
@@ -73,6 +74,36 @@ export function moduleContext(
  * The context source `moduleContext` builds from `layout`, for a caller that
  * looks names up itself (an upgrade step reads a table by its old name).
  */
+/**
+ * `subjects` with `auditReads` off on the record types whose table the
+ * provider's `readLogged` lists: its function already writes the audit row, so
+ * `record_subject_read` would log the read twice.
+ */
+function withoutProviderLoggedReads(
+  subjects: SubjectsConfig,
+  logged: readonly string[] | undefined,
+): SubjectsConfig {
+  if (logged === undefined || logged.length === 0) {
+    return subjects;
+  }
+
+  const qualify = (table: string): string =>
+    table.includes(".") ? table : `public.${table}`;
+
+  const tables = new Set(logged.map(qualify));
+
+  return Object.fromEntries(
+    Object.entries(subjects).map(([type, entry]) => [
+      type,
+      entry.auditReads === true &&
+      typeof entry.table === "string" &&
+      tables.has(qualify(entry.table))
+        ? { ...entry, auditReads: false }
+        : entry,
+    ]),
+  );
+}
+
 export function moduleContextSource(
   name: string,
   layout: BlockSqlLayout = {},
@@ -87,13 +118,16 @@ export function moduleContextSource(
     ...(layout.claims ? { claims: layout.claims } : {}),
     ...(layout.subjects
       ? {
-          subjects: installed
-            ? installedBlockSubjects(
-                layout.subjects,
-                installed,
-                layout.modules ?? {},
-              )
-            : layout.subjects,
+          subjects: withoutProviderLoggedReads(
+            installed
+              ? installedBlockSubjects(
+                  layout.subjects,
+                  installed,
+                  layout.modules ?? {},
+                )
+              : layout.subjects,
+            layout.accessProvider?.readLogged,
+          ),
         }
       : {}),
     ...(layout.appTables ? { appTables: Object.keys(layout.appTables) } : {}),
@@ -124,6 +158,16 @@ export function moduleContextSource(
     ...(layout.accessProvider?.wildcards
       ? { permissionWildcards: layout.accessProvider.wildcards }
       : {}),
+    ...(layout.accessProvider?.fieldWrites
+      ? { providerFieldWrites: layout.accessProvider.fieldWrites }
+      : {}),
+    ...(layout.accessProvider?.functions.tenantsWithPlan === undefined
+      ? {}
+      : {
+          providerTenantsWithPlan:
+            layout.accessProvider.functions.tenantsWithPlan,
+          providerScope: layout.accessProvider.scope,
+        }),
     ...(layout.ownViews ? { ownViews: layout.ownViews } : {}),
     ...(layout.appColumns ? { appColumns: layout.appColumns } : {}),
     ...(layout.appFunctions ? { appFunctions: layout.appFunctions } : {}),

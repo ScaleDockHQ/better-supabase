@@ -191,3 +191,34 @@ describe("moduleLayoutFor with the imports block", () => {
     expect(layout.appFunctions).toEqual(["public.rank_rows", "app.score"]);
   });
 });
+
+describe("moduleLayoutFor with exportRequires over autoTables", () => {
+  it("lists the tables the app's schema files create", async () => {
+    const root = mkdtempSync(join(tmpdir(), "bsb-export-requires-"));
+
+    mkdirSync(join(root, "supabase", "schemas"), { recursive: true });
+    writeFileSync(
+      join(root, "supabase", "schemas", "app.sql"),
+      "create table public.contracts (id serial primary key, organization_id uuid not null);\n",
+    );
+
+    const layout = await moduleLayoutFor(
+      resolveConfig(
+        {
+          blocks: {
+            "data-lifecycle": {
+              options: {
+                tables: "auto",
+                exportRequires: { contracts: "compensation.read" },
+              },
+            },
+          },
+        },
+        root,
+      ),
+      { names: ["data-lifecycle"] },
+    );
+
+    expect(layout.declaredTables).toContain("public.contracts");
+  });
+});

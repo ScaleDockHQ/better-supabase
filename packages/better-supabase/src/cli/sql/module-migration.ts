@@ -8,7 +8,7 @@ import { moduleSchemaExtensions } from "../../sql/index.ts";
 import { changeLines } from "../core/files.ts";
 import { migrationsDir } from "../sql-layout.ts";
 import { readSupabaseConfig, sqlWorkflow } from "../supabase-config.ts";
-import { hasMigrationSuffix } from "./migration-names.ts";
+import { hasMigrationSuffix, withoutMarker } from "./migration-names.ts";
 import { writeMigration } from "./migration-write.ts";
 
 /** The migration the migrations workflow writes the SQL modules into. */
@@ -82,12 +82,11 @@ export function renderModuleMigration(parts: BlockSqlMigrationParts): string {
 }
 
 /**
- * The migration without its upgrade steps and package versions, which a later
- * one doesn't repeat.
+ * The migration without its marker line, upgrade steps and package versions,
+ * which a later one doesn't repeat.
  */
 function comparable(text: string): string {
-  return text
-    .replaceAll("\r\n", "\n")
+  return withoutMarker(text.replaceAll("\r\n", "\n"))
     .replace(/\n\n-- @bsb?-upgrade-start\n[\s\S]*?\n-- @bsb?-upgrade-end/, "")
     .replaceAll(
       /^(-- better-supabase module: [^\n(]*?)(?: \([^)]*\))?$/gm,

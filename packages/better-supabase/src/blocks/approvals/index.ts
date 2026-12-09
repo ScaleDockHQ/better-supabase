@@ -29,6 +29,8 @@ export {
 
 export type { BlockTransport } from "../../core/block-transport.ts";
 
+export type { ApprovalLink, ApprovalLinkPreview } from "./links.ts";
+
 export { approvalsBlock } from "./manifest.ts";
 
 export { approvalsEvents } from "./events.ts";

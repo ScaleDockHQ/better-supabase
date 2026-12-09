@@ -9,6 +9,7 @@ import { int8Text } from "../money-sql.ts";
 import { assignNumberSql } from "../numbering-sql.ts";
 import { recordGuard } from "../record-guard.ts";
 import { entityType } from "../resolved-names.ts";
+import { orShared } from "../scope.ts";
 import {
   fail,
   insertExtraColumns,
@@ -198,8 +199,10 @@ export function taskFunctions(ctx: BlockSqlContext, n: TaskNames): string {
     "(create_task.attrs -> 'fields')",
   );
 
+  // A write share lets a member change the item without the role; it never
+  // reaches the delete functions.
   const editable = (alias: string): string =>
-    `(${n.service} or ${ctx.scope.can(`${alias}.${w("tenant")}`, n.write)})`;
+    `(${n.service} or ${ctx.scope.can(`${alias}.${w("tenant")}`, n.write)}${orShared(ctx.scope.shared(`${alias}.${w("tenant")}`, sqlString(n.type), `${alias}.${w("id")}`, "write"))})`;
 
   const row = (alias: string): string =>
     `${ctx.rowJson("items", alias, { as: { number: (v) => `${v}::text` } })} || ${int8Text(alias, [w("number")])} || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra.${a("user")} order by ${ctx.has("assignees", "createdAt") ? `ra.${a("createdAt")}, ` : ""}ra.${a("user")}) from ${t("assignees")} ra where ra.${a("item")} = ${alias}.${w("id")}), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ${state(`ch.${w("state")}`, ["completed"])}), 'total', count(*)) from ${t("items")} ch where ch.${w("parent")} = ${alias}.${w("id")} and ch.${w("archivedAt")} is null)) || ${itemExtrasJson(ctx, n, alias)}${ctx.hasTable("claims") ? ` || jsonb_build_object('claim', ${fn("task_claim")}(${alias}.${w("id")}))` : ""}`;

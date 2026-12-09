@@ -9,7 +9,6 @@
         "DATABASE_URL",
         "GRAPHILE_WORKER_SCHEMA",
         "UPDATE_PRACTICES",
-        "RECORD_LEAKS_UPDATE",
         "INIT_FIXTURE_UPDATE"
       ],
       "dependsOn": ["$TURBO_EXTENDS$", "build"],

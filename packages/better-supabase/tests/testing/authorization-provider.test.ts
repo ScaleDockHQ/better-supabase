@@ -789,4 +789,109 @@ describe("testAuthorizationProvider", () => {
 
     expect(report.checks.every((check) => check.ok)).toBe(true);
   });
+
+  describe("field writes, masked views and logged reads", () => {
+    const entries = {
+      fieldWrites: {
+        "public.orders": { columns: ["status", "total"] },
+        invoices: { hint: "field-not-writable" },
+      },
+      fieldViews: {
+        "public.orders": {
+          view: "public.orders_visible",
+          fieldsColumn: "_fields",
+        },
+      },
+      readLogged: {
+        "public.records": {
+          function: "authz.read_records",
+          permission: "documents.read",
+        },
+      },
+    } as const;
+
+    it("passes a provider that declares all three", async () => {
+      const report = await testAuthorizationProvider(withProvider(entries));
+
+      expect(report.checks.map((check) => check.name)).toContain(
+        "declares its field writes, masked views and logged reads consistently",
+      );
+      expect(report.checks.every((check) => check.ok)).toBe(true);
+    });
+
+    it("checks the tenantsWithPlan template like every other template", async () => {
+      expect(
+        await failures(
+          withProvider({
+            functions: {
+              ...stubProvider.functions,
+              tenantsWithPlan: "authz.tenants_with_plan({tenant})",
+            },
+          }),
+        ),
+      ).toContainEqual(
+        expect.stringContaining(
+          "functions.tenantsWithPlan uses {tenant}; it takes {plan}, {scope}",
+        ),
+      );
+
+      const report = await testAuthorizationProvider(
+        withProvider({
+          functions: {
+            ...stubProvider.functions,
+            tenantsWithPlan: "authz.tenants_with_plan({plan})",
+          },
+          requires: [
+            ...stubProvider.requires,
+            {
+              function: "authz.tenants_with_plan",
+              args: "text",
+              role: "authenticated",
+            },
+          ],
+        }),
+      );
+
+      expect(report.checks.every((check) => check.ok)).toBe(true);
+    });
+
+    it("refuses a view that is the table", async () => {
+      const failed = await failures(
+        withProvider({ fieldViews: { orders: { view: "public.orders" } } }),
+      );
+
+      expect(failed.join("\n")).toContain("needs a view");
+    });
+
+    it("refuses a logged read that names a key the provider doesn't list", async () => {
+      const failed = await failures(
+        withProvider({
+          readLogged: {
+            records: {
+              function: "authz.read_records",
+              permission: "nope.read",
+            },
+          },
+        }),
+      );
+
+      expect(failed.join("\n")).toContain('"nope.read", which permissions');
+    });
+
+    it("refuses a table in both fieldViews and readLogged", async () => {
+      const failed = await failures(
+        withProvider({
+          fieldViews: { records: { view: "public.records_visible" } },
+          readLogged: {
+            records: {
+              function: "authz.read_records",
+              permission: "documents.read",
+            },
+          },
+        }),
+      );
+
+      expect(failed.join("\n")).toContain("also in fieldViews");
+    });
+  });
 });

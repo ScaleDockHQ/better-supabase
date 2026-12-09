@@ -39,6 +39,7 @@ export const bankingBlock: BlockOf<
     },
     bank_statement: { mutability: "state-machine" },
     bank_match: { mutability: "read-only" },
+    bank_connection: { mutability: "read-only" },
     bank_rule: {
       mutability: "editable",
       emits: { update: false, delete: false },

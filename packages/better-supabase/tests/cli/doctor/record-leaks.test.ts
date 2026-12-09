@@ -131,6 +131,54 @@ $$;`;
     expect(recordLeaks(combined)).toEqual([]);
   });
 
+  it("reports a caller without access who gets another not-found than a missing id", () => {
+    const readTest = (hint: string, message: string): string =>
+      leaky("edit_note").replace(
+        "  if not public.has_permission(v_org, 'notes.write') then",
+        `  if not public.has_permission(v_org, 'notes.read') then\n    raise exception '${message}' using errcode = 'P0002', hint = '${hint}';\n  end if;\n  if not public.has_permission(v_org, 'notes.write') then`,
+      );
+
+    const [hint, ...rest] = recordLeaks(
+      readTest("NOTE_HIDDEN", "note not found"),
+    );
+
+    expect(rest).toEqual([]);
+    expect(hint).toMatchObject({
+      name: "edit_note",
+      kind: "not-found-then-other-not-found",
+      missing: 'P0002 NOTE_NOT_FOUND "note not found"',
+      foreign: 'P0002 NOTE_HIDDEN "note not found"',
+    });
+    // The same hint with another message tells them apart as well.
+    expect(
+      recordLeaks(readTest("NOTE_NOT_FOUND", "no note you can edit")),
+    ).toMatchObject([{ kind: "not-found-then-other-not-found" }]);
+    // The same answer hides the record.
+    expect(recordLeaks(readTest("NOTE_NOT_FOUND", "note not found"))).toEqual(
+      [],
+    );
+  });
+
+  it("skips another not-found only a reader reaches, with the missing answer for everyone else", () => {
+    const nested = leaky("edit_note").replace(
+      "  if not public.has_permission(v_org, 'notes.write') then\n    raise exception 'not allowed' using errcode = '42501', hint = 'NOTE_FORBIDDEN';\n  end if;",
+      "  if not public.has_permission(v_org, 'notes.write') then\n    if public.has_permission(v_org, 'notes.read') then\n      raise exception 'note not shared with you' using errcode = 'P0002', hint = 'NOTE_NOT_SHARED';\n    end if;\n    raise exception 'note not found' using errcode = 'P0002', hint = 'NOTE_NOT_FOUND';\n  end if;",
+    );
+
+    // Everyone else gets another not-found than a missing id: still a leak.
+    const other = nested.replace(
+      "    raise exception 'note not found' using errcode = 'P0002', hint = 'NOTE_NOT_FOUND';\n  end if;\n  update",
+      "    raise exception 'no note you can read' using errcode = 'P0002', hint = 'NOTE_NOT_FOUND';\n  end if;\n  update",
+    );
+
+    expect(nested).toContain("hint = 'NOTE_NOT_SHARED'");
+    expect(other).toContain("'no note you can read'");
+    expect(recordLeaks(nested)).toEqual([]);
+    expect(recordLeaks(other)).toMatchObject([
+      { kind: "not-found-then-other-not-found" },
+    ]);
+  });
+
   it("skips a refusal only a reader reaches, with the missing answer for everyone else", () => {
     const nested = leaky("edit_note").replace(
       "  if not public.has_permission(v_org, 'notes.write') then\n    raise exception 'not allowed' using errcode = '42501', hint = 'NOTE_FORBIDDEN';\n  end if;",
@@ -461,6 +509,63 @@ $$;`;
         "supabase/migrations/20270101000000_notes.sql": overload(""),
       }),
     ).toHaveLength(1);
+  });
+
+  it("reads a project migration named like the library's as the project's", async () => {
+    // It replaces a guarded function with a leaking one: the newest
+    // definition is the project's, so it is reported.
+    const guarded = leaky("edit_note").replace(
+      "if v_org is null then",
+      "if v_org is null or not public.has_permission(v_org, 'notes.read') then",
+    );
+
+    expect(
+      await findings({
+        "supabase/migrations/20270102000000_better_supabase_upgrade.sql":
+          leaky("edit_note"),
+        "supabase/migrations/20270101000000_notes.sql": guarded,
+      }),
+    ).toMatchObject([
+      {
+        location: {
+          file: "supabase/migrations/20270102000000_better_supabase_upgrade.sql",
+        },
+      },
+    ]);
+
+    // A library migration, by its marker or its older header, is not.
+    for (const header of [
+      "-- @bsb-migration block_upgrade 1.2.3",
+      "-- better-supabase upgrade: steps that run before the schema diff.",
+    ]) {
+      expect(
+        await findings({
+          "supabase/migrations/20270102000000_steps.sql": `${header}\n${leaky("edit_note")}`,
+          "supabase/migrations/20270101000000_notes.sql": guarded,
+        }),
+      ).toEqual([]);
+    }
+  });
+
+  it("takes a declarative project's functions from its schema files, not its migrations", async () => {
+    // The migration repeats an older body; the schema file holds the guarded one.
+    const guarded = leaky("edit_note").replace(
+      "if v_org is null then",
+      "if v_org is null or not public.has_permission(v_org, 'notes.read') then",
+    );
+
+    expect(
+      await findings({
+        "supabase/schemas/notes.sql": guarded,
+        "supabase/migrations/20270101000000_notes.sql": leaky("edit_note"),
+      }),
+    ).toEqual([]);
+    expect(
+      await findings({
+        "supabase/schemas/notes.sql": leaky("edit_note"),
+        "supabase/migrations/20270101000000_notes.sql": guarded,
+      }),
+    ).toMatchObject([{ location: { file: "supabase/schemas/notes.sql" } }]);
   });
 
   it("judges each function by its last definition in the migration history", async () => {

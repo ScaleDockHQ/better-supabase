@@ -37,6 +37,7 @@ export const tasksBlock: BlockOf<
     task: {
       ...taskListSurface,
       mutability: "editable",
+      offline: "pack",
       expectedVersion: true,
       idempotent: ["create"],
       bulk: { actions: ["archive", "restore", "remove"] },
@@ -63,6 +64,7 @@ export const tasksBlock: BlockOf<
     },
     checklist_item: {
       mutability: "editable",
+      offline: "pack",
       emits: { update: false, delete: false },
     },
   },

@@ -455,3 +455,11 @@ export {
   apiKeyTokenSigner,
   type ApiKeyTokenSignerOptions,
 } from "./api-key-token.ts";
+
+export { providerReads, ROW_FIELDS_KEY } from "../core/provider-reads.ts";
+
+export type { ProviderReadsSource } from "../core/provider-reads.ts";
+
+export { entityPlanHooks } from "../blocks/entity-plans.ts";
+
+export type { EntityPlanCheck } from "../blocks/entity-plans.ts";

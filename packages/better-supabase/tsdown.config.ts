@@ -260,6 +260,7 @@ const entries = [
   "stripe/index",
   "yjs/index",
   "e-invoicing/index",
+  "e-invoicing/econnect/index",
   "audit-files/index",
   "verifiable-credentials/index",
   "better-result/index",

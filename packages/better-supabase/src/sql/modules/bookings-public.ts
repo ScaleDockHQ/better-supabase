@@ -23,6 +23,21 @@ export interface Parts {
   readonly exceptions: string;
   readonly services: string;
   readonly bookings: string;
+  /** The seats each live booking takes (`booking_seats`). */
+  readonly seats: string;
+  readonly st: (column: string) => string;
+  /** Resources that combine for a larger party (`booking_resource_links`). */
+  readonly links: string;
+  readonly lk: (column: string) => string;
+  /** One booking policy per service (`booking_policies`). */
+  readonly policies: string;
+  readonly po: (column: string) => string;
+  /** Deposits and fees a booking owes (`booking_charges`). */
+  readonly charges: string;
+  readonly ch: (column: string) => string;
+  /** Customers waiting for a full slot (`booking_waitlist_entries`). */
+  readonly waitlist: string;
+  readonly w: (column: string) => string;
   readonly manage: string;
   readonly create: string;
   readonly read: string;
@@ -74,7 +89,7 @@ export function bookingJson(p: Parts, alias: string): string {
     ? `, 'seriesId', ${alias}.${b("series")}`
     : "";
 
-  return `jsonb_build_object('id', ${alias}.${b("id")}, 'resourceId', ${alias}.${b("resource")}, 'serviceId', ${alias}.${b("service")}, 'seat', ${alias}.${b("seat")}, 'startsAt', lower(${alias}.${b("during")}), 'endsAt', upper(${alias}.${b("during")}), 'status', ${alias}.${b("status")}, 'holdExpiresAt', ${alias}.${b("holdExpiresAt")}, 'customerName', ${alias}.${b("customerName")}, 'customerEmail', ${alias}.${b("customerEmail")}, 'customerUserId', ${alias}.${b("customerUser")}${notes}${series}, 'createdAt', ${alias}.${b("createdAt")}, 'cancelledAt', ${alias}.${b("cancelledAt")}, 'cancelReason', ${alias}.${b("cancelReason")}${archived}${extraFieldsJson(alias, p.extras)})`;
+  return `jsonb_build_object('id', ${alias}.${b("id")}, 'resourceId', ${alias}.${b("resource")}, 'serviceId', ${alias}.${b("service")}, 'seat', ${alias}.${b("seat")}, 'partySize', ${alias}.${b("partySize")}, 'awaiting', ${alias}.${b("awaiting")}, 'noShowAt', ${alias}.${b("noShowAt")}, 'startsAt', lower(${alias}.${b("during")}), 'endsAt', upper(${alias}.${b("during")}), 'status', ${alias}.${b("status")}, 'holdExpiresAt', ${alias}.${b("holdExpiresAt")}, 'customerName', ${alias}.${b("customerName")}, 'customerEmail', ${alias}.${b("customerEmail")}, 'customerUserId', ${alias}.${b("customerUser")}${notes}${series}, 'createdAt', ${alias}.${b("createdAt")}, 'cancelledAt', ${alias}.${b("cancelledAt")}, 'cancelReason', ${alias}.${b("cancelReason")}${archived}${extraFieldsJson(alias, p.extras)})`;
 }
 
 /** A live booking: confirmed, or a hold that has not expired. */
@@ -198,8 +213,9 @@ export const slotsJson = (
   end: string,
   tz: string,
   resource: string,
+  party: string,
 ): string =>
-  `coalesce((select jsonb_agg(jsonb_build_object('resourceId', t.resource_id, 'startsAt', t.starts_at, 'endsAt', t.ends_at, 'localStart', t.local_start, 'seats', t.seats) order by t.starts_at, t.resource_id) from ${fn}(${service}, ${start}, ${end}, ${tz}, ${resource}) t), '[]'::jsonb)`;
+  `coalesce((select jsonb_agg(jsonb_build_object('resourceId', t.resource_id, 'startsAt', t.starts_at, 'endsAt', t.ends_at, 'localStart', t.local_start, 'seats', t.seats, 'combinedResourceIds', to_jsonb(t.combined)) order by t.starts_at, t.resource_id) from ${fn}(${service}, ${start}, ${end}, ${tz}, ${resource}, ${party}) t), '[]'::jsonb)`;
 
 export function publicBooking(p: Parts): string {
   const { ctx, r, s } = p;
@@ -270,7 +286,8 @@ end;
 $$;
 ${anon(`${fn("public_booking_service")}(text)`)}
 
-create or replace function ${fn("public_available_slots")}(token text, range_start timestamptz, range_end timestamptz, tz text default null)
+drop function if exists ${fn("public_available_slots")}(text, timestamptz, timestamptz, text);
+create or replace function ${fn("public_available_slots")}(token text, range_start timestamptz, range_end timestamptz, tz text default null, party integer default 1)
 returns jsonb
 language plpgsql
 security definer
@@ -287,14 +304,15 @@ begin
   if public_available_slots.range_end - public_available_slots.range_start > interval '62 days' then
     ${fail("BOOKING_RANGE_INVALID", "ask for at most 62 days of slots", "22023")}
   end if;
-  return ${slotsJson(fn("booking_slots"), "v_service", "public_available_slots.range_start", "public_available_slots.range_end", "public_available_slots.tz", "null")};
+  return ${slotsJson(fn("booking_slots"), "v_service", "public_available_slots.range_start", "public_available_slots.range_end", "public_available_slots.tz", "null", "public_available_slots.party")};
 end;
 $$;
-${anon(`${fn("public_available_slots")}(text, timestamptz, timestamptz, text)`)}
+${anon(`${fn("public_available_slots")}(text, timestamptz, timestamptz, text, integer)`)}
 
 -- A guest holds a slot. The result's accessToken confirms or cancels it
 -- later; it is returned once and stored hashed.
-create or replace function ${fn("public_hold_booking")}(token text, resource uuid, starts_at timestamptz, customer jsonb)
+drop function if exists ${fn("public_hold_booking")}(text, uuid, timestamptz, jsonb);
+create or replace function ${fn("public_hold_booking")}(token text, resource uuid, starts_at timestamptz, customer jsonb, party integer default 1)
 returns jsonb
 language plpgsql
 security definer
@@ -309,10 +327,32 @@ begin
     or coalesce(public_hold_booking.customer ->> 'email', '') !~ '^[^@\\s]+@[^@\\s]+$' then
     ${fail("BOOKING_CUSTOMER_INVALID", "a guest booking needs a name and an email", "22023")}
   end if;
-  return ${fn("place_booking")}(v_service, public_hold_booking.resource, public_hold_booking.starts_at, public_hold_booking.customer - 'userId', false, auth.uid());
+  return ${fn("place_booking")}(v_service, public_hold_booking.resource, public_hold_booking.starts_at, public_hold_booking.customer - 'userId', false, auth.uid(), public_hold_booking.party);
 end;
 $$;
-${anon(`${fn("public_hold_booking")}(text, uuid, timestamptz, jsonb)`)}
+${anon(`${fn("public_hold_booking")}(text, uuid, timestamptz, jsonb, integer)`)}
+
+-- A guest joins the waitlist of a full slot. The offer reaches them by email
+-- (booking_waitlist_entry.offered); there is nothing to keep from this call.
+create or replace function ${fn("public_join_booking_waitlist")}(token text, starts_at timestamptz, customer jsonb, party integer default 1, resource uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  ${declares}
+begin
+  ${resolve("public_join_booking_waitlist.token")}
+  if nullif(trim(public_join_booking_waitlist.customer ->> 'name'), '') is null
+    or coalesce(public_join_booking_waitlist.customer ->> 'email', '') !~ '^[^@\\s]+@[^@\\s]+$' then
+    ${fail("BOOKING_CUSTOMER_INVALID", "a guest booking needs a name and an email", "22023")}
+  end if;
+  return ${fn("add_booking_waitlist_entry")}(v_service, public_join_booking_waitlist.starts_at, public_join_booking_waitlist.customer - 'userId', public_join_booking_waitlist.party, public_join_booking_waitlist.resource, auth.uid());
+end;
+$$;
+${anon(`${fn("public_join_booking_waitlist")}(text, timestamptz, jsonb, integer, uuid)`)}
 
 create or replace function ${fn("public_change_booking")}(booking uuid, access_token text, to_status text)
 returns jsonb

@@ -1,19 +1,24 @@
 -- better-supabase module: assignment
 -- @bsb-block assignment@1 managed
--- @bsb-hash sha256:c4c0acdb0c83dc92b7d735c60318fc46697d8faaed768b524d95353f9c04665c
--- Queues of members that pick an owner for new leads, deals or tickets: round robin or weighted, within a territory written as rule conditions, with a log of every pick.
+-- @bsb-hash sha256:ca53d8b4c96c303fc9f047b9a6d9bc81dea5d594ffbe8b96b364785708e1a688
+-- Queues of members that pick an owner for new leads, deals or tickets: round robin, weighted, fewest open items or a record field, within a territory written as rule conditions, skipping members on leave, outside hours or at a daily or weekly cap, with a log of every pick.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 -- Assignment: queues of members that pick an owner for new records, by
--- round robin or weight, within a territory of rule conditions.
+-- round robin, weight, open workload or a record field, within a territory of
+-- rule conditions, skipping members on leave, outside hours or at a cap.
 create table "better_supabase"."assignment_queues" (
   "id" uuid primary key default gen_random_uuid(),
   "tenant_id" uuid not null,
   "name" text not null constraint bsb_assignment_queues_name_check check (length("name") >= 1 and length("name") <= 200),
   "subject_type" text not null constraint bsb_assignment_queues_subject_type_check check ("subject_type" ~ '^[a-z][a-z0-9_-]{0,62}$'),
-  "strategy" text not null default 'round_robin' constraint bsb_assignment_queues_strategy_check check ("strategy" in ('round_robin', 'weighted')),
+  "strategy" text not null default 'round_robin' constraint bsb_assignment_queues_strategy_check check ("strategy" in ('round_robin', 'weighted', 'load', 'field')),
   "conditions" jsonb constraint bsb_assignment_queues_conditions_check check ("conditions" is null or jsonb_typeof("conditions") = 'object'),
+  "field" text constraint bsb_assignment_queues_field_check check ("field" is null or "field" ~ '^[a-z_][a-z0-9_]{0,62}$'),
+  "daily_cap" integer constraint bsb_assignment_queues_daily_cap_check check ("daily_cap" is null or "daily_cap" > 0),
+  "weekly_cap" integer constraint bsb_assignment_queues_weekly_cap_check check ("weekly_cap" is null or "weekly_cap" > 0),
+  "hours" jsonb constraint bsb_assignment_queues_hours_check check ("hours" is null or jsonb_typeof("hours") = 'object'),
   "rank" integer not null default 0,
   "enabled" boolean not null default true,
   "created_at" timestamptz not null default now(),
@@ -67,9 +72,83 @@ create policy bsb_assignments_read on "better_supabase"."assignments"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('assignment.read'))));
 
+-- The open items a user holds in a record type, or null when the type has no
+-- open items to count (the tasks block's tasks, or a type under
+-- blocks.assignment.on). Only definer code calls it.
+create or replace function "better_supabase"."assignment_open_load"(tenant uuid, subject_type text, member uuid)
+returns bigint
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select case assignment_open_load.subject_type
+    when 'work_item' then (select count(*) from "better_supabase"."work_item_assignees" a join "better_supabase"."work_items" i on i."id" = a."work_item_id" where a."tenant_id" = assignment_open_load.tenant and a."user_id" = assignment_open_load.member and i."state"::text not in ('completed', 'canceled') and i."archived_at" is null)
+    else null::bigint
+  end
+$$;
+revoke execute on function "better_supabase"."assignment_open_load"(uuid, text, uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."assignment_open_load"(uuid, text, uuid) to service_role;
+
+-- Whether a queue may give a user a record now: not on approved leave today,
+-- inside the queue's working hours, and under its daily and weekly caps.
+-- Only definer code calls it.
+create or replace function "better_supabase"."assignment_available"(tenant uuid, queue uuid, member uuid)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_queue "better_supabase"."assignment_queues";
+  v_hours jsonb;
+  v_zone text := 'UTC';
+  v_local timestamp;
+  v_today date;
+begin
+  select * into v_queue from "better_supabase"."assignment_queues" x where x."id" = assignment_available.queue;
+  v_hours := v_queue."hours";
+  if v_hours is not null then
+    v_zone := coalesce(v_hours ->> 'timeZone', 'UTC');
+  end if;
+  v_local := now() at time zone v_zone;
+  v_today := v_local::date;
+  if exists (
+      select 1 from "better_supabase"."leave_requests" r
+      where r."tenant_id" = assignment_available.tenant
+        and r."user_id" = assignment_available.member
+        and r."approved_at" is not null and r."cancelled_at" is null
+        and r."starts_on" <= v_today and r."ends_on" >= v_today
+    ) then
+    return false;
+  end if;
+  if v_hours is not null and not (
+    extract(isodow from v_local)::integer in (select d::integer from jsonb_array_elements_text(coalesce(v_hours -> 'days', '[1,2,3,4,5]'::jsonb)) d)
+    and v_local::time >= (v_hours ->> 'start')::time and v_local::time < (v_hours ->> 'end')::time
+  ) then
+    return false;
+  end if;
+  if v_queue."daily_cap" is not null and (select count(*) from "better_supabase"."assignments" y where y."queue_id" = v_queue."id" and y."user_id" = assignment_available.member and y."assigned_at" >= (date_trunc('day', v_local) at time zone v_zone)) >= v_queue."daily_cap" then
+    return false;
+  end if;
+  if v_queue."weekly_cap" is not null and (select count(*) from "better_supabase"."assignments" y where y."queue_id" = v_queue."id" and y."user_id" = assignment_available.member and y."assigned_at" >= (date_trunc('week', v_local) at time zone v_zone)) >= v_queue."weekly_cap" then
+    return false;
+  end if;
+  return true;
+end;
+$$;
+revoke execute on function "better_supabase"."assignment_available"(uuid, uuid, uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."assignment_available"(uuid, uuid, uuid) to service_role;
+
 -- Creates or changes a queue: queue is { id?, name, subjectType, strategy?,
--- conditions?, rank?, enabled? }. conditions, the queue's territory, is a
--- FilterQuery over the subject type's rule fields; null matches every record.
+-- conditions?, field?, dailyCap?, weeklyCap?, hours?, rank?, enabled? }.
+-- conditions, the queue's territory, is a FilterQuery over the subject type's
+-- rule fields; null matches every record. strategy is round_robin, weighted,
+-- load (the member with the fewest open items) or field (the user in the
+-- record's field named by field). hours is { timeZone, start, end, days }:
+-- outside them no one is picked. dailyCap and weeklyCap limit the records a
+-- member takes per local day and ISO week.
 create or replace function "better_supabase"."upsert_assignment_queue"(tenant uuid, queue jsonb)
 returns jsonb
 language plpgsql
@@ -83,6 +162,9 @@ declare
   v_type text;
   v_conditions jsonb;
   v_fields jsonb;
+  v_strategy text;
+  v_field text;
+  v_hours jsonb;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -113,24 +195,51 @@ begin
     end if;
     perform "better_supabase"."rule_check"(v_conditions, v_fields, 1);
   end if;
+  v_strategy := coalesce(queue ->> 'strategy', v_old."strategy"::text, 'round_robin');
+  v_field := case when queue ? 'field' then nullif(queue ->> 'field', '') else v_old."field" end;
+  if v_strategy = 'field' and v_field is null then
+    raise exception 'A field queue needs the field that holds the assignee' using errcode = '22023', hint = 'ASSIGNMENT_INVALID';
+  end if;
+  v_hours := case when queue ? 'hours' then nullif(queue -> 'hours', 'null'::jsonb) else v_old."hours" end;
+  if v_hours is not null and (
+    jsonb_typeof(v_hours) <> 'object'
+    or coalesce(v_hours ->> 'start', '') !~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+    or coalesce(v_hours ->> 'end', '') !~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+    or (v_hours ->> 'end') <= (v_hours ->> 'start')
+    or not exists (select 1 from pg_catalog.pg_timezone_names z where z.name = coalesce(v_hours ->> 'timeZone', 'UTC'))
+    or jsonb_typeof(coalesce(v_hours -> 'days', '[1,2,3,4,5]'::jsonb)) <> 'array'
+    or exists (
+      select 1 from jsonb_array_elements(coalesce(v_hours -> 'days', '[1,2,3,4,5]'::jsonb)) d
+      where jsonb_typeof(d) <> 'number' or d::text !~ '^[1-7]$'
+    )
+  ) then
+    raise exception 'hours are { timeZone, start: HH:MM, end: HH:MM, days: ISO weekdays 1 to 7 }' using errcode = '22023', hint = 'ASSIGNMENT_HOURS_INVALID';
+  end if;
+  if v_strategy = 'load' and "better_supabase"."assignment_open_load"(upsert_assignment_queue.tenant, v_type, '00000000-0000-0000-0000-000000000000'::uuid) is null then
+    raise exception 'this record type has no open items to count; list it under blocks.assignment.on' using errcode = '22023', hint = 'ASSIGNMENT_LOAD_UNSUPPORTED';
+  end if;
   if v_old."id" is null then
-    insert into "better_supabase"."assignment_queues" ("tenant_id", "name", "subject_type", "strategy", "conditions", "rank", "enabled")
-    values (upsert_assignment_queue.tenant, trim(queue ->> 'name'), v_type, coalesce(queue ->> 'strategy', 'round_robin'),
-      v_conditions, coalesce((queue ->> 'rank')::integer, 0), coalesce((queue ->> 'enabled')::boolean, true))
+    insert into "better_supabase"."assignment_queues" ("tenant_id", "name", "subject_type", "strategy", "conditions", "field", "daily_cap", "weekly_cap", "hours", "rank", "enabled")
+    values (upsert_assignment_queue.tenant, trim(queue ->> 'name'), v_type, v_strategy,
+      v_conditions, v_field, (queue ->> 'dailyCap')::integer, (queue ->> 'weeklyCap')::integer, v_hours, coalesce((queue ->> 'rank')::integer, 0), coalesce((queue ->> 'enabled')::boolean, true))
     returning * into v_row;
   else
     update "better_supabase"."assignment_queues" x set
       "name" = coalesce(trim(queue ->> 'name'), x."name"),
       "subject_type" = v_type,
-      "strategy" = coalesce(queue ->> 'strategy', x."strategy"),
+      "strategy" = v_strategy,
       "conditions" = v_conditions,
+      "field" = v_field,
+      "daily_cap" = case when queue ? 'dailyCap' then (queue ->> 'dailyCap')::integer else x."daily_cap" end,
+      "weekly_cap" = case when queue ? 'weeklyCap' then (queue ->> 'weeklyCap')::integer else x."weekly_cap" end,
+      "hours" = v_hours,
       "rank" = coalesce((queue ->> 'rank')::integer, x."rank"),
       "enabled" = coalesce((queue ->> 'enabled')::boolean, x."enabled"),
       "updated_at" = now()
     where x."id" = v_old."id"
     returning * into v_row;
   end if;
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'name', v_row."name", 'subjectType', v_row."subject_type", 'strategy', v_row."strategy"::text, 'conditions', v_row."conditions", 'rank', v_row."rank", 'enabled', v_row."enabled", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'members', coalesce((
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'name', v_row."name", 'subjectType', v_row."subject_type", 'strategy', v_row."strategy"::text, 'conditions', v_row."conditions", 'field', v_row."field", 'dailyCap', v_row."daily_cap", 'weeklyCap', v_row."weekly_cap", 'hours', v_row."hours", 'rank', v_row."rank", 'enabled', v_row."enabled", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'members', coalesce((
       select jsonb_agg(jsonb_build_object('userId', z."user_id", 'weight', z."weight", 'active', z."active", 'assignedCount', z."assigned_count", 'lastAssignedAt', z."last_assigned_at") order by z."user_id")
       from "better_supabase"."assignment_queue_members" z where z."queue_id" = v_row."id"
     ), '[]'::jsonb));
@@ -138,7 +247,7 @@ exception
   when unique_violation then
     raise exception 'Another assignment queue in this organization has this name' using errcode = '23505', hint = 'ASSIGNMENT_NAME_TAKEN';
   when check_violation or not_null_violation then
-    raise exception 'A queue needs a name of at most 200 characters and a strategy of round_robin or weighted' using errcode = '22023', hint = 'ASSIGNMENT_INVALID';
+    raise exception 'A queue needs a name of at most 200 characters, a strategy of round_robin, weighted, load or field, and positive caps' using errcode = '22023', hint = 'ASSIGNMENT_INVALID';
 end;
 $$;
 revoke execute on function "better_supabase"."upsert_assignment_queue"(uuid, jsonb) from public, anon;
@@ -182,7 +291,7 @@ begin
       "active" = excluded."active";
   end loop;
   delete from "better_supabase"."assignment_queue_members" z where z."queue_id" = v_queue."id" and not (z."user_id" = any (v_users));
-  return jsonb_build_object('id', v_queue."id", 'organizationId', v_queue."tenant_id", 'name', v_queue."name", 'subjectType', v_queue."subject_type", 'strategy', v_queue."strategy"::text, 'conditions', v_queue."conditions", 'rank', v_queue."rank", 'enabled', v_queue."enabled", 'createdAt', v_queue."created_at", 'updatedAt', v_queue."updated_at", 'members', coalesce((
+  return jsonb_build_object('id', v_queue."id", 'organizationId', v_queue."tenant_id", 'name', v_queue."name", 'subjectType', v_queue."subject_type", 'strategy', v_queue."strategy"::text, 'conditions', v_queue."conditions", 'field', v_queue."field", 'dailyCap', v_queue."daily_cap", 'weeklyCap', v_queue."weekly_cap", 'hours', v_queue."hours", 'rank', v_queue."rank", 'enabled', v_queue."enabled", 'createdAt', v_queue."created_at", 'updatedAt', v_queue."updated_at", 'members', coalesce((
       select jsonb_agg(jsonb_build_object('userId', z."user_id", 'weight', z."weight", 'active', z."active", 'assignedCount', z."assigned_count", 'lastAssignedAt', z."last_assigned_at") order by z."user_id")
       from "better_supabase"."assignment_queue_members" z where z."queue_id" = v_queue."id"
     ), '[]'::jsonb));
@@ -206,7 +315,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select x."tenant_id" into v_tenant from "better_supabase"."assignment_queues" x where x."id" = delete_assignment_queue.queue;
-  if v_tenant is null then
+  if v_tenant is null or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'assignment.read'), false)) then
     return false;
   end if;
   if not coalesce(better_supabase.can('tenant', v_tenant, 'assignment.manage'), false) then
@@ -233,7 +342,7 @@ begin
     raise exception 'You need assignment.read to list assignment queues' using errcode = '42501', hint = 'ASSIGNMENT_FORBIDDEN';
   end if;
   return coalesce((
-    select jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'name', x."name", 'subjectType', x."subject_type", 'strategy', x."strategy"::text, 'conditions', x."conditions", 'rank', x."rank", 'enabled', x."enabled", 'createdAt', x."created_at", 'updatedAt', x."updated_at", 'members', coalesce((
+    select jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'name', x."name", 'subjectType', x."subject_type", 'strategy', x."strategy"::text, 'conditions', x."conditions", 'field', x."field", 'dailyCap', x."daily_cap", 'weeklyCap', x."weekly_cap", 'hours', x."hours", 'rank', x."rank", 'enabled', x."enabled", 'createdAt', x."created_at", 'updatedAt', x."updated_at", 'members', coalesce((
       select jsonb_agg(jsonb_build_object('userId', z."user_id", 'weight', z."weight", 'active', z."active", 'assignedCount', z."assigned_count", 'lastAssignedAt', z."last_assigned_at") order by z."user_id")
       from "better_supabase"."assignment_queue_members" z where z."queue_id" = x."id"
     ), '[]'::jsonb)) order by x."subject_type", x."rank", x."name")
@@ -248,10 +357,14 @@ grant execute on function "better_supabase"."list_assignment_queues"(uuid, text)
 
 -- Picks an owner for a record: the first enabled queue of the subject type,
 -- by rank, whose conditions match subject (the record's fields, keyed as the
--- rule fields' columns) and that has an active member. round_robin picks the
--- member assigned longest ago; weighted spreads records by weight (smooth
--- weighted round robin). Returns { queueId, userId, strategy }, or null when
--- no queue matches. The app writes the owner; this logs the pick.
+-- rule fields' columns) and that has an available member: one not on approved
+-- leave today, inside the queue's hours and under its caps. round_robin picks
+-- the member assigned longest ago; weighted spreads records by weight
+-- (smooth weighted round robin); load picks the member with the fewest open
+-- items; field picks the user the record's field names. A queue without an
+-- available member passes the record to the next queue. Returns
+-- { queueId, userId, strategy }, or null when no queue picks. The app writes
+-- the owner; this logs the pick.
 create or replace function "better_supabase"."assign_subject"(tenant uuid, subject_type text, subject_id text, subject jsonb default '{}'::jsonb)
 returns jsonb
 language plpgsql
@@ -285,16 +398,35 @@ begin
       continue;
     end if;
     perform 1 from "better_supabase"."assignment_queues" x where x."id" = v_queue."id" for update;
-    if v_queue."strategy"::text = 'weighted' then
+    v_user := null;
+    if v_queue."strategy"::text = 'field' then
+      v_user := case when coalesce(assign_subject.subject ->> v_queue."field", '') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+        then (assign_subject.subject ->> v_queue."field")::uuid end;
+      if v_user is null or not (exists (select 1 from "public"."memberships" mf where mf."organization_id" = v_queue."tenant_id" and mf."user_id" = v_user)) or not "better_supabase"."assignment_available"(v_queue."tenant_id", v_queue."id", v_user) then
+        continue;
+      end if;
+    elsif v_queue."strategy"::text = 'load' then
+      select z."user_id" into v_user from "better_supabase"."assignment_queue_members" z
+      where z."queue_id" = v_queue."id" and z."active" and exists (select 1 from "public"."memberships" ml where ml."organization_id" = v_queue."tenant_id" and ml."user_id" = z."user_id")
+        and "better_supabase"."assignment_available"(v_queue."tenant_id", v_queue."id", z."user_id")
+      order by "better_supabase"."assignment_open_load"(v_queue."tenant_id", v_queue."subject_type", z."user_id"), z."last_assigned_at" nulls first, z."user_id"
+      limit 1;
+      if v_user is null then
+        continue;
+      end if;
+    elsif v_queue."strategy"::text = 'weighted' then
       select coalesce(sum(z."weight"), 0) into v_total from "better_supabase"."assignment_queue_members" z
-      where z."queue_id" = v_queue."id" and z."active" and exists (select 1 from "public"."memberships" mw where mw."organization_id" = v_queue."tenant_id" and mw."user_id" = z."user_id");
+      where z."queue_id" = v_queue."id" and z."active" and exists (select 1 from "public"."memberships" mw where mw."organization_id" = v_queue."tenant_id" and mw."user_id" = z."user_id")
+        and "better_supabase"."assignment_available"(v_queue."tenant_id", v_queue."id", z."user_id");
       if v_total = 0 then
         continue;
       end if;
       update "better_supabase"."assignment_queue_members" z set "credit" = z."credit" + z."weight"
-      where z."queue_id" = v_queue."id" and z."active" and exists (select 1 from "public"."memberships" mw where mw."organization_id" = v_queue."tenant_id" and mw."user_id" = z."user_id");
+      where z."queue_id" = v_queue."id" and z."active" and exists (select 1 from "public"."memberships" mw where mw."organization_id" = v_queue."tenant_id" and mw."user_id" = z."user_id")
+        and "better_supabase"."assignment_available"(v_queue."tenant_id", v_queue."id", z."user_id");
       select z."user_id" into v_user from "better_supabase"."assignment_queue_members" z
       where z."queue_id" = v_queue."id" and z."active" and exists (select 1 from "public"."memberships" mw where mw."organization_id" = v_queue."tenant_id" and mw."user_id" = z."user_id")
+        and "better_supabase"."assignment_available"(v_queue."tenant_id", v_queue."id", z."user_id")
       order by z."credit" desc, z."last_assigned_at" nulls first, z."user_id"
       limit 1;
       update "better_supabase"."assignment_queue_members" z set "credit" = z."credit" - v_total
@@ -302,6 +434,7 @@ begin
     else
       select z."user_id" into v_user from "better_supabase"."assignment_queue_members" z
       where z."queue_id" = v_queue."id" and z."active" and exists (select 1 from "public"."memberships" mr where mr."organization_id" = v_queue."tenant_id" and mr."user_id" = z."user_id")
+        and "better_supabase"."assignment_available"(v_queue."tenant_id", v_queue."id", z."user_id")
       order by z."last_assigned_at" nulls first, z."user_id"
       limit 1;
       if v_user is null then
@@ -411,6 +544,9 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 -- blocks.assignment.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
+
+-- Helpers for the module's policies and triggers have no entry point.
+
 
 create or replace function "api"."upsert_assignment_queue"(tenant uuid, queue jsonb)
 returns jsonb

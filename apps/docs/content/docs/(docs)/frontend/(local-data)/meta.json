@@ -6,6 +6,7 @@
     "tanstack-db",
     "live-queries",
     "powersync",
+    "offline-packs",
     "sqlite"
   ]
 }

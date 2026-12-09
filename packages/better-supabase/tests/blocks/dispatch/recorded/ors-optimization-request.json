@@ -1,0 +1,41 @@
+{
+  "jobs": [
+    {
+      "id": 1,
+      "location": [5.05, 52],
+      "service": 1800,
+      "time_windows": [[9000, 12600]]
+    },
+    {
+      "id": 2,
+      "location": [5.1, 52],
+      "service": 1800,
+      "time_windows": [[7200, 10800]]
+    },
+    {
+      "id": 3,
+      "location": [5.15, 52],
+      "service": 1800,
+      "time_windows": [[5400, 9000]]
+    },
+    {
+      "id": 4,
+      "location": [5.2, 52],
+      "service": 1800,
+      "time_windows": [[3600, 7200]]
+    },
+    {
+      "id": 5,
+      "location": [5.25, 52],
+      "service": 1800,
+      "time_windows": [[0, 3600]]
+    }
+  ],
+  "vehicles": [
+    {
+      "id": 1,
+      "profile": "driving-car",
+      "start": [5, 52]
+    }
+  ]
+}

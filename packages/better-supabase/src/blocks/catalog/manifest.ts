@@ -41,6 +41,7 @@ export const catalogBlock: BlockOf<
     },
     product_variant: {
       mutability: "editable",
+      offline: "pack",
       emits: {
         create: true,
         update: true,

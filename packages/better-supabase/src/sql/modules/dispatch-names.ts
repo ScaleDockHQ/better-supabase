@@ -28,11 +28,11 @@ const EVENTS: BlockSqlEvents<DispatchEvents> = {
   },
   "work_order.unscheduled": {
     subject: "work-orders",
-    payload: [...WORK_ORDER_PAYLOAD, "technicianId"],
+    payload: [...WORK_ORDER_PAYLOAD, "technicianId", "startsAt"],
   },
   "work_order.status_changed": {
     subject: "work-orders",
-    payload: [...WORK_ORDER_PAYLOAD, "from", "to", "technicianId"],
+    payload: [...WORK_ORDER_PAYLOAD, "from", "to", "technicianId", "startsAt"],
   },
   "work_order.part_used": {
     subject: "work-orders",
@@ -46,7 +46,14 @@ const EVENTS: BlockSqlEvents<DispatchEvents> = {
   },
   "dispatch_route.planned": {
     subject: "dispatch-routes",
-    payload: ["organizationId", "id", "technicianId", "routeDate", "stops"],
+    payload: [
+      "organizationId",
+      "id",
+      "technicianId",
+      "routeDate",
+      "stops",
+      "source",
+    ],
   },
 };
 
@@ -123,6 +130,9 @@ export const DISPATCH_NAMES: BlockSqlNames = {
         plannedBy: "planned_by",
         createdAt: "created_at",
         updatedAt: "updated_at",
+        source: "source",
+        optimizer: "optimizer",
+        optimizedAt: "optimized_at",
       },
     },
     stops: {
@@ -135,6 +145,9 @@ export const DISPATCH_NAMES: BlockSqlNames = {
         route: "route_id",
         workOrder: "work_order_id",
         position: "position",
+        travelSeconds: "travel_seconds",
+        travelMeters: "travel_meters",
+        arriveAt: "arrive_at",
       },
     },
     parts: {
@@ -243,6 +256,11 @@ export function dispatchContract(
     {
       name: "plan_dispatch_route",
       args: ["{id}", "uuid", "date", "uuid[]"],
+      returns: "jsonb",
+    },
+    {
+      name: "optimize_dispatch_route",
+      args: ["{id}", "uuid", "date", "jsonb", "text", "boolean"],
       returns: "jsonb",
     },
     {

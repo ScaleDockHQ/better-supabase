@@ -432,6 +432,7 @@ export interface BlockOptionsRegistry {
   readonly "read-sets": None;
   readonly recurrence: None;
   readonly "realtime-tables": None;
+  readonly "record-shares": None;
   readonly referrals: ReferralsSqlOptions;
   readonly relations: RelationsSqlOptions;
   readonly reminders: RemindersSqlOptions;
@@ -627,6 +628,7 @@ export const BLOCK_OPTION_SCHEMAS: {
   "read-sets": NO_OPTIONS,
   recurrence: NO_OPTIONS,
   "realtime-tables": NO_OPTIONS,
+  "record-shares": NO_OPTIONS,
   referrals: referralsSqlOptions,
   relations: relationsSqlOptions,
   reminders: remindersSqlOptions,

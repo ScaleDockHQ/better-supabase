@@ -50,6 +50,8 @@ export interface SequenceEntity {
   readonly scopeColumn?: string;
   /** `kind`: credit notes have their own series; `none`: one shared series. */
   readonly series: "kind" | "none";
+  /** Numbers by the tenant's `number_rules` first, then by `format`. */
+  readonly rules: boolean;
   /** SQL over `t` that picks the rows this series numbers (sync only). */
   readonly rowFilter?: string;
   /** The table's rows are numbered elsewhere: sync reads them, no trigger. */
@@ -406,6 +408,14 @@ function entity(
     throw new TypeError(`${where}.series must be "kind" or "none"`);
   }
 
+  const rules = record["rules"] ?? false;
+
+  if (typeof rules !== "boolean" || (rules && table === undefined)) {
+    throw new TypeError(
+      `${where}.rules must be true or false, and true needs a table and column`,
+    );
+  }
+
   const assignOn = record["assignOn"] ?? "true";
 
   if (typeof assignOn !== "string" || !isPredicate(assignOn)) {
@@ -431,6 +441,7 @@ function entity(
     ...(typeof permission === "string" ? { permission } : {}),
     ...(typeof scopeColumn === "string" ? { scopeColumn } : {}),
     series,
+    rules,
   };
 }
 

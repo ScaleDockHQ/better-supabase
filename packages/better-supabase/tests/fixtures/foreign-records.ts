@@ -18,7 +18,7 @@ const OUTSIDER = "00000000-0000-4000-8000-0000000000a1";
 export const READER = "00000000-0000-4000-8000-0000000000b1";
 
 /** The user who holds every permission in `OTHER`. */
-const HOLDER = "00000000-0000-4000-8000-0000000000c1";
+export const HOLDER = "00000000-0000-4000-8000-0000000000c1";
 
 /** Migrating and seeding PGlite in process takes several seconds, once per file. */
 export const BOOT = { timeout: 120_000 };
@@ -86,6 +86,11 @@ export interface ForeignRecordsSuite {
   readonly calls: Readonly<Record<string, readonly string[]>>;
   /** Functions that return for a missing id instead of raising. */
   readonly returns?: ReadonlySet<string>;
+  /**
+   * The answer a missing id gets, as a LIKE pattern, for the functions that
+   * don't answer it with a `*_NOT_FOUND` hint.
+   */
+  readonly missing?: Readonly<Record<string, string>>;
   /** Functions a reader may call, which the forbidden check skips. */
   readonly reads?: ReadonlySet<string>;
   /**
@@ -106,6 +111,12 @@ export interface ForeignRecordsSuite {
    * from a missing id's, such as a list that is empty either way.
    */
   readonly unheld?: ReadonlySet<string>;
+  /**
+   * Record kinds that callers in every organization may read, such as a
+   * system-wide definition: the outsider's answer must differ from a missing
+   * id's. It may still be a 42501 when only the service may change the record.
+   */
+  readonly shared?: ReadonlySet<string>;
 }
 
 // The outsider holds every permission in the first organization and none in the
@@ -189,6 +200,7 @@ declare
   v_foreign text;
   v_missing text;
   v_answer text;
+  v_gone uuid;
 begin
 ${signIn(user)}
 ${checks.join("\n")}
@@ -266,12 +278,15 @@ export function foreignRecordTests(suite: ForeignRecordsSuite): void {
   const reads = suite.reads ?? new Set<string>();
   const unheld = suite.unheld ?? new Set<string>();
   const admits = suite.admits ?? new Set<string>();
+  const shared = suite.shared ?? new Set<string>();
 
   const hides = (kind: string, call: string): string => `
-  v_foreign := public.answer('${bind(call, foreignId(kind))}');
-  v_missing := public.answer('${bind(call, "gen_random_uuid()")}');
+  -- A message may name the id it was called with, as the same text.
+  v_gone := gen_random_uuid();
+  v_foreign := replace(public.answer('${bind(call, foreignId(kind))}'), ${foreignId(kind)}::text, '<id>');
+  v_missing := replace(public.answer('${bind(call, "v_gone")}'), v_gone::text, '<id>');
   if v_foreign is distinct from v_missing
-      or v_missing not like '${returns.has(nameOf(call)) ? "returned" : "P0002 %_NOT_FOUND %"}' then
+      or v_missing not like '${returns.has(nameOf(call)) ? "returned" : (suite.missing?.[nameOf(call)] ?? "P0002 %_NOT_FOUND %")}' then
     raise exception '${nameOf(call)}: another organization''s ${kind} answered "%", a missing one "%"', v_foreign, v_missing;
   end if;`;
 
@@ -280,6 +295,13 @@ export function foreignRecordTests(suite: ForeignRecordsSuite): void {
   v_missing := public.attempt('${bind(call, "gen_random_uuid()")}');
   if v_answer = v_missing or v_answer like '42501 %' then
     raise exception '${nameOf(call)}: the ${who} got "%" for the ${kind}, a missing one "%"', v_answer, v_missing;
+  end if;`;
+
+  const shows = (kind: string, call: string): string => `
+  v_answer := public.attempt('${bind(call, foreignId(kind))}');
+  v_missing := public.attempt('${bind(call, "gen_random_uuid()")}');
+  if v_answer = v_missing then
+    raise exception '${nameOf(call)}: the outsider got the missing answer "%" for the shared ${kind}', v_answer;
   end if;`;
 
   const forbids = (kind: string, call: string): string => `
@@ -371,7 +393,9 @@ end $$;`;
       await run(
         asUser(
           OUTSIDER,
-          calls.map((call) => hides(kind, call)),
+          calls.map((call) =>
+            shared.has(kind) ? shows(kind, call) : hides(kind, call),
+          ),
         ),
       );
 

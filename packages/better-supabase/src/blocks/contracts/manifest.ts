@@ -38,6 +38,12 @@ export const contractsBlock: BlockOf<
     contract: {
       ...contractListSurface,
       mutability: "editable",
+      api: {
+        list: "page({ ...$query, organizationId: $tenant })",
+        get: "get($id)",
+        create: "create({ organizationId: $tenant, input: $body })",
+        update: "update({ contractId: $id, changes: $body })",
+      },
       emits: { create: true, update: true },
     },
     contract_obligation: {

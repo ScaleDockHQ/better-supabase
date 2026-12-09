@@ -109,7 +109,7 @@ Approval requests with steps per subject type and action: approvers by permissio
 - Client: `approvalsBlock` from `better-supabase/blocks/approvals`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `housekeeping`
-- Works with: `outbox`, `audit`, `notifications`, `queue`, `drive`, `teams`, `state-machine`, `employees`, `automations`, `housekeeping`, `subjects`
+- Works with: `outbox`, `audit`, `notifications`, `queue`, `drive`, `teams`, `state-machine`, `employees`, `automations`, `mfa`, `housekeeping`, `subjects`
 - Entities: `approval`
 - Tables: `approval_requests`
 - Permission keys: `approvals.read`, `approvals.request`, `approvals.manage`
@@ -142,7 +142,7 @@ Issues and tasks on pipelines: identifiers, parents without cycles, several assi
 - Works with: `sla`, `approvals`, `outbox`, `notifications`, `numbering`, `attachments`, `reminders`, `accounting`, `option-sets`, `templates`, `tags`, `catalog`, `relations`, `rank`, `messaging`, `housekeeping`, `pipelines`, `subjects`
 - Entities: `task`, `project`, `iteration`, `project_milestone`, `checklist_item`
 - Tables: `tasks`, `projects`, `iterations`, `milestones`, `task_checklist_items`
-- Permission keys: `tasks.read`, `tasks.write`, `tasks.manage`
+- Permission keys: `tasks.read`, `tasks.write`, `tasks.manage`, `tasks.share`
 - Events (`TasksEvents`): `iteration.completed`, `iteration.created`, `iteration.deleted`, `iteration.started`, `iteration.updated`, `project.archived`, `project.created`, `project.deleted`, `project.restored`, `project.updated`, `project_milestone.created`, `project_milestone.deleted`, `project_milestone.updated`, `task.archived`, `task.assigned`, `task.claim_expired`, `task.claimed`, `task.closed`, `task.created`, `task.delegated`, `task.deleted`, `task.failed`, `task.held`, `task.hold_released`, `task.released`, `task.reopened`, `task.restored`, `task.updated`
 - Consumes: `customFields (optional)`
 - Provides: `sink`
@@ -150,16 +150,16 @@ Issues and tasks on pipelines: identifiers, parents without cycles, several assi
 
 ## sla
 
-Service levels on any registered record: first response, next response and resolution clocks from a policy per type and priority, business hours, pauses while the record waits, and warnings and breaches a job records.
+Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.
 
 - Title: Service levels
 - Docs: https://bettersupabase.com/docs/blocks/sla
 - Client: `slaBlock` from `better-supabase/blocks/sla`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `subjects`
-- Works with: `outbox`, `notifications`, `tasks`, `subjects`
-- Entities: `sla_policy`
-- Tables: `sla_policies`
+- Works with: `outbox`, `notifications`, `tasks`, `automations`, `subjects`
+- Entities: `sla_policy`, `sla_calendar`
+- Tables: `sla_policies`, `sla_calendars`
 - Permission keys: `sla.read`, `sla.manage`
 - Events (`SlaEvents`): `sla.breached`, `sla.completed`, `sla.escalated`, `sla.warned`
 
@@ -226,14 +226,14 @@ Incidents with a severity, a status timeline of updates, the components they aff
 
 ## assignment
 
-Queues of members that pick an owner for new leads, deals or tickets: round robin or weighted, within a territory written as rule conditions, with a log of every pick.
+Queues of members that pick an owner for new leads, deals or tickets: round robin, weighted, fewest open items or a record field, within a territory written as rule conditions, skipping members on leave, outside hours or at a daily or weekly cap, with a log of every pick.
 
 - Title: Assignment
 - Docs: https://bettersupabase.com/docs/blocks/assignment
 - Client: `assignmentBlock` from `better-supabase/blocks/assignment`
 - Modes: `managed`
 - Requires: `memberships`, `permissions`, `automations`
-- Works with: `outbox`, `data-lifecycle`
+- Works with: `outbox`, `data-lifecycle`, `leave`, `tasks`
 - Entities: `assignment_queue`
 - Tables: `assignment_queues`
 - Permission keys: `assignment.read`, `assignment.manage`, `assignment.assign`

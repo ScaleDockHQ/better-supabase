@@ -35,6 +35,7 @@ has a [conformance kit](/docs/extending/conformance).
 | [`FileStore`](#filestore)                               | `supabaseFileStore(storage)`, `vercelBlobStore(blob)`                              | `createAttachments({ files })`, `createDrive({ files })`                           |
 | [`RouteOptimizer`](#routeoptimizer)                     | `nearestNeighbourOptimizer()`, `fetchRouteOptimizer(options)`                      | `optimizeRoute(technicianId, day, { optimizer })`                                  |
 | [`BankFeed`](#bankfeed)                                 | none (bring your bank or aggregator)                                               | `syncFeed(accountId, feed, sync)`                                                  |
+| [`BankFeedProvider`](#bankfeedprovider)                 | `pontoProvider(options)`                                                           | `startLink`, `finishLink`, `syncConnection` in the banking block                   |
 | [`PayrollExportFormat`](#payrollexportformat)           | `csvPayrollFormat(options)`                                                        | `exportRun(runId, format)`                                                         |
 | [`AccountingChartFormat`](#accountingchartformat)       | none (bring your scheme's file layout)                                             | `importChart(...)` in the accounting block                                         |
 | [`TaxReportFormat`](#taxreportformat)                   | none (bring your country's return)                                                 | `taxReportFormatOf(format).render(report)`                                         |
@@ -305,8 +306,12 @@ Turns a `credential_ref` into a token. It has `apiVersion: 1`, a `name`,
 ## PaymentProvider
 
 Takes payments for orders in [commerce](/docs/concepts/commerce#payments). It
-has `apiVersion: 1`, a `name`, `createPayment`, `capture`, `refund` and
-`parseWebhook`, and optionally `cancel` and `get`. Amounts are `Money` in
+has `apiVersion: 1` or `2`, a `name`, `createPayment`, `capture`, `refund` and
+`parseWebhook`, and optionally `cancel` and `get`. Version 2
+(`PaymentProviderV2`) adds `createMandate`, `listPaymentMethods`,
+`setDefaultMethod` and `chargeSavedMethod`, with normalized failure and
+reversal reasons; version 1 providers keep working, and `stripePayments` is
+version 2. Amounts are `Money` in
 bigint minor units. Every method returns a `Result`: `invalid_input` for an
 amount the provider can't charge or a refund above what was captured,
 `not_found` for an unknown payment, `unauthorized` for a bad webhook
@@ -343,19 +348,27 @@ returns its tracking updates. Tracking events come oldest first, and each has
 an id that the block records once. `testShippingProvider` is its conformance
 kit.
 
-## EInvoiceFormat and EInvoiceChannel
+## EInvoiceFormat, EInvoiceChannel and EInvoiceValidator
 
-A format renders an issued invoice as an e-invoice document and a channel
-carries it over a network such as Peppol. Both have `apiVersion: 1` and a
-`key`. `EInvoiceFormat` has `render(invoice, context)`, and
-`peppolBis3Format` is the one better-supabase ships. `EInvoiceChannel` has
-`send(document, { recipient, invoice })`, which returns a `messageId`, and
-three optional methods: `lookup(endpoint)` asks whether a participant is on
-the network, `status(messageId)` returns `pending`, `delivered` or `rejected`
-with a reason, and `receive()` returns the documents waiting for the
-organization. The invoices block calls them through `sendEInvoice`,
-`syncEInvoices` and `receiveEInvoices`. `testEInvoiceChannel` is the channel's
-conformance kit.
+A format renders an issued invoice as an e-invoice document, a channel
+carries it over a network such as Peppol, and a validator checks it. All have
+`apiVersion: 1` and a `key`. `EInvoiceFormat` has `render(invoice, context)`,
+and `peppolBis3Format` is the one better-supabase ships. `EInvoiceChannel` has
+`send(document, { recipient, invoice })`, which returns a `messageId` and
+optionally the `state` it reached, and seven optional methods:
+`lookup(endpoint)` asks whether a participant is on the network,
+`status(messageId)` returns `queued`, `pending`, `delivered`, `approved` or
+`rejected` with a reason, `receive({ messageIds? })` returns the documents
+waiting for the organization, `validate(document)` runs the access point's
+validator, `register(endpoint, { role })` and `registration(endpoint)` handle
+the SMP registration, and `webhook({ headers, body })` verifies a webhook and
+returns its events. `econnectChannel` is the one better-supabase ships.
+`EInvoiceValidator` has `validate(document)`, which returns `valid` and the
+assertions with their rule ids; `coreRulesValidator` and `channelValidator`
+ship. The invoices block calls them through `sendEInvoice`,
+`syncEInvoices`, `applyEInvoiceStatus`, `receiveEInvoices` and
+`registerEInvoiceParticipant`. `testEInvoiceChannel` and
+`testEInvoiceValidator` are their conformance kits.
 
 ## AuthorizationProvider
 
@@ -501,12 +514,15 @@ const transport = wrapTransport(rpcTransport(supabase), timed);
 ## RouteOptimizer
 
 Orders the stops of a route for the [dispatch block](/docs/blocks/dispatch).
-It has `apiVersion: 1`, a `name` and `optimize({ start, end, stops })`, which
-resolves with the stop ids in driving order and optional `distanceMeters` and
-`durationSeconds`. The order lists every stop once. `optimizeStops` never
-throws: an optimizer that fails or returns another order gives the
-nearest-neighbour order with `source: "fallback"`. `testRouteOptimizer` from
-`better-supabase/testing` is its conformance kit.
+It has `apiVersion: 1`, a `name` and `optimize({ start, end, stops, departAt })`,
+which resolves with the stop ids in driving order and optional `legs` (the
+travel into each stop, `distanceMeters` and `durationSeconds`), `distanceMeters`
+and `durationSeconds`. A stop may carry a time `window`. The order lists every
+stop once. `optimizeStops` never throws: an optimizer that fails or returns
+another order gives the nearest-neighbour order with `source: "fallback"`, and
+it estimates the legs an optimizer leaves out. `openRouteServiceOptimizer` is
+the bundled adapter for OpenRouteService; `testRouteOptimizer` from
+`better-supabase/testing` is the conformance kit.
 
 ## BankFeed
 
@@ -516,6 +532,15 @@ Reads accounts and booked transactions for the
 `Result`. Each transaction keeps its `externalId` between calls, which is how
 `syncFeed` skips one it has. [Write an adapter](/docs/extending/write-an-adapter)
 has a template.
+
+## BankFeedProvider
+
+An aggregator behind account linking for the
+[banking block](/docs/blocks/banking#linked-accounts-and-consent-renewal). It
+has `apiVersion: 1`, a `name`, `startLink`, `finishLink`, `renewConsent` and
+`transactions({ connection, since, cursor })`, which returns one page and the
+cursor of the next. The provider keeps its tokens in a `CredentialProvider`;
+the banking block stores only the `credentialRef`.
 
 ## PayrollExportFormat
 

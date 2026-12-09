@@ -6,6 +6,7 @@ import type {
 } from "../context.ts";
 
 import { ITEM_TABLES } from "./approvals-items.ts";
+import { LINK_TABLES } from "./approvals-links.ts";
 import { TENANT_POLICY_TABLES } from "./approvals-tenant.ts";
 
 const PAYLOAD = [
@@ -96,6 +97,7 @@ export const APPROVALS_NAMES: BlockSqlNames = {
     "tenantless",
     "notifications",
     "requestColumns",
+    "emailLinks",
   ],
   tables: {
     requests: {
@@ -153,6 +155,7 @@ export const APPROVALS_NAMES: BlockSqlNames = {
       typed: ["decision"],
     },
     ...ITEM_TABLES,
+    ...LINK_TABLES,
     ...TENANT_POLICY_TABLES,
   },
 };

@@ -193,6 +193,52 @@ export interface EntityOffline {
   readonly systemRows?: string;
 }
 
+/** The operations `gen api` writes a route, an OpenAPI operation and a tool for. */
+export type EntityApiOperation =
+  | "list"
+  | "get"
+  | "create"
+  | "update"
+  | "delete";
+
+/** Every `EntityApiOperation`, in the order the generated files list them. */
+export const ENTITY_API_OPERATIONS: readonly EntityApiOperation[] = [
+  "list",
+  "get",
+  "create",
+  "update",
+  "delete",
+];
+
+/**
+ * The placeholders a call in `EntityApi` may use: the path id, the validated
+ * body (the entity's `input` schema on create, `change` on update), the parsed
+ * list query (`PageOptions`) and the caller's active organization.
+ */
+export const ENTITY_API_PLACEHOLDERS: readonly string[] = [
+  "$id",
+  "$body",
+  "$query",
+  "$tenant",
+];
+
+/**
+ * How generated API routes call an entity's client (ADR 1333). Each operation
+ * is the call after `db.<instance>.`, written with the
+ * `ENTITY_API_PLACEHOLDERS`: `list: "page({ ...$query, organizationId: $tenant
+ * })"` over the keyset page (ADR 0749), `get: "get($id)"`, `create: "create({
+ * organizationId: $tenant, input: $body })"`. `list` needs the entity's list
+ * surface, `create` its `input` schema and `update` its `change` schema. An
+ * operation left out gets no route.
+ */
+export interface EntityApi {
+  readonly list?: string;
+  readonly get?: string;
+  readonly create?: string;
+  readonly update?: string;
+  readonly delete?: string;
+}
+
 /**
  * One entity's declared surface (ADR 0689). Every field is optional so a block
  * can declare what it knows today; later lanes read these fields to generate
@@ -254,11 +300,12 @@ export interface EntitySurface {
   /** `true` when the entity's changes reach clients through realtime. */
   readonly realtime?: boolean;
   /**
-   * The entity is available offline: `true`, or the rules that pick the rows a
+   * The entity is available offline: `true`, the rules that pick the rows a
    * device holds, from which `powersync streams` writes the stream query (ADR
-   * 0926).
+   * 0926), or `"pack"` when its rows sync only as part of an offline pack the
+   * app declares with `definePack` (ADR 1332).
    */
-  readonly offline?: boolean | EntityOffline;
+  readonly offline?: boolean | "pack" | EntityOffline;
   /** `true` when every change keeps a version. */
   readonly versioned?: boolean;
   /**
@@ -277,6 +324,13 @@ export interface EntitySurface {
    * off, so the entity's routes, which call those methods, disappear with it.
    */
   readonly flag?: string;
+  /**
+   * The plan the tenant must be on for the entity (the provider's
+   * `tenantsWithPlan`). With `createBlocks({ plans })`, each method in
+   * `methods` returns `not_found` while the tenant is not on it, and `@bsb
+   * access plan=` policies on the entity's table use the same set.
+   */
+  readonly plan?: string;
   /**
    * The client methods that belong to the entity, by name. `flag` gates exactly
    * these; an entity with a `flag` and no `methods` gates nothing and fails the
@@ -308,6 +362,8 @@ export interface EntitySurface {
    * records none; the conformance test keeps the list of those from growing.
    */
   readonly emits?: Readonly<Partial<Record<EntityMethod, boolean>>>;
+  /** How `gen api` calls the entity (ADR 1333). */
+  readonly api?: EntityApi;
 }
 
 /** A block's entity surfaces, by entity key (its default singular noun). */

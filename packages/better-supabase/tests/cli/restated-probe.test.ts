@@ -388,3 +388,112 @@ describe("a block permissions entry under both provider levels", () => {
     );
   });
 });
+
+describe("probeRestated by what the first render reads", () => {
+  const withTables = (tables: Record<string, string>) =>
+    resolveConfig(
+      {
+        blocks: {
+          memberships: { options: { claimFormat: "array" } },
+          tags: { tables },
+        },
+      },
+      "/project",
+    );
+
+  const paths = (report: { readonly entries: readonly { path: string }[] }) =>
+    report.entries.map((entry) => entry.path);
+
+  it("confirms an entry equal to its fallback and tries the others one by one", async () => {
+    const report = await probeRestatedReport(withTables({ tags: "tags" }));
+
+    expect(report.verdicts).toEqual({ equal: 1, differs: 0, unknown: 1 });
+    expect(report.trials).toBe(2);
+    expect(paths(report)).toEqual([
+      "blocks.tags.tables.tags",
+      "blocks.memberships.options.claimFormat",
+    ]);
+  });
+
+  it("decides an entry that differs from its fallback without a render", async () => {
+    const report = await probeRestatedReport(config("map"), { maxRenders: 0 });
+
+    expect(report).toMatchObject({
+      entries: [],
+      settled: 1,
+      total: 1,
+      trials: 0,
+      verdicts: { equal: 0, differs: 1, unknown: 0 },
+    });
+    expect(report.stopped).toBeUndefined();
+  });
+
+  it("finds the entry that fails the confirming render and keeps the rest", async () => {
+    const report = await probeRestatedReport(
+      resolveConfig(
+        {
+          blocks: {
+            contacts: { permissions: { read: "contacts.view" } },
+            relations: { on: ["person", "company"] },
+            memberships: { options: { claimFormat: "array" } },
+          },
+          authorization: {
+            ...stubProvider,
+            actionKeys: {
+              blocks: { contacts: { read: "contacts.view" } },
+              recordTypes: {
+                person: { read: "people.view" },
+                company: { read: "people.view" },
+              },
+            },
+          },
+          // SAFETY: resolveConfig's input type leaves out the provider, which
+          // defineConfig types; the object is a full config.
+        } as never,
+        "/project",
+      ),
+    );
+
+    // The module's fallback is the provider's key, but the record types read
+    // another one, so the render without both differs.
+    expect(report.verdicts).toEqual({ equal: 2, differs: 0, unknown: 0 });
+    expect(report.trials).toBe(3);
+    expect(paths(report)).toEqual(["blocks.memberships.options.claimFormat"]);
+  });
+
+  it("stops among the one-by-one trials and counts only what it decided", async () => {
+    const report = await probeRestatedReport(
+      withTables({ tags: "tags", taggings: "taggings" }),
+      { maxRenders: 2 },
+    );
+
+    expect(report).toMatchObject({
+      settled: 2,
+      total: 3,
+      trials: 2,
+      stopped: "renders",
+      verdicts: { equal: 1, differs: 0, unknown: 2 },
+    });
+    expect(paths(report)).toEqual([
+      "blocks.tags.tables.tags",
+      "blocks.memberships.options.claimFormat",
+    ]);
+  });
+
+  it("takes no entries from a record type a block registers", async () => {
+    const report = await probeRestatedReport(
+      resolveConfig(
+        {
+          blocks: {
+            contacts: { permissions: { read: "contacts.read" } },
+            relations: { on: ["person", "company"] },
+          },
+        },
+        "/project",
+      ),
+      { maxRenders: 0 },
+    );
+
+    expect(report.total).toBe(1);
+  });
+});

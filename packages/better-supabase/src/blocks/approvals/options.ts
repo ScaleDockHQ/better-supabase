@@ -1,3 +1,4 @@
+import type { ApprovalLinkOptions } from "../../sql/modules/approvals-links.ts";
 import type { BlockOptionsSchema } from "../options.ts";
 
 import { blockOptions, option } from "../options.ts";
@@ -41,6 +42,12 @@ export type ApprovalsSqlOptions = {
     Record<string, Readonly<Record<string, string>>>
   >;
   /**
+   * Approval links for email (`issue_approval_link`): how long a link works
+   * and, per `<subject type>.<action>`, the amount at which the confirm step
+   * needs a recent sign-in or MFA.
+   */
+  readonly emailLinks?: ApprovalLinkOptions;
+  /**
    * Columns the app adds to `approval_policies`, such as a description. Needs
    * `tenantPolicies`; `savePolicy` writes them from `fields`.
    */
@@ -54,6 +61,7 @@ export const approvalsSqlOptions: BlockOptionsSchema<ApprovalsSqlOptions> =
     conditions: option.string<"rules" | "payload">({ default: "rules" }),
     tenantless: option.strings(),
     notifications: option.boolean({ default: true }),
+    emailLinks: option.unknown<ApprovalLinkOptions>(),
     requestColumns:
       option.unknown<
         Readonly<Record<string, Readonly<Record<string, string>>>>

@@ -259,6 +259,9 @@ begin
   if v_old.${b("status")} = 'cancelled' then
     ${fail("BOOKING_STATUS_INVALID", "a cancelled booking can't move", "22023")}
   end if;
+  if v_old.${b("partySize")} > 1 then
+    ${fail("BOOKING_PARTY_UNMOVABLE", "a booking for more than one seat can't move: cancel it and book again", "22023")}
+  end if;
   v_booking := v_old;
   if lower(v_old.${b("during")}) = move_booking.starts_at then
     return ${bookingJson(p, "v_booking")};

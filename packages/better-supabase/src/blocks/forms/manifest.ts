@@ -21,11 +21,13 @@ export const formsBlock: BlockOf<"forms", typeof createForms, FormsEvents> =
       form: {
         ...formListSurface,
         mutability: "editable",
+        offline: "pack",
         emits: { create: true, update: false },
       },
       form_submission: {
         ...formSubmissionListSurface,
         mutability: "state-machine",
+        offline: "pack",
       },
     },
     concerns: ["lifecycle", "search"],

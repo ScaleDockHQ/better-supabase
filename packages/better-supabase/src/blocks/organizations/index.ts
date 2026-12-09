@@ -8,6 +8,7 @@ export {
   type InvitationStatus,
   type InviteRequest,
   type OrganizationAttributes,
+  type OrganizationAttributesOf,
   type OrganizationInvitationRow,
   type OrganizationMember,
   type OrganizationMembership,

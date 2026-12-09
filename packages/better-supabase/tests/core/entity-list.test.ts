@@ -47,6 +47,49 @@ function listOf(reply: (args: Record<string, unknown>) => unknown) {
   return { list, calls };
 }
 
+describe("listFilters with custom fields", () => {
+  const FIELD_SPEC = {
+    entity: "thing",
+    surface: { ...SURFACE, customFields: true },
+  };
+
+  it("reads field.<key> filters into fields and a field sort into sortField", () => {
+    const result = listFilters(FIELD_SPEC, {
+      filters: { status: ["open"], "field.region": ["EMEA", "APAC"] },
+      sort: { by: "fieldNumber.seats", direction: "desc" },
+    });
+
+    expect(result.ok && result.data).toEqual({
+      status: ["open"],
+      fields: { region: ["EMEA", "APAC"] },
+      sort: "fieldNumber",
+      sortField: "seats",
+      direction: "desc",
+    });
+  });
+
+  it("sorts a text field with field.<key>", () => {
+    const result = listFilters(FIELD_SPEC, { sort: { by: "field.region" } });
+
+    expect(result.ok && result.data).toEqual({
+      sort: "field",
+      sortField: "region",
+    });
+  });
+
+  it("refuses field names when the surface does not read custom fields", () => {
+    const filter = listFilters(SPEC, { filters: { "field.region": ["x"] } });
+    const sort = listFilters(SPEC, { sort: { by: "field.region" } });
+
+    expect(filter.ok).toBe(false);
+    expect(sort.ok).toBe(false);
+  });
+
+  it("refuses an empty field key", () => {
+    expect(listFilters(FIELD_SPEC, { sort: { by: "field." } }).ok).toBe(false);
+  });
+});
+
 describe("listFilters", () => {
   it("passes sort, list filters, text, cursor and limit to the SQL filters", () => {
     const result = listFilters(SPEC, {

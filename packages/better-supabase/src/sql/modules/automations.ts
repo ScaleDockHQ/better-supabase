@@ -1,157 +1,23 @@
-import type {
-  BlockSqlContext,
-  BlockSqlContractFunction,
-  BlockSqlNames,
-} from "../context.ts";
+import type { BlockSqlContext } from "../context.ts";
 import type { BlockSqlDefinition } from "../module-types.ts";
 
 import { sqlString } from "../../core/template.ts";
 import { createdOrUpdated } from "../event-verbs.ts";
 import { RANK_KEY_PATTERN, rankAfter } from "../rank-sql.ts";
 import { fail, raise, schemaPreamble, SERVICE_CALLER } from "../shared.ts";
+import { contract } from "./automations-contract.ts";
 import { defaultRulesSql, saveVersionSql } from "./automations-defaults-sql.ts";
 import { operatorTable, rulesEvaluator } from "./automations-evaluate.ts";
+import { NAMES } from "./automations-names.ts";
 import {
   ACTION_KIND,
-  AUTOMATION_EVENTS,
   columnOf,
   rulesTablesSql,
   SUBJECT_TYPE,
   TRIGGER,
 } from "./automations-tables.ts";
+import { previewRuleSql, timedRulesSql } from "./automations-timed.ts";
 import { moduleOperations } from "./permissions-model.ts";
-
-const NAMES: BlockSqlNames = {
-  entities: {
-    automation: {
-      table: "rules",
-      singular: "automation",
-      keyed: true,
-      primary: true,
-    },
-  },
-  events: AUTOMATION_EVENTS,
-  options: ["maxConditions", "maxDepth", "maxActions", "enable", "disable"],
-  hooks: [
-    "before_automation_save",
-    "after_automation_save",
-    "before_automation_remove",
-    "after_automation_remove",
-  ],
-  tables: {
-    rules: {
-      name: "automations",
-      app: {},
-      lifecycle: { tenant: "tenant" },
-      columns: {
-        id: "id",
-        tenant: "tenant_id",
-        subjectType: "subject_type",
-        trigger: "trigger",
-        name: "name",
-        description: "description",
-        conditions: "conditions",
-        actions: "actions",
-        enabled: "enabled",
-        stopProcessing: "stop_processing",
-        rank: "rank",
-        version: "version",
-        createdBy: "created_by",
-        updatedBy: "updated_by",
-        createdAt: "created_at",
-        updatedAt: "updated_at",
-        defaultKey: "default_key",
-      },
-      optional: [
-        "description",
-        "stopProcessing",
-        "createdBy",
-        "updatedBy",
-        "defaultKey",
-      ],
-    },
-    defaults: {
-      name: "automation_defaults",
-      app: { writes: false },
-      columns: {
-        key: "key",
-        block: "block",
-        subjectType: "subject_type",
-        trigger: "trigger",
-        name: "name",
-        description: "description",
-        conditions: "conditions",
-        actions: "actions",
-        enabled: "enabled",
-        updatedAt: "updated_at",
-      },
-    },
-    versions: {
-      name: "automation_versions",
-      app: {},
-      lifecycle: { tenant: "tenant" },
-      columns: {
-        rule: "rule_id",
-        version: "version",
-        tenant: "tenant_id",
-        name: "name",
-        conditions: "conditions",
-        actions: "actions",
-        savedBy: "saved_by",
-        savedAt: "saved_at",
-      },
-      optional: ["savedBy"],
-    },
-    evaluations: {
-      name: "automation_evaluations",
-      app: {},
-      lifecycle: { tenant: "tenant" },
-      columns: {
-        id: "id",
-        tenant: "tenant_id",
-        rule: "rule_id",
-        version: "version",
-        subjectType: "subject_type",
-        subjectId: "subject_id",
-        trigger: "trigger",
-        matched: "matched",
-        results: "results",
-        mode: "mode",
-        evaluatedBy: "evaluated_by",
-        evaluatedAt: "evaluated_at",
-      },
-      optional: ["subjectId", "results", "evaluatedBy"],
-      typed: ["mode"],
-    },
-    fields: {
-      name: "automation_fields",
-      app: {},
-      columns: {
-        subjectType: "subject_type",
-        id: "field_id",
-        label: "label",
-        description: "description",
-        type: "type",
-        path: "path",
-        columnType: "column_type",
-        nullable: "nullable",
-        options: "options",
-        operators: "operators",
-        position: "position",
-        updatedAt: "updated_at",
-      },
-      optional: [
-        "description",
-        "nullable",
-        "options",
-        "operators",
-        "position",
-        "updatedAt",
-      ],
-      typed: ["type"],
-    },
-  },
-};
 
 function limitOf(ctx: BlockSqlContext, name: string, fallback: number): number {
   const value = ctx.number(name, fallback);
@@ -234,7 +100,7 @@ function build(ctx: BlockSqlContext): string {
     `(${SERVICE_CALLER} or (case when ${enabled} then ${ctx.scope.can(tenant, publish)} else ${ctx.scope.can(tenant, edit)} end))`;
 
   const ruleJson = (row: string): string =>
-    `jsonb_build_object('id', ${row}.${r("id")}, 'organizationId', ${row}.${r("tenant")}, 'subjectType', ${row}.${r("subjectType")}, 'trigger', ${row}.${r("trigger")}, 'name', ${row}.${r("name")}, 'description', ${columnOr("rules", row, "description", "null")}, 'conditions', ${row}.${r("conditions")}, 'actions', ${row}.${r("actions")}, 'enabled', ${row}.${r("enabled")}, 'stopProcessing', ${columnOr("rules", row, "stopProcessing", "false")}, 'rank', ${row}.${r("rank")}, 'version', ${row}.${r("version")}, 'createdBy', ${columnOr("rules", row, "createdBy", "null")}, 'updatedBy', ${columnOr("rules", row, "updatedBy", "null")}, 'createdAt', ${row}.${r("createdAt")}, 'updatedAt', ${row}.${r("updatedAt")}, 'defaultKey', ${columnOr("rules", row, "defaultKey", "null")})`;
+    `jsonb_build_object('id', ${row}.${r("id")}, 'organizationId', ${row}.${r("tenant")}, 'subjectType', ${row}.${r("subjectType")}, 'trigger', ${row}.${r("trigger")}, 'name', ${row}.${r("name")}, 'description', ${columnOr("rules", row, "description", "null")}, 'conditions', ${row}.${r("conditions")}, 'actions', ${row}.${r("actions")}, 'enabled', ${row}.${r("enabled")}, 'stopProcessing', ${columnOr("rules", row, "stopProcessing", "false")}, 'rank', ${row}.${r("rank")}, 'version', ${row}.${r("version")}, 'createdBy', ${columnOr("rules", row, "createdBy", "null")}, 'updatedBy', ${columnOr("rules", row, "updatedBy", "null")}, 'createdAt', ${row}.${r("createdAt")}, 'updatedAt', ${row}.${r("updatedAt")}, 'defaultKey', ${columnOr("rules", row, "defaultKey", "null")}, 'fromConditions', ${columnOr("rules", row, "fromConditions", "null")}, 'timing', ${columnOr("rules", row, "timing", "null")}, 'activatedAt', ${columnOr("rules", row, "activatedAt", "null")})`;
 
   const fieldJson = (row: string): string =>
     `jsonb_build_object('subjectType', ${row}.${rf("subjectType")}, 'id', ${row}.${rf("id")}, 'label', ${row}.${rf("label")}, 'description', ${columnOr("fields", row, "description", "null")}, 'type', ${row}.${rf("type")}, 'column', ${row}.${rf("path")}, 'columnType', ${row}.${rf("columnType")}, 'nullable', ${columnOr("fields", row, "nullable", "true")}, 'options', ${columnOr("fields", row, "options", "null")}, 'operators', ${columnOr("fields", row, "operators", "null")})`;
@@ -270,8 +136,14 @@ function build(ctx: BlockSqlContext): string {
     ["actions", "v_actions"],
     ["enabled", "v_enabled"],
     ["stopProcessing", "v_stop"],
+    ["fromConditions", "v_from"],
+    ["timing", "v_timing"],
+    ["activatedAt", "v_activated"],
   ]);
 
+  const timedOn = ctx.has("rules", "timing") && ctx.has("rules", "activatedAt");
+  const fromOn = ctx.has("rules", "fromConditions");
+  const notTimed = timedOn ? ` and x.${r("timing")} is null` : "";
   const saveVersion = saveVersionSql(ctx);
 
   const stopWhenMatched = ctx.has("rules", "stopProcessing")
@@ -321,6 +193,10 @@ function build(ctx: BlockSqlContext): string {
     audit: false,
   });
 
+  const sqlHelpers = { ctx, read, can, ruleJson, columnOr };
+  const timedSql = timedRulesSql(sqlHelpers);
+  const previewSql = previewRuleSql(sqlHelpers);
+
   const signatures = {
     sync: `${fn("sync_rule_fields")}(text, jsonb)`,
     fieldsList: `${fn("rule_fields_list")}(text)`,
@@ -333,9 +209,12 @@ function build(ctx: BlockSqlContext): string {
     enable: `${fn("set_rule_enabled")}(uuid, boolean)`,
     rank: `${fn("rank_rule")}(uuid, text)`,
     remove: `${fn("delete_rule")}(uuid)`,
-    matching: `${fn("matching_rules")}(${id}, text, text, jsonb, text)`,
+    matching: `${fn("matching_rules")}(${id}, text, text, jsonb, text, jsonb)`,
     record: `${fn("record_rule_evaluation")}(uuid, text, boolean, jsonb, text)`,
-    run: `${fn("run_rules")}(${id}, text, text, text, jsonb, text)`,
+    run: `${fn("run_rules")}(${id}, text, text, text, jsonb, text, jsonb)`,
+    runTimed: `${fn("run_timed_rule")}(uuid, jsonb, text, timestamptz)`,
+    timed: `${fn("timed_rules")}(${id})`,
+    preview: `${fn("preview_rule")}(${id}, jsonb, jsonb, text, timestamptz)`,
     install: `${fn("install_default_rules")}(${id})`,
     reset: `${fn("reset_default_rule")}(uuid)`,
     evaluations: `${fn("rule_evaluations_list")}(uuid, timestamptz, integer)`,
@@ -354,6 +233,9 @@ function build(ctx: BlockSqlContext): string {
     `${fn("rule_node")}(jsonb, jsonb, jsonb, text, timestamptz)`,
     `${fn("rule_evaluate")}(jsonb, jsonb, jsonb, text, timestamptz)`,
     `${fn("rule_matches")}(jsonb, jsonb, jsonb, text, timestamptz)`,
+    `${fn("rule_token")}(text)`,
+    `${fn("rule_from_evaluate")}(jsonb, jsonb, jsonb, text, timestamptz)`,
+    `${fn("rule_due")}(jsonb, jsonb, jsonb, text)`,
     signatures.check,
   ];
 
@@ -371,9 +253,15 @@ function build(ctx: BlockSqlContext): string {
     signatures.matching,
     signatures.record,
     signatures.evaluations,
+    signatures.preview,
   ];
 
-  const service = [signatures.sync, signatures.run, signatures.install];
+  const service = [
+    signatures.sync,
+    signatures.run,
+    signatures.install,
+    ...(timedOn ? [signatures.runTimed, signatures.timed] : []),
+  ];
 
   const grants = [
     ...pure.map(
@@ -437,7 +325,8 @@ begin
       ${raise("The field % has no operator %", "22023", "RULE_OPERATOR_INVALID", "v_path", "v_operator")}
     end if;
     if (v_arity = 'one' and coalesce(jsonb_typeof(node -> 'value'), 'null') = 'null')
-      or (v_arity = 'one' and v_field ->> 'type' = 'date' and jsonb_typeof(node -> 'value') is distinct from 'object')
+      or (v_arity = 'one' and v_field ->> 'type' = 'date' and not (jsonb_typeof(node -> 'value') = 'object' or (jsonb_typeof(node -> 'value') = 'string' and ${fn("rule_token")}(node ->> 'value') is not null)))
+      or (v_arity = 'range' and v_field ->> 'type' = 'date' and exists (select 1 from jsonb_array_elements(node -> 'value') b where jsonb_typeof(b.value) = 'string' and ${fn("rule_token")}(b.value #>> '{}') is null))
       or (v_arity = 'many' and (jsonb_typeof(node -> 'value') is distinct from 'array' or jsonb_array_length(node -> 'value') not between 1 and 100))
       or (v_arity = 'range' and (jsonb_typeof(node -> 'value') is distinct from 'array' or jsonb_array_length(node -> 'value') <> 2)) then
       ${raise("The condition on % has no valid value for %", "22023", "RULE_VALUE_INVALID", "v_path", "v_operator")}
@@ -563,6 +452,9 @@ declare
   v_stop boolean;
   v_fields jsonb;
   v_action jsonb;
+  v_from jsonb;
+  v_timing jsonb;
+  v_activated timestamptz;
 begin
   if jsonb_typeof(rule) is distinct from 'object' then
     ${fail("AUTOMATION_INVALID", "rule must be an object", "22023")}
@@ -581,7 +473,9 @@ begin
     end if;
   end if;
   v_subject_type := coalesce(v_old.${r("subjectType")}, rule ->> 'subjectType');
-  v_trigger := coalesce(rule ->> 'trigger', v_old.${r("trigger")});
+  v_from := case when rule ? 'fromConditions' then nullif(rule -> 'fromConditions', 'null'::jsonb) else ${columnOr("rules", "v_old", "fromConditions", "null::jsonb")} end;
+  v_timing := case when rule ? 'timing' then nullif(rule -> 'timing', 'null'::jsonb) else ${columnOr("rules", "v_old", "timing", "null::jsonb")} end;
+  v_trigger := coalesce(rule ->> 'trigger', v_old.${r("trigger")}, case when v_timing is not null then v_subject_type || '.due' end);
   v_name := coalesce(nullif(trim(rule ->> 'name'), ''), v_old.${r("name")});
   v_description := case when rule ? 'description' then nullif(trim(rule ->> 'description'), '') else ${columnOr("rules", "v_old", "description", "null")} end;
   v_conditions := coalesce(rule -> 'conditions', v_old.${r("conditions")}, '{"id": "root", "type": "group", "combinator": "and", "rules": []}'::jsonb);
@@ -605,6 +499,48 @@ begin
     ${raise("No rule fields for %; sync them first", "22023", "RULE_SUBJECT_UNKNOWN", "v_subject_type")}
   end if;
   perform ${fn("rule_check")}(v_conditions, v_fields, 1);
+  ${
+    fromOn
+      ? `if v_from is not null then
+    if jsonb_typeof(v_from) is distinct from 'object' or v_from ->> 'type' is distinct from 'group' then
+      ${fail("AUTOMATION_INVALID", "fromConditions must be a group", "22023")}
+    end if;
+    perform ${fn("rule_check")}(v_from, v_fields, 1);
+  end if;`
+      : `if v_from is not null then
+    ${fail("AUTOMATION_INVALID", "This table has no from_conditions column", "22023")}
+  end if;`
+  }
+  ${
+    timedOn
+      ? `if v_timing is not null then
+    if v_from is not null then
+      ${fail("AUTOMATION_INVALID", "A timed rule can't also have fromConditions", "22023")}
+    end if;
+    if jsonb_typeof(v_timing) is distinct from 'object'
+      or jsonb_typeof(v_timing -> 'field') is distinct from 'string'
+      or jsonb_typeof(v_timing -> 'offset') is distinct from 'number'
+      or (v_timing ->> 'offset') !~ '^-?[0-9]{1,6}$'
+      or v_timing ->> 'unit' is null or v_timing ->> 'unit' not in ('minute', 'hour', 'day', 'week', 'month')
+      or (v_timing ? 'catchUpMinutes' and (jsonb_typeof(v_timing -> 'catchUpMinutes') is distinct from 'number'
+        or (v_timing ->> 'catchUpMinutes') !~ '^[0-9]{1,6}$' or (v_timing ->> 'catchUpMinutes')::integer < 1)) then
+      ${fail("AUTOMATION_INVALID", "timing is { field, offset, unit: minute | hour | day | week | month, catchUpMinutes? }", "22023")}
+    end if;
+    if v_fields -> (v_timing ->> 'field') is null then
+      ${raise("No rule field %", "22023", "RULE_FIELD_UNKNOWN", "v_timing ->> 'field'")}
+    end if;
+    if v_fields -> (v_timing ->> 'field') ->> 'type' <> 'date' then
+      ${fail("AUTOMATION_INVALID", "timing.field must be a date field", "22023")}
+    end if;
+  end if;
+  v_activated := case
+    when v_enabled and (not coalesce(v_old.${r("enabled")}, false) or v_old.${r("timing")} is distinct from v_timing) then now()
+    else ${columnOr("rules", "v_old", "activatedAt", "null::timestamptz")}
+  end;`
+      : `if v_timing is not null then
+    ${fail("AUTOMATION_INVALID", "This table has no timing column", "22023")}
+  end if;`
+  }
   if jsonb_typeof(v_actions) is distinct from 'array' or jsonb_array_length(v_actions) > ${String(maxActions)} then
     ${fail("AUTOMATION_ACTIONS_INVALID", `actions must be an array of at most ${String(maxActions)} entries`, "22023")}
   end if;
@@ -627,6 +563,8 @@ begin
   elsif v_old.${r("trigger")} = v_trigger and v_old.${r("name")} = v_name
     and ${columnOr("rules", "v_old", "description", "null::text")} is not distinct from v_description
     and v_old.${r("conditions")} = v_conditions and v_old.${r("actions")} = v_actions
+    and ${columnOr("rules", "v_old", "fromConditions", "null::jsonb")} is not distinct from v_from
+    and ${columnOr("rules", "v_old", "timing", "null::jsonb")} is not distinct from v_timing
     and v_old.${r("enabled")} = v_enabled and ${columnOr("rules", "v_old", "stopProcessing", "false")} = v_stop then
     return ${ruleJson("v_old")};
   else
@@ -641,6 +579,9 @@ begin
           ["actions", "v_actions"],
           ["enabled", "v_enabled"],
           ["stopProcessing", "v_stop"],
+          ["fromConditions", "v_from"],
+          ["timing", "v_timing"],
+          ["activatedAt", "v_activated"],
           ["version", `x.${r("version")} + 1`],
           ["updatedBy", "auth.uid()"],
           ["updatedAt", "now()"],
@@ -754,6 +695,12 @@ begin
     "rules",
     [
       ["enabled", "coalesce(set_rule_enabled.enabled, false)"],
+      [
+        "activatedAt",
+        `case when coalesce(set_rule_enabled.enabled, false) then now() else x.${r(
+          "activatedAt",
+        )} end`,
+      ],
       ["updatedBy", "auth.uid()"],
       ["updatedAt", "now()"],
     ],
@@ -826,8 +773,12 @@ end;
 $$;
 
 -- The enabled rules for a trigger that match subject, in rank order, each
--- with its results; a matched rule with stop_processing ends the list.
-create or replace function ${fn("matching_rules")}(tenant ${id}, subject_type text, trigger text, subject jsonb, time_zone text default 'UTC')
+-- with its results; a matched rule with stop_processing ends the list. A rule
+-- with from_conditions also needs old_subject (the record as it was) to match
+-- them: a record that was not there before matches none. Timed rules never
+-- match an event.
+drop function if exists ${fn("matching_rules")}(${id}, text, text, jsonb, text);
+create or replace function ${fn("matching_rules")}(tenant ${id}, subject_type text, trigger text, subject jsonb, time_zone text default 'UTC', old_subject jsonb default null)
 returns jsonb
 language plpgsql
 stable
@@ -838,6 +789,7 @@ declare
   v_fields jsonb;
   v_rule ${t};
   v_result jsonb;
+  v_from jsonb;
   v_matches jsonb := '[]'::jsonb;
 begin
   if not ${can("matching_rules.tenant", read)} then
@@ -847,10 +799,16 @@ begin
   for v_rule in
     select * from ${t} x
     where x.${r("tenant")} = matching_rules.tenant and x.${r("subjectType")} = matching_rules.subject_type
-      and x.${r("trigger")} = matching_rules.trigger and x.${r("enabled")}
+      and x.${r("trigger")} = matching_rules.trigger and x.${r("enabled")}${notTimed}
     order by x.${r("rank")} collate "C"
   loop
     v_result := ${fn("rule_evaluate")}(v_rule.${r("conditions")}, matching_rules.subject, v_fields, coalesce(matching_rules.time_zone, 'UTC'), now());
+    ${
+      fromOn
+        ? `v_from := ${fn("rule_from_evaluate")}(v_rule.${r("fromConditions")}, matching_rules.old_subject, v_fields, coalesce(matching_rules.time_zone, 'UTC'), now());
+    v_result := jsonb_build_object('matched', (v_result ->> 'matched')::boolean and (v_from ->> 'matched')::boolean, 'results', (v_result -> 'results') || (v_from -> 'results'));`
+        : ""
+    }
     if (v_result ->> 'matched')::boolean then
       v_matches := v_matches || jsonb_build_array(jsonb_build_object('rule', ${ruleJson("v_rule")}, 'results', v_result -> 'results'));${stopWhenMatched}
     end if;
@@ -897,7 +855,9 @@ $$;
 -- For database triggers and jobs (service role): evaluates the enabled rules for a
 -- trigger, logs each one live and returns the matches as matching_rules does. A null
 -- subject_type tests every rule for the trigger against its own subject type's fields.
-create or replace function ${fn("run_rules")}(tenant ${id}, subject_type text, trigger text, subject_id text, subject jsonb, time_zone text default 'UTC')
+-- old_subject is the record as it was, for rules with from_conditions.
+drop function if exists ${fn("run_rules")}(${id}, text, text, text, jsonb, text);
+create or replace function ${fn("run_rules")}(tenant ${id}, subject_type text, trigger text, subject_id text, subject jsonb, time_zone text default 'UTC', old_subject jsonb default null)
 returns jsonb
 language plpgsql
 security definer
@@ -907,6 +867,7 @@ declare
   v_fields jsonb;
   v_rule ${t};
   v_result jsonb;
+  v_from jsonb;
   v_matches jsonb := '[]'::jsonb;
 begin
   if not (${SERVICE_CALLER}) then
@@ -918,13 +879,19 @@ begin
     select * from ${t} x
     where x.${r("tenant")} = run_rules.tenant
       and (run_rules.subject_type is null or x.${r("subjectType")} = run_rules.subject_type)
-      and x.${r("trigger")} = run_rules.trigger and x.${r("enabled")}
+      and x.${r("trigger")} = run_rules.trigger and x.${r("enabled")}${notTimed}
     order by x.${r("rank")} collate "C"
   loop
     if run_rules.subject_type is null then
       v_fields := ${fn("rule_field_map")}(v_rule.${r("subjectType")});
     end if;
     v_result := ${fn("rule_evaluate")}(v_rule.${r("conditions")}, run_rules.subject, v_fields, coalesce(run_rules.time_zone, 'UTC'), now());
+    ${
+      fromOn
+        ? `v_from := ${fn("rule_from_evaluate")}(v_rule.${r("fromConditions")}, run_rules.old_subject, v_fields, coalesce(run_rules.time_zone, 'UTC'), now());
+    v_result := jsonb_build_object('matched', (v_result ->> 'matched')::boolean and (v_from ->> 'matched')::boolean, 'results', (v_result -> 'results') || (v_from -> 'results'));`
+        : ""
+    }
     perform ${fn("record_rule_evaluation")}(v_rule.${r("id")}, run_rules.subject_id, (v_result ->> 'matched')::boolean, v_result -> 'results', 'live');
     if (v_result ->> 'matched')::boolean then
       v_matches := v_matches || jsonb_build_array(jsonb_build_object('rule', ${ruleJson("v_rule")}, 'results', v_result -> 'results'));${stopWhenMatched}
@@ -933,6 +900,10 @@ begin
   return v_matches;
 end;
 $$;
+
+${timedOn ? timedSql : ""}
+
+${previewSql}
 
 ${defaultRulesSql({ ctx, can, canKey, keyFor, read, ruleEvent, ruleJson })}
 
@@ -967,62 +938,6 @@ $$;
 ${grants}`;
 }
 
-function contract(): readonly BlockSqlContractFunction[] {
-  return [
-    {
-      name: "rule_evaluate",
-      args: ["jsonb", "jsonb", "jsonb", "text", "timestamptz"],
-      returns: "jsonb",
-    },
-    {
-      name: "rule_matches",
-      args: ["jsonb", "jsonb", "jsonb", "text", "timestamptz"],
-      returns: "boolean",
-    },
-    {
-      name: "rule_check",
-      args: ["jsonb", "jsonb", "integer"],
-      returns: "integer",
-    },
-    { name: "sync_rule_fields", args: ["text", "jsonb"], returns: "integer" },
-    { name: "rule_fields_list", args: ["text"], returns: "jsonb" },
-    { name: "rule_field_map", args: ["text"], returns: "jsonb" },
-    { name: "upsert_rule", args: ["{id}", "jsonb"], returns: "jsonb" },
-    {
-      name: "rules_list",
-      args: ["{id}", "text", "text", "boolean"],
-      returns: "jsonb",
-    },
-    { name: "rule_get", args: ["uuid"], returns: "jsonb" },
-    { name: "rule_versions_list", args: ["uuid"], returns: "jsonb" },
-    { name: "set_rule_enabled", args: ["uuid", "boolean"], returns: "jsonb" },
-    { name: "rank_rule", args: ["uuid", "text"], returns: "jsonb" },
-    { name: "delete_rule", args: ["uuid"], returns: "boolean" },
-    {
-      name: "matching_rules",
-      args: ["{id}", "text", "text", "jsonb", "text"],
-      returns: "jsonb",
-    },
-    {
-      name: "record_rule_evaluation",
-      args: ["uuid", "text", "boolean", "jsonb", "text"],
-      returns: "jsonb",
-    },
-    {
-      name: "run_rules",
-      args: ["{id}", "text", "text", "text", "jsonb", "text"],
-      returns: "jsonb",
-    },
-    { name: "install_default_rules", args: ["{id}"], returns: "integer" },
-    { name: "reset_default_rule", args: ["uuid"], returns: "jsonb" },
-    {
-      name: "rule_evaluations_list",
-      args: ["uuid", "timestamptz", "integer"],
-      returns: "jsonb",
-    },
-  ];
-}
-
 export const RULES: BlockSqlDefinition = {
   name: "automations",
   scopes: ["tenant"],
@@ -1033,7 +948,7 @@ export const RULES: BlockSqlDefinition = {
   integrates: [],
   target: "schema",
   modes: ["managed", "custom"],
-  version: 2,
+  version: 3,
   names: NAMES,
   contract,
   build,

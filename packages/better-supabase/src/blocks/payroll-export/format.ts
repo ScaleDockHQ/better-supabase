@@ -58,7 +58,8 @@ const COLUMNS = [
   "quantity",
 ] as const;
 
-function cell(value: string, delimiter: string): string {
+/** One CSV cell: formula characters neutralised, quoted when it needs it. */
+export function csvCell(value: string, delimiter: string): string {
   // A cell that starts with a formula character would run in a spreadsheet.
   const safe = /^[=+@-]/.test(value) ? `'${value}` : value;
 
@@ -83,7 +84,7 @@ function row(
     line.unit,
     quantity,
   ]
-    .map((value) => cell(value, options.delimiter))
+    .map((value) => csvCell(value, options.delimiter))
     .join(options.delimiter);
 }
 

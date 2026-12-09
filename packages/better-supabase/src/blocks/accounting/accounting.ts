@@ -21,6 +21,7 @@ import type { ErrorMapper } from "../../core/errors.ts";
 import type { Logger } from "../../core/logger.ts";
 import type { StandardSchemaV1 } from "../../core/standard.ts";
 import type { BlockTemporalOptions } from "../shared.ts";
+import type { AccountingFx, AccountingFxFeed } from "./fx.ts";
 import type { AccountingLedger } from "./ledger.ts";
 import type { AccountingPostings } from "./postings.ts";
 
@@ -50,6 +51,7 @@ import {
   settingsOf,
   trialBalanceOf,
 } from "./decode.ts";
+import { accountingFx } from "./fx.ts";
 import { accountingLedger } from "./ledger.ts";
 import {
   accountingAccountListSurface,
@@ -77,6 +79,12 @@ export interface AccountingOptions<
   /** Receives the errors `after` hooks throw. Default: `console`. */
   readonly logger?: Logger;
   readonly mappers?: readonly ErrorMapper[];
+  /**
+   * The exchange rate feed `refreshFxRates` reads, such as `{ provider:
+   * ecbRateProvider() }`. Run `refreshFxRates` from the `accounting.fx-rates`
+   * block timer with a service role transport.
+   */
+  readonly fxRates?: AccountingFxFeed;
 }
 
 export type AccountType =
@@ -454,7 +462,7 @@ export interface FiscalYearClose {
 }
 
 export interface Accounting<F extends object = Record<never, never>>
-  extends AccountingPostings, AccountingLedger {
+  extends AccountingPostings, AccountingLedger, AccountingFx {
   /**
    * Sets the functional currency and fiscal year start, and with the `generic`
    * chart adds its accounts, roles and journals. Needs `accounting.manage`.
@@ -726,6 +734,7 @@ export function createAccounting<
       }),
     ...accountingPostings(call),
     ...accountingLedger(call),
+    ...accountingFx(call, options.fxRates),
     setup: ({ organizationId, input = {} }) =>
       call(
         "setup_accounting",

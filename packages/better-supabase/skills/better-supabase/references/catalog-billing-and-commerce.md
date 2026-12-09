@@ -115,7 +115,7 @@ Invoices an organization sends its own customers and bills from its suppliers: d
 - Entities: `invoice`
 - Tables: `invoices`
 - Permission keys: `invoices.read`, `invoices.write`, `invoices.manage`, `invoices.purchase`, `invoices.override_match`, `invoices.collect`, `invoices.approve`, `invoices.send`
-- Events (`InvoicesEvents`): `invoice.allocated`, `invoice.approved`, `invoice.charge_removed`, `invoice.charged`, `invoice.collection_started`, `invoice.created`, `invoice.credit_applied`, `invoice.credited`, `invoice.deleted`, `invoice.discount_applied`, `invoice.dunning_escalated`, `invoice.dunning_paused`, `invoice.e_invoice_delivered`, `invoice.e_invoice_received`, `invoice.e_invoice_rejected`, `invoice.e_invoice_sent`, `invoice.issued`, `invoice.match_checked`, `invoice.paid`, `invoice.payment_recorded`, `invoice.payment_reversed`, `invoice.unallocated`, `invoice.uncollected`, `invoice.updated`, `invoice.voided`
+- Events (`InvoicesEvents`): `invoice.allocated`, `invoice.approved`, `invoice.charge_removed`, `invoice.charged`, `invoice.collection_started`, `invoice.created`, `invoice.credit_applied`, `invoice.credited`, `invoice.deleted`, `invoice.discount_applied`, `invoice.dunning_escalated`, `invoice.dunning_paused`, `invoice.e_invoice_approved`, `invoice.e_invoice_delivered`, `invoice.e_invoice_received`, `invoice.e_invoice_rejected`, `invoice.e_invoice_sent`, `invoice.issued`, `invoice.match_checked`, `invoice.paid`, `invoice.payment_recorded`, `invoice.payment_reversed`, `invoice.unallocated`, `invoice.uncollected`, `invoice.updated`, `invoice.voided`
 
 ## reviews
 
@@ -264,10 +264,10 @@ Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`
 - Works with: `accounting`, `contacts`, `invoices`, `expenses`, `attachments`, `outbox`, `audit`
-- Entities: `bank_transaction`, `bank_account`, `bank_statement`, `bank_match`, `bank_rule`
-- Tables: `bank_transactions`, `bank_accounts`, `bank_statements`, `bank_matches`, `bank_rules`
+- Entities: `bank_transaction`, `bank_account`, `bank_statement`, `bank_match`, `bank_rule`, `bank_connection`
+- Tables: `bank_transactions`, `bank_accounts`, `bank_statements`, `bank_matches`, `bank_rules`, `bank_connections`
 - Permission keys: `banking.read`, `banking.import`, `banking.reconcile`, `banking.manage`
-- Events (`BankingEvents`): `bank_statement.imported`, `bank_transaction.matched`, `bank_transaction.unmatched`
+- Events (`BankingEvents`): `bank_connection.renewal_requested`, `bank_statement.imported`, `bank_transaction.matched`, `bank_transaction.unmatched`
 
 ## funding
 

@@ -1,0 +1,81 @@
+{
+  "code": 0,
+  "summary": {
+    "cost": 12480,
+    "unassigned": 0,
+    "service": 9000,
+    "duration": 3900,
+    "waiting_time": 0,
+    "distance": 33000
+  },
+  "unassigned": [],
+  "routes": [
+    {
+      "vehicle": 1,
+      "cost": 12480,
+      "service": 9000,
+      "duration": 3900,
+      "waiting_time": 0,
+      "distance": 33000,
+      "steps": [
+        {
+          "type": "start",
+          "location": [5, 52],
+          "arrival": 0,
+          "duration": 0,
+          "distance": 0
+        },
+        {
+          "type": "job",
+          "id": 5,
+          "location": [5.25, 52],
+          "service": 1800,
+          "waiting_time": 0,
+          "arrival": 2640,
+          "duration": 2640,
+          "distance": 22200
+        },
+        {
+          "type": "job",
+          "id": 4,
+          "location": [5.2, 52],
+          "service": 1800,
+          "waiting_time": 0,
+          "arrival": 7080,
+          "duration": 3060,
+          "distance": 25600
+        },
+        {
+          "type": "job",
+          "id": 3,
+          "location": [5.15, 52],
+          "service": 1800,
+          "waiting_time": 0,
+          "arrival": 10680,
+          "duration": 3300,
+          "distance": 28100
+        },
+        {
+          "type": "job",
+          "id": 2,
+          "location": [5.1, 52],
+          "service": 1800,
+          "waiting_time": 0,
+          "arrival": 14400,
+          "duration": 3600,
+          "distance": 30500
+        },
+        {
+          "type": "job",
+          "id": 1,
+          "location": [5.05, 52],
+          "service": 1800,
+          "waiting_time": 0,
+          "arrival": 18000,
+          "duration": 3900,
+          "distance": 33000
+        }
+      ]
+    }
+  ]
+}

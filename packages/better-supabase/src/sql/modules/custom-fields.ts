@@ -28,6 +28,12 @@ import {
 import { subjectActionCheck, subjectReadable } from "../subjects.ts";
 import { archiveFunctions } from "./custom-fields-archive.ts";
 import {
+  FIELD_LIST_FUNCTIONS,
+  fieldListFunctions,
+  fieldListsOn,
+} from "./custom-fields-filter.ts";
+import { hideDefinition, hideValue } from "./custom-fields-guard.ts";
+import {
   checkSubjectColumns,
   fieldReadGate,
   fieldSubjects,
@@ -46,7 +52,13 @@ import {
   installFieldPack,
   packsOn,
   perEntityValues,
+  scopesOn,
 } from "./custom-fields-packs.ts";
+import {
+  scopeColumns,
+  scopeFunctions,
+  scopeMatch,
+} from "./custom-fields-scope.ts";
 import { FIELD_CIPHER_PREFIX } from "./field-encryption.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 
@@ -105,7 +117,14 @@ const NAMES: BlockSqlNames = {
     },
   },
   events: EVENTS,
-  options: ["layout", "auditReads", "rankType", "readAccess", "packs"],
+  options: [
+    "layout",
+    "auditReads",
+    "rankType",
+    "readAccess",
+    "packs",
+    "scopes",
+  ],
   tables: {
     definitions: {
       name: "field_definitions",
@@ -126,9 +145,19 @@ const NAMES: BlockSqlNames = {
         encrypted: "encrypted",
         pack: "pack",
         packVersion: "pack_version",
+        scopeType: "scope_type",
+        scopeId: "scope_id",
         archivedAt: "archived_at",
       },
-      optional: ["rank", "encrypted", "pack", "packVersion", "archivedAt"],
+      optional: [
+        "rank",
+        "encrypted",
+        "pack",
+        "packVersion",
+        "scopeType",
+        "scopeId",
+        "archivedAt",
+      ],
     },
     options: {
       name: "field_options",
@@ -199,6 +228,12 @@ function build(ctx: BlockSqlContext): string {
   if (layout !== "inline" && layout !== "normalized" && layout !== "keyed") {
     throw new TypeError(
       'blocks.custom-fields.options.layout must be "normalized", "inline" or "keyed"',
+    );
+  }
+
+  if (layout !== "normalized" && ctx.option("scopes") !== undefined) {
+    throw new TypeError(
+      'blocks.custom-fields.options.scopes applies only to layout "normalized"',
     );
   }
 
@@ -313,7 +348,7 @@ ${keyedFields(
   ${ctx.col("definitions", "required")} boolean not null default false,
   ${ctx.col("definitions", "sensitive")} boolean not null default false,
   ${ctx.col("definitions", "permission")} text,
-${ctx.has("definitions", "encrypted") ? `  ${ctx.col("definitions", "encrypted")} boolean not null default false,\n` : ""}${packsOn(ctx) ? `  ${ctx.col("definitions", "pack")} text,\n  ${ctx.col("definitions", "packVersion")} integer,\n` : ""}${ranked ? `  ${rank} text collate "C" not null default 'V',\n` : ""}  unique (${ctx.col("definitions", "tenant")}, ${ctx.col("definitions", "entity")}, ${ctx.col("definitions", "key")})
+${ctx.has("definitions", "encrypted") ? `  ${ctx.col("definitions", "encrypted")} boolean not null default false,\n` : ""}${packsOn(ctx) ? `  ${ctx.col("definitions", "pack")} text,\n  ${ctx.col("definitions", "packVersion")} integer,\n` : ""}${scopesOn(ctx) ? `  ${ctx.col("definitions", "scopeType")} text,\n  ${ctx.col("definitions", "scopeId")} text,\n` : ""}${ranked ? `  ${rank} text collate "C" not null default 'V',\n` : ""}  unique (${ctx.col("definitions", "tenant")}, ${ctx.col("definitions", "entity")}, ${ctx.col("definitions", "key")})
 );
 ${typeCheck(ctx, definitions)}
 ${lockTable(definitions, { read: true })}
@@ -337,10 +372,10 @@ ${inline || !ctx.has("values", "definition") ? "" : `create index if not exists 
 `
     : !inline && ctx.has("definitions", "encrypted")
       ? `alter table ${definitions} add column if not exists ${ctx.col("definitions", "encrypted")} boolean not null default false;
-${packColumns(ctx, definitions)}`
+${packColumns(ctx, definitions)}${scopeColumns(ctx, definitions)}`
       : inline
         ? ""
-        : packColumns(ctx, definitions);
+        : `${packColumns(ctx, definitions)}${scopeColumns(ctx, definitions)}`;
 
   const tables = `${baseTables}${archivable ? `alter table ${definitions} add column if not exists ${archivedAt} timestamptz;\n` : ""}`;
 
@@ -365,11 +400,38 @@ ${packColumns(ctx, definitions)}`
     : `not coalesce(d.${ctx.col("definitions", "sensitive")}, false)
         or ${ctx.scope.can(`v.${ctx.col("values", "tenant")}`, `coalesce(d.${ctx.col("definitions", "permission")}, ${sensitive})`)}`;
 
+  // The check get_field_values applies to a value's subject, for a value
+  // loaded by id into v_type and v_subject: a caller who fails it gets the
+  // missing answer.
+  const valueReadable = (tenant: string): string =>
+    fieldReadGate(
+      "v_type",
+      recordSubjects,
+      readAccess === "record" && recordSubjects.length === subjects.length,
+      {
+        record: subjectReadable(ctx, recordSubjects, {
+          type: "v_type",
+          id: "v_subject",
+          tenant,
+        }),
+        tenant: ctx.scope.can(tenant, read),
+      },
+    );
+
   // Setting a value again replaces it (and seals it once, in the insert)
   // instead of failing on the unique key of tenant, record and field, which
   // gains the legal entity with per-entity values.
   const definitionOn = !inline && ctx.has("values", "definition");
   const upserts = definitionOn;
+
+  // A scoped field is set only on records of its parent.
+  const scopeGuard = (definition: string, type: string, id: string): string =>
+    definitionOn && scopesOn(ctx)
+      ? `
+  if exists (select 1 from ${definitions} d where d.${ctx.col("definitions", "id")} = ${definition} and not (${scopeMatch(ctx, subjects, "d", type, id)})) then
+    ${fail("CUSTOM_FIELD_SCOPE_MISMATCH", "the field is scoped to another parent than this record's", "22023")}
+  end if;`
+      : "";
 
   const valueWrite = subjectActionCheck(
     ctx,
@@ -463,7 +525,12 @@ begin${encrypted === "" ? "" : `\n  v_key := ${encryption?.fn("field_key")}('ten
   ${inline ? "" : `left join ${definitions} d on d.${ctx.col("definitions", "id")} = v.${ctx.col("values", "definition")}`}
   where v.${ctx.col("values", "tenant")} = get_field_values.tenant
     and v.${ctx.col("values", "subjectType")} = get_field_values.subject_type
-    and v.${ctx.col("values", "subjectId")} = get_field_values.subject_id
+    and v.${ctx.col("values", "subjectId")} = get_field_values.subject_id${
+      inline || !scopesOn(ctx)
+        ? ""
+        : `
+    and ${scopeMatch(ctx, subjects, "d", `v.${ctx.col("values", "subjectType")}`, `v.${ctx.col("values", "subjectId")}`)}`
+    }
     and (auth.role() = 'service_role' or ${fieldReadGate(
       "get_field_values.subject_type",
       recordSubjects,
@@ -539,7 +606,7 @@ ${
     : ""
 }  if exists (select 1 from ${definitions} d where d.${ctx.col("definitions", "id")} = set_field_value.definition and not (${customFieldValueCheck(`d.${ctx.col("definitions", "type")}`, "set_field_value.value", ctx.schemaName)})) then
     ${fail("CUSTOM_FIELD_VALUE_INVALID", "the value doesn't match the field's format", "22023")}
-  end if;`
+  end if;${scopeGuard("set_field_value.definition", "set_field_value.subject_type", "set_field_value.subject_id")}`
   }
   insert into ${values} (${ctx.col("values", "tenant")}, ${ctx.has("values", "definition") && !inline ? `${ctx.col("values", "definition")}, ` : ""}${ctx.col("values", "subjectType")}, ${ctx.col("values", "subjectId")}, ${ctx.col("values", "valueText")}${perEntity ? `, ${FIELD_VALUE_ENTITY_COLUMN}` : ""})
   values (set_field_value.tenant, ${ctx.has("values", "definition") && !inline ? "set_field_value.definition, " : ""}set_field_value.subject_type, set_field_value.subject_id, ${
@@ -584,6 +651,7 @@ begin
   if not found then
     ${fail("CUSTOM_FIELD_VALUE_NOT_FOUND", "field value not found", "P0002")}
   end if;
+  ${hideValue(ctx, "v_tenant", valueReadable, fail("CUSTOM_FIELD_VALUE_NOT_FOUND", "field value not found", "P0002"))}
   if not (auth.role() = 'service_role' or ${ctx.scope.can("v_tenant", manage)}) then
     ${fail("CUSTOM_FIELD_FORBIDDEN", "not allowed to set custom fields")}
   end if;${
@@ -598,7 +666,7 @@ begin
       ? `
   if exists (select 1 from ${definitions} d where d.${ctx.col("definitions", "id")} = v_definition and not (${customFieldValueCheck(`d.${ctx.col("definitions", "type")}`, "update_field_value.value", ctx.schemaName)})) then
     ${fail("CUSTOM_FIELD_VALUE_INVALID", "the value doesn't match the field's format", "22023")}
-  end if;`
+  end if;${scopeGuard("v_definition", "v_type", "v_subject")}`
       : ""
   }
   update ${values} set ${ctx.col("values", "valueText")} = ${sealed("update_field_value.value", "v_tenant", definitionOn ? "v_definition" : "null::uuid")}
@@ -633,6 +701,7 @@ begin
   if not found then
     ${fail("CUSTOM_FIELD_VALUE_NOT_FOUND", "field value not found", "P0002")}
   end if;
+  ${hideValue(ctx, "v_tenant", valueReadable, fail("CUSTOM_FIELD_VALUE_NOT_FOUND", "field value not found", "P0002"))}
   if not (auth.role() = 'service_role' or ${ctx.scope.can("v_tenant", manage)}) then
     ${fail("CUSTOM_FIELD_FORBIDDEN", "not allowed to delete this field value")}
   end if;${
@@ -657,13 +726,19 @@ $$;
 ${userGrant(`${ctx.fn("delete_field_value")}(uuid)`)}
 
 ${archiveFunctions(ctx, { archivable, archivedAt, definitions, inline, manage, purge })}
-${inline ? "" : listDefinitions(ctx, definitions, rank, read)}${ranked ? rankDefinition(ctx, definitions, rank, manage) : ""}${encrypted === "" ? "" : encryptDefinition(ctx, definitions, values, manage)}${packsOn(ctx) ? installFieldPack(ctx, manage) : ""}${
+${inline ? "" : listDefinitions(ctx, definitions, rank, read)}${inline ? "" : scopeFunctions(ctx, subjects, { definitions, manage, read, rank })}${inline ? "" : fieldListFunctions(ctx, subjects, read)}${ranked ? rankDefinition(ctx, definitions, rank, manage) : ""}${encrypted === "" ? "" : encryptDefinition(ctx, definitions, values, manage)}${packsOn(ctx) ? installFieldPack(ctx, manage) : ""}${
     importsOn(ctx)
       ? importFieldValue(ctx, {
           seal: (value) =>
             encrypted === ""
               ? value
               : `case when exists (select 1 from ${definitions} d where d.${ctx.col("definitions", "id")} = v_definition and d.${ctx.col("definitions", "encrypted")}) then ${encryption?.fn("field_encrypt")}('tenant:' || v_tenant::text, ${value}) else ${value} end`,
+          scope: (definition, type, id) =>
+            scopesOn(ctx)
+              ? `if exists (select 1 from ${definitions} d where d.${ctx.col("definitions", "id")} = ${definition} and not (${scopeMatch(ctx, subjects, "d", type, id)})) then
+    ${fail("IMPORT_ITEM_INVALID", "the field is scoped to another parent than this record's", "22023")}
+  end if;`
+              : "",
           record: ctx.record({
             type: "field_value.set",
             payload: `jsonb_build_object('organizationId', v_tenant, 'id', v_row, 'subjectType', v_type, 'subjectId', v_subject)`,
@@ -758,6 +833,7 @@ begin
   if not found then
     ${fail("CUSTOM_FIELD_NOT_FOUND", "field not found", "P0002")}
   end if;
+  ${hideDefinition(ctx, "v_tenant", fail("CUSTOM_FIELD_NOT_FOUND", "field not found", "P0002"))}
   if not (auth.role() = 'service_role' or ${ctx.scope.can("v_tenant", manage)}) then
     ${fail("CUSTOM_FIELD_FORBIDDEN", "not allowed to manage custom fields")}
   end if;
@@ -812,6 +888,7 @@ begin
   if not found then
     ${fail("CUSTOM_FIELD_NOT_FOUND", "field not found", "P0002")}
   end if;
+  ${hideDefinition(ctx, "v_tenant", fail("CUSTOM_FIELD_NOT_FOUND", "field not found", "P0002"))}
   if not (auth.role() = 'service_role' or ${ctx.scope.can("v_tenant", manage)}) then
     ${fail("CUSTOM_FIELD_FORBIDDEN", "not allowed to manage custom fields")}
   end if;
@@ -904,6 +981,35 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
           },
         ]
       : []),
+    ...(fieldListsOn(ctx)
+      ? FIELD_LIST_FUNCTIONS.map(
+          ({ name, args }) =>
+            ({
+              name,
+              args: [...args],
+              returns:
+                name === "field_filter_subjects"
+                  ? "text"
+                  : name === "field_sort_definition"
+                    ? "uuid"
+                    : "text",
+            }) as const,
+        )
+      : []),
+    ...(scopesOn(ctx)
+      ? [
+          {
+            name: "scope_field_definition",
+            args: ["uuid", "text", "text"],
+            returns: "jsonb",
+          },
+          {
+            name: "list_subject_field_definitions",
+            args: ["{id}", "text", "text"],
+            returns: "jsonb",
+          },
+        ]
+      : []),
     ...(ctx.text("layout", "normalized") !== "inline" &&
     ctx.has("definitions", "rank")
       ? [
@@ -934,13 +1040,21 @@ export const CUSTOM_FIELDS: BlockSqlDefinition = {
   ],
   target: "schema",
   modes: ["managed", "custom"],
-  version: 4,
+  version: 5,
   contributes: {
     imports: fieldValueImportTargets,
     "field-encryption": encryptedValues,
   },
   names: NAMES,
   contract,
+  upgrades: [
+    {
+      from: 4,
+      description:
+        "field_definitions gains the nullable scope_type and scope_id columns: a definition scoped to a parent record (one pipeline, one project) applies only to that parent's records. scope_field_definition sets the scope and list_subject_field_definitions reads the definitions of one record. A tenant-wide definition keeps both columns null.",
+      sql: () => "",
+    },
+  ],
   build,
   unusedPermissions: (ctx) => {
     if (ctx.text("layout", "normalized") !== "keyed") {

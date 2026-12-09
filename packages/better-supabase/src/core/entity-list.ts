@@ -27,7 +27,24 @@ export interface EntityListSurface {
   readonly facets?: readonly string[];
   readonly filters?: readonly string[];
   readonly search?: boolean | readonly string[];
+  /**
+   * The list reads custom field values (ADR 1330): `filters` takes
+   * `field.<key>` and `sort.by` takes `field.<key>` (text order) or
+   * `fieldNumber.<key>` (numeric order). The SQL list function filters on the
+   * values of the entity's custom fields and needs the `custom-fields` block.
+   */
+  readonly customFields?: boolean;
 }
+
+/** `field.<key>` or `fieldNumber.<key>`: a custom field filter or sort name. */
+const FIELD_NAME = /^(field|fieldNumber)\.(.+)$/;
+
+/** The match of a custom field name when the surface reads custom fields. */
+const fieldName = (
+  surface: EntityListSurface,
+  name: string,
+): RegExpExecArray | null =>
+  surface.customFields === true ? FIELD_NAME.exec(name) : null;
 
 /**
  * What a list adds when its organization comes with the call instead of the
@@ -200,7 +217,9 @@ function sortIssue(
   sorts: readonly { readonly by: string }[],
 ): string | undefined {
   const undeclared = sorts.find(
-    (sort) => !(surface.sorts ?? []).includes(sort.by),
+    (sort) =>
+      !(surface.sorts ?? []).includes(sort.by) &&
+      fieldName(surface, sort.by) === null,
   );
 
   if (undeclared !== undefined) {
@@ -244,14 +263,29 @@ export function listFilters(
 
     // The SQL list function reads one sort, so it gets the first term. The
     // page reports the rest as ignored (ADR 0896).
-    filters["sort"] = first.by;
+    const field = fieldName(surface, first.by);
+
+    filters["sort"] = field?.[1] ?? first.by;
+
+    if (field !== null) {
+      filters["sortField"] = field[2];
+    }
 
     if (first.direction !== undefined) {
       filters["direction"] = first.direction;
     }
   }
 
+  const fields: Record<string, string[]> = {};
+
   for (const [key, values] of Object.entries(options.filters ?? {})) {
+    const field = fieldName(surface, key);
+
+    if (field?.[1] === "field" && !(surface.filters ?? []).includes(key)) {
+      fields[field[2] ?? key] = [...values];
+      continue;
+    }
+
     if (!(surface.filters ?? []).includes(key)) {
       return invalid(
         `${entity} filters by ${listOf(surface.filters)}, not "${key}"`,
@@ -259,6 +293,10 @@ export function listFilters(
     }
 
     filters[key] = [...values];
+  }
+
+  if (Object.keys(fields).length > 0) {
+    filters["fields"] = fields;
   }
 
   if (options.q !== undefined && options.q !== "") {

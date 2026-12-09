@@ -4,6 +4,8 @@ import { createMcp } from "better-supabase/mcp";
 import * as v from "valibot";
 
 import { betterSupabase } from "@/lib/supabase";
+import { contractsTools } from "@/lib/supabase/api/contracts.mcp";
+import { incidentsTools } from "@/lib/supabase/api/incidents.mcp";
 
 import { getTables } from "./load-tables";
 
@@ -74,3 +76,15 @@ export const bsb = createMcp(betterSupabase, {
     run: ({ role, permission, granted }, { db }) =>
       db.permissions.setOverride({ role, permission, granted }),
   });
+
+// The contract and incident tools `better-supabase gen api` wrote (ADR 1333),
+// as the caller like the routes under `/api/contracts` and `/api/incidents`.
+bsb
+  .tool(contractsTools.list)
+  .tool(contractsTools.get)
+  .tool(contractsTools.create)
+  .tool(contractsTools.update)
+  .tool(incidentsTools.list)
+  .tool(incidentsTools.get)
+  .tool(incidentsTools.create)
+  .tool(incidentsTools.update);

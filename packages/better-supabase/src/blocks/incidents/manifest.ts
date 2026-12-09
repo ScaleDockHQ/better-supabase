@@ -35,6 +35,12 @@ export const incidentsBlock: BlockOf<
     incident: {
       ...incidentListSurface,
       mutability: "editable",
+      api: {
+        list: "page({ ...$query, organizationId: $tenant })",
+        get: "getIncident($id)",
+        create: "open({ organizationId: $tenant, input: $body })",
+        update: "update({ incidentId: $id, changes: $body })",
+      },
       emits: { create: false, update: true },
     },
     status_component: {

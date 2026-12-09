@@ -187,6 +187,15 @@ function tenantSuffices(
   );
 }
 
+/**
+ * A `record-shares` grant: it lets the holder of one record's share change that
+ * record, so it widens who may write and says nothing about the table's own
+ * write rules.
+ */
+function shareGrant(expression: string | null): boolean {
+  return expression !== null && /\bshared_record_ids"?\s*\(/i.test(expression);
+}
+
 export function attachmentSubjectsOnDefaults(
   context: DoctorContext,
 ): FindingInput[] {
@@ -229,7 +238,8 @@ export function attachmentSubjectsOnDefaults(
             (policy) =>
               policy.permissive &&
               (policy.command === "all" || policy.command === command) &&
-              appliesTo(policy, "authenticated"),
+              appliesTo(policy, "authenticated") &&
+              !shareGrant(policy.check ?? policy.using),
           );
 
           // Many tables let no client add or change rows; that says nothing about who may attach files.

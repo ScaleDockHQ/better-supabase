@@ -112,6 +112,60 @@ const matches = await createAutomationsAdmin({ transport: serviceTransport })
 
 `test(rule, sample)` evaluates a rule on a sample record without running anything and logs it as a test, for a "Try it" button. `evaluations(id)` lists the log, newest first.
 
+## Transitions
+
+A rule with `fromConditions` also tests the record as it was before the event, so "status from draft to sent" is a rule that matches only when the old record matches `fromConditions` and the new one matches `conditions`. A record that goes from sent to sent does not match, and neither does one that was just created, because it has no old record.
+
+```ts
+await rules
+  .upsert(organizationId, {
+    subjectType: "contract",
+    trigger: "contract.updated",
+    name: "Contract sent",
+    fromConditions: {
+      id: "root",
+      type: "group",
+      combinator: "and",
+      rules: [
+        {
+          id: "a",
+          type: "rule",
+          path: ["status"],
+          operator: "is",
+          value: "draft",
+        },
+      ],
+    },
+    conditions: {
+      id: "root",
+      type: "group",
+      combinator: "and",
+      rules: [
+        {
+          id: "b",
+          type: "rule",
+          path: ["status"],
+          operator: "is",
+          value: "sent",
+        },
+      ],
+    },
+    actions: [
+      {
+        kind: "notify",
+        config: { type: "contract.sent", recipientField: "ownerId" },
+      },
+    ],
+  })
+  .orThrow();
+```
+
+`matching` and `run` take the old record as `previous`, and so does `RuleSinkTarget`, so the `load` of an `automationSink` returns `{ subject, previous }`. `evaluateRule(rule, subject, fields, clock, previous)` and `rule_from_evaluate` in SQL do the same. The results carry the nodes of the old tree under `from:<id>`. `fromConditions` takes the same checks as `conditions`, and a timed rule can't have it.
+
+## Dynamic dates
+
+A date condition's value can be a token instead of a day: `today`, `today-3d`, `today+2w`, `today+1mo` and `today-1y` count from today, and `now`, `now+2h` and `now-30min` count from the current instant. Tokens resolve in the evaluation's time zone, so a rule "signed more than 3 days ago" is `{ path: ["signedAt"], operator: "is_before", value: "today-3d" }` and means the same thing every day. Pass the organization's zone as `timeZone` to `matching`, `run` and the timed rules. The object form, `{ relative: { unit: "hour", offset: 2 } }`, takes `hour` and `minute` as units too. Both evaluators resolve tokens the same way, and `now` tokens compare to the minute. The [list docs](/docs/platform/list#filter-trees) describe the tokens.
+
 ## Actions
 
 Actions are references, never code: the database stores `{ kind, config }` and your app runs them. One action registry serves automations, workflow action steps and sequence action steps. `defineAction` declares an action with a kind, a title for the editor, an optional Standard Schema for its config and a `run` that returns a `Result`. `createActionRegistry` collects the actions of every installed block and throws when two of them handle the same kind.
@@ -156,14 +210,15 @@ const outcomes = await dispatcher
 
 `approvalsAction` starts an [approval request](/docs/blocks/approvals) for the action in `config.action`, which must be a policy action your approvals options name for the subject type.
 
-Four more actions cover the common cases. Each takes the part of a client it calls, so you pass the block you already built:
+Five more actions cover the common cases. Each takes the part of a client it calls, so you pass the block you already built:
 
-| Action                      | Config                                                | What it does                                                                         |
-| --------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| `notifyAction(notifier)`    | `type`, `recipients` and or `recipientField`, `data`  | sends the notification to the listed user ids and the one in the payload column      |
-| `setFieldAction(setField)`  | `field`, `value`                                      | calls your setter with the subject and the value; the setter decides what it accepts |
-| `webhookAction(webhooks)`   | `endpointId`, `type` (defaults to the rule's trigger) | queues an outgoing webhook delivery with the subject and the payload                 |
-| `workflowAction(workflows)` | `definition`                                          | starts the workflow definition on the subject, with the payload as its input         |
+| Action                      | Config                                                                                | What it does                                                                         |
+| --------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `emailAction(options)`      | `to` and or `toField`, `template` or `subject`, `text`, `html`, `attachments`, `data` | sends an email to the listed addresses and the one in the payload column             |
+| `notifyAction(notifier)`    | `type`, `recipients` and or `recipientField`, `data`                                  | sends the notification to the listed user ids and the one in the payload column      |
+| `setFieldAction(setField)`  | `field`, `value`                                                                      | calls your setter with the subject and the value; the setter decides what it accepts |
+| `webhookAction(webhooks)`   | `endpointId`, `type` (defaults to the rule's trigger)                                 | queues an outgoing webhook delivery with the subject and the payload                 |
+| `workflowAction(workflows)` | `definition`                                                                          | starts the workflow definition on the subject, with the payload as its input         |
 
 `notify` and `workflow` key each send by rule, action and event, so a retried event sends once.
 
@@ -177,6 +232,36 @@ const actions = createActionRegistry([
   workflowAction(workflowBuilder),
 ]);
 ```
+
+### Email
+
+`emailAction({ mailer, templates, render, attachments })` sends one email per recipient through your provider. `mailer` receives `{ to, subject, text, html, replyTo, attachments, key, template }`; pass `key` on as the provider's idempotency key, so a retried event or a repeated timed run sends once. A rule names its message by `config.template`, a key of `templates`, or writes `subject`, `text` and `html` itself. `render` fills the merge fields, with the payload, `config.data` and the rule's name as `rule` as values, and gets `escape: "html"` for the HTML body: `renderMergeFields` from `better-supabase/blocks/templates` fits. `config.attachments` names entries of `attachments`, each a function that builds the file for the record, such as its PDF; one that returns `undefined` is skipped.
+
+```ts
+import { renderMergeFields } from "better-supabase/blocks/templates";
+import { emailAction } from "better-supabase/blocks/automations";
+
+const email = emailAction({
+  mailer: async (message) => ok(await resend.emails.send(toResend(message))),
+  templates: {
+    "contract-ending": {
+      subject: "{{ name }} ends in 14 days",
+      html: "<p>Hello {{ owner.name }}, the contract ends on {{ endDate }}.</p>",
+    },
+  },
+  render: ({ text, values, escape }) =>
+    renderMergeFields(text, values, escape === undefined ? {} : { escape }),
+  attachments: {
+    contract: async ({ context }) => ({
+      filename: `${context.subjectId}.pdf`,
+      contentType: "application/pdf",
+      content: await renderContractPdf(context.subjectId),
+    }),
+  },
+});
+```
+
+A rule then reads `{ kind: "email", config: { toField: "owner.email", template: "contract-ending", attachments: ["contract"] } }`. A config without a recipient, with an unknown template or with an unknown attachment fails with `ACTION_CONFIG_INVALID`.
 
 ### Conversion actions
 
@@ -246,6 +331,111 @@ export const POST = async () =>
 ```
 
 `load` returning `undefined`, or no `load`, falls back to `eventTarget(event)`: the organization from the outbox tenant or `payload.organizationId`, the id from the CloudEvents subject or `payload.id`, and the payload as the subject. An event without an organization is skipped. A failed evaluation throws, so the outbox retries the batch; a failed action goes to `onOutcomes` instead, because a retry would run the other actions again.
+
+## Timed rules
+
+A rule with `timing` fires when a date field plus an offset comes due, not when an event happens: "14 days before the contract ends, email the owner". It is a rule like any other, with conditions and actions, and a trigger that defaults to `<subjectType>.due`. Event runs never match it.
+
+```ts
+await rules
+  .upsert(organizationId, {
+    subjectType: "contract",
+    name: "Contract ends in 14 days",
+    conditions: {
+      id: "root",
+      type: "group",
+      combinator: "and",
+      rules: [
+        {
+          id: "a",
+          type: "rule",
+          path: ["status"],
+          operator: "is",
+          value: "active",
+        },
+      ],
+    },
+    timing: { field: "endDate", offset: -14, unit: "day" },
+    actions: [
+      {
+        kind: "email",
+        config: { toField: "owner.email", template: "contract-ending" },
+      },
+    ],
+  })
+  .orThrow();
+```
+
+`timing.field` is a date field of the catalog, `offset` is negative for before and positive for after, and `unit` is `minute`, `hour`, `day`, `week` or `month`. Days, weeks and months count on the wall clock in the organization's time zone, so a contract that ends on 28 October fires at midnight Amsterdam time on the 14th, daylight saving included.
+
+The database decides what fires, from three rules:
+
+- **Once per due time.** A fire writes one row to `automation_occurrences` for the rule, the record and the due time, and a record with a row there doesn't fire again, so overlapping or repeated runs send nothing twice. The dedupe lives in that table, never in a column on your subject. A record whose date moves comes due at a new time and fires once more.
+- **Not for the past.** A record fires only when it came due after the rule was last turned on (`activatedAt`), so enabling "14 days before contract end" does not fire for contracts that are already inside the window. Changing the timing of an enabled rule counts as turning it on.
+- **Not too late.** A record fires only within `timing.catchUpMinutes` of coming due (default 1440, one day), so a job that was down catches up, and a rule whose conditions turn true weeks later doesn't fire for a date long past.
+
+`createTimedRules` runs it from a schedule. `records` reads the records of one rule from your own tables and gets the range its date field must fall in, to filter the query by; `onOutcomes` receives `{ rule, subjectId, outcomes }` for each fired record. The action key of each record is `rule:<id>:<kind>:<record id>@<due time>`, which a provider takes as its idempotency key.
+
+```ts title="lib/timed-rules.ts"
+import {
+  createRuleDispatcher,
+  createTimedRules,
+  createAutomationsAdmin,
+} from "better-supabase/blocks/automations";
+
+export const timed = createTimedRules({
+  rules: createAutomationsAdmin({ transport: serviceTransport }),
+  dispatcher: createRuleDispatcher({ actions }),
+  timeZone: (organizationId) => organizationZone(organizationId),
+  records: async ({ rule, valueFrom, valueTo }) => {
+    const rows = await db.contracts
+      .list({
+        where: {
+          organizationId: rule.organizationId,
+          endDate: { gte: valueFrom, lte: valueTo },
+        },
+      })
+      .orThrow();
+
+    return rows.map((row) => ({ id: row.id, subject: row }));
+  },
+});
+```
+
+Run it every few minutes on the [queue](/docs/blocks/queue): `timedRulesTick(timed)` is a block timer handler, so add it to `blockTickHandler` under `TIMED_RULES_TICK` (`automations.timed`) and schedule the tick with `jobs.ensureSchedules` on the `block_ticks` queue.
+
+```ts
+const handler = blockTickHandler({ [TIMED_RULES_TICK]: timedRulesTick(timed) });
+
+await jobs.ensureSchedules(
+  [
+    {
+      name: "block:automations.timed",
+      cron: "*/15 * * * *",
+      queue: BLOCK_TICKS_QUEUE,
+      payload: { block: "automations", name: "timed" },
+    },
+  ],
+  { prefix: BLOCK_SCHEDULE_PREFIX },
+);
+```
+
+A run where a rule fails to load its records or to run is a failed tick, which the queue retries; records that already fired stay fired. `admin.timedRules()` lists the enabled timed rules, and `admin.runTimed({ ruleId, records, timeZone, at })` runs one rule for records you pass, which is what a test or a one-off backfill calls.
+
+## Preview
+
+`rules.preview({ organizationId, rule, records, timeZone, at })` says what a rule would do for records you load, before anyone enables it. `rule` is `{ id }` for a stored rule, or a draft (`subjectType`, `conditions`, `fromConditions`, `timing`) that isn't saved yet; records are `{ id, subject, previous }`. Each entry has a `status`:
+
+| Status      | Meaning                                                                                   |
+| ----------- | ----------------------------------------------------------------------------------------- |
+| `fires`     | a run now fires it                                                                        |
+| `scheduled` | a timed rule matches the record and comes due at `due`                                    |
+| `expired`   | it came due before the rule was turned on, or past the catch-up window, so it never fires |
+| `fired`     | the rule already fired for this due time                                                  |
+| `no_match`  | the conditions, or the transition, are false                                              |
+| `no_date`   | the record has no value in the timing field                                               |
+
+A draft and a disabled rule count as turned on at `at`, so the preview of "14 days before contract end" lists contracts already inside the window as `expired` and the rest as `scheduled`, the list an assistant or an editor shows before the person turns the rule on. The preview runs in the database with the same evaluator as a live run, takes `automations.read` and changes nothing.
 
 ## Editor
 

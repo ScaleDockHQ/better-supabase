@@ -3,7 +3,7 @@ import type {
   BlockSqlContractFunction,
   BlockSqlNames,
 } from "../context.ts";
-import type { BlockSqlDefinition } from "../module-types.ts";
+import type { BlockSqlDefinition, BlockSqlLayout } from "../module-types.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
@@ -31,6 +31,12 @@ import {
   disabling,
 } from "./data-lifecycle-entries.ts";
 import { DATA_LIFECYCLE_EVENTS } from "./data-lifecycle-events.ts";
+import {
+  FISCAL_CONTRACT,
+  FISCAL_TABLES,
+  fiscalSql,
+} from "./data-lifecycle-fiscal.ts";
+import { exportRequiresSql } from "./data-lifecycle-requires.ts";
 import {
   RESTORE_CONTRACT,
   restoreSql,
@@ -63,6 +69,8 @@ const NAMES: BlockSqlNames = {
     "anonymize",
     "omitPattern",
     "restoreExclude",
+    "fiscalYearEnd",
+    "exportRequires",
   ],
   hooks: ["on_organization_purge"],
   tables: {
@@ -110,10 +118,11 @@ const NAMES: BlockSqlNames = {
     },
     ...RETENTION_TABLES,
     ...DSAR_TABLES,
+    ...FISCAL_TABLES,
   },
 };
 
-function build(ctx: BlockSqlContext): string {
+function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
   if (ctx.mode === "custom") {
     return "";
   }
@@ -255,16 +264,29 @@ function build(ctx: BlockSqlContext): string {
 
   const contents = records ? ctx.table("contents") : "";
 
+  const requires = exportRequiresSql(
+    ctx,
+    {
+      subject: subjectOf,
+      tenant: ce("tenant"),
+      requestedBy: ce("requestedBy"),
+    },
+    layout.declaredTables,
+  );
+
+  const readable = (row: string): string =>
+    requires === undefined ? "" : ` and not ${requires.blocked(row, "t.name")}`;
+
   const claimedTables = records
     ? `case when v_row.${ce("subject")}::text = 'record' then ${subjectExportTables(ctx, "v_row")} else (
     select coalesce(jsonb_agg(t.name order by t.name), '[]'::jsonb)
     from ${fn("data_lifecycle_tables")}() t
-    where t.subject = ${subjectOf("v_row")} and t.exported and to_regclass(t.tbl) is not null
+    where t.subject = ${subjectOf("v_row")} and t.exported and to_regclass(t.tbl) is not null${readable("v_row")}
   ) end`
     : `(
     select coalesce(jsonb_agg(t.name order by t.name), '[]'::jsonb)
     from ${fn("data_lifecycle_tables")}() t
-    where t.subject = ${subjectOf("v_row")} and t.exported and to_regclass(t.tbl) is not null
+    where t.subject = ${subjectOf("v_row")} and t.exported and to_regclass(t.tbl) is not null${readable("v_row")}
   )`;
 
   const forgetContents = records
@@ -346,6 +368,7 @@ create index if not exists ${ctx.naming.rename("organization_deletions_due_idx")
 ${requested("requestedBy") ? `create index if not exists ${ctx.naming.rename("organization_deletions_requested_by_idx")} on ${d} (${cd("requestedBy")}) where ${cd("requestedBy")} is not null;\n` : ""}${ctx.owns("deletions") ? "" : `create unique index if not exists ${sqlIdent(`bsb_${ctx.tableName("deletions").name}_tenant_key`)} on ${d} (${cd("tenant")});\n`}${lockTable(d)}
 
 ${retentionSql(ctx)}
+${fiscalSql(ctx)}
 ${dsarSql(ctx)}
 
 ${restoreSql(ctx)}
@@ -469,7 +492,7 @@ begin
   if v_row.${ce("id")} is null then
     return null;
   end if;
-  return ${exportJson("v_row")} || jsonb_build_object('tables', ${claimedTables});
+  return ${exportJson("v_row")} || jsonb_build_object('tables', ${claimedTables}${requires === undefined ? "" : `, 'skipped', ${requires.skipped("v_row", `${fn("data_lifecycle_tables")}()`)}`});
 end;
 $$;
 
@@ -499,7 +522,7 @@ begin
   where t.subject = ${subjectOf("v_row")} and t.name = data_export_rows.table_name and t.exported;
   if v_table.tbl is null or to_regclass(v_table.tbl) is null then
     ${raise("The export has no table %", "22023", "DATA_EXPORT_TABLE", "data_export_rows.table_name")}
-  end if;
+  end if;${requires === undefined ? "" : requires.refuse("v_row", "v_table.name")}
   select pg_catalog.format_type(a.atttypid, a.atttypmod) into v_type
   from pg_catalog.pg_attribute a
   where a.attrelid = to_regclass(v_table.tbl) and a.attname = v_table.col and not a.attisdropped;
@@ -706,6 +729,8 @@ begin
     ${fail("ORGANIZATION_DELETION_NOT_DUE", "No due deletion for this organization", "P0002")}
   end if;
   ${refuseHeldTenant(ctx, "purge_organization.tenant")}
+  -- Held fiscal rows move to the archive before anything is deleted.
+  perform ${fn("archive_fiscal_rows")}(purge_organization.tenant::text);
   ${ctx.hook("on_organization_purge", [[id, "purge_organization.tenant"]])}
   -- Tables go in reverse order; a table whose rows another table still
   -- references (a restricting foreign key) waits for a later pass.
@@ -867,12 +892,13 @@ function contract(): readonly BlockSqlContractFunction[] {
     { name: "anonymize_due", args: ["integer"], returns: "jsonb" },
     ...RESTORE_CONTRACT,
     ...RETENTION_CONTRACT,
+    ...FISCAL_CONTRACT,
     ...DSAR_CONTRACT,
   ];
 }
 
 export const DATA_LIFECYCLE: BlockSqlDefinition = {
-  internal: ["data_export_object_allowed"],
+  internal: ["data_export_object_allowed", "fiscal_stamp"],
   name: "data-lifecycle",
   scopes: ["tenant"],
   title: "Data lifecycle",

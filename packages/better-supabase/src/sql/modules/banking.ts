@@ -21,6 +21,10 @@ import {
   batchFunctions,
   batchTablesSql,
 } from "./banking-batches.ts";
+import {
+  bankingConnectionFunctions,
+  bankingConnectionTables,
+} from "./banking-connections.ts";
 import { bankingFunctions } from "./banking-functions.ts";
 import { bankingMatching } from "./banking-matching.ts";
 import { bankingPay } from "./banking-pay.ts";
@@ -61,6 +65,17 @@ const EVENTS: BlockSqlEvents<BankingEvents> = {
     subject: "bank-transactions",
     payload: TRANSACTION,
   },
+  "bank_connection.renewal_requested": {
+    subject: "bank-connections",
+    payload: [
+      "organizationId",
+      "id",
+      "accountId",
+      "provider",
+      "consentExpiresAt",
+      "expired",
+    ],
+  },
   "payment_batch.created": { subject: "payment-batches", payload: BATCH },
   "payment_batch.posted": { subject: "payment-batches", payload: BATCH },
   "payment_batch.cancelled": { subject: "payment-batches", payload: BATCH },
@@ -86,6 +101,7 @@ const NAMES: BlockSqlNames = {
     bank_statement: { table: "statements", singular: "bank_statement" },
     bank_match: { table: "matches", singular: "bank_match" },
     bank_rule: { table: "rules", singular: "bank_rule" },
+    bank_connection: { table: "connections", singular: "bank_connection" },
   },
   events: EVENTS,
   hooks: [
@@ -194,6 +210,30 @@ const NAMES: BlockSqlNames = {
         createdAt: "created_at",
       },
     },
+    connections: {
+      name: "bank_connections",
+      app: {},
+      lifecycle: {
+        tenant: "tenant",
+        export: true,
+        credentials: ["credentialRef"],
+      },
+      columns: {
+        id: "id",
+        tenant: "tenant_id",
+        account: "account_id",
+        provider: "provider",
+        providerRef: "provider_ref",
+        credentialRef: "credential_ref",
+        consentExpiresAt: "consent_expires_at",
+        renewalNotifiedAt: "renewal_notified_at",
+        cursor: "cursor",
+        lastSyncedAt: "last_synced_at",
+        status: "status",
+        createdAt: "created_at",
+        updatedAt: "updated_at",
+      },
+    },
     batches: BATCHES_TABLE,
     batchItems: BATCH_ITEMS_TABLE,
   },
@@ -210,7 +250,9 @@ function build(ctx: BlockSqlContext): string {
 -- bank rules that book or set aside what they match, and reconciliation.
 ${bankingTables(ctx)}
 ${batchTablesSql(ctx)}
+${bankingConnectionTables(ctx)}
 ${bankingFunctions(ctx)}
+${bankingConnectionFunctions(ctx)}
 ${batchFunctions(ctx)}
 ${bankingPay(ctx)}
 ${bankingMatching(ctx)}
@@ -275,6 +317,14 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
       args: ["uuid", "integer"],
       returns: "jsonb",
     },
+    {
+      name: "upsert_bank_connection",
+      args: ["uuid", "jsonb"],
+      returns: "jsonb",
+    },
+    { name: "get_bank_connection", args: ["uuid"], returns: "jsonb" },
+    { name: "delete_bank_connection", args: ["uuid"], returns: "void" },
+    { name: "notify_bank_consents", args: ["integer"], returns: "jsonb" },
     ...batchContract(ctx),
   ];
 }

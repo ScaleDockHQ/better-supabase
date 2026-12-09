@@ -41,6 +41,10 @@ const {
   WHATSAPP_APP_SECRET,
   WHATSAPP_VERIFY_TOKEN,
   SLACK_SIGNING_SECRET,
+  ECONNECT_CLIENT_ID,
+  ECONNECT_CLIENT_SECRET,
+  ECONNECT_PARTY_ID,
+  ECONNECT_WEBHOOK_SECRET,
 } = process.env;
 
 export const env = createEnv({
@@ -121,6 +125,13 @@ export const env = createEnv({
     WHATSAPP_APP_SECRET: v.optional(v.string()),
     WHATSAPP_VERIFY_TOKEN: v.optional(v.string()),
     SLACK_SIGNING_SECRET: v.optional(v.string()),
+    // The eConnect acceptance sandbox, a Peppol access point: the API client,
+    // the sandbox party (`0106:…`) and the hook secret. Without them invoices
+    // go to a stand-in that accepts everything.
+    ECONNECT_CLIENT_ID: v.optional(v.string()),
+    ECONNECT_CLIENT_SECRET: v.optional(v.string()),
+    ECONNECT_PARTY_ID: v.optional(v.string()),
+    ECONNECT_WEBHOOK_SECRET: v.optional(v.string()),
   },
   runtimeEnv: {
     NODE_ENV: process.env.NODE_ENV,
@@ -152,6 +163,10 @@ export const env = createEnv({
     WHATSAPP_APP_SECRET,
     WHATSAPP_VERIFY_TOKEN,
     SLACK_SIGNING_SECRET,
+    ECONNECT_CLIENT_ID,
+    ECONNECT_CLIENT_SECRET,
+    ECONNECT_PARTY_ID,
+    ECONNECT_WEBHOOK_SECRET,
   },
   emptyStringAsUndefined: true,
 });

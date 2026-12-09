@@ -62,6 +62,64 @@ const answers = {
 };
 
 describe("createAssignment", () => {
+  it("reads and saves the load strategy, hours and caps", async () => {
+    const hours = {
+      timeZone: "Europe/Amsterdam",
+      start: "09:00",
+      end: "17:00",
+      days: [1, 2, 3, 4, 5],
+    };
+
+    const row = {
+      ...queueRow,
+      strategy: "load",
+      conditions: null,
+      field: null,
+      dailyCap: 20,
+      weeklyCap: null,
+      hours,
+    };
+
+    const { transport, call } = fakeTransport({
+      ...answers,
+      upsert_assignment_queue: row,
+    });
+
+    const queue = await createAssignment({ transport })
+      .saveQueue({
+        organizationId: "org",
+        queue: { name: "Tickets", strategy: "load", dailyCap: 20, hours },
+      })
+      .orThrow();
+
+    expect(queue).toMatchObject({
+      strategy: "load",
+      field: undefined,
+      dailyCap: 20,
+      weeklyCap: undefined,
+      hours,
+    });
+    expect(call).toHaveBeenLastCalledWith(
+      "better_supabase",
+      "upsert_assignment_queue",
+      {
+        tenant: "org",
+        queue: { name: "Tickets", strategy: "load", dailyCap: 20, hours },
+      },
+    );
+  });
+
+  it("validates the new strategies and queue limits", async () => {
+    const validate = async (value: unknown) =>
+      assignmentQueueInputSchema["~standard"].validate(value);
+
+    expect((await validate({ strategy: "load" })).issues).toBeUndefined();
+    expect(
+      (await validate({ strategy: "field", field: "owner" })).issues,
+    ).toBeUndefined();
+    expect((await validate({ dailyCap: 0 })).issues).toBeDefined();
+  });
+
   it("manages queues and picks owners", async () => {
     const { transport, call } = fakeTransport(answers);
     const assignment = createAssignment({ transport });

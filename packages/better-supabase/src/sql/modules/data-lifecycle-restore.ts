@@ -46,6 +46,7 @@ export const CONTROL_MODULES: readonly string[] = [
   "credentials",
   "teams",
   "guests",
+  "record-shares",
   "approvals",
   "access-requests",
   "agents",

@@ -36,6 +36,8 @@ export interface WorkOrderUnscheduledEventData {
   readonly id: string;
   /** The technician it had. */
   readonly technicianId: string | null;
+  /** ISO 8601: the slot it had, which says which day's route it left. */
+  readonly startsAt: string | null;
 }
 
 /** `work_order.status_changed`: en route, on site, done or cancelled. */
@@ -45,6 +47,8 @@ export interface WorkOrderStatusChangedEventData {
   readonly from: string;
   readonly to: string;
   readonly technicianId: string | null;
+  /** ISO 8601: the slot, which says which day's route the change is on. */
+  readonly startsAt: string | null;
 }
 
 /** `work_order.part_used`: a part was recorded on the work order. */
@@ -68,6 +72,8 @@ export interface DispatchRoutePlannedEventData {
   /** `YYYY-MM-DD`. */
   readonly routeDate: string;
   readonly stops: number;
+  /** `manual` when someone ordered the stops, `optimizer` when a router did. */
+  readonly source: "manual" | "optimizer";
 }
 
 /** The events of the `dispatch` block: type to data. */

@@ -132,6 +132,12 @@ function build(ctx: BlockSqlContext): string {
   const mayManage = (tenant: string): string =>
     `(${SERVICE_CALLER} or (${tenant} is not null and ${ctx.scope.can(tenant, manage)}))`;
 
+  // Whether the caller may read the template at prefix, as the read policy
+  // decides. A template they can't read answers as missing, so an id never
+  // tells another organization's templates apart from absent ones.
+  const seen = (prefix: string): string =>
+    `(${SERVICE_CALLER} or (${prefix}${ct("tenant")} is not null and ${ctx.scope.can(`${prefix}${ct("tenant")}`, read)}) or (${system(prefix)} and exists (select ${ctx.scope.ids(read)}))${brands.readableAt(prefix)})`;
+
   const readable = `${ct("tenant")} in (select ${ctx.scope.ids(read)})
     or (${system("")} and exists (select ${ctx.scope.ids(read)}))${brands.readable}`;
 
@@ -364,7 +370,7 @@ ${also("templates", "settings", () => `        ${ct("settings")} = coalesce(v_st
   const workflows =
     builder === undefined
       ? undefined
-      : workflowParts(ctx, { builder, schemas, mayManage });
+      : workflowParts(ctx, { builder, schemas, mayManage, seen });
 
   return `${schemaPreamble(ctx)}
 create extension if not exists pgcrypto with schema extensions;
@@ -601,7 +607,7 @@ declare
   v_row ${t}%rowtype;
 begin
   select * into v_row from ${t} x where x.${ct("id")} = delete_template.template_id;
-  if not found then
+  if not found or not ${seen("v_row.")} then
     return false;
   end if;
   if not ${mayManage(`v_row.${ct("tenant")}`)} then
@@ -627,7 +633,7 @@ declare
   v_row ${ver}%rowtype;
 begin
   select * into v_tpl from ${t} x where x.${ct("id")} = upsert_template_draft.template_id for update;
-  if not found then
+  if not found or not ${seen("v_tpl.")} then
     ${fail("TEMPLATE_NOT_FOUND", "No such template", "P0002")}
   end if;
   if not ${mayManage(`v_tpl.${ct("tenant")}`)} then
@@ -676,7 +682,7 @@ declare
   v_row ${ver}%rowtype;
 begin
   select * into v_tpl from ${t} x where x.${ct("id")} = publish_template_version.template_id for update;
-  if not found then
+  if not found or not ${seen("v_tpl.")} then
     ${fail("TEMPLATE_NOT_FOUND", "No such template", "P0002")}
   end if;
   if not ${mayManage(`v_tpl.${ct("tenant")}`)} then
@@ -730,7 +736,7 @@ declare
   v_row ${t}%rowtype;
 begin
   select * into v_row from ${t} x where x.${ct("id")} = set_default_template.template_id for update;
-  if not found then
+  if not found or not ${seen("v_row.")} then
     ${fail("TEMPLATE_NOT_FOUND", "No such template", "P0002")}
   end if;
   if not ${mayManage(`v_row.${ct("tenant")}`)} then

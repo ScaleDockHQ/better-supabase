@@ -1,7 +1,7 @@
 -- Participant ids and the e-invoice delivery log. Ann (…a1) owns Acme (…0001);
 -- Carl (…a3) owns Globex (…0002).
 begin;
-select plan(12);
+select plan(22);
 
 select set_config(
   'request.jwt.claims',
@@ -49,30 +49,92 @@ select is(
 );
 select is(
   better_supabase.set_e_invoice_delivery_state(
-    (better_supabase.list_e_invoice_deliveries('00000000-0000-4000-8000-000000000001', 'outbound', 'pending') -> 0 ->> 'id')::uuid,
+    (better_supabase.list_e_invoice_deliveries('00000000-0000-4000-8000-000000000001', 'outbound', 'queued') -> 0 ->> 'id')::uuid,
     'delivered'
   ) ->> 'state',
   'delivered',
-  'a pending delivery is delivered'
+  'a queued delivery is delivered'
 );
 select throws_ok(
   format(
-    $$select better_supabase.set_e_invoice_delivery_state(%L::uuid, 'rejected')$$,
+    $$select better_supabase.set_e_invoice_delivery_state(%L::uuid, 'pending')$$,
     better_supabase.list_e_invoice_deliveries('00000000-0000-4000-8000-000000000001', 'outbound', 'delivered') -> 0 ->> 'id'
   ),
+  '55000',
   null,
+  'a delivered one does not move back'
+);
+select is(
+  better_supabase.set_e_invoice_delivery_state(
+    (better_supabase.list_e_invoice_deliveries('00000000-0000-4000-8000-000000000001', 'outbound', 'delivered') -> 0 ->> 'id')::uuid,
+    'approved'
+  ) ->> 'retentionRequired',
+  'true',
+  'the buyer approves it, and the sent document is kept for retention'
+);
+
+select set_config('test.ready', better_supabase.record_e_invoice_delivery('00000000-0000-4000-8000-000000000001', 'outbound', 'ap', null, 'peppol-bis-3', null, current_setting('test.invoice')::uuid) -> 'delivery' ->> 'id', true);
+select is(
+  (select state || ':' || retention_required::text from better_supabase.e_invoice_deliveries where id = current_setting('test.ready')::uuid),
+  'ready:false',
+  'a document not yet handed over is ready, without a message id or retention'
+);
+select throws_ok(
+  format($$select better_supabase.set_e_invoice_delivery_state(%L::uuid, 'queued')$$, current_setting('test.ready')),
+  '22023',
   null,
-  'a delivered one does not move again'
+  'a ready delivery is queued only with a message id'
+);
+select is(
+  better_supabase.set_e_invoice_delivery_state(current_setting('test.ready')::uuid, 'queued', null, null, 'm-3') ->> 'messageId',
+  'm-3',
+  'queuing names the channel''s message id'
+);
+select is(
+  better_supabase.find_e_invoice_delivery('ap', 'm-3', '00000000-0000-4000-8000-000000000001') ->> 'state',
+  'queued',
+  'a message id finds its delivery'
+);
+select throws_ok(
+  $$select better_supabase.find_e_invoice_delivery('ap', 'm-3')$$,
+  '42501',
+  null,
+  'only the service role looks a message up across organizations'
 );
 select is(
   jsonb_array_length(better_supabase.list_e_invoice_deliveries('00000000-0000-4000-8000-000000000001', null, null, current_setting('test.invoice')::uuid)),
-  1,
-  'the log lists the invoice''s delivery'
+  2,
+  'the log lists the invoice''s deliveries'
+);
+select is(
+  better_supabase.set_e_invoice_registration('00000000-0000-4000-8000-000000000001', 'organization', '00000000-0000-4000-8000-000000000001', 'ap', 'receiver') ->> 'registration',
+  'receiver',
+  'the organization is registered to receive'
+);
+select is(
+  better_supabase.list_e_invoice_registrations('00000000-0000-4000-8000-000000000001') -> 0 ->> 'registration',
+  'receiver',
+  'the registration is listed with the participant id'
+);
+select throws_ok(
+  $$select better_supabase.set_e_invoice_registration('00000000-0000-4000-8000-000000000001', 'legal_entity', 'none', 'ap', 'receiver')$$,
+  'P0002',
+  null,
+  'a party without a participant id cannot register'
 );
 select is(
   better_supabase.find_e_endpoint_party('00000000-0000-4000-8000-000000000001', '0106', '12345678') ->> 'partyKind',
   'organization',
   'a participant id finds its party'
+);
+
+reset role;
+select set_config('request.jwt.claims', '{"role":"service_role"}', true);
+set local role service_role;
+select is(
+  better_supabase.find_e_endpoint_party(null, '0106', '12345678') ->> 'organizationId',
+  '00000000-0000-4000-8000-000000000001',
+  'the service role finds the organization of a participant id'
 );
 
 reset role;

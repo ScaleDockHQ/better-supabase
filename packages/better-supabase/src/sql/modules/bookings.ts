@@ -10,8 +10,8 @@ import type { Parts } from "./bookings-public.ts";
 import { sqlIdent } from "../../core/template.ts";
 import { guestOr } from "../guest-sql.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
-import { AUTH_ROLE_SERVICE, recordGuard } from "../record-guard.ts";
 import {
+  conflict,
   fail,
   lockTable,
   schemaPreamble,
@@ -21,21 +21,29 @@ import {
   writeExtraColumns,
 } from "../shared.ts";
 import * as archive from "./bookings-archive.ts";
+import {
+  addCharge,
+  CAPACITY_EVENTS,
+  CAPACITY_TABLES,
+  capacityFunctions,
+  capacityTables,
+  endOffer,
+  expireJob,
+  seatFunctions,
+  voidDeposit,
+} from "./bookings-capacity.ts";
 import { contract } from "./bookings-contract.ts";
 import { catalogLists, customerList } from "./bookings-lists.ts";
 import { bookingPages } from "./bookings-pages.ts";
 import {
   BOOKINGS_CONTRIBUTES,
-  hostBusy,
   allowed,
   bookingJson as bookingJsonOf,
   calendarMirror,
-  live,
   publicBooking,
   record,
   recurringOn,
   reminderMirror,
-  slotsJson,
 } from "./bookings-public.ts";
 import { bookWithReminder } from "./bookings-reminder.ts";
 import {
@@ -43,10 +51,13 @@ import {
   seriesFunctions,
   seriesTables,
 } from "./bookings-series.ts";
+import {
+  resourceMissing,
+  seen,
+  serviceMissing,
+  slots,
+} from "./bookings-slots.ts";
 import { moduleOperations } from "./permissions-model.ts";
-
-/** The queue a hold enqueues to expire itself once `hold_expires_at` passes. */
-const BOOKING_EXPIRE_QUEUE = "bookings.expire-holds";
 
 const PAYLOAD = ["organizationId", "id", "resourceId", "serviceId"] as const;
 
@@ -57,6 +68,7 @@ const EVENTS: BlockSqlEvents<BookingsEvents> = {
   "booking.expired": { subject: "bookings", payload: PAYLOAD },
   "booking.rescheduled": { subject: "bookings", payload: PAYLOAD },
   ...archive.ARCHIVE_EVENTS,
+  ...CAPACITY_EVENTS,
 };
 
 const NAMES: BlockSqlNames = {
@@ -142,6 +154,8 @@ const NAMES: BlockSqlNames = {
         minNotice: "min_notice",
         holdFor: "hold_for",
         reminderOffsets: "reminder_offsets",
+        horizon: "horizon",
+        maxParty: "max_party",
         active: "active",
         createdAt: "created_at",
       },
@@ -174,11 +188,15 @@ const NAMES: BlockSqlNames = {
         cancelReason: "cancel_reason",
         archivedAt: "archived_at",
         series: "series_id",
+        partySize: "party_size",
+        awaiting: "awaiting",
+        noShowAt: "no_show_at",
       },
       optional: ["notes", "calendarEvent", "createdBy", "series", "archivedAt"],
       typed: ["status"],
     },
     ...SERIES_TABLES,
+    ...CAPACITY_TABLES,
   },
 };
 
@@ -243,9 +261,13 @@ create table if not exists ${p.services} (
   ${s("minNotice")} interval not null default interval '0',
   ${s("holdFor")} interval not null default interval '10 minutes' check (${s("holdFor")} > interval '0'),
   ${s("reminderOffsets")} integer[] not null default '{1440}',
+  ${s("horizon")} interval check (${s("horizon")} > interval '0'),
+  ${s("maxParty")} integer not null default 1 check (${s("maxParty")} between 1 and 1000),
   ${s("active")} boolean not null default true,
   ${s("createdAt")} timestamptz not null default now()
 );
+alter table ${p.services} add column if not exists ${s("horizon")} interval check (${s("horizon")} > interval '0');
+alter table ${p.services} add column if not exists ${s("maxParty")} integer not null default 1 check (${s("maxParty")} between 1 and 1000);
 ${lockTable(p.services, { read: true })}
 create index if not exists ${sqlIdent(`${ctx.tableName("services").name}_tenant_idx`)} on ${p.services} (${s("tenant")});
 ${renderPolicy(makePolicy({ table: p.services, name: ctx.naming.rename("booking_services_read"), command: "select", roles: ["authenticated"], using: `${ctx.scope.check(s("tenant"), p.read)} or ${ctx.scope.check(s("tenant"), p.create)}` }), { target: p.services })}
@@ -269,7 +291,10 @@ create table if not exists ${p.bookings} (
   ${b("createdAt")} timestamptz not null default now(),
   ${b("updatedAt")} timestamptz not null default now(),
   ${b("cancelledAt")} timestamptz,
-  ${b("cancelReason")} text,${ctx.has("bookings", "archivedAt") ? `\n  ${b("archivedAt")} timestamptz,` : ""}
+  ${b("cancelReason")} text,
+  ${b("partySize")} integer not null default 1 check (${b("partySize")} between 1 and 1000),
+  ${b("awaiting")} text check (${b("awaiting")} in ('approval', 'deposit', 'offer')),
+  ${b("noShowAt")} timestamptz,${ctx.has("bookings", "archivedAt") ? `\n  ${b("archivedAt")} timestamptz,` : ""}
   check (${b("blocked")} @> ${b("during")}),
   check ((${b("status")} = 'hold') = (${b("holdExpiresAt")} is not null)),
   constraint ${ctx.naming.rename("bookings_no_overlap_excl")} exclude using gist (
@@ -278,12 +303,16 @@ create table if not exists ${p.bookings} (
     ${b("blocked")} with &&
   ) where (${b("status")} <> 'cancelled')
 );
+alter table ${p.bookings} add column if not exists ${b("partySize")} integer not null default 1 check (${b("partySize")} between 1 and 1000);
+alter table ${p.bookings} add column if not exists ${b("awaiting")} text check (${b("awaiting")} in ('approval', 'deposit', 'offer'));
+alter table ${p.bookings} add column if not exists ${b("noShowAt")} timestamptz;
 create index if not exists ${ctx.naming.rename("bookings_tenant_during_idx")} on ${p.bookings} using gist (${b("tenant")}, ${b("during")});
 create index if not exists ${ctx.naming.rename("bookings_resource_idx")} on ${p.bookings} (${b("resource")});
 create index if not exists ${ctx.naming.rename("bookings_service_idx")} on ${p.bookings} (${b("service")});
 create index if not exists ${ctx.naming.rename("bookings_hold_idx")} on ${p.bookings} (${b("holdExpiresAt")}) where ${b("status")} = 'hold';
 ${lockTable(p.bookings, { read: true })}
 ${renderPolicy(makePolicy({ table: p.bookings, name: ctx.naming.rename("bookings_read"), command: "select", roles: ["authenticated"], using: guestOr(`${ctx.scope.check(b("tenant"), p.read)} or ${b("customerUser")} = (select auth.uid())`, [ctx.scope.guest(b("tenant"), "'booking'", `${b("id")}::text`, "read")]) }), { target: p.bookings })}
+${capacityTables(p)}
 ${recurringOn(ctx) ? seriesTables(p) : ""}`;
 }
 
@@ -343,6 +372,8 @@ function setup(p: Parts): string {
     ["step", s("step"), "nullif(v_item ->> 'step', '')::interval"],
     ["minNotice", s("minNotice"), "(v_item ->> 'minNotice')::interval"],
     ["holdFor", s("holdFor"), "(v_item ->> 'holdFor')::interval"],
+    ["horizon", s("horizon"), "nullif(v_item ->> 'horizon', '')::interval"],
+    ["maxParty", s("maxParty"), "(v_item ->> 'maxParty')::integer"],
     ["active", s("active"), "(v_item ->> 'active')::boolean"],
     ...(ctx.has("services", "reminderOffsets")
       ? [
@@ -367,6 +398,7 @@ function setup(p: Parts): string {
       [s("resourceKinds")]: "'{}'::text[]",
       [s("minNotice")]: "interval '0'",
       [s("holdFor")]: "interval '10 minutes'",
+      [s("maxParty")]: "1",
       [s("active")]: "true",
       [s("reminderOffsets")]: "'{1440}'::integer[]",
     })[column] ?? "null";
@@ -523,134 +555,16 @@ ${userGrant(`${fn("upsert_booking_service")}(${ctx.idType}, jsonb)`)}
 `;
 }
 
-function slots(p: Parts): string {
-  const { ctx, r, av, x, s, b } = p;
-  const fn = (name: string) => ctx.fn(name);
-
-  return `
--- The open slots of a service in [range_start, range_end): for each resource
--- of the service's kinds, its weekly hours in its own time zone, plus the
--- exceptions that open it, minus the ones that close it. Slots start at the
--- opening time and every step (default the duration) after it, and a slot is
--- open while a seat's bookings, buffers included, leave room for it. A
--- resource with a host and check_busy also needs the host free in the
--- calendar (events, out of office, focus time, leave) over the slot and its
--- buffers. local_start is the start in tz (default the resource's zone).
-create or replace function ${fn("booking_slots")}(service uuid, range_start timestamptz, range_end timestamptz, tz text, only_resource uuid)
-returns table (resource_id uuid, starts_at timestamptz, ends_at timestamptz, local_start timestamp, seats integer)
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
-#variable_conflict use_variable
-declare
-  v_service record;
-  v_resource record;
-  v_open tstzmultirange;
-  v_window tstzrange;
-  v_floor timestamptz;
-  v_step interval;
-  v_at timestamptz;
-  v_block tstzrange;
-  v_free integer;
-  v_busy tstzmultirange := '{}'::tstzmultirange;
-begin
-  select sv.${s("tenant")} as tenant, sv.${s("duration")} as duration, sv.${s("bufferBefore")} as before, sv.${s("bufferAfter")} as after,
-      sv.${s("resourceKinds")} as kinds, sv.${s("step")} as step, sv.${s("minNotice")} as notice
-    into v_service
-    from ${p.services} sv where sv.${s("id")} = booking_slots.service and sv.${s("active")};
-  if not found or booking_slots.range_end is null or booking_slots.range_start is null then
-    return;
-  end if;
-  v_step := coalesce(v_service.step, v_service.duration);
-  v_floor := greatest(booking_slots.range_start, now() + v_service.notice);
-  for v_resource in
-    select rs.${r("id")} as id, rs.${r("tz")} as tz, rs.${r("capacity")} as capacity${hostBusy(p) ? `, case when rs.${r("checkBusy")} then rs.${r("host")} end as host` : ""}
-    from ${p.resources} rs
-    where rs.${r("tenant")} = v_service.tenant and rs.${r("active")}
-      and (cardinality(v_service.kinds) = 0 or rs.${r("kind")} = any (v_service.kinds))
-      and (booking_slots.only_resource is null or rs.${r("id")} = booking_slots.only_resource)
-    order by rs.${r("name")}, rs.${r("id")}
-  loop
-    select coalesce(range_agg(tstzrange((d.day + a.${av("startsAt")}) at time zone v_resource.tz, (d.day + a.${av("endsAt")}) at time zone v_resource.tz)), '{}'::tstzmultirange)
-      into v_open
-      from (
-        select g::date as day
-        from generate_series((v_floor at time zone v_resource.tz)::date - 1, (booking_slots.range_end at time zone v_resource.tz)::date, interval '1 day') g
-      ) d
-      join ${p.availability} a on a.${av("resource")} = v_resource.id and a.${av("weekday")} = extract(isodow from d.day)::integer;
-    v_open := v_open + coalesce((select range_agg(e.${x("during")}) from ${p.exceptions} e where e.${x("resource")} = v_resource.id and e.${x("available")}), '{}'::tstzmultirange);
-    v_open := v_open - coalesce((select range_agg(e.${x("during")}) from ${p.exceptions} e where e.${x("resource")} = v_resource.id and not e.${x("available")}), '{}'::tstzmultirange);${hostBusy(p) ? `\n    ${hostBusy(p)}` : ""}
-    for v_window in select w from unnest(v_open) w loop
-      v_at := lower(v_window);
-      if v_at < v_floor then
-        v_at := v_at + ceil(extract(epoch from (v_floor - v_at)) / extract(epoch from v_step)) * v_step;
-      end if;
-      while v_at + v_service.duration <= upper(v_window) and v_at + v_service.duration <= booking_slots.range_end loop
-        v_block := tstzrange(v_at - v_service.before, v_at + v_service.duration + v_service.after);
-        select count(*)::integer into v_free
-        from generate_series(1, v_resource.capacity) seat
-        where not exists (
-          select 1 from ${p.bookings} bk
-          where bk.${b("resource")} = v_resource.id and bk.${b("seat")} = seat.seat
-            and ${live(p, "bk")} and bk.${b("blocked")} && v_block
-        );
-        if v_free > 0 and not (v_busy && v_block) then
-          resource_id := v_resource.id;
-          starts_at := v_at;
-          ends_at := v_at + v_service.duration;
-          local_start := v_at at time zone coalesce(booking_slots.tz, v_resource.tz);
-          seats := v_free;
-          return next;
-        end if;
-        v_at := v_at + v_step;
-      end loop;
-    end loop;
-  end loop;
-end;
-$$;
-${serviceGrant(`${fn("booking_slots")}(uuid, timestamptz, timestamptz, text, uuid)`)}
-
-create or replace function ${fn("available_slots")}(service uuid, range_start timestamptz, range_end timestamptz, tz text default null, resource uuid default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
-#variable_conflict use_column
-declare
-  v_tenant ${ctx.idType};
-begin
-  select ${s("tenant")} into v_tenant from ${p.services} where ${s("id")} = available_slots.service;
-  if not found then
-    ${serviceMissing}
-  end if;
-  ${seen(p, "v_tenant", serviceMissing)}
-  if available_slots.tz is not null and not exists (select 1 from pg_catalog.pg_timezone_names z where z.name = available_slots.tz) then
-    ${fail("BOOKING_TZ_INVALID", "tz must be an IANA time zone", "22023")}
-  end if;
-  if available_slots.range_end - available_slots.range_start > interval '62 days' then
-    ${fail("BOOKING_RANGE_INVALID", "ask for at most 62 days of slots", "22023")}
-  end if;
-  return ${slotsJson(fn("booking_slots"), "available_slots.service", "available_slots.range_start", "available_slots.range_end", "available_slots.tz", "available_slots.resource")};
-end;
-$$;
-${userGrant(`${fn("available_slots")}(uuid, timestamptz, timestamptz, text, uuid)`)}
-`;
-}
-
 function lifecycle(p: Parts): string {
-  const { ctx, r, s, b } = p;
+  const { ctx, r, s, b, po, st } = p;
   const fn = (name: string) => ctx.fn(name);
-  const jobs = ctx.installed("queue") ? ctx.of("queue") : undefined;
+  const holdJob = expireJob(p, "v_id", "v_expires");
 
-  const expireJob =
-    jobs === undefined
+  const enqueueHold =
+    holdJob === ""
       ? ""
       : `if v_status = 'hold' then
-    perform ${jobs.fn("enqueue_job")}(queue => '${BOOKING_EXPIRE_QUEUE}', payload => jsonb_build_object('bookingId', v_id), delay => ceil(extract(epoch from (v_expires - now())))::integer + 1, dedupe_key => 'bookings:expire:' || v_id::text, dedupe_running => false);
+    ${holdJob}
   end if;`;
 
   const bookingJson = (alias: string): string => bookingJsonOf(p, alias);
@@ -662,7 +576,9 @@ function lifecycle(p: Parts): string {
 
   return `
 -- Cancels holds whose time is up: all of them, or those of one resource that
--- overlap a range. Records booking.expired for each.
+-- overlap a range. Records booking.expired for each, voids an unpaid
+-- deposit, expires a waitlist offer, and offers the freed slot to the
+-- waitlist.
 create or replace function ${fn("expire_booking_holds_in")}(resource uuid, during tstzrange)
 returns integer
 language plpgsql
@@ -672,10 +588,11 @@ as $$
 #variable_conflict use_column
 declare
   v_booking ${p.bookings}%rowtype;
+  v_entry ${p.waitlist}%rowtype;
   v_count integer := 0;
 begin
   for v_booking in
-    update ${p.bookings} bk set ${b("status")} = 'cancelled', ${b("holdExpiresAt")} = null, ${b("cancelledAt")} = now(), ${b("cancelReason")} = 'expired', ${b("updatedAt")} = now()
+    update ${p.bookings} bk set ${b("status")} = 'cancelled', ${b("holdExpiresAt")} = null, ${b("awaiting")} = null, ${b("cancelledAt")} = now(), ${b("cancelReason")} = 'expired', ${b("updatedAt")} = now()
     where bk.${b("status")} = 'hold' and bk.${b("holdExpiresAt")} <= now()
       and (expire_booking_holds_in.resource is null or bk.${b("resource")} = expire_booking_holds_in.resource)
       and (expire_booking_holds_in.during is null or bk.${b("blocked")} && expire_booking_holds_in.during)
@@ -683,6 +600,9 @@ begin
   loop
     v_count := v_count + 1;
     ${record(p, "booking.expired", `v_booking.${b("id")}`, `v_booking.${b("tenant")}`)}
+    ${voidDeposit(p)}
+    ${endOffer(p, "expired")}
+    perform ${fn("offer_booking_slot")}(v_booking.${b("service")}, v_booking.${b("resource")}, lower(v_booking.${b("during")}));
   end loop;
   return v_count;
 end;
@@ -699,9 +619,16 @@ as $$
 $$;
 ${serviceGrant(`${fn("expire_booking_holds")}()`)}
 
--- Places a booking on a free seat. The slot must be one booking_slots
--- returns; the exclusion constraint settles a race between two callers.
-create or replace function ${fn("place_booking")}(service uuid, resource uuid, starts_at timestamptz, customer jsonb, confirm boolean, customer_user uuid)
+-- Places a booking for a party on free seats: its resource's first, then
+-- those of the linked resources booking_slots combined for it. The slot must
+-- be one booking_slots returns; the exclusion constraints settle a race
+-- between two callers, and a lost race tries the seats again. Unless a
+-- manager confirms, the service's policy decides what the booking waits for:
+-- a deposit (a hold for unpaid_hold_for), approval (a hold until the start,
+-- for a manual policy or past auto_confirm_percent of the seats), or nothing.
+-- hold_until places a waitlist offer: a hold awaiting its claim.
+drop function if exists ${fn("place_booking")}(uuid, uuid, timestamptz, jsonb, boolean, uuid);
+create or replace function ${fn("place_booking")}(service uuid, resource uuid, starts_at timestamptz, customer jsonb, confirm boolean, customer_user uuid, party integer default 1, hold_until timestamptz default null)
 returns jsonb
 language plpgsql
 security definer
@@ -710,15 +637,25 @@ as $$
 #variable_conflict use_column
 declare
   v_customer jsonb := coalesce(place_booking.customer, '{}'::jsonb);
+  v_party integer := coalesce(place_booking.party, 1);
   v_service ${p.services}%rowtype;
+  v_policy ${p.policies}%rowtype;
+  v_charge ${p.charges}%rowtype;
   v_capacity integer;
   v_during tstzrange;
   v_blocked tstzrange;
-  v_status text := case when coalesce(place_booking.confirm, false) then 'confirmed' else 'hold' end;
+  v_combined uuid[];
+  v_status text;
+  v_awaiting text;
   v_expires timestamptz;
+  v_total integer;
+  v_open integer;
+  v_free integer[];
+  v_need integer;
+  v_other uuid;
+  v_attempt integer;
   v_token text := encode(extensions.gen_random_bytes(24), 'hex');
   v_id uuid;
-  v_seat integer;
   v_booking ${p.bookings}%rowtype;
   ${declareMirror}
 begin
@@ -731,6 +668,9 @@ begin
   if not found then
     ${fail("BOOKING_RESOURCE_NOT_FOUND", "resource not found", "P0002")}
   end if;
+  if v_party < 1 or v_party > v_service.${s("maxParty")} then
+    ${fail("BOOKING_PARTY_INVALID", "the party is larger than the service allows", "22023")}
+  end if;
   v_during := tstzrange(place_booking.starts_at, place_booking.starts_at + v_service.${s("duration")});
   v_blocked := tstzrange(place_booking.starts_at - v_service.${s("bufferBefore")}, upper(v_during) + v_service.${s("bufferAfter")});
   ${p.ctx.hook("before_booking_reserve", [
@@ -741,46 +681,98 @@ begin
     ["jsonb", "v_customer"],
   ])}
   perform ${fn("expire_booking_holds_in")}(place_booking.resource, v_blocked);
-  if not exists (
-    select 1 from ${fn("booking_slots")}(place_booking.service, place_booking.starts_at, upper(v_during), null, place_booking.resource) t
-    where t.starts_at = place_booking.starts_at
-  ) then
+  select t.combined into v_combined
+  from ${fn("booking_slots")}(place_booking.service, place_booking.starts_at, upper(v_during), null, place_booking.resource, v_party) t
+  where t.starts_at = place_booking.starts_at;
+  if not found then
     ${fail("BOOKING_SLOT_UNAVAILABLE", "that time is not an open slot", "23P01")}
   end if;
-  if v_status = 'hold' then
-    v_expires := now() + v_service.${s("holdFor")};
+  select * into v_policy from ${p.policies} x where x.${po("service")} = place_booking.service;
+  if place_booking.hold_until is not null then
+    v_status := 'hold';
+    v_awaiting := 'offer';
+    v_expires := place_booking.hold_until;
+  elsif coalesce(place_booking.confirm, false) and ${allowed(p.scope, `v_service.${s("tenant")}`, p.manage)} then
+    v_status := 'confirmed';
+  else
+    if v_policy.${po("depositAmount")} > 0 then
+      v_awaiting := 'deposit';
+    elsif v_policy.${po("confirmation")} = 'manual' then
+      v_awaiting := 'approval';
+    elsif v_policy.${po("autoConfirmPercent")} < 100 then
+      select sum(rs.${r("capacity")}), sum(cardinality(${fn("booking_free_seats")}(rs.${r("id")}, v_blocked))) into v_total, v_open
+      from ${p.resources} rs where rs.${r("id")} = place_booking.resource or rs.${r("id")} = any (v_combined);
+      if (v_total - v_open + v_party) * 100 > v_policy.${po("autoConfirmPercent")} * v_total then
+        v_awaiting := 'approval';
+      end if;
+    end if;
+    if v_awaiting = 'deposit' then
+      v_status := 'hold';
+      v_expires := least(now() + v_policy.${po("unpaidHoldFor")}, place_booking.starts_at);
+    elsif v_awaiting = 'approval' then
+      v_status := 'hold';
+      v_expires := place_booking.starts_at;
+    elsif coalesce(place_booking.confirm, false) then
+      v_status := 'confirmed';
+    else
+      v_status := 'hold';
+      v_expires := now() + v_service.${s("holdFor")};
+    end if;
   end if;
-  for v_seat in 1..v_capacity loop
+  for v_attempt in 1..3 loop
     begin
-      insert into ${p.bookings} (${b("tenant")}, ${b("resource")}, ${b("service")}, ${b("seat")}, ${b("during")}, ${b("blocked")}, ${b("status")}, ${b("holdExpiresAt")}, ${b("customerName")}, ${b("customerEmail")}, ${b("customerUser")}${ctx.has("bookings", "notes") ? `, ${b("notes")}` : ""}, ${b("accessHash")}${ctx.has("bookings", "createdBy") ? `, ${b("createdBy")}` : ""})
-      values (v_service.${s("tenant")}, place_booking.resource, place_booking.service, v_seat, v_during, v_blocked, ${ctx.cast("bookings", "status", "v_status")}, v_expires, v_customer ->> 'name', lower(v_customer ->> 'email'), place_booking.customer_user${ctx.has("bookings", "notes") ? ", v_customer ->> 'notes'" : ""}, ${sha256HexSql("convert_to(v_token, 'utf8')")}${ctx.has("bookings", "createdBy") ? ", auth.uid()" : ""})
+      v_free := ${fn("booking_free_seats")}(place_booking.resource, v_blocked);
+      if cardinality(v_free) = 0 then
+        raise exception using errcode = 'exclusion_violation';
+      end if;
+      insert into ${p.bookings} (${b("tenant")}, ${b("resource")}, ${b("service")}, ${b("seat")}, ${b("partySize")}, ${b("awaiting")}, ${b("during")}, ${b("blocked")}, ${b("status")}, ${b("holdExpiresAt")}, ${b("customerName")}, ${b("customerEmail")}, ${b("customerUser")}${ctx.has("bookings", "notes") ? `, ${b("notes")}` : ""}, ${b("accessHash")}${ctx.has("bookings", "createdBy") ? `, ${b("createdBy")}` : ""})
+      values (v_service.${s("tenant")}, place_booking.resource, place_booking.service, v_free[1], v_party, v_awaiting, v_during, v_blocked, ${ctx.cast("bookings", "status", "v_status")}, v_expires, v_customer ->> 'name', lower(v_customer ->> 'email'), place_booking.customer_user${ctx.has("bookings", "notes") ? ", v_customer ->> 'notes'" : ""}, ${sha256HexSql("convert_to(v_token, 'utf8')")}${ctx.has("bookings", "createdBy") ? ", auth.uid()" : ""})
       returning * into v_booking;
+      v_need := v_party - 1;
+      insert into ${p.seats} (${st("booking")}, ${st("tenant")}, ${st("resource")}, ${st("seat")}, ${st("blocked")})
+      select v_booking.${b("id")}, v_booking.${b("tenant")}, place_booking.resource, f, v_blocked from unnest(v_free[2:v_party]) f;
+      v_need := v_need - least(cardinality(v_free) - 1, v_need);
+      foreach v_other in array coalesce(v_combined, '{}'::uuid[]) loop
+        exit when v_need = 0;
+        v_free := ${fn("booking_free_seats")}(v_other, v_blocked);
+        insert into ${p.seats} (${st("booking")}, ${st("tenant")}, ${st("resource")}, ${st("seat")}, ${st("blocked")})
+        select v_booking.${b("id")}, v_booking.${b("tenant")}, v_other, f, v_blocked from unnest(v_free[1:v_need]) f;
+        v_need := v_need - least(cardinality(v_free), v_need);
+      end loop;
+      if v_need > 0 then
+        raise exception using errcode = 'exclusion_violation';
+      end if;
       v_id := v_booking.${b("id")};
       exit;
     exception when exclusion_violation then
-      null;
+      v_booking := null;
     end;
   end loop;
   if v_id is null then
     ${fail("BOOKING_SLOT_UNAVAILABLE", "that time was just taken", "23P01")}
   end if;${writeExtraColumns(p.bookings, p.extras, "v_customer", `x.${b("id")} = v_id`, "v_booking")}
   ${record(p, "booking.reserved", "v_id", `v_booking.${b("tenant")}`)}
+  if v_awaiting = 'deposit' then
+    ${addCharge(p, "deposit", `v_policy.${po("depositAmount")}`, `v_policy.${po("currency")}`)}
+  end if;
   if v_status = 'confirmed' then
     ${calendarMirror(p, "confirm")}
     ${reminderMirror(p, "confirm")}
     ${record(p, "booking.confirmed", "v_id", `v_booking.${b("tenant")}`)}
     ${p.ctx.hook("after_booking_confirm", [["uuid", "v_id"]])}
   end if;
-  ${expireJob}
+  ${enqueueHold}
   ${p.ctx.hook("after_booking_reserve", [["uuid", "v_id"]])}
   return ${bookingJson("v_booking")} || jsonb_build_object('accessToken', v_token);
 end;
 $$;
-${serviceGrant(`${fn("place_booking")}(uuid, uuid, timestamptz, jsonb, boolean, uuid)`)}
+${serviceGrant(`${fn("place_booking")}(uuid, uuid, timestamptz, jsonb, boolean, uuid, integer, timestamptz)`)}
 
 -- A member books for themself (customer.userId is ignored), or a manager
--- books for anyone. confirm skips the hold.
-create or replace function ${fn("hold_booking")}(service uuid, resource uuid, starts_at timestamptz, customer jsonb, confirm boolean default false)
+-- books for anyone. confirm skips the hold, unless the service's policy asks
+-- a member's booking for a deposit or approval. party is the seats it takes.
+drop function if exists ${fn("hold_booking")}(uuid, uuid, timestamptz, jsonb, boolean);
+create or replace function ${fn("hold_booking")}(service uuid, resource uuid, starts_at timestamptz, customer jsonb, confirm boolean default false, party integer default 1)
 returns jsonb
 language plpgsql
 security definer
@@ -804,13 +796,17 @@ begin
   else
     v_customer := v_customer || jsonb_build_object('email', coalesce(v_customer ->> 'email', auth.email()));
   end if;
-  return ${fn("place_booking")}(hold_booking.service, hold_booking.resource, hold_booking.starts_at, v_customer, hold_booking.confirm, v_user);
+  return ${fn("place_booking")}(hold_booking.service, hold_booking.resource, hold_booking.starts_at, v_customer, hold_booking.confirm, v_user, hold_booking.party);
 end;
 $$;
-${userGrant(`${fn("hold_booking")}(uuid, uuid, timestamptz, jsonb, boolean)`)}
+${userGrant(`${fn("hold_booking")}(uuid, uuid, timestamptz, jsonb, boolean, integer)`)}
 
 -- Confirms or cancels a booking: a manager, the customer, or the holder of
--- its access token (public functions pass it).
+-- its access token (public functions pass it). Only a manager confirms a
+-- hold that waits for a deposit, approval or a waitlist claim. A customer's
+-- cancel of a confirmed booking inside the policy's cancel window is refused
+-- (late_cancel 'refuse') or adds the late-cancel fee as a due charge. A
+-- cancel offers the freed seats to the waitlist.
 create or replace function ${fn("change_booking")}(booking uuid, to_status text, reason text, access_token text)
 returns jsonb
 language plpgsql
@@ -820,7 +816,12 @@ as $$
 #variable_conflict use_column
 declare
   v_booking ${p.bookings}%rowtype;
+  v_policy ${p.policies}%rowtype;
+  v_charge ${p.charges}%rowtype;
+  v_entry ${p.waitlist}%rowtype;
   v_id uuid := change_booking.booking;
+  v_manager boolean;
+  v_late boolean := false;
   ${declareMirror}
 begin
   select * into v_booking from ${p.bookings} bk where bk.${b("id")} = v_id for update;
@@ -834,6 +835,7 @@ begin
   ) then
     ${fail("BOOKING_FORBIDDEN", "not allowed to change this booking")}
   end if;
+  v_manager := coalesce(${allowed(p.scope, `v_booking.${b("tenant")}`, p.manage)}, false);
   if change_booking.to_status = 'confirmed' then
     if v_booking.${b("status")} = 'confirmed' then
       return ${bookingJson("v_booking")};
@@ -841,7 +843,20 @@ begin
     if v_booking.${b("status")} <> 'hold' or v_booking.${b("holdExpiresAt")} <= now() then
       ${fail("BOOKING_HOLD_EXPIRED", "the hold has expired or was cancelled", "22023")}
     end if;
-    update ${p.bookings} bk set ${b("status")} = 'confirmed', ${b("holdExpiresAt")} = null, ${b("updatedAt")} = now()
+    if v_booking.${b("awaiting")} is not null and not v_manager then
+      if v_booking.${b("awaiting")} = 'deposit' then
+        ${conflict("BOOKING_DEPOSIT_DUE", "the booking waits for its deposit")}
+      elsif v_booking.${b("awaiting")} = 'approval' then
+        ${conflict("BOOKING_APPROVAL_REQUIRED", "the booking waits for approval")}
+      else
+        ${conflict("BOOKING_OFFER_UNCLAIMED", "claim the waitlist offer to confirm it")}
+      end if;
+    end if;
+    if v_booking.${b("awaiting")} = 'offer' then
+      update ${p.waitlist} x set ${p.w("status")} = 'claimed', ${p.w("offerHash")} = null, ${p.w("updatedAt")} = now()
+      where x.${p.w("booking")} = v_id and x.${p.w("status")} = 'offered';
+    end if;
+    update ${p.bookings} bk set ${b("status")} = 'confirmed', ${b("holdExpiresAt")} = null, ${b("awaiting")} = null, ${b("updatedAt")} = now()
     where bk.${b("id")} = v_id returning * into v_booking;
     ${calendarMirror(p, "confirm")}
     ${reminderMirror(p, "confirm")}
@@ -851,12 +866,26 @@ begin
     if v_booking.${b("status")} = 'cancelled' then
       return ${bookingJson("v_booking")};
     end if;
-    update ${p.bookings} bk set ${b("status")} = 'cancelled', ${b("holdExpiresAt")} = null, ${b("cancelledAt")} = now(), ${b("cancelReason")} = change_booking.reason, ${b("updatedAt")} = now()
+    select * into v_policy from ${p.policies} x where x.${po("service")} = v_booking.${b("service")};
+    if not v_manager and v_booking.${b("status")} = 'confirmed' and v_policy.${po("cancelWindow")} > interval '0'
+      and now() > lower(v_booking.${b("during")}) - v_policy.${po("cancelWindow")} then
+      if v_policy.${po("lateCancel")} = 'refuse' then
+        ${conflict("BOOKING_CANCEL_TOO_LATE", "the booking can no longer be cancelled")}
+      end if;
+      v_late := true;
+    end if;
+    update ${p.bookings} bk set ${b("status")} = 'cancelled', ${b("holdExpiresAt")} = null, ${b("awaiting")} = null, ${b("cancelledAt")} = now(), ${b("cancelReason")} = change_booking.reason, ${b("updatedAt")} = now()
     where bk.${b("id")} = v_id returning * into v_booking;
+    ${voidDeposit(p)}
+    if v_late and v_policy.${po("lateCancelFee")} > 0 then
+      ${addCharge(p, "late_cancel", `v_policy.${po("lateCancelFee")}`, `v_policy.${po("currency")}`)}
+    end if;
+    ${endOffer(p, "withdrawn")}
     ${calendarMirror(p, "cancel")}
     ${reminderMirror(p, "cancel")}
     ${record(p, "booking.cancelled", "v_id", `v_booking.${b("tenant")}`)}
     ${p.ctx.hook("after_booking_cancel", [["uuid", "v_id"]])}
+    perform ${fn("offer_booking_slot")}(v_booking.${b("service")}, v_booking.${b("resource")}, lower(v_booking.${b("during")}));
   else
     ${fail("BOOKING_STATUS_INVALID", "change a booking to confirmed or cancelled", "22023")}
   end if;
@@ -924,12 +953,25 @@ function build(ctx: BlockSqlContext): string {
     exceptions: ctx.table("exceptions"),
     services: ctx.table("services"),
     bookings: ctx.table("bookings"),
+    st: (column) => ctx.col("seats", column),
+    seats: ctx.table("seats"),
+    lk: (column) => ctx.col("links", column),
+    links: ctx.table("links"),
+    po: (column) => ctx.col("policies", column),
+    policies: ctx.table("policies"),
+    ch: (column) => ctx.col("charges", column),
+    charges: ctx.table("charges"),
+    w: (column) => ctx.col("waitlist", column),
+    waitlist: ctx.table("waitlist"),
     manage: ctx.permission("manage", perms.manage),
     create: ctx.permission("create", perms.create),
     read: ctx.permission("read", perms.read),
     extras: ctx.extraColumns("bookings", [
       "id",
       "seat",
+      "party_size",
+      "awaiting",
+      "no_show_at",
       "status",
       "notes",
       "name",
@@ -939,46 +981,7 @@ function build(ctx: BlockSqlContext): string {
   };
 
   return `${schemaPreamble(ctx)}
-${tables(p)}${setup(p)}${slots(p)}${lifecycle(p)}${catalogLists(p)}${customerList(p)}${bookingPages(p)}${publicBooking(p)}${recurringOn(ctx) ? seriesFunctions(p) : ""}${bookWithReminder(ctx)}`;
-}
-
-const resourceMissing = fail(
-  "BOOKING_RESOURCE_NOT_FOUND",
-  "resource not found",
-  "P0002",
-);
-
-const serviceMissing = fail(
-  "BOOKING_SERVICE_NOT_FOUND",
-  "service not found",
-  "P0002",
-);
-
-/**
- * After a lookup by id: a caller who can't see the record gets `missing`, as
- * for an id that doesn't exist. Resources and services are seen with
- * bookings.read or bookings.create, as their select policies decide; exceptions
- * with bookings.read alone (`readOnly`).
- */
-function seen(
-  p: Parts,
-  tenant: string,
-  missing: string,
-  readOnly = false,
-): string {
-  return recordGuard({
-    scope: p.scope,
-    tenant,
-    read: {
-      test: (scope) =>
-        readOnly
-          ? p.scope.can(scope, p.read)
-          : `(${p.scope.can(scope, p.read)} or ${p.scope.can(scope, p.create)})`,
-    },
-    missing,
-    forbidden: missing,
-    service: AUTH_ROLE_SERVICE,
-  });
+${tables(p)}${seatFunctions(p)}${setup(p)}${slots(p)}${lifecycle(p)}${capacityFunctions(p)}${catalogLists(p)}${customerList(p)}${bookingPages(p)}${publicBooking(p)}${recurringOn(ctx) ? seriesFunctions(p) : ""}${bookWithReminder(ctx)}`;
 }
 
 export const BOOKINGS: BlockSqlDefinition = {
@@ -987,7 +990,7 @@ export const BOOKINGS: BlockSqlDefinition = {
   scopes: ["tenant"],
   title: "Bookings",
   description:
-    "Bookable resources with weekly hours and exceptions, services with durations and buffers, and bookings that a gist exclusion constraint (btree_gist) keeps from overlapping per seat. Holds expire; recurring series book every occurrence; a share link opens public booking; confirmed bookings mirror into the calendar and reminders.",
+    "Bookable resources with weekly hours and exceptions, services with durations and buffers, and bookings that a gist exclusion constraint (btree_gist) keeps from overlapping per seat. Parties take several seats and combine linked resources; a policy per service sets confirmation, deposits, a cancel window and fees; a waitlist offers freed slots. Holds expire; recurring series book every occurrence; a share link opens public booking; confirmed bookings mirror into the calendar and reminders.",
   requires: ["memberships", "permissions", "recurrence"],
   integrates: [
     "queue",

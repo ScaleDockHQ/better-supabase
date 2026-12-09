@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_061_custom_fields.sql
 -- better-supabase module: custom-fields
--- @bsb-block custom-fields@4 managed
--- @bsb-hash sha256:0d3fd2e3e25f76f9cc177d2008562ecf3ee35f838b3da14d9cce325ec0e0d617
+-- @bsb-block custom-fields@5 managed
+-- @bsb-hash sha256:a2336881a8b1d36e30e42855a97481291039b22d5a33282c7c3a7f33163e1b12
 -- Field definitions, options and typed values. A sensitive value is readable only with the field's permission. Inline layout stores the definition on the value row.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -57,6 +57,8 @@ create table "better_supabase"."field_definitions" (
   "encrypted" boolean not null default false,
   "pack" text,
   "pack_version" integer,
+  "scope_type" text,
+  "scope_id" text,
   "rank" text collate "C" not null default 'V',
   unique ("tenant_id", "entity", "key")
 );
@@ -150,6 +152,7 @@ begin
   where v."tenant_id" = get_field_values.tenant
     and v."subject_type" = get_field_values.subject_type
     and v."subject_id" = get_field_values.subject_id
+    and d."scope_type" is null
     and (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', get_field_values.tenant, 'custom_fields.read'), false))
     and (not coalesce(d."sensitive", false)
         or coalesce(better_supabase.can('tenant', v."tenant_id", coalesce(d."permission", 'custom_fields.read_sensitive')), false));
@@ -179,6 +182,9 @@ begin
   end if;
   if exists (select 1 from "better_supabase"."field_definitions" d where d."id" = set_field_value.definition and not (case d."type" when 'bsn' then "better_supabase"."bsb_valid_bsn"(set_field_value.value) when 'iban' then "better_supabase"."bsb_valid_iban"(set_field_value.value) when 'phone_e164' then set_field_value.value ~* '^\+[1-9][0-9]{1,14}$' else true end)) then
     raise exception 'the value doesn''t match the field''s format' using errcode = '22023', hint = 'CUSTOM_FIELD_VALUE_INVALID';
+  end if;
+  if exists (select 1 from "better_supabase"."field_definitions" d where d."id" = set_field_value.definition and not (d."scope_type" is null)) then
+    raise exception 'the field is scoped to another parent than this record''s' using errcode = '22023', hint = 'CUSTOM_FIELD_SCOPE_MISMATCH';
   end if;
   insert into "better_supabase"."field_values" ("tenant_id", "definition_id", "subject_type", "subject_id", "value_text")
   values (set_field_value.tenant, set_field_value.definition, set_field_value.subject_type, set_field_value.subject_id, set_field_value.value)
@@ -214,11 +220,17 @@ begin
   if not found then
     raise exception 'field value not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_VALUE_NOT_FOUND';
   end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.read'), false)) then
+    raise exception 'field value not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_VALUE_NOT_FOUND';
+  end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)) then
     raise exception 'not allowed to set custom fields' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
   end if;
   if exists (select 1 from "better_supabase"."field_definitions" d where d."id" = v_definition and not (case d."type" when 'bsn' then "better_supabase"."bsb_valid_bsn"(update_field_value.value) when 'iban' then "better_supabase"."bsb_valid_iban"(update_field_value.value) when 'phone_e164' then update_field_value.value ~* '^\+[1-9][0-9]{1,14}$' else true end)) then
     raise exception 'the value doesn''t match the field''s format' using errcode = '22023', hint = 'CUSTOM_FIELD_VALUE_INVALID';
+  end if;
+  if exists (select 1 from "better_supabase"."field_definitions" d where d."id" = v_definition and not (d."scope_type" is null)) then
+    raise exception 'the field is scoped to another parent than this record''s' using errcode = '22023', hint = 'CUSTOM_FIELD_SCOPE_MISMATCH';
   end if;
   update "better_supabase"."field_values" set "value_text" = update_field_value.value
   where "id" = update_field_value.value_id;
@@ -250,6 +262,9 @@ begin
   if not found then
     raise exception 'field value not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_VALUE_NOT_FOUND';
   end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.read'), false)) then
+    raise exception 'field value not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_VALUE_NOT_FOUND';
+  end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)) then
     raise exception 'not allowed to delete this field value' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
   end if;
@@ -277,6 +292,9 @@ begin
   end if;
   select "tenant_id", "archived_at" into v_tenant, v_archived from "better_supabase"."field_definitions" where "id" = archive_field_definition.definition;
   if not found then
+    raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.read'), false)) then
     raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)) then
@@ -310,6 +328,9 @@ begin
   end if;
   select "tenant_id", "archived_at" into v_tenant, v_archived from "better_supabase"."field_definitions" where "id" = restore_field_definition.definition;
   if not found then
+    raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.read'), false)) then
     raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)) then
@@ -346,6 +367,9 @@ begin
   if not found then
     raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
   end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.read'), false)) then
+    raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
+  end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)) then
     raise exception 'not allowed to purge custom fields' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
   end if;
@@ -379,6 +403,8 @@ as $$
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) order by d."rank" collate "C", d."key"), '[]'::jsonb)
@@ -491,6 +517,8 @@ begin
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) as j, jsonb_build_array((d."entity")::text, (d."rank" collate "C")::text, (d."key")::text, (d."id")::text) as k
@@ -527,6 +555,8 @@ begin
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) as j, jsonb_build_array((d."entity")::text, (d."rank" collate "C")::text, (d."key")::text, (d."id")::text) as k
@@ -563,6 +593,8 @@ begin
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) as j, jsonb_build_array((d."entity")::text, (d."key")::text, (d."id")::text) as k
@@ -599,6 +631,8 @@ begin
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) as j, jsonb_build_array((d."entity")::text, (d."key")::text, (d."id")::text) as k
@@ -635,6 +669,8 @@ begin
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) as j, jsonb_build_array((lower(d."label"))::text, (d."id")::text) as k
@@ -671,6 +707,8 @@ begin
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) as j, jsonb_build_array((lower(d."label"))::text, (d."id")::text) as k
@@ -707,6 +745,8 @@ begin
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) as j, jsonb_build_array((d."type"::text)::text, (d."id")::text) as k
@@ -743,6 +783,8 @@ begin
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) as j, jsonb_build_array((d."type"::text)::text, (d."id")::text) as k
@@ -779,6 +821,8 @@ begin
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) as j, jsonb_build_array((d."entity")::text, (d."rank" collate "C")::text, (d."key")::text, (d."id")::text) as k
@@ -815,6 +859,8 @@ begin
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) as j, jsonb_build_array((d."entity")::text, (d."rank" collate "C")::text, (d."key")::text, (d."id")::text) as k
@@ -871,7 +917,7 @@ begin
     return null;
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'custom_fields.read'), false)) then
-    raise exception 'not allowed to read custom fields' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
+    return null;
   end if;
   return jsonb_build_object(
     'id', v_row."id",
@@ -884,6 +930,8 @@ begin
     'encrypted', v_row."encrypted",
     'pack', v_row."pack",
     'packVersion', v_row."pack_version",
+    'scopeType', v_row."scope_type",
+    'scopeId', v_row."scope_id",
     'archivedAt', v_row."archived_at",
     'rank', v_row."rank"
   );
@@ -891,6 +939,174 @@ end;
 $$;
 revoke execute on function "better_supabase"."get_field_definition"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_field_definition"(uuid) to authenticated, service_role;
+
+-- Scopes a field to one parent record, such as one pipeline or one project, so
+-- it applies only to the records of that parent. Both arguments null makes it
+-- tenant-wide again. The record type must declare the scope type in
+-- blocks.custom-fields.options.scopes.
+create or replace function "better_supabase"."scope_field_definition"(definition uuid, scope_type text, scope_id text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_tenant uuid;
+  v_entity text;
+  v_before text;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select d."tenant_id", d."entity" into v_tenant, v_entity from "better_supabase"."field_definitions" d where d."id" = scope_field_definition.definition;
+  if not found then
+    raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.read'), false)) then
+    raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)) then
+    raise exception 'not allowed to manage custom fields' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
+  end if;
+  if (scope_field_definition.scope_type is null) <> (scope_field_definition.scope_id is null) then
+    raise exception 'a scope needs both a scope type and a scope id' using errcode = '22023', hint = 'CUSTOM_FIELD_SCOPE_INVALID';
+  end if;
+  if scope_field_definition.scope_type is not null then
+    if btrim(scope_field_definition.scope_id) = '' then
+      raise exception 'a scope needs a scope id' using errcode = '22023', hint = 'CUSTOM_FIELD_SCOPE_INVALID';
+    end if;
+    if not (false) then
+      raise exception 'this record type has no scope of that type' using errcode = '22023', hint = 'CUSTOM_FIELD_SCOPE_INVALID';
+    end if;
+  end if;
+  update "better_supabase"."field_definitions" set "scope_type" = scope_field_definition.scope_type, "scope_id" = scope_field_definition.scope_id
+  where "id" = scope_field_definition.definition;
+  null;
+  return jsonb_build_object('id', scope_field_definition.definition);
+end;
+$$;
+revoke execute on function "better_supabase"."scope_field_definition"(uuid, text, text) from public, anon;
+grant execute on function "better_supabase"."scope_field_definition"(uuid, text, text) to authenticated, service_role;
+
+-- The definitions that apply to one record: the tenant-wide ones of its type
+-- and the ones scoped to a parent the record belongs to.
+create or replace function "better_supabase"."list_subject_field_definitions"(tenant uuid, subject_type text, subject_id text)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id', d."id",
+    'entity', d."entity",
+    'key', d."key",
+    'label', d."label",
+    'type', d."type",
+    'required', d."required",
+    'sensitive', d."sensitive",
+    'encrypted', d."encrypted",
+    'pack', d."pack",
+    'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
+    'archivedAt', d."archived_at",
+    'rank', d."rank"
+  ) order by d."rank" collate "C", d."key"), '[]'::jsonb)
+  from "better_supabase"."field_definitions" d
+  where d."tenant_id" = list_subject_field_definitions.tenant
+    and d."entity" = list_subject_field_definitions.subject_type
+    and d."archived_at" is null
+    and d."scope_type" is null
+    and (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', list_subject_field_definitions.tenant, 'custom_fields.read'), false))
+$$;
+revoke execute on function "better_supabase"."list_subject_field_definitions"(uuid, text, text) from public, anon;
+grant execute on function "better_supabase"."list_subject_field_definitions"(uuid, text, text) to authenticated, service_role;
+
+-- The ids of the records of one type whose custom fields hold the values in
+-- fields ({ <key>: value or list }, every key must match). Sensitive and
+-- encrypted fields never match. A list filters on this instead of reading the
+-- tables, which only the block's functions can.
+create or replace function "better_supabase"."field_filter_subjects"(tenant uuid, subject_type text, fields jsonb)
+returns setof text
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+begin
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', field_filter_subjects.tenant, 'custom_fields.read'), false)) then
+    raise exception 'not allowed to read custom fields' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
+  end if;
+  if jsonb_typeof(field_filter_subjects.fields) is distinct from 'object' then
+    raise exception 'fields is an object of field key to value' using errcode = '22023', hint = 'CUSTOM_FIELD_VALUE_INVALID';
+  end if;
+  return query
+  select m.subject_id from (
+    select y."subject_id" as subject_id, count(distinct f.key) as n
+    from jsonb_each(field_filter_subjects.fields) f
+    join "better_supabase"."field_definitions" d on d."tenant_id" = field_filter_subjects.tenant
+      and d."entity" = field_filter_subjects.subject_type and d."key" = f.key and not d."sensitive" and not coalesce(d."encrypted", false)
+    join "better_supabase"."field_values" y on y."definition_id" = d."id"
+      and y."tenant_id" = field_filter_subjects.tenant
+      and y."subject_type" = field_filter_subjects.subject_type
+      and d."scope_type" is null
+      and y."value_text" = any(case when jsonb_typeof(f.value) = 'array' then array(select jsonb_array_elements_text(f.value)) else array[f.value #>> '{}'] end)
+    group by y."subject_id"
+  ) m
+  where m.n = (select count(*) from jsonb_each(field_filter_subjects.fields));
+end;
+$$;
+revoke execute on function "better_supabase"."field_filter_subjects"(uuid, text, jsonb) from public, anon;
+grant execute on function "better_supabase"."field_filter_subjects"(uuid, text, jsonb) to authenticated, service_role;
+
+-- The id of the field a list sorts by, or null when the type has no field with
+-- this key that a list may show: a sensitive or encrypted field is never one.
+create or replace function "better_supabase"."field_sort_definition"(tenant uuid, subject_type text, key text)
+returns uuid
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_id uuid;
+begin
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', field_sort_definition.tenant, 'custom_fields.read'), false)) then
+    raise exception 'not allowed to read custom fields' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
+  end if;
+  select d."id" into v_id from "better_supabase"."field_definitions" d
+  where d."tenant_id" = field_sort_definition.tenant and d."entity" = field_sort_definition.subject_type
+    and d."key" = field_sort_definition.key and not d."sensitive" and not coalesce(d."encrypted", false);
+  return v_id;
+end;
+$$;
+revoke execute on function "better_supabase"."field_sort_definition"(uuid, text, text) from public, anon;
+grant execute on function "better_supabase"."field_sort_definition"(uuid, text, text) to authenticated, service_role;
+
+-- One record's value of a field, for a list that sorts by it. It reads one row
+-- through the key of tenant, record type, record id and field, and answers
+-- null for a sensitive or encrypted field or a caller who may not read fields.
+create or replace function "better_supabase"."field_sort_value"(tenant uuid, subject_type text, subject_id text, definition uuid)
+returns text
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select y."value_text" from "better_supabase"."field_values" y
+  join "better_supabase"."field_definitions" d on d."id" = y."definition_id"
+  where y."tenant_id" = field_sort_value.tenant and y."subject_type" = field_sort_value.subject_type
+    and y."subject_id" = field_sort_value.subject_id and y."definition_id" = field_sort_value.definition
+    and not d."sensitive" and not coalesce(d."encrypted", false)
+    and (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', field_sort_value.tenant, 'custom_fields.read'), false))
+  limit 1
+$$;
+revoke execute on function "better_supabase"."field_sort_value"(uuid, text, text, uuid) from public, anon;
+grant execute on function "better_supabase"."field_sort_value"(uuid, text, text, uuid) to authenticated, service_role;
 
 -- Sets a field's rank key, from rankBetween over its neighbours' keys.
 create or replace function "better_supabase"."rank_field_definition"(definition uuid, rank text)
@@ -910,6 +1126,9 @@ begin
   end if;
   select "tenant_id" into v_tenant from "better_supabase"."field_definitions" where "id" = rank_field_definition.definition;
   if not found then
+    raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.read'), false)) then
     raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)) then
@@ -1073,21 +1292,21 @@ create policy bsb_tenant_scope_delete on "better_supabase"."field_values" as res
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_061_custom_fields.sql
 -- better-supabase module: custom-fields
 -- @bsb-block-data custom-fields
--- @bsb-hash sha256:2f372e03cc31a3775142510e905c3eac5585015d0adfc00b13e88d16eeb1e378
+-- @bsb-hash sha256:b5449cdf631090bf25ad06038d7dbeb2a4e96cddff399b305e9f7e52018bbe61
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('custom-fields', 4, 'managed')
+values ('custom-fields', 5, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== with every module: schema supabase/schemas/900_better_supabase_061_custom_fields.sql
 -- better-supabase module: custom-fields
--- @bsb-block custom-fields@4 managed
--- @bsb-hash sha256:011b41f4ce849872a4c5d7a6855b77196a87811f4fdd5f26d6c2348f9dbfbf17
+-- @bsb-block custom-fields@5 managed
+-- @bsb-hash sha256:61575a04aea3c43b52c13549cfdf98bb33dfb4b6fdb3e08210de32846d163ee7
 -- Field definitions, options and typed values. A sensitive value is readable only with the field's permission. Inline layout stores the definition on the value row.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1143,6 +1362,8 @@ create table "better_supabase"."field_definitions" (
   "encrypted" boolean not null default false,
   "pack" text,
   "pack_version" integer,
+  "scope_type" text,
+  "scope_id" text,
   "rank" text collate "C" not null default 'V',
   unique ("tenant_id", "entity", "key")
 );
@@ -1243,6 +1464,7 @@ begin
   where v."tenant_id" = get_field_values.tenant
     and v."subject_type" = get_field_values.subject_type
     and v."subject_id" = get_field_values.subject_id
+    and d."scope_type" is null
     and (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', get_field_values.tenant, 'custom_fields.read'), false))
     and (not coalesce(d."sensitive", false)
         or coalesce(better_supabase.can('tenant', v."tenant_id", coalesce(d."permission", 'custom_fields.read_sensitive')), false));
@@ -1272,6 +1494,9 @@ begin
   end if;
   if exists (select 1 from "better_supabase"."field_definitions" d where d."id" = set_field_value.definition and not (case d."type" when 'bsn' then "better_supabase"."bsb_valid_bsn"(set_field_value.value) when 'iban' then "better_supabase"."bsb_valid_iban"(set_field_value.value) when 'phone_e164' then set_field_value.value ~* '^\+[1-9][0-9]{1,14}$' else true end)) then
     raise exception 'the value doesn''t match the field''s format' using errcode = '22023', hint = 'CUSTOM_FIELD_VALUE_INVALID';
+  end if;
+  if exists (select 1 from "better_supabase"."field_definitions" d where d."id" = set_field_value.definition and not (d."scope_type" is null)) then
+    raise exception 'the field is scoped to another parent than this record''s' using errcode = '22023', hint = 'CUSTOM_FIELD_SCOPE_MISMATCH';
   end if;
   insert into "better_supabase"."field_values" ("tenant_id", "definition_id", "subject_type", "subject_id", "value_text", legal_entity_id)
   values (set_field_value.tenant, set_field_value.definition, set_field_value.subject_type, set_field_value.subject_id, case when exists (select 1 from "better_supabase"."field_definitions" d where d."id" = set_field_value.definition and d."encrypted") then "better_supabase"."field_encrypt"('tenant:' || set_field_value.tenant::text, set_field_value.value) else set_field_value.value end, set_field_value.legal_entity)
@@ -1307,11 +1532,17 @@ begin
   if not found then
     raise exception 'field value not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_VALUE_NOT_FOUND';
   end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.read'), false)) then
+    raise exception 'field value not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_VALUE_NOT_FOUND';
+  end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)) then
     raise exception 'not allowed to set custom fields' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
   end if;
   if exists (select 1 from "better_supabase"."field_definitions" d where d."id" = v_definition and not (case d."type" when 'bsn' then "better_supabase"."bsb_valid_bsn"(update_field_value.value) when 'iban' then "better_supabase"."bsb_valid_iban"(update_field_value.value) when 'phone_e164' then update_field_value.value ~* '^\+[1-9][0-9]{1,14}$' else true end)) then
     raise exception 'the value doesn''t match the field''s format' using errcode = '22023', hint = 'CUSTOM_FIELD_VALUE_INVALID';
+  end if;
+  if exists (select 1 from "better_supabase"."field_definitions" d where d."id" = v_definition and not (d."scope_type" is null)) then
+    raise exception 'the field is scoped to another parent than this record''s' using errcode = '22023', hint = 'CUSTOM_FIELD_SCOPE_MISMATCH';
   end if;
   update "better_supabase"."field_values" set "value_text" = case when exists (select 1 from "better_supabase"."field_definitions" d where d."id" = v_definition and d."encrypted") then "better_supabase"."field_encrypt"('tenant:' || v_tenant::text, update_field_value.value) else update_field_value.value end
   where "id" = update_field_value.value_id;
@@ -1343,6 +1574,9 @@ begin
   if not found then
     raise exception 'field value not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_VALUE_NOT_FOUND';
   end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.read'), false)) then
+    raise exception 'field value not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_VALUE_NOT_FOUND';
+  end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)) then
     raise exception 'not allowed to delete this field value' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
   end if;
@@ -1370,6 +1604,9 @@ begin
   end if;
   select "tenant_id", "archived_at" into v_tenant, v_archived from "better_supabase"."field_definitions" where "id" = archive_field_definition.definition;
   if not found then
+    raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.read'), false)) then
     raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)) then
@@ -1403,6 +1640,9 @@ begin
   end if;
   select "tenant_id", "archived_at" into v_tenant, v_archived from "better_supabase"."field_definitions" where "id" = restore_field_definition.definition;
   if not found then
+    raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.read'), false)) then
     raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)) then
@@ -1439,6 +1679,9 @@ begin
   if not found then
     raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
   end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.read'), false)) then
+    raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
+  end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)) then
     raise exception 'not allowed to purge custom fields' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
   end if;
@@ -1472,6 +1715,8 @@ as $$
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) order by d."rank" collate "C", d."key"), '[]'::jsonb)
@@ -1584,6 +1829,8 @@ begin
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) as j, jsonb_build_array((d."entity")::text, (d."rank" collate "C")::text, (d."key")::text, (d."id")::text) as k
@@ -1620,6 +1867,8 @@ begin
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) as j, jsonb_build_array((d."entity")::text, (d."rank" collate "C")::text, (d."key")::text, (d."id")::text) as k
@@ -1656,6 +1905,8 @@ begin
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) as j, jsonb_build_array((d."entity")::text, (d."key")::text, (d."id")::text) as k
@@ -1692,6 +1943,8 @@ begin
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) as j, jsonb_build_array((d."entity")::text, (d."key")::text, (d."id")::text) as k
@@ -1728,6 +1981,8 @@ begin
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) as j, jsonb_build_array((lower(d."label"))::text, (d."id")::text) as k
@@ -1764,6 +2019,8 @@ begin
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) as j, jsonb_build_array((lower(d."label"))::text, (d."id")::text) as k
@@ -1800,6 +2057,8 @@ begin
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) as j, jsonb_build_array((d."type"::text)::text, (d."id")::text) as k
@@ -1836,6 +2095,8 @@ begin
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) as j, jsonb_build_array((d."type"::text)::text, (d."id")::text) as k
@@ -1872,6 +2133,8 @@ begin
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) as j, jsonb_build_array((d."entity")::text, (d."rank" collate "C")::text, (d."key")::text, (d."id")::text) as k
@@ -1908,6 +2171,8 @@ begin
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) as j, jsonb_build_array((d."entity")::text, (d."rank" collate "C")::text, (d."key")::text, (d."id")::text) as k
@@ -1964,7 +2229,7 @@ begin
     return null;
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'custom_fields.read'), false)) then
-    raise exception 'not allowed to read custom fields' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
+    return null;
   end if;
   return jsonb_build_object(
     'id', v_row."id",
@@ -1977,6 +2242,8 @@ begin
     'encrypted', v_row."encrypted",
     'pack', v_row."pack",
     'packVersion', v_row."pack_version",
+    'scopeType', v_row."scope_type",
+    'scopeId', v_row."scope_id",
     'archivedAt', v_row."archived_at",
     'rank', v_row."rank"
   );
@@ -1984,6 +2251,174 @@ end;
 $$;
 revoke execute on function "better_supabase"."get_field_definition"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_field_definition"(uuid) to authenticated, service_role;
+
+-- Scopes a field to one parent record, such as one pipeline or one project, so
+-- it applies only to the records of that parent. Both arguments null makes it
+-- tenant-wide again. The record type must declare the scope type in
+-- blocks.custom-fields.options.scopes.
+create or replace function "better_supabase"."scope_field_definition"(definition uuid, scope_type text, scope_id text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_tenant uuid;
+  v_entity text;
+  v_before text;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select d."tenant_id", d."entity" into v_tenant, v_entity from "better_supabase"."field_definitions" d where d."id" = scope_field_definition.definition;
+  if not found then
+    raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.read'), false)) then
+    raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)) then
+    raise exception 'not allowed to manage custom fields' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
+  end if;
+  if (scope_field_definition.scope_type is null) <> (scope_field_definition.scope_id is null) then
+    raise exception 'a scope needs both a scope type and a scope id' using errcode = '22023', hint = 'CUSTOM_FIELD_SCOPE_INVALID';
+  end if;
+  if scope_field_definition.scope_type is not null then
+    if btrim(scope_field_definition.scope_id) = '' then
+      raise exception 'a scope needs a scope id' using errcode = '22023', hint = 'CUSTOM_FIELD_SCOPE_INVALID';
+    end if;
+    if not (false) then
+      raise exception 'this record type has no scope of that type' using errcode = '22023', hint = 'CUSTOM_FIELD_SCOPE_INVALID';
+    end if;
+  end if;
+  update "better_supabase"."field_definitions" set "scope_type" = scope_field_definition.scope_type, "scope_id" = scope_field_definition.scope_id
+  where "id" = scope_field_definition.definition;
+  perform "better_supabase".emit_event('field_definition.updated', jsonb_build_object('organizationId', v_tenant, 'id', scope_field_definition.definition, 'entity', v_entity), 'custom-fields/' || scope_field_definition.definition::text, (v_tenant)::text, null, 'better-supabase/custom-fields');
+  return jsonb_build_object('id', scope_field_definition.definition);
+end;
+$$;
+revoke execute on function "better_supabase"."scope_field_definition"(uuid, text, text) from public, anon;
+grant execute on function "better_supabase"."scope_field_definition"(uuid, text, text) to authenticated, service_role;
+
+-- The definitions that apply to one record: the tenant-wide ones of its type
+-- and the ones scoped to a parent the record belongs to.
+create or replace function "better_supabase"."list_subject_field_definitions"(tenant uuid, subject_type text, subject_id text)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id', d."id",
+    'entity', d."entity",
+    'key', d."key",
+    'label', d."label",
+    'type', d."type",
+    'required', d."required",
+    'sensitive', d."sensitive",
+    'encrypted', d."encrypted",
+    'pack', d."pack",
+    'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
+    'archivedAt', d."archived_at",
+    'rank', d."rank"
+  ) order by d."rank" collate "C", d."key"), '[]'::jsonb)
+  from "better_supabase"."field_definitions" d
+  where d."tenant_id" = list_subject_field_definitions.tenant
+    and d."entity" = list_subject_field_definitions.subject_type
+    and d."archived_at" is null
+    and d."scope_type" is null
+    and (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', list_subject_field_definitions.tenant, 'custom_fields.read'), false))
+$$;
+revoke execute on function "better_supabase"."list_subject_field_definitions"(uuid, text, text) from public, anon;
+grant execute on function "better_supabase"."list_subject_field_definitions"(uuid, text, text) to authenticated, service_role;
+
+-- The ids of the records of one type whose custom fields hold the values in
+-- fields ({ <key>: value or list }, every key must match). Sensitive and
+-- encrypted fields never match. A list filters on this instead of reading the
+-- tables, which only the block's functions can.
+create or replace function "better_supabase"."field_filter_subjects"(tenant uuid, subject_type text, fields jsonb)
+returns setof text
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+begin
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', field_filter_subjects.tenant, 'custom_fields.read'), false)) then
+    raise exception 'not allowed to read custom fields' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
+  end if;
+  if jsonb_typeof(field_filter_subjects.fields) is distinct from 'object' then
+    raise exception 'fields is an object of field key to value' using errcode = '22023', hint = 'CUSTOM_FIELD_VALUE_INVALID';
+  end if;
+  return query
+  select m.subject_id from (
+    select y."subject_id" as subject_id, count(distinct f.key) as n
+    from jsonb_each(field_filter_subjects.fields) f
+    join "better_supabase"."field_definitions" d on d."tenant_id" = field_filter_subjects.tenant
+      and d."entity" = field_filter_subjects.subject_type and d."key" = f.key and not d."sensitive" and not coalesce(d."encrypted", false)
+    join "better_supabase"."field_values" y on y."definition_id" = d."id"
+      and y."tenant_id" = field_filter_subjects.tenant
+      and y."subject_type" = field_filter_subjects.subject_type
+      and d."scope_type" is null
+      and y."value_text" = any(case when jsonb_typeof(f.value) = 'array' then array(select jsonb_array_elements_text(f.value)) else array[f.value #>> '{}'] end)
+    group by y."subject_id"
+  ) m
+  where m.n = (select count(*) from jsonb_each(field_filter_subjects.fields));
+end;
+$$;
+revoke execute on function "better_supabase"."field_filter_subjects"(uuid, text, jsonb) from public, anon;
+grant execute on function "better_supabase"."field_filter_subjects"(uuid, text, jsonb) to authenticated, service_role;
+
+-- The id of the field a list sorts by, or null when the type has no field with
+-- this key that a list may show: a sensitive or encrypted field is never one.
+create or replace function "better_supabase"."field_sort_definition"(tenant uuid, subject_type text, key text)
+returns uuid
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_id uuid;
+begin
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', field_sort_definition.tenant, 'custom_fields.read'), false)) then
+    raise exception 'not allowed to read custom fields' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
+  end if;
+  select d."id" into v_id from "better_supabase"."field_definitions" d
+  where d."tenant_id" = field_sort_definition.tenant and d."entity" = field_sort_definition.subject_type
+    and d."key" = field_sort_definition.key and not d."sensitive" and not coalesce(d."encrypted", false);
+  return v_id;
+end;
+$$;
+revoke execute on function "better_supabase"."field_sort_definition"(uuid, text, text) from public, anon;
+grant execute on function "better_supabase"."field_sort_definition"(uuid, text, text) to authenticated, service_role;
+
+-- One record's value of a field, for a list that sorts by it. It reads one row
+-- through the key of tenant, record type, record id and field, and answers
+-- null for a sensitive or encrypted field or a caller who may not read fields.
+create or replace function "better_supabase"."field_sort_value"(tenant uuid, subject_type text, subject_id text, definition uuid)
+returns text
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select y."value_text" from "better_supabase"."field_values" y
+  join "better_supabase"."field_definitions" d on d."id" = y."definition_id"
+  where y."tenant_id" = field_sort_value.tenant and y."subject_type" = field_sort_value.subject_type
+    and y."subject_id" = field_sort_value.subject_id and y."definition_id" = field_sort_value.definition
+    and not d."sensitive" and not coalesce(d."encrypted", false)
+    and (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', field_sort_value.tenant, 'custom_fields.read'), false))
+  limit 1
+$$;
+revoke execute on function "better_supabase"."field_sort_value"(uuid, text, text, uuid) from public, anon;
+grant execute on function "better_supabase"."field_sort_value"(uuid, text, text, uuid) to authenticated, service_role;
 
 -- Sets a field's rank key, from rankBetween over its neighbours' keys.
 create or replace function "better_supabase"."rank_field_definition"(definition uuid, rank text)
@@ -2003,6 +2438,9 @@ begin
   end if;
   select "tenant_id" into v_tenant from "better_supabase"."field_definitions" where "id" = rank_field_definition.definition;
   if not found then
+    raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.read'), false)) then
     raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)) then
@@ -2032,6 +2470,9 @@ begin
   end if;
   select "tenant_id", "type" into v_tenant, v_type from "better_supabase"."field_definitions" where "id" = encrypt_field_definition.definition;
   if not found then
+    raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.read'), false)) then
     raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)) then
@@ -2235,6 +2676,9 @@ begin
     raise exception 'the value doesn''t match the field''s format' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
   end if;
 
+  if exists (select 1 from "better_supabase"."field_definitions" d where d."id" = v_definition and not (d."scope_type" is null)) then
+    raise exception 'the field is scoped to another parent than this record''s' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
   select y."id" into v_row from "better_supabase"."field_values" y
   where y."tenant_id" = v_tenant and y."subject_type" = v_type and y."subject_id" = v_subject and y."definition_id" = v_definition
     and coalesce(y.legal_entity_id, '00000000-0000-0000-0000-000000000000'::uuid) = coalesce(v_entity, '00000000-0000-0000-0000-000000000000'::uuid);
@@ -2292,21 +2736,21 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_061_custom_fields.sql
 -- better-supabase module: custom-fields
 -- @bsb-block-data custom-fields
--- @bsb-hash sha256:2f372e03cc31a3775142510e905c3eac5585015d0adfc00b13e88d16eeb1e378
+-- @bsb-hash sha256:b5449cdf631090bf25ad06038d7dbeb2a4e96cddff399b305e9f7e52018bbe61
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('custom-fields', 4, 'managed')
+values ('custom-fields', 5, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_061_custom_fields.sql
 -- better-supabase module: custom-fields
--- @bsb-block custom-fields@4 managed
--- @bsb-hash sha256:60abd6848f17f410c08ca44b50ce605d903b1e31c6372bdd1a26500558586ab5
+-- @bsb-block custom-fields@5 managed
+-- @bsb-hash sha256:e505b17a9109f074fdd5f43e3b2a713758b675cd7da9a5e320dbab021050f545
 -- Field definitions, options and typed values. A sensitive value is readable only with the field's permission. Inline layout stores the definition on the value row.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2367,6 +2811,8 @@ create table "app_private"."field_definitions" (
   "encrypted" boolean not null default false,
   "pack" text,
   "pack_version" integer,
+  "scope_type" text,
+  "scope_id" text,
   "rank" text collate "C" not null default 'V',
   unique ("tenant_id", "entity", "key")
 );
@@ -2460,6 +2906,7 @@ begin
   where v."tenant_id" = get_field_values.tenant
     and v."subject_type" = get_field_values.subject_type
     and v."subject_id" = get_field_values.subject_id
+    and d."scope_type" is null
     and (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', get_field_values.tenant, 'custom_fields.read'), false))
     and (not coalesce(d."sensitive", false)
         or coalesce(better_supabase.can('tenant', v."tenant_id", coalesce(d."permission", 'custom_fields.read_sensitive')), false));
@@ -2489,6 +2936,9 @@ begin
   end if;
   if exists (select 1 from "app_private"."field_definitions" d where d."id" = set_field_value.definition and not (case d."type" when 'bsn' then "app_private"."bsb_valid_bsn"(set_field_value.value) when 'iban' then "app_private"."bsb_valid_iban"(set_field_value.value) when 'phone_e164' then set_field_value.value ~* '^\+[1-9][0-9]{1,14}$' else true end)) then
     raise exception 'the value doesn''t match the field''s format' using errcode = '22023', hint = 'CUSTOM_FIELD_VALUE_INVALID';
+  end if;
+  if exists (select 1 from "app_private"."field_definitions" d where d."id" = set_field_value.definition and not (d."scope_type" is null)) then
+    raise exception 'the field is scoped to another parent than this record''s' using errcode = '22023', hint = 'CUSTOM_FIELD_SCOPE_MISMATCH';
   end if;
   insert into "app_private"."field_values" ("tenant_id", "definition_id", "subject_type", "subject_id", "value_text")
   values (set_field_value.tenant, set_field_value.definition, set_field_value.subject_type, set_field_value.subject_id, set_field_value.value)
@@ -2524,11 +2974,17 @@ begin
   if not found then
     raise exception 'field value not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_VALUE_NOT_FOUND';
   end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.read'), false)) then
+    raise exception 'field value not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_VALUE_NOT_FOUND';
+  end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)) then
     raise exception 'not allowed to set custom fields' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
   end if;
   if exists (select 1 from "app_private"."field_definitions" d where d."id" = v_definition and not (case d."type" when 'bsn' then "app_private"."bsb_valid_bsn"(update_field_value.value) when 'iban' then "app_private"."bsb_valid_iban"(update_field_value.value) when 'phone_e164' then update_field_value.value ~* '^\+[1-9][0-9]{1,14}$' else true end)) then
     raise exception 'the value doesn''t match the field''s format' using errcode = '22023', hint = 'CUSTOM_FIELD_VALUE_INVALID';
+  end if;
+  if exists (select 1 from "app_private"."field_definitions" d where d."id" = v_definition and not (d."scope_type" is null)) then
+    raise exception 'the field is scoped to another parent than this record''s' using errcode = '22023', hint = 'CUSTOM_FIELD_SCOPE_MISMATCH';
   end if;
   update "app_private"."field_values" set "value_text" = update_field_value.value
   where "id" = update_field_value.value_id;
@@ -2560,6 +3016,9 @@ begin
   if not found then
     raise exception 'field value not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_VALUE_NOT_FOUND';
   end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.read'), false)) then
+    raise exception 'field value not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_VALUE_NOT_FOUND';
+  end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)) then
     raise exception 'not allowed to delete this field value' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
   end if;
@@ -2587,6 +3046,9 @@ begin
   end if;
   select "tenant_id", "archived_at" into v_tenant, v_archived from "app_private"."field_definitions" where "id" = archive_field_definition.definition;
   if not found then
+    raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.read'), false)) then
     raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)) then
@@ -2620,6 +3082,9 @@ begin
   end if;
   select "tenant_id", "archived_at" into v_tenant, v_archived from "app_private"."field_definitions" where "id" = restore_field_definition.definition;
   if not found then
+    raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.read'), false)) then
     raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)) then
@@ -2656,6 +3121,9 @@ begin
   if not found then
     raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
   end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.read'), false)) then
+    raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
+  end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)) then
     raise exception 'not allowed to purge custom fields' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
   end if;
@@ -2689,6 +3157,8 @@ as $$
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) order by d."rank" collate "C", d."key"), '[]'::jsonb)
@@ -2801,6 +3271,8 @@ begin
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) as j, jsonb_build_array((d."entity")::text, (d."rank" collate "C")::text, (d."key")::text, (d."id")::text) as k
@@ -2837,6 +3309,8 @@ begin
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) as j, jsonb_build_array((d."entity")::text, (d."rank" collate "C")::text, (d."key")::text, (d."id")::text) as k
@@ -2873,6 +3347,8 @@ begin
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) as j, jsonb_build_array((d."entity")::text, (d."key")::text, (d."id")::text) as k
@@ -2909,6 +3385,8 @@ begin
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) as j, jsonb_build_array((d."entity")::text, (d."key")::text, (d."id")::text) as k
@@ -2945,6 +3423,8 @@ begin
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) as j, jsonb_build_array((lower(d."label"))::text, (d."id")::text) as k
@@ -2981,6 +3461,8 @@ begin
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) as j, jsonb_build_array((lower(d."label"))::text, (d."id")::text) as k
@@ -3017,6 +3499,8 @@ begin
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) as j, jsonb_build_array((d."type"::text)::text, (d."id")::text) as k
@@ -3053,6 +3537,8 @@ begin
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) as j, jsonb_build_array((d."type"::text)::text, (d."id")::text) as k
@@ -3089,6 +3575,8 @@ begin
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) as j, jsonb_build_array((d."entity")::text, (d."rank" collate "C")::text, (d."key")::text, (d."id")::text) as k
@@ -3125,6 +3613,8 @@ begin
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) as j, jsonb_build_array((d."entity")::text, (d."rank" collate "C")::text, (d."key")::text, (d."id")::text) as k
@@ -3181,7 +3671,7 @@ begin
     return null;
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'custom_fields.read'), false)) then
-    raise exception 'not allowed to read custom fields' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
+    return null;
   end if;
   return jsonb_build_object(
     'id', v_row."id",
@@ -3194,6 +3684,8 @@ begin
     'encrypted', v_row."encrypted",
     'pack', v_row."pack",
     'packVersion', v_row."pack_version",
+    'scopeType', v_row."scope_type",
+    'scopeId', v_row."scope_id",
     'archivedAt', v_row."archived_at",
     'rank', v_row."rank"
   );
@@ -3201,6 +3693,174 @@ end;
 $$;
 revoke execute on function "app_private"."get_field_definition"(uuid) from public, anon;
 grant execute on function "app_private"."get_field_definition"(uuid) to authenticated, service_role;
+
+-- Scopes a field to one parent record, such as one pipeline or one project, so
+-- it applies only to the records of that parent. Both arguments null makes it
+-- tenant-wide again. The record type must declare the scope type in
+-- blocks.custom-fields.options.scopes.
+create or replace function "app_private"."scope_field_definition"(definition uuid, scope_type text, scope_id text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_tenant uuid;
+  v_entity text;
+  v_before text;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select d."tenant_id", d."entity" into v_tenant, v_entity from "app_private"."field_definitions" d where d."id" = scope_field_definition.definition;
+  if not found then
+    raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.read'), false)) then
+    raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)) then
+    raise exception 'not allowed to manage custom fields' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
+  end if;
+  if (scope_field_definition.scope_type is null) <> (scope_field_definition.scope_id is null) then
+    raise exception 'a scope needs both a scope type and a scope id' using errcode = '22023', hint = 'CUSTOM_FIELD_SCOPE_INVALID';
+  end if;
+  if scope_field_definition.scope_type is not null then
+    if btrim(scope_field_definition.scope_id) = '' then
+      raise exception 'a scope needs a scope id' using errcode = '22023', hint = 'CUSTOM_FIELD_SCOPE_INVALID';
+    end if;
+    if not (false) then
+      raise exception 'this record type has no scope of that type' using errcode = '22023', hint = 'CUSTOM_FIELD_SCOPE_INVALID';
+    end if;
+  end if;
+  update "app_private"."field_definitions" set "scope_type" = scope_field_definition.scope_type, "scope_id" = scope_field_definition.scope_id
+  where "id" = scope_field_definition.definition;
+  null;
+  return jsonb_build_object('id', scope_field_definition.definition);
+end;
+$$;
+revoke execute on function "app_private"."scope_field_definition"(uuid, text, text) from public, anon;
+grant execute on function "app_private"."scope_field_definition"(uuid, text, text) to authenticated, service_role;
+
+-- The definitions that apply to one record: the tenant-wide ones of its type
+-- and the ones scoped to a parent the record belongs to.
+create or replace function "app_private"."list_subject_field_definitions"(tenant uuid, subject_type text, subject_id text)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id', d."id",
+    'entity', d."entity",
+    'key', d."key",
+    'label', d."label",
+    'type', d."type",
+    'required', d."required",
+    'sensitive', d."sensitive",
+    'encrypted', d."encrypted",
+    'pack', d."pack",
+    'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
+    'archivedAt', d."archived_at",
+    'rank', d."rank"
+  ) order by d."rank" collate "C", d."key"), '[]'::jsonb)
+  from "app_private"."field_definitions" d
+  where d."tenant_id" = list_subject_field_definitions.tenant
+    and d."entity" = list_subject_field_definitions.subject_type
+    and d."archived_at" is null
+    and d."scope_type" is null
+    and (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', list_subject_field_definitions.tenant, 'custom_fields.read'), false))
+$$;
+revoke execute on function "app_private"."list_subject_field_definitions"(uuid, text, text) from public, anon;
+grant execute on function "app_private"."list_subject_field_definitions"(uuid, text, text) to authenticated, service_role;
+
+-- The ids of the records of one type whose custom fields hold the values in
+-- fields ({ <key>: value or list }, every key must match). Sensitive and
+-- encrypted fields never match. A list filters on this instead of reading the
+-- tables, which only the block's functions can.
+create or replace function "app_private"."field_filter_subjects"(tenant uuid, subject_type text, fields jsonb)
+returns setof text
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+begin
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', field_filter_subjects.tenant, 'custom_fields.read'), false)) then
+    raise exception 'not allowed to read custom fields' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
+  end if;
+  if jsonb_typeof(field_filter_subjects.fields) is distinct from 'object' then
+    raise exception 'fields is an object of field key to value' using errcode = '22023', hint = 'CUSTOM_FIELD_VALUE_INVALID';
+  end if;
+  return query
+  select m.subject_id from (
+    select y."subject_id" as subject_id, count(distinct f.key) as n
+    from jsonb_each(field_filter_subjects.fields) f
+    join "app_private"."field_definitions" d on d."tenant_id" = field_filter_subjects.tenant
+      and d."entity" = field_filter_subjects.subject_type and d."key" = f.key and not d."sensitive" and not coalesce(d."encrypted", false)
+    join "app_private"."field_values" y on y."definition_id" = d."id"
+      and y."tenant_id" = field_filter_subjects.tenant
+      and y."subject_type" = field_filter_subjects.subject_type
+      and d."scope_type" is null
+      and y."value_text" = any(case when jsonb_typeof(f.value) = 'array' then array(select jsonb_array_elements_text(f.value)) else array[f.value #>> '{}'] end)
+    group by y."subject_id"
+  ) m
+  where m.n = (select count(*) from jsonb_each(field_filter_subjects.fields));
+end;
+$$;
+revoke execute on function "app_private"."field_filter_subjects"(uuid, text, jsonb) from public, anon;
+grant execute on function "app_private"."field_filter_subjects"(uuid, text, jsonb) to authenticated, service_role;
+
+-- The id of the field a list sorts by, or null when the type has no field with
+-- this key that a list may show: a sensitive or encrypted field is never one.
+create or replace function "app_private"."field_sort_definition"(tenant uuid, subject_type text, key text)
+returns uuid
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_id uuid;
+begin
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', field_sort_definition.tenant, 'custom_fields.read'), false)) then
+    raise exception 'not allowed to read custom fields' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
+  end if;
+  select d."id" into v_id from "app_private"."field_definitions" d
+  where d."tenant_id" = field_sort_definition.tenant and d."entity" = field_sort_definition.subject_type
+    and d."key" = field_sort_definition.key and not d."sensitive" and not coalesce(d."encrypted", false);
+  return v_id;
+end;
+$$;
+revoke execute on function "app_private"."field_sort_definition"(uuid, text, text) from public, anon;
+grant execute on function "app_private"."field_sort_definition"(uuid, text, text) to authenticated, service_role;
+
+-- One record's value of a field, for a list that sorts by it. It reads one row
+-- through the key of tenant, record type, record id and field, and answers
+-- null for a sensitive or encrypted field or a caller who may not read fields.
+create or replace function "app_private"."field_sort_value"(tenant uuid, subject_type text, subject_id text, definition uuid)
+returns text
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select y."value_text" from "app_private"."field_values" y
+  join "app_private"."field_definitions" d on d."id" = y."definition_id"
+  where y."tenant_id" = field_sort_value.tenant and y."subject_type" = field_sort_value.subject_type
+    and y."subject_id" = field_sort_value.subject_id and y."definition_id" = field_sort_value.definition
+    and not d."sensitive" and not coalesce(d."encrypted", false)
+    and (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', field_sort_value.tenant, 'custom_fields.read'), false))
+  limit 1
+$$;
+revoke execute on function "app_private"."field_sort_value"(uuid, text, text, uuid) from public, anon;
+grant execute on function "app_private"."field_sort_value"(uuid, text, text, uuid) to authenticated, service_role;
 
 -- Sets a field's rank key, from rankBetween over its neighbours' keys.
 create or replace function "app_private"."rank_field_definition"(definition uuid, rank text)
@@ -3220,6 +3880,9 @@ begin
   end if;
   select "tenant_id" into v_tenant from "app_private"."field_definitions" where "id" = rank_field_definition.definition;
   if not found then
+    raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.read'), false)) then
     raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)) then
@@ -3383,21 +4046,21 @@ create policy bsb_tenant_scope_delete on "app_private"."field_values" as restric
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_061_custom_fields.sql
 -- better-supabase module: custom-fields
 -- @bsb-block-data custom-fields
--- @bsb-hash sha256:2f372e03cc31a3775142510e905c3eac5585015d0adfc00b13e88d16eeb1e378
+-- @bsb-hash sha256:b5449cdf631090bf25ad06038d7dbeb2a4e96cddff399b305e9f7e52018bbe61
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('custom-fields', 4, 'managed')
+values ('custom-fields', 5, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== api schema: schema supabase/schemas/900_better_supabase_061_custom_fields.sql
 -- better-supabase module: custom-fields
--- @bsb-block custom-fields@4 managed
--- @bsb-hash sha256:830ea46aa624d0fe4aaeeb51d06a56580f9c6a5dafbb5136593bb1ba6937f373
+-- @bsb-block custom-fields@5 managed
+-- @bsb-hash sha256:65920a705a22a79953db5cd856782211183a8c90d07c15ddfb994c5cb088f1f7
 -- Field definitions, options and typed values. A sensitive value is readable only with the field's permission. Inline layout stores the definition on the value row.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3453,6 +4116,8 @@ create table "better_supabase"."field_definitions" (
   "encrypted" boolean not null default false,
   "pack" text,
   "pack_version" integer,
+  "scope_type" text,
+  "scope_id" text,
   "rank" text collate "C" not null default 'V',
   unique ("tenant_id", "entity", "key")
 );
@@ -3546,6 +4211,7 @@ begin
   where v."tenant_id" = get_field_values.tenant
     and v."subject_type" = get_field_values.subject_type
     and v."subject_id" = get_field_values.subject_id
+    and d."scope_type" is null
     and (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', get_field_values.tenant, 'custom_fields.read'), false))
     and (not coalesce(d."sensitive", false)
         or coalesce(better_supabase.can('tenant', v."tenant_id", coalesce(d."permission", 'custom_fields.read_sensitive')), false));
@@ -3575,6 +4241,9 @@ begin
   end if;
   if exists (select 1 from "better_supabase"."field_definitions" d where d."id" = set_field_value.definition and not (case d."type" when 'bsn' then "better_supabase"."bsb_valid_bsn"(set_field_value.value) when 'iban' then "better_supabase"."bsb_valid_iban"(set_field_value.value) when 'phone_e164' then set_field_value.value ~* '^\+[1-9][0-9]{1,14}$' else true end)) then
     raise exception 'the value doesn''t match the field''s format' using errcode = '22023', hint = 'CUSTOM_FIELD_VALUE_INVALID';
+  end if;
+  if exists (select 1 from "better_supabase"."field_definitions" d where d."id" = set_field_value.definition and not (d."scope_type" is null)) then
+    raise exception 'the field is scoped to another parent than this record''s' using errcode = '22023', hint = 'CUSTOM_FIELD_SCOPE_MISMATCH';
   end if;
   insert into "better_supabase"."field_values" ("tenant_id", "definition_id", "subject_type", "subject_id", "value_text")
   values (set_field_value.tenant, set_field_value.definition, set_field_value.subject_type, set_field_value.subject_id, set_field_value.value)
@@ -3610,11 +4279,17 @@ begin
   if not found then
     raise exception 'field value not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_VALUE_NOT_FOUND';
   end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.read'), false)) then
+    raise exception 'field value not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_VALUE_NOT_FOUND';
+  end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)) then
     raise exception 'not allowed to set custom fields' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
   end if;
   if exists (select 1 from "better_supabase"."field_definitions" d where d."id" = v_definition and not (case d."type" when 'bsn' then "better_supabase"."bsb_valid_bsn"(update_field_value.value) when 'iban' then "better_supabase"."bsb_valid_iban"(update_field_value.value) when 'phone_e164' then update_field_value.value ~* '^\+[1-9][0-9]{1,14}$' else true end)) then
     raise exception 'the value doesn''t match the field''s format' using errcode = '22023', hint = 'CUSTOM_FIELD_VALUE_INVALID';
+  end if;
+  if exists (select 1 from "better_supabase"."field_definitions" d where d."id" = v_definition and not (d."scope_type" is null)) then
+    raise exception 'the field is scoped to another parent than this record''s' using errcode = '22023', hint = 'CUSTOM_FIELD_SCOPE_MISMATCH';
   end if;
   update "better_supabase"."field_values" set "value_text" = update_field_value.value
   where "id" = update_field_value.value_id;
@@ -3646,6 +4321,9 @@ begin
   if not found then
     raise exception 'field value not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_VALUE_NOT_FOUND';
   end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.read'), false)) then
+    raise exception 'field value not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_VALUE_NOT_FOUND';
+  end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)) then
     raise exception 'not allowed to delete this field value' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
   end if;
@@ -3673,6 +4351,9 @@ begin
   end if;
   select "tenant_id", "archived_at" into v_tenant, v_archived from "better_supabase"."field_definitions" where "id" = archive_field_definition.definition;
   if not found then
+    raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.read'), false)) then
     raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)) then
@@ -3706,6 +4387,9 @@ begin
   end if;
   select "tenant_id", "archived_at" into v_tenant, v_archived from "better_supabase"."field_definitions" where "id" = restore_field_definition.definition;
   if not found then
+    raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.read'), false)) then
     raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)) then
@@ -3742,6 +4426,9 @@ begin
   if not found then
     raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
   end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.read'), false)) then
+    raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
+  end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)) then
     raise exception 'not allowed to purge custom fields' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
   end if;
@@ -3775,6 +4462,8 @@ as $$
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) order by d."rank" collate "C", d."key"), '[]'::jsonb)
@@ -3887,6 +4576,8 @@ begin
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) as j, jsonb_build_array((d."entity")::text, (d."rank" collate "C")::text, (d."key")::text, (d."id")::text) as k
@@ -3923,6 +4614,8 @@ begin
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) as j, jsonb_build_array((d."entity")::text, (d."rank" collate "C")::text, (d."key")::text, (d."id")::text) as k
@@ -3959,6 +4652,8 @@ begin
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) as j, jsonb_build_array((d."entity")::text, (d."key")::text, (d."id")::text) as k
@@ -3995,6 +4690,8 @@ begin
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) as j, jsonb_build_array((d."entity")::text, (d."key")::text, (d."id")::text) as k
@@ -4031,6 +4728,8 @@ begin
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) as j, jsonb_build_array((lower(d."label"))::text, (d."id")::text) as k
@@ -4067,6 +4766,8 @@ begin
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) as j, jsonb_build_array((lower(d."label"))::text, (d."id")::text) as k
@@ -4103,6 +4804,8 @@ begin
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) as j, jsonb_build_array((d."type"::text)::text, (d."id")::text) as k
@@ -4139,6 +4842,8 @@ begin
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) as j, jsonb_build_array((d."type"::text)::text, (d."id")::text) as k
@@ -4175,6 +4880,8 @@ begin
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) as j, jsonb_build_array((d."entity")::text, (d."rank" collate "C")::text, (d."key")::text, (d."id")::text) as k
@@ -4211,6 +4918,8 @@ begin
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) as j, jsonb_build_array((d."entity")::text, (d."rank" collate "C")::text, (d."key")::text, (d."id")::text) as k
@@ -4267,7 +4976,7 @@ begin
     return null;
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'custom_fields.read'), false)) then
-    raise exception 'not allowed to read custom fields' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
+    return null;
   end if;
   return jsonb_build_object(
     'id', v_row."id",
@@ -4280,6 +4989,8 @@ begin
     'encrypted', v_row."encrypted",
     'pack', v_row."pack",
     'packVersion', v_row."pack_version",
+    'scopeType', v_row."scope_type",
+    'scopeId', v_row."scope_id",
     'archivedAt', v_row."archived_at",
     'rank', v_row."rank"
   );
@@ -4287,6 +4998,174 @@ end;
 $$;
 revoke execute on function "better_supabase"."get_field_definition"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_field_definition"(uuid) to authenticated, service_role;
+
+-- Scopes a field to one parent record, such as one pipeline or one project, so
+-- it applies only to the records of that parent. Both arguments null makes it
+-- tenant-wide again. The record type must declare the scope type in
+-- blocks.custom-fields.options.scopes.
+create or replace function "better_supabase"."scope_field_definition"(definition uuid, scope_type text, scope_id text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_tenant uuid;
+  v_entity text;
+  v_before text;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select d."tenant_id", d."entity" into v_tenant, v_entity from "better_supabase"."field_definitions" d where d."id" = scope_field_definition.definition;
+  if not found then
+    raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.read'), false)) then
+    raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)) then
+    raise exception 'not allowed to manage custom fields' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
+  end if;
+  if (scope_field_definition.scope_type is null) <> (scope_field_definition.scope_id is null) then
+    raise exception 'a scope needs both a scope type and a scope id' using errcode = '22023', hint = 'CUSTOM_FIELD_SCOPE_INVALID';
+  end if;
+  if scope_field_definition.scope_type is not null then
+    if btrim(scope_field_definition.scope_id) = '' then
+      raise exception 'a scope needs a scope id' using errcode = '22023', hint = 'CUSTOM_FIELD_SCOPE_INVALID';
+    end if;
+    if not (false) then
+      raise exception 'this record type has no scope of that type' using errcode = '22023', hint = 'CUSTOM_FIELD_SCOPE_INVALID';
+    end if;
+  end if;
+  update "better_supabase"."field_definitions" set "scope_type" = scope_field_definition.scope_type, "scope_id" = scope_field_definition.scope_id
+  where "id" = scope_field_definition.definition;
+  null;
+  return jsonb_build_object('id', scope_field_definition.definition);
+end;
+$$;
+revoke execute on function "better_supabase"."scope_field_definition"(uuid, text, text) from public, anon;
+grant execute on function "better_supabase"."scope_field_definition"(uuid, text, text) to authenticated, service_role;
+
+-- The definitions that apply to one record: the tenant-wide ones of its type
+-- and the ones scoped to a parent the record belongs to.
+create or replace function "better_supabase"."list_subject_field_definitions"(tenant uuid, subject_type text, subject_id text)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id', d."id",
+    'entity', d."entity",
+    'key', d."key",
+    'label', d."label",
+    'type', d."type",
+    'required', d."required",
+    'sensitive', d."sensitive",
+    'encrypted', d."encrypted",
+    'pack', d."pack",
+    'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
+    'archivedAt', d."archived_at",
+    'rank', d."rank"
+  ) order by d."rank" collate "C", d."key"), '[]'::jsonb)
+  from "better_supabase"."field_definitions" d
+  where d."tenant_id" = list_subject_field_definitions.tenant
+    and d."entity" = list_subject_field_definitions.subject_type
+    and d."archived_at" is null
+    and d."scope_type" is null
+    and (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', list_subject_field_definitions.tenant, 'custom_fields.read'), false))
+$$;
+revoke execute on function "better_supabase"."list_subject_field_definitions"(uuid, text, text) from public, anon;
+grant execute on function "better_supabase"."list_subject_field_definitions"(uuid, text, text) to authenticated, service_role;
+
+-- The ids of the records of one type whose custom fields hold the values in
+-- fields ({ <key>: value or list }, every key must match). Sensitive and
+-- encrypted fields never match. A list filters on this instead of reading the
+-- tables, which only the block's functions can.
+create or replace function "better_supabase"."field_filter_subjects"(tenant uuid, subject_type text, fields jsonb)
+returns setof text
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+begin
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', field_filter_subjects.tenant, 'custom_fields.read'), false)) then
+    raise exception 'not allowed to read custom fields' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
+  end if;
+  if jsonb_typeof(field_filter_subjects.fields) is distinct from 'object' then
+    raise exception 'fields is an object of field key to value' using errcode = '22023', hint = 'CUSTOM_FIELD_VALUE_INVALID';
+  end if;
+  return query
+  select m.subject_id from (
+    select y."subject_id" as subject_id, count(distinct f.key) as n
+    from jsonb_each(field_filter_subjects.fields) f
+    join "better_supabase"."field_definitions" d on d."tenant_id" = field_filter_subjects.tenant
+      and d."entity" = field_filter_subjects.subject_type and d."key" = f.key and not d."sensitive" and not coalesce(d."encrypted", false)
+    join "better_supabase"."field_values" y on y."definition_id" = d."id"
+      and y."tenant_id" = field_filter_subjects.tenant
+      and y."subject_type" = field_filter_subjects.subject_type
+      and d."scope_type" is null
+      and y."value_text" = any(case when jsonb_typeof(f.value) = 'array' then array(select jsonb_array_elements_text(f.value)) else array[f.value #>> '{}'] end)
+    group by y."subject_id"
+  ) m
+  where m.n = (select count(*) from jsonb_each(field_filter_subjects.fields));
+end;
+$$;
+revoke execute on function "better_supabase"."field_filter_subjects"(uuid, text, jsonb) from public, anon;
+grant execute on function "better_supabase"."field_filter_subjects"(uuid, text, jsonb) to authenticated, service_role;
+
+-- The id of the field a list sorts by, or null when the type has no field with
+-- this key that a list may show: a sensitive or encrypted field is never one.
+create or replace function "better_supabase"."field_sort_definition"(tenant uuid, subject_type text, key text)
+returns uuid
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_id uuid;
+begin
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', field_sort_definition.tenant, 'custom_fields.read'), false)) then
+    raise exception 'not allowed to read custom fields' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
+  end if;
+  select d."id" into v_id from "better_supabase"."field_definitions" d
+  where d."tenant_id" = field_sort_definition.tenant and d."entity" = field_sort_definition.subject_type
+    and d."key" = field_sort_definition.key and not d."sensitive" and not coalesce(d."encrypted", false);
+  return v_id;
+end;
+$$;
+revoke execute on function "better_supabase"."field_sort_definition"(uuid, text, text) from public, anon;
+grant execute on function "better_supabase"."field_sort_definition"(uuid, text, text) to authenticated, service_role;
+
+-- One record's value of a field, for a list that sorts by it. It reads one row
+-- through the key of tenant, record type, record id and field, and answers
+-- null for a sensitive or encrypted field or a caller who may not read fields.
+create or replace function "better_supabase"."field_sort_value"(tenant uuid, subject_type text, subject_id text, definition uuid)
+returns text
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select y."value_text" from "better_supabase"."field_values" y
+  join "better_supabase"."field_definitions" d on d."id" = y."definition_id"
+  where y."tenant_id" = field_sort_value.tenant and y."subject_type" = field_sort_value.subject_type
+    and y."subject_id" = field_sort_value.subject_id and y."definition_id" = field_sort_value.definition
+    and not d."sensitive" and not coalesce(d."encrypted", false)
+    and (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', field_sort_value.tenant, 'custom_fields.read'), false))
+  limit 1
+$$;
+revoke execute on function "better_supabase"."field_sort_value"(uuid, text, text, uuid) from public, anon;
+grant execute on function "better_supabase"."field_sort_value"(uuid, text, text, uuid) to authenticated, service_role;
 
 -- Sets a field's rank key, from rankBetween over its neighbours' keys.
 create or replace function "better_supabase"."rank_field_definition"(definition uuid, rank text)
@@ -4306,6 +5185,9 @@ begin
   end if;
   select "tenant_id" into v_tenant from "better_supabase"."field_definitions" where "id" = rank_field_definition.definition;
   if not found then
+    raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.read'), false)) then
     raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)) then
@@ -4593,6 +5475,55 @@ as $$ select "better_supabase"."get_field_definition"($1) $$;
 revoke execute on function "api"."get_field_definition"(uuid) from public, anon;
 grant execute on function "api"."get_field_definition"(uuid) to authenticated, service_role;
 
+create or replace function "api"."scope_field_definition"(definition uuid, scope_type text, scope_id text)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."scope_field_definition"($1, $2, $3) $$;
+revoke execute on function "api"."scope_field_definition"(uuid, text, text) from public, anon;
+grant execute on function "api"."scope_field_definition"(uuid, text, text) to authenticated, service_role;
+
+create or replace function "api"."list_subject_field_definitions"(tenant uuid, subject_type text, subject_id text)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."list_subject_field_definitions"($1, $2, $3) $$;
+revoke execute on function "api"."list_subject_field_definitions"(uuid, text, text) from public, anon;
+grant execute on function "api"."list_subject_field_definitions"(uuid, text, text) to authenticated, service_role;
+
+create or replace function "api"."field_filter_subjects"(tenant uuid, subject_type text, fields jsonb)
+returns setof text
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select * from "better_supabase"."field_filter_subjects"($1, $2, $3) $$;
+revoke execute on function "api"."field_filter_subjects"(uuid, text, jsonb) from public, anon;
+grant execute on function "api"."field_filter_subjects"(uuid, text, jsonb) to authenticated, service_role;
+
+create or replace function "api"."field_sort_definition"(tenant uuid, subject_type text, key text)
+returns uuid
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."field_sort_definition"($1, $2, $3) $$;
+revoke execute on function "api"."field_sort_definition"(uuid, text, text) from public, anon;
+grant execute on function "api"."field_sort_definition"(uuid, text, text) to authenticated, service_role;
+
+create or replace function "api"."field_sort_value"(tenant uuid, subject_type text, subject_id text, definition uuid)
+returns text
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."field_sort_value"($1, $2, $3, $4) $$;
+revoke execute on function "api"."field_sort_value"(uuid, text, text, uuid) from public, anon;
+grant execute on function "api"."field_sort_value"(uuid, text, text, uuid) to authenticated, service_role;
+
 create or replace function "api"."rank_field_definition"(definition uuid, rank text)
 returns boolean
 language sql
@@ -4614,21 +5545,21 @@ grant execute on function "api"."install_field_pack"(uuid, jsonb) to authenticat
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_061_custom_fields.sql
 -- better-supabase module: custom-fields
 -- @bsb-block-data custom-fields
--- @bsb-hash sha256:2f372e03cc31a3775142510e905c3eac5585015d0adfc00b13e88d16eeb1e378
+-- @bsb-hash sha256:b5449cdf631090bf25ad06038d7dbeb2a4e96cddff399b305e9f7e52018bbe61
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('custom-fields', 4, 'managed')
+values ('custom-fields', 5, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_061_custom_fields.sql
 -- better-supabase module: custom-fields
--- @bsb-block custom-fields@4 managed
--- @bsb-hash sha256:0382a3bdf2bffd8b1e86afe7553c8ca1592446c1195bc6621367239e87a88a7f
+-- @bsb-block custom-fields@5 managed
+-- @bsb-hash sha256:7ab6089275a631d24e0553183269468a94c9ff7de07595c424d372cca89282cf
 -- Field definitions, options and typed values. A sensitive value is readable only with the field's permission. Inline layout stores the definition on the value row.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4684,6 +5615,8 @@ alter table "better_supabase"."field_definitions" add column if not exists "perm
 alter table "better_supabase"."field_definitions" add column if not exists "encrypted" boolean not null default false;
 alter table "better_supabase"."field_definitions" add column if not exists "pack" text;
 alter table "better_supabase"."field_definitions" add column if not exists "pack_version" integer;
+alter table "better_supabase"."field_definitions" add column if not exists "scope_type" text;
+alter table "better_supabase"."field_definitions" add column if not exists "scope_id" text;
 alter table "better_supabase"."field_definitions" add column if not exists "rank" text collate "C" not null default 'V';
 alter table "better_supabase"."field_definitions" enable row level security;
 grant select on "better_supabase"."field_definitions" to authenticated;
@@ -4769,6 +5702,7 @@ begin
   where v."tenant_id" = get_field_values.tenant
     and v."subject_type" = get_field_values.subject_type
     and v."subject_id" = get_field_values.subject_id
+    and d."scope_type" is null
     and (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', get_field_values.tenant, 'custom_fields.read'), false))
     and (not coalesce(d."sensitive", false)
         or coalesce(better_supabase.can('tenant', v."tenant_id", coalesce(d."permission", 'custom_fields.read_sensitive')), false));
@@ -4798,6 +5732,9 @@ begin
   end if;
   if exists (select 1 from "better_supabase"."field_definitions" d where d."id" = set_field_value.definition and not (case d."type" when 'bsn' then "better_supabase"."bsb_valid_bsn"(set_field_value.value) when 'iban' then "better_supabase"."bsb_valid_iban"(set_field_value.value) when 'phone_e164' then set_field_value.value ~* '^\+[1-9][0-9]{1,14}$' else true end)) then
     raise exception 'the value doesn''t match the field''s format' using errcode = '22023', hint = 'CUSTOM_FIELD_VALUE_INVALID';
+  end if;
+  if exists (select 1 from "better_supabase"."field_definitions" d where d."id" = set_field_value.definition and not (d."scope_type" is null)) then
+    raise exception 'the field is scoped to another parent than this record''s' using errcode = '22023', hint = 'CUSTOM_FIELD_SCOPE_MISMATCH';
   end if;
   insert into "better_supabase"."field_values" ("tenant_id", "definition_id", "subject_type", "subject_id", "value_text")
   values (set_field_value.tenant, set_field_value.definition, set_field_value.subject_type, set_field_value.subject_id, set_field_value.value)
@@ -4833,11 +5770,17 @@ begin
   if not found then
     raise exception 'field value not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_VALUE_NOT_FOUND';
   end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.read'), false)) then
+    raise exception 'field value not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_VALUE_NOT_FOUND';
+  end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)) then
     raise exception 'not allowed to set custom fields' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
   end if;
   if exists (select 1 from "better_supabase"."field_definitions" d where d."id" = v_definition and not (case d."type" when 'bsn' then "better_supabase"."bsb_valid_bsn"(update_field_value.value) when 'iban' then "better_supabase"."bsb_valid_iban"(update_field_value.value) when 'phone_e164' then update_field_value.value ~* '^\+[1-9][0-9]{1,14}$' else true end)) then
     raise exception 'the value doesn''t match the field''s format' using errcode = '22023', hint = 'CUSTOM_FIELD_VALUE_INVALID';
+  end if;
+  if exists (select 1 from "better_supabase"."field_definitions" d where d."id" = v_definition and not (d."scope_type" is null)) then
+    raise exception 'the field is scoped to another parent than this record''s' using errcode = '22023', hint = 'CUSTOM_FIELD_SCOPE_MISMATCH';
   end if;
   update "better_supabase"."field_values" set "value_text" = update_field_value.value
   where "id" = update_field_value.value_id;
@@ -4869,6 +5812,9 @@ begin
   if not found then
     raise exception 'field value not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_VALUE_NOT_FOUND';
   end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.read'), false)) then
+    raise exception 'field value not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_VALUE_NOT_FOUND';
+  end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)) then
     raise exception 'not allowed to delete this field value' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
   end if;
@@ -4896,6 +5842,9 @@ begin
   end if;
   select "tenant_id", "archived_at" into v_tenant, v_archived from "better_supabase"."field_definitions" where "id" = archive_field_definition.definition;
   if not found then
+    raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.read'), false)) then
     raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)) then
@@ -4929,6 +5878,9 @@ begin
   end if;
   select "tenant_id", "archived_at" into v_tenant, v_archived from "better_supabase"."field_definitions" where "id" = restore_field_definition.definition;
   if not found then
+    raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.read'), false)) then
     raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)) then
@@ -4965,6 +5917,9 @@ begin
   if not found then
     raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
   end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.read'), false)) then
+    raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
+  end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)) then
     raise exception 'not allowed to purge custom fields' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
   end if;
@@ -4998,6 +5953,8 @@ as $$
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) order by d."rank" collate "C", d."key"), '[]'::jsonb)
@@ -5110,6 +6067,8 @@ begin
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) as j, jsonb_build_array((d."entity")::text, (d."rank" collate "C")::text, (d."key")::text, (d."id")::text) as k
@@ -5146,6 +6105,8 @@ begin
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) as j, jsonb_build_array((d."entity")::text, (d."rank" collate "C")::text, (d."key")::text, (d."id")::text) as k
@@ -5182,6 +6143,8 @@ begin
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) as j, jsonb_build_array((d."entity")::text, (d."key")::text, (d."id")::text) as k
@@ -5218,6 +6181,8 @@ begin
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) as j, jsonb_build_array((d."entity")::text, (d."key")::text, (d."id")::text) as k
@@ -5254,6 +6219,8 @@ begin
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) as j, jsonb_build_array((lower(d."label"))::text, (d."id")::text) as k
@@ -5290,6 +6257,8 @@ begin
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) as j, jsonb_build_array((lower(d."label"))::text, (d."id")::text) as k
@@ -5326,6 +6295,8 @@ begin
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) as j, jsonb_build_array((d."type"::text)::text, (d."id")::text) as k
@@ -5362,6 +6333,8 @@ begin
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) as j, jsonb_build_array((d."type"::text)::text, (d."id")::text) as k
@@ -5398,6 +6371,8 @@ begin
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) as j, jsonb_build_array((d."entity")::text, (d."rank" collate "C")::text, (d."key")::text, (d."id")::text) as k
@@ -5434,6 +6409,8 @@ begin
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) as j, jsonb_build_array((d."entity")::text, (d."rank" collate "C")::text, (d."key")::text, (d."id")::text) as k
@@ -5490,7 +6467,7 @@ begin
     return null;
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'custom_fields.read'), false)) then
-    raise exception 'not allowed to read custom fields' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
+    return null;
   end if;
   return jsonb_build_object(
     'id', v_row."id",
@@ -5503,6 +6480,8 @@ begin
     'encrypted', v_row."encrypted",
     'pack', v_row."pack",
     'packVersion', v_row."pack_version",
+    'scopeType', v_row."scope_type",
+    'scopeId', v_row."scope_id",
     'archivedAt', v_row."archived_at",
     'rank', v_row."rank"
   );
@@ -5510,6 +6489,174 @@ end;
 $$;
 revoke execute on function "better_supabase"."get_field_definition"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_field_definition"(uuid) to authenticated, service_role;
+
+-- Scopes a field to one parent record, such as one pipeline or one project, so
+-- it applies only to the records of that parent. Both arguments null makes it
+-- tenant-wide again. The record type must declare the scope type in
+-- blocks.custom-fields.options.scopes.
+create or replace function "better_supabase"."scope_field_definition"(definition uuid, scope_type text, scope_id text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_tenant uuid;
+  v_entity text;
+  v_before text;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select d."tenant_id", d."entity" into v_tenant, v_entity from "better_supabase"."field_definitions" d where d."id" = scope_field_definition.definition;
+  if not found then
+    raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.read'), false)) then
+    raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)) then
+    raise exception 'not allowed to manage custom fields' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
+  end if;
+  if (scope_field_definition.scope_type is null) <> (scope_field_definition.scope_id is null) then
+    raise exception 'a scope needs both a scope type and a scope id' using errcode = '22023', hint = 'CUSTOM_FIELD_SCOPE_INVALID';
+  end if;
+  if scope_field_definition.scope_type is not null then
+    if btrim(scope_field_definition.scope_id) = '' then
+      raise exception 'a scope needs a scope id' using errcode = '22023', hint = 'CUSTOM_FIELD_SCOPE_INVALID';
+    end if;
+    if not (false) then
+      raise exception 'this record type has no scope of that type' using errcode = '22023', hint = 'CUSTOM_FIELD_SCOPE_INVALID';
+    end if;
+  end if;
+  update "better_supabase"."field_definitions" set "scope_type" = scope_field_definition.scope_type, "scope_id" = scope_field_definition.scope_id
+  where "id" = scope_field_definition.definition;
+  null;
+  return jsonb_build_object('id', scope_field_definition.definition);
+end;
+$$;
+revoke execute on function "better_supabase"."scope_field_definition"(uuid, text, text) from public, anon;
+grant execute on function "better_supabase"."scope_field_definition"(uuid, text, text) to authenticated, service_role;
+
+-- The definitions that apply to one record: the tenant-wide ones of its type
+-- and the ones scoped to a parent the record belongs to.
+create or replace function "better_supabase"."list_subject_field_definitions"(tenant uuid, subject_type text, subject_id text)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id', d."id",
+    'entity', d."entity",
+    'key', d."key",
+    'label', d."label",
+    'type', d."type",
+    'required', d."required",
+    'sensitive', d."sensitive",
+    'encrypted', d."encrypted",
+    'pack', d."pack",
+    'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
+    'archivedAt', d."archived_at",
+    'rank', d."rank"
+  ) order by d."rank" collate "C", d."key"), '[]'::jsonb)
+  from "better_supabase"."field_definitions" d
+  where d."tenant_id" = list_subject_field_definitions.tenant
+    and d."entity" = list_subject_field_definitions.subject_type
+    and d."archived_at" is null
+    and d."scope_type" is null
+    and (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', list_subject_field_definitions.tenant, 'custom_fields.read'), false))
+$$;
+revoke execute on function "better_supabase"."list_subject_field_definitions"(uuid, text, text) from public, anon;
+grant execute on function "better_supabase"."list_subject_field_definitions"(uuid, text, text) to authenticated, service_role;
+
+-- The ids of the records of one type whose custom fields hold the values in
+-- fields ({ <key>: value or list }, every key must match). Sensitive and
+-- encrypted fields never match. A list filters on this instead of reading the
+-- tables, which only the block's functions can.
+create or replace function "better_supabase"."field_filter_subjects"(tenant uuid, subject_type text, fields jsonb)
+returns setof text
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+begin
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', field_filter_subjects.tenant, 'custom_fields.read'), false)) then
+    raise exception 'not allowed to read custom fields' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
+  end if;
+  if jsonb_typeof(field_filter_subjects.fields) is distinct from 'object' then
+    raise exception 'fields is an object of field key to value' using errcode = '22023', hint = 'CUSTOM_FIELD_VALUE_INVALID';
+  end if;
+  return query
+  select m.subject_id from (
+    select y."subject_id" as subject_id, count(distinct f.key) as n
+    from jsonb_each(field_filter_subjects.fields) f
+    join "better_supabase"."field_definitions" d on d."tenant_id" = field_filter_subjects.tenant
+      and d."entity" = field_filter_subjects.subject_type and d."key" = f.key and not d."sensitive" and not coalesce(d."encrypted", false)
+    join "better_supabase"."field_values" y on y."definition_id" = d."id"
+      and y."tenant_id" = field_filter_subjects.tenant
+      and y."subject_type" = field_filter_subjects.subject_type
+      and d."scope_type" is null
+      and y."value_text" = any(case when jsonb_typeof(f.value) = 'array' then array(select jsonb_array_elements_text(f.value)) else array[f.value #>> '{}'] end)
+    group by y."subject_id"
+  ) m
+  where m.n = (select count(*) from jsonb_each(field_filter_subjects.fields));
+end;
+$$;
+revoke execute on function "better_supabase"."field_filter_subjects"(uuid, text, jsonb) from public, anon;
+grant execute on function "better_supabase"."field_filter_subjects"(uuid, text, jsonb) to authenticated, service_role;
+
+-- The id of the field a list sorts by, or null when the type has no field with
+-- this key that a list may show: a sensitive or encrypted field is never one.
+create or replace function "better_supabase"."field_sort_definition"(tenant uuid, subject_type text, key text)
+returns uuid
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_id uuid;
+begin
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', field_sort_definition.tenant, 'custom_fields.read'), false)) then
+    raise exception 'not allowed to read custom fields' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
+  end if;
+  select d."id" into v_id from "better_supabase"."field_definitions" d
+  where d."tenant_id" = field_sort_definition.tenant and d."entity" = field_sort_definition.subject_type
+    and d."key" = field_sort_definition.key and not d."sensitive" and not coalesce(d."encrypted", false);
+  return v_id;
+end;
+$$;
+revoke execute on function "better_supabase"."field_sort_definition"(uuid, text, text) from public, anon;
+grant execute on function "better_supabase"."field_sort_definition"(uuid, text, text) to authenticated, service_role;
+
+-- One record's value of a field, for a list that sorts by it. It reads one row
+-- through the key of tenant, record type, record id and field, and answers
+-- null for a sensitive or encrypted field or a caller who may not read fields.
+create or replace function "better_supabase"."field_sort_value"(tenant uuid, subject_type text, subject_id text, definition uuid)
+returns text
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select y."value_text" from "better_supabase"."field_values" y
+  join "better_supabase"."field_definitions" d on d."id" = y."definition_id"
+  where y."tenant_id" = field_sort_value.tenant and y."subject_type" = field_sort_value.subject_type
+    and y."subject_id" = field_sort_value.subject_id and y."definition_id" = field_sort_value.definition
+    and not d."sensitive" and not coalesce(d."encrypted", false)
+    and (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', field_sort_value.tenant, 'custom_fields.read'), false))
+  limit 1
+$$;
+revoke execute on function "better_supabase"."field_sort_value"(uuid, text, text, uuid) from public, anon;
+grant execute on function "better_supabase"."field_sort_value"(uuid, text, text, uuid) to authenticated, service_role;
 
 -- Sets a field's rank key, from rankBetween over its neighbours' keys.
 create or replace function "better_supabase"."rank_field_definition"(definition uuid, rank text)
@@ -5529,6 +6676,9 @@ begin
   end if;
   select "tenant_id" into v_tenant from "better_supabase"."field_definitions" where "id" = rank_field_definition.definition;
   if not found then
+    raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.read'), false)) then
     raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)) then
@@ -5692,21 +6842,21 @@ create policy bsb_tenant_scope_delete on "better_supabase"."field_values" as res
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_061_custom_fields.sql
 -- better-supabase module: custom-fields
 -- @bsb-block-data custom-fields
--- @bsb-hash sha256:2f372e03cc31a3775142510e905c3eac5585015d0adfc00b13e88d16eeb1e378
+-- @bsb-hash sha256:b5449cdf631090bf25ad06038d7dbeb2a4e96cddff399b305e9f7e52018bbe61
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('custom-fields', 4, 'managed')
+values ('custom-fields', 5, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_061_custom_fields.sql
 -- better-supabase module: custom-fields
--- @bsb-block custom-fields@4 managed
--- @bsb-hash sha256:62ef7d0645af2718a74a960b8d7789fe2e53517f76c32993b49e0e0206e9be6b
+-- @bsb-block custom-fields@5 managed
+-- @bsb-hash sha256:2c986b09d66b72ebfbeffbdb85a7df0b66c304a3d4f8bc5be314bca0fb57cdc7
 -- Field definitions, options and typed values. A sensitive value is readable only with the field's permission. Inline layout stores the definition on the value row.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5762,6 +6912,8 @@ create table "better_supabase"."field_definitions" (
   "encrypted" boolean not null default false,
   "pack" text,
   "pack_version" integer,
+  "scope_type" text,
+  "scope_id" text,
   "rank" text collate "C" not null default 'V',
   unique ("org_id", "entity", "key")
 );
@@ -5855,6 +7007,7 @@ begin
   where v."org_id" = get_field_values.tenant
     and v."subject_type" = get_field_values.subject_type
     and v."subject_id" = get_field_values.subject_id
+    and d."scope_type" is null
     and (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', get_field_values.tenant, 'custom_fields.read'), false))
     and (not coalesce(d."sensitive", false)
         or coalesce(better_supabase.can('tenant', v."org_id", coalesce(d."permission", 'custom_fields.read_sensitive')), false));
@@ -5884,6 +7037,9 @@ begin
   end if;
   if exists (select 1 from "better_supabase"."field_definitions" d where d."id" = set_field_value.definition and not (case d."type" when 'bsn' then "better_supabase"."bsb_valid_bsn"(set_field_value.value) when 'iban' then "better_supabase"."bsb_valid_iban"(set_field_value.value) when 'phone_e164' then set_field_value.value ~* '^\+[1-9][0-9]{1,14}$' else true end)) then
     raise exception 'the value doesn''t match the field''s format' using errcode = '22023', hint = 'CUSTOM_FIELD_VALUE_INVALID';
+  end if;
+  if exists (select 1 from "better_supabase"."field_definitions" d where d."id" = set_field_value.definition and not (d."scope_type" is null)) then
+    raise exception 'the field is scoped to another parent than this record''s' using errcode = '22023', hint = 'CUSTOM_FIELD_SCOPE_MISMATCH';
   end if;
   insert into "better_supabase"."field_values" ("org_id", "definition_id", "subject_type", "subject_id", "value_text")
   values (set_field_value.tenant, set_field_value.definition, set_field_value.subject_type, set_field_value.subject_id, set_field_value.value)
@@ -5919,11 +7075,17 @@ begin
   if not found then
     raise exception 'field value not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_VALUE_NOT_FOUND';
   end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.read'), false)) then
+    raise exception 'field value not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_VALUE_NOT_FOUND';
+  end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)) then
     raise exception 'not allowed to set custom fields' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
   end if;
   if exists (select 1 from "better_supabase"."field_definitions" d where d."id" = v_definition and not (case d."type" when 'bsn' then "better_supabase"."bsb_valid_bsn"(update_field_value.value) when 'iban' then "better_supabase"."bsb_valid_iban"(update_field_value.value) when 'phone_e164' then update_field_value.value ~* '^\+[1-9][0-9]{1,14}$' else true end)) then
     raise exception 'the value doesn''t match the field''s format' using errcode = '22023', hint = 'CUSTOM_FIELD_VALUE_INVALID';
+  end if;
+  if exists (select 1 from "better_supabase"."field_definitions" d where d."id" = v_definition and not (d."scope_type" is null)) then
+    raise exception 'the field is scoped to another parent than this record''s' using errcode = '22023', hint = 'CUSTOM_FIELD_SCOPE_MISMATCH';
   end if;
   update "better_supabase"."field_values" set "value_text" = update_field_value.value
   where "id" = update_field_value.value_id;
@@ -5955,6 +7117,9 @@ begin
   if not found then
     raise exception 'field value not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_VALUE_NOT_FOUND';
   end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.read'), false)) then
+    raise exception 'field value not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_VALUE_NOT_FOUND';
+  end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)) then
     raise exception 'not allowed to delete this field value' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
   end if;
@@ -5982,6 +7147,9 @@ begin
   end if;
   select "org_id", "archived_at" into v_tenant, v_archived from "better_supabase"."field_definitions" where "id" = archive_field_definition.definition;
   if not found then
+    raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.read'), false)) then
     raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)) then
@@ -6015,6 +7183,9 @@ begin
   end if;
   select "org_id", "archived_at" into v_tenant, v_archived from "better_supabase"."field_definitions" where "id" = restore_field_definition.definition;
   if not found then
+    raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.read'), false)) then
     raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)) then
@@ -6051,6 +7222,9 @@ begin
   if not found then
     raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
   end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.read'), false)) then
+    raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
+  end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)) then
     raise exception 'not allowed to purge custom fields' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
   end if;
@@ -6084,6 +7258,8 @@ as $$
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) order by d."rank" collate "C", d."key"), '[]'::jsonb)
@@ -6196,6 +7372,8 @@ begin
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) as j, jsonb_build_array((d."entity")::text, (d."rank" collate "C")::text, (d."key")::text, (d."id")::text) as k
@@ -6232,6 +7410,8 @@ begin
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) as j, jsonb_build_array((d."entity")::text, (d."rank" collate "C")::text, (d."key")::text, (d."id")::text) as k
@@ -6268,6 +7448,8 @@ begin
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) as j, jsonb_build_array((d."entity")::text, (d."key")::text, (d."id")::text) as k
@@ -6304,6 +7486,8 @@ begin
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) as j, jsonb_build_array((d."entity")::text, (d."key")::text, (d."id")::text) as k
@@ -6340,6 +7524,8 @@ begin
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) as j, jsonb_build_array((lower(d."label"))::text, (d."id")::text) as k
@@ -6376,6 +7562,8 @@ begin
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) as j, jsonb_build_array((lower(d."label"))::text, (d."id")::text) as k
@@ -6412,6 +7600,8 @@ begin
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) as j, jsonb_build_array((d."type"::text)::text, (d."id")::text) as k
@@ -6448,6 +7638,8 @@ begin
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) as j, jsonb_build_array((d."type"::text)::text, (d."id")::text) as k
@@ -6484,6 +7676,8 @@ begin
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) as j, jsonb_build_array((d."entity")::text, (d."rank" collate "C")::text, (d."key")::text, (d."id")::text) as k
@@ -6520,6 +7714,8 @@ begin
     'encrypted', d."encrypted",
     'pack', d."pack",
     'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
     'archivedAt', d."archived_at",
     'rank', d."rank"
   ) as j, jsonb_build_array((d."entity")::text, (d."rank" collate "C")::text, (d."key")::text, (d."id")::text) as k
@@ -6576,7 +7772,7 @@ begin
     return null;
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_row."org_id", 'custom_fields.read'), false)) then
-    raise exception 'not allowed to read custom fields' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
+    return null;
   end if;
   return jsonb_build_object(
     'id', v_row."id",
@@ -6589,6 +7785,8 @@ begin
     'encrypted', v_row."encrypted",
     'pack', v_row."pack",
     'packVersion', v_row."pack_version",
+    'scopeType', v_row."scope_type",
+    'scopeId', v_row."scope_id",
     'archivedAt', v_row."archived_at",
     'rank', v_row."rank"
   );
@@ -6596,6 +7794,174 @@ end;
 $$;
 revoke execute on function "better_supabase"."get_field_definition"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_field_definition"(uuid) to authenticated, service_role;
+
+-- Scopes a field to one parent record, such as one pipeline or one project, so
+-- it applies only to the records of that parent. Both arguments null makes it
+-- tenant-wide again. The record type must declare the scope type in
+-- blocks.custom-fields.options.scopes.
+create or replace function "better_supabase"."scope_field_definition"(definition uuid, scope_type text, scope_id text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_tenant uuid;
+  v_entity text;
+  v_before text;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select d."org_id", d."entity" into v_tenant, v_entity from "better_supabase"."field_definitions" d where d."id" = scope_field_definition.definition;
+  if not found then
+    raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.read'), false)) then
+    raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)) then
+    raise exception 'not allowed to manage custom fields' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
+  end if;
+  if (scope_field_definition.scope_type is null) <> (scope_field_definition.scope_id is null) then
+    raise exception 'a scope needs both a scope type and a scope id' using errcode = '22023', hint = 'CUSTOM_FIELD_SCOPE_INVALID';
+  end if;
+  if scope_field_definition.scope_type is not null then
+    if btrim(scope_field_definition.scope_id) = '' then
+      raise exception 'a scope needs a scope id' using errcode = '22023', hint = 'CUSTOM_FIELD_SCOPE_INVALID';
+    end if;
+    if not (false) then
+      raise exception 'this record type has no scope of that type' using errcode = '22023', hint = 'CUSTOM_FIELD_SCOPE_INVALID';
+    end if;
+  end if;
+  update "better_supabase"."field_definitions" set "scope_type" = scope_field_definition.scope_type, "scope_id" = scope_field_definition.scope_id
+  where "id" = scope_field_definition.definition;
+  null;
+  return jsonb_build_object('id', scope_field_definition.definition);
+end;
+$$;
+revoke execute on function "better_supabase"."scope_field_definition"(uuid, text, text) from public, anon;
+grant execute on function "better_supabase"."scope_field_definition"(uuid, text, text) to authenticated, service_role;
+
+-- The definitions that apply to one record: the tenant-wide ones of its type
+-- and the ones scoped to a parent the record belongs to.
+create or replace function "better_supabase"."list_subject_field_definitions"(tenant uuid, subject_type text, subject_id text)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id', d."id",
+    'entity', d."entity",
+    'key', d."key",
+    'label', d."label",
+    'type', d."type",
+    'required', d."required",
+    'sensitive', d."sensitive",
+    'encrypted', d."encrypted",
+    'pack', d."pack",
+    'packVersion', d."pack_version",
+    'scopeType', d."scope_type",
+    'scopeId', d."scope_id",
+    'archivedAt', d."archived_at",
+    'rank', d."rank"
+  ) order by d."rank" collate "C", d."key"), '[]'::jsonb)
+  from "better_supabase"."field_definitions" d
+  where d."org_id" = list_subject_field_definitions.tenant
+    and d."entity" = list_subject_field_definitions.subject_type
+    and d."archived_at" is null
+    and d."scope_type" is null
+    and (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', list_subject_field_definitions.tenant, 'custom_fields.read'), false))
+$$;
+revoke execute on function "better_supabase"."list_subject_field_definitions"(uuid, text, text) from public, anon;
+grant execute on function "better_supabase"."list_subject_field_definitions"(uuid, text, text) to authenticated, service_role;
+
+-- The ids of the records of one type whose custom fields hold the values in
+-- fields ({ <key>: value or list }, every key must match). Sensitive and
+-- encrypted fields never match. A list filters on this instead of reading the
+-- tables, which only the block's functions can.
+create or replace function "better_supabase"."field_filter_subjects"(tenant uuid, subject_type text, fields jsonb)
+returns setof text
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+begin
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', field_filter_subjects.tenant, 'custom_fields.read'), false)) then
+    raise exception 'not allowed to read custom fields' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
+  end if;
+  if jsonb_typeof(field_filter_subjects.fields) is distinct from 'object' then
+    raise exception 'fields is an object of field key to value' using errcode = '22023', hint = 'CUSTOM_FIELD_VALUE_INVALID';
+  end if;
+  return query
+  select m.subject_id from (
+    select y."subject_id" as subject_id, count(distinct f.key) as n
+    from jsonb_each(field_filter_subjects.fields) f
+    join "better_supabase"."field_definitions" d on d."org_id" = field_filter_subjects.tenant
+      and d."entity" = field_filter_subjects.subject_type and d."key" = f.key and not d."sensitive" and not coalesce(d."encrypted", false)
+    join "better_supabase"."field_values" y on y."definition_id" = d."id"
+      and y."org_id" = field_filter_subjects.tenant
+      and y."subject_type" = field_filter_subjects.subject_type
+      and d."scope_type" is null
+      and y."value_text" = any(case when jsonb_typeof(f.value) = 'array' then array(select jsonb_array_elements_text(f.value)) else array[f.value #>> '{}'] end)
+    group by y."subject_id"
+  ) m
+  where m.n = (select count(*) from jsonb_each(field_filter_subjects.fields));
+end;
+$$;
+revoke execute on function "better_supabase"."field_filter_subjects"(uuid, text, jsonb) from public, anon;
+grant execute on function "better_supabase"."field_filter_subjects"(uuid, text, jsonb) to authenticated, service_role;
+
+-- The id of the field a list sorts by, or null when the type has no field with
+-- this key that a list may show: a sensitive or encrypted field is never one.
+create or replace function "better_supabase"."field_sort_definition"(tenant uuid, subject_type text, key text)
+returns uuid
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_id uuid;
+begin
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', field_sort_definition.tenant, 'custom_fields.read'), false)) then
+    raise exception 'not allowed to read custom fields' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
+  end if;
+  select d."id" into v_id from "better_supabase"."field_definitions" d
+  where d."org_id" = field_sort_definition.tenant and d."entity" = field_sort_definition.subject_type
+    and d."key" = field_sort_definition.key and not d."sensitive" and not coalesce(d."encrypted", false);
+  return v_id;
+end;
+$$;
+revoke execute on function "better_supabase"."field_sort_definition"(uuid, text, text) from public, anon;
+grant execute on function "better_supabase"."field_sort_definition"(uuid, text, text) to authenticated, service_role;
+
+-- One record's value of a field, for a list that sorts by it. It reads one row
+-- through the key of tenant, record type, record id and field, and answers
+-- null for a sensitive or encrypted field or a caller who may not read fields.
+create or replace function "better_supabase"."field_sort_value"(tenant uuid, subject_type text, subject_id text, definition uuid)
+returns text
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select y."value_text" from "better_supabase"."field_values" y
+  join "better_supabase"."field_definitions" d on d."id" = y."definition_id"
+  where y."org_id" = field_sort_value.tenant and y."subject_type" = field_sort_value.subject_type
+    and y."subject_id" = field_sort_value.subject_id and y."definition_id" = field_sort_value.definition
+    and not d."sensitive" and not coalesce(d."encrypted", false)
+    and (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', field_sort_value.tenant, 'custom_fields.read'), false))
+  limit 1
+$$;
+revoke execute on function "better_supabase"."field_sort_value"(uuid, text, text, uuid) from public, anon;
+grant execute on function "better_supabase"."field_sort_value"(uuid, text, text, uuid) to authenticated, service_role;
 
 -- Sets a field's rank key, from rankBetween over its neighbours' keys.
 create or replace function "better_supabase"."rank_field_definition"(definition uuid, rank text)
@@ -6615,6 +7981,9 @@ begin
   end if;
   select "org_id" into v_tenant from "better_supabase"."field_definitions" where "id" = rank_field_definition.definition;
   if not found then
+    raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.read'), false)) then
     raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)) then
@@ -6778,13 +8147,13 @@ create policy bsb_tenant_scope_delete on "better_supabase"."field_values" as res
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_061_custom_fields.sql
 -- better-supabase module: custom-fields
 -- @bsb-block-data custom-fields
--- @bsb-hash sha256:2f372e03cc31a3775142510e905c3eac5585015d0adfc00b13e88d16eeb1e378
+-- @bsb-hash sha256:b5449cdf631090bf25ad06038d7dbeb2a4e96cddff399b305e9f7e52018bbe61
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('custom-fields', 4, 'managed')
+values ('custom-fields', 5, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
