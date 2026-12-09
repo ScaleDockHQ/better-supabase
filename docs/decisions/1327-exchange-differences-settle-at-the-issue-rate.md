@@ -1,4 +1,4 @@
-# 1326: Settle foreign currency documents at their issue rate and revalue at period end
+# 1327: Settle foreign currency documents at their issue rate and revalue at period end
 
 - Status: accepted
 - Date: 2026-12-09

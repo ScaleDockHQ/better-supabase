@@ -2,9 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import type { AnyBlocksConfig } from "../../../src/config/blocks.ts";
 import type { BlockSqlAccessProvider } from "../../../src/sql/module-types.ts";
+import type { LiteLayout } from "../../support/lite-layouts.ts";
 
 import { renderBlocks } from "../../../src/sql/render.ts";
-import { liteStack } from "../../../src/testing/lite.ts";
+import { liteLayouts } from "../../support/lite-layouts.ts";
 
 const TENANT = "11111111-1111-4111-8111-111111111111";
 const ADMIN = "22222222-2222-4222-8222-222222222222";
@@ -127,17 +128,13 @@ const as = (user: string): string =>
 /** Lite migrates and seeds PGlite in process; booting takes a second or more. */
 const BOOT = { timeout: 120_000 };
 
-async function run(
-  check: string,
-  modules: AnyBlocksConfig = BLOCKS,
-): Promise<void> {
+const layoutOf = (modules: AnyBlocksConfig): LiteLayout => {
   const files = renderBlocks(["permissions", "approvals"], {
     modules,
     accessProvider: PROVIDER,
   });
 
-  await using stack = await liteStack({
-    driver: "pglite",
+  return {
     migrations: [
       ROLES,
       AUTHZ,
@@ -150,12 +147,9 @@ async function run(
       ...files
         .filter((file) => file.kind === "data")
         .map((file) => file.contents),
-      check,
     ],
-  });
-
-  expect(stack.url).not.toBe("");
-}
+  };
+};
 
 const condition = (amount: number): string =>
   JSON.stringify({
@@ -179,6 +173,20 @@ const condition = (amount: number): string =>
       },
     ],
   });
+
+const PLATFORM_KEY: AnyBlocksConfig = {
+  ...BLOCKS,
+  approvals: {
+    ...BLOCKS["approvals"],
+    permissions: { platform: "platform.approvalPolicy.manage" },
+  },
+};
+
+// One database per layout for the file; each check is rolled back.
+const db = liteLayouts([layoutOf(BLOCKS), layoutOf(PLATFORM_KEY)]);
+
+const run = (check: string, modules: AnyBlocksConfig = BLOCKS): Promise<void> =>
+  db.run(layoutOf(modules), check);
 
 describe(
   "approval policies by effect, catch-all and platform rows",
@@ -278,14 +286,6 @@ $$;`);
 );
 
 describe("platform policies under their own key", BOOT, () => {
-  const PLATFORM_KEY: AnyBlocksConfig = {
-    ...BLOCKS,
-    approvals: {
-      ...BLOCKS["approvals"],
-      permissions: { platform: "platform.approvalPolicy.manage" },
-    },
-  };
-
   const save = (user: string, tenant = "null"): string => `do $$
 begin
   ${as(user)}

@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import type { AnyBlocksConfig } from "../../../src/config/blocks.ts";
+import type { LiteLayout } from "../../support/lite-layouts.ts";
 
 import { withBlockSubjects } from "../../../src/config/block-subjects.ts";
 import { renderBlocks } from "../../../src/sql/render.ts";
-import { liteStack } from "../../../src/testing/lite.ts";
+import { liteLayouts } from "../../support/lite-layouts.ts";
 
 const TENANT = "11111111-1111-4111-8111-111111111111";
 
@@ -97,11 +98,10 @@ const SERVICE = `perform set_config('request.jwt.claims', '{"role":"service_role
 /** Lite migrates and seeds PGlite in process; booting takes a second or more. */
 const BOOT = { timeout: 60_000 };
 
-async function run(
-  check: string,
+const layoutOf = (
   modules: AnyBlocksConfig = BLOCKS,
   extra: readonly string[] = [],
-): Promise<void> {
+): LiteLayout => {
   const blocks = [
     "memberships",
     "permissions",
@@ -118,8 +118,7 @@ async function run(
     subjects: withBlockSubjects({}, blocks, modules),
   });
 
-  await using stack = await liteStack({
-    driver: "pglite",
+  return {
     migrations: [
       ROLES,
       APP,
@@ -131,12 +130,9 @@ async function run(
       ...files
         .filter((file) => file.kind === "data")
         .map((file) => file.contents),
-      check,
     ],
-  });
-
-  expect(stack.url).not.toBe("");
-}
+  };
+};
 
 describe("tasks over the app's tables", BOOT, () => {
   it("creates, updates, closes and lists work items in enum state columns", async () => {
@@ -262,6 +258,15 @@ const NUMBERED: AnyBlocksConfig = {
     values: { items: { state: { backlog: "unstarted", triage: "backlog" } } },
   },
 };
+
+// One database per layout for the file; each check is rolled back.
+const db = liteLayouts([layoutOf(BLOCKS), layoutOf(NUMBERED, ["numbering"])]);
+
+const run = (
+  check: string,
+  modules: AnyBlocksConfig = BLOCKS,
+  extra: readonly string[] = [],
+): Promise<void> => db.run(layoutOf(modules, extra), check);
 
 describe("tasks over the app's numbered tickets", BOOT, () => {
   it("numbers a member's item through the entity trigger and returns the block's keys", async () => {

@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import type { AnyBlocksConfig } from "../../../src/config/blocks.ts";
+import type { LiteLayout } from "../../support/lite-layouts.ts";
 
 import { renderBlocks } from "../../../src/sql/render.ts";
-import { liteStack } from "../../../src/testing/lite.ts";
+import { liteLayouts } from "../../support/lite-layouts.ts";
 
 const TENANT = "11111111-1111-4111-8111-111111111111";
 const STAFF = "22222222-2222-4222-8222-222222222222";
@@ -78,12 +79,11 @@ const INVOICE_STATUSES = [
 
 const BOOT = { timeout: 60_000 };
 
-async function run(
-  check: string,
+const layoutOf = (
   modules: AnyBlocksConfig,
   installed: readonly string[],
   app = "",
-): Promise<void> {
+): LiteLayout => {
   const files = renderBlocks(installed, { modules });
 
   const machineLast = [
@@ -91,8 +91,7 @@ async function run(
     ...files.filter((file) => file.module === "state-machine"),
   ];
 
-  await using stack = await liteStack({
-    driver: "pglite",
+  return {
     migrations: [
       ROLES,
       PGCRYPTO,
@@ -106,12 +105,9 @@ async function run(
         .filter((file) => file.kind === "data")
         .map((file) => file.contents),
       KEYS,
-      check,
     ],
-  });
-
-  expect(stack.url).not.toBe("");
-}
+  };
+};
 
 const quoteMachine = (history?: object): AnyBlocksConfig => ({
   "state-machine": {
@@ -148,6 +144,58 @@ const sent = `v_id := (better_supabase.create_quote('${TENANT}', '{"title": "Web
     '[{"description": "Design", "unitAmount": "5000"}]'::jsonb) ->> 'id')::uuid;
   perform better_supabase.send_quote(v_id);`;
 
+const INVOICE_MACHINE: AnyBlocksConfig = {
+  "state-machine": {
+    options: {
+      machines: {
+        invoice: {
+          table: "better_supabase.invoices",
+          column: "status",
+          tenant: "tenant_id",
+          initial: "draft",
+          transitions: all(INVOICE_STATUSES),
+        },
+      },
+    },
+  },
+};
+
+const HISTORY_IP = {
+  table: "public.quote_history",
+  tenant: "tenant_id",
+  ip: "ip_address",
+};
+
+// One database per layout for the file; each check is rolled back.
+const db = liteLayouts([
+  layoutOf(
+    quoteMachine(HISTORY_IP),
+    ["quotes", "state-machine"],
+    appHistory("text"),
+  ),
+  layoutOf(
+    quoteMachine(HISTORY_IP),
+    ["quotes", "state-machine"],
+    appHistory("inet"),
+  ),
+  layoutOf(quoteMachine(), ["quotes", "state-machine"]),
+  layoutOf({}, ["quotes"]),
+  layoutOf({ quotes: { permissions: { withdraw: "quotes.manage" } } }, [
+    "quotes",
+  ]),
+  layoutOf(INVOICE_MACHINE, ["invoices", "state-machine"]),
+  layoutOf({ invoices: { permissions: { payment: "invoices.manage" } } }, [
+    "invoices",
+  ]),
+]);
+
+const run = (
+  check: string,
+  modules: AnyBlocksConfig,
+  installed: readonly string[],
+  app = "",
+): Promise<void> => db.run(layoutOf(modules, installed, app), check);
+
 describe("an app history table with an IP column", BOOT, () => {
   it.each(["text", "inet"] as const)(
     "writes the actor's IP into a %s column",
@@ -170,11 +218,7 @@ begin
   end if;
 end;
 $$;`,
-          quoteMachine({
-            table: "public.quote_history",
-            tenant: "tenant_id",
-            ip: "ip_address",
-          }),
+          quoteMachine(HISTORY_IP),
           ["quotes", "state-machine"],
           appHistory(type),
         ),
@@ -275,22 +319,6 @@ describe("the owner notification on an answer", () => {
     ).not.toContain("'quote.decided'");
   });
 });
-
-const INVOICE_MACHINE: AnyBlocksConfig = {
-  "state-machine": {
-    options: {
-      machines: {
-        invoice: {
-          table: "better_supabase.invoices",
-          column: "status",
-          tenant: "tenant_id",
-          initial: "draft",
-          transitions: all(INVOICE_STATUSES),
-        },
-      },
-    },
-  },
-};
 
 describe("a reason on a recorded payment", BOOT, () => {
   it("keeps the reason of the status change a payment causes", async () => {
