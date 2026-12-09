@@ -17,6 +17,19 @@ const EVENTS: BlockSqlEvents<ImportsEvents> = {
     subject: "imports",
     payload: ["organizationId", "id", "entity", "counts"],
   },
+  // Audit-only: name is the source and id the connection key.
+  "import_pull.failed": {
+    subject: "import-pulls",
+    payload: ["organizationId", "name", "id", "error"],
+  },
+  "import_pull.recovered": {
+    subject: "import-pulls",
+    payload: ["organizationId", "name", "id", "error"],
+  },
+  "import_pull.deleted": {
+    subject: "import-pulls",
+    payload: ["organizationId", "name", "id", "error"],
+  },
 };
 
 /** Tables, events and the source-column migration of the imports module. */

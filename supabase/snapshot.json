@@ -69841,6 +69841,27 @@
         "table_id": 4169406027680640,
         "schema": "better_supabase",
         "table": "import_pulls",
+        "id": "4169406027680640.16",
+        "ordinal_position": 16,
+        "name": "connection_key",
+        "default_value": "''::text",
+        "data_type": "text",
+        "format": "text",
+        "type_schema": "pg_catalog",
+        "is_identity": false,
+        "identity_generation": null,
+        "is_generated": false,
+        "is_nullable": false,
+        "is_updatable": true,
+        "is_unique": false,
+        "check": null,
+        "enums": [],
+        "comment": null
+      },
+      {
+        "table_id": 4169406027680640,
+        "schema": "better_supabase",
+        "table": "import_pulls",
         "id": "4169406027680640.14",
         "ordinal_position": 14,
         "name": "created_at",
@@ -163816,6 +163837,12 @@
         "name": "source"
       },
       {
+        "table_id": 4169406027680640,
+        "schema": "better_supabase",
+        "table_name": "import_pulls",
+        "name": "connection_key"
+      },
+      {
         "table_id": 501773969060922,
         "schema": "better_supabase",
         "table_name": "import_records",
@@ -180366,12 +180393,12 @@
         }
       },
       {
-        "id": 5051589992803650,
+        "id": 3561269607010068,
         "schema": "better_supabase",
         "name": "advance_import_pull",
         "language": "plpgsql",
-        "definition": "\n#variable_conflict use_column\ndeclare\n  v_run uuid;\n  v_stored boolean := true;\nbegin\n  perform 1 from \"better_supabase\".\"import_pulls\" x where x.\"tenant_id\" = advance_import_pull.tenant and x.\"source\" = advance_import_pull.source\n    and x.\"claim\" = advance_import_pull.claim and x.\"status\" = 'running' and x.\"lease_expires_at\" > now() for update;\n  if not found then\n    raise exception 'the pull is not claimed with this claim, or its lease ran out' using errcode = 'PT409', hint = 'IMPORT_PULL_NOT_HELD';\n  end if;\n  if advance_import_pull.stage is not null then\n    if jsonb_typeof(advance_import_pull.stage) <> 'object' or nullif(advance_import_pull.stage ->> 'run', '') is null\n      or nullif(advance_import_pull.stage ->> 'entity', '') is null or jsonb_typeof(advance_import_pull.stage -> 'chunk') <> 'number' then\n      raise exception 'a stage is { run, entity, chunk, items }' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';\n    end if;\n    v_run := (advance_import_pull.stage ->> 'run')::uuid;\n    if not exists (select 1 from \"better_supabase\".\"import_runs\" r where r.\"id\" = v_run and r.\"tenant_id\" = advance_import_pull.tenant) then\n      raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';\n    end if;\n    -- A page belongs to a run of the same source, so its keys map to the\n    -- records that source imported.\n    if not exists (select 1 from \"better_supabase\".\"import_runs\" r where r.\"id\" = v_run and r.\"source\" = advance_import_pull.source) then\n      raise exception 'the staged run imports another source than the pull' using errcode = '22023', hint = 'IMPORT_PULL_SOURCE_MISMATCH';\n    end if;\n    v_stored := \"better_supabase\".\"store_import_chunk\"(v_run, advance_import_pull.stage ->> 'entity', (advance_import_pull.stage ->> 'chunk')::integer, advance_import_pull.stage -> 'items');\n  end if;\n  update \"better_supabase\".\"import_pulls\" x set \"cursor\" = advance_import_pull.cursor, \"run_id\" = coalesce(v_run, x.\"run_id\"),\n    \"lease_expires_at\" = now() + make_interval(secs => x.\"lease_seconds\"), \"updated_at\" = now()\n  where x.\"tenant_id\" = advance_import_pull.tenant and x.\"source\" = advance_import_pull.source\n    and x.\"claim\" = advance_import_pull.claim and x.\"status\" = 'running' and x.\"lease_expires_at\" > now();\n  return v_stored;\nend;\n",
-        "complete_statement": "CREATE OR REPLACE FUNCTION better_supabase.advance_import_pull(tenant uuid, source text, claim uuid, cursor jsonb, stage jsonb DEFAULT NULL::jsonb)\n RETURNS boolean\n LANGUAGE plpgsql\n SET search_path TO ''\nAS $function$\n#variable_conflict use_column\ndeclare\n  v_run uuid;\n  v_stored boolean := true;\nbegin\n  perform 1 from \"better_supabase\".\"import_pulls\" x where x.\"tenant_id\" = advance_import_pull.tenant and x.\"source\" = advance_import_pull.source\n    and x.\"claim\" = advance_import_pull.claim and x.\"status\" = 'running' and x.\"lease_expires_at\" > now() for update;\n  if not found then\n    raise exception 'the pull is not claimed with this claim, or its lease ran out' using errcode = 'PT409', hint = 'IMPORT_PULL_NOT_HELD';\n  end if;\n  if advance_import_pull.stage is not null then\n    if jsonb_typeof(advance_import_pull.stage) <> 'object' or nullif(advance_import_pull.stage ->> 'run', '') is null\n      or nullif(advance_import_pull.stage ->> 'entity', '') is null or jsonb_typeof(advance_import_pull.stage -> 'chunk') <> 'number' then\n      raise exception 'a stage is { run, entity, chunk, items }' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';\n    end if;\n    v_run := (advance_import_pull.stage ->> 'run')::uuid;\n    if not exists (select 1 from \"better_supabase\".\"import_runs\" r where r.\"id\" = v_run and r.\"tenant_id\" = advance_import_pull.tenant) then\n      raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';\n    end if;\n    -- A page belongs to a run of the same source, so its keys map to the\n    -- records that source imported.\n    if not exists (select 1 from \"better_supabase\".\"import_runs\" r where r.\"id\" = v_run and r.\"source\" = advance_import_pull.source) then\n      raise exception 'the staged run imports another source than the pull' using errcode = '22023', hint = 'IMPORT_PULL_SOURCE_MISMATCH';\n    end if;\n    v_stored := \"better_supabase\".\"store_import_chunk\"(v_run, advance_import_pull.stage ->> 'entity', (advance_import_pull.stage ->> 'chunk')::integer, advance_import_pull.stage -> 'items');\n  end if;\n  update \"better_supabase\".\"import_pulls\" x set \"cursor\" = advance_import_pull.cursor, \"run_id\" = coalesce(v_run, x.\"run_id\"),\n    \"lease_expires_at\" = now() + make_interval(secs => x.\"lease_seconds\"), \"updated_at\" = now()\n  where x.\"tenant_id\" = advance_import_pull.tenant and x.\"source\" = advance_import_pull.source\n    and x.\"claim\" = advance_import_pull.claim and x.\"status\" = 'running' and x.\"lease_expires_at\" > now();\n  return v_stored;\nend;\n$function$\n",
+        "definition": "\n#variable_conflict use_column\ndeclare\n  v_run uuid;\n  v_stored boolean := true;\nbegin\n  perform 1 from \"better_supabase\".\"import_pulls\" x where x.\"tenant_id\" = advance_import_pull.tenant and x.\"source\" = advance_import_pull.source and x.\"connection_key\" = coalesce(advance_import_pull.key, '')\n    and x.\"claim\" = advance_import_pull.claim and x.\"status\" = 'running' and x.\"lease_expires_at\" > now() for update;\n  if not found then\n    raise exception 'the pull is not claimed with this claim, or its lease ran out' using errcode = 'PT409', hint = 'IMPORT_PULL_NOT_HELD';\n  end if;\n  if advance_import_pull.stage is not null then\n    if jsonb_typeof(advance_import_pull.stage) <> 'object' or nullif(advance_import_pull.stage ->> 'run', '') is null\n      or nullif(advance_import_pull.stage ->> 'entity', '') is null or jsonb_typeof(advance_import_pull.stage -> 'chunk') <> 'number' then\n      raise exception 'a stage is { run, entity, chunk, items }' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';\n    end if;\n    v_run := (advance_import_pull.stage ->> 'run')::uuid;\n    if not exists (select 1 from \"better_supabase\".\"import_runs\" r where r.\"id\" = v_run and r.\"tenant_id\" = advance_import_pull.tenant) then\n      raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';\n    end if;\n    -- A page belongs to a run of the same source, so its keys map to the\n    -- records that source imported.\n    if not exists (select 1 from \"better_supabase\".\"import_runs\" r where r.\"id\" = v_run and r.\"source\" = advance_import_pull.source) then\n      raise exception 'the staged run imports another source than the pull' using errcode = '22023', hint = 'IMPORT_PULL_SOURCE_MISMATCH';\n    end if;\n    if advance_import_pull.run is not null and advance_import_pull.run <> v_run then\n      raise exception 'run and the stage''s run differ' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';\n    end if;\n    v_stored := \"better_supabase\".\"store_import_chunk\"(v_run, advance_import_pull.stage ->> 'entity', (advance_import_pull.stage ->> 'chunk')::integer, advance_import_pull.stage -> 'items');\n  elsif advance_import_pull.run is not null then\n    \n    if not exists (select 1 from \"better_supabase\".\"import_runs\" r where r.\"id\" = advance_import_pull.run and r.\"tenant_id\" = advance_import_pull.tenant) then\n      raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';\n    end if;\n    if not exists (select 1 from \"better_supabase\".\"import_runs\" r where r.\"id\" = advance_import_pull.run and r.\"source\" = advance_import_pull.source) then\n      raise exception 'the run imports another source than the pull' using errcode = '22023', hint = 'IMPORT_PULL_SOURCE_MISMATCH';\n    end if;\n    v_run := advance_import_pull.run;\n  end if;\n  update \"better_supabase\".\"import_pulls\" x set \"cursor\" = advance_import_pull.cursor, \"run_id\" = coalesce(v_run, x.\"run_id\"),\n    \"lease_expires_at\" = now() + make_interval(secs => x.\"lease_seconds\"), \"updated_at\" = now()\n  where x.\"tenant_id\" = advance_import_pull.tenant and x.\"source\" = advance_import_pull.source and x.\"connection_key\" = coalesce(advance_import_pull.key, '')\n    and x.\"claim\" = advance_import_pull.claim and x.\"status\" = 'running' and x.\"lease_expires_at\" > now();\n  return v_stored;\nend;\n",
+        "complete_statement": "CREATE OR REPLACE FUNCTION better_supabase.advance_import_pull(tenant uuid, source text, claim uuid, cursor jsonb, stage jsonb DEFAULT NULL::jsonb, key text DEFAULT ''::text, run uuid DEFAULT NULL::uuid)\n RETURNS boolean\n LANGUAGE plpgsql\n SET search_path TO ''\nAS $function$\n#variable_conflict use_column\ndeclare\n  v_run uuid;\n  v_stored boolean := true;\nbegin\n  perform 1 from \"better_supabase\".\"import_pulls\" x where x.\"tenant_id\" = advance_import_pull.tenant and x.\"source\" = advance_import_pull.source and x.\"connection_key\" = coalesce(advance_import_pull.key, '')\n    and x.\"claim\" = advance_import_pull.claim and x.\"status\" = 'running' and x.\"lease_expires_at\" > now() for update;\n  if not found then\n    raise exception 'the pull is not claimed with this claim, or its lease ran out' using errcode = 'PT409', hint = 'IMPORT_PULL_NOT_HELD';\n  end if;\n  if advance_import_pull.stage is not null then\n    if jsonb_typeof(advance_import_pull.stage) <> 'object' or nullif(advance_import_pull.stage ->> 'run', '') is null\n      or nullif(advance_import_pull.stage ->> 'entity', '') is null or jsonb_typeof(advance_import_pull.stage -> 'chunk') <> 'number' then\n      raise exception 'a stage is { run, entity, chunk, items }' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';\n    end if;\n    v_run := (advance_import_pull.stage ->> 'run')::uuid;\n    if not exists (select 1 from \"better_supabase\".\"import_runs\" r where r.\"id\" = v_run and r.\"tenant_id\" = advance_import_pull.tenant) then\n      raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';\n    end if;\n    -- A page belongs to a run of the same source, so its keys map to the\n    -- records that source imported.\n    if not exists (select 1 from \"better_supabase\".\"import_runs\" r where r.\"id\" = v_run and r.\"source\" = advance_import_pull.source) then\n      raise exception 'the staged run imports another source than the pull' using errcode = '22023', hint = 'IMPORT_PULL_SOURCE_MISMATCH';\n    end if;\n    if advance_import_pull.run is not null and advance_import_pull.run <> v_run then\n      raise exception 'run and the stage''s run differ' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';\n    end if;\n    v_stored := \"better_supabase\".\"store_import_chunk\"(v_run, advance_import_pull.stage ->> 'entity', (advance_import_pull.stage ->> 'chunk')::integer, advance_import_pull.stage -> 'items');\n  elsif advance_import_pull.run is not null then\n    \n    if not exists (select 1 from \"better_supabase\".\"import_runs\" r where r.\"id\" = advance_import_pull.run and r.\"tenant_id\" = advance_import_pull.tenant) then\n      raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';\n    end if;\n    if not exists (select 1 from \"better_supabase\".\"import_runs\" r where r.\"id\" = advance_import_pull.run and r.\"source\" = advance_import_pull.source) then\n      raise exception 'the run imports another source than the pull' using errcode = '22023', hint = 'IMPORT_PULL_SOURCE_MISMATCH';\n    end if;\n    v_run := advance_import_pull.run;\n  end if;\n  update \"better_supabase\".\"import_pulls\" x set \"cursor\" = advance_import_pull.cursor, \"run_id\" = coalesce(v_run, x.\"run_id\"),\n    \"lease_expires_at\" = now() + make_interval(secs => x.\"lease_seconds\"), \"updated_at\" = now()\n  where x.\"tenant_id\" = advance_import_pull.tenant and x.\"source\" = advance_import_pull.source and x.\"connection_key\" = coalesce(advance_import_pull.key, '')\n    and x.\"claim\" = advance_import_pull.claim and x.\"status\" = 'running' and x.\"lease_expires_at\" > now();\n  return v_stored;\nend;\n$function$\n",
         "args": [
           {
             "mode": "in",
@@ -180384,6 +180411,18 @@
             "name": "cursor",
             "type_id": 8227894881689444,
             "has_default": false
+          },
+          {
+            "mode": "in",
+            "name": "key",
+            "type_id": 6255758965107677,
+            "has_default": true
+          },
+          {
+            "mode": "in",
+            "name": "run",
+            "type_id": 2234752933116849,
+            "has_default": true
           },
           {
             "mode": "in",
@@ -180404,8 +180443,8 @@
             "has_default": false
           }
         ],
-        "argument_types": "tenant uuid, source text, claim uuid, cursor jsonb, stage jsonb DEFAULT NULL::jsonb",
-        "identity_argument_types": "tenant uuid, source text, claim uuid, cursor jsonb, stage jsonb",
+        "argument_types": "tenant uuid, source text, claim uuid, cursor jsonb, stage jsonb DEFAULT NULL::jsonb, key text DEFAULT ''::text, run uuid DEFAULT NULL::uuid",
+        "identity_argument_types": "tenant uuid, source text, claim uuid, cursor jsonb, stage jsonb, key text, run uuid",
         "return_type_id": 1699184415256694,
         "return_type": "boolean",
         "return_type_relation_id": null,
@@ -192920,13 +192959,19 @@
         }
       },
       {
-        "id": 4009330763127981,
+        "id": 6895242648601067,
         "schema": "better_supabase",
         "name": "claim_import_pull",
         "language": "plpgsql",
-        "definition": "\n#variable_conflict use_column\ndeclare\n  v_row \"better_supabase\".\"import_pulls\";\nbegin\n  if coalesce(claim_import_pull.source, '') = '' or coalesce(claim_import_pull.lease, 0) not between 1 and 3600 then\n    raise exception 'a pull needs a source and a lease of 1 to 3600 seconds' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';\n  end if;\n  insert into \"better_supabase\".\"import_pulls\" (\"tenant_id\", \"source\")\n  values (claim_import_pull.tenant, claim_import_pull.source)\n  on conflict (\"tenant_id\", \"source\") do nothing;\n  update \"better_supabase\".\"import_pulls\" x set \"status\" = 'running', \"claim\" = gen_random_uuid(),\n    \"lease_seconds\" = claim_import_pull.lease,\n    \"lease_expires_at\" = now() + make_interval(secs => claim_import_pull.lease), \"updated_at\" = now()\n  where x.\"tenant_id\" = claim_import_pull.tenant and x.\"source\" = claim_import_pull.source\n    and (x.\"status\" <> 'running' or x.\"lease_expires_at\" is null or x.\"lease_expires_at\" <= now())\n  returning x.* into v_row;\n  if v_row.\"claim\" is null then\n    return null;\n  end if;\n  return jsonb_build_object('claim', v_row.\"claim\", 'cursor', v_row.\"cursor\", 'runId', v_row.\"run_id\",\n    'lastSuccessAt', v_row.\"last_success_at\", 'failures', v_row.\"failures\");\nend;\n",
-        "complete_statement": "CREATE OR REPLACE FUNCTION better_supabase.claim_import_pull(tenant uuid, source text, lease integer DEFAULT 300)\n RETURNS jsonb\n LANGUAGE plpgsql\n SET search_path TO ''\nAS $function$\n#variable_conflict use_column\ndeclare\n  v_row \"better_supabase\".\"import_pulls\";\nbegin\n  if coalesce(claim_import_pull.source, '') = '' or coalesce(claim_import_pull.lease, 0) not between 1 and 3600 then\n    raise exception 'a pull needs a source and a lease of 1 to 3600 seconds' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';\n  end if;\n  insert into \"better_supabase\".\"import_pulls\" (\"tenant_id\", \"source\")\n  values (claim_import_pull.tenant, claim_import_pull.source)\n  on conflict (\"tenant_id\", \"source\") do nothing;\n  update \"better_supabase\".\"import_pulls\" x set \"status\" = 'running', \"claim\" = gen_random_uuid(),\n    \"lease_seconds\" = claim_import_pull.lease,\n    \"lease_expires_at\" = now() + make_interval(secs => claim_import_pull.lease), \"updated_at\" = now()\n  where x.\"tenant_id\" = claim_import_pull.tenant and x.\"source\" = claim_import_pull.source\n    and (x.\"status\" <> 'running' or x.\"lease_expires_at\" is null or x.\"lease_expires_at\" <= now())\n  returning x.* into v_row;\n  if v_row.\"claim\" is null then\n    return null;\n  end if;\n  return jsonb_build_object('claim', v_row.\"claim\", 'cursor', v_row.\"cursor\", 'runId', v_row.\"run_id\",\n    'lastSuccessAt', v_row.\"last_success_at\", 'failures', v_row.\"failures\");\nend;\n$function$\n",
+        "definition": "\n#variable_conflict use_column\ndeclare\n  v_row \"better_supabase\".\"import_pulls\";\nbegin\n  if coalesce(claim_import_pull.source, '') = '' or coalesce(claim_import_pull.lease, 0) not between 1 and 3600 then\n    raise exception 'a pull needs a source and a lease of 1 to 3600 seconds' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';\n  end if;\n  if length(coalesce(claim_import_pull.key, '')) > 200 then\n    raise exception 'a pull key has at most 200 characters' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';\n  end if;\n  insert into \"better_supabase\".\"import_pulls\" (\"tenant_id\", \"source\", \"connection_key\")\n  values (claim_import_pull.tenant, claim_import_pull.source, coalesce(claim_import_pull.key, ''))\n  on conflict (\"tenant_id\", \"source\", \"connection_key\") do nothing;\n  update \"better_supabase\".\"import_pulls\" x set \"status\" = 'running', \"claim\" = gen_random_uuid(),\n    \"lease_seconds\" = claim_import_pull.lease,\n    \"lease_expires_at\" = now() + make_interval(secs => claim_import_pull.lease), \"updated_at\" = now()\n  where x.\"tenant_id\" = claim_import_pull.tenant and x.\"source\" = claim_import_pull.source\n    and x.\"connection_key\" = coalesce(claim_import_pull.key, '')\n    and (x.\"status\" <> 'running' or x.\"lease_expires_at\" is null or x.\"lease_expires_at\" <= now())\n  returning x.* into v_row;\n  if v_row.\"claim\" is null then\n    return null;\n  end if;\n  return jsonb_build_object('claim', v_row.\"claim\", 'cursor', v_row.\"cursor\", 'runId', v_row.\"run_id\",\n    'lastSuccessAt', v_row.\"last_success_at\", 'failures', v_row.\"failures\");\nend;\n",
+        "complete_statement": "CREATE OR REPLACE FUNCTION better_supabase.claim_import_pull(tenant uuid, source text, lease integer DEFAULT 300, key text DEFAULT ''::text)\n RETURNS jsonb\n LANGUAGE plpgsql\n SET search_path TO ''\nAS $function$\n#variable_conflict use_column\ndeclare\n  v_row \"better_supabase\".\"import_pulls\";\nbegin\n  if coalesce(claim_import_pull.source, '') = '' or coalesce(claim_import_pull.lease, 0) not between 1 and 3600 then\n    raise exception 'a pull needs a source and a lease of 1 to 3600 seconds' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';\n  end if;\n  if length(coalesce(claim_import_pull.key, '')) > 200 then\n    raise exception 'a pull key has at most 200 characters' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';\n  end if;\n  insert into \"better_supabase\".\"import_pulls\" (\"tenant_id\", \"source\", \"connection_key\")\n  values (claim_import_pull.tenant, claim_import_pull.source, coalesce(claim_import_pull.key, ''))\n  on conflict (\"tenant_id\", \"source\", \"connection_key\") do nothing;\n  update \"better_supabase\".\"import_pulls\" x set \"status\" = 'running', \"claim\" = gen_random_uuid(),\n    \"lease_seconds\" = claim_import_pull.lease,\n    \"lease_expires_at\" = now() + make_interval(secs => claim_import_pull.lease), \"updated_at\" = now()\n  where x.\"tenant_id\" = claim_import_pull.tenant and x.\"source\" = claim_import_pull.source\n    and x.\"connection_key\" = coalesce(claim_import_pull.key, '')\n    and (x.\"status\" <> 'running' or x.\"lease_expires_at\" is null or x.\"lease_expires_at\" <= now())\n  returning x.* into v_row;\n  if v_row.\"claim\" is null then\n    return null;\n  end if;\n  return jsonb_build_object('claim', v_row.\"claim\", 'cursor', v_row.\"cursor\", 'runId', v_row.\"run_id\",\n    'lastSuccessAt', v_row.\"last_success_at\", 'failures', v_row.\"failures\");\nend;\n$function$\n",
         "args": [
+          {
+            "mode": "in",
+            "name": "key",
+            "type_id": 6255758965107677,
+            "has_default": true
+          },
           {
             "mode": "in",
             "name": "lease",
@@ -192946,8 +192991,8 @@
             "has_default": false
           }
         ],
-        "argument_types": "tenant uuid, source text, lease integer DEFAULT 300",
-        "identity_argument_types": "tenant uuid, source text, lease integer",
+        "argument_types": "tenant uuid, source text, lease integer DEFAULT 300, key text DEFAULT ''::text",
+        "identity_argument_types": "tenant uuid, source text, lease integer, key text",
         "return_type_id": 8227894881689444,
         "return_type": "jsonb",
         "return_type_relation_id": null,
@@ -195806,12 +195851,12 @@
         }
       },
       {
-        "id": 5653124381307358,
+        "id": 129119628760216,
         "schema": "better_supabase",
         "name": "complete_import_pull",
         "language": "plpgsql",
-        "definition": "\n#variable_conflict use_column\nbegin\n  update \"better_supabase\".\"import_pulls\" x set \"status\" = 'idle', \"claim\" = null, \"lease_expires_at\" = null,\n    \"cursor\" = coalesce(complete_import_pull.cursor, x.\"cursor\"), \"last_success_at\" = now(),\n    \"last_error\" = null, \"last_error_at\" = null, \"failures\" = 0,\n    \"next_due_at\" = complete_import_pull.next_due_at, \"updated_at\" = now()\n  where x.\"tenant_id\" = complete_import_pull.tenant and x.\"source\" = complete_import_pull.source\n    and x.\"claim\" = complete_import_pull.claim and x.\"status\" = 'running' and x.\"lease_expires_at\" > now();\n  if not found then\n    raise exception 'the pull is not claimed with this claim, or its lease ran out' using errcode = 'PT409', hint = 'IMPORT_PULL_NOT_HELD';\n  end if;\n  return true;\nend;\n",
-        "complete_statement": "CREATE OR REPLACE FUNCTION better_supabase.complete_import_pull(tenant uuid, source text, claim uuid, cursor jsonb DEFAULT NULL::jsonb, next_due_at timestamp with time zone DEFAULT NULL::timestamp with time zone)\n RETURNS boolean\n LANGUAGE plpgsql\n SET search_path TO ''\nAS $function$\n#variable_conflict use_column\nbegin\n  update \"better_supabase\".\"import_pulls\" x set \"status\" = 'idle', \"claim\" = null, \"lease_expires_at\" = null,\n    \"cursor\" = coalesce(complete_import_pull.cursor, x.\"cursor\"), \"last_success_at\" = now(),\n    \"last_error\" = null, \"last_error_at\" = null, \"failures\" = 0,\n    \"next_due_at\" = complete_import_pull.next_due_at, \"updated_at\" = now()\n  where x.\"tenant_id\" = complete_import_pull.tenant and x.\"source\" = complete_import_pull.source\n    and x.\"claim\" = complete_import_pull.claim and x.\"status\" = 'running' and x.\"lease_expires_at\" > now();\n  if not found then\n    raise exception 'the pull is not claimed with this claim, or its lease ran out' using errcode = 'PT409', hint = 'IMPORT_PULL_NOT_HELD';\n  end if;\n  return true;\nend;\n$function$\n",
+        "definition": "\n#variable_conflict use_column\ndeclare\n  v_failed boolean;\nbegin\n  select x.\"last_error\" is not null or x.\"failures\" > 0 into v_failed\n  from \"better_supabase\".\"import_pulls\" x where x.\"tenant_id\" = complete_import_pull.tenant and x.\"source\" = complete_import_pull.source and x.\"connection_key\" = coalesce(complete_import_pull.key, '')\n    and x.\"claim\" = complete_import_pull.claim and x.\"status\" = 'running' and x.\"lease_expires_at\" > now() for update;\n  if not found then\n    raise exception 'the pull is not claimed with this claim, or its lease ran out' using errcode = 'PT409', hint = 'IMPORT_PULL_NOT_HELD';\n  end if;\n  if complete_import_pull.run is not null then\n    \n    if not exists (select 1 from \"better_supabase\".\"import_runs\" r where r.\"id\" = complete_import_pull.run and r.\"tenant_id\" = complete_import_pull.tenant) then\n      raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';\n    end if;\n    if not exists (select 1 from \"better_supabase\".\"import_runs\" r where r.\"id\" = complete_import_pull.run and r.\"source\" = complete_import_pull.source) then\n      raise exception 'the run imports another source than the pull' using errcode = '22023', hint = 'IMPORT_PULL_SOURCE_MISMATCH';\n    end if;\n  end if;\n  update \"better_supabase\".\"import_pulls\" x set \"run_id\" = coalesce(complete_import_pull.run, x.\"run_id\"), \"status\" = 'idle', \"claim\" = null, \"lease_expires_at\" = null,\n    \"cursor\" = coalesce(complete_import_pull.cursor, x.\"cursor\"), \"last_success_at\" = now(),\n    \"last_error\" = null, \"last_error_at\" = null, \"failures\" = 0,\n    \"next_due_at\" = complete_import_pull.next_due_at, \"updated_at\" = now()\n  where x.\"tenant_id\" = complete_import_pull.tenant and x.\"source\" = complete_import_pull.source and x.\"connection_key\" = coalesce(complete_import_pull.key, '')\n    and x.\"claim\" = complete_import_pull.claim and x.\"status\" = 'running' and x.\"lease_expires_at\" > now();\n  if v_failed then\n    perform better_supabase.audit_event(\n    event_type => 'import_pull.recovered',\n    category => 'integration',\n    target_type => 'import_pull',\n    record_id => complete_import_pull.source || ':' || coalesce(complete_import_pull.key, ''),\n    target_label => complete_import_pull.source,\n    summary => 'pull recovered',\n    tenant => (complete_import_pull.tenant)::uuid,\n    metadata => jsonb_build_object('organizationId', complete_import_pull.tenant, 'name', complete_import_pull.source, 'id', coalesce(complete_import_pull.key, ''), 'error', null),\n    actor_kind => 'integration'\n  );\n  end if;\n  return true;\nend;\n",
+        "complete_statement": "CREATE OR REPLACE FUNCTION better_supabase.complete_import_pull(tenant uuid, source text, claim uuid, cursor jsonb DEFAULT NULL::jsonb, next_due_at timestamp with time zone DEFAULT NULL::timestamp with time zone, key text DEFAULT ''::text, run uuid DEFAULT NULL::uuid)\n RETURNS boolean\n LANGUAGE plpgsql\n SET search_path TO ''\nAS $function$\n#variable_conflict use_column\ndeclare\n  v_failed boolean;\nbegin\n  select x.\"last_error\" is not null or x.\"failures\" > 0 into v_failed\n  from \"better_supabase\".\"import_pulls\" x where x.\"tenant_id\" = complete_import_pull.tenant and x.\"source\" = complete_import_pull.source and x.\"connection_key\" = coalesce(complete_import_pull.key, '')\n    and x.\"claim\" = complete_import_pull.claim and x.\"status\" = 'running' and x.\"lease_expires_at\" > now() for update;\n  if not found then\n    raise exception 'the pull is not claimed with this claim, or its lease ran out' using errcode = 'PT409', hint = 'IMPORT_PULL_NOT_HELD';\n  end if;\n  if complete_import_pull.run is not null then\n    \n    if not exists (select 1 from \"better_supabase\".\"import_runs\" r where r.\"id\" = complete_import_pull.run and r.\"tenant_id\" = complete_import_pull.tenant) then\n      raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';\n    end if;\n    if not exists (select 1 from \"better_supabase\".\"import_runs\" r where r.\"id\" = complete_import_pull.run and r.\"source\" = complete_import_pull.source) then\n      raise exception 'the run imports another source than the pull' using errcode = '22023', hint = 'IMPORT_PULL_SOURCE_MISMATCH';\n    end if;\n  end if;\n  update \"better_supabase\".\"import_pulls\" x set \"run_id\" = coalesce(complete_import_pull.run, x.\"run_id\"), \"status\" = 'idle', \"claim\" = null, \"lease_expires_at\" = null,\n    \"cursor\" = coalesce(complete_import_pull.cursor, x.\"cursor\"), \"last_success_at\" = now(),\n    \"last_error\" = null, \"last_error_at\" = null, \"failures\" = 0,\n    \"next_due_at\" = complete_import_pull.next_due_at, \"updated_at\" = now()\n  where x.\"tenant_id\" = complete_import_pull.tenant and x.\"source\" = complete_import_pull.source and x.\"connection_key\" = coalesce(complete_import_pull.key, '')\n    and x.\"claim\" = complete_import_pull.claim and x.\"status\" = 'running' and x.\"lease_expires_at\" > now();\n  if v_failed then\n    perform better_supabase.audit_event(\n    event_type => 'import_pull.recovered',\n    category => 'integration',\n    target_type => 'import_pull',\n    record_id => complete_import_pull.source || ':' || coalesce(complete_import_pull.key, ''),\n    target_label => complete_import_pull.source,\n    summary => 'pull recovered',\n    tenant => (complete_import_pull.tenant)::uuid,\n    metadata => jsonb_build_object('organizationId', complete_import_pull.tenant, 'name', complete_import_pull.source, 'id', coalesce(complete_import_pull.key, ''), 'error', null),\n    actor_kind => 'integration'\n  );\n  end if;\n  return true;\nend;\n$function$\n",
         "args": [
           {
             "mode": "in",
@@ -195827,8 +195872,20 @@
           },
           {
             "mode": "in",
+            "name": "key",
+            "type_id": 6255758965107677,
+            "has_default": true
+          },
+          {
+            "mode": "in",
             "name": "next_due_at",
             "type_id": 514609688234046,
+            "has_default": true
+          },
+          {
+            "mode": "in",
+            "name": "run",
+            "type_id": 2234752933116849,
             "has_default": true
           },
           {
@@ -195844,8 +195901,8 @@
             "has_default": false
           }
         ],
-        "argument_types": "tenant uuid, source text, claim uuid, cursor jsonb DEFAULT NULL::jsonb, next_due_at timestamp with time zone DEFAULT NULL::timestamp with time zone",
-        "identity_argument_types": "tenant uuid, source text, claim uuid, cursor jsonb, next_due_at timestamp with time zone",
+        "argument_types": "tenant uuid, source text, claim uuid, cursor jsonb DEFAULT NULL::jsonb, next_due_at timestamp with time zone DEFAULT NULL::timestamp with time zone, key text DEFAULT ''::text, run uuid DEFAULT NULL::uuid",
+        "identity_argument_types": "tenant uuid, source text, claim uuid, cursor jsonb, next_due_at timestamp with time zone, key text, run uuid",
         "return_type_id": 1699184415256694,
         "return_type": "boolean",
         "return_type_relation_id": null,
@@ -206993,6 +207050,46 @@
         }
       },
       {
+        "id": 821776157220060,
+        "schema": "better_supabase",
+        "name": "delete_import_pull",
+        "language": "plpgsql",
+        "definition": "\n#variable_conflict use_column\nbegin\n  delete from \"better_supabase\".\"import_pulls\" x\n  where x.\"tenant_id\" = delete_import_pull.tenant and x.\"source\" = delete_import_pull.source\n    and x.\"connection_key\" = coalesce(delete_import_pull.key, '');\n  if not found then\n    return false;\n  end if;\n  perform better_supabase.audit_event(\n    event_type => 'import_pull.deleted',\n    category => 'integration',\n    target_type => 'import_pull',\n    record_id => delete_import_pull.source || ':' || coalesce(delete_import_pull.key, ''),\n    target_label => delete_import_pull.source,\n    summary => 'pull deleted',\n    tenant => (delete_import_pull.tenant)::uuid,\n    metadata => jsonb_build_object('organizationId', delete_import_pull.tenant, 'name', delete_import_pull.source, 'id', coalesce(delete_import_pull.key, ''), 'error', null),\n    actor_kind => 'integration'\n  );\n  return true;\nend;\n",
+        "complete_statement": "CREATE OR REPLACE FUNCTION better_supabase.delete_import_pull(tenant uuid, source text, key text DEFAULT ''::text)\n RETURNS boolean\n LANGUAGE plpgsql\n SET search_path TO ''\nAS $function$\n#variable_conflict use_column\nbegin\n  delete from \"better_supabase\".\"import_pulls\" x\n  where x.\"tenant_id\" = delete_import_pull.tenant and x.\"source\" = delete_import_pull.source\n    and x.\"connection_key\" = coalesce(delete_import_pull.key, '');\n  if not found then\n    return false;\n  end if;\n  perform better_supabase.audit_event(\n    event_type => 'import_pull.deleted',\n    category => 'integration',\n    target_type => 'import_pull',\n    record_id => delete_import_pull.source || ':' || coalesce(delete_import_pull.key, ''),\n    target_label => delete_import_pull.source,\n    summary => 'pull deleted',\n    tenant => (delete_import_pull.tenant)::uuid,\n    metadata => jsonb_build_object('organizationId', delete_import_pull.tenant, 'name', delete_import_pull.source, 'id', coalesce(delete_import_pull.key, ''), 'error', null),\n    actor_kind => 'integration'\n  );\n  return true;\nend;\n$function$\n",
+        "args": [
+          {
+            "mode": "in",
+            "name": "key",
+            "type_id": 6255758965107677,
+            "has_default": true
+          },
+          {
+            "mode": "in",
+            "name": "source",
+            "type_id": 6255758965107677,
+            "has_default": false
+          },
+          {
+            "mode": "in",
+            "name": "tenant",
+            "type_id": 2234752933116849,
+            "has_default": false
+          }
+        ],
+        "argument_types": "tenant uuid, source text, key text DEFAULT ''::text",
+        "identity_argument_types": "tenant uuid, source text, key text",
+        "return_type_id": 1699184415256694,
+        "return_type": "boolean",
+        "return_type_relation_id": null,
+        "is_set_returning_function": false,
+        "prorows": null,
+        "behavior": "VOLATILE",
+        "security_definer": false,
+        "config_params": {
+          "search_path": "\"\""
+        }
+      },
+      {
         "id": 4560061053458303,
         "schema": "better_supabase",
         "name": "delete_incident_postmortem_action",
@@ -213699,8 +213796,8 @@
         "schema": "better_supabase",
         "name": "due_import_pulls",
         "language": "sql",
-        "definition": "\n  select coalesce(jsonb_agg(jsonb_build_object('organizationId', d.\"tenant_id\", 'source', d.\"source\",\n    'nextDueAt', d.\"next_due_at\", 'failures', d.\"failures\") order by d.\"next_due_at\", d.\"tenant_id\", d.\"source\"), '[]'::jsonb)\n  from (\n    select x.* from \"better_supabase\".\"import_pulls\" x\n    where x.\"next_due_at\" is not null and x.\"next_due_at\" <= now()\n      and (x.\"status\" <> 'running' or x.\"lease_expires_at\" is null or x.\"lease_expires_at\" <= now())\n    order by x.\"next_due_at\", x.\"tenant_id\", x.\"source\"\n    limit least(greatest(coalesce(due_import_pulls.row_limit, 100), 1), 1000)\n  ) d\n",
-        "complete_statement": "CREATE OR REPLACE FUNCTION better_supabase.due_import_pulls(row_limit integer DEFAULT 100)\n RETURNS jsonb\n LANGUAGE sql\n STABLE\n SET search_path TO ''\nAS $function$\n  select coalesce(jsonb_agg(jsonb_build_object('organizationId', d.\"tenant_id\", 'source', d.\"source\",\n    'nextDueAt', d.\"next_due_at\", 'failures', d.\"failures\") order by d.\"next_due_at\", d.\"tenant_id\", d.\"source\"), '[]'::jsonb)\n  from (\n    select x.* from \"better_supabase\".\"import_pulls\" x\n    where x.\"next_due_at\" is not null and x.\"next_due_at\" <= now()\n      and (x.\"status\" <> 'running' or x.\"lease_expires_at\" is null or x.\"lease_expires_at\" <= now())\n    order by x.\"next_due_at\", x.\"tenant_id\", x.\"source\"\n    limit least(greatest(coalesce(due_import_pulls.row_limit, 100), 1), 1000)\n  ) d\n$function$\n",
+        "definition": "\n  select coalesce(jsonb_agg(jsonb_build_object('organizationId', d.\"tenant_id\", 'source', d.\"source\", 'key', d.\"connection_key\",\n    'nextDueAt', d.\"next_due_at\", 'failures', d.\"failures\") order by d.\"next_due_at\", d.\"tenant_id\", d.\"source\", d.\"connection_key\"), '[]'::jsonb)\n  from (\n    select x.* from \"better_supabase\".\"import_pulls\" x\n    where x.\"next_due_at\" is not null and x.\"next_due_at\" <= now()\n      and (x.\"status\" <> 'running' or x.\"lease_expires_at\" is null or x.\"lease_expires_at\" <= now())\n    order by x.\"next_due_at\", x.\"tenant_id\", x.\"source\", x.\"connection_key\"\n    limit least(greatest(coalesce(due_import_pulls.row_limit, 100), 1), 1000)\n  ) d\n",
+        "complete_statement": "CREATE OR REPLACE FUNCTION better_supabase.due_import_pulls(row_limit integer DEFAULT 100)\n RETURNS jsonb\n LANGUAGE sql\n STABLE\n SET search_path TO ''\nAS $function$\n  select coalesce(jsonb_agg(jsonb_build_object('organizationId', d.\"tenant_id\", 'source', d.\"source\", 'key', d.\"connection_key\",\n    'nextDueAt', d.\"next_due_at\", 'failures', d.\"failures\") order by d.\"next_due_at\", d.\"tenant_id\", d.\"source\", d.\"connection_key\"), '[]'::jsonb)\n  from (\n    select x.* from \"better_supabase\".\"import_pulls\" x\n    where x.\"next_due_at\" is not null and x.\"next_due_at\" <= now()\n      and (x.\"status\" <> 'running' or x.\"lease_expires_at\" is null or x.\"lease_expires_at\" <= now())\n    order by x.\"next_due_at\", x.\"tenant_id\", x.\"source\", x.\"connection_key\"\n    limit least(greatest(coalesce(due_import_pulls.row_limit, 100), 1), 1000)\n  ) d\n$function$\n",
         "args": [
           {
             "mode": "in",
@@ -217282,18 +217379,24 @@
         }
       },
       {
-        "id": 3817438664794863,
+        "id": 8723419096750337,
         "schema": "better_supabase",
         "name": "fail_import_pull",
         "language": "plpgsql",
-        "definition": "\n#variable_conflict use_column\nbegin\n  update \"better_supabase\".\"import_pulls\" x set \"status\" = 'failed', \"claim\" = null, \"lease_expires_at\" = null,\n    \"last_error\" = left(coalesce(fail_import_pull.message, ''), 500), \"last_error_at\" = now(),\n    \"failures\" = x.\"failures\" + 1, \"next_due_at\" = fail_import_pull.retry_at, \"updated_at\" = now()\n  where x.\"tenant_id\" = fail_import_pull.tenant and x.\"source\" = fail_import_pull.source\n    and x.\"claim\" = fail_import_pull.claim and x.\"status\" = 'running' and x.\"lease_expires_at\" > now();\n  if not found then\n    raise exception 'the pull is not claimed with this claim, or its lease ran out' using errcode = 'PT409', hint = 'IMPORT_PULL_NOT_HELD';\n  end if;\n  return true;\nend;\n",
-        "complete_statement": "CREATE OR REPLACE FUNCTION better_supabase.fail_import_pull(tenant uuid, source text, claim uuid, message text, retry_at timestamp with time zone DEFAULT NULL::timestamp with time zone)\n RETURNS boolean\n LANGUAGE plpgsql\n SET search_path TO ''\nAS $function$\n#variable_conflict use_column\nbegin\n  update \"better_supabase\".\"import_pulls\" x set \"status\" = 'failed', \"claim\" = null, \"lease_expires_at\" = null,\n    \"last_error\" = left(coalesce(fail_import_pull.message, ''), 500), \"last_error_at\" = now(),\n    \"failures\" = x.\"failures\" + 1, \"next_due_at\" = fail_import_pull.retry_at, \"updated_at\" = now()\n  where x.\"tenant_id\" = fail_import_pull.tenant and x.\"source\" = fail_import_pull.source\n    and x.\"claim\" = fail_import_pull.claim and x.\"status\" = 'running' and x.\"lease_expires_at\" > now();\n  if not found then\n    raise exception 'the pull is not claimed with this claim, or its lease ran out' using errcode = 'PT409', hint = 'IMPORT_PULL_NOT_HELD';\n  end if;\n  return true;\nend;\n$function$\n",
+        "definition": "\n#variable_conflict use_column\nbegin\n  update \"better_supabase\".\"import_pulls\" x set \"status\" = 'failed', \"claim\" = null, \"lease_expires_at\" = null,\n    \"last_error\" = left(coalesce(fail_import_pull.message, ''), 2000), \"last_error_at\" = now(),\n    \"failures\" = x.\"failures\" + 1, \"next_due_at\" = fail_import_pull.retry_at, \"updated_at\" = now()\n  where x.\"tenant_id\" = fail_import_pull.tenant and x.\"source\" = fail_import_pull.source and x.\"connection_key\" = coalesce(fail_import_pull.key, '')\n    and x.\"claim\" = fail_import_pull.claim and x.\"status\" = 'running' and x.\"lease_expires_at\" > now();\n  if not found then\n    raise exception 'the pull is not claimed with this claim, or its lease ran out' using errcode = 'PT409', hint = 'IMPORT_PULL_NOT_HELD';\n  end if;\n  perform better_supabase.audit_event(\n    event_type => 'import_pull.failed',\n    category => 'integration',\n    target_type => 'import_pull',\n    record_id => fail_import_pull.source || ':' || coalesce(fail_import_pull.key, ''),\n    target_label => fail_import_pull.source,\n    summary => 'pull failed',\n    tenant => (fail_import_pull.tenant)::uuid,\n    metadata => jsonb_build_object('organizationId', fail_import_pull.tenant, 'name', fail_import_pull.source, 'id', coalesce(fail_import_pull.key, ''), 'error', left(coalesce(fail_import_pull.message, ''), 2000)),\n    actor_kind => 'integration'\n  );\n  return true;\nend;\n",
+        "complete_statement": "CREATE OR REPLACE FUNCTION better_supabase.fail_import_pull(tenant uuid, source text, claim uuid, message text, retry_at timestamp with time zone DEFAULT NULL::timestamp with time zone, key text DEFAULT ''::text)\n RETURNS boolean\n LANGUAGE plpgsql\n SET search_path TO ''\nAS $function$\n#variable_conflict use_column\nbegin\n  update \"better_supabase\".\"import_pulls\" x set \"status\" = 'failed', \"claim\" = null, \"lease_expires_at\" = null,\n    \"last_error\" = left(coalesce(fail_import_pull.message, ''), 2000), \"last_error_at\" = now(),\n    \"failures\" = x.\"failures\" + 1, \"next_due_at\" = fail_import_pull.retry_at, \"updated_at\" = now()\n  where x.\"tenant_id\" = fail_import_pull.tenant and x.\"source\" = fail_import_pull.source and x.\"connection_key\" = coalesce(fail_import_pull.key, '')\n    and x.\"claim\" = fail_import_pull.claim and x.\"status\" = 'running' and x.\"lease_expires_at\" > now();\n  if not found then\n    raise exception 'the pull is not claimed with this claim, or its lease ran out' using errcode = 'PT409', hint = 'IMPORT_PULL_NOT_HELD';\n  end if;\n  perform better_supabase.audit_event(\n    event_type => 'import_pull.failed',\n    category => 'integration',\n    target_type => 'import_pull',\n    record_id => fail_import_pull.source || ':' || coalesce(fail_import_pull.key, ''),\n    target_label => fail_import_pull.source,\n    summary => 'pull failed',\n    tenant => (fail_import_pull.tenant)::uuid,\n    metadata => jsonb_build_object('organizationId', fail_import_pull.tenant, 'name', fail_import_pull.source, 'id', coalesce(fail_import_pull.key, ''), 'error', left(coalesce(fail_import_pull.message, ''), 2000)),\n    actor_kind => 'integration'\n  );\n  return true;\nend;\n$function$\n",
         "args": [
           {
             "mode": "in",
             "name": "claim",
             "type_id": 2234752933116849,
             "has_default": false
+          },
+          {
+            "mode": "in",
+            "name": "key",
+            "type_id": 6255758965107677,
+            "has_default": true
           },
           {
             "mode": "in",
@@ -217320,8 +217423,8 @@
             "has_default": false
           }
         ],
-        "argument_types": "tenant uuid, source text, claim uuid, message text, retry_at timestamp with time zone DEFAULT NULL::timestamp with time zone",
-        "identity_argument_types": "tenant uuid, source text, claim uuid, message text, retry_at timestamp with time zone",
+        "argument_types": "tenant uuid, source text, claim uuid, message text, retry_at timestamp with time zone DEFAULT NULL::timestamp with time zone, key text DEFAULT ''::text",
+        "identity_argument_types": "tenant uuid, source text, claim uuid, message text, retry_at timestamp with time zone, key text",
         "return_type_id": 1699184415256694,
         "return_type": "boolean",
         "return_type_relation_id": null,
@@ -322920,7 +323023,7 @@
         "name": "advance_import_pull",
         "overloads": [
           {
-            "function_id": 5051589992803650,
+            "function_id": 3561269607010068,
             "args": [
               {
                 "name": "claim",
@@ -322938,6 +323041,24 @@
                 "format": "jsonb",
                 "type_schema": "pg_catalog",
                 "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "key",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              },
+              {
+                "name": "run",
+                "mode": "in",
+                "type_id": 2234752933116849,
+                "format": "uuid",
+                "type_schema": "pg_catalog",
+                "has_default": true,
                 "relation_id": null
               },
               {
@@ -338165,8 +338286,17 @@
         "name": "claim_import_pull",
         "overloads": [
           {
-            "function_id": 4009330763127981,
+            "function_id": 6895242648601067,
             "args": [
+              {
+                "name": "key",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              },
               {
                 "name": "lease",
                 "mode": "in",
@@ -341705,7 +341835,7 @@
         "name": "complete_import_pull",
         "overloads": [
           {
-            "function_id": 5653124381307358,
+            "function_id": 129119628760216,
             "args": [
               {
                 "name": "claim",
@@ -341726,10 +341856,28 @@
                 "relation_id": null
               },
               {
+                "name": "key",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              },
+              {
                 "name": "next_due_at",
                 "mode": "in",
                 "type_id": 514609688234046,
                 "format": "timestamptz",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              },
+              {
+                "name": "run",
+                "mode": "in",
+                "type_id": 2234752933116849,
+                "format": "uuid",
                 "type_schema": "pg_catalog",
                 "has_default": true,
                 "relation_id": null
@@ -355775,6 +355923,56 @@
       },
       {
         "schema": "better_supabase",
+        "name": "delete_import_pull",
+        "overloads": [
+          {
+            "function_id": 821776157220060,
+            "args": [
+              {
+                "name": "key",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              },
+              {
+                "name": "source",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "tenant",
+                "mode": "in",
+                "type_id": 2234752933116849,
+                "format": "uuid",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 1699184415256694,
+              "format": "bool",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
         "name": "delete_incident_postmortem_action",
         "overloads": [
           {
@@ -368200,7 +368398,7 @@
         "name": "fail_import_pull",
         "overloads": [
           {
-            "function_id": 3817438664794863,
+            "function_id": 8723419096750337,
             "args": [
               {
                 "name": "claim",
@@ -368209,6 +368407,15 @@
                 "format": "uuid",
                 "type_schema": "pg_catalog",
                 "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "key",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": true,
                 "relation_id": null
               },
               {
@@ -523903,7 +524110,8 @@
         "name": "import_pulls",
         "primaryKey": [
           "tenant_id",
-          "source"
+          "source",
+          "connection_key"
         ],
         "uniques": [],
         "foreignKeys": [
@@ -523938,7 +524146,8 @@
             "name": "import_pulls_pkey",
             "columns": [
               "tenant_id",
-              "source"
+              "source",
+              "connection_key"
             ],
             "unique": true,
             "primary": true,
@@ -633708,7 +633917,7 @@
       {
         "schema": "better_supabase",
         "name": "advance_import_pull",
-        "signature": "tenant uuid, source text, claim uuid, cursor jsonb, stage jsonb",
+        "signature": "tenant uuid, source text, claim uuid, cursor jsonb, stage jsonb, key text, run uuid",
         "execute": [
           "service_role"
         ],
@@ -637847,7 +638056,7 @@
       {
         "schema": "better_supabase",
         "name": "claim_import_pull",
-        "signature": "tenant uuid, source text, lease integer",
+        "signature": "tenant uuid, source text, lease integer, key text",
         "execute": [
           "service_role"
         ],
@@ -638683,7 +638892,7 @@
       {
         "schema": "better_supabase",
         "name": "complete_import_pull",
-        "signature": "tenant uuid, source text, claim uuid, cursor jsonb, next_due_at timestamp with time zone",
+        "signature": "tenant uuid, source text, claim uuid, cursor jsonb, next_due_at timestamp with time zone, key text, run uuid",
         "execute": [
           "service_role"
         ],
@@ -641516,6 +641725,16 @@
         "signature": "id uuid",
         "execute": [
           "authenticated",
+          "service_role"
+        ],
+        "policy": false,
+        "trigger": false
+      },
+      {
+        "schema": "better_supabase",
+        "name": "delete_import_pull",
+        "signature": "tenant uuid, source text, key text",
+        "execute": [
           "service_role"
         ],
         "policy": false,
@@ -644738,7 +644957,7 @@
       {
         "schema": "better_supabase",
         "name": "fail_import_pull",
-        "signature": "tenant uuid, source text, claim uuid, message text, retry_at timestamp with time zone",
+        "signature": "tenant uuid, source text, claim uuid, message text, retry_at timestamp with time zone, key text",
         "execute": [
           "service_role"
         ],
