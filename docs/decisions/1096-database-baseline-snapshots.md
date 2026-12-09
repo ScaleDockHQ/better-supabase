@@ -55,7 +55,7 @@ Files: `packages/better-supabase/src/cli/baseline/*`,
 
 ## Consequences
 
-Measured locally (CentraKit snapshot, 3 runs): the empty start takes 6
+Measured locally (a large app's snapshot, 3 runs): the empty start takes 6
 seconds and `apply --with-seed` 8 to 11 seconds, 14 to 17 seconds in total
 against 28 seconds for the default start. The target of 15 seconds is met on a
 fast laptop at the median and is not guaranteed on a 2 vCPU runner; the

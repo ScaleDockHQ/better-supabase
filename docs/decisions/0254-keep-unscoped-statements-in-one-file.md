@@ -50,7 +50,7 @@ dropped for the reason above.
 
 ## Consequences
 
-The repository's `supabase/` folder and the CentraKit fixture gain the unscoped
+The repository's `supabase/` folder and the large app fixture gain the unscoped
 file and lose the statements from six modules; the schema sync reports no
 changes and the 172 pgTAP files pass. Installed apps run `better-supabase
 upgrade`.

@@ -7,7 +7,7 @@
 ## Context
 
 ADR 0632 recorded that the TypeScript 7.1 content mapper costs 4.2 times the instantiations of a
-plain run at 1,200 tables and 4.3 times on the `centrakit` profile, and left the cause open. ADR
+plain run at 1,200 tables and 4.3 times on the `composite` profile, and left the cause open. ADR
 0631 left 30 module renders on an owned-column edit, which it put on whole-array reads in
 `app-tables` and `view-columns`. ADR 0605 left the lazy block decision open because the block set
 was never isolated on one route.
@@ -23,14 +23,14 @@ from `generated.ts`, so files and mapper modes check the same program.
 
 | Profile (instantiations) | Files, before | Files, after | Mapper, before | Mapper, after | Mapper over files |
 | ------------------------ | ------------- | ------------ | -------------- | ------------- | ----------------- |
-| `centrakit`, ts7.1       | 50,139        | 215,716      | 216,193        | 216,193       | 4.3 then 1.00     |
+| `composite`, ts7.1       | 50,139        | 215,716      | 216,193        | 216,193       | 4.3 then 1.00     |
 | `real`, ts7.1            | 250,639       | 1,047,016    | 1,047,493      | 1,047,493     | 4.2 then 1.00     |
 
 The files numbers rose because the program now includes the enriched type, not because the
 library changed. `bench.ts` takes `BENCH_ONLY=<profile>` to run one profile.
 
 The enriched type is the cost to look at. Removing the `createClient<Database>` line takes the
-`centrakit` consumer from 215,877 to 45,899 instantiations. A variant of `Override` written as
+`composite` consumer from 215,877 to 45,899 instantiations. A variant of `Override` written as
 `Omit<R, keyof O> & { [K in keyof O & keyof R]: ... }` measured 156,728 instead of 216,354, but
 the second mapped type is not homomorphic and would make the optional `Insert` and `Update`
 columns required, so it is not shipped.
@@ -40,7 +40,7 @@ reads of each cached module showed `keys:appColumns` on 14 modules: `hasAppColum
 `extra-columns.ts` read `Object.keys(layout.appColumns).length`, so the first `alter table ... add
 column` in an app file (which adds the table's key) changed the read of every module that resolves
 extra columns. `resolveExtraColumns` and `appExtraColumns` now look up only the table's own entry.
-The output is the same. `upgrade` on the CentraKit fixture, owned-column case: 30 modules
+The output is the same. `upgrade` on the large app fixture, owned-column case: 30 modules
 rendered before, 4 after, with the same file written. The `new Set(layout.ownColumns[table])`
 reads in `app-tables` and `view-columns` read one table each and stay.
 
@@ -83,7 +83,7 @@ serverBlocks` can produce the sets.
 
 ## Consequences
 
-The type bench no longer reports a mapper cost that is not there, and its `centrakit` and `real`
+The type bench no longer reports a mapper cost that is not there, and its `composite` and `real`
 baselines are higher in files mode by the enriched type, which is the real program. The next type
 work is the `EnrichDatabase` cost under `createClient<Database>` (about four times the plain
 type), not the mapper. An owned-column edit renders only the modules of the edited table.

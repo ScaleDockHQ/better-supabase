@@ -60,7 +60,7 @@
         }
       }
     },
-    "centrakit": {
+    "composite": {
       "tables": 250,
       "queried": 40,
       "composite": true,

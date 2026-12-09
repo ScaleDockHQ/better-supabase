@@ -50,7 +50,7 @@ const RULES: readonly {
   {
     prefixes: [
       "apps/examples/nextjs/",
-      "tests/validation-centrakit/",
+      "tests/validation-large-app/",
       "tests/validation-recipes/",
       "tests/validation-presets/",
       "tests/validation-request-context/",

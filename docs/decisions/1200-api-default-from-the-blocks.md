@@ -5,8 +5,8 @@
 
 ## Context
 
-CentraKit writes `api: "api"` on most blocks. `database.sql.api` is the default
-for that key, but the config kept 40 entries that repeat it, and doctor reported
+An adopting app wrote `api: "api"` on most blocks. `database.sql.api` is the default
+for that key, but the config kept entries that repeat it, and doctor reported
 only an entry that was byte-equal to `sql.api`. A block written as
 `{ schema: "api" }` is the same thing, and it was never reported. Setting
 `sql.api` by hand is not a pure win: a block with no `api` entry would start
