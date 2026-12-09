@@ -946,7 +946,11 @@ describe("auth flows", () => {
       code: "unexpected_failure",
       msg: "Error sending confirmation email",
     },
-    { status: 422, code: "hook_timeout", msg: "Failed to reach hook" },
+    {
+      status: 422,
+      code: "hook_timeout",
+      msg: "Failed to reach the send_email hook",
+    },
   ])(
     "reports a confirmation email Auth could not send ($code)",
     async ({ status, code, msg }) => {

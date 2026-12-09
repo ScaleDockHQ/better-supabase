@@ -77,6 +77,36 @@ describe("authFailure for an email Auth could not send", () => {
       ),
     ).toMatchObject({ kind: "network", message: "Sign-in failed with 500" });
   });
+
+  it("keeps another hook's error on an email call apart from email delivery", () => {
+    expect(
+      authFailure(
+        new AuthApiError(
+          "Failed to reach hook within maximum time of 5 seconds",
+          500,
+          "hook_timeout",
+        ),
+        "Sign-up",
+        false,
+        true,
+      ),
+    ).toMatchObject({ kind: "network", message: "Sign-up failed with 500" });
+    expect(
+      authFailure(
+        new AuthApiError(
+          "custom_access_token hook rejected the claims",
+          422,
+          "hook_payload_invalid_content_type",
+        ),
+        "Sign-up",
+        false,
+        true,
+      ),
+    ).toMatchObject({
+      kind: "unauthorized",
+      code: "hook_payload_invalid_content_type",
+    });
+  });
 });
 
 describe("isStandInUser", () => {
