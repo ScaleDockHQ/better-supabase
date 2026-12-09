@@ -8,8 +8,8 @@ import type {
   EntityApiEmitter,
 } from "./entity-api-shared.ts";
 
-import { withSourceHash } from "../../sql/markers.ts";
 import { CliError } from "../core/errors.ts";
+import { withSourceHash } from "../core/source-hash.ts";
 import { MCP_TOOLS, NEXT_ROUTES } from "./entity-api-emitters.ts";
 import { NEXT_OPENAPI_ROUTE, OPENAPI } from "./entity-api-openapi.ts";
 import {

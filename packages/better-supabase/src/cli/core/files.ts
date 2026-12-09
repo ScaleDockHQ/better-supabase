@@ -5,11 +5,11 @@ import type { Paint } from "../style.ts";
 import type { CommandResult } from "./io.ts";
 
 import { blockFileState } from "../../sql/index.ts";
-import { sourceFileState } from "../../sql/markers.ts";
 import { fileDiff } from "../diff.ts";
 import { plain } from "../style.ts";
 import { CliError } from "./errors.ts";
 import { display, getIfExists, sameText } from "./io.ts";
+import { sourceFileState } from "./source-hash.ts";
 
 /**
  * `path` resolved under `root`, or an error when it leaves the root (an

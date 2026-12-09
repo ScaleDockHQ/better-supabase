@@ -1,6 +1,6 @@
 import { posix } from "node:path";
 
-import type { EntityApiOperation } from "../../blocks/entity-surface.ts";
+import type { EntityApiOperation } from "../../blocks/index.ts";
 import type {
   EntityApiContext,
   EntityApiEmitter,

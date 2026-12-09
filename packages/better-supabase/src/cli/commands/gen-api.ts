@@ -3,11 +3,11 @@ import type { AnyCommand } from "../core/command.ts";
 import type { FilePlan, PlanFlags } from "../core/files.ts";
 import type { CommandResult } from "../core/io.ts";
 
-import { sameSource } from "../../sql/markers.ts";
 import { defineCliCommand } from "../core/command.ts";
 import { CliError } from "../core/errors.ts";
 import { APP_EDITED, applyPlan, PLAN_ARGS, planResult } from "../core/files.ts";
 import { commandMeta } from "../core/manifest.ts";
+import { sameSource } from "../core/source-hash.ts";
 import { entityApiOpenApi } from "../gen/entity-api-openapi.ts";
 import { emitEntityApi, entityApiContext } from "../gen/entity-api.ts";
 import { validateDocument } from "../spec/validate.ts";

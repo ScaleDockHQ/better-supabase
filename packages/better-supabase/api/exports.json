@@ -379,6 +379,8 @@
       "EntitiesConfig",
       "EntitlementPlansSource",
       "EntitlementsConfig",
+      "EntityApiEntityConfig",
+      "EntityApiGen",
       "EntityConfig",
       "EnvFileConfig",
       "EnvironmentConfig",

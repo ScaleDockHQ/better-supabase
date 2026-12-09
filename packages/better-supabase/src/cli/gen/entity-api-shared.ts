@@ -1,22 +1,26 @@
 import { posix } from "node:path";
 
-import type { EntityApiOperation } from "../../blocks/entity-surface.ts";
-import type { ResolvedConfig } from "../../config/index.ts";
-import type { EntityApiEntityConfig } from "../../config/types/tooling.ts";
+import type { EntityApiOperation } from "../../blocks/index.ts";
 import type {
-  PresetCatalogInputSchema,
-  PresetCatalogManifest,
-} from "../../preset/catalog-types.ts";
+  ResolvedConfig,
+  EntityApiEntityConfig,
+} from "../../config/index.ts";
+import type { PresetCatalogManifest } from "../../preset/index.ts";
 
 import {
   ENTITY_API_OPERATIONS,
   ENTITY_API_PLACEHOLDERS,
-} from "../../blocks/entity-surface.ts";
+} from "../../blocks/index.ts";
 import { blockEntities } from "../../config/index.ts";
 import { PRESET_CATALOG } from "../../preset/index.ts";
 import { CliError } from "../core/errors.ts";
 import { camelOf } from "./renamed-blocks.ts";
 import { q } from "./shared.ts";
+
+/** One input schema of an entity, as the catalog carries it. */
+export type PresetCatalogInputSchema = NonNullable<
+  NonNullable<PresetCatalogManifest["entitySchemas"]>[string]["input"]
+>;
 
 export type ApiConfig = Pick<
   ResolvedConfig,
