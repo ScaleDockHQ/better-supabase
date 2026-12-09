@@ -5643,6 +5643,9 @@ export const PRESET_CATALOG: PresetCatalog = {
               "actions": "actions",
               "enabled": "enabled",
               "stopProcessing": "stop_processing",
+              "fromConditions": "from_conditions",
+              "timing": "timing",
+              "activatedAt": "activated_at",
               "rank": "rank",
               "version": "version",
               "createdBy": "created_by",
@@ -36436,6 +36439,10 @@ export const PRESET_CATALOG: PresetCatalog = {
         {
           "kind": "approvals.request",
           "title": "Request an approval"
+        },
+        {
+          "kind": "email",
+          "title": "Send an email"
         },
         {
           "kind": "notify",

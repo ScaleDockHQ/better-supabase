@@ -708,6 +708,7 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1331](1331-exchange-differences-settle-at-the-issue-rate.md)                        | Foreign currency documents settle at their issue rate; period-end revaluation reverses on the next period's first day                                                                      |
 | [1332](1332-offline-packs-compile-to-policy-bound-sync-streams.md)                   | Offline packs compile to one sync stream each, filtered by the tables' own select policies, and upload under a conflict rule per table                                                     |
 | [1333](1333-gen-api-writes-editable-routes-from-entity-declarations.md)              | `gen api` writes REST routes, an OpenAPI document and MCP tools from the `api` declaration of block entities, as code the app can edit                                                     |
+| [1334](1334-timed-automations-dedupe-by-occurrence-rows.md)                          | Timed automations dedupe by occurrence rows and start at activation                                                                                                                        |
 
 ## Archive
 

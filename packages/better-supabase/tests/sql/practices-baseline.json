@@ -72,7 +72,7 @@
     "row-triggers": 5
   },
   "automations": {
-    "security-definer-functions": 96
+    "security-definer-functions": 102
   },
   "banking": {
     "security-definer-functions": 127

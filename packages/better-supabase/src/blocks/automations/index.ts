@@ -26,7 +26,24 @@ export {
   type AutomationsOptions,
   type RuleSubject,
   type RuleVersion,
+  type RulePreviewEntry,
+  type RulePreviewStatus,
+  type RulePreviewTarget,
+  type RuleRecord,
+  type RuleTiming,
+  type TimedFire,
 } from "./automations.ts";
+
+export {
+  createTimedRules,
+  TIMED_RULES_TICK,
+  timedRulesTick,
+  timedValueRange,
+  type TimedRecordsQuery,
+  type TimedRules,
+  type TimedRulesOptions,
+  type TimedRunReport,
+} from "./timed.ts";
 
 export {
   checkRuleConditions,
@@ -66,8 +83,14 @@ export {
   type ActionManifest,
   approvalsAction,
   blockActions,
+  emailAction,
   notifyAction,
+  type EmailActionOptions,
   type RuleApprovals,
+  type RuleEmail,
+  type RuleEmailAttachment,
+  type RuleEmailTemplate,
+  type RuleMailer,
   type RuleFieldSetter,
   type RuleFieldWrite,
   type RuleNotifier,

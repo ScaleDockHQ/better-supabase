@@ -45,7 +45,7 @@ const CLIENT_FUNCTIONS: Readonly<Record<string, string>> = {
   audit:
     "audit_event audit_event_many audit_event_types audit_events_tenants chain_heads chain_proof count_audit_events get_audit_event list_audit_events list_chain_checkpoints purge_audit_log record_chain_checkpoint verify_chain",
   automations:
-    "delete_rule install_default_rules matching_rules rank_rule record_rule_evaluation reset_default_rule rule_evaluations_list rule_fields_list rule_get rule_versions_list rules_list run_rules set_rule_enabled sync_rule_fields upsert_rule",
+    "delete_rule install_default_rules matching_rules preview_rule rank_rule record_rule_evaluation reset_default_rule rule_evaluations_list rule_fields_list rule_get rule_versions_list rules_list run_rules run_timed_rule set_rule_enabled sync_rule_fields timed_rules upsert_rule",
   banking:
     "apply_bank_rules bank_reconciliation_board bank_reconciliation_status delete_bank_connection delete_bank_rule get_bank_connection get_bank_transaction ignore_bank_transaction import_bank_statement list_bank_accounts list_bank_rules list_bank_statements list_bank_transactions match_bank_transaction notify_bank_consents page_bank_accounts reconcile_bank_account suggest_bank_matches unmatch_bank_transaction upsert_bank_account upsert_bank_connection upsert_bank_rule",
   "payroll-export":

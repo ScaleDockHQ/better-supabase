@@ -90,6 +90,8 @@ export function rulesTablesSql(ctx: BlockSqlContext): string {
   const rv = columnOf(ctx, "versions");
   const re = columnOf(ctx, "evaluations");
   const rf = columnOf(ctx, "fields");
+  const o = ctx.table("occurrences");
+  const ro = columnOf(ctx, "occurrences");
 
   const byIndex = (column: string, name: string): string =>
     ctx.has("rules", column)
@@ -101,8 +103,21 @@ export function rulesTablesSql(ctx: BlockSqlContext): string {
 create unique index if not exists ${sqlIdent(`${ctx.tableName("rules").name}_default_key_idx`)} on ${t} (${r("tenant")}, ${r("defaultKey")}) where ${r("defaultKey")} is not null;`
     : "";
 
+  // Added after the table first shipped: from_conditions (a transition's
+  // "before" tree), timing (a date-relative trigger) and activated_at (when it
+  // last turned on).
+  const added = (["fromConditions", "timing", "activatedAt"] as const)
+    .filter((column) => ctx.has("rules", column))
+    .map(
+      (column) =>
+        `\nalter table ${t} add column if not exists ${r(column)} ${column === "activatedAt" ? "timestamptz" : "jsonb"};`,
+    )
+    .join("");
+
   return `-- Tenant rules: a FilterQuery over a subject type's fields, tested when the
--- trigger event happens, and the actions the app runs when it matches.
+-- trigger event happens, and the actions the app runs when it matches. A rule
+-- with from_conditions also tests the record as it was (a transition); a rule
+-- with timing fires when a date field plus an offset comes due.
 ${createTable(ctx, "rules", [
   ["id", "uuid primary key default gen_random_uuid()"],
   ["tenant", `${id} not null`],
@@ -123,6 +138,9 @@ ${createTable(ctx, "rules", [
   ],
   ["enabled", "boolean not null default false"],
   ["stopProcessing", "boolean not null default false"],
+  ["fromConditions", "jsonb"],
+  ["timing", "jsonb"],
+  ["activatedAt", "timestamptz"],
   ["rank", `text collate "C" not null default 'V'`],
   ["version", "integer not null default 1"],
   [
@@ -136,7 +154,7 @@ ${createTable(ctx, "rules", [
   ["createdAt", "timestamptz not null default now()"],
   ["updatedAt", "timestamptz not null default now()"],
 ])}
-create index if not exists ${sqlIdent(`${ctx.tableName("rules").name}_trigger_idx`)} on ${t} (${r("tenant")}, ${r("subjectType")}, ${r("trigger")}, ${r("rank")});${byIndex("createdBy", sqlIdent(`${ctx.tableName("rules").name}_created_by_idx`))}${byIndex("updatedBy", sqlIdent(`${ctx.tableName("rules").name}_updated_by_idx`))}${defaultKey}
+create index if not exists ${sqlIdent(`${ctx.tableName("rules").name}_trigger_idx`)} on ${t} (${r("tenant")}, ${r("subjectType")}, ${r("trigger")}, ${r("rank")});${byIndex("createdBy", sqlIdent(`${ctx.tableName("rules").name}_created_by_idx`))}${byIndex("updatedBy", sqlIdent(`${ctx.tableName("rules").name}_updated_by_idx`))}${defaultKey}${added}
 ${lockTable(t)}
 
 -- The automations blocks ship (defineBlock automations). Each organization
@@ -208,6 +226,23 @@ ${createTable(ctx, "evaluations", [
 create index if not exists ${sqlIdent(`${ctx.tableName("evaluations").name}_${ctx.naming.rename("rule_idx")}`)} on ${e} (${re("rule")}, ${re("evaluatedAt")} desc);
 create index if not exists ${sqlIdent(`${ctx.tableName("evaluations").name}_tenant_idx`)} on ${e} (${re("tenant")}, ${re("evaluatedAt")} desc);
 ${lockTable(e)}
+
+-- One row per rule, record and occurrence a timed rule has fired for: the
+-- occurrence is the instant it came due, so a changed date fires once more and
+-- a repeated run fires nothing. The dedupe lives here, not on the subject.
+${createTable(ctx, "occurrences", [
+  ["tenant", `${id} not null`],
+  ["rule", `uuid not null references ${t} (${r("id")}) on delete cascade`],
+  ["subjectId", "text not null"],
+  ["occurrence", "text not null"],
+  ["firedAt", "timestamptz not null default now()"],
+  [
+    null,
+    `primary key (${ro("rule")}, ${ro("subjectId")}, ${ro("occurrence")})`,
+  ],
+])}
+create index if not exists ${sqlIdent(`${ctx.tableName("occurrences").name}_tenant_idx`)} on ${o} (${ro("tenant")}, ${ro("firedAt")} desc);${appKey(ctx, "occurrences", "occurrence", ["rule", "subjectId", "occurrence"])}
+${lockTable(o)}
 
 -- The fields rules may test, per subject type. The app declares them in code
 -- (defineRuleFields) and syncs them with the service role.
