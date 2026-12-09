@@ -66,6 +66,17 @@ methods, which the examples' typecheck catches. After a change, run
 `pnpm build` in the package and `pnpm exec better-supabase gen` in
 `apps/examples/nextjs`, the one example with record binding blocks.
 
+## gen api
+
+`gen api` (`src/cli/gen/entity-api*.ts`, ADR 1333) writes routes, an OpenAPI
+document and MCP tools from `entities.<key>.api` in block manifests, read
+through the preset catalog, so run `pnpm catalog` after changing a
+declaration. Routes and tools use the `editable` file policy: the
+`// @bsb-hash` covers the code with formatting stripped, and an edited file is
+kept without a conflict. A new framework is one more `EntityApiEmitter`.
+Try a change with `node ../../../packages/better-supabase/src/cli/bin.ts gen
+api` in `apps/examples/nextjs`, then format and typecheck the app.
+
 ## The render cache
 
 `gen` and `upgrade` keep module renders in `node_modules/.cache/better-supabase`,

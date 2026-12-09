@@ -6,6 +6,7 @@ description: Generate database types, typed models, relation metadata and valida
 ```bash
 better-supabase gen [--only <list>] [--check] [--snapshot <file>] [--db-url-stdin | --project-ref <ref>]
 better-supabase gen --metadata <path|-> [--only <file> | --out <dir> [--check]]
+better-supabase gen api [--check] [--dry-run] [--force]
 ```
 
 `gen` is the one command to run after a schema or config change. It writes
@@ -316,6 +317,89 @@ its table and the module that reads it, so `gen` writes its routes, indexes and 
 `gen` stops with `config_invalid` when the block is not installed, when its
 manifest declares no list for the entity, when a `columns` entry is not a column of the table, when a
 section name is not lowercase words joined by `-`, or when two pages share a name.
+
+## gen api
+
+`gen api` writes a REST API, its OpenAPI 3.1 document and MCP tools for the
+block entities you list in `gen.entityApi`, with no hand-written route (ADR
+1327). The calls come from each entity's [`api`
+declaration](/docs/extending/blocks#declare-an-api), the request bodies are
+checked with the block's own input schemas, and every route and tool runs as
+the caller: the access token, RLS and the block's permission checks decide,
+never a service role.
+
+```ts title="better-supabase.config.ts"
+gen: {
+  entityApi: {
+    entities: ["contracts.contract", "incidents.incident"],
+    basePath: "/api/blocks",
+    info: { title: "Block API", version: "1.0.0" },
+  },
+},
+```
+
+For `contracts.contract` the run writes:
+
+| File                                          | Holds                                                                                               |
+| --------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `<appDir>/<basePath>/contracts/route.ts`      | `GET` (one keyset page: `q`, `sort`, `limit`, `after` and one parameter per filter) and `POST`      |
+| `<appDir>/<basePath>/contracts/[id]/route.ts` | `GET`, `PATCH` and `DELETE`, for the operations the entity declares                                 |
+| `<appDir>/<basePath>/openapi.json/route.ts`   | Serves the document                                                                                 |
+| `<dir>/openapi.ts`                            | `entityApiDocument`: paths, the input schemas as components, Problem Details for every error        |
+| `<dir>/contracts.list.ts`                     | `contractsList`, the `defineEntityListQuery` both the route and the list tool parse with            |
+| `<dir>/contracts.mcp.ts`                      | `contractsTools`: the `contracts_contract_list`, `_get`, `_create` and `_update` tools by operation |
+
+Every error is `application/problem+json` (RFC 9457): a body that fails the
+schema answers 422 with the issues, a write the block or RLS refuses answers
+403, a missing record 404. `gen api` checks the document against the OpenAPI
+3.1 schema before it writes anything.
+
+The routes, the tools and the `openapi.json` route are your code. Each starts
+with a `// @bsb-hash` line over its code: `gen api` rewrites the file while the
+hash matches and keeps it once you edit it, so a later run never clobbers your
+change. Formatting is not an edit, since the hash ignores whitespace, commas,
+semicolons, quotes and parentheses. Delete a file to get the generated one
+back, or pass `--force`. The list queries and `openapi.ts` are always rewritten.
+
+Add the tools to an MCP server built with `createMcp`. Each declares its
+`input` schema, so the server checks the arguments and lists their JSON Schema:
+
+```ts
+import { contractsTools } from "@/lib/supabase/api/contracts.mcp";
+
+bsb
+  .tool(contractsTools.list)
+  .tool(contractsTools.get)
+  .tool(contractsTools.create)
+  .tool(contractsTools.update);
+```
+
+The settings, typed `EntityApiGen` in `better-supabase/config` (an object entry
+is an `EntityApiEntityConfig`):
+
+| Key        | Default                                    | Effect                                                                   |
+| ---------- | ------------------------------------------ | ------------------------------------------------------------------------ |
+| `entities` | none                                       | `<instance>.<entity>`, or `{ entity, operations?, path? }`               |
+| `basePath` | `/api`                                     | The path the collections hang off                                        |
+| `emitters` | `["next", "openapi", "mcp"]`               | The outputs: Next.js route handlers, the OpenAPI document, the MCP tools |
+| `appDir`   | `src/app`, or `app` without a `src` folder | Where the route handlers go                                              |
+| `server`   | `@/lib/supabase/server`, `bsb`             | The module and export the routes get `route()` from                      |
+| `dir`      | `api` next to `output`                     | Where the list queries, the document and the tools go                    |
+| `info`     | `Block API`, `1.0.0`                       | The document's `info`                                                    |
+
+`gen api` stops with `config_invalid` when the block is not installed, when
+the entity declares no `api`, when an operation is asked for that the entity
+does not declare, or when two entities share a path. Next.js is the one
+framework it writes routes for today; the emitters share an interface
+(`apiVersion: 1`), so another adapter is one more emitter.
+
+| Option      | Effect                                                                 |
+| ----------- | ---------------------------------------------------------------------- |
+| `--check`   | Writes nothing; exits 1 when a file you have not edited is out of date |
+| `--dry-run` | Prints a diff of each file that would change, and writes nothing       |
+| `--force`   | Overwrites the files you edited and files the CLI did not write        |
+
+Side effects: Writes files.
 
 ## Options
 

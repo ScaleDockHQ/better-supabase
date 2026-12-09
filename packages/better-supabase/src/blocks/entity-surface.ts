@@ -193,6 +193,52 @@ export interface EntityOffline {
   readonly systemRows?: string;
 }
 
+/** The operations `gen api` writes a route, an OpenAPI operation and a tool for. */
+export type EntityApiOperation =
+  | "list"
+  | "get"
+  | "create"
+  | "update"
+  | "delete";
+
+/** Every `EntityApiOperation`, in the order the generated files list them. */
+export const ENTITY_API_OPERATIONS: readonly EntityApiOperation[] = [
+  "list",
+  "get",
+  "create",
+  "update",
+  "delete",
+];
+
+/**
+ * The placeholders a call in `EntityApi` may use: the path id, the validated
+ * body (the entity's `input` schema on create, `change` on update), the parsed
+ * list query (`PageOptions`) and the caller's active organization.
+ */
+export const ENTITY_API_PLACEHOLDERS: readonly string[] = [
+  "$id",
+  "$body",
+  "$query",
+  "$tenant",
+];
+
+/**
+ * How generated API routes call an entity's client (ADR 1333). Each operation
+ * is the call after `db.<instance>.`, written with the
+ * `ENTITY_API_PLACEHOLDERS`: `list: "page({ ...$query, organizationId: $tenant
+ * })"` over the keyset page (ADR 0749), `get: "get($id)"`, `create: "create({
+ * organizationId: $tenant, input: $body })"`. `list` needs the entity's list
+ * surface, `create` its `input` schema and `update` its `change` schema. An
+ * operation left out gets no route.
+ */
+export interface EntityApi {
+  readonly list?: string;
+  readonly get?: string;
+  readonly create?: string;
+  readonly update?: string;
+  readonly delete?: string;
+}
+
 /**
  * One entity's declared surface (ADR 0689). Every field is optional so a block
  * can declare what it knows today; later lanes read these fields to generate
@@ -316,6 +362,8 @@ export interface EntitySurface {
    * records none; the conformance test keeps the list of those from growing.
    */
   readonly emits?: Readonly<Partial<Record<EntityMethod, boolean>>>;
+  /** How `gen api` calls the entity (ADR 1333). */
+  readonly api?: EntityApi;
 }
 
 /** A block's entity surfaces, by entity key (its default singular noun). */

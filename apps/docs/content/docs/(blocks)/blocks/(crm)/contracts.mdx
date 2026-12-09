@@ -161,6 +161,12 @@ record on its page, read with `forCounterparty`.
 When two counterparty records merge, their contracts move to the record that
 is kept ([ADR 0072](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/0072-subject-merge-handlers.md)).
 
+## REST API and MCP tools
+
+The `contract` entity declares `api`, so listing `contracts.contract` in `gen.entityApi`
+makes [`better-supabase gen api`](/docs/cli/gen#gen-api) write its list, get, create and update routes,
+their OpenAPI document and MCP tools, all as the caller.
+
 ## Errors
 
 | Hint                            | Cause                                                                                       |

@@ -127,6 +127,8 @@ export type {
 
 export type {
   DoctorConfig,
+  EntityApiEntityConfig,
+  EntityApiGen,
   EnvFileConfig,
   GenConfig,
   GenTask,

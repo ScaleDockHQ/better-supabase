@@ -31,6 +31,10 @@ const LOADERS: readonly (readonly [string, Loader])[] = [
       import("./commands/migrate.ts").then((m) => m.migrateSchemaFirstCommand),
   ],
   ["gen", () => import("./commands/gen.ts").then((m) => m.genCommand)],
+  [
+    "gen api",
+    () => import("./commands/gen-api.ts").then((m) => m.genApiCommand),
+  ],
   ["doctor", () => import("./commands/doctor.ts").then((m) => m.doctorCommand)],
   ["codes", () => import("./commands/codes.ts").then((m) => m.codesCommand)],
   ["db query", () => import("./commands/db.ts").then((m) => m.dbQueryCommand)],

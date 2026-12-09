@@ -383,6 +383,7 @@ declares what it knows today:
 | `partition`                               | `{ by, every, archive }`: the timestamp column, `month`, `quarter` or `year`, and `detach` or `drop` for old partitions                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `offline`                                 | `true`, or `{ scope, where?, systemRows?, join? }` when `better-supabase powersync streams` can sync the entity to a device. `scope` is `user`, `self`, `tenant` or `readers`, `where` adds `column = value` or `column is null` conditions, `systemRows` names the tables that keep tenant-less rows, and `join` lists the tables and rules that tie the rows to others (`owned`, `referenced`, `member-set`, `member-organizations`, `readers` and `subject`, each described in the `EntityOfflineJoin` type); the generator writes the stream query from them, and a test keeps the blocks that declare it equal to the blocks the generator supports (ADRs 0920, 0926 and 1031) |
 | `flag`, `methods`                         | The feature flag key that hides the entity and the block methods it hides. `createBlocks({ flags })` returns `not_found` from those methods while `flags(key)` is false (ADR 0922)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `api`                                     | How `better-supabase gen api` calls the entity: one call template per REST operation ([Declare an API](#declare-an-api))                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `realtime`, `versioned`, `meter`, `limit` | Reserved for the generators and checks that read them; each is documented where it starts to take effect                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 
 ```ts
@@ -536,6 +537,57 @@ To give a block the contract, for each of its list entities:
 tests/sql -u`), the block's docs page, `api/exports.json` and the changeset's
    old-to-new table. A change to a manifest field grows the server chunk, so
    reset the server baseline in the same PR (ADR 0690, 0750).
+
+### Declare an API
+
+`api` on an entity tells [`better-supabase gen api`](/docs/cli/gen#gen-api) how
+to call the client for each REST operation (ADR 1333). Each entry is the call
+after `db.<instance>.`, written with four placeholders: `$id` (the path id),
+`$body` (the validated JSON body), `$query` (the parsed list query, a
+`PageOptions`) and `$tenant` (the caller's active organization).
+
+```ts title="src/blocks/contracts/manifest.ts"
+entities: {
+  contract: {
+    ...contractListSurface,
+    mutability: "editable",
+    api: {
+      list: "page({ ...$query, organizationId: $tenant })",
+      get: "get($id)",
+      create: "create({ organizationId: $tenant, input: $body })",
+      update: "update({ contractId: $id, changes: $body })",
+    },
+  },
+},
+```
+
+`list` needs the entity's list surface, `create` its `input` schema and
+`update` its `change` schema, exported from the block's subpath, because the
+generated routes import them. `delete` takes `$id`. An operation the entity
+leaves out gets no route, and `gen api` stops with `config_invalid` when an app
+asks for it.
+
+A JSON body carries dates as ISO 8601 strings and money as integer strings, so
+the routes validate it with `entityWireSchema(schema)` from
+`better-supabase/blocks`. It turns the strings into Temporal values and
+`bigint`s by the schema's fields, then runs the schema; its JSON Schema is the
+schema's own, which already describes the JSON form:
+
+```ts
+import { validate } from "better-supabase";
+import { entityWireSchema } from "better-supabase/blocks";
+import { contractInputSchema } from "better-supabase/blocks/contracts";
+
+const body = await validate(
+  entityWireSchema(contractInputSchema),
+  { title: "Support", startsOn: "2027-01-01" },
+  "contract",
+);
+// body.data.startsOn is a Temporal.PlainDate
+```
+
+`ENTITY_API_OPERATIONS` and `ENTITY_API_PLACEHOLDERS` list the operations and
+the placeholders; `EntityApi` is the type of the field.
 
 ### Bulk, export, import and jobs
 

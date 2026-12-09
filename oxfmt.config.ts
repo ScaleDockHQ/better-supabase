@@ -39,6 +39,8 @@ const config: OxfmtConfig = defineConfig({
     "apps/examples/**/lib/supabase/blocks.config.ts",
     "apps/examples/**/lib/supabase/blocks/*.ts",
     "apps/examples/**/lib/supabase/pages/*.ts",
+    "apps/examples/**/lib/supabase/api/*.list.ts",
+    "apps/examples/**/lib/supabase/api/openapi.ts",
     "apps/examples/**/app/api/*/list/route.ts",
     "apps/examples/**/app/api/*/export/route.ts",
     "apps/examples/**/lib/supabase/blocks.{core,shell}.ts",
