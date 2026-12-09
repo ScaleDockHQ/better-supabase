@@ -119,8 +119,9 @@ A stage takes an optional `icon`, a name your app maps to its own icon set, next
 When one app serves several brands, give the pipelines block the table and column that hold an organization's brand and a `brands` map on the binding. An organization of that brand starts with its own stage names; every other organization starts with the binding's `stages`.
 
 ```ts
-blocks: {
-  pipelines: {
+blocks: [
+  {
+    block: "pipelines",
     options: { brand: { table: "public.organizations", column: "brand" } },
     on: {
       ticket: {
@@ -140,7 +141,7 @@ blocks: {
       },
     },
   },
-}
+],
 ```
 
 The brand is read when the organization's pipeline is first created, so changing the column later does not rename existing stages. A binding with `brands` creates its pipeline on first use instead of through `pipelines.seeds`.

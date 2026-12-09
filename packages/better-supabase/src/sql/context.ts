@@ -111,6 +111,11 @@ export interface BlockSqlTableSpec {
     readonly value: string | boolean;
   };
   /**
+   * This table is absent unless `blocks.<name>.tables.<table>` maps it: the
+   * module never creates it and only reads the app's table.
+   */
+  readonly omitUnlessMapped?: boolean;
+  /**
    * How the table can be a table the app already has (ADR 0098). Without it the
    * module always creates the table.
    */
@@ -834,8 +839,8 @@ function checkIdent(where: string, value: string): string {
 }
 
 /**
- * `config` with every table whose `omitWhen` or `omitWithout` is set mapped to
- * `null`.
+ * `config` with every table whose `omitWhen`, `omitWithout`, `omitUnless` or
+ * `omitUnlessMapped` applies mapped to `null`.
  */
 function omitTables(
   config: ResolvedBlock,
@@ -863,7 +868,17 @@ function omitTables(
       !byTable.some(([each]) => each === table),
   );
 
-  if (byOption.length === 0 && byTable.length === 0 && byUnless.length === 0) {
+  const byUnmapped = Object.entries(names.tables).filter(
+    ([table, spec]) =>
+      spec.omitUnlessMapped === true && config.tables[table] === undefined,
+  );
+
+  if (
+    byOption.length === 0 &&
+    byTable.length === 0 &&
+    byUnless.length === 0 &&
+    byUnmapped.length === 0
+  ) {
     return config;
   }
 
@@ -896,7 +911,10 @@ function omitTables(
     tables: {
       ...config.tables,
       ...Object.fromEntries(
-        [...byOption, ...byTable, ...byUnless].map(([table]) => [table, null]),
+        [...byOption, ...byTable, ...byUnless, ...byUnmapped].map(([table]) => [
+          table,
+          null,
+        ]),
       ),
     },
   };

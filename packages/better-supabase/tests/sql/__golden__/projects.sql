@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_186_projects.sql
 -- better-supabase module: projects
 -- @bsb-block projects@1 managed
--- @bsb-hash sha256:f57a4dac2def95d73ab08fea853f1ef188f956e6e7b02915fd0956531a5d5f9d
+-- @bsb-hash sha256:03b987ffa3f338487ec427a32cb0d8859befdef8345e5ecb3d36178659090266
 -- Project updates with a health snapshot, and initiatives that group projects. Tasks owns the project, milestone and iteration rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -110,7 +110,7 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  if not (coalesce(better_supabase.can('tenant', save_initiative.tenant, initiatives.manage), false)) then
+  if not (coalesce(better_supabase.can('tenant', save_initiative.tenant, 'initiatives.manage'), false)) then
     raise exception 'not allowed to change initiatives' using errcode = '42501', hint = 'INITIATIVE_FORBIDDEN';
   end if;
   if save_initiative.id is null then
@@ -183,6 +183,9 @@ $$;
 revoke execute on function "better_supabase"."page_initiatives"(uuid) from public, anon;
 grant execute on function "better_supabase"."page_initiatives"(uuid) to authenticated, service_role;
 
+-- Archives an initiative (archived true) or restores it (false). Setting the
+-- flag records initiative.archived and clearing it initiative.restored; a call
+-- that leaves the flag as it was records nothing.
 create or replace function "better_supabase"."archive_initiative"(initiative uuid, archived boolean)
 returns boolean
 language plpgsql
@@ -191,19 +194,27 @@ set search_path = ''
 as $$
 declare
   v_row "better_supabase"."initiatives";
+  v_was boolean;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
+  select x."archived_at" is not null into v_was from "better_supabase"."initiatives" x
+  where x."id" = archive_initiative.initiative and coalesce(better_supabase.can('tenant', x."tenant_id", 'initiatives.manage'), false)
+  for update;
   update "better_supabase"."initiatives" x set
     "archived_at" = case when archive_initiative.archived then coalesce(x."archived_at", now()) end,
     "updated_at" = now()
-  where x."id" = archive_initiative.initiative and coalesce(better_supabase.can('tenant', x."tenant_id", initiatives.manage), false)
+  where x."id" = archive_initiative.initiative and coalesce(better_supabase.can('tenant', x."tenant_id", 'initiatives.manage'), false)
   returning * into v_row;
   if v_row."id" is null then
     return false;
   end if;
-  null;
+  if archive_initiative.archived and not v_was then
+    null;
+  elsif not archive_initiative.archived and v_was then
+    null;
+  end if;
   return true;
 end;
 $$;
@@ -223,7 +234,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   delete from "better_supabase"."initiatives" x
-  where x."id" = remove_initiative.initiative and x."archived_at" is not null and coalesce(better_supabase.can('tenant', x."tenant_id", initiatives.manage), false)
+  where x."id" = remove_initiative.initiative and x."archived_at" is not null and coalesce(better_supabase.can('tenant', x."tenant_id", 'initiatives.manage'), false)
   returning * into v_row;
   if v_row."id" is null then
     return false;
@@ -277,7 +288,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_186_projects.sql
 -- better-supabase module: projects
 -- @bsb-block projects@1 managed
--- @bsb-hash sha256:4685bc24462a8e3b30971c3a5abec0474de2b2b9f7d40666db4e3f7a12bf73d4
+-- @bsb-hash sha256:31658df99251a6c6cc699efb8ca968c27dc4ee54c7086cab35943de313772387
 -- Project updates with a health snapshot, and initiatives that group projects. Tasks owns the project, milestone and iteration rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -391,7 +402,7 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  if not (coalesce(better_supabase.can('tenant', save_initiative.tenant, initiatives.manage), false)) then
+  if not (coalesce(better_supabase.can('tenant', save_initiative.tenant, 'initiatives.manage'), false)) then
     raise exception 'not allowed to change initiatives' using errcode = '42501', hint = 'INITIATIVE_FORBIDDEN';
   end if;
   if save_initiative.id is null then
@@ -464,6 +475,9 @@ $$;
 revoke execute on function "better_supabase"."page_initiatives"(uuid) from public, anon;
 grant execute on function "better_supabase"."page_initiatives"(uuid) to authenticated, service_role;
 
+-- Archives an initiative (archived true) or restores it (false). Setting the
+-- flag records initiative.archived and clearing it initiative.restored; a call
+-- that leaves the flag as it was records nothing.
 create or replace function "better_supabase"."archive_initiative"(initiative uuid, archived boolean)
 returns boolean
 language plpgsql
@@ -472,19 +486,27 @@ set search_path = ''
 as $$
 declare
   v_row "better_supabase"."initiatives";
+  v_was boolean;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
+  select x."archived_at" is not null into v_was from "better_supabase"."initiatives" x
+  where x."id" = archive_initiative.initiative and coalesce(better_supabase.can('tenant', x."tenant_id", 'initiatives.manage'), false)
+  for update;
   update "better_supabase"."initiatives" x set
     "archived_at" = case when archive_initiative.archived then coalesce(x."archived_at", now()) end,
     "updated_at" = now()
-  where x."id" = archive_initiative.initiative and coalesce(better_supabase.can('tenant', x."tenant_id", initiatives.manage), false)
+  where x."id" = archive_initiative.initiative and coalesce(better_supabase.can('tenant', x."tenant_id", 'initiatives.manage'), false)
   returning * into v_row;
   if v_row."id" is null then
     return false;
   end if;
-  perform "better_supabase".emit_event('initiative.archived', jsonb_build_object('organizationId', v_row."tenant_id", 'initiativeId', v_row."id", 'subjectType', 'initiative', 'subjectId', v_row."id"::text, 'name', v_row."name", 'actorId', auth.uid(), 'actorKind', null, 'actorName', null), 'initiatives/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/projects');
+  if archive_initiative.archived and not v_was then
+    perform "better_supabase".emit_event('initiative.archived', jsonb_build_object('organizationId', v_row."tenant_id", 'initiativeId', v_row."id", 'subjectType', 'initiative', 'subjectId', v_row."id"::text, 'name', v_row."name", 'actorId', auth.uid(), 'actorKind', null, 'actorName', null), 'initiatives/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/projects');
+  elsif not archive_initiative.archived and v_was then
+    perform "better_supabase".emit_event('initiative.restored', jsonb_build_object('organizationId', v_row."tenant_id", 'initiativeId', v_row."id", 'subjectType', 'initiative', 'subjectId', v_row."id"::text, 'name', v_row."name", 'actorId', auth.uid(), 'actorKind', null, 'actorName', null), 'initiatives/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/projects');
+  end if;
   return true;
 end;
 $$;
@@ -504,7 +526,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   delete from "better_supabase"."initiatives" x
-  where x."id" = remove_initiative.initiative and x."archived_at" is not null and coalesce(better_supabase.can('tenant', x."tenant_id", initiatives.manage), false)
+  where x."id" = remove_initiative.initiative and x."archived_at" is not null and coalesce(better_supabase.can('tenant', x."tenant_id", 'initiatives.manage'), false)
   returning * into v_row;
   if v_row."id" is null then
     return false;
@@ -570,7 +592,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_186_projects.sql
 -- better-supabase module: projects
 -- @bsb-block projects@1 managed
--- @bsb-hash sha256:dad8e9eb1b8ea3fa335ae6e1d264fbae59d69f828c74eb2100a0e090b86176be
+-- @bsb-hash sha256:cb2b036496dc2d583fca78dc4892ee864d2b2e0002cb0cd500b0d3947fefcd19
 -- Project updates with a health snapshot, and initiatives that group projects. Tasks owns the project, milestone and iteration rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -684,7 +706,7 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  if not (coalesce(better_supabase.can('tenant', save_initiative.tenant, initiatives.manage), false)) then
+  if not (coalesce(better_supabase.can('tenant', save_initiative.tenant, 'initiatives.manage'), false)) then
     raise exception 'not allowed to change initiatives' using errcode = '42501', hint = 'INITIATIVE_FORBIDDEN';
   end if;
   if save_initiative.id is null then
@@ -757,6 +779,9 @@ $$;
 revoke execute on function "app_private"."page_initiatives"(uuid) from public, anon;
 grant execute on function "app_private"."page_initiatives"(uuid) to authenticated, service_role;
 
+-- Archives an initiative (archived true) or restores it (false). Setting the
+-- flag records initiative.archived and clearing it initiative.restored; a call
+-- that leaves the flag as it was records nothing.
 create or replace function "app_private"."archive_initiative"(initiative uuid, archived boolean)
 returns boolean
 language plpgsql
@@ -765,19 +790,27 @@ set search_path = ''
 as $$
 declare
   v_row "app_private"."initiatives";
+  v_was boolean;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
+  select x."archived_at" is not null into v_was from "app_private"."initiatives" x
+  where x."id" = archive_initiative.initiative and coalesce(better_supabase.can('tenant', x."tenant_id", 'initiatives.manage'), false)
+  for update;
   update "app_private"."initiatives" x set
     "archived_at" = case when archive_initiative.archived then coalesce(x."archived_at", now()) end,
     "updated_at" = now()
-  where x."id" = archive_initiative.initiative and coalesce(better_supabase.can('tenant', x."tenant_id", initiatives.manage), false)
+  where x."id" = archive_initiative.initiative and coalesce(better_supabase.can('tenant', x."tenant_id", 'initiatives.manage'), false)
   returning * into v_row;
   if v_row."id" is null then
     return false;
   end if;
-  null;
+  if archive_initiative.archived and not v_was then
+    null;
+  elsif not archive_initiative.archived and v_was then
+    null;
+  end if;
   return true;
 end;
 $$;
@@ -797,7 +830,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   delete from "app_private"."initiatives" x
-  where x."id" = remove_initiative.initiative and x."archived_at" is not null and coalesce(better_supabase.can('tenant', x."tenant_id", initiatives.manage), false)
+  where x."id" = remove_initiative.initiative and x."archived_at" is not null and coalesce(better_supabase.can('tenant', x."tenant_id", 'initiatives.manage'), false)
   returning * into v_row;
   if v_row."id" is null then
     return false;
@@ -851,7 +884,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_186_projects.sql
 -- better-supabase module: projects
 -- @bsb-block projects@1 managed
--- @bsb-hash sha256:60ae7b4cadbe61c1102700b4b04ff7cd86bc29c613e0b232f998dadef67ddd54
+-- @bsb-hash sha256:97e13711687fd59af75ee0946d0ce977ebc0d96eb727d992ba5033a68a2b387b
 -- Project updates with a health snapshot, and initiatives that group projects. Tasks owns the project, milestone and iteration rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -960,7 +993,7 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  if not (coalesce(better_supabase.can('tenant', save_initiative.tenant, initiatives.manage), false)) then
+  if not (coalesce(better_supabase.can('tenant', save_initiative.tenant, 'initiatives.manage'), false)) then
     raise exception 'not allowed to change initiatives' using errcode = '42501', hint = 'INITIATIVE_FORBIDDEN';
   end if;
   if save_initiative.id is null then
@@ -1033,6 +1066,9 @@ $$;
 revoke execute on function "better_supabase"."page_initiatives"(uuid) from public, anon;
 grant execute on function "better_supabase"."page_initiatives"(uuid) to authenticated, service_role;
 
+-- Archives an initiative (archived true) or restores it (false). Setting the
+-- flag records initiative.archived and clearing it initiative.restored; a call
+-- that leaves the flag as it was records nothing.
 create or replace function "better_supabase"."archive_initiative"(initiative uuid, archived boolean)
 returns boolean
 language plpgsql
@@ -1041,19 +1077,27 @@ set search_path = ''
 as $$
 declare
   v_row "better_supabase"."initiatives";
+  v_was boolean;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
+  select x."archived_at" is not null into v_was from "better_supabase"."initiatives" x
+  where x."id" = archive_initiative.initiative and coalesce(better_supabase.can('tenant', x."tenant_id", 'initiatives.manage'), false)
+  for update;
   update "better_supabase"."initiatives" x set
     "archived_at" = case when archive_initiative.archived then coalesce(x."archived_at", now()) end,
     "updated_at" = now()
-  where x."id" = archive_initiative.initiative and coalesce(better_supabase.can('tenant', x."tenant_id", initiatives.manage), false)
+  where x."id" = archive_initiative.initiative and coalesce(better_supabase.can('tenant', x."tenant_id", 'initiatives.manage'), false)
   returning * into v_row;
   if v_row."id" is null then
     return false;
   end if;
-  null;
+  if archive_initiative.archived and not v_was then
+    null;
+  elsif not archive_initiative.archived and v_was then
+    null;
+  end if;
   return true;
 end;
 $$;
@@ -1073,7 +1117,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   delete from "better_supabase"."initiatives" x
-  where x."id" = remove_initiative.initiative and x."archived_at" is not null and coalesce(better_supabase.can('tenant', x."tenant_id", initiatives.manage), false)
+  where x."id" = remove_initiative.initiative and x."archived_at" is not null and coalesce(better_supabase.can('tenant', x."tenant_id", 'initiatives.manage'), false)
   returning * into v_row;
   if v_row."id" is null then
     return false;
@@ -1206,7 +1250,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_186_projects.sql
 -- better-supabase module: projects
 -- @bsb-block projects@1 managed
--- @bsb-hash sha256:f583e718cce3dc0924e4c701a27ed62e620fe76d9cc2d2afabb410135f569c2d
+-- @bsb-hash sha256:9bc2e23aa99e14f9e6b4c2bfc81d8b081bab014ad751c208e8d6274542c7029c
 -- Project updates with a health snapshot, and initiatives that group projects. Tasks owns the project, milestone and iteration rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1311,7 +1355,7 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  if not (coalesce(better_supabase.can('tenant', save_initiative.tenant, initiatives.manage), false)) then
+  if not (coalesce(better_supabase.can('tenant', save_initiative.tenant, 'initiatives.manage'), false)) then
     raise exception 'not allowed to change initiatives' using errcode = '42501', hint = 'INITIATIVE_FORBIDDEN';
   end if;
   if save_initiative.id is null then
@@ -1384,6 +1428,9 @@ $$;
 revoke execute on function "better_supabase"."page_initiatives"(uuid) from public, anon;
 grant execute on function "better_supabase"."page_initiatives"(uuid) to authenticated, service_role;
 
+-- Archives an initiative (archived true) or restores it (false). Setting the
+-- flag records initiative.archived and clearing it initiative.restored; a call
+-- that leaves the flag as it was records nothing.
 create or replace function "better_supabase"."archive_initiative"(initiative uuid, archived boolean)
 returns boolean
 language plpgsql
@@ -1392,19 +1439,27 @@ set search_path = ''
 as $$
 declare
   v_row "better_supabase"."initiatives";
+  v_was boolean;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
+  select x."archived_at" is not null into v_was from "better_supabase"."initiatives" x
+  where x."id" = archive_initiative.initiative and coalesce(better_supabase.can('tenant', x."tenant_id", 'initiatives.manage'), false)
+  for update;
   update "better_supabase"."initiatives" x set
     "archived_at" = case when archive_initiative.archived then coalesce(x."archived_at", now()) end,
     "updated_at" = now()
-  where x."id" = archive_initiative.initiative and coalesce(better_supabase.can('tenant', x."tenant_id", initiatives.manage), false)
+  where x."id" = archive_initiative.initiative and coalesce(better_supabase.can('tenant', x."tenant_id", 'initiatives.manage'), false)
   returning * into v_row;
   if v_row."id" is null then
     return false;
   end if;
-  null;
+  if archive_initiative.archived and not v_was then
+    null;
+  elsif not archive_initiative.archived and v_was then
+    null;
+  end if;
   return true;
 end;
 $$;
@@ -1424,7 +1479,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   delete from "better_supabase"."initiatives" x
-  where x."id" = remove_initiative.initiative and x."archived_at" is not null and coalesce(better_supabase.can('tenant', x."tenant_id", initiatives.manage), false)
+  where x."id" = remove_initiative.initiative and x."archived_at" is not null and coalesce(better_supabase.can('tenant', x."tenant_id", 'initiatives.manage'), false)
   returning * into v_row;
   if v_row."id" is null then
     return false;
@@ -1478,7 +1533,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_186_projects.sql
 -- better-supabase module: projects
 -- @bsb-block projects@1 managed
--- @bsb-hash sha256:9eed3403fd874cbfbfe1d85fac107d822e858b391a8829053a297ae54df3c3a4
+-- @bsb-hash sha256:645261b6d3af0427b2f3e8542c3b0695005c0a5397532f181ec9de111d3e0783
 -- Project updates with a health snapshot, and initiatives that group projects. Tasks owns the project, milestone and iteration rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1587,7 +1642,7 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  if not (coalesce(better_supabase.can('tenant', save_initiative.tenant, initiatives.manage), false)) then
+  if not (coalesce(better_supabase.can('tenant', save_initiative.tenant, 'initiatives.manage'), false)) then
     raise exception 'not allowed to change initiatives' using errcode = '42501', hint = 'INITIATIVE_FORBIDDEN';
   end if;
   if save_initiative.id is null then
@@ -1660,6 +1715,9 @@ $$;
 revoke execute on function "better_supabase"."page_initiatives"(uuid) from public, anon;
 grant execute on function "better_supabase"."page_initiatives"(uuid) to authenticated, service_role;
 
+-- Archives an initiative (archived true) or restores it (false). Setting the
+-- flag records initiative.archived and clearing it initiative.restored; a call
+-- that leaves the flag as it was records nothing.
 create or replace function "better_supabase"."archive_initiative"(initiative uuid, archived boolean)
 returns boolean
 language plpgsql
@@ -1668,19 +1726,27 @@ set search_path = ''
 as $$
 declare
   v_row "better_supabase"."initiatives";
+  v_was boolean;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
+  select x."archived_at" is not null into v_was from "better_supabase"."initiatives" x
+  where x."id" = archive_initiative.initiative and coalesce(better_supabase.can('tenant', x."org_id", 'initiatives.manage'), false)
+  for update;
   update "better_supabase"."initiatives" x set
     "archived_at" = case when archive_initiative.archived then coalesce(x."archived_at", now()) end,
     "updated_at" = now()
-  where x."id" = archive_initiative.initiative and coalesce(better_supabase.can('tenant', x."org_id", initiatives.manage), false)
+  where x."id" = archive_initiative.initiative and coalesce(better_supabase.can('tenant', x."org_id", 'initiatives.manage'), false)
   returning * into v_row;
   if v_row."id" is null then
     return false;
   end if;
-  null;
+  if archive_initiative.archived and not v_was then
+    null;
+  elsif not archive_initiative.archived and v_was then
+    null;
+  end if;
   return true;
 end;
 $$;
@@ -1700,7 +1766,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   delete from "better_supabase"."initiatives" x
-  where x."id" = remove_initiative.initiative and x."archived_at" is not null and coalesce(better_supabase.can('tenant', x."org_id", initiatives.manage), false)
+  where x."id" = remove_initiative.initiative and x."archived_at" is not null and coalesce(better_supabase.can('tenant', x."org_id", 'initiatives.manage'), false)
   returning * into v_row;
   if v_row."id" is null then
     return false;

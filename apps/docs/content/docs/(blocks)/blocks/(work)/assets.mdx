@@ -152,9 +152,7 @@ as a multipolygon). Both get GiST indexes, `near` uses `ST_DWithin`, and
 Without the option, `locationsAt` fails with `ASSETS_POSTGIS_REQUIRED`.
 
 ```ts
-blocks: {
-  assets: { options: { postgis: true } },
-}
+blocks: [{ block: "assets", options: { postgis: true } }],
 ```
 
 ## Bookings and work items
@@ -321,19 +319,22 @@ create table trade_ins (
 ```
 
 ```ts
-blocks: {
-  imports: {
+blocks: [
+  {
+    block: "imports",
     options: {
-      targets: [{
-        entity: "trade_in",
-        subjectType: "trade_in",
-        write: "public.import_trade_in",
-        updatedAt: "public.trade_in_updated_at",
-        dependsOn: ["asset", "party"],
-      }],
+      targets: [
+        {
+          entity: "trade_in",
+          subjectType: "trade_in",
+          write: "public.import_trade_in",
+          updatedAt: "public.trade_in_updated_at",
+          dependsOn: ["asset", "party"],
+        },
+      ],
     },
   },
-}
+],
 ```
 
 `import_trade_in(run, item, subject_id)` writes the row and returns

@@ -1,6 +1,6 @@
 -- better-supabase module: knowledge
 -- @bsb-block knowledge@7 managed
--- @bsb-hash sha256:bc007bb4b5b5496bd4644120c36363d443aee982e11beac8a63352b69986c096
+-- @bsb-hash sha256:b805da1092eb0042f072a38329d70b965b8b930c2a401ae97ba51f578012957a
 -- Documents and chunks for retrieval with an embedding and a tsvector each, scoped to an organization, agent, project, chat, user or record (subject) and grouped into collections with a visibility, a priority and grants, plus system documents shared with every tenant; hybrid search with reciprocal rank fusion, chunks that keep their embedding when unchanged, and an embed job per document when jobs is installed. With ai-files and jobs, queue_knowledge_file ingests a file through a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -870,10 +870,10 @@ declare
   v_filters jsonb := coalesce(page_knowledge_documents.filters, '{}'::jsonb);
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
-  v_collection text := nullif(coalesce(v_filters #>> '{collectionId,0}', v_filters ->> 'collectionId'), '');
-  v_scope_id text := nullif(coalesce(v_filters #>> '{scopeId,0}', v_filters ->> 'scopeId'), '');
-  v_subject_type text := nullif(coalesce(v_filters #>> '{subjectType,0}', v_filters ->> 'subjectType'), '');
-  v_subject_id text := nullif(coalesce(v_filters #>> '{subjectId,0}', v_filters ->> 'subjectId'), '');
+  v_collection text := nullif(case when jsonb_typeof(v_filters -> 'collectionId') = 'array' then v_filters #>> '{collectionId,0}' else v_filters ->> 'collectionId' end, '');
+  v_scope_id text := nullif(case when jsonb_typeof(v_filters -> 'scopeId') = 'array' then v_filters #>> '{scopeId,0}' else v_filters ->> 'scopeId' end, '');
+  v_subject_type text := nullif(case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then v_filters #>> '{subjectType,0}' else v_filters ->> 'subjectType' end, '');
+  v_subject_id text := nullif(case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then v_filters #>> '{subjectId,0}' else v_filters ->> 'subjectId' end, '');
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
   v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';

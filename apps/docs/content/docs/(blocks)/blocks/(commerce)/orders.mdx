@@ -154,6 +154,16 @@ exceed `credit_limit` when `credit_currency` is that currency. Over the limit,
 placing fails with `ORDER_CREDIT_LIMIT_EXCEEDED`, unless the shopper holds
 `orders.override_credit`.
 
+An order staff enter is checked against the customer it is for, not the
+staff member: `fromLines`, `fromQuote` and `confirmDraft` compare the limit
+of the `party` the order names, or else of the person whose user is
+`customerId`, with what that customer still owes on open orders plus the new
+total. Over the limit they fail with `ORDER_CREDIT_LIMIT_EXCEEDED` unless the
+caller holds `orders.override_credit` or is the service role. A draft is
+checked when it is confirmed, not when it is saved. A `soft` credit block lets
+the order through, and the SQL function's result carries the overage in
+`warnings`.
+
 With the [invoices block](/docs/blocks/invoices) installed, the payment that
 marks an order paid also creates its invoice: one line per order line (the
 title and quantity, the net amount and the tax rate it was charged), a
@@ -331,6 +341,17 @@ Each line costs the variant's average cost in the order's currency, or 0
 without one, so edit the draft before placing it. Saving the draft needs
 `inventory.purchase`, and a blocked supplier fails with
 `PURCHASE_ORDER_SUPPLIER_BLOCKED`.
+
+Receiving the purchase order fulfills the order instead of adding stock.
+`receivePurchaseOrder` moves no stock for a purchase order whose origin is an
+order: each received quantity is fulfilled on the order's open lines of that
+variant, oldest line first, in a fulfillment that is already `shipped`, and
+the stock those lines held or had on backorder is released. Once every line
+is fulfilled, the order becomes `fulfilled` and records `order.fulfilled`.
+Each receipt records `fulfillment.shipped` with the `purchaseOrderId`. The
+order must be paid or confirmed (`ORDERS_NOT_PAID` otherwise), and a receipt
+of more than the order's lines of that variant still need fails with
+`ORDERS_FULFILLMENT_INVALID`.
 
 ### Staff order fields
 

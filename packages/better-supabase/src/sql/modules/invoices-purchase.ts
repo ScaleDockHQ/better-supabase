@@ -1,4 +1,4 @@
-import type { BlockSqlContext } from "../context.ts";
+import type { BlockSqlContext, BlockSqlTableSpec } from "../context.ts";
 import type { InvoiceNames } from "./invoices-names.ts";
 import type { BlockSqlOperations } from "./permissions-model.ts";
 
@@ -16,6 +16,101 @@ export const PURCHASE_COLUMNS: readonly string[] = [
   "purchaseOrder",
   "dimensions",
 ];
+
+/**
+ * The app's purchase orders, for an app without the inventory block's: purchase
+ * bills refer to them and the three-way match reads them. The block never
+ * creates or writes the table.
+ */
+export const PURCHASE_ORDERS_TABLE: BlockSqlTableSpec = {
+  name: "purchase_orders",
+  app: { onlyWhenMapped: true, writes: false },
+  optionalTable: true,
+  omitUnlessMapped: true,
+  lifecycle: { tenant: "tenant", export: true },
+  columns: { id: "id", tenant: "tenant_id" },
+};
+
+/** The lines of `PURCHASE_ORDERS_TABLE`, by variant. */
+export const PURCHASE_ORDER_LINES_TABLE: BlockSqlTableSpec = {
+  name: "purchase_order_lines",
+  app: { onlyWhenMapped: true, writes: false },
+  optionalTable: true,
+  omitUnlessMapped: true,
+  columns: {
+    order: "purchase_order_id",
+    variant: "variant_id",
+    quantity: "quantity_ordered",
+    received: "quantity_received",
+    unitCost: "unit_cost",
+  },
+};
+
+/** Where purchase bills find purchase orders and their lines. */
+interface PurchaseOrderSource {
+  readonly orders: string;
+  readonly lines: string;
+  /** A column of the orders table. */
+  readonly po: (column: string) => string;
+  /** A column of the lines table. */
+  readonly pl: (column: string) => string;
+}
+
+/**
+ * The app's tables that `blocks.invoices.tables.purchaseOrders` and
+ * `purchaseOrderLines` map, else the inventory block's purchase orders, else
+ * undefined when neither has them.
+ */
+function purchaseOrderSource(
+  ctx: BlockSqlContext,
+): PurchaseOrderSource | undefined {
+  const inventory = linked(ctx, "inventory");
+  const tables = ["purchaseOrders", "purchaseOrderLines"] as const;
+  const mapped = tables.filter((table) => ctx.hasTable(table));
+  const at = "blocks.invoices.tables";
+
+  if (mapped.length === 0) {
+    return inventory !== undefined &&
+      tables.every((table) => inventory.hasTable(table))
+      ? {
+          orders: inventory.table("purchaseOrders"),
+          lines: inventory.table("purchaseOrderLines"),
+          po: (column) => inventory.col("purchaseOrders", column),
+          pl: (column) => inventory.col("purchaseOrderLines", column),
+        }
+      : undefined;
+  }
+
+  if (mapped.length === 1) {
+    throw new TypeError(
+      `${at}.purchaseOrders and ${at}.purchaseOrderLines are mapped together: the match reads an order's lines`,
+    );
+  }
+
+  if (
+    inventory !== undefined &&
+    tables.some((table) => inventory.hasTable(table))
+  ) {
+    throw new TypeError(
+      `${at}.purchaseOrders: the inventory block keeps the purchase orders; map the app's tables on blocks.inventory.tables instead`,
+    );
+  }
+
+  for (const table of tables) {
+    if (!ctx.appOwned.includes(table)) {
+      throw new TypeError(
+        `${at}.${table} names a table the schema doesn't declare; the block reads your table and never creates it`,
+      );
+    }
+  }
+
+  return {
+    orders: ctx.table("purchaseOrders"),
+    lines: ctx.table("purchaseOrderLines"),
+    po: (column) => ctx.col("purchaseOrders", column),
+    pl: (column) => ctx.col("purchaseOrderLines", column),
+  };
+}
 
 /** The purchase columns `create_invoice` writes, with their values. */
 export const PURCHASE_VALUES = [
@@ -131,13 +226,9 @@ export function invoicePurchase(
 } {
   const { i, fn, t } = { ...h, fn: n.fn, t: n.t };
   const enabled = ctx.has("invoices", "direction");
-  const inventory = linked(ctx, "inventory");
+  const found = purchaseOrderSource(ctx);
 
-  const linesOk =
-    inventory !== undefined &&
-    inventory.hasTable("purchaseOrders") &&
-    inventory.hasTable("purchaseOrderLines") &&
-    ctx.has("invoices", "purchaseOrder");
+  const source = ctx.has("invoices", "purchaseOrder") ? found : undefined;
 
   // The party a credit limit belongs to: the company, else the contact.
   const party = (alias: string): string => {
@@ -162,18 +253,17 @@ export function invoicePurchase(
       : n.create;
 
   const orderExists = (id: string, tenant: string): string => {
-    if (!linesOk) {
+    if (source === undefined) {
       return fail(
         "INVOICE_PURCHASE_ORDER_UNSUPPORTED",
-        "purchase orders need the inventory block",
+        "purchase orders need the inventory block or the app's purchase order tables",
         "22023",
       );
     }
 
-    const po = (column: string): string =>
-      inventory.col("purchaseOrders", column);
+    const { po } = source;
 
-    return `if not exists (select 1 from ${inventory.table("purchaseOrders")} y where y.${po("id")}::text = ${id} and y.${po("tenant")} = ${tenant}) then
+    return `if not exists (select 1 from ${source.orders} y where y.${po("id")}::text = ${id} and y.${po("tenant")} = ${tenant}) then
       ${fail("INVOICE_PURCHASE_ORDER_NOT_FOUND", "no such purchase order in this organization", "P0002")}
     end if;`;
   };
@@ -227,7 +317,7 @@ export function invoicePurchase(
   end if;`;
 
   const payment = (alias: string, amount: string): string =>
-    enabled && linesOk
+    enabled && source !== undefined
       ? `
   if ${isPurchase(alias)} and ${alias}.${i("purchaseOrder")} is not null and ${amount} > 0
     and ${fn("invoice_match_result")}(${alias}.${i("id")}) ->> 'status' <> 'matched'
@@ -281,7 +371,7 @@ ${userGrant(`${fn("invoice_aging")}(${ctx.idType}, text, date${enabled ? ", text
     issue,
     payment,
     aging,
-    functions: enabled ? matchFunctions(ctx, n, h, linesOk) : "",
+    functions: enabled ? matchFunctions(ctx, n, h, source) : "",
   };
 }
 
@@ -331,11 +421,10 @@ function matchFunctions(
   ctx: BlockSqlContext,
   n: InvoiceNames,
   h: PurchaseHelpers,
-  linesOk: boolean,
+  source: PurchaseOrderSource | undefined,
 ): string {
   const { fn, t } = n;
   const { i } = h;
-  const inventory = linked(ctx, "inventory");
   const l = (column: string): string => ctx.col("lines", column);
   const amount = lineAmount(ctx, "lines", "il");
 
@@ -363,10 +452,10 @@ function matchFunctions(
   const { bps, amount: slack } = n.tolerance;
 
   const body =
-    linesOk && inventory !== undefined
-      ? (() => {
-          const pl = (column: string): string =>
-            inventory.col("purchaseOrderLines", column);
+    source === undefined
+      ? `  v_result := jsonb_build_object('invoiceId', v_row.${i("id")}, 'currency', v_row.${i("currency")}, 'purchaseOrderId', null, 'status', 'matched', 'lines', '[]'::jsonb);`
+      : (() => {
+          const { pl } = source;
 
           return `  with billed as (
     select il.${l("parent")} as bill, (${product})::text as variant, sum(il.${l("quantity")}) as quantity,
@@ -380,7 +469,7 @@ function matchFunctions(
   ordered as (
     select y.${pl("variant")}::text as variant, sum(y.${pl("quantity")}) as ordered, sum(y.${pl("received")}) as received,
       sum(y.${pl("quantity")} * y.${pl("unitCost")}) / nullif(sum(y.${pl("quantity")}), 0) as unit_cost
-    from ${inventory.table("purchaseOrderLines")} y where y.${pl("order")} = v_row.${i("purchaseOrder")}
+    from ${source.lines} y where y.${pl("order")} = v_row.${i("purchaseOrder")}
     group by 1
   ),
   checked as (
@@ -403,8 +492,7 @@ function matchFunctions(
     'lines', coalesce((select jsonb_agg(jsonb_build_object('variantId', r.variant, 'quantity', r.quantity::text, 'billedQuantity', r.billed_total::text,
       'orderedQuantity', r.ordered::text, 'receivedQuantity', r.received::text, 'amount', r.net::bigint::text, 'expectedAmount', r.expected::bigint::text, 'status', r.status) order by r.variant) from rated r), '[]'::jsonb))
   into v_result;`;
-        })()
-      : `  v_result := jsonb_build_object('invoiceId', v_row.${i("id")}, 'currency', v_row.${i("currency")}, 'purchaseOrderId', null, 'status', 'matched', 'lines', '[]'::jsonb);`;
+        })();
 
   return `
 -- The three-way match of a purchase bill: each product line against its
