@@ -320,6 +320,120 @@ $$;`;
     ).toHaveLength(1);
   });
 
+  /** `leaky`, in a quoted schema, with an extra argument list after `note uuid`. */
+  const overload = (extra: string): string =>
+    leaky("edit_note")
+      .replace(
+        "public.edit_note(note uuid, body text)",
+        `"api"."edit_note"(note uuid, body text${extra})`,
+      )
+      .replaceAll(
+        "public.edit_note(uuid, text)",
+        `"api"."edit_note"(uuid, text${extra.replaceAll(/, \w+ /g, ", ")})`,
+      );
+
+  it("reads a drop with quoted names and array or multi-word types", async () => {
+    const created = overload(", tags text[], at TIMESTAMP with time zone");
+
+    expect(
+      await findings({
+        "supabase/migrations/20270102000000_cleanup.sql":
+          'DROP FUNCTION "api"."edit_note"(uuid, text, text[], timestamp WITH time zone);',
+        "supabase/migrations/20270101000000_notes.sql": created,
+      }),
+    ).toEqual([]);
+  });
+
+  it("drops the old overload when a migration changes a signature", async () => {
+    const guarded = overload(", tags text[]").replace(
+      "if v_org is null then",
+      "if v_org is null or not public.has_permission(v_org, 'notes.read') then",
+    );
+
+    // The old overload goes; the new one is judged on its own body.
+    expect(
+      await findings({
+        "supabase/migrations/20270102000000_cleanup.sql": `DROP FUNCTION "api"."edit_note"(uuid, text);\n${guarded}`,
+        "supabase/migrations/20270101000000_notes.sql": overload(""),
+      }),
+    ).toEqual([]);
+    expect(
+      await findings({
+        "supabase/migrations/20270102000000_cleanup.sql": `DROP FUNCTION "api"."edit_note"(uuid, text);\n${overload(", tags text[]")}`,
+        "supabase/migrations/20270101000000_notes.sql": overload(""),
+      }),
+    ).toMatchObject([
+      {
+        target: "api.edit_note(uuid, text, text[])",
+        location: { file: "supabase/migrations/20270102000000_cleanup.sql" },
+      },
+    ]);
+  });
+
+  it("supersedes every earlier definition of a function a later migration drops", async () => {
+    expect(
+      await findings({
+        "supabase/migrations/20270104000000_cleanup.sql":
+          'DROP FUNCTION "api"."edit_note"(uuid, text);',
+        "supabase/migrations/20270103000000_third.sql": overload(""),
+        "supabase/migrations/20270102000000_second.sql": overload(""),
+        "supabase/migrations/20270101000000_first.sql": overload(""),
+      }),
+    ).toEqual([]);
+  });
+
+  it("keeps a function live when a later migration drops another overload", async () => {
+    expect(
+      await findings({
+        "supabase/migrations/20270102000000_cleanup.sql":
+          'DROP FUNCTION "api"."edit_note"(uuid, text, text[]);',
+        "supabase/migrations/20270101000000_notes.sql": overload(""),
+      }),
+    ).toMatchObject([
+      {
+        target: "api.edit_note(uuid, text)",
+        location: { file: "supabase/migrations/20270101000000_notes.sql" },
+      },
+    ]);
+  });
+
+  it("reads the drops after a string that holds a quote", async () => {
+    // Each body returns a literal with an apostrophe that a plain quote
+    // scanner would read as the start of a string.
+    for (const literal of [
+      String.raw`E'it\'s'`,
+      "$msg$it's$msg$",
+      `'a' || "it's"`,
+    ]) {
+      const other = `CREATE OR REPLACE FUNCTION "api"."other"() RETURNS text LANGUAGE plpgsql AS $function$\nbegin\n  return ${literal};\nend\n$function$;`;
+
+      expect(
+        await findings({
+          "supabase/migrations/20270102000000_cleanup.sql": `${other}\nDROP FUNCTION "api"."edit_note"(uuid, text);`,
+          "supabase/migrations/20270101000000_notes.sql": overload(""),
+        }),
+      ).toEqual([]);
+    }
+  });
+
+  it("judges the last of two definitions of an overload in one migration", async () => {
+    const guarded = overload("").replace(
+      "if v_org is null then",
+      "if v_org is null or not public.has_permission(v_org, 'notes.read') then",
+    );
+
+    expect(
+      await findings({
+        "supabase/migrations/20270101000000_notes.sql": `${overload("")}\n${guarded}`,
+      }),
+    ).toEqual([]);
+    expect(
+      await findings({
+        "supabase/migrations/20270101000000_notes.sql": `${guarded}\n${overload("")}`,
+      }),
+    ).toHaveLength(1);
+  });
+
   it("judges each function by its last definition in the migration history", async () => {
     // A cleanup migration that drops several functions in one statement.
     const dropped = await findings({
