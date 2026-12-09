@@ -225,6 +225,7 @@ const NAMES: BlockSqlNames = {
     "depositKind",
     "searchColumn",
     "depositLine",
+    "openItemLine",
     "quoteLineValues",
     "discountMatrix",
     "purchasePrefix",
@@ -576,16 +577,36 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 function depositLine(ctx: BlockSqlContext): InvoiceNames["depositLine"] {
-  const value = ctx.option("depositLine") ?? {};
-  const at = "blocks.invoices.options.depositLine";
+  const { description, fields } = lineOption(ctx, "depositLine");
+
+  return { description: description ?? "Deposit {identifier}", fields };
+}
+
+/**
+ * A line option of the form `{ description?, fields? }`: `depositLine` and
+ * `openItemLine`. `fields` may only name columns the app adds to the line
+ * table.
+ */
+function lineOption(
+  ctx: BlockSqlContext,
+  key: "depositLine" | "openItemLine",
+): {
+  readonly description: string | undefined;
+  readonly fields: Readonly<Record<string, unknown>>;
+} {
+  const value = ctx.option(key) ?? {};
+  const at = `blocks.invoices.options.${key}`;
 
   if (!isObject(value)) {
     throw new TypeError(`${at} must be an object`);
   }
 
-  const { description = "Deposit {identifier}", fields = {} } = value;
+  const { description, fields = {} } = value;
 
-  if (typeof description !== "string" || description.trim() === "") {
+  if (
+    description !== undefined &&
+    (typeof description !== "string" || description.trim() === "")
+  ) {
     throw new TypeError(`${at}.description must be a non-empty string`);
   }
 
@@ -701,6 +722,7 @@ function build(ctx: BlockSqlContext): string {
     appTotals: invoiceTotals(ctx) === "app",
     depositKind: depositKind(ctx),
     depositLine: depositLine(ctx),
+    openItemLine: lineOption(ctx, "openItemLine"),
     quoteLineValues: quoteLineValues(ctx),
     ...purchaseNames(ctx, keys),
     ...collectionNames(ctx, keys),

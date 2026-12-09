@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@4 managed
--- @bsb-hash sha256:a3b8e4fcd9deae414ed6b87def852826f07746de90565aabedc051a0ec07aac6
+-- @bsb-hash sha256:4e7c265eb086a78932c884ec1d54e463af2385c0977eb0fbbb98a913d5bb3760
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -861,7 +861,15 @@ begin
       raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
     end if;
     v_seq := coalesce(substring(v_identifier from '([0-9]+)$')::bigint, 0);
-    perform set_config('better_supabase.fixed_number', '', true);
+    if split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 3) = 'next_free' and exists (select 1 from (select * from "better_supabase"."invoices" k where k."direction" = 'purchase' and k."kind" = 'credit_note') x where x."tenant_id" = v_row."tenant_id" and x."number" = v_seq) then
+      perform set_config('better_supabase.number_reassigned', v_identifier, true);
+      perform set_config('better_supabase.fixed_number', '', true);
+      perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_row."tenant_id"::text || ':purchase_credit_note', 0));
+      select coalesce(max(x."number"), 0) + 1 into v_seq from (select * from "better_supabase"."invoices" k where k."direction" = 'purchase' and k."kind" = 'credit_note') x where x."tenant_id" = v_row."tenant_id";
+      v_identifier := 'BCN-' || v_seq::text;
+    else
+      perform set_config('better_supabase.fixed_number', '', true);
+    end if;
   else
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_row."tenant_id"::text || ':purchase_credit_note', 0));
   select coalesce(max(x."number"), 0) + 1 into v_seq from (select * from "better_supabase"."invoices" k where k."direction" = 'purchase' and k."kind" = 'credit_note') x where x."tenant_id" = v_row."tenant_id";
@@ -874,7 +882,15 @@ begin
       raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
     end if;
     v_seq := coalesce(substring(v_identifier from '([0-9]+)$')::bigint, 0);
-    perform set_config('better_supabase.fixed_number', '', true);
+    if split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 3) = 'next_free' and exists (select 1 from (select * from "better_supabase"."invoices" k where k."direction" = 'sales' and k."kind" = 'credit_note') x where x."tenant_id" = v_row."tenant_id" and x."number" = v_seq) then
+      perform set_config('better_supabase.number_reassigned', v_identifier, true);
+      perform set_config('better_supabase.fixed_number', '', true);
+      perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_row."tenant_id"::text || ':credit_note', 0));
+      select coalesce(max(x."number"), 0) + 1 into v_seq from (select * from "better_supabase"."invoices" k where k."direction" = 'sales' and k."kind" = 'credit_note') x where x."tenant_id" = v_row."tenant_id";
+      v_identifier := 'CN-' || v_seq::text;
+    else
+      perform set_config('better_supabase.fixed_number', '', true);
+    end if;
   else
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_row."tenant_id"::text || ':credit_note', 0));
   select coalesce(max(x."number"), 0) + 1 into v_seq from (select * from "better_supabase"."invoices" k where k."direction" = 'sales' and k."kind" = 'credit_note') x where x."tenant_id" = v_row."tenant_id";
@@ -889,7 +905,15 @@ begin
       raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
     end if;
     v_seq := coalesce(substring(v_identifier from '([0-9]+)$')::bigint, 0);
-    perform set_config('better_supabase.fixed_number', '', true);
+    if split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 3) = 'next_free' and exists (select 1 from (select * from "better_supabase"."invoices" k where k."direction" = 'purchase' and k."kind" = 'invoice') x where x."tenant_id" = v_row."tenant_id" and x."number" = v_seq) then
+      perform set_config('better_supabase.number_reassigned', v_identifier, true);
+      perform set_config('better_supabase.fixed_number', '', true);
+      perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_row."tenant_id"::text || ':purchase_bill', 0));
+      select coalesce(max(x."number"), 0) + 1 into v_seq from (select * from "better_supabase"."invoices" k where k."direction" = 'purchase' and k."kind" = 'invoice') x where x."tenant_id" = v_row."tenant_id";
+      v_identifier := 'BILL-' || v_seq::text;
+    else
+      perform set_config('better_supabase.fixed_number', '', true);
+    end if;
   else
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_row."tenant_id"::text || ':purchase_bill', 0));
   select coalesce(max(x."number"), 0) + 1 into v_seq from (select * from "better_supabase"."invoices" k where k."direction" = 'purchase' and k."kind" = 'invoice') x where x."tenant_id" = v_row."tenant_id";
@@ -902,7 +926,15 @@ begin
       raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
     end if;
     v_seq := coalesce(substring(v_identifier from '([0-9]+)$')::bigint, 0);
-    perform set_config('better_supabase.fixed_number', '', true);
+    if split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 3) = 'next_free' and exists (select 1 from (select * from "better_supabase"."invoices" k where k."direction" = 'sales' and k."kind" = 'invoice') x where x."tenant_id" = v_row."tenant_id" and x."number" = v_seq) then
+      perform set_config('better_supabase.number_reassigned', v_identifier, true);
+      perform set_config('better_supabase.fixed_number', '', true);
+      perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_row."tenant_id"::text || ':invoice', 0));
+      select coalesce(max(x."number"), 0) + 1 into v_seq from (select * from "better_supabase"."invoices" k where k."direction" = 'sales' and k."kind" = 'invoice') x where x."tenant_id" = v_row."tenant_id";
+      v_identifier := 'INV-' || v_seq::text;
+    else
+      perform set_config('better_supabase.fixed_number', '', true);
+    end if;
   else
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_row."tenant_id"::text || ':invoice', 0));
   select coalesce(max(x."number"), 0) + 1 into v_seq from (select * from "better_supabase"."invoices" k where k."direction" = 'sales' and k."kind" = 'invoice') x where x."tenant_id" = v_row."tenant_id";
@@ -4281,7 +4313,8 @@ revoke execute on function "better_supabase"."clone_invoice"(uuid, jsonb) from p
 grant execute on function "better_supabase"."clone_invoice"(uuid, jsonb) to authenticated, service_role;
 -- The shared body of the invoice and credit_note import targets (ADR 0141).
 -- item.data is { number, issuedOn, dueOn?, status?, title?, currency, termsDays?, note?,
--- company?, contact?, origin?, direction?, legalEntityId?, buyer?, createdAt?,
+-- company?, contact?, origin?, direction?, supplierReference?, legalEntityId?,
+-- buyer?, createdAt?,
 -- pricesIncludeTax?, attrs?, lines, taxLines?, totals?, payments? }; a credit
 -- note adds originalId or original (the identifier of the credited invoice).
 -- The document is created and issued with its number as is, takes the stored
@@ -4327,6 +4360,7 @@ begin
       "issued_on" = coalesce(nullif(v_data ->> 'issuedOn', '')::date, x."issued_on"),
       "due_on" = coalesce(nullif(v_data ->> 'dueOn', '')::date, x."due_on"),
       "company_id" = coalesce(nullif(v_data ->> 'companyId', ''), x."company_id"),
+      "supplier_reference" = coalesce(nullif(btrim(coalesce(v_data ->> 'supplierReference', v_data -> 'attrs' ->> 'supplierReference')), ''), x."supplier_reference"),
       "subtotal" = coalesce((v_data -> 'totals' ->> 'subtotal')::bigint, x."subtotal"),
       "tax_total" = coalesce((v_data -> 'totals' ->> 'tax')::bigint, x."tax_total"),
       "total" = coalesce((v_data -> 'totals' ->> 'total')::bigint, x."total")
@@ -4407,6 +4441,7 @@ begin
       'contact', v_data -> 'contact',
       'origin', v_data -> 'origin',
       'direction', v_data -> 'direction',
+      'supplierReference', v_data -> 'supplierReference',
       'pricesIncludeTax', v_data -> 'pricesIncludeTax',
       'discountBps', v_data -> 'discountBps',
       'discountAmount', v_data -> 'discountAmount')), v_data -> 'lines');
@@ -4818,7 +4853,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@4 managed
--- @bsb-hash sha256:eb1ff2c96af506a2a7acd5d222af686f33a53894a03f276dc40d601368076924
+-- @bsb-hash sha256:ababfb3e11bbbf01e69796b7dbf1961922ed64ba1843da5fd2d70d947b175426
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5726,7 +5761,15 @@ begin
       raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
     end if;
     v_seq := coalesce(substring(v_identifier from '([0-9]+)$')::bigint, 0);
-    perform set_config('better_supabase.fixed_number', '', true);
+    if split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 3) = 'next_free' and exists (select 1 from (select * from "better_supabase"."invoices" k where k."direction" = 'purchase' and k."kind" = 'credit_note') x where x."tenant_id" = v_row."tenant_id" and x."number" = v_seq) then
+      perform set_config('better_supabase.number_reassigned', v_identifier, true);
+      perform set_config('better_supabase.fixed_number', '', true);
+      perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_row."tenant_id"::text || ':purchase_credit_note', 0));
+      select coalesce(max(x."number"), 0) + 1 into v_seq from (select * from "better_supabase"."invoices" k where k."direction" = 'purchase' and k."kind" = 'credit_note') x where x."tenant_id" = v_row."tenant_id";
+      v_identifier := 'BCN-' || v_seq::text;
+    else
+      perform set_config('better_supabase.fixed_number', '', true);
+    end if;
   else
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_row."tenant_id"::text || ':purchase_credit_note', 0));
   select coalesce(max(x."number"), 0) + 1 into v_seq from (select * from "better_supabase"."invoices" k where k."direction" = 'purchase' and k."kind" = 'credit_note') x where x."tenant_id" = v_row."tenant_id";
@@ -5739,7 +5782,15 @@ begin
       raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
     end if;
     v_seq := coalesce(substring(v_identifier from '([0-9]+)$')::bigint, 0);
-    perform set_config('better_supabase.fixed_number', '', true);
+    if split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 3) = 'next_free' and exists (select 1 from (select * from "better_supabase"."invoices" k where k."direction" = 'sales' and k."kind" = 'credit_note') x where x."tenant_id" = v_row."tenant_id" and x."number" = v_seq) then
+      perform set_config('better_supabase.number_reassigned', v_identifier, true);
+      perform set_config('better_supabase.fixed_number', '', true);
+      perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_row."tenant_id"::text || ':credit_note', 0));
+      select coalesce(max(x."number"), 0) + 1 into v_seq from (select * from "better_supabase"."invoices" k where k."direction" = 'sales' and k."kind" = 'credit_note') x where x."tenant_id" = v_row."tenant_id";
+      v_identifier := 'CN-' || v_seq::text;
+    else
+      perform set_config('better_supabase.fixed_number', '', true);
+    end if;
   else
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_row."tenant_id"::text || ':credit_note', 0));
   select coalesce(max(x."number"), 0) + 1 into v_seq from (select * from "better_supabase"."invoices" k where k."direction" = 'sales' and k."kind" = 'credit_note') x where x."tenant_id" = v_row."tenant_id";
@@ -5754,7 +5805,15 @@ begin
       raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
     end if;
     v_seq := coalesce(substring(v_identifier from '([0-9]+)$')::bigint, 0);
-    perform set_config('better_supabase.fixed_number', '', true);
+    if split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 3) = 'next_free' and exists (select 1 from (select * from "better_supabase"."invoices" k where k."direction" = 'purchase' and k."kind" = 'invoice') x where x."tenant_id" = v_row."tenant_id" and x."number" = v_seq) then
+      perform set_config('better_supabase.number_reassigned', v_identifier, true);
+      perform set_config('better_supabase.fixed_number', '', true);
+      perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_row."tenant_id"::text || ':purchase_bill', 0));
+      select coalesce(max(x."number"), 0) + 1 into v_seq from (select * from "better_supabase"."invoices" k where k."direction" = 'purchase' and k."kind" = 'invoice') x where x."tenant_id" = v_row."tenant_id";
+      v_identifier := 'BILL-' || v_seq::text;
+    else
+      perform set_config('better_supabase.fixed_number', '', true);
+    end if;
   else
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_row."tenant_id"::text || ':purchase_bill', 0));
   select coalesce(max(x."number"), 0) + 1 into v_seq from (select * from "better_supabase"."invoices" k where k."direction" = 'purchase' and k."kind" = 'invoice') x where x."tenant_id" = v_row."tenant_id";
@@ -5767,7 +5826,15 @@ begin
       raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
     end if;
     v_seq := coalesce(substring(v_identifier from '([0-9]+)$')::bigint, 0);
-    perform set_config('better_supabase.fixed_number', '', true);
+    if split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 3) = 'next_free' and exists (select 1 from (select * from "better_supabase"."invoices" k where k."direction" = 'sales' and k."kind" = 'invoice') x where x."tenant_id" = v_row."tenant_id" and x."number" = v_seq) then
+      perform set_config('better_supabase.number_reassigned', v_identifier, true);
+      perform set_config('better_supabase.fixed_number', '', true);
+      perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_row."tenant_id"::text || ':invoice', 0));
+      select coalesce(max(x."number"), 0) + 1 into v_seq from (select * from "better_supabase"."invoices" k where k."direction" = 'sales' and k."kind" = 'invoice') x where x."tenant_id" = v_row."tenant_id";
+      v_identifier := 'INV-' || v_seq::text;
+    else
+      perform set_config('better_supabase.fixed_number', '', true);
+    end if;
   else
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_row."tenant_id"::text || ':invoice', 0));
   select coalesce(max(x."number"), 0) + 1 into v_seq from (select * from "better_supabase"."invoices" k where k."direction" = 'sales' and k."kind" = 'invoice') x where x."tenant_id" = v_row."tenant_id";
@@ -9843,7 +9910,8 @@ grant execute on function "better_supabase"."sources_ready_to_invoice"(uuid, jso
 
 -- The shared body of the invoice and credit_note import targets (ADR 0141).
 -- item.data is { number, issuedOn, dueOn?, status?, title?, currency, termsDays?, note?,
--- company?, contact?, origin?, direction?, legalEntityId?, buyer?, createdAt?,
+-- company?, contact?, origin?, direction?, supplierReference?, legalEntityId?,
+-- buyer?, createdAt?,
 -- pricesIncludeTax?, attrs?, lines, taxLines?, totals?, payments? }; a credit
 -- note adds originalId or original (the identifier of the credited invoice).
 -- The document is created and issued with its number as is, takes the stored
@@ -9889,6 +9957,7 @@ begin
       "issued_on" = coalesce(nullif(v_data ->> 'issuedOn', '')::date, x."issued_on"),
       "due_on" = coalesce(nullif(v_data ->> 'dueOn', '')::date, x."due_on"),
       "company_id" = coalesce(nullif(v_data ->> 'companyId', ''), x."company_id"),
+      "supplier_reference" = coalesce(nullif(btrim(coalesce(v_data ->> 'supplierReference', v_data -> 'attrs' ->> 'supplierReference')), ''), x."supplier_reference"),
       "subtotal" = coalesce((v_data -> 'totals' ->> 'subtotal')::bigint, x."subtotal"),
       "tax_total" = coalesce((v_data -> 'totals' ->> 'tax')::bigint, x."tax_total"),
       "total" = coalesce((v_data -> 'totals' ->> 'total')::bigint, x."total")
@@ -9969,6 +10038,7 @@ begin
       'contact', v_data -> 'contact',
       'origin', v_data -> 'origin',
       'direction', v_data -> 'direction',
+      'supplierReference', v_data -> 'supplierReference',
       'pricesIncludeTax', v_data -> 'pricesIncludeTax',
       'discountBps', v_data -> 'discountBps',
       'discountAmount', v_data -> 'discountAmount')), v_data -> 'lines');
@@ -10705,7 +10775,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@4 managed
--- @bsb-hash sha256:ca5cd1e5bdb4bf2bc792096f2f70cd915bb21961ee707f19f18c5bc6b47fa9c6
+-- @bsb-hash sha256:cf4ebb04a433971d7acd770391bd0547511a2999e062480effc49cc7d469fc8b
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11570,7 +11640,15 @@ begin
       raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
     end if;
     v_seq := coalesce(substring(v_identifier from '([0-9]+)$')::bigint, 0);
-    perform set_config('better_supabase.fixed_number', '', true);
+    if split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 3) = 'next_free' and exists (select 1 from (select * from "app_private"."invoices" k where k."direction" = 'purchase' and k."kind" = 'credit_note') x where x."tenant_id" = v_row."tenant_id" and x."number" = v_seq) then
+      perform set_config('better_supabase.number_reassigned', v_identifier, true);
+      perform set_config('better_supabase.fixed_number', '', true);
+      perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_row."tenant_id"::text || ':purchase_credit_note', 0));
+      select coalesce(max(x."number"), 0) + 1 into v_seq from (select * from "app_private"."invoices" k where k."direction" = 'purchase' and k."kind" = 'credit_note') x where x."tenant_id" = v_row."tenant_id";
+      v_identifier := 'BCN-' || v_seq::text;
+    else
+      perform set_config('better_supabase.fixed_number', '', true);
+    end if;
   else
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_row."tenant_id"::text || ':purchase_credit_note', 0));
   select coalesce(max(x."number"), 0) + 1 into v_seq from (select * from "app_private"."invoices" k where k."direction" = 'purchase' and k."kind" = 'credit_note') x where x."tenant_id" = v_row."tenant_id";
@@ -11583,7 +11661,15 @@ begin
       raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
     end if;
     v_seq := coalesce(substring(v_identifier from '([0-9]+)$')::bigint, 0);
-    perform set_config('better_supabase.fixed_number', '', true);
+    if split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 3) = 'next_free' and exists (select 1 from (select * from "app_private"."invoices" k where k."direction" = 'sales' and k."kind" = 'credit_note') x where x."tenant_id" = v_row."tenant_id" and x."number" = v_seq) then
+      perform set_config('better_supabase.number_reassigned', v_identifier, true);
+      perform set_config('better_supabase.fixed_number', '', true);
+      perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_row."tenant_id"::text || ':credit_note', 0));
+      select coalesce(max(x."number"), 0) + 1 into v_seq from (select * from "app_private"."invoices" k where k."direction" = 'sales' and k."kind" = 'credit_note') x where x."tenant_id" = v_row."tenant_id";
+      v_identifier := 'CN-' || v_seq::text;
+    else
+      perform set_config('better_supabase.fixed_number', '', true);
+    end if;
   else
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_row."tenant_id"::text || ':credit_note', 0));
   select coalesce(max(x."number"), 0) + 1 into v_seq from (select * from "app_private"."invoices" k where k."direction" = 'sales' and k."kind" = 'credit_note') x where x."tenant_id" = v_row."tenant_id";
@@ -11598,7 +11684,15 @@ begin
       raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
     end if;
     v_seq := coalesce(substring(v_identifier from '([0-9]+)$')::bigint, 0);
-    perform set_config('better_supabase.fixed_number', '', true);
+    if split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 3) = 'next_free' and exists (select 1 from (select * from "app_private"."invoices" k where k."direction" = 'purchase' and k."kind" = 'invoice') x where x."tenant_id" = v_row."tenant_id" and x."number" = v_seq) then
+      perform set_config('better_supabase.number_reassigned', v_identifier, true);
+      perform set_config('better_supabase.fixed_number', '', true);
+      perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_row."tenant_id"::text || ':purchase_bill', 0));
+      select coalesce(max(x."number"), 0) + 1 into v_seq from (select * from "app_private"."invoices" k where k."direction" = 'purchase' and k."kind" = 'invoice') x where x."tenant_id" = v_row."tenant_id";
+      v_identifier := 'BILL-' || v_seq::text;
+    else
+      perform set_config('better_supabase.fixed_number', '', true);
+    end if;
   else
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_row."tenant_id"::text || ':purchase_bill', 0));
   select coalesce(max(x."number"), 0) + 1 into v_seq from (select * from "app_private"."invoices" k where k."direction" = 'purchase' and k."kind" = 'invoice') x where x."tenant_id" = v_row."tenant_id";
@@ -11611,7 +11705,15 @@ begin
       raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
     end if;
     v_seq := coalesce(substring(v_identifier from '([0-9]+)$')::bigint, 0);
-    perform set_config('better_supabase.fixed_number', '', true);
+    if split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 3) = 'next_free' and exists (select 1 from (select * from "app_private"."invoices" k where k."direction" = 'sales' and k."kind" = 'invoice') x where x."tenant_id" = v_row."tenant_id" and x."number" = v_seq) then
+      perform set_config('better_supabase.number_reassigned', v_identifier, true);
+      perform set_config('better_supabase.fixed_number', '', true);
+      perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_row."tenant_id"::text || ':invoice', 0));
+      select coalesce(max(x."number"), 0) + 1 into v_seq from (select * from "app_private"."invoices" k where k."direction" = 'sales' and k."kind" = 'invoice') x where x."tenant_id" = v_row."tenant_id";
+      v_identifier := 'INV-' || v_seq::text;
+    else
+      perform set_config('better_supabase.fixed_number', '', true);
+    end if;
   else
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_row."tenant_id"::text || ':invoice', 0));
   select coalesce(max(x."number"), 0) + 1 into v_seq from (select * from "app_private"."invoices" k where k."direction" = 'sales' and k."kind" = 'invoice') x where x."tenant_id" = v_row."tenant_id";
@@ -14990,7 +15092,8 @@ revoke execute on function "app_private"."clone_invoice"(uuid, jsonb) from publi
 grant execute on function "app_private"."clone_invoice"(uuid, jsonb) to authenticated, service_role;
 -- The shared body of the invoice and credit_note import targets (ADR 0141).
 -- item.data is { number, issuedOn, dueOn?, status?, title?, currency, termsDays?, note?,
--- company?, contact?, origin?, direction?, legalEntityId?, buyer?, createdAt?,
+-- company?, contact?, origin?, direction?, supplierReference?, legalEntityId?,
+-- buyer?, createdAt?,
 -- pricesIncludeTax?, attrs?, lines, taxLines?, totals?, payments? }; a credit
 -- note adds originalId or original (the identifier of the credited invoice).
 -- The document is created and issued with its number as is, takes the stored
@@ -15036,6 +15139,7 @@ begin
       "issued_on" = coalesce(nullif(v_data ->> 'issuedOn', '')::date, x."issued_on"),
       "due_on" = coalesce(nullif(v_data ->> 'dueOn', '')::date, x."due_on"),
       "company_id" = coalesce(nullif(v_data ->> 'companyId', ''), x."company_id"),
+      "supplier_reference" = coalesce(nullif(btrim(coalesce(v_data ->> 'supplierReference', v_data -> 'attrs' ->> 'supplierReference')), ''), x."supplier_reference"),
       "subtotal" = coalesce((v_data -> 'totals' ->> 'subtotal')::bigint, x."subtotal"),
       "tax_total" = coalesce((v_data -> 'totals' ->> 'tax')::bigint, x."tax_total"),
       "total" = coalesce((v_data -> 'totals' ->> 'total')::bigint, x."total")
@@ -15116,6 +15220,7 @@ begin
       'contact', v_data -> 'contact',
       'origin', v_data -> 'origin',
       'direction', v_data -> 'direction',
+      'supplierReference', v_data -> 'supplierReference',
       'pricesIncludeTax', v_data -> 'pricesIncludeTax',
       'discountBps', v_data -> 'discountBps',
       'discountAmount', v_data -> 'discountAmount')), v_data -> 'lines');
@@ -15527,7 +15632,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@4 managed
--- @bsb-hash sha256:cdb97b2fba2ecd355fbab76dc6564ed37ed20b19f989293d7029e25ff02c2327
+-- @bsb-hash sha256:dc04d37f61496cf57502c43ee8a96ec4e1c7f7b5c5184d001c3ec01aa1160d76
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -16387,7 +16492,15 @@ begin
       raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
     end if;
     v_seq := coalesce(substring(v_identifier from '([0-9]+)$')::bigint, 0);
-    perform set_config('better_supabase.fixed_number', '', true);
+    if split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 3) = 'next_free' and exists (select 1 from (select * from "better_supabase"."invoices" k where k."direction" = 'purchase' and k."kind" = 'credit_note') x where x."tenant_id" = v_row."tenant_id" and x."number" = v_seq) then
+      perform set_config('better_supabase.number_reassigned', v_identifier, true);
+      perform set_config('better_supabase.fixed_number', '', true);
+      perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_row."tenant_id"::text || ':purchase_credit_note', 0));
+      select coalesce(max(x."number"), 0) + 1 into v_seq from (select * from "better_supabase"."invoices" k where k."direction" = 'purchase' and k."kind" = 'credit_note') x where x."tenant_id" = v_row."tenant_id";
+      v_identifier := 'BCN-' || v_seq::text;
+    else
+      perform set_config('better_supabase.fixed_number', '', true);
+    end if;
   else
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_row."tenant_id"::text || ':purchase_credit_note', 0));
   select coalesce(max(x."number"), 0) + 1 into v_seq from (select * from "better_supabase"."invoices" k where k."direction" = 'purchase' and k."kind" = 'credit_note') x where x."tenant_id" = v_row."tenant_id";
@@ -16400,7 +16513,15 @@ begin
       raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
     end if;
     v_seq := coalesce(substring(v_identifier from '([0-9]+)$')::bigint, 0);
-    perform set_config('better_supabase.fixed_number', '', true);
+    if split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 3) = 'next_free' and exists (select 1 from (select * from "better_supabase"."invoices" k where k."direction" = 'sales' and k."kind" = 'credit_note') x where x."tenant_id" = v_row."tenant_id" and x."number" = v_seq) then
+      perform set_config('better_supabase.number_reassigned', v_identifier, true);
+      perform set_config('better_supabase.fixed_number', '', true);
+      perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_row."tenant_id"::text || ':credit_note', 0));
+      select coalesce(max(x."number"), 0) + 1 into v_seq from (select * from "better_supabase"."invoices" k where k."direction" = 'sales' and k."kind" = 'credit_note') x where x."tenant_id" = v_row."tenant_id";
+      v_identifier := 'CN-' || v_seq::text;
+    else
+      perform set_config('better_supabase.fixed_number', '', true);
+    end if;
   else
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_row."tenant_id"::text || ':credit_note', 0));
   select coalesce(max(x."number"), 0) + 1 into v_seq from (select * from "better_supabase"."invoices" k where k."direction" = 'sales' and k."kind" = 'credit_note') x where x."tenant_id" = v_row."tenant_id";
@@ -16415,7 +16536,15 @@ begin
       raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
     end if;
     v_seq := coalesce(substring(v_identifier from '([0-9]+)$')::bigint, 0);
-    perform set_config('better_supabase.fixed_number', '', true);
+    if split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 3) = 'next_free' and exists (select 1 from (select * from "better_supabase"."invoices" k where k."direction" = 'purchase' and k."kind" = 'invoice') x where x."tenant_id" = v_row."tenant_id" and x."number" = v_seq) then
+      perform set_config('better_supabase.number_reassigned', v_identifier, true);
+      perform set_config('better_supabase.fixed_number', '', true);
+      perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_row."tenant_id"::text || ':purchase_bill', 0));
+      select coalesce(max(x."number"), 0) + 1 into v_seq from (select * from "better_supabase"."invoices" k where k."direction" = 'purchase' and k."kind" = 'invoice') x where x."tenant_id" = v_row."tenant_id";
+      v_identifier := 'BILL-' || v_seq::text;
+    else
+      perform set_config('better_supabase.fixed_number', '', true);
+    end if;
   else
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_row."tenant_id"::text || ':purchase_bill', 0));
   select coalesce(max(x."number"), 0) + 1 into v_seq from (select * from "better_supabase"."invoices" k where k."direction" = 'purchase' and k."kind" = 'invoice') x where x."tenant_id" = v_row."tenant_id";
@@ -16428,7 +16557,15 @@ begin
       raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
     end if;
     v_seq := coalesce(substring(v_identifier from '([0-9]+)$')::bigint, 0);
-    perform set_config('better_supabase.fixed_number', '', true);
+    if split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 3) = 'next_free' and exists (select 1 from (select * from "better_supabase"."invoices" k where k."direction" = 'sales' and k."kind" = 'invoice') x where x."tenant_id" = v_row."tenant_id" and x."number" = v_seq) then
+      perform set_config('better_supabase.number_reassigned', v_identifier, true);
+      perform set_config('better_supabase.fixed_number', '', true);
+      perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_row."tenant_id"::text || ':invoice', 0));
+      select coalesce(max(x."number"), 0) + 1 into v_seq from (select * from "better_supabase"."invoices" k where k."direction" = 'sales' and k."kind" = 'invoice') x where x."tenant_id" = v_row."tenant_id";
+      v_identifier := 'INV-' || v_seq::text;
+    else
+      perform set_config('better_supabase.fixed_number', '', true);
+    end if;
   else
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_row."tenant_id"::text || ':invoice', 0));
   select coalesce(max(x."number"), 0) + 1 into v_seq from (select * from "better_supabase"."invoices" k where k."direction" = 'sales' and k."kind" = 'invoice') x where x."tenant_id" = v_row."tenant_id";
@@ -19807,7 +19944,8 @@ revoke execute on function "better_supabase"."clone_invoice"(uuid, jsonb) from p
 grant execute on function "better_supabase"."clone_invoice"(uuid, jsonb) to authenticated, service_role;
 -- The shared body of the invoice and credit_note import targets (ADR 0141).
 -- item.data is { number, issuedOn, dueOn?, status?, title?, currency, termsDays?, note?,
--- company?, contact?, origin?, direction?, legalEntityId?, buyer?, createdAt?,
+-- company?, contact?, origin?, direction?, supplierReference?, legalEntityId?,
+-- buyer?, createdAt?,
 -- pricesIncludeTax?, attrs?, lines, taxLines?, totals?, payments? }; a credit
 -- note adds originalId or original (the identifier of the credited invoice).
 -- The document is created and issued with its number as is, takes the stored
@@ -19853,6 +19991,7 @@ begin
       "issued_on" = coalesce(nullif(v_data ->> 'issuedOn', '')::date, x."issued_on"),
       "due_on" = coalesce(nullif(v_data ->> 'dueOn', '')::date, x."due_on"),
       "company_id" = coalesce(nullif(v_data ->> 'companyId', ''), x."company_id"),
+      "supplier_reference" = coalesce(nullif(btrim(coalesce(v_data ->> 'supplierReference', v_data -> 'attrs' ->> 'supplierReference')), ''), x."supplier_reference"),
       "subtotal" = coalesce((v_data -> 'totals' ->> 'subtotal')::bigint, x."subtotal"),
       "tax_total" = coalesce((v_data -> 'totals' ->> 'tax')::bigint, x."tax_total"),
       "total" = coalesce((v_data -> 'totals' ->> 'total')::bigint, x."total")
@@ -19933,6 +20072,7 @@ begin
       'contact', v_data -> 'contact',
       'origin', v_data -> 'origin',
       'direction', v_data -> 'direction',
+      'supplierReference', v_data -> 'supplierReference',
       'pricesIncludeTax', v_data -> 'pricesIncludeTax',
       'discountBps', v_data -> 'discountBps',
       'discountAmount', v_data -> 'discountAmount')), v_data -> 'lines');
@@ -20921,7 +21061,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@4 managed
--- @bsb-hash sha256:4d350b9286fd5376d2de64ad0e67126b23f1957b4edd86d0042cf5b68681247d
+-- @bsb-hash sha256:aa68cddecb74c13f3f19d42b02eaeca68fc36c1348c42cd44d847f9e6c802738
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -21748,7 +21888,15 @@ begin
       raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
     end if;
     v_seq := coalesce(substring(v_identifier from '([0-9]+)$')::bigint, 0);
-    perform set_config('better_supabase.fixed_number', '', true);
+    if split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 3) = 'next_free' and exists (select 1 from (select * from "better_supabase"."invoices" k where k."direction" = 'purchase' and k."kind" = 'credit_note') x where x."tenant_id" = v_row."tenant_id" and x."number" = v_seq) then
+      perform set_config('better_supabase.number_reassigned', v_identifier, true);
+      perform set_config('better_supabase.fixed_number', '', true);
+      perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_row."tenant_id"::text || ':purchase_credit_note', 0));
+      select coalesce(max(x."number"), 0) + 1 into v_seq from (select * from "better_supabase"."invoices" k where k."direction" = 'purchase' and k."kind" = 'credit_note') x where x."tenant_id" = v_row."tenant_id";
+      v_identifier := 'BCN-' || v_seq::text;
+    else
+      perform set_config('better_supabase.fixed_number', '', true);
+    end if;
   else
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_row."tenant_id"::text || ':purchase_credit_note', 0));
   select coalesce(max(x."number"), 0) + 1 into v_seq from (select * from "better_supabase"."invoices" k where k."direction" = 'purchase' and k."kind" = 'credit_note') x where x."tenant_id" = v_row."tenant_id";
@@ -21761,7 +21909,15 @@ begin
       raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
     end if;
     v_seq := coalesce(substring(v_identifier from '([0-9]+)$')::bigint, 0);
-    perform set_config('better_supabase.fixed_number', '', true);
+    if split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 3) = 'next_free' and exists (select 1 from (select * from "better_supabase"."invoices" k where k."direction" = 'sales' and k."kind" = 'credit_note') x where x."tenant_id" = v_row."tenant_id" and x."number" = v_seq) then
+      perform set_config('better_supabase.number_reassigned', v_identifier, true);
+      perform set_config('better_supabase.fixed_number', '', true);
+      perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_row."tenant_id"::text || ':credit_note', 0));
+      select coalesce(max(x."number"), 0) + 1 into v_seq from (select * from "better_supabase"."invoices" k where k."direction" = 'sales' and k."kind" = 'credit_note') x where x."tenant_id" = v_row."tenant_id";
+      v_identifier := 'CN-' || v_seq::text;
+    else
+      perform set_config('better_supabase.fixed_number', '', true);
+    end if;
   else
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_row."tenant_id"::text || ':credit_note', 0));
   select coalesce(max(x."number"), 0) + 1 into v_seq from (select * from "better_supabase"."invoices" k where k."direction" = 'sales' and k."kind" = 'credit_note') x where x."tenant_id" = v_row."tenant_id";
@@ -21776,7 +21932,15 @@ begin
       raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
     end if;
     v_seq := coalesce(substring(v_identifier from '([0-9]+)$')::bigint, 0);
-    perform set_config('better_supabase.fixed_number', '', true);
+    if split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 3) = 'next_free' and exists (select 1 from (select * from "better_supabase"."invoices" k where k."direction" = 'purchase' and k."kind" = 'invoice') x where x."tenant_id" = v_row."tenant_id" and x."number" = v_seq) then
+      perform set_config('better_supabase.number_reassigned', v_identifier, true);
+      perform set_config('better_supabase.fixed_number', '', true);
+      perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_row."tenant_id"::text || ':purchase_bill', 0));
+      select coalesce(max(x."number"), 0) + 1 into v_seq from (select * from "better_supabase"."invoices" k where k."direction" = 'purchase' and k."kind" = 'invoice') x where x."tenant_id" = v_row."tenant_id";
+      v_identifier := 'BILL-' || v_seq::text;
+    else
+      perform set_config('better_supabase.fixed_number', '', true);
+    end if;
   else
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_row."tenant_id"::text || ':purchase_bill', 0));
   select coalesce(max(x."number"), 0) + 1 into v_seq from (select * from "better_supabase"."invoices" k where k."direction" = 'purchase' and k."kind" = 'invoice') x where x."tenant_id" = v_row."tenant_id";
@@ -21789,7 +21953,15 @@ begin
       raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
     end if;
     v_seq := coalesce(substring(v_identifier from '([0-9]+)$')::bigint, 0);
-    perform set_config('better_supabase.fixed_number', '', true);
+    if split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 3) = 'next_free' and exists (select 1 from (select * from "better_supabase"."invoices" k where k."direction" = 'sales' and k."kind" = 'invoice') x where x."tenant_id" = v_row."tenant_id" and x."number" = v_seq) then
+      perform set_config('better_supabase.number_reassigned', v_identifier, true);
+      perform set_config('better_supabase.fixed_number', '', true);
+      perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_row."tenant_id"::text || ':invoice', 0));
+      select coalesce(max(x."number"), 0) + 1 into v_seq from (select * from "better_supabase"."invoices" k where k."direction" = 'sales' and k."kind" = 'invoice') x where x."tenant_id" = v_row."tenant_id";
+      v_identifier := 'INV-' || v_seq::text;
+    else
+      perform set_config('better_supabase.fixed_number', '', true);
+    end if;
   else
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_row."tenant_id"::text || ':invoice', 0));
   select coalesce(max(x."number"), 0) + 1 into v_seq from (select * from "better_supabase"."invoices" k where k."direction" = 'sales' and k."kind" = 'invoice') x where x."tenant_id" = v_row."tenant_id";
@@ -25165,7 +25337,8 @@ revoke execute on function "better_supabase"."clone_invoice"(uuid, jsonb) from p
 grant execute on function "better_supabase"."clone_invoice"(uuid, jsonb) to authenticated, service_role;
 -- The shared body of the invoice and credit_note import targets (ADR 0141).
 -- item.data is { number, issuedOn, dueOn?, status?, title?, currency, termsDays?, note?,
--- company?, contact?, origin?, direction?, legalEntityId?, buyer?, createdAt?,
+-- company?, contact?, origin?, direction?, supplierReference?, legalEntityId?,
+-- buyer?, createdAt?,
 -- pricesIncludeTax?, attrs?, lines, taxLines?, totals?, payments? }; a credit
 -- note adds originalId or original (the identifier of the credited invoice).
 -- The document is created and issued with its number as is, takes the stored
@@ -25211,6 +25384,7 @@ begin
       "issued_on" = coalesce(nullif(v_data ->> 'issuedOn', '')::date, x."issued_on"),
       "due_on" = coalesce(nullif(v_data ->> 'dueOn', '')::date, x."due_on"),
       "company_id" = coalesce(better_supabase.as_column_type(nullif(v_data ->> 'companyId', ''), (null::"better_supabase"."invoices")."company_id"), x."company_id"),
+      "supplier_reference" = coalesce(nullif(btrim(coalesce(v_data ->> 'supplierReference', v_data -> 'attrs' ->> 'supplierReference')), ''), x."supplier_reference"),
       "subtotal" = coalesce((v_data -> 'totals' ->> 'subtotal')::bigint, x."subtotal"),
       "tax_total" = coalesce((v_data -> 'totals' ->> 'tax')::bigint, x."tax_total"),
       "total" = coalesce((v_data -> 'totals' ->> 'total')::bigint, x."total")
@@ -25291,6 +25465,7 @@ begin
       'contact', v_data -> 'contact',
       'origin', v_data -> 'origin',
       'direction', v_data -> 'direction',
+      'supplierReference', v_data -> 'supplierReference',
       'pricesIncludeTax', v_data -> 'pricesIncludeTax',
       'discountBps', v_data -> 'discountBps',
       'discountAmount', v_data -> 'discountAmount')), v_data -> 'lines');
@@ -25702,7 +25877,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@4 managed
--- @bsb-hash sha256:420f985b6901811dbda68b608eb98ba713145cc1d61b6ef22ef04cc75f17e55e
+-- @bsb-hash sha256:d182e4ba0560023b6233bb8403c4a397e537244db5b2d59fe0f273db055afd56
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -26562,7 +26737,15 @@ begin
       raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
     end if;
     v_seq := coalesce(substring(v_identifier from '([0-9]+)$')::bigint, 0);
-    perform set_config('better_supabase.fixed_number', '', true);
+    if split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 3) = 'next_free' and exists (select 1 from (select * from "better_supabase"."invoices" k where k."direction" = 'purchase' and k."kind" = 'credit_note') x where x."org_id" = v_row."org_id" and x."number" = v_seq) then
+      perform set_config('better_supabase.number_reassigned', v_identifier, true);
+      perform set_config('better_supabase.fixed_number', '', true);
+      perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_row."org_id"::text || ':purchase_credit_note', 0));
+      select coalesce(max(x."number"), 0) + 1 into v_seq from (select * from "better_supabase"."invoices" k where k."direction" = 'purchase' and k."kind" = 'credit_note') x where x."org_id" = v_row."org_id";
+      v_identifier := 'BCN-' || v_seq::text;
+    else
+      perform set_config('better_supabase.fixed_number', '', true);
+    end if;
   else
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_row."org_id"::text || ':purchase_credit_note', 0));
   select coalesce(max(x."number"), 0) + 1 into v_seq from (select * from "better_supabase"."invoices" k where k."direction" = 'purchase' and k."kind" = 'credit_note') x where x."org_id" = v_row."org_id";
@@ -26575,7 +26758,15 @@ begin
       raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
     end if;
     v_seq := coalesce(substring(v_identifier from '([0-9]+)$')::bigint, 0);
-    perform set_config('better_supabase.fixed_number', '', true);
+    if split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 3) = 'next_free' and exists (select 1 from (select * from "better_supabase"."invoices" k where k."direction" = 'sales' and k."kind" = 'credit_note') x where x."org_id" = v_row."org_id" and x."number" = v_seq) then
+      perform set_config('better_supabase.number_reassigned', v_identifier, true);
+      perform set_config('better_supabase.fixed_number', '', true);
+      perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_row."org_id"::text || ':credit_note', 0));
+      select coalesce(max(x."number"), 0) + 1 into v_seq from (select * from "better_supabase"."invoices" k where k."direction" = 'sales' and k."kind" = 'credit_note') x where x."org_id" = v_row."org_id";
+      v_identifier := 'CN-' || v_seq::text;
+    else
+      perform set_config('better_supabase.fixed_number', '', true);
+    end if;
   else
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_row."org_id"::text || ':credit_note', 0));
   select coalesce(max(x."number"), 0) + 1 into v_seq from (select * from "better_supabase"."invoices" k where k."direction" = 'sales' and k."kind" = 'credit_note') x where x."org_id" = v_row."org_id";
@@ -26590,7 +26781,15 @@ begin
       raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
     end if;
     v_seq := coalesce(substring(v_identifier from '([0-9]+)$')::bigint, 0);
-    perform set_config('better_supabase.fixed_number', '', true);
+    if split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 3) = 'next_free' and exists (select 1 from (select * from "better_supabase"."invoices" k where k."direction" = 'purchase' and k."kind" = 'invoice') x where x."org_id" = v_row."org_id" and x."number" = v_seq) then
+      perform set_config('better_supabase.number_reassigned', v_identifier, true);
+      perform set_config('better_supabase.fixed_number', '', true);
+      perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_row."org_id"::text || ':purchase_bill', 0));
+      select coalesce(max(x."number"), 0) + 1 into v_seq from (select * from "better_supabase"."invoices" k where k."direction" = 'purchase' and k."kind" = 'invoice') x where x."org_id" = v_row."org_id";
+      v_identifier := 'BILL-' || v_seq::text;
+    else
+      perform set_config('better_supabase.fixed_number', '', true);
+    end if;
   else
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_row."org_id"::text || ':purchase_bill', 0));
   select coalesce(max(x."number"), 0) + 1 into v_seq from (select * from "better_supabase"."invoices" k where k."direction" = 'purchase' and k."kind" = 'invoice') x where x."org_id" = v_row."org_id";
@@ -26603,7 +26802,15 @@ begin
       raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
     end if;
     v_seq := coalesce(substring(v_identifier from '([0-9]+)$')::bigint, 0);
-    perform set_config('better_supabase.fixed_number', '', true);
+    if split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 3) = 'next_free' and exists (select 1 from (select * from "better_supabase"."invoices" k where k."direction" = 'sales' and k."kind" = 'invoice') x where x."org_id" = v_row."org_id" and x."number" = v_seq) then
+      perform set_config('better_supabase.number_reassigned', v_identifier, true);
+      perform set_config('better_supabase.fixed_number', '', true);
+      perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_row."org_id"::text || ':invoice', 0));
+      select coalesce(max(x."number"), 0) + 1 into v_seq from (select * from "better_supabase"."invoices" k where k."direction" = 'sales' and k."kind" = 'invoice') x where x."org_id" = v_row."org_id";
+      v_identifier := 'INV-' || v_seq::text;
+    else
+      perform set_config('better_supabase.fixed_number', '', true);
+    end if;
   else
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_row."org_id"::text || ':invoice', 0));
   select coalesce(max(x."number"), 0) + 1 into v_seq from (select * from "better_supabase"."invoices" k where k."direction" = 'sales' and k."kind" = 'invoice') x where x."org_id" = v_row."org_id";
@@ -29982,7 +30189,8 @@ revoke execute on function "better_supabase"."clone_invoice"(uuid, jsonb) from p
 grant execute on function "better_supabase"."clone_invoice"(uuid, jsonb) to authenticated, service_role;
 -- The shared body of the invoice and credit_note import targets (ADR 0141).
 -- item.data is { number, issuedOn, dueOn?, status?, title?, currency, termsDays?, note?,
--- company?, contact?, origin?, direction?, legalEntityId?, buyer?, createdAt?,
+-- company?, contact?, origin?, direction?, supplierReference?, legalEntityId?,
+-- buyer?, createdAt?,
 -- pricesIncludeTax?, attrs?, lines, taxLines?, totals?, payments? }; a credit
 -- note adds originalId or original (the identifier of the credited invoice).
 -- The document is created and issued with its number as is, takes the stored
@@ -30028,6 +30236,7 @@ begin
       "issued_on" = coalesce(nullif(v_data ->> 'issuedOn', '')::date, x."issued_on"),
       "due_on" = coalesce(nullif(v_data ->> 'dueOn', '')::date, x."due_on"),
       "company_id" = coalesce(nullif(v_data ->> 'companyId', ''), x."company_id"),
+      "supplier_reference" = coalesce(nullif(btrim(coalesce(v_data ->> 'supplierReference', v_data -> 'attrs' ->> 'supplierReference')), ''), x."supplier_reference"),
       "subtotal" = coalesce((v_data -> 'totals' ->> 'subtotal')::bigint, x."subtotal"),
       "tax_total" = coalesce((v_data -> 'totals' ->> 'tax')::bigint, x."tax_total"),
       "total" = coalesce((v_data -> 'totals' ->> 'total')::bigint, x."total")
@@ -30108,6 +30317,7 @@ begin
       'contact', v_data -> 'contact',
       'origin', v_data -> 'origin',
       'direction', v_data -> 'direction',
+      'supplierReference', v_data -> 'supplierReference',
       'pricesIncludeTax', v_data -> 'pricesIncludeTax',
       'discountBps', v_data -> 'discountBps',
       'discountAmount', v_data -> 'discountAmount')), v_data -> 'lines');

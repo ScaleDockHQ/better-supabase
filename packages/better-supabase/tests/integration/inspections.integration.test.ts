@@ -128,9 +128,10 @@ describe.skipIf(!live)("inspections", () => {
           .then(hint),
       ).toBe("INSPECTION_KIND_UNKNOWN");
 
+      // The outsider can't read the inspection, so it answers as missing.
       await s.asRole(outsider);
       expect(await inspections.start(audit.id).then(hint)).toBe(
-        "INSPECTION_FORBIDDEN",
+        "INSPECTION_NOT_FOUND",
       );
 
       await s.asRole(auditor);

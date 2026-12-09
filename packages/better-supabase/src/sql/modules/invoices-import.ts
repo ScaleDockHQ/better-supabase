@@ -25,6 +25,12 @@ export function invoiceImportFunctions(
   n: InvoiceNames,
 ): string {
   const { fn, t } = n;
+
+  const openItemFields =
+    Object.keys(n.openItemLine.fields).length === 0
+      ? ""
+      : `, 'fields', ${sqlString(JSON.stringify(n.openItemLine.fields))}::jsonb`;
+
   const i = (column: string): string => n.c("invoices", column);
   const has = (logical: string): boolean => ctx.has("invoices", logical);
 
@@ -171,6 +177,11 @@ export function invoiceImportFunctions(
     ...(has("companyId")
       ? [`${i("companyId")} = coalesce(${companyId()}, x.${i("companyId")})`]
       : []),
+    ...(has("supplierReference")
+      ? [
+          `${i("supplierReference")} = coalesce(nullif(btrim(coalesce(v_data ->> 'supplierReference', v_data -> 'attrs' ->> 'supplierReference')), ''), x.${i("supplierReference")})`,
+        ]
+      : []),
     ...(totals
       ? [
           `${i("subtotal")} = coalesce((v_data -> 'totals' ->> 'subtotal')::bigint, x.${i("subtotal")})`,
@@ -221,7 +232,8 @@ export function invoiceImportFunctions(
   return `
 -- The shared body of the invoice and credit_note import targets (ADR 0141).
 -- item.data is { number, issuedOn, dueOn?, status?, title?, currency, termsDays?, note?,
--- company?, contact?, origin?, direction?, legalEntityId?, buyer?, createdAt?,
+-- company?, contact?, origin?, direction?, supplierReference?, legalEntityId?,
+-- buyer?, createdAt?,
 -- pricesIncludeTax?, attrs?, lines, taxLines?, totals?, payments? }; a credit
 -- note adds originalId or original (the identifier of the credited invoice).
 -- The document is created and issued with its number as is, takes the stored
@@ -336,6 +348,7 @@ begin
       'contact', v_data -> 'contact',
       'origin', v_data -> 'origin',
       'direction', v_data -> 'direction',
+      'supplierReference', v_data -> 'supplierReference',
       'pricesIncludeTax', v_data -> 'pricesIncludeTax',
       'discountBps', v_data -> 'discountBps',
       'discountAmount', v_data -> 'discountAmount')), v_data -> 'lines');
@@ -454,8 +467,8 @@ begin
         : ""
     }
     'title', coalesce(nullif(v_data ->> 'title', ''), replace(${sqlString(ctx.text("openingTitleTemplate", "Opening balance {number}"))}, '{number}', coalesce(v_data ->> 'number', ''))),
-    'lines', jsonb_build_array(jsonb_build_object('description', replace(${sqlString(ctx.text("openingTitleTemplate", "Opening balance {number}"))}, '{number}', coalesce(v_data ->> 'number', '')),
-      'quantity', 1, 'unitAmount', v_balance, 'taxRateBps', 0)),
+    'lines', jsonb_build_array(jsonb_build_object('description', replace(${sqlString(n.openItemLine.description ?? ctx.text("openingTitleTemplate", "Opening balance {number}"))}, '{number}', coalesce(v_data ->> 'number', '')),
+      'quantity', 1, 'unitAmount', v_balance, 'taxRateBps', 0${openItemFields})),
     'totals', jsonb_build_object('subtotal', v_balance, 'tax', 0, 'total', v_balance)))),
     import_open_item.subject_id, false);
 end;

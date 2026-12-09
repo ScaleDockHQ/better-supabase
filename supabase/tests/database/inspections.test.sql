@@ -158,9 +158,9 @@ select is(
 );
 select throws_ok(
   $$select better_supabase.start_inspection((select id from ids where name = 'office'))$$,
-  '42501',
+  'P0002',
   null,
-  'the Globex owner cannot start an Acme inspection'
+  'the Globex owner cannot start an Acme inspection, which answers as missing'
 );
 select * from finish();
 rollback;

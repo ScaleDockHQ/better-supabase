@@ -1,5 +1,28 @@
 import type { BlockSqlContext } from "../context.ts";
 
+import { recordGuard } from "../record-guard.ts";
+import { SERVICE_CALLER } from "../shared.ts";
+import { moduleOperations } from "./permissions-model.ts";
+
+/**
+ * After a lookup by id: runs `missing` for a caller without `incidents.read` in
+ * the record's organization, the key the incidents tables' select policies use,
+ * as for an id that doesn't exist.
+ */
+export const hideRecord = (
+  ctx: BlockSqlContext,
+  tenant: string,
+  missing: string,
+): string =>
+  recordGuard({
+    scope: ctx.scope,
+    tenant,
+    read: ctx.permission("read", moduleOperations("incidents").read),
+    missing,
+    forbidden: missing,
+    service: SERVICE_CALLER,
+  });
+
 /** `row.column`, or null when the app's table lacks the optional column. */
 export const optionalField = (
   ctx: BlockSqlContext,

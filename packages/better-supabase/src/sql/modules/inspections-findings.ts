@@ -86,6 +86,9 @@ function getFinding(q: InspectionsSql, func: string, what: string): string {
     ${q.findingMissing}
   end if;
   select * into v_inspection from ${inspections} x where x.${i("id")} = v_row.${f("inspection")} for update;
+  if not ${q.sees(`v_inspection.${i("tenant")}`, `v_inspection.${i("id")}`)} then
+    ${q.findingMissing}
+  end if;
   if not ${q.acts(`v_inspection.${i("tenant")}`, `v_inspection.${i("id")}`, ["lead", "auditor"])} then
     ${q.forbidden(`not allowed to ${what}`)}
   end if;
@@ -213,7 +216,7 @@ declare
   v_number integer;
 begin
   select * into v_inspection from ${inspections} x where x.${i("id")} = create_inspection_finding.inspection_id for update;
-  if not found then
+  if not found or not ${q.sees(`v_inspection.${i("tenant")}`, `v_inspection.${i("id")}`)} then
     ${q.missing}
   end if;
   if not ${q.acts(`v_inspection.${i("tenant")}`, `v_inspection.${i("id")}`, ["lead", "auditor"])} then

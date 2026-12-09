@@ -123,7 +123,11 @@ ${serviceGrant(`${register}(${ctx.idType}, text, text, timestamptz, text)`)}
 -- Names the number the next document of an entity takes, for the entities
 -- that have no argument for it (quotes, orders, cases and the rest). Import
 -- mode only; the creating function uses the number once and clears it.
-create or replace function ${set}(p_entity text, p_number text)
+-- p_on_taken 'next_free' lets a creating function that knows its table take
+-- the next number when the fixed one is taken, and note the fixed number in
+-- better_supabase.number_reassigned; 'fail' (the default) keeps the error.
+drop function if exists ${set}(text, text);
+create or replace function ${set}(p_entity text, p_number text, p_on_taken text default 'fail')
 returns void
 language plpgsql
 security definer
@@ -136,8 +140,11 @@ begin
   if nullif(btrim(p_entity), '') is null or nullif(btrim(p_number), '') is null then
     ${fail("NUMBER_FIXED_INVALID", "name the entity and its number", "22023")}
   end if;
-  perform set_config('better_supabase.fixed_number', p_entity || chr(31) || p_number, true);
+  if coalesce(p_on_taken, 'fail') not in ('fail', 'next_free') then
+    ${fail("NUMBER_FIXED_INVALID", "p_on_taken is fail or next_free", "22023")}
+  end if;
+  perform set_config('better_supabase.fixed_number', p_entity || chr(31) || p_number || chr(31) || coalesce(p_on_taken, 'fail'), true);
 end;
 $$;
-${serviceGrant(`${set}(text, text)`)}`;
+${serviceGrant(`${set}(text, text, text)`)}`;
 }

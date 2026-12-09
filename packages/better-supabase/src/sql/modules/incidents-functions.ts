@@ -23,6 +23,7 @@ import {
   asText,
   COMPONENT_STATUSES,
   componentOrder,
+  hideRecord,
   INCIDENT_RESERVED,
   INCIDENT_SEVERITIES,
   INCIDENT_STATUSES,
@@ -354,6 +355,7 @@ begin
   if not found then
     ${componentNotFound}
   end if;
+  ${hideRecord(ctx, `v_row.${c("tenant")}`, componentNotFound)}
   if not ${allowed(`v_row.${c("tenant")}`, manage)} then
     ${forbidden("not allowed to manage status components")}
   end if;
@@ -446,6 +448,7 @@ begin
   if not found then
     ${incidentNotFound}
   end if;
+  ${hideRecord(ctx, `v_row.${i("tenant")}`, incidentNotFound)}
   if not ${allowed(`v_row.${i("tenant")}`, write)} then
     ${forbidden("not allowed to change incidents")}
   end if;
@@ -510,6 +513,7 @@ begin
   if not found then
     ${incidentNotFound}
   end if;
+  ${hideRecord(ctx, `v_row.${i("tenant")}`, incidentNotFound)}
   if not ${allowed(`v_row.${i("tenant")}`, write)} then
     ${forbidden("not allowed to update incidents")}
   end if;
@@ -572,6 +576,7 @@ begin
   if not found then
     ${incidentNotFound}
   end if;
+  ${hideRecord(ctx, `v_row.${i("tenant")}`, incidentNotFound)}
   if not ${allowed(`v_row.${i("tenant")}`, write)} then
     ${forbidden("not allowed to change incidents")}
   end if;
@@ -671,6 +676,7 @@ begin
   if not found then
     ${incidentNotFound}
   end if;
+  ${hideRecord(ctx, `v_row.${i("tenant")}`, incidentNotFound)}
   if not ${allowed(`v_row.${i("tenant")}`, write)} then
     ${forbidden("not allowed to write postmortems")}
   end if;
@@ -708,6 +714,7 @@ begin
   if not found then
     ${incidentNotFound}
   end if;
+  ${hideRecord(ctx, `v_row.${i("tenant")}`, incidentNotFound)}
   if not ${allowed(`v_row.${i("tenant")}`, manage)} then
     ${forbidden("not allowed to publish postmortems")}
   end if;
@@ -753,6 +760,18 @@ function actionFunctions(
   const allowed = (tenant: string, permission: string): string =>
     `(${SERVICE_CALLER} or ${ctx.can("tenant", tenant, permission)})`;
 
+  const postmortemMissing = fail(
+    "INCIDENT_POSTMORTEM_NOT_FOUND",
+    "the incident has no postmortem",
+    "P0002",
+  );
+
+  const actionMissing = fail(
+    "INCIDENT_POSTMORTEM_ACTION_NOT_FOUND",
+    "postmortem action not found",
+    "P0002",
+  );
+
   return `
 -- Adds an action item to a postmortem: creates the task through the tasks
 -- block, as the caller, and links it. The caller needs to write the incident
@@ -770,8 +789,9 @@ declare
 begin
   select * into v_post from ${postmortems} x where x.${pm("id")} = create_incident_postmortem_action.postmortem_id;
   if not found then
-    ${fail("INCIDENT_POSTMORTEM_NOT_FOUND", "the incident has no postmortem", "P0002")}
+    ${postmortemMissing}
   end if;
+  ${hideRecord(ctx, `v_post.${pm("tenant")}`, postmortemMissing)}
   if not ${allowed(`v_post.${pm("tenant")}`, write)} then
     ${fail("INCIDENTS_FORBIDDEN", "not allowed to write postmortems")}
   end if;
@@ -802,8 +822,9 @@ declare
 begin
   select * into v_action from ${actions} x where x.${a("id")} = delete_incident_postmortem_action.action_id;
   if not found then
-    ${fail("INCIDENT_POSTMORTEM_ACTION_NOT_FOUND", "postmortem action not found", "P0002")}
+    ${actionMissing}
   end if;
+  ${hideRecord(ctx, `v_action.${a("tenant")}`, actionMissing)}
   if not ${allowed(`v_action.${a("tenant")}`, write)} then
     ${fail("INCIDENTS_FORBIDDEN", "not allowed to write postmortems")}
   end if;

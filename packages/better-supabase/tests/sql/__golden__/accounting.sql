@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:aeaa9c458abc15ccb6d99131e5dbdd615905ca3267ba7222ac86ee5e7e35bfe3
+-- @bsb-hash sha256:04ded8a2c1ef1e633e957bc5058ce5051dcd37cd5b66daf8a068713caa5ac2ff
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3138,7 +3138,9 @@ grant execute on function "better_supabase"."ensure_import_periods"(uuid, date, 
 -- accountId, debit, credit, ... }] } with the amounts of upsert_accounting_entry.
 -- The lines must balance, or the item is reported as an error and nothing is
 -- written. The entry posts unless post is false; in import mode it may land in
--- a closed period, never in a locked one.
+-- a closed period, never in a locked one. A changed item whose stored entry is
+-- no longer a draft leaves that entry as it is and returns the warning
+-- IMPORT_ENTRY_POSTED and counts as unchanged; its record takes the new hash.
 create or replace function "better_supabase"."import_accounting_entry"(run uuid, item jsonb, subject_id text)
 returns jsonb
 language plpgsql
@@ -3157,6 +3159,13 @@ declare
 begin
   if jsonb_typeof(import_accounting_entry.item -> 'data') is distinct from 'object' then
     raise exception 'an entry item needs data' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if import_accounting_entry.subject_id is not null and exists (
+    select 1 from "better_supabase"."accounting_entries" y
+    where y."id" = import_accounting_entry.subject_id::uuid and y."tenant_id" = v_tenant and y."status" <> 'draft'
+  ) then
+    return jsonb_build_object('subjectId', import_accounting_entry.subject_id, 'unchanged', true, 'warnings', jsonb_build_array(jsonb_build_object(
+      'code', 'IMPORT_ENTRY_POSTED', 'message', 'the entry is posted, so the import leaves it as it is; reverse it to change it')));
   end if;
   if jsonb_typeof(v_data -> 'lines') is distinct from 'array' or jsonb_array_length(v_data -> 'lines') < 2 then
     raise exception 'an entry needs at least two lines' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
@@ -4076,7 +4085,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:a8814acd8e2dc158c231d7dae7eb3a1c5c29f930382bd46b73ad65155e97ff87
+-- @bsb-hash sha256:8732bf3306902f9b534cfb39d9d541b128a2f3759f68aafeaba85ac6c9861563
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7390,7 +7399,9 @@ grant execute on function "better_supabase"."ensure_import_periods"(uuid, date, 
 -- accountId, debit, credit, ... }] } with the amounts of upsert_accounting_entry.
 -- The lines must balance, or the item is reported as an error and nothing is
 -- written. The entry posts unless post is false; in import mode it may land in
--- a closed period, never in a locked one.
+-- a closed period, never in a locked one. A changed item whose stored entry is
+-- no longer a draft leaves that entry as it is and returns the warning
+-- IMPORT_ENTRY_POSTED and counts as unchanged; its record takes the new hash.
 create or replace function "better_supabase"."import_accounting_entry"(run uuid, item jsonb, subject_id text)
 returns jsonb
 language plpgsql
@@ -7409,6 +7420,13 @@ declare
 begin
   if jsonb_typeof(import_accounting_entry.item -> 'data') is distinct from 'object' then
     raise exception 'an entry item needs data' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if import_accounting_entry.subject_id is not null and exists (
+    select 1 from "better_supabase"."accounting_entries" y
+    where y."id" = import_accounting_entry.subject_id::uuid and y."tenant_id" = v_tenant and y."status" <> 'draft'
+  ) then
+    return jsonb_build_object('subjectId', import_accounting_entry.subject_id, 'unchanged', true, 'warnings', jsonb_build_array(jsonb_build_object(
+      'code', 'IMPORT_ENTRY_POSTED', 'message', 'the entry is posted, so the import leaves it as it is; reverse it to change it')));
   end if;
   if jsonb_typeof(v_data -> 'lines') is distinct from 'array' or jsonb_array_length(v_data -> 'lines') < 2 then
     raise exception 'an entry needs at least two lines' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
@@ -8356,7 +8374,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:a6107055afaba2d2f70a2d3e678e98d64871d436c381a9a88f59881f5c5c8b89
+-- @bsb-hash sha256:91faaa666be43d732088f482bad61efe3aa8ff1715db100a1641e5178d5f0c36
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11498,7 +11516,9 @@ grant execute on function "app_private"."ensure_import_periods"(uuid, date, inte
 -- accountId, debit, credit, ... }] } with the amounts of upsert_accounting_entry.
 -- The lines must balance, or the item is reported as an error and nothing is
 -- written. The entry posts unless post is false; in import mode it may land in
--- a closed period, never in a locked one.
+-- a closed period, never in a locked one. A changed item whose stored entry is
+-- no longer a draft leaves that entry as it is and returns the warning
+-- IMPORT_ENTRY_POSTED and counts as unchanged; its record takes the new hash.
 create or replace function "app_private"."import_accounting_entry"(run uuid, item jsonb, subject_id text)
 returns jsonb
 language plpgsql
@@ -11517,6 +11537,13 @@ declare
 begin
   if jsonb_typeof(import_accounting_entry.item -> 'data') is distinct from 'object' then
     raise exception 'an entry item needs data' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if import_accounting_entry.subject_id is not null and exists (
+    select 1 from "app_private"."accounting_entries" y
+    where y."id" = import_accounting_entry.subject_id::uuid and y."tenant_id" = v_tenant and y."status" <> 'draft'
+  ) then
+    return jsonb_build_object('subjectId', import_accounting_entry.subject_id, 'unchanged', true, 'warnings', jsonb_build_array(jsonb_build_object(
+      'code', 'IMPORT_ENTRY_POSTED', 'message', 'the entry is posted, so the import leaves it as it is; reverse it to change it')));
   end if;
   if jsonb_typeof(v_data -> 'lines') is distinct from 'array' or jsonb_array_length(v_data -> 'lines') < 2 then
     raise exception 'an entry needs at least two lines' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
@@ -12436,7 +12463,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:8ba76422da70af359c3385589d1b95759d351117a133869137a8488d5a5c09c8
+-- @bsb-hash sha256:01a30186311e3e237fe3a6dcea57df2824c354f1682d935cebe0dfa78f23982a
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -15573,7 +15600,9 @@ grant execute on function "better_supabase"."ensure_import_periods"(uuid, date, 
 -- accountId, debit, credit, ... }] } with the amounts of upsert_accounting_entry.
 -- The lines must balance, or the item is reported as an error and nothing is
 -- written. The entry posts unless post is false; in import mode it may land in
--- a closed period, never in a locked one.
+-- a closed period, never in a locked one. A changed item whose stored entry is
+-- no longer a draft leaves that entry as it is and returns the warning
+-- IMPORT_ENTRY_POSTED and counts as unchanged; its record takes the new hash.
 create or replace function "better_supabase"."import_accounting_entry"(run uuid, item jsonb, subject_id text)
 returns jsonb
 language plpgsql
@@ -15592,6 +15621,13 @@ declare
 begin
   if jsonb_typeof(import_accounting_entry.item -> 'data') is distinct from 'object' then
     raise exception 'an entry item needs data' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if import_accounting_entry.subject_id is not null and exists (
+    select 1 from "better_supabase"."accounting_entries" y
+    where y."id" = import_accounting_entry.subject_id::uuid and y."tenant_id" = v_tenant and y."status" <> 'draft'
+  ) then
+    return jsonb_build_object('subjectId', import_accounting_entry.subject_id, 'unchanged', true, 'warnings', jsonb_build_array(jsonb_build_object(
+      'code', 'IMPORT_ENTRY_POSTED', 'message', 'the entry is posted, so the import leaves it as it is; reverse it to change it')));
   end if;
   if jsonb_typeof(v_data -> 'lines') is distinct from 'array' or jsonb_array_length(v_data -> 'lines') < 2 then
     raise exception 'an entry needs at least two lines' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
@@ -17018,7 +17054,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:114652061d26846c919b563efdf477070ff819a72874b61fada4679c0c153a75
+-- @bsb-hash sha256:e1555ceb6643277749d05ac4505df079709270d9429794920acecf0264a48d85
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -20106,7 +20142,9 @@ grant execute on function "better_supabase"."ensure_import_periods"(uuid, date, 
 -- accountId, debit, credit, ... }] } with the amounts of upsert_accounting_entry.
 -- The lines must balance, or the item is reported as an error and nothing is
 -- written. The entry posts unless post is false; in import mode it may land in
--- a closed period, never in a locked one.
+-- a closed period, never in a locked one. A changed item whose stored entry is
+-- no longer a draft leaves that entry as it is and returns the warning
+-- IMPORT_ENTRY_POSTED and counts as unchanged; its record takes the new hash.
 create or replace function "better_supabase"."import_accounting_entry"(run uuid, item jsonb, subject_id text)
 returns jsonb
 language plpgsql
@@ -20125,6 +20163,13 @@ declare
 begin
   if jsonb_typeof(import_accounting_entry.item -> 'data') is distinct from 'object' then
     raise exception 'an entry item needs data' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if import_accounting_entry.subject_id is not null and exists (
+    select 1 from "better_supabase"."accounting_entries" y
+    where y."id" = import_accounting_entry.subject_id::uuid and y."tenant_id" = v_tenant and y."status" <> 'draft'
+  ) then
+    return jsonb_build_object('subjectId', import_accounting_entry.subject_id, 'unchanged', true, 'warnings', jsonb_build_array(jsonb_build_object(
+      'code', 'IMPORT_ENTRY_POSTED', 'message', 'the entry is posted, so the import leaves it as it is; reverse it to change it')));
   end if;
   if jsonb_typeof(v_data -> 'lines') is distinct from 'array' or jsonb_array_length(v_data -> 'lines') < 2 then
     raise exception 'an entry needs at least two lines' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
@@ -21031,7 +21076,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:255a620eb64e992efdcde9be26c574b988cf9a9d393b916c7ba0631b77728322
+-- @bsb-hash sha256:81532ec758584be9d51cac0c2f493e86fe35d1b38648985fef3cc67e0e03ef0c
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -24168,7 +24213,9 @@ grant execute on function "better_supabase"."ensure_import_periods"(uuid, date, 
 -- accountId, debit, credit, ... }] } with the amounts of upsert_accounting_entry.
 -- The lines must balance, or the item is reported as an error and nothing is
 -- written. The entry posts unless post is false; in import mode it may land in
--- a closed period, never in a locked one.
+-- a closed period, never in a locked one. A changed item whose stored entry is
+-- no longer a draft leaves that entry as it is and returns the warning
+-- IMPORT_ENTRY_POSTED and counts as unchanged; its record takes the new hash.
 create or replace function "better_supabase"."import_accounting_entry"(run uuid, item jsonb, subject_id text)
 returns jsonb
 language plpgsql
@@ -24187,6 +24234,13 @@ declare
 begin
   if jsonb_typeof(import_accounting_entry.item -> 'data') is distinct from 'object' then
     raise exception 'an entry item needs data' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if import_accounting_entry.subject_id is not null and exists (
+    select 1 from "better_supabase"."accounting_entries" y
+    where y."id" = import_accounting_entry.subject_id::uuid and y."org_id" = v_tenant and y."status" <> 'draft'
+  ) then
+    return jsonb_build_object('subjectId', import_accounting_entry.subject_id, 'unchanged', true, 'warnings', jsonb_build_array(jsonb_build_object(
+      'code', 'IMPORT_ENTRY_POSTED', 'message', 'the entry is posted, so the import leaves it as it is; reverse it to change it')));
   end if;
   if jsonb_typeof(v_data -> 'lines') is distinct from 'array' or jsonb_array_length(v_data -> 'lines') < 2 then
     raise exception 'an entry needs at least two lines' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
