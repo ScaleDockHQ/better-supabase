@@ -141,8 +141,13 @@ export function createNextConfig(
       prefetchInlining: true,
       instantInsights: { validationLevel: "warning" },
       varyParams: true,
-      // Without collection the dev cache grows past 10 GB per app.
-      turbopackGc: true,
+      // Without collection the dev cache grows past 10 GB per app. Roots age
+      // out after one day instead of the three-day default.
+      turbopackGc: { rootTtlMs: 24 * 60 * 60 * 1000 },
+      // Dev only: `auto` evicts under OS memory pressure alone, so a long dev
+      // session keeps its whole compiled graph in memory. `full` drops it after
+      // every cache snapshot and reloads it from disk on demand.
+      turbopackMemoryEviction: "full",
       // A new git worktree starts from the main checkout's Turbopack cache.
       turbopackSeedCacheFromWorktree: true,
       turbopackRustReactCompiler: true,
@@ -150,6 +155,9 @@ export function createNextConfig(
       exposeTestingApiInProductionBuild:
         process.env["EXPOSE_TESTING_API"] === "1",
       turbopackFileSystemCacheForBuild: !githubActions,
+      // CI builds are never deployed, so library source maps only cost time
+      // and memory there.
+      turbopackInputSourceMaps: !githubActions,
       ...experimental,
     },
     // The Turbo `typecheck` task gates types; `next build` does not repeat it.
