@@ -1015,8 +1015,13 @@ as $$
 $$;
 
 ${oneTenantClaims(ctx, layout)}
-${model === "catalog" ? `\n${bitsetClaimsSql(ctx.table("permissions"), ctx.col("permissions", "key"), ctx.idType)}\n` : ""}
-${myPermissionsSql(id)}${model === "roles" || model === "catalog" ? bootstrapPermissionsSql(ctx.of("memberships").fn("member_organization_ids")) : ""}${providerGuestFunctions(ctx.installedModules, layout)}${catalogRoleFunctions(ctx)}
+${model === "catalog" ? "" : "\n"}${myPermissionsSql(id)}${model === "roles" || model === "catalog" ? bootstrapPermissionsSql(ctx.of("memberships").fn("member_organization_ids")) : ""}${
+    // After bootstrapPermissionsSql, which defines permission_bitset: this SQL
+    // body calls it, and Postgres checks a SQL body when it is created.
+    model === "catalog"
+      ? `\n${bitsetClaimsSql(ctx.table("permissions"), ctx.col("permissions", "key"), ctx.idType)}\n`
+      : ""
+  }${providerGuestFunctions(ctx.installedModules, layout)}${catalogRoleFunctions(ctx)}
 
 ${[
   "permission_matches(text, text)",
