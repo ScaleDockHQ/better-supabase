@@ -7,7 +7,7 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import type { Extra, Session } from "./stack.ts";
 
-import { dbUrl, reachable, withCentraKit } from "./stack.ts";
+import { dbUrl, reachable, withLargeApp } from "./stack.ts";
 
 const live = await reachable();
 
@@ -83,7 +83,7 @@ describe.skipIf(!live)("CRM and work records on CentraKit", () => {
   afterAll(() => pool.end());
 
   it("points deals at CentraKit customers and contacts", async () => {
-    await withCentraKit(
+    await withLargeApp(
       pool,
       async (s) => {
         const org = await organization(s);
@@ -146,7 +146,7 @@ describe.skipIf(!live)("CRM and work records on CentraKit", () => {
   });
 
   it("keeps a customer on a work item through an extra column", async () => {
-    await withCentraKit(
+    await withLargeApp(
       pool,
       async (s) => {
         const org = await organization(s);

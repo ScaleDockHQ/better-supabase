@@ -1,7 +1,7 @@
 #:schema https://supabase.com/schemas/config/v1.json
 # This file makes the folder its own Supabase project, so sql sync writes and
 # checks the module files in supabase/schemas here.
-project_id = "validation-centrakit"
+project_id = "validation-large-app"
 
 [experimental.pgdelta]
 enabled = true

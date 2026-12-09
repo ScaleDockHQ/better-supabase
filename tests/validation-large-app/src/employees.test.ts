@@ -3,7 +3,7 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import type { Extra, Session } from "./stack.ts";
 
-import { dbUrl, reachable, ROLES, USERS, withCentraKit } from "./stack.ts";
+import { dbUrl, reachable, ROLES, USERS, withLargeApp } from "./stack.ts";
 
 const live = await reachable();
 
@@ -72,7 +72,7 @@ describe.skipIf(!live)("employees on CentraKit", () => {
   afterAll(() => pool.end());
 
   it("adopts centrakit.employees and keeps its org chart", async () => {
-    await withCentraKit(
+    await withLargeApp(
       pool,
       async (s) => {
         const org = await organization(s);

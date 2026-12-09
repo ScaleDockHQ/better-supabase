@@ -703,7 +703,7 @@ function upgradeRun(directory: string): UpgradeRun {
 }
 
 function benchUpgrade(): UpgradeTimes {
-  const fixture = join(here, "../../validation-centrakit");
+  const fixture = join(here, "../../validation-large-app");
   const directory = join(work, "upgrade");
 
   rmSync(directory, { recursive: true, force: true });

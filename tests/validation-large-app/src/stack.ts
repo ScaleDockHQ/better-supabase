@@ -9,13 +9,13 @@ import { readdir, readFile } from "node:fs/promises";
 import { DatabaseError, Pool } from "pg";
 
 import config from "../better-supabase.config.ts";
-import { centrakitProvider } from "./provider.ts";
+import { largeAppProvider } from "./provider.ts";
 
 const resolved = resolveConfig(config, process.cwd());
 
 type Writable<T> = { -readonly [K in keyof T]: T[K] };
 
-const provider = centrakitProvider();
+const provider = largeAppProvider();
 
 // What `add` derives from config.authorization for the access module; the
 // extra modules a test installs render against the same provider.
@@ -134,7 +134,7 @@ end
 $$`;
 
 /** CentraKit's own tables, as `add` finds them in its schema file. */
-async function centrakitTables(): Promise<Record<string, string>> {
+async function largeAppTables(): Promise<Record<string, string>> {
   const path = "schemas/000_centrakit.sql";
   const text = await readFile(new URL(path, SUPABASE), "utf-8");
 
@@ -324,7 +324,7 @@ async function applyInDependencyOrder(
  * Runs `body` against CentraKit's tables with the block installed, then rolls
  * back.
  */
-export async function withCentraKit(
+export async function withLargeApp(
   pool: Pool,
   body: (session: Session) => Promise<void>,
   extra?: Extra,
@@ -436,7 +436,7 @@ export async function installFixture(
       const layout: Writable<typeof base> = {
         ...base,
         modules: { ...base.modules, ...extra.config },
-        ownTables: await centrakitTables(),
+        ownTables: await largeAppTables(),
       };
 
       if (extra.subjects) {

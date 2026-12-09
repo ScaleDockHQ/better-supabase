@@ -1,8 +1,9 @@
 // oxlint-disable anti-slop/require-safety-comment-for-type-assertion, anti-slop/no-unsafe-dictionary-type, anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof -- the report walks an ESTree it only reads: nodes are checked by `type` before use (6 findings, all in the AstNode helpers)
-// Copies an adopter project (CentraKit) to a temporary directory, renders its SQL with the baseline
-// release, runs the 0.82 codemods, renders again and prints what the cutover changed. The source
-// project is never written to. Usage: node scripts/cutover-report.ts [--source <dir>]
-// [--baseline <git ref>] [--skip-prune] [--keep] [--json] [--strict]
+// Copies an adopter project (the current directory unless --source names one) to a temporary
+// directory, renders its SQL with the baseline release, runs the 0.82 codemods, renders again and
+// prints what the cutover changed. The source project is never written to. Usage:
+// node scripts/cutover-report.ts [--source <dir>] [--baseline <git ref>] [--skip-prune] [--keep]
+// [--json] [--strict]
 import { spawnSync } from "node:child_process";
 import {
   cpSync,
@@ -17,7 +18,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { createRequire } from "node:module";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { argv, exit } from "node:process";
 import { fileURLToPath } from "node:url";
@@ -855,7 +856,7 @@ function keepRender(
 
 export function parseArgs(args: string[]): Options {
   const options: Options = {
-    source: resolve(homedir(), "Documents/Code/CentraKit"),
+    source: process.cwd(),
     baseline: null,
     skipPrune: false,
     keep: false,

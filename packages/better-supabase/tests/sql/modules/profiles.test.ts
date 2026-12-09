@@ -6,7 +6,7 @@ import { resolveBlocks } from "../../../src/sql/registry.ts";
 import { ownTablesOf } from "../../fixtures/own-tables.ts";
 import { moduleBody, renderBlocks } from "../app-columns.ts";
 
-const CENTRAKIT: AnyBlocksConfig = {
+const LARGE_APP: AnyBlocksConfig = {
   profiles: {
     tables: { profiles: "public.profiles" },
     columns: {
@@ -191,8 +191,8 @@ describe("profiles module", () => {
 
   it("runs over CentraKit's profiles without touching its table or grants", () => {
     const sql = renderBlocks(["profiles"], {
-      modules: CENTRAKIT,
-      ownTables: ownTablesOf(CENTRAKIT),
+      modules: LARGE_APP,
+      ownTables: ownTablesOf(LARGE_APP),
     }).find((file) => file.module === "profiles")!.contents;
 
     expect(sql).not.toContain('create table if not exists "public"."profiles"');
@@ -414,9 +414,9 @@ describe("profiles module", () => {
   it("leaves updated_at to the app's table's own trigger", () => {
     const appTable = overApp({
       profiles: {
-        ...CENTRAKIT["profiles"],
+        ...LARGE_APP["profiles"],
         options: {
-          ...CENTRAKIT["profiles"]!.options,
+          ...LARGE_APP["profiles"]!.options,
           serviceColumns: ["email", "updated_at"],
         },
       },

@@ -6,7 +6,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import type { Session } from "./stack.ts";
 
 import { contextDb, customerService } from "./services/customers.ts";
-import { dbUrl, reachable, ROLES, USERS, withCentraKit } from "./stack.ts";
+import { dbUrl, reachable, ROLES, USERS, withLargeApp } from "./stack.ts";
 
 const live = await reachable();
 
@@ -50,7 +50,7 @@ describe.skipIf(!live)("an app's own service in a tenant fill", () => {
   afterAll(() => pool.end());
 
   it("pages customers through the app's db under the table guard", async () => {
-    await withCentraKit(pool, async (s) => {
+    await withLargeApp(pool, async (s) => {
       const org = await acme(s);
 
       const appDb = contextDb(s.sql, claimsOf(USERS.member));
@@ -69,7 +69,7 @@ describe.skipIf(!live)("an app's own service in a tenant fill", () => {
   });
 
   it("refuses a table the entry doesn't list, so the fill isn't stored", async () => {
-    await withCentraKit(pool, async (s) => {
+    await withLargeApp(pool, async (s) => {
       const org = await acme(s);
 
       const appDb = contextDb(s.sql, claimsOf(USERS.member));
@@ -88,7 +88,7 @@ describe.skipIf(!live)("an app's own service in a tenant fill", () => {
   });
 
   it("refuses a db that runs as another user or as the service role", async () => {
-    await withCentraKit(pool, async (s) => {
+    await withLargeApp(pool, async (s) => {
       const org = await acme(s);
 
       for (const claims of [
@@ -111,7 +111,7 @@ describe.skipIf(!live)("an app's own service in a tenant fill", () => {
   });
 
   it("leaves the db unchanged outside a shared fill", async () => {
-    await withCentraKit(pool, async (s) => {
+    await withLargeApp(pool, async (s) => {
       const org = await acme(s);
 
       const appDb = contextDb(s.sql, claimsOf(USERS.member));

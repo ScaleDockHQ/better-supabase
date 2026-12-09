@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
  * CentraKit's authorization provider, read from the frozen snapshot of its
  * output. The README says where the snapshot comes from and how to refresh it.
  */
-export function centrakitProvider(): AuthorizationProvider {
+export function largeAppProvider(): AuthorizationProvider {
   // SAFETY: the snapshot is the provider's own output for API 1; resolveConfig
   // checks its apiVersion and doctor validates the rest.
   return JSON.parse(

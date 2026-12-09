@@ -7,8 +7,8 @@ import { templatePlaceholderProblems } from "better-supabase/sql";
 import { Pool } from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 
-import { centrakitProvider } from "./provider.ts";
-import { dbUrl, reachable, USERS, withCentraKit } from "./stack.ts";
+import { largeAppProvider } from "./provider.ts";
+import { dbUrl, reachable, USERS, withLargeApp } from "./stack.ts";
 
 const live = await reachable();
 
@@ -20,7 +20,7 @@ const NEW_FIELDS = [
 ] as const;
 
 describe("the provider snapshot carries the 0.82 fields", () => {
-  const provider = centrakitProvider();
+  const provider = largeAppProvider();
 
   it("names each new field and requires its function", () => {
     for (const field of NEW_FIELDS) {
@@ -50,7 +50,7 @@ describe.skipIf(!live)(
     afterAll(() => pool.end());
 
     it("answers canIn, isApprover, approverFor and managedUsers", async () => {
-      await withCentraKit(pool, async (s) => {
+      await withLargeApp(pool, async (s) => {
         await s.as("service");
 
         for (const user of Object.values(USERS)) {

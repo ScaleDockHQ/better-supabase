@@ -20,7 +20,7 @@ import {
   reachable,
   ROLES,
   USERS,
-  withCentraKit,
+  withLargeApp,
 } from "./stack.ts";
 
 const live = await reachable();
@@ -41,7 +41,7 @@ describe.skipIf(!live)(
     afterAll(() => pool.end());
 
     it("notifies in workflow_events, relays to webhook_deliveries and signs like CentraKit", async () => {
-      await withCentraKit(pool, async (s) => {
+      await withLargeApp(pool, async (s) => {
         await s.as("owner");
 
         const organization = await s.value<string>(

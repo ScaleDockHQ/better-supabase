@@ -1,7 +1,7 @@
 import { Pool } from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 
-import { dbUrl, reachable, ROLES, USERS, withCentraKit } from "./stack.ts";
+import { dbUrl, reachable, ROLES, USERS, withLargeApp } from "./stack.ts";
 
 const live = await reachable();
 
@@ -13,7 +13,7 @@ describe.skipIf(!live)(
     afterAll(() => pool.end());
 
     it("holds a daily email and folds it into a digest", async () => {
-      await withCentraKit(pool, async (s) => {
+      await withLargeApp(pool, async (s) => {
         await s.as("owner");
 
         const organization = await s.value<string>(

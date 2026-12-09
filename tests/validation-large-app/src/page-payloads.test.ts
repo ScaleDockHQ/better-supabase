@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { Pool } from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 
-import { dbUrl, reachable, ROLES, USERS, withCentraKit } from "./stack.ts";
+import { dbUrl, reachable, ROLES, USERS, withLargeApp } from "./stack.ts";
 
 const live = await reachable();
 const fixture = fileURLToPath(new URL("..", import.meta.url));
@@ -50,7 +50,7 @@ describe.skipIf(!live)("a page payload split for a shared entry", () => {
       const dir = await mkdtemp(join(tmpdir(), "centrakit-payloads-"));
 
       try {
-        await withCentraKit(pool, async (s) => {
+        await withLargeApp(pool, async (s) => {
           await s.as("service");
           await s.client.query(payloads);
 

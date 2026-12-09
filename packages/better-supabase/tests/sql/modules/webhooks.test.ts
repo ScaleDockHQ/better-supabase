@@ -18,7 +18,7 @@ const body = (modules: AnyBlocksConfig = {}) =>
 const overApp = (modules: AnyBlocksConfig) =>
   moduleBody("webhooks", { modules, ownTables: ownTablesOf(modules) })!;
 
-const CENTRAKIT: AnyBlocksConfig = {
+const LARGE_APP: AnyBlocksConfig = {
   webhooks: {
     schema: "public",
     idType: "uuid",
@@ -64,8 +64,8 @@ describe("webhooks module", () => {
 
   it("runs over CentraKit's tables with plain secrets and uuid ids", () => {
     const sql = renderBlocks(["webhooks"], {
-      modules: CENTRAKIT,
-      ownTables: ownTablesOf(CENTRAKIT),
+      modules: LARGE_APP,
+      ownTables: ownTablesOf(LARGE_APP),
     }).find((file) => file.module === "webhooks")!.contents;
 
     expect(sql).not.toContain('create table if not exists "public"');
@@ -317,7 +317,7 @@ describe("webhooks module", () => {
     });
 
     it("leaves the new columns out of the app's table unless they are mapped", () => {
-      const sql = overApp(CENTRAKIT);
+      const sql = overApp(LARGE_APP);
       expect(sql).not.toContain('"permissions"');
       expect(sql).not.toMatch(
         /add column if not exists "(?:permissions|format)"/,
@@ -345,15 +345,15 @@ describe("webhooks module", () => {
     });
 
     it("sets the default on a mapped column of the app's table only, and refuses a bad format", () => {
-      expect(overApp(CENTRAKIT)).not.toContain("set default");
+      expect(overApp(LARGE_APP)).not.toContain("set default");
 
       const mapped = overApp({
         webhooks: {
-          ...CENTRAKIT["webhooks"],
+          ...LARGE_APP["webhooks"],
           columns: {
-            ...CENTRAKIT["webhooks"]!.columns,
+            ...LARGE_APP["webhooks"]!.columns,
             endpoints: {
-              ...CENTRAKIT["webhooks"]!.columns!["endpoints"],
+              ...LARGE_APP["webhooks"]!.columns!["endpoints"],
               format: "body_format",
             },
           },
@@ -370,15 +370,15 @@ describe("webhooks module", () => {
     });
 
     it("requires defaultFormat for the app's table when it maps no format column", () => {
-      const { defaultFormat: _, ...options } = CENTRAKIT["webhooks"]!.options!;
+      const { defaultFormat: _, ...options } = LARGE_APP["webhooks"]!.options!;
 
       expect(() =>
-        overApp({ webhooks: { ...CENTRAKIT["webhooks"], options } }),
+        overApp({ webhooks: { ...LARGE_APP["webhooks"], options } }),
       ).toThrow(ADOPTED_FORMAT_ERROR);
       expect(() =>
         overApp({
           webhooks: {
-            ...CENTRAKIT["webhooks"],
+            ...LARGE_APP["webhooks"],
             options,
             columns: { endpoints: { format: "body_format" } },
           },

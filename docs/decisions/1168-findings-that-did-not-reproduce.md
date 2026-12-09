@@ -11,7 +11,7 @@ The 0.82 plan listed findings from the CentraKit report. Several did not reprodu
 
 No code changed for these, and each reason is on record.
 
-- BS112 reports 58 functions in validation-centrakit, not the plan's count. The baseline groups them with one reason.
+- BS112 reports 58 functions in validation-large-app, not the plan's count. The baseline groups them with one reason.
 - The empty `saas`, `finance` and `recruiting` slices: rendering every block slice produces none, because the composite entry is only built when every part is installed.
 - No `sameTenant` or BS315 baseline codemod move: the entry options cannot be shown to match the tag, and a baseline lists accepted findings, not exemptions.
 - No help snapshot for the codemod subcommands: the snapshot covers top-level commands.

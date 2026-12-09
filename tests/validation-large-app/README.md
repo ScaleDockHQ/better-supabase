@@ -1,4 +1,4 @@
-# validation-centrakit
+# validation-large-app
 
 CentraKit's tenant, identity, platform and automation tables adopting the
 better-supabase SaaS blocks, run against the local stack. The tests check

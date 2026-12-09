@@ -1,7 +1,7 @@
 import { Pool } from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 
-import { dbUrl, reachable, ROLES, USERS, withCentraKit } from "./stack.ts";
+import { dbUrl, reachable, ROLES, USERS, withLargeApp } from "./stack.ts";
 
 const live = await reachable();
 
@@ -18,7 +18,7 @@ describe.skipIf(!live)("drive on CentraKit's file tree", () => {
   afterAll(() => pool.end());
 
   it("shares a folder with a team and inherits the grant", async () => {
-    await withCentraKit(pool, async (s) => {
+    await withLargeApp(pool, async (s) => {
       await s.as("service");
 
       const [{ id: org }] = (await s.rows<{ id: string }>(

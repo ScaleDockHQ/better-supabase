@@ -1,7 +1,7 @@
 import { Pool } from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 
-import { dbUrl, reachable, ROLES, USERS, withCentraKit } from "./stack.ts";
+import { dbUrl, reachable, ROLES, USERS, withLargeApp } from "./stack.ts";
 
 const live = await reachable();
 
@@ -34,7 +34,7 @@ describe.skipIf(!live)("conversation read performance", () => {
   afterAll(() => pool.end());
 
   it("prunes foreign file_node conversations once per statement", async () => {
-    await withCentraKit(pool, async (s) => {
+    await withLargeApp(pool, async (s) => {
       await s.as("service");
 
       const makeOrganization = async (

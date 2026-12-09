@@ -3,7 +3,7 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import type { Session } from "./stack.ts";
 
-import { dbUrl, reachable, withCentraKit } from "./stack.ts";
+import { dbUrl, reachable, withLargeApp } from "./stack.ts";
 
 const live = await reachable();
 
@@ -31,7 +31,7 @@ describe.skipIf(!live)("SaaS blocks on CentraKit tables", () => {
   afterAll(() => pool.end());
 
   it.each(TABLES)("adopts centrakit.%s", async (table) => {
-    await withCentraKit(pool, async (s) => {
+    await withLargeApp(pool, async (s) => {
       expect(
         await s.value<string | null>("to_regclass($1)", [`centrakit.${table}`]),
       ).toBe(`centrakit.${table}`);
@@ -50,7 +50,7 @@ describe.skipIf(!live)("SaaS blocks on CentraKit tables", () => {
   }
 
   it("allocates the next number", async () => {
-    await withCentraKit(pool, async (s) => {
+    await withLargeApp(pool, async (s) => {
       const org = await organization(s);
       expect(
         await s.value(
@@ -68,7 +68,7 @@ describe.skipIf(!live)("SaaS blocks on CentraKit tables", () => {
   });
 
   it("creates a team", async () => {
-    await withCentraKit(pool, async (s) => {
+    await withLargeApp(pool, async (s) => {
       const org = await organization(s);
 
       const created = await s.value<{ id: string }>(
@@ -81,7 +81,7 @@ describe.skipIf(!live)("SaaS blocks on CentraKit tables", () => {
   });
 
   it("creates a tag", async () => {
-    await withCentraKit(pool, async (s) => {
+    await withLargeApp(pool, async (s) => {
       const org = await organization(s);
 
       const created = await s.value<{ id: string }>(
@@ -94,7 +94,7 @@ describe.skipIf(!live)("SaaS blocks on CentraKit tables", () => {
   });
 
   it("rejects an unknown status transition", async () => {
-    await withCentraKit(pool, async (s) => {
+    await withLargeApp(pool, async (s) => {
       await s.as("service");
       expect(
         await s.hint("better_supabase.transition('quote', $1, 'sent', null)", [
@@ -105,7 +105,7 @@ describe.skipIf(!live)("SaaS blocks on CentraKit tables", () => {
   });
 
   it("saves a field definition", async () => {
-    await withCentraKit(pool, async (s) => {
+    await withLargeApp(pool, async (s) => {
       const org = await organization(s);
 
       const saved = await s.value<{ id: string }>(
@@ -118,7 +118,7 @@ describe.skipIf(!live)("SaaS blocks on CentraKit tables", () => {
   });
 
   it("creates a share link and returns the token once", async () => {
-    await withCentraKit(pool, async (s) => {
+    await withLargeApp(pool, async (s) => {
       const org = await organization(s);
 
       const link = await s.value<{ id: string; token: string }>(
@@ -132,7 +132,7 @@ describe.skipIf(!live)("SaaS blocks on CentraKit tables", () => {
   });
 
   it("saves a reminder", async () => {
-    await withCentraKit(pool, async (s) => {
+    await withLargeApp(pool, async (s) => {
       const org = await organization(s);
 
       const saved = await s.value<{ id: string }>(
@@ -145,7 +145,7 @@ describe.skipIf(!live)("SaaS blocks on CentraKit tables", () => {
   });
 
   it("starts an import run", async () => {
-    await withCentraKit(pool, async (s) => {
+    await withLargeApp(pool, async (s) => {
       const org = await organization(s);
 
       const started = await s.value<{ id: string }>(

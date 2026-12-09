@@ -72,7 +72,7 @@ follows are built once and reach chat, comments and the inbox together.
 Adopters that use comments or the inbox (CentraKit among them) must run the data migration and update their calls; each breaking
 phase writes those steps into a prompt for them. The shared SQL changes in
 every early phase, so the pg-delta round trip, the golden files and
-`tests/validation-centrakit` are refreshed in each pull request. We revisit
+`tests/validation-large-app` are refreshed in each pull request. We revisit
 the single-core shape if a conversation kind needs storage the core can't
 express without nullable columns that only one kind uses.
 

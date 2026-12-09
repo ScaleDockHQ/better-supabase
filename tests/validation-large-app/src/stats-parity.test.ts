@@ -6,7 +6,7 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import { customerService } from "./services/customers.ts";
 import { betterSupabase } from "./services/schema.ts";
-import { dbUrl, reachable, ROLES, USERS, withCentraKit } from "./stack.ts";
+import { dbUrl, reachable, ROLES, USERS, withLargeApp } from "./stack.ts";
 
 const live = await reachable();
 
@@ -66,7 +66,7 @@ describe("request stats against pg_stat_statements", () => {
         "%parity_read_batch%",
       ];
 
-      await withCentraKit(pool, async (session) => {
+      await withLargeApp(pool, async (session) => {
         await session.as("service");
 
         const org = (

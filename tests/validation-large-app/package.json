@@ -1,5 +1,5 @@
 {
-  "name": "@better-supabase/validation-centrakit",
+  "name": "@better-supabase/validation-large-app",
   "private": true,
   "description": "CentraKit's schema adopting every SaaS SQL module, against the local stack.",
   "type": "module",

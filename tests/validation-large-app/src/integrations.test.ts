@@ -5,7 +5,7 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import type { Session } from "./stack.ts";
 
-import { dbUrl, reachable, USERS, withCentraKit } from "./stack.ts";
+import { dbUrl, reachable, USERS, withLargeApp } from "./stack.ts";
 
 const live = await reachable();
 
@@ -23,7 +23,7 @@ describe.skipIf(!live)("integrations on CentraKit's tables", () => {
   afterAll(() => pool.end());
 
   it("keeps credentials in integration_credentials with Vault ids", async () => {
-    await withCentraKit(pool, async (s) => {
+    await withLargeApp(pool, async (s) => {
       const organization = await createOrganization(s);
       await s.as("service");
 
@@ -67,7 +67,7 @@ describe.skipIf(!live)("integrations on CentraKit's tables", () => {
   });
 
   it("manages inbound webhooks per organization and stores their messages once", async () => {
-    await withCentraKit(pool, async (s) => {
+    await withLargeApp(pool, async (s) => {
       const organization = await createOrganization(s);
 
       const endpoint = await s.value<{ id: string; token: string }>(
@@ -142,7 +142,7 @@ describe.skipIf(!live)("integrations on CentraKit's tables", () => {
   });
 
   it("broadcasts endpoint changes to the organization's topic from a trigger", async () => {
-    await withCentraKit(pool, async (s) => {
+    await withLargeApp(pool, async (s) => {
       const webhooks = defineTopic("organization:{organizationId}:webhooks");
       await s.rows(
         webhooks.trigger("centrakit.inbound_webhooks", {

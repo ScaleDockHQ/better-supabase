@@ -12,7 +12,7 @@ import {
   reachable,
   ROLES,
   USERS,
-  withCentraKit,
+  withLargeApp,
 } from "./stack.ts";
 
 const live = await reachable();
@@ -23,7 +23,7 @@ describe.skipIf(!live)("organizations on CentraKit's tables", () => {
   afterAll(() => pool.end());
 
   it("creates, invites, checks permissions and transfers ownership", async () => {
-    await withCentraKit(pool, async (s) => {
+    await withLargeApp(pool, async (s) => {
       const events = new EventHub();
       const seen: string[] = [];
       events.on("block", (event) => seen.push(event.type));

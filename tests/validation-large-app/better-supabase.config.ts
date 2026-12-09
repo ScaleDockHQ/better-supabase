@@ -1,6 +1,6 @@
 import { defineConfig } from "better-supabase/config";
 
-import { centrakitProvider } from "./src/provider.ts";
+import { largeAppProvider } from "./src/provider.ts";
 
 // The module config CentraKit adopts better-supabase with: every module runs
 // on its existing tables (found in 000_centrakit.sql) and its names, and the permissions are
@@ -20,7 +20,7 @@ export default defineConfig({
       },
     },
   },
-  auth: { authorization: centrakitProvider() },
+  auth: { authorization: largeAppProvider() },
   // CentraKit's file tree is a comment subject whose read, comment and update
   // are granted per row through the provider's rowsWith template.
   recordTypes: {

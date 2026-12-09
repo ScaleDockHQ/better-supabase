@@ -14,13 +14,13 @@ export type CallerClaims = { readonly sub?: string; readonly role?: string };
 export const contextDb = (sql: SqlClient, claims: CallerClaims) =>
   betterSupabase.connect(postgresExecutor(sql), { claims });
 
-export type CentraKitDb = ReturnType<typeof contextDb>;
+export type LargeAppDb = ReturnType<typeof contextDb>;
 
 /**
  * CentraKit's customer service: it gets `db` from the app's request context and
  * pages through one organization's customers.
  */
-export function customerService(db: CentraKitDb) {
+export function customerService(db: LargeAppDb) {
   return {
     page: (organizationId: string) =>
       db.customers.page({ where: { organizationId }, size: 20 }),

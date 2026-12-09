@@ -190,8 +190,8 @@ jobs:
           pnpm exec dotenv -e .env.development.local -- \
             pnpm --filter better-supabase exec vitest run --project integration "${args[@]}"
 
-  # Its own jobs, so they run next to the shards instead of after one of them. CentraKit takes
-  # about as long as the other three suites together.
+  # Its own jobs, so they run next to the shards instead of after one of them. The large app
+  # fixture takes about as long as the other three suites together.
   validation:
     name: Integration (${{ matrix.name }})
     needs: changes
@@ -205,8 +205,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: CentraKit
-            filters: --filter @better-supabase/validation-centrakit
+          - name: large app
+            filters: --filter @better-supabase/validation-large-app
           - name: validation projects
             filters: >-
               --filter @better-supabase/validation-recipes

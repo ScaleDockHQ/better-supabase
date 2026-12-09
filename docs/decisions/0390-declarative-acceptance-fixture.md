@@ -5,7 +5,7 @@
 
 ## Context
 
-The base layer promises three things that no existing fixture checks. After `upgrade`, `supabase db schema declarative sync --strict-coverage` finds nothing to change. A second `upgrade` keeps every object the app declares. Doctor fails on the patterns that break the first two. `tests/validation-centrakit` adopts every module against a large schema and needs the local stack, so it is slow and does not isolate these promises.
+The base layer promises three things that no existing fixture checks. After `upgrade`, `supabase db schema declarative sync --strict-coverage` finds nothing to change. A second `upgrade` keeps every object the app declares. Doctor fails on the patterns that break the first two. `tests/validation-large-app` adopts every module against a large schema and needs the local stack, so it is slow and does not isolate these promises.
 
 ## Decision
 

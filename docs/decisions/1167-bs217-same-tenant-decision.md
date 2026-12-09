@@ -9,7 +9,7 @@ BS217 asks for a composite foreign key so a child row cannot point at another te
 
 ## Decision
 
-A same-tenant trigger, generated or an app trigger that BS398 accepts, satisfies BS217. Where the parent has a unique on `(id, tenant)` an info finding recommends the composite key, because a key also covers rows a trigger skips. The validation-centrakit expected groups no longer list BS116 or BS217.
+A same-tenant trigger, generated or an app trigger that BS398 accepts, satisfies BS217. Where the parent has a unique on `(id, tenant)` an info finding recommends the composite key, because a key also covers rows a trigger skips. The validation-large-app expected groups no longer list BS116 or BS217.
 
 ## Alternatives considered
 

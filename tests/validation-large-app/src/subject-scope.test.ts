@@ -1,7 +1,7 @@
 import { Pool } from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 
-import { dbUrl, reachable, USERS, withCentraKit } from "./stack.ts";
+import { dbUrl, reachable, USERS, withLargeApp } from "./stack.ts";
 
 const live = await reachable();
 
@@ -14,7 +14,7 @@ describe.skipIf(!live)("provider subject scopes on CentraKit's tables", () => {
   afterAll(() => pool.end());
 
   it("reads comments and attachments through a grant on the project", async () => {
-    await withCentraKit(pool, async (s) => {
+    await withLargeApp(pool, async (s) => {
       await s.as("owner");
 
       const organization = await s.value<string>(

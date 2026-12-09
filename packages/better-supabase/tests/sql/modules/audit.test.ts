@@ -20,7 +20,7 @@ const appAudit = (config: BlockConfig) => {
  * CentraKit's audit tables: uuid ids, no row snapshots, restricted details
  * apart.
  */
-const CENTRAKIT: BlockConfig = {
+const LARGE_APP: BlockConfig = {
   tables: {
     log: "public.audit_logs",
     restricted: "public.audit_log_restricted_details",
@@ -80,7 +80,7 @@ describe("audit module", () => {
   });
 
   it("writes the mapped restricted table from the statement trigger in one insert", () => {
-    const sql = appAudit(CENTRAKIT);
+    const sql = appAudit(LARGE_APP);
     const body = sql.slice(sql.indexOf("audit_statement_change()"));
     expect(body).toContain("logged as (");
     expect(body).toContain(
@@ -97,7 +97,7 @@ describe("audit module", () => {
   });
 
   it("maps onto the app's tables without creating them", () => {
-    const sql = appAudit(CENTRAKIT);
+    const sql = appAudit(LARGE_APP);
     expect(sql).not.toContain("create table if not exists public");
     expect(sql).not.toContain('create table if not exists "public"');
     expect(sql).toContain(
@@ -273,10 +273,10 @@ describe("audit module", () => {
 
   it("records the ids on the app's log when it maps them, and indexes them", () => {
     const sql = appAudit({
-      ...CENTRAKIT,
+      ...LARGE_APP,
       columns: {
-        ...CENTRAKIT.columns,
-        log: { ...CENTRAKIT.columns!["log"], correlationId: "trace_group" },
+        ...LARGE_APP.columns,
+        log: { ...LARGE_APP.columns!["log"], correlationId: "trace_group" },
       },
     });
 
@@ -304,7 +304,7 @@ describe("audit module", () => {
       "create or replace function better_supabase.verify_audit_chain",
     );
     expect(audit()).not.toContain("select better_supabase.chain(");
-    expect(appAudit({ ...CENTRAKIT, options: { chain: true } })).not.toContain(
+    expect(appAudit({ ...LARGE_APP, options: { chain: true } })).not.toContain(
       "add column row_hash",
     );
   });
@@ -581,9 +581,9 @@ describe("audit revert", () => {
     expect(sqlOf({}, ["audit"])).not.toContain("revert_audit_entries");
     expect(
       sqlOf(
-        CENTRAKIT,
+        LARGE_APP,
         ["permissions", "audit"],
-        ownTablesOf({ audit: CENTRAKIT }),
+        ownTablesOf({ audit: LARGE_APP }),
       ),
     ).not.toContain("revert_audit_entries");
   });

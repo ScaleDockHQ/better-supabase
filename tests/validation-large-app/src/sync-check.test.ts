@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { Pool } from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 
-import { dbUrl, reachable, withCentraKit } from "./stack.ts";
+import { dbUrl, reachable, withLargeApp } from "./stack.ts";
 
 const live = await reachable();
 const fixture = fileURLToPath(new URL("..", import.meta.url));
@@ -35,11 +35,11 @@ describe.skipIf(!live)("doctor on the installed fixture", () => {
 
   afterAll(() => pool.end());
 
-  it("reports only findings about CentraKit's own schema and config", async () => {
+  it("reports only findings about the fixture's own schema and config", async () => {
     const dir = await mkdtemp(join(tmpdir(), "centrakit-doctor-"));
 
     try {
-      await withCentraKit(pool, async (s) => {
+      await withLargeApp(pool, async (s) => {
         await s.as("service");
 
         const snapshot = await introspect(s.client, [

@@ -27,7 +27,7 @@ All numbers are from one machine with TypeScript 7.0.2, comparing the tag
 | server, `server.context()` and `db` | 23,292       | 23,296     | 43,087                | 43,117              |
 | CentraKit fixture, `--checkers 1`   | 454,118      | 454,600    | 2,167,760             | 2,185,204           |
 
-The fixture (`tests/validation-centrakit`, 2,536 and 2,576 files) must be
+The fixture (`tests/validation-large-app`, 2,536 and 2,576 files) must be
 compared with one checker: with the default four, each checker holds its own
 copy of the shared types and the totals (651,925 and 693,576) differ by how the
 files were split. The trace diff of the one-checker runs shows three
