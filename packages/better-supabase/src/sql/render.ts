@@ -120,6 +120,31 @@ export function moduleBody(
 }
 
 /**
+ * `moduleBody` through the module render cache, for callers that render the
+ * same bodies over many layouts: a body is rendered again only when a part of
+ * the layout it read has changed.
+ */
+export function moduleBodyCached(
+  name: string,
+  layout: BlockSqlLayout = {},
+): string | undefined {
+  const [file] = renderModuleCached(
+    `body\u0000${name}`,
+    layout,
+    [],
+    (tracked) => {
+      const body = moduleBody(name, tracked);
+
+      return body === undefined
+        ? []
+        : [{ module: name, kind: "schema", path: "", contents: body }];
+    },
+  );
+
+  return file?.contents;
+}
+
+/**
  * The files `add` writes for these modules. Modules in `custom` mode write
  * nothing: the app implements their contract. A schema module's rows, role
  * settings and other statements a schema diff can't capture go to a second file
