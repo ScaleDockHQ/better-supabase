@@ -25,6 +25,12 @@ export function invoiceImportFunctions(
   n: InvoiceNames,
 ): string {
   const { fn, t } = n;
+
+  const openItemFields =
+    Object.keys(n.openItemLine.fields).length === 0
+      ? ""
+      : `, 'fields', ${sqlString(JSON.stringify(n.openItemLine.fields))}::jsonb`;
+
   const i = (column: string): string => n.c("invoices", column);
   const has = (logical: string): boolean => ctx.has("invoices", logical);
 
@@ -461,8 +467,8 @@ begin
         : ""
     }
     'title', coalesce(nullif(v_data ->> 'title', ''), replace(${sqlString(ctx.text("openingTitleTemplate", "Opening balance {number}"))}, '{number}', coalesce(v_data ->> 'number', ''))),
-    'lines', jsonb_build_array(jsonb_build_object('description', replace(${sqlString(ctx.text("openingTitleTemplate", "Opening balance {number}"))}, '{number}', coalesce(v_data ->> 'number', '')),
-      'quantity', 1, 'unitAmount', v_balance, 'taxRateBps', 0)),
+    'lines', jsonb_build_array(jsonb_build_object('description', replace(${sqlString(n.openItemLine.description ?? ctx.text("openingTitleTemplate", "Opening balance {number}"))}, '{number}', coalesce(v_data ->> 'number', '')),
+      'quantity', 1, 'unitAmount', v_balance, 'taxRateBps', 0${openItemFields})),
     'totals', jsonb_build_object('subtotal', v_balance, 'tax', 0, 'total', v_balance)))),
     import_open_item.subject_id, false);
 end;

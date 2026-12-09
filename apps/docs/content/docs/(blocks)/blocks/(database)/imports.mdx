@@ -444,6 +444,26 @@ and the `company` or `contact`. The item keeps its original dates, so the
 ageing is right on day one. It goes through `import_invoice_document`, so
 sending the same list again writes nothing.
 
+Each open item becomes a document with one line for the balance. When your
+invoice line table has a column of its own that the line needs, such as a
+required line type, set it with `invoices.options.openItemLine`, the same shape
+as `depositLine`:
+
+```ts
+{
+  block: "invoices",
+  options: {
+    openItemLine: {
+      description: "Opening balance {number}",
+      fields: { line_type: "opening" },
+    },
+  },
+},
+```
+
+`fields` may only name columns your schema files add to the line table.
+`description` defaults to `openingTitleTemplate`.
+
 ## Over your own tables
 
 Map `tables.runs` onto the app's import table. Optional columns can be `null`.

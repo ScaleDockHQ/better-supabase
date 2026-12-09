@@ -211,6 +211,11 @@ docs cite them. The ledger below says what each number decided.
   `recordGuard`: outside the run's organization the answer is
   `IMPORT_NOT_FOUND`, as for a missing run; a member without `imports.manage`
   gets `IMPORT_FORBIDDEN`.
+- The `open_item` target builds its one balance line itself, so
+  `invoices.options.openItemLine` (`{ description?, fields? }`, the shape of
+  `depositLine`) sets the line's description and the columns the app adds to
+  the line table. It is the only import target that builds its own line;
+  `invoice`, `quote` and `order` items carry their lines.
 - A changed `accounting_entry` item whose entry is posted leaves the entry as
   it is with the warning `IMPORT_ENTRY_POSTED` and stores the new hash, so the
   next identical run counts it unchanged. A draft entry is still replaced.
