@@ -434,6 +434,25 @@ $$;`;
     ).toHaveLength(1);
   });
 
+  it("reads the drops of a migration named like the library's", async () => {
+    // A project diff whose name matches the library's module migrations still
+    // drops the project's function.
+    expect(
+      await findings({
+        "supabase/migrations/20270102000000_better_supabase_upgrade.sql":
+          'DROP FUNCTION "api"."edit_note"(uuid, text);',
+        "supabase/migrations/20270101000000_notes.sql": overload(""),
+      }),
+    ).toEqual([]);
+    expect(
+      await findings({
+        "supabase/migrations/20270102000000_better_supabase_upgrade.sql":
+          'DROP FUNCTION "api"."edit_note"(uuid, text, text[]);',
+        "supabase/migrations/20270101000000_notes.sql": overload(""),
+      }),
+    ).toHaveLength(1);
+  });
+
   it("judges each function by its last definition in the migration history", async () => {
     // A cleanup migration that drops several functions in one statement.
     const dropped = await findings({

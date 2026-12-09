@@ -922,9 +922,18 @@ function recordLeakFindings(context: DoctorContext): FindingInput[] {
   // runs, and a newer drop removes it.
   const newer: Definition[] = [];
 
-  // Schema files come first, then migrations newest first.
-  return files.flatMap((file) => {
+  // Schema files come first, then migrations newest first. Every file counts
+  // toward which definition is live, whoever wrote it: a migration named like
+  // the library's may still be the project's own diff. Only the project's
+  // files are reported on.
+  return all.flatMap((file) => {
     const statements = definitionsIn(file.text);
+
+    if (writtenByBlocks(file)) {
+      newer.push(...statements);
+
+      return [];
+    }
 
     const live = (at: number): boolean => {
       const own = statements.find((statement) => statement.at === at);
