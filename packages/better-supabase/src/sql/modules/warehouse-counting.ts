@@ -178,6 +178,7 @@ ${getFunction({
   rowJson: q.planJson("x"),
   allowed: (tenant) => q.allowed(tenant, q.read),
   forbidden: q.forbidden("not allowed to read count plans"),
+  hide: true,
   grant: userGrant(`${fn("get_count_plan")}(uuid)`),
 })}
 -- Opens the plan's stock count and moves its next run on. A plan whose last
@@ -236,6 +237,7 @@ begin
   if not found then
     ${q.planMissing}
   end if;
+  ${q.hide("v_tenant", q.planMissing)}
   if not ${q.allowed("v_tenant", q.manage)} then
     ${q.forbidden("not allowed to manage count plans")}
   end if;
@@ -299,9 +301,7 @@ begin
   if not found then
     ${countMissing}
   end if;
-  if not ${q.allowed("v_tenant", q.read)} then
-    ${q.forbidden("not allowed to read counts")}
-  end if;
+  ${q.hide("v_tenant", countMissing)}
   select p.${n("id")}, p.${n("varianceLimit")} into v_plan, v_limit
   from ${plans} p where p.${n("lastCount")} = get_cycle_count_variance.count_id;
   v_limit := coalesce(v_limit, ${String(DEFAULT_VARIANCE_LIMIT)});
@@ -340,6 +340,7 @@ begin
   if not found then
     ${countMissing}
   end if;
+  ${q.hide("v_tenant", countMissing)}
   if not ${q.allowed("v_tenant", q.manage)} then
     ${q.forbidden("not allowed to post counts")}
   end if;

@@ -237,6 +237,7 @@ ${getFunction({
   rowJson: q.methodJson("x"),
   allowed: (tenant) => q.allowed(tenant, q.read),
   forbidden: q.forbidden("not allowed to read test methods"),
+  hide: true,
   grant: userGrant(`${fn("get_lims_method")}(uuid)`),
 })}`;
 }

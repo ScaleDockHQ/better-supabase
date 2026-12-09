@@ -226,7 +226,7 @@ begin
   if v_tenant is null then
     ${fail("CATALOG_VARIANT_NOT_FOUND", "variant not found", "P0002")}
   end if;
-  ${guard(names, "v_tenant", names.update)}
+  ${guard(names, "v_tenant", names.update, fail("CATALOG_VARIANT_NOT_FOUND", "variant not found", "P0002"))}
   if set_variant_discount_group."group" is not null and not exists (
     select 1 from ${groups} y where y.${g("id")} = set_variant_discount_group."group" and y.${g("tenant")} = v_tenant and y.${g("kind")} = 'product') then
     ${fail("CATALOG_DISCOUNT_GROUP_NOT_FOUND", "a variant takes a product group of its organization", "P0002")}
@@ -301,7 +301,7 @@ begin
   if v_tenant is null then
     return false;
   end if;
-  ${guard(names, "v_tenant")}
+  ${guard(names, "v_tenant", names.manage, "return false;")}
   if exists (select 1 from ${rules} y where y.${r("customerGroup")} = delete_discount_group."group" or y.${r("productGroup")} = delete_discount_group."group") then
     ${fail("CATALOG_DISCOUNT_GROUP_IN_USE", "a rule of the matrix still uses this group", "23503")}
   end if;
@@ -443,7 +443,7 @@ begin
   if v_tenant is null then
     return false;
   end if;
-  ${guard(names, "v_tenant")}
+  ${guard(names, "v_tenant", names.manage, "return false;")}
   delete from ${rules} x where x.${r("id")} = delete_discount_rule.rule;
   return true;
 end;

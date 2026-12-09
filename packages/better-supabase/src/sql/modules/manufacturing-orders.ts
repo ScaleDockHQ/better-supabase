@@ -117,7 +117,8 @@ export function productionFunctions(ctx: BlockSqlContext): string {
   ): string => `select * into v_row from ${q.orders} x where x.${po("id")} = ${name}.${param} for update;
   if not found then
     ${q.orderMissing}
-  end if;`;
+  end if;
+  ${q.hide(`v_row.${po("tenant")}`, q.orderMissing)}`;
 
   const releaseAllocations = (row: string): string =>
     asService(
@@ -348,6 +349,7 @@ begin
     ${q.operationMissing}
   end if;
   select * into v_order from ${q.orders} x where x.${po("id")} = v_row.${op("order")} for update;
+  ${q.hide(`v_order.${po("tenant")}`, q.operationMissing)}
   if not ${q.allowed(`v_order.${po("tenant")}`, q.produce)} then
     ${q.forbidden("not allowed to run production operations")}
   end if;
@@ -390,6 +392,7 @@ begin
     ${q.operationMissing}
   end if;
   select * into v_order from ${q.orders} x where x.${po("id")} = v_row.${op("order")} for update;
+  ${q.hide(`v_order.${po("tenant")}`, q.operationMissing)}
   if not ${q.allowed(`v_order.${po("tenant")}`, q.produce)} then
     ${q.forbidden("not allowed to run production operations")}
   end if;

@@ -187,9 +187,9 @@ begin
     ${fail("CATALOG_PRODUCT_NOT_FOUND", "product not found", "P0002")}
   end if;
   if v_created then
-    ${guard(names, "v_tenant", names.create)}
+    ${guard(names, "v_tenant", names.create, fail("CATALOG_PRODUCT_NOT_FOUND", "product not found", "P0002"))}
   else
-    ${guard(names, "v_tenant", names.update)}
+    ${guard(names, "v_tenant", names.update, fail("CATALOG_PRODUCT_NOT_FOUND", "product not found", "P0002"))}
   end if;${tracking}
   if exists (select 1 from unnest(coalesce(upsert_variant.clear, '{}'::text[])) c where c <> all (${sqlString(`{${clearable.join(",")}}`)}::text[])) then
     ${fail("CATALOG_CLEAR_INVALID", `clear names only ${clearable.join(", ")}`, "22023")}
@@ -271,7 +271,7 @@ begin
   if v_tenant is null then
     ${fail("CATALOG_VARIANT_NOT_FOUND", "variant not found", "P0002")}
   end if;
-  ${guard(names, "v_tenant")}
+  ${guard(names, "v_tenant", names.manage, fail("CATALOG_VARIANT_NOT_FOUND", "variant not found", "P0002"))}
   update ${variants} x set ${v("rank")} = ${rank.write("rank_variant.rank")}, ${v("updatedAt")} = now() where x.${v("id")} = rank_variant.variant;
   return true;
 end;
@@ -294,7 +294,7 @@ begin
   if v_tenant is null then
     return false;
   end if;
-  ${guard(names, "v_tenant", names.purge)}${historyCheck("purge_variant.variant", "CATALOG_VARIANT_IN_USE")}
+  ${guard(names, "v_tenant", names.purge, "return false;")}${historyCheck("purge_variant.variant", "CATALOG_VARIANT_IN_USE")}
   delete from ${variants} x where x.${v("id")} = purge_variant.variant;
   ${ctx.record({
     type: "product_variant.purged",
