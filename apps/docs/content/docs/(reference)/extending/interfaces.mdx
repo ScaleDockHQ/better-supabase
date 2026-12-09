@@ -506,12 +506,15 @@ const transport = wrapTransport(rpcTransport(supabase), timed);
 ## RouteOptimizer
 
 Orders the stops of a route for the [dispatch block](/docs/blocks/dispatch).
-It has `apiVersion: 1`, a `name` and `optimize({ start, end, stops })`, which
-resolves with the stop ids in driving order and optional `distanceMeters` and
-`durationSeconds`. The order lists every stop once. `optimizeStops` never
-throws: an optimizer that fails or returns another order gives the
-nearest-neighbour order with `source: "fallback"`. `testRouteOptimizer` from
-`better-supabase/testing` is its conformance kit.
+It has `apiVersion: 1`, a `name` and `optimize({ start, end, stops, departAt })`,
+which resolves with the stop ids in driving order and optional `legs` (the
+travel into each stop, `distanceMeters` and `durationSeconds`), `distanceMeters`
+and `durationSeconds`. A stop may carry a time `window`. The order lists every
+stop once. `optimizeStops` never throws: an optimizer that fails or returns
+another order gives the nearest-neighbour order with `source: "fallback"`, and
+it estimates the legs an optimizer leaves out. `openRouteServiceOptimizer` is
+the bundled adapter for OpenRouteService; `testRouteOptimizer` from
+`better-supabase/testing` is the conformance kit.
 
 ## BankFeed
 

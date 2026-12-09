@@ -6727,7 +6727,10 @@ export const PRESET_CATALOG: PresetCatalog = {
               "routeDate": "route_date",
               "plannedBy": "planned_by",
               "createdAt": "created_at",
-              "updatedAt": "updated_at"
+              "updatedAt": "updated_at",
+              "source": "source",
+              "optimizer": "optimizer",
+              "optimizedAt": "optimized_at"
             }
           },
           "parts": {

@@ -709,6 +709,7 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1332](1332-offline-packs-compile-to-policy-bound-sync-streams.md)                   | Offline packs compile to one sync stream each, filtered by the tables' own select policies, and upload under a conflict rule per table                                                     |
 | [1333](1333-gen-api-writes-editable-routes-from-entity-declarations.md)              | `gen api` writes REST routes, an OpenAPI document and MCP tools from the `api` declaration of block entities, as code the app can edit                                                     |
 | [1334](1334-timed-automations-dedupe-by-occurrence-rows.md)                          | Timed automations dedupe by occurrence rows and start at activation                                                                                                                        |
+| [1335](1335-dispatch-routes-keep-travel-windows-and-source.md)                       | Dispatch routes keep travel, time windows and who ordered them                                                                                                                             |
 
 ## Archive
 

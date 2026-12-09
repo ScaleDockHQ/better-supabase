@@ -236,9 +236,11 @@ describe("route optimizer", () => {
       "route optimizer answered without an order",
     );
     expect((await optimizeStops(notObject, REQUEST)).source).toBe("fallback");
-    expect(await optimizeStops(bareOrder, REQUEST)).not.toHaveProperty(
-      "distanceMeters",
-    );
+    // An answer without totals gets straight-line legs and their sums.
+    const bare = await optimizeStops(bareOrder, REQUEST);
+
+    expect(bare.legs).toHaveLength(3);
+    expect(bare.distanceMeters).toBeGreaterThan(0);
   });
 
   it("walks a shift along the order and flags visits past its end", async () => {
