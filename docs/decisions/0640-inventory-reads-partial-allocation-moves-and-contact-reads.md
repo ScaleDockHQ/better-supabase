@@ -6,7 +6,7 @@
 
 ## Context
 
-The performance audit listed inventory leads from CentraKit's gap log: a set-based levels read, a
+The performance audit listed inventory leads from an adopter's gap log: a set-based levels read, a
 movement list, partial release and transfer of an allocation. The levels and movement list already
 ship as SQL functions (`inventory_levels`, `list_inventory_movements`), but the inventory client had
 no method for them, so an app either looped `stock_detail` per variant or wrote its own query. The

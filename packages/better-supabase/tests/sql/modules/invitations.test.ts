@@ -52,7 +52,7 @@ describe("invitations module", () => {
     );
   });
 
-  it("runs over CentraKit's organization_invitations with plain tokens and system invites", () => {
+  it("runs over the large app's organization_invitations with plain tokens and system invites", () => {
     const sql = overApp(
       {
         permissions: {

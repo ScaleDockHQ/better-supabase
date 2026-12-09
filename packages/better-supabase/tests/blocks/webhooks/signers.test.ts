@@ -89,8 +89,8 @@ describe("hmacSigner", () => {
 
   it("reproduces a v1=<hex> signature over timestamp.body", async () => {
     const signer = hmacSigner({
-      signatureHeader: "x-centrakit-signature",
-      timestampHeader: "x-centrakit-timestamp",
+      signatureHeader: "x-large-app-signature",
+      timestampHeader: "x-large-app-timestamp",
     });
 
     const headers = await signer.sign({
@@ -105,8 +105,8 @@ describe("hmacSigner", () => {
       .digest("hex");
 
     expect(headers).toEqual({
-      "x-centrakit-signature": `v1=${expected}`,
-      "x-centrakit-timestamp": seconds,
+      "x-large-app-signature": `v1=${expected}`,
+      "x-large-app-timestamp": seconds,
     });
   });
 

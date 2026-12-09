@@ -15,7 +15,7 @@ export interface Profile {
   readonly tables: number;
   readonly queried: number;
   /**
-   * CentraKit's shape: uuid keys, `unique (id, organization_id)` on every
+   * A large app's shape: uuid keys, `unique (id, organization_id)` on every
    * table, composite foreign keys that repeat `organization_id`, and the
    * `graphql_public` schema next to `public`, plus one each of an enum column,
    * a CHECK union, two foreign keys to one table, a view, a JSON override and a
