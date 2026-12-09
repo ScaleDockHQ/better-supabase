@@ -8,7 +8,7 @@ Each file lists the blocks of one category with their client, entities, permissi
 
 | Category | Blocks |
 | --- | --- |
-| [Identity & access](catalog-identity-and-access.md) | 9 |
+| [Identity & access](catalog-identity-and-access.md) | 10 |
 | [Tenancy & accounts](catalog-tenancy-and-accounts.md) | 12 |
 | [Collaboration](catalog-collaboration.md) | 12 |
 | [Notifications & messaging](catalog-notifications-and-messaging.md) | 4 |

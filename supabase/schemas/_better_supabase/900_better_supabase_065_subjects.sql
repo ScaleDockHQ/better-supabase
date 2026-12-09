@@ -1,6 +1,6 @@
 -- better-supabase module: subjects
 -- @bsb-block subjects@2 managed
--- @bsb-hash sha256:b0b15512a5541d5a7845749f4d33f426e85bff29091eca4f2b38d6f7a8b61833
+-- @bsb-hash sha256:ef6c8b1e14177a8f660218498a7deda1bc6d9f5774ab41da23dbd886a8a56b26
 -- The app-wide subject registry from config.recordTypes: subject_title, subject_url, subject_titles, can_subject, can_subject_for and record_summary for every registered type, my_work across the installed blocks, record teams (subject_members, create_subject_member, end_subject_member, list_subject_members, my_subjects) that grant subjects.<type>.team actions, read logging for types with subjects.<type>.auditReads (record_subject_read, subject_access_log), and Realtime presence on presence:<type>:<id> for readers of the subject.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -853,6 +853,7 @@ begin
           and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or case can_subject.action
           when 'read' then coalesce(better_supabase.can('tenant', s."tenant_id", 'tasks.read'), false)
           when 'write' then coalesce(better_supabase.can('tenant', s."tenant_id", 'tasks.write'), false)
+          when 'share' then coalesce(better_supabase.can('tenant', s."tenant_id", 'tasks.share'), false)
           else true
         end)
       );
@@ -1496,6 +1497,7 @@ begin
           and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or case can_subjects.action
           when 'read' then coalesce(better_supabase.can('tenant', s."tenant_id", 'tasks.read'), false)
           when 'write' then coalesce(better_supabase.can('tenant', s."tenant_id", 'tasks.write'), false)
+          when 'share' then coalesce(better_supabase.can('tenant', s."tenant_id", 'tasks.share'), false)
           else true
         end);
     when 'work_project' then
@@ -2162,6 +2164,7 @@ begin
           and case can_subject_for.action
           when 'read' then coalesce(better_supabase.can_user(can_subject_for.member, 'tenant', s."tenant_id", 'tasks.read'), false)
           when 'write' then coalesce(better_supabase.can_user(can_subject_for.member, 'tenant', s."tenant_id", 'tasks.write'), false)
+          when 'share' then coalesce(better_supabase.can_user(can_subject_for.member, 'tenant', s."tenant_id", 'tasks.share'), false)
           else false
         end
       );

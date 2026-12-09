@@ -52,6 +52,7 @@ export const BLOCK_COVERAGE: Readonly<Record<string, CoverageEntry>> = {
   "rate-limit": at("/settings/jobs"),
   "vector-search": at("/knowledge"),
   permissions: at("/settings/roles"),
+  "record-shares": none("No share control on the work item page yet; the share, the expiry and the write level are covered by supabase/tests/database/record_shares.test.sql."),
   impersonation: at("/settings/support"),
   organizations: declared("organizations", "/settings/organization"),
   profiles: at("/settings/profile"),

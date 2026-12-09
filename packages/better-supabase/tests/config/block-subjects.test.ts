@@ -13,7 +13,11 @@ describe("withBlockSubjects", () => {
         title: "title",
         deletedAt: "archived_at",
         history: ["title", "body"],
-        permissions: { read: "tasks.read", write: "tasks.write" },
+        permissions: {
+          read: "tasks.read",
+          write: "tasks.write",
+          share: "tasks.share",
+        },
         rank: { column: "rank", group: "stage_id" },
         search: { title: "title", body: ["identifier", "body"] },
       },
@@ -93,7 +97,11 @@ describe("withBlockSubjects", () => {
     expect(subjects).toMatchObject({
       task: {
         table: "app.tasks",
-        permissions: { read: "tasks.read", write: "tasks.write" },
+        permissions: {
+          read: "tasks.read",
+          write: "tasks.write",
+          share: "tasks.share",
+        },
         url: "/tasks/{identifier}",
       },
     });

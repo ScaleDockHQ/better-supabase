@@ -22,7 +22,7 @@ Generated from the `entities` of every block manifest. `Emits` lists the methods
 | database      | 13     | 13       | 0        | 2           | 5             | 6         |
 | developer     | 9      | 11       | 6        | 0           | 5             | 0         |
 | growth        | 5      | 5        | 3        | 1           | 1             | 0         |
-| identity      | 9      | 14       | 3        | 0           | 5             | 6         |
+| identity      | 9      | 15       | 3        | 0           | 6             | 6         |
 | messaging     | 3      | 5        | 3        | 0           | 2             | 0         |
 | people        | 17     | 37       | 17       | 6           | 13            | 1         |
 | scheduling    | 6      | 8        | 3        | 1           | 2             | 2         |
@@ -259,6 +259,7 @@ Generated from the `entities` of every block manifest. `Emits` lists the methods
 | identities                | identity      | identity                   | read-only     | -                                        | -                      | -                                                | -                                                     | -                                       | -        | -       | -         |
 | mfa                       | identity      | mfa                        | read-only     | -                                        | -                      | -                                                | -                                                     | -                                       | -        | -       | -         |
 | permissions               | identity      | permission                 | read-only     | -                                        | -                      | -                                                | -                                                     | -                                       | -        | -       | -         |
+| permissions               | identity      | record_share               | state-machine | create                                   | -                      | -                                                | -                                                     | -                                       | -        | -       | -         |
 | sessions                  | identity      | session                    | read-only     | -                                        | -                      | -                                                | -                                                     | -                                       | -        | -       | -         |
 | sso                       | identity      | organization               | state-machine | -                                        | -                      | -                                                | -                                                     | -                                       | -        | -       | -         |
 | sso                       | identity      | sso_domain                 | editable      | create, update, delete                   | -                      | domain, verifiedAt                               | verified, enforceSso                                  | domain                                  | -        | -       | -         |

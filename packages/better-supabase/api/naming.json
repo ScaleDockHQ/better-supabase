@@ -4110,6 +4110,9 @@
       "organizations": [
         "INVITATION_"
       ],
+      "permissions": [
+        "RECORD_SHARE_"
+      ],
       "passes": [
         "PASS_"
       ],

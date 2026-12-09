@@ -5152,6 +5152,34 @@
     "code": "RECORD_SECTIONS_TOO_MANY"
   },
   {
+    "code": "RECORD_SHARE_EXPIRES_IN_PAST",
+    "message": "expires_at must be in the future"
+  },
+  {
+    "code": "RECORD_SHARE_FORBIDDEN",
+    "message": "not allowed to share this record"
+  },
+  {
+    "code": "RECORD_SHARE_LEVEL_INVALID",
+    "message": "level is read or write"
+  },
+  {
+    "code": "RECORD_SHARE_NOT_A_MEMBER",
+    "message": "only a member of the organization can be given a share"
+  },
+  {
+    "code": "RECORD_SHARE_RECORD_NOT_FOUND",
+    "message": "the record does not exist in this organization"
+  },
+  {
+    "code": "RECORD_SHARE_SELF",
+    "message": "share with someone else"
+  },
+  {
+    "code": "RECORD_SHARE_TYPE_UNSUPPORTED",
+    "message": "this record type does not take shares"
+  },
+  {
     "code": "REFERRAL_CODE_INVALID",
     "message": "the referral code is unknown, expired or used up"
   },

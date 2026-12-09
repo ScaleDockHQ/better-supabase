@@ -3432,7 +3432,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@10 managed
--- @bsb-hash sha256:63249ad264bd79861ec953d2e93122bd789045b4f1b7f9928b693021ae360cb8
+-- @bsb-hash sha256:bea6d28a2632ac7142043364acd3188497855b2ec89afe4d82650543135435b4
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3541,7 +3541,7 @@ grant select on "better_supabase"."tasks" to authenticated;
 grant all on "better_supabase"."tasks" to service_role;
 create policy bsb_tasks_read on "better_supabase"."tasks"
   for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tasks.read'))));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tasks.read'))) or "id" = any(array(select r::uuid from better_supabase.shared_record_ids('task', 'read') r)));
 
 create table "better_supabase"."task_assignees" (
   "tenant_id" uuid not null,
@@ -3647,7 +3647,7 @@ begin
     raise exception 'input must be an object' using errcode = '22023', hint = 'TASK_LINE_INVALID';
   end if;
   select * into v_row from "better_supabase"."tasks" x
-  where x."id" = upsert_task_specification_line.task and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'tasks.write'), false)) and x."archived_at" is null;
+  where x."id" = upsert_task_specification_line.task and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'tasks.write'), false) or better_supabase.record_shared((x."tenant_id")::text, 'task', (x."id")::text, 'write')) and x."archived_at" is null;
   if v_row."id" is null then
     raise exception 'work item not found' using errcode = 'P0002', hint = 'TASK_NOT_FOUND';
   end if;
@@ -3714,7 +3714,7 @@ begin
     raise exception 'input must be an object' using errcode = '22023', hint = 'TASK_LINE_INVALID';
   end if;
   select * into v_row from "better_supabase"."tasks" x
-  where x."id" = upsert_task_material_line.task and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'tasks.write'), false)) and x."archived_at" is null;
+  where x."id" = upsert_task_material_line.task and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'tasks.write'), false) or better_supabase.record_shared((x."tenant_id")::text, 'task', (x."id")::text, 'write')) and x."archived_at" is null;
   if v_row."id" is null then
     raise exception 'work item not found' using errcode = 'P0002', hint = 'TASK_NOT_FOUND';
   end if;
@@ -4083,7 +4083,7 @@ begin
     v_field := v_change ->> 'field';
     begin
       v_item := (v_change ->> 'taskId')::uuid;
-      if not exists (select 1 from "better_supabase"."tasks" x where x."id" = v_item and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'tasks.write'), false)) and x."archived_at" is null) then
+      if not exists (select 1 from "better_supabase"."tasks" x where x."id" = v_item and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'tasks.write'), false) or better_supabase.record_shared((x."tenant_id")::text, 'task', (x."id")::text, 'write')) and x."archived_at" is null) then
         raise exception 'no such work item you can edit' using errcode = 'P0002', hint = 'TASK_NOT_FOUND';
       end if;
       -- expectedVersion is the updatedAt the caller read. Every change of the
@@ -4217,7 +4217,7 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  select * into v_row from "better_supabase"."tasks" x where x."id" = set_task_assignees.task and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'tasks.write'), false));
+  select * into v_row from "better_supabase"."tasks" x where x."id" = set_task_assignees.task and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'tasks.write'), false) or better_supabase.record_shared((x."tenant_id")::text, 'task', (x."id")::text, 'write'));
   if v_row."id" is null then
     raise exception 'no such work item you can edit' using errcode = 'P0002', hint = 'TASK_NOT_FOUND';
   end if;
@@ -4279,7 +4279,7 @@ begin
   end if;
   select x."archived_at" into v_was from "better_supabase"."tasks" x where x."id" = archive_task.task;
   update "better_supabase"."tasks" x set "archived_at" = case when archive_task.archived then coalesce(x."archived_at", now()) end
-  where x."id" = archive_task.task and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'tasks.write'), false))
+  where x."id" = archive_task.task and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'tasks.write'), false) or better_supabase.record_shared((x."tenant_id")::text, 'task', (x."id")::text, 'write'))
   returning * into v_row;
   if v_row."id" is null then
     return false;
@@ -4317,7 +4317,7 @@ begin
   for v_row in
     with changed as (
       update "better_supabase"."tasks" x set "archived_at" = case when archive_tasks.archived then coalesce(x."archived_at", now()) end
-      where x."id" = any (coalesce(archive_tasks.ids, '{}')) and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'tasks.write'), false))
+      where x."id" = any (coalesce(archive_tasks.ids, '{}')) and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'tasks.write'), false) or better_supabase.record_shared((x."tenant_id")::text, 'task', (x."id")::text, 'write'))
       returning x.*
     )
     select * from changed
@@ -5457,7 +5457,7 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  select * into v_row from "better_supabase"."tasks" x where x."id" = upsert_task_checklist_item.task and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'tasks.write'), false)) and x."archived_at" is null;
+  select * into v_row from "better_supabase"."tasks" x where x."id" = upsert_task_checklist_item.task and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'tasks.write'), false) or better_supabase.record_shared((x."tenant_id")::text, 'task', (x."id")::text, 'write')) and x."archived_at" is null;
   if v_row."id" is null then
     raise exception 'no such work item you can edit' using errcode = 'P0002', hint = 'TASK_NOT_FOUND';
   end if;
@@ -5508,7 +5508,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select x.* into v_row from "better_supabase"."tasks" x join "better_supabase"."task_checklist_items" y on y."task_id" = x."id"
-  where y."id" = delete_task_checklist_item.checklist_item and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'tasks.write'), false)) and x."archived_at" is null;
+  where y."id" = delete_task_checklist_item.checklist_item and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'tasks.write'), false) or better_supabase.record_shared((x."tenant_id")::text, 'task', (x."id")::text, 'write')) and x."archived_at" is null;
   if v_row."id" is null then
     return false;
   end if;
@@ -5562,7 +5562,7 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  select * into v_row from "better_supabase"."tasks" x where x."id" = set_task_recurrence.task and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'tasks.write'), false)) and x."archived_at" is null;
+  select * into v_row from "better_supabase"."tasks" x where x."id" = set_task_recurrence.task and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'tasks.write'), false) or better_supabase.record_shared((x."tenant_id")::text, 'task', (x."id")::text, 'write')) and x."archived_at" is null;
   if v_row."id" is null then
     raise exception 'no such work item you can edit' using errcode = 'P0002', hint = 'TASK_NOT_FOUND';
   end if;
@@ -7183,7 +7183,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."tasks" as restrictiv
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tasks.read'))))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tasks.read'))) or "id" = any(array(select r::uuid from better_supabase.shared_record_ids('task', 'read') r)))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."tasks" as restrictive
   for insert to public

@@ -234,6 +234,8 @@ const SUBJECT_EVENTS = [
   "enrollment.cancelled",
   "guest_grant.created",
   "guest_grant.revoked",
+  "record_share.created",
+  "record_share.revoked",
   "conversation.created",
   "conversation.archived",
   "conversation.restored",

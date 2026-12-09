@@ -1,6 +1,6 @@
 -- better-supabase module: facilities
 -- @bsb-block facilities@10 managed tasks
--- @bsb-hash sha256:31c6da219c53410948d4160573096b97362e593d82f56540880027a48b09fda6
+-- @bsb-hash sha256:d36437343f85ff5d5ff7a6b75339261c31ee8fb89302b16d34b2f681e3838728
 -- @bsb-names facilities task=maintenance_request/maintenance_requests project=maintenance_project/maintenance_projects
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -53,7 +53,7 @@ grant select on "better_supabase"."maintenance_requests" to authenticated;
 grant all on "better_supabase"."maintenance_requests" to service_role;
 create policy bsb_maintenance_requests_read on "better_supabase"."maintenance_requests"
   for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('facilities.read'))));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('facilities.read'))) or "id" = any(array(select r::uuid from better_supabase.shared_record_ids('maintenance_request', 'read') r)));
 
 create table "better_supabase"."maintenance_request_assignees" (
   "tenant_id" uuid not null,
@@ -159,7 +159,7 @@ begin
     raise exception 'input must be an object' using errcode = '22023', hint = 'TASK_LINE_INVALID';
   end if;
   select * into v_row from "better_supabase"."maintenance_requests" x
-  where x."id" = upsert_maintenance_request_specification_line.task and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'facilities.write'), false)) and x."archived_at" is null;
+  where x."id" = upsert_maintenance_request_specification_line.task and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'facilities.write'), false) or better_supabase.record_shared((x."tenant_id")::text, 'maintenance_request', (x."id")::text, 'write')) and x."archived_at" is null;
   if v_row."id" is null then
     raise exception 'work item not found' using errcode = 'P0002', hint = 'TASK_NOT_FOUND';
   end if;
@@ -226,7 +226,7 @@ begin
     raise exception 'input must be an object' using errcode = '22023', hint = 'TASK_LINE_INVALID';
   end if;
   select * into v_row from "better_supabase"."maintenance_requests" x
-  where x."id" = upsert_maintenance_request_material_line.task and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'facilities.write'), false)) and x."archived_at" is null;
+  where x."id" = upsert_maintenance_request_material_line.task and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'facilities.write'), false) or better_supabase.record_shared((x."tenant_id")::text, 'maintenance_request', (x."id")::text, 'write')) and x."archived_at" is null;
   if v_row."id" is null then
     raise exception 'work item not found' using errcode = 'P0002', hint = 'TASK_NOT_FOUND';
   end if;
@@ -545,7 +545,7 @@ begin
     v_field := v_change ->> 'field';
     begin
       v_item := (v_change ->> 'maintenanceRequestId')::uuid;
-      if not exists (select 1 from "better_supabase"."maintenance_requests" x where x."id" = v_item and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'facilities.write'), false)) and x."archived_at" is null) then
+      if not exists (select 1 from "better_supabase"."maintenance_requests" x where x."id" = v_item and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'facilities.write'), false) or better_supabase.record_shared((x."tenant_id")::text, 'maintenance_request', (x."id")::text, 'write')) and x."archived_at" is null) then
         raise exception 'no such work item you can edit' using errcode = 'P0002', hint = 'TASK_NOT_FOUND';
       end if;
       -- expectedVersion is the updatedAt the caller read. Every change of the
@@ -673,7 +673,7 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  select * into v_row from "better_supabase"."maintenance_requests" x where x."id" = set_maintenance_request_assignees.task and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'facilities.write'), false));
+  select * into v_row from "better_supabase"."maintenance_requests" x where x."id" = set_maintenance_request_assignees.task and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'facilities.write'), false) or better_supabase.record_shared((x."tenant_id")::text, 'maintenance_request', (x."id")::text, 'write'));
   if v_row."id" is null then
     raise exception 'no such work item you can edit' using errcode = 'P0002', hint = 'TASK_NOT_FOUND';
   end if;
@@ -735,7 +735,7 @@ begin
   end if;
   select x."archived_at" into v_was from "better_supabase"."maintenance_requests" x where x."id" = archive_maintenance_request.task;
   update "better_supabase"."maintenance_requests" x set "archived_at" = case when archive_maintenance_request.archived then coalesce(x."archived_at", now()) end
-  where x."id" = archive_maintenance_request.task and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'facilities.write'), false))
+  where x."id" = archive_maintenance_request.task and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'facilities.write'), false) or better_supabase.record_shared((x."tenant_id")::text, 'maintenance_request', (x."id")::text, 'write'))
   returning * into v_row;
   if v_row."id" is null then
     return false;
@@ -773,7 +773,7 @@ begin
   for v_row in
     with changed as (
       update "better_supabase"."maintenance_requests" x set "archived_at" = case when archive_maintenance_requests.archived then coalesce(x."archived_at", now()) end
-      where x."id" = any (coalesce(archive_maintenance_requests.ids, '{}')) and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'facilities.write'), false))
+      where x."id" = any (coalesce(archive_maintenance_requests.ids, '{}')) and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'facilities.write'), false) or better_supabase.record_shared((x."tenant_id")::text, 'maintenance_request', (x."id")::text, 'write'))
       returning x.*
     )
     select * from changed
@@ -1628,7 +1628,7 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  select * into v_row from "better_supabase"."maintenance_requests" x where x."id" = upsert_maintenance_request_checklist_item.task and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'facilities.write'), false)) and x."archived_at" is null;
+  select * into v_row from "better_supabase"."maintenance_requests" x where x."id" = upsert_maintenance_request_checklist_item.task and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'facilities.write'), false) or better_supabase.record_shared((x."tenant_id")::text, 'maintenance_request', (x."id")::text, 'write')) and x."archived_at" is null;
   if v_row."id" is null then
     raise exception 'no such work item you can edit' using errcode = 'P0002', hint = 'TASK_NOT_FOUND';
   end if;
@@ -1679,7 +1679,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select x.* into v_row from "better_supabase"."maintenance_requests" x join "better_supabase"."maintenance_request_checklist_items" y on y."maintenance_request_id" = x."id"
-  where y."id" = delete_maintenance_request_checklist_item.checklist_item and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'facilities.write'), false)) and x."archived_at" is null;
+  where y."id" = delete_maintenance_request_checklist_item.checklist_item and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'facilities.write'), false) or better_supabase.record_shared((x."tenant_id")::text, 'maintenance_request', (x."id")::text, 'write')) and x."archived_at" is null;
   if v_row."id" is null then
     return false;
   end if;
@@ -1733,7 +1733,7 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  select * into v_row from "better_supabase"."maintenance_requests" x where x."id" = set_maintenance_request_recurrence.task and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'facilities.write'), false)) and x."archived_at" is null;
+  select * into v_row from "better_supabase"."maintenance_requests" x where x."id" = set_maintenance_request_recurrence.task and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'facilities.write'), false) or better_supabase.record_shared((x."tenant_id")::text, 'maintenance_request', (x."id")::text, 'write')) and x."archived_at" is null;
   if v_row."id" is null then
     raise exception 'no such work item you can edit' using errcode = 'P0002', hint = 'TASK_NOT_FOUND';
   end if;
@@ -2752,7 +2752,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."maintenance_requests
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('facilities.read'))))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('facilities.read'))) or "id" = any(array(select r::uuid from better_supabase.shared_record_ids('maintenance_request', 'read') r)))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."maintenance_requests" as restrictive
   for insert to public

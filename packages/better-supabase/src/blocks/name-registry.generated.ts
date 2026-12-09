@@ -2045,6 +2045,18 @@ export interface BlockNameRegistry {
     readonly entities: {};
     readonly primary: never;
   };
+  readonly "record-shares": {
+    readonly tables: {
+      readonly "shares": "id" | "tenant" | "subjectType" | "subjectId" | "user" | "level" | "grantedBy" | "expiresAt" | "createdAt";
+    };
+    readonly functions: "list_record_shares" | "list_shared_with_me" | "record_share_guard" | "record_shared" | "revoke_record_share" | "share_record" | "shared_record_ids";
+    readonly actions: never;
+    readonly hooks: never;
+    readonly entities: {
+      readonly "record_share": "id" | "tenant_id" | "subject_type" | "subject_id" | "user_id" | "level" | "granted_by" | "expires_at" | "created_at";
+    };
+    readonly primary: "record_share";
+  };
   readonly "recurrence": {
     readonly tables: {};
     readonly functions: never;
@@ -2442,7 +2454,7 @@ export interface BlockNameRegistry {
       readonly "identifiers": "tenant" | "identifier" | "item" | "createdAt";
     };
     readonly functions: "accept_task" | "archive_project" | "archive_task" | "archive_tasks" | "claim_next_task" | "claim_task" | "clone_project" | "clone_task" | "close_task" | "create_task" | "create_tasks" | "decline_task" | "delegate_task" | "delete_task" | "delete_task_checklist_item" | "delete_tasks" | "expire_task_claims" | "get_iteration" | "get_project" | "get_task" | "hold_task" | "iteration_burnup" | "list_task_checklist" | "list_task_materials" | "list_task_specification" | "list_tasks" | "mark_duplicate" | "page_iterations" | "page_milestones" | "page_projects" | "page_tasks" | "release_task_claim" | "release_task_hold" | "remove_iteration" | "remove_milestone" | "remove_project" | "renew_task_claim" | "roll_iterations" | "save_iteration_cadence" | "save_milestone" | "set_project_health" | "set_task_assignees" | "snooze_task" | "task_actor" | "task_claim" | "task_claims_changed" | "task_stage_times" | "task_tree" | "tasks_changed" | "update_tasks" | "upsert_iteration" | "upsert_project" | "upsert_task_checklist_item" | "upsert_task_material_line" | "upsert_task_specification_line";
-    readonly actions: "read" | "write" | "manage" | "create" | "delete" | "claim";
+    readonly actions: "read" | "write" | "manage" | "share" | "create" | "delete" | "claim";
     readonly hooks: "before_task_create" | "after_task_create" | "before_task_update" | "after_task_update" | "before_task_clone" | "after_task_clone" | "before_task_close";
     readonly entities: {
       readonly "task": "id" | "tenant_id" | "number" | "identifier" | "title" | "body" | "parent_id" | "team_id" | "project_id" | "iteration_id" | "priority" | "estimate" | "estimated_minutes" | "progress" | "start_at" | "end_at" | "due_at" | "pipeline_id" | "stage_id" | "stage_entered_at" | "state" | "close_reason" | "closed_at" | "locked" | "rank" | "archived_at" | "template_id" | "source_template_id" | "recurs_from" | "created_by" | "created_at" | "updated_at" | "waiting_on" | "held_at" | "hold_kind" | "hold_return_stage_id" | "delegate_profile" | "close_note" | "milestone_id" | "duplicate_of" | "snoozed_until";

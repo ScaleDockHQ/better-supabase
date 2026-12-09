@@ -5575,6 +5575,33 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "subpath": null,
       "react": null,
       "docs": "/docs/blocks/rls-guard"
+    },
+    {
+      "name": "record-shares",
+      "title": "Record shares",
+      "category": "Identity & access",
+      "description": "Internal per-record shares: a member of the organization reads or changes one record without holding the role that would let them, never deletes it, and never across organizations. Works with the built-in permissions and with any authorization provider.",
+      "requires": [
+        "memberships",
+        "permissions"
+      ],
+      "integrates": [
+        "outbox",
+        "audit",
+        "subjects",
+        "tasks"
+      ],
+      "modes": [
+        "managed",
+        "custom"
+      ],
+      "events": [
+        "record_share.created",
+        "record_share.revoked"
+      ],
+      "subpath": null,
+      "react": null,
+      "docs": "/docs/blocks/sql"
     }
   ],
   "presets": [
@@ -7814,7 +7841,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "option-sets",
         "partners",
         "projects",
-        "rls-guard"
+        "rls-guard",
+        "record-shares"
       ]
     }
   ]

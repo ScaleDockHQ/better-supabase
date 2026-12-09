@@ -69,6 +69,25 @@ export interface BlockSqlScope {
    * `guest` is.
    */
   guestParty(tenant: string, type: string, id: string): string;
+  /**
+   * True when the caller holds a live internal share of at least `level` on
+   * record `type`/`id` in tenant `tenant` (`record_shares`). For function
+   * bodies; policies are added by the `record-shares` module. `false` without
+   * it, and outside `tenant` scope.
+   */
+  shared(
+    tenant: string,
+    type: string,
+    id: string,
+    level: "read" | "write",
+  ): string;
+  /**
+   * A row policy check for a block's own read policy: `id` (a column of
+   * `idType`) is a record of `type` the caller holds a live share on. Folding
+   * it into that policy keeps one permissive policy per table. `false` without
+   * the `record-shares` module.
+   */
+  sharedRows(id: string, idType: string, type: string): string;
 }
 
 export interface BlockSqlScopeSource {
@@ -86,6 +105,8 @@ export interface BlockSqlScopeSource {
    * is installed, or the authorization provider answers for guests.
    */
   readonly guests?: boolean;
+  /** Whether `record_shared` exists: the `record-shares` module is installed. */
+  readonly shares?: boolean;
 }
 
 const CALLER = "(select auth.uid())";
@@ -109,6 +130,23 @@ export function moduleScope(source: BlockSqlScopeSource): BlockSqlScope {
   ): string =>
     guests
       ? `((${tenant})::text, (${type})::text, (${id})::text) in (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('${action}') g)`
+      : "false";
+
+  const shares = kind === "tenant" && source.shares === true;
+
+  const shared = (
+    tenant: string,
+    type: string,
+    id: string,
+    level: "read" | "write",
+  ): string =>
+    shares
+      ? `better_supabase.record_shared((${tenant})::text, ${type}, (${id})::text, '${level}')`
+      : "false";
+
+  const sharedRows = (id: string, idType: string, type: string): string =>
+    shares
+      ? `${id} = any(array(select r::${idType} from better_supabase.shared_record_ids(${type}, 'read') r))`
       : "false";
 
   const guestParty = (tenant: string, type: string, id: string): string =>
@@ -146,6 +184,8 @@ export function moduleScope(source: BlockSqlScopeSource): BlockSqlScope {
         members: () => `${source.members()}()`,
         guest,
         guestParty,
+        shared,
+        sharedRows,
       };
     }
 
@@ -166,6 +206,8 @@ export function moduleScope(source: BlockSqlScopeSource): BlockSqlScope {
         members: () => `unnest(array[${CALLER}])`,
         guest,
         guestParty,
+        shared,
+        sharedRows,
       };
     }
 
@@ -187,6 +229,8 @@ export function moduleScope(source: BlockSqlScopeSource): BlockSqlScope {
         members: () => none,
         guest,
         guestParty,
+        shared,
+        sharedRows,
       };
     }
 
@@ -195,4 +239,12 @@ export function moduleScope(source: BlockSqlScopeSource): BlockSqlScope {
       throw new TypeError(`Unknown scope "${String(never)}"`);
     }
   }
+}
+
+/**
+ * ` or <shared>` for a `scope.shared(...)` check, or nothing when it renders
+ * `false`, so a layout without record shares keeps its SQL as it was.
+ */
+export function orShared(shared: string): string {
+  return shared === "false" ? "" : ` or ${shared}`;
 }

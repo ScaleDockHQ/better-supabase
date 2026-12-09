@@ -142,7 +142,7 @@ Issues and tasks on pipelines: identifiers, parents without cycles, several assi
 - Works with: `sla`, `approvals`, `outbox`, `notifications`, `numbering`, `attachments`, `reminders`, `accounting`, `option-sets`, `templates`, `tags`, `catalog`, `relations`, `rank`, `messaging`, `housekeeping`, `pipelines`, `subjects`
 - Entities: `task`, `project`, `iteration`, `project_milestone`, `checklist_item`
 - Tables: `tasks`, `projects`, `iterations`, `milestones`, `task_checklist_items`
-- Permission keys: `tasks.read`, `tasks.write`, `tasks.manage`
+- Permission keys: `tasks.read`, `tasks.write`, `tasks.manage`, `tasks.share`
 - Events (`TasksEvents`): `iteration.completed`, `iteration.created`, `iteration.deleted`, `iteration.started`, `iteration.updated`, `project.archived`, `project.created`, `project.deleted`, `project.restored`, `project.updated`, `project_milestone.created`, `project_milestone.deleted`, `project_milestone.updated`, `task.archived`, `task.assigned`, `task.claim_expired`, `task.claimed`, `task.closed`, `task.created`, `task.delegated`, `task.deleted`, `task.failed`, `task.held`, `task.hold_released`, `task.released`, `task.reopened`, `task.restored`, `task.updated`
 - Consumes: `customFields (optional)`
 - Provides: `sink`
