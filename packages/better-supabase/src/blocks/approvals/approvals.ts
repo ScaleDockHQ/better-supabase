@@ -19,6 +19,7 @@ import type { StandardSchemaV1 } from "../../core/standard.ts";
 import type { FilterQuery } from "../../list/filter-query.ts";
 import type { RecordRef } from "../../schema/types.ts";
 import type { BlockTemporalOptions } from "../shared.ts";
+import type { ApprovalLink, ApprovalLinkPreview } from "./links.ts";
 
 import {
   allWithFields,
@@ -43,6 +44,7 @@ import {
   requiredInstant,
   textOf,
 } from "../shared.ts";
+import { linkOf, linkPreviewOf } from "./links.ts";
 import { approvalListSurface } from "./lists.ts";
 
 export interface ApprovalsOptions<
@@ -400,6 +402,41 @@ export interface Approvals<F extends object = Record<never, never>> {
   reject(
     input: { id: string; comment?: string | undefined } & ApprovalDecideOptions,
   ): AsyncResult<ApprovalRequest & F>;
+  /**
+   * Service role only: makes a single-use link for one approver on one pending
+   * request, for the app's email job. The token is bound to the approver, the
+   * request and the request as it is now, and expires after `expiresIn` (a
+   * Postgres interval such as `"3 days"`; default
+   * `options.emailLinks.expiresIn`). The link decides nothing: it opens the
+   * request in a signed-in session through `openLink`.
+   */
+  issueLink(input: {
+    id: string;
+    approverId: string;
+    decision?: "approved" | "rejected" | undefined;
+    expiresIn?: string | undefined;
+  }): AsyncResult<ApprovalLink>;
+  /**
+   * Resolves a link for the signed-in caller without using it. Fails with
+   * `APPROVAL_LINK_FORBIDDEN` for any user but the approver it was issued to,
+   * `APPROVAL_LINK_USED`, `APPROVAL_LINK_EXPIRED` or `APPROVAL_LINK_STALE` (the
+   * request changed after it was sent).
+   */
+  openLink(
+    token: string,
+  ): AsyncResult<{
+    readonly request: ApprovalRequest & F;
+    readonly link: ApprovalLinkPreview;
+  }>;
+  /**
+   * Confirms the decision a link proposes, once. Above the step-up amount of
+   * the request's kind it fails with `APPROVAL_STEP_UP_REQUIRED` until the
+   * caller signs in again (or passes MFA); the app maps that to its auth.
+   */
+  confirmLink(input: {
+    token: string;
+    comment?: string | undefined;
+  }): AsyncResult<ApprovalRequest & F>;
   /** Hands the caller's place on the current step to another member. */
   delegate(input: {
     id: string;
@@ -1070,6 +1107,38 @@ export function createApprovals<
         outcome,
         reason: reason ?? null,
       }),
+    issueLink: ({ id, approverId, decision, expiresIn }) =>
+      call(
+        "issue_approval_link",
+        {
+          request_id: id,
+          approver: approverId,
+          decision: decision ?? "approved",
+          expires_in: expiresIn ?? null,
+        },
+        (value) => linkOf(value, "issue_approval_link"),
+      ),
+    openLink: (token) =>
+      call("open_approval_link", { token }, (value) => value).andThen(
+        (value) => {
+          const row = recordOf(value, "open_approval_link");
+
+          return withFields(
+            fields,
+            row["request"],
+            requestOf(row["request"], "open_approval_link"),
+          ).then((parsed) =>
+            parsed.ok
+              ? ok({
+                  request: parsed.data,
+                  link: linkPreviewOf(row, "open_approval_link"),
+                })
+              : parsed,
+          );
+        },
+      ),
+    confirmLink: ({ token, comment }) =>
+      one("confirm_approval_link", { token, comment: comment ?? null }),
     delegate: ({ id, userId, comment }) =>
       asApprover(id, () =>
         one("delegate_approval", {

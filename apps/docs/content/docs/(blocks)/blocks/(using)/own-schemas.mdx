@@ -157,6 +157,7 @@ may be your own enum or domain.
   - `better_supabase.approval_requests`: `id`, `tenant_id`, `subject_type`, `subject_id`, `action`, `status`, `requested_by`, `created_at`; typed: `status`
   - `better_supabase.approval_decisions`: `id`, `request_id`, `tenant_id`, `step`, `approver`, `decision`, `created_at`; typed: `decision`
   - `better_supabase.approval_items`: `id`, `request_id`, `tenant_id`, `key`, `label`, `payload`, `permission`, `depends_on`, `status`, `created_type`, `created_id`, `decided_by`, `decided_at`, `created_at`
+  - `better_supabase.approval_links`: `id`, `request_id`, `tenant_id`, `approver`, `decision`, `token_hash`, `version`, `expires_at`, `used_at`, `created_at`
   - `better_supabase.approval_policies`: `id`, `tenant_id`, `subject_type`, `action`, `name`, `mode`, `steps`, `self_approval`, `enabled`, `created_at`; typed: `mode`
 - `assets`
   - `better_supabase.asset_locations`: `id`, `tenant_id`, `parent_id`, `kind`, `name`, `archived_at`, `created_at`, `updated_at`

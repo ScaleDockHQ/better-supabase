@@ -2722,6 +2722,7 @@ export const PRESET_CATALOG: PresetCatalog = {
         "state-machine",
         "employees",
         "automations",
+        "mfa",
         "housekeeping",
         "subjects"
       ],
@@ -14612,6 +14613,12 @@ export const PRESET_CATALOG: PresetCatalog = {
         },
         {
           "name": "ApprovalGuarded"
+        },
+        {
+          "name": "ApprovalLink"
+        },
+        {
+          "name": "ApprovalLinkPreview"
         },
         {
           "name": "ApprovalListOptions"

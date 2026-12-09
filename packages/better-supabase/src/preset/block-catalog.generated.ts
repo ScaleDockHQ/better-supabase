@@ -1963,6 +1963,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "state-machine",
         "employees",
         "automations",
+        "mfa",
         "housekeeping",
         "subjects"
       ],
