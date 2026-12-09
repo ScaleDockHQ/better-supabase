@@ -1,7 +1,0 @@
----
-"better-supabase": minor
----
-
-The pull state of `imports.options.pulls: "cursor"` is keyed by tenant, source and an optional connection key, so a tenant with two connections of one source (two accounts at the same provider) keeps a cursor and a claim per connection. `claim_import_pull`, `advance_import_pull`, `complete_import_pull` and `fail_import_pull` take a trailing `key` (default `''`), and `due_import_pulls` returns `key` in each row; existing rows take `''` and calls without a key work as before. `advance_import_pull` and `complete_import_pull` take a `run` that must belong to the pull's tenant and source, so an app that stages chunks itself records the run the pull fed. The new service-role function `delete_import_pull(tenant, source, key)` removes the pull of a connection that went away. `fail_import_pull` keeps 2,000 characters of the error instead of 500.
-
-Behaviour change for existing users of pulls: with the audit module installed, a failed pull, a pull that completes after a failure and a deleted pull now each write one audit entry (`import_pull.failed`, `import_pull.recovered`, `import_pull.deleted`). There is no option to turn this off; it is at most one entry per failure, recovery or removal. The migration drops the four old function signatures and creates them again with the new trailing arguments and the same service-role grants, and moves the table's primary key to `(tenant_id, source, connection_key)` in one statement.
