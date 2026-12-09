@@ -86,6 +86,11 @@ export interface ForeignRecordsSuite {
   readonly calls: Readonly<Record<string, readonly string[]>>;
   /** Functions that return for a missing id instead of raising. */
   readonly returns?: ReadonlySet<string>;
+  /**
+   * The answer a missing id gets, as a LIKE pattern, for the functions that
+   * don't answer it with a `*_NOT_FOUND` hint.
+   */
+  readonly missing?: Readonly<Record<string, string>>;
   /** Functions a reader may call, which the forbidden check skips. */
   readonly reads?: ReadonlySet<string>;
   /**
@@ -271,7 +276,7 @@ export function foreignRecordTests(suite: ForeignRecordsSuite): void {
   v_foreign := public.answer('${bind(call, foreignId(kind))}');
   v_missing := public.answer('${bind(call, "gen_random_uuid()")}');
   if v_foreign is distinct from v_missing
-      or v_missing not like '${returns.has(nameOf(call)) ? "returned" : "P0002 %_NOT_FOUND %"}' then
+      or v_missing not like '${returns.has(nameOf(call)) ? "returned" : (suite.missing?.[nameOf(call)] ?? "P0002 %_NOT_FOUND %")}' then
     raise exception '${nameOf(call)}: another organization''s ${kind} answered "%", a missing one "%"', v_foreign, v_missing;
   end if;`;
 
