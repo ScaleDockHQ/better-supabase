@@ -130,7 +130,7 @@ Tenant-editable automations: a filter tree over a subject type's field catalog, 
 - Tables: `automations`
 - Permission keys: `automations.read`, `automations.write`, `automations.publish`, `automations.manage`
 - Events (`AutomationsEvents`): `automation.created`, `automation.deleted`, `automation.disabled`, `automation.enabled`, `automation.matched`, `automation.updated`
-- Actions: `approvals.request`, `notify`, `set_field`, `webhook`, `workflow`
+- Actions: `approvals.request`, `email`, `notify`, `set_field`, `webhook`, `workflow`
 
 ## housekeeping
 
