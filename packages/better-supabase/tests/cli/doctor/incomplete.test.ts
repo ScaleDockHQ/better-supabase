@@ -19,6 +19,7 @@ const probe = {
   trials: 3,
   baseMs: 1500,
   elapsedMs: 20_400,
+  verdicts: { equal: 0, differs: 0, unknown: 5 },
 };
 
 describe("stoppedProbe", () => {
@@ -67,6 +68,38 @@ describe("stoppedProbe", () => {
       "BS427 spent 64.0 s on the first render of the blocks, past its 20.0 s limit (tooling.doctor.probeBudgetMs), so it tried none of the 5",
     );
     expect(input?.incomplete?.checked).toBe(0);
+  });
+});
+
+describe("stoppedProbe with entries decided by their fallback", () => {
+  const decided = {
+    ...probe,
+    settled: 3,
+    verdicts: { equal: 0, differs: 2, unknown: 3 },
+  };
+
+  it("counts them among the decided entries and says how many", () => {
+    const [input] = stoppedProbe({ ...decided, stopped: "time" }, 20_000);
+
+    expect(input?.message).toContain(
+      "BS427 decided 3 of the 5 block and record type entries (2 of them by the fallback the first render read them with) in 3 trial renders",
+    );
+    expect(input?.message).toContain(
+      "so it does not know whether the other 2 repeat a default",
+    );
+    expect(input?.incomplete?.checked).toBe(3);
+  });
+
+  it("names them when the first render took the whole budget", () => {
+    const [input] = stoppedProbe(
+      { ...decided, settled: 2, trials: 0, stopped: "time" },
+      20_000,
+    );
+
+    expect(input?.message).toContain(
+      "so it ran no trial render and decided 2 of the 5 block and record type entries by the fallback that render read them with, so it does not know whether the other 3 repeat a default",
+    );
+    expect(input?.incomplete?.checked).toBe(2);
   });
 });
 
