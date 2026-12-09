@@ -223,7 +223,7 @@ export const ENTITY_API_PLACEHOLDERS: readonly string[] = [
 ];
 
 /**
- * How generated API routes call an entity's client (ADR 1326). Each operation
+ * How generated API routes call an entity's client (ADR 1327). Each operation
  * is the call after `db.<instance>.`, written with the
  * `ENTITY_API_PLACEHOLDERS`: `list: "page({ ...$query, organizationId: $tenant
  * })"` over the keyset page (ADR 0749), `get: "get($id)"`, `create: "create({
@@ -354,7 +354,7 @@ export interface EntitySurface {
    * records none; the conformance test keeps the list of those from growing.
    */
   readonly emits?: Readonly<Partial<Record<EntityMethod, boolean>>>;
-  /** How `gen api` calls the entity (ADR 1326). */
+  /** How `gen api` calls the entity (ADR 1327). */
   readonly api?: EntityApi;
 }
 

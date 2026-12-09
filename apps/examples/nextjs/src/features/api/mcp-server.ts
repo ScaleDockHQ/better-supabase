@@ -77,7 +77,7 @@ export const bsb = createMcp(betterSupabase, {
       db.permissions.setOverride({ role, permission, granted }),
   });
 
-// The contract and incident tools `better-supabase gen api` wrote (ADR 1326),
+// The contract and incident tools `better-supabase gen api` wrote (ADR 1327),
 // as the caller like the routes under `/api/contracts` and `/api/incidents`.
 bsb
   .tool(contractsTools.list)

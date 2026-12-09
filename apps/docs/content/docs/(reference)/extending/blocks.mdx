@@ -541,7 +541,7 @@ tests/sql -u`), the block's docs page, `api/exports.json` and the changeset's
 ### Declare an API
 
 `api` on an entity tells [`better-supabase gen api`](/docs/cli/gen#gen-api) how
-to call the client for each REST operation (ADR 1326). Each entry is the call
+to call the client for each REST operation (ADR 1327). Each entry is the call
 after `db.<instance>.`, written with four placeholders: `$id` (the path id),
 `$body` (the validated JSON body), `$query` (the parsed list query, a
 `PageOptions`) and `$tenant` (the caller's active organization).

@@ -68,7 +68,7 @@ methods, which the examples' typecheck catches. After a change, run
 
 ## gen api
 
-`gen api` (`src/cli/gen/entity-api*.ts`, ADR 1326) writes routes, an OpenAPI
+`gen api` (`src/cli/gen/entity-api*.ts`, ADR 1327) writes routes, an OpenAPI
 document and MCP tools from `entities.<key>.api` in block manifests, read
 through the preset catalog, so run `pnpm catalog` after changing a
 declaration. Routes and tools use the `editable` file policy: the

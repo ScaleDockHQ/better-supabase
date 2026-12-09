@@ -45,7 +45,7 @@ export const ignorePatterns: string[] = [
   // The page modules `gen` writes for `gen.entityPages` (ADR 0859): list queries,
   // columns, forms, seed rows, navigation and the route manifest.
   "**/lib/supabase/pages/**",
-  // The list queries and the OpenAPI module `gen api` always rewrites (ADR 1326).
+  // The list queries and the OpenAPI module `gen api` always rewrites (ADR 1327).
   "**/lib/supabase/api/*.list.ts",
   "**/lib/supabase/api/openapi.ts",
   // The table and block modules `gen` writes.

@@ -1,4 +1,4 @@
-# 1326: gen api writes editable routes from entity declarations
+# 1327: gen api writes editable routes from entity declarations
 
 - Status: accepted
 - Date: 2026-12-09

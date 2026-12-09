@@ -19,7 +19,7 @@ export type GenApiValues = Pick<PlanFlags, "check" | "dry-run" | "force">;
 
 /**
  * Writes the REST routes, the OpenAPI document and the MCP tools of the block
- * entities in `gen.entityApi` (ADR 1326). The document is checked against the
+ * entities in `gen.entityApi` (ADR 1327). The document is checked against the
  * OpenAPI 3.1 schema before anything is written.
  */
 export async function runGenApi(
