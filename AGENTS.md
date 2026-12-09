@@ -15,7 +15,7 @@ a rule.
 
 - `pnpm install` (pnpm 12, Node 26), then `pnpm check` before you push: lint,
   typecheck and the mirrored tests of the changed workspaces only (about 7 s
-  on one library file). It is also what the hooks run.
+  on one library file). Hooks run it; run `pnpm check:pr` before a PR push.
 - `pnpm verify` is the full gate (format, lint, prose, typecheck, Knip,
   boundaries, tests, doctor, audit). CI runs it on every pull request and on
   `main`, with the library's unit suite in 18 coverage shards (ADR 1230). Run

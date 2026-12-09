@@ -25,6 +25,7 @@
     "check:migration-order": "node scripts/check-migration-order.ts",
     "check:naming": "node scripts/check-naming.ts",
     "check:no-permdock": "node scripts/check-no-permdock.ts",
+    "check:pr": "pnpm format:check && pnpm boundaries && TURBO_SCM_BASE=origin/main turbo run lint lint:root typecheck typecheck:tooling check:prose check:skills check:test-budget check:adrs check:agent-docs check:app-architecture check:empty-translations check:example-coverage check:migration-order check:naming check:no-permdock recipes:check skill-references:check test:scripts catalog:check docs:drift knip gen:check test --affected --output-logs=errors-only --continue=dependencies-successful",
     "check:prose": "node scripts/check-prose.ts",
     "check:publish": "turbo run check:publish",
     "check:skills": "node scripts/check-skills.ts && node scripts/check-shipped-skills.ts",

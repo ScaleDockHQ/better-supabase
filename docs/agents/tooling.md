@@ -239,3 +239,7 @@ one commit series:
   until Next writes the typed routes) and removed it, which broke typecheck. The
   example's `oxlint.config.ts` turns that rule off for the file. Don't commit
   with `LEFTHOOK=0`; if `pnpm fix` rewrites an unrelated file, fix the rule.
+
+## Global virtual store
+
+The pnpm global virtual store (`virtualStoreType: global`) stays off. On 2026-12-09, with Next.js 16.5.1 and `turbopackDetectGlobalVirtualStore`, it cut a fresh worktree install from about 22 s to 3 to 11 s and `node_modules` from 3.5 GB to 2 MB, but Turbopack could not read the Workflow builders inside the store ("leaves the filesystem root"), so the Workflow route failed and its `next build` broke. Retest it after a Next.js or Workflow release that fixes reads under the `gvs` root.
