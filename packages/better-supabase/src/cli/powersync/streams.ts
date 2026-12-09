@@ -4,7 +4,7 @@ import type {
   EntityOfflineJoin,
   EntityOfflineJoinTable,
 } from "../../blocks/index.ts";
-import type { OfflinePack } from "../../powersync/pack.ts";
+import type { OfflinePack } from "../../powersync/index.ts";
 import type { BlockSqlFile, BlockSqlLayout } from "../../sql/index.ts";
 import type { CompiledPack } from "./packs.ts";
 import type { Projection } from "./projection.ts";

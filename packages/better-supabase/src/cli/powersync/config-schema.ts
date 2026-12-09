@@ -1,8 +1,8 @@
 import * as v from "valibot";
 
-import type { OfflinePack } from "../../powersync/pack.ts";
+import type { OfflinePack } from "../../powersync/index.ts";
 
-import { isOfflinePack } from "../../powersync/pack.ts";
+import { isOfflinePack } from "../../powersync/index.ts";
 
 interface PowerSyncGenInput {
   instances?: string[] | undefined;

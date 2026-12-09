@@ -4,7 +4,7 @@ import type {
   PackTable,
   PackValue,
   PackWhere,
-} from "../../powersync/pack.ts";
+} from "../../powersync/index.ts";
 
 /** A block table a pack names, as the app installs it. */
 export interface PackResolvedTable {
