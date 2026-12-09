@@ -25,7 +25,7 @@ export const inventoryBlock: BlockOf<
   events: inventoryEvents,
   create: createInventory,
   category: "commerce",
-  importTarget: ["stock_count", "stock_allocation"],
+  importTarget: ["stock_count", "stock_allocation", "stock_serial"],
   entities: {
     inventory_location: {
       ...stockLocationListSurface,
