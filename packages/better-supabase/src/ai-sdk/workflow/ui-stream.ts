@@ -117,10 +117,52 @@ async function* numbered(
 }
 
 /**
+ * The text a client gets for an error when the caller passes no `onError`. ai
+ * 7.1's `toUIMessageChunk` defaults its `onError` to this text, so that
+ * server-side error details don't reach the client, and `@ai-sdk/workflow`
+ * 2.0.123 sends it through that default. `ai` doesn't export the text.
+ */
+const DEFAULT_ERROR_TEXT = "An error occurred.";
+
+/**
+ * Replaces the error of every part that carries one, a run's error, a tool's
+ * error and an invalid tool call, with the text `onError` returns for it.
+ */
+function errorsAsText(
+  onError: (error: unknown) => string,
+): TransformStream<ModelCallStreamPart, ModelCallStreamPart> {
+  return new TransformStream<ModelCallStreamPart, ModelCallStreamPart>({
+    transform(part, controller) {
+      const carries =
+        part.type === "error" ||
+        part.type === "tool-error" ||
+        (part.type === "tool-call" && part.invalid === true);
+
+      controller.enqueue(
+        carries ? { ...part, error: onError(part.error) } : part,
+      );
+    },
+  });
+}
+
+/**
+ * The options for `createModelCallToUIChunkTransform`. The errors are text by
+ * now, so its `onError` keeps each one: from `@ai-sdk/workflow` 2.0.123 the
+ * transform would otherwise send `DEFAULT_ERROR_TEXT` for a run's error, and
+ * earlier releases, which don't take `onError`, already send the text.
+ */
+const TRANSFORM_OPTIONS: {
+  readonly uiStartIndex: number;
+  readonly onError: (error: unknown) => string;
+} = { uiStartIndex: 0, onError: String };
+
+/**
  * A segment's World stream as UI chunks from `uiStartIndex`, with the answer's
- * id on `start`. `onError` maps a run's error before
- * `createModelCallToUIChunkTransform` turns it into text, so it sees the error
- * the run wrote.
+ * id on `start`. `onError` turns each error the run wrote into the text the
+ * client gets, before `createModelCallToUIChunkTransform` sees it, so it is
+ * called with the error as the World returns it, once per error, whichever
+ * `@ai-sdk/workflow` release is installed. Without it the client gets
+ * `DEFAULT_ERROR_TEXT`.
  */
 export function segmentChunks(
   workflowRunId: string,
@@ -134,23 +176,9 @@ export function segmentChunks(
     namespaceOf(streamId),
   );
 
-  const mapped =
-    onError === undefined
-      ? parts
-      : parts.pipeThrough(
-          new TransformStream<ModelCallStreamPart, ModelCallStreamPart>({
-            transform(part, controller) {
-              controller.enqueue(
-                part.type === "error"
-                  ? { ...part, error: onError(part.error) }
-                  : part,
-              );
-            },
-          }),
-        );
-
-  const chunks = mapped
-    .pipeThrough(createModelCallToUIChunkTransform())
+  const chunks = parts
+    .pipeThrough(errorsAsText(onError ?? (() => DEFAULT_ERROR_TEXT)))
+    .pipeThrough(createModelCallToUIChunkTransform(TRANSFORM_OPTIONS))
     .pipeThrough(
       new TransformStream<UIMessageChunk, UIMessageChunk>({
         transform(chunk, controller) {
@@ -224,9 +252,58 @@ export function runSse(
 }
 
 /**
+ * How many UI chunks `createModelCallToUIChunkTransform` makes from `parts`
+ * before the stream ends: `start`, `start-step` and the chunks of each part,
+ * without what the transform sends only once its input ends (`finish-step`,
+ * `finish` and any parts it withholds until then). A live client holds exactly
+ * these while the run is still writing.
+ */
+async function chunksBeforeEnd(
+  parts: ReadableStream<ModelCallStreamPart>,
+): Promise<number> {
+  const transform = createModelCallToUIChunkTransform();
+  const reader = transform.readable.getReader();
+  const writer = transform.writable.getWriter();
+  let count = 0;
+
+  const counting = (async () => {
+    for (;;) {
+      const next = await reader.read();
+
+      if (next.done) {
+        return;
+      }
+
+      count += 1;
+    }
+  })();
+
+  for await (const part of streamAsync(parts)) {
+    // A write settles once the transform has enqueued the part's chunks.
+    await writer.write(part);
+  }
+
+  // The reader takes the enqueued chunks in microtasks; one macrotask later it
+  // has them all. Aborting then skips the transform's end-of-stream chunks.
+  await new Promise((resolve) => {
+    setTimeout(resolve, 0);
+  });
+
+  const before = count;
+
+  await writer.abort().catch(() => undefined);
+  await counting.catch(() => undefined);
+
+  return before;
+}
+
+/**
  * The index of the newest UI chunk a segment holds, or -1 when it holds none.
  * The World counts raw parts, and one part can make several UI chunks, so the
- * raw prefix is converted. `undefined` when the stream can't be read.
+ * raw prefix is converted. The chunks the transform adds when a stream ends are
+ * not counted: while the run writes, a client holds the chunks up to this
+ * index, and once the stream ends, `finish-step` and `finish` follow it.
+ * `undefined` when the stream can't be read.
  */
 export async function uiTailIndex(
   workflowRunId: string,
@@ -266,15 +343,7 @@ export async function uiTailIndex(
       },
     });
 
-    let count = 0;
-
-    for await (const _ of streamAsync(
-      prefix.pipeThrough(createModelCallToUIChunkTransform()),
-    )) {
-      count += 1;
-    }
-
-    return count - 1;
+    return (await chunksBeforeEnd(prefix)) - 1;
   } catch {
     return undefined;
   }
@@ -332,12 +401,16 @@ export interface ResumeUIStreamOptions<
     readonly part: UIMessageChunk;
   }) => MetadataOf<UI_MESSAGE> | undefined;
   /**
-   * The text the client sees for an error: called with each error the run wrote
-   * to its stream, as the World returns it, before the AI SDK turns it into
-   * text, and with the error when reading the World's stream fails, which then
-   * ends the stream with an `error` chunk. Its return value is the `errorText`
-   * the client gets. Without it, a run's error message passes through and a
-   * read failure aborts the response body.
+   * The text the client sees for an error. It is called once with each error
+   * the run wrote to its stream, as the World returns it: a run's error, a
+   * tool's error and an invalid tool call. Its return value is the `errorText`
+   * of the `error`, `tool-output-error` or `tool-input-error` chunk, whichever
+   * `@ai-sdk/workflow` release is installed. It is also called when reading the
+   * World's stream fails, which then ends the stream with an `error` chunk.
+   * Without it, error text is masked: every error the run wrote reaches the
+   * client as "An error occurred.", the AI SDK's own default, and a read
+   * failure aborts the response body. Raw error text reaches a client only when
+   * `onError` returns it.
    */
   readonly onError?: (error: unknown) => string;
   /**
@@ -423,10 +496,11 @@ function resumedChunks<UI_MESSAGE extends UIMessage>(
  * `createModelCallToUIChunkTransform` and `normalizeUIMessageStreamParts`, and
  * sent from the UI chunk at `startIndex`: no part start the client already
  * holds is sent again. The `x-workflow-stream-tail-index` header reports the
- * newest UI chunk's index. The response comes from
- * `createUIMessageStreamResponse` as soon as the stream's tail is known, before
- * the run writes its next chunk. `resumeStreamResponse` from
- * `better-supabase/workflow-sdk` answers in raw positions instead.
+ * index of the newest UI chunk the run's parts have made so far, without the
+ * `finish-step` and `finish` chunks that follow once its stream ends. The
+ * response comes from `createUIMessageStreamResponse` as soon as the stream's
+ * tail is known, before the run writes its next chunk. `resumeStreamResponse`
+ * from `better-supabase/workflow-sdk` answers in raw positions instead.
  */
 export async function resumeUIStreamResponse<
   UI_MESSAGE extends UIMessage = UIMessage,
