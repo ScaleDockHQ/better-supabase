@@ -220,9 +220,13 @@ docs cite them. The ledger below says what each number decided.
   `depositLine`) sets the line's description and the columns the app adds to
   the line table. It is the only import target that builds its own line;
   `invoice`, `quote` and `order` items carry their lines.
-- A changed `accounting_entry` item whose entry is posted leaves the entry as
-  it is with the warning `IMPORT_ENTRY_POSTED` and stores the new hash, so the
-  next identical run counts it unchanged. A draft entry is still replaced.
+- A write result with `unchanged: true` on its primary subject counts the item
+  as unchanged; the import record still takes the new hash and run and loses
+  its went-missing mark. A changed `accounting_entry` item whose entry is
+  posted uses it: the entry stays as it is, with the warning
+  `IMPORT_ENTRY_POSTED`. A draft entry is still replaced.
+- The batch target's "one result per item" refusal carries the hint
+  `IMPORT_ITEM_INVALID`, like the other item errors.
 
 ### Import targets and built-in entities
 

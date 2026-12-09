@@ -168,7 +168,10 @@ ref field to the entity it points at. The batch resolves those keys in one
 query and passes `resolved` to the write. It matches the primary record of the
 item's own scope first, then of a scope the run's `scopeAliases` lets that
 scope read, as `import_resolve` does. A missing key is the warning
-`IMPORT_REF_MISSING`. A conflict, an error and a warning are stored on `import_run_issues`. A later run that
+`IMPORT_REF_MISSING`. A write that leaves its subject as it is on purpose
+returns `unchanged: true` with the subject: the item counts as unchanged and
+its import record still takes the new hash, so the next run does not compare
+it again. A conflict, an error and a warning are stored on `import_run_issues`. A later run that
 applies the key sets `resolved_at`. `list_import_issues` pages them by keyset: pass the `next_cursor` of the
 previous page as `after`. `row_offset` still works while `after` is null. The
 total is capped at 10,000 and is null on a keyset page. `resolve_import_conflict` takes `keep` (the database

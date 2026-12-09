@@ -1,6 +1,6 @@
 -- better-supabase module: imports
 -- @bsb-block imports@4 managed
--- @bsb-hash sha256:ea02d098e25d267052e47e85cbffb9772cf6a49e0c7bf506edff523bf03dd01e
+-- @bsb-hash sha256:b8c7205f9429c7f8f9cd2d6d2ebcc1450c2e7d8d5746fb64920003aa241c11eb
 -- Import runs and the external record map. import_upsert_batch writes items through the targets blocks and the app register, skips equal content, reports rows a user changed since the last import and marks missing keys on full runs. The dry run, parsing and mapping live in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1173,7 +1173,7 @@ begin
               v_raw := null;
             end case;
             if jsonb_typeof(v_raw) is distinct from 'array' or jsonb_array_length(v_raw) <> cardinality(v_pending) then
-              raise exception 'a batch target returns one result per item' using errcode = '22023';
+              raise exception 'a batch target returns one result per item' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
             end if;
             v_results := array(select e.value from jsonb_array_elements(v_raw) e);
           exception when others then
@@ -1362,7 +1362,14 @@ begin
       "went_missing_at" = null;
   end loop;
 
-  if v_found then
+  -- A target that left its subject as it is (a posted entry, say) answers
+  -- unchanged: true; the record still takes the new hash and run.
+  if exists (
+    select 1 from jsonb_array_elements(v_subjects) s
+    where coalesce(s.value ->> 'role', 'primary') = 'primary' and s.value ->> 'unchanged' = 'true'
+  ) then
+    v_unchanged := v_unchanged + 1;
+  elsif v_found then
     v_updated := v_updated + 1;
   else
     v_inserted := v_inserted + 1;
@@ -1747,7 +1754,14 @@ begin
       "went_missing_at" = null;
   end loop;
 
-  if v_found then
+  -- A target that left its subject as it is (a posted entry, say) answers
+  -- unchanged: true; the record still takes the new hash and run.
+  if exists (
+    select 1 from jsonb_array_elements(v_subjects) s
+    where coalesce(s.value ->> 'role', 'primary') = 'primary' and s.value ->> 'unchanged' = 'true'
+  ) then
+    v_unchanged := v_unchanged + 1;
+  elsif v_found then
     v_updated := v_updated + 1;
   else
     v_inserted := v_inserted + 1;
@@ -1784,7 +1798,7 @@ begin
               v_raw := null;
             end case;
             if jsonb_typeof(v_raw) is distinct from 'array' or jsonb_array_length(v_raw) <> cardinality(v_pending) then
-              raise exception 'a batch target returns one result per item' using errcode = '22023';
+              raise exception 'a batch target returns one result per item' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
             end if;
             v_results := array(select e.value from jsonb_array_elements(v_raw) e);
           exception when others then
@@ -1973,7 +1987,14 @@ begin
       "went_missing_at" = null;
   end loop;
 
-  if v_found then
+  -- A target that left its subject as it is (a posted entry, say) answers
+  -- unchanged: true; the record still takes the new hash and run.
+  if exists (
+    select 1 from jsonb_array_elements(v_subjects) s
+    where coalesce(s.value ->> 'role', 'primary') = 'primary' and s.value ->> 'unchanged' = 'true'
+  ) then
+    v_unchanged := v_unchanged + 1;
+  elsif v_found then
     v_updated := v_updated + 1;
   else
     v_inserted := v_inserted + 1;

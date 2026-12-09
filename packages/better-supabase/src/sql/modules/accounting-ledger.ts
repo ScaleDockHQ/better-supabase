@@ -493,7 +493,7 @@ ${serviceGrant(`${fn("ensure_import_periods")}(${idType}, date, integer, boolean
 -- written. The entry posts unless post is false; in import mode it may land in
 -- a closed period, never in a locked one. A changed item whose stored entry is
 -- no longer a draft leaves that entry as it is and returns the warning
--- IMPORT_ENTRY_POSTED, so the next identical run counts it as unchanged.
+-- IMPORT_ENTRY_POSTED and counts as unchanged; its record takes the new hash.
 create or replace function ${fn("import_accounting_entry")}(run uuid, item jsonb, subject_id text)
 returns jsonb
 language plpgsql
@@ -514,7 +514,7 @@ begin${dataCheck("import_accounting_entry", "an entry")}
     select 1 from ${entries} y
     where y.${e("id")} = import_accounting_entry.subject_id::uuid and y.${e("tenant")} = v_tenant and y.${e("status")} <> 'draft'
   ) then
-    return jsonb_build_object('subjectId', import_accounting_entry.subject_id, 'warnings', jsonb_build_array(jsonb_build_object(
+    return jsonb_build_object('subjectId', import_accounting_entry.subject_id, 'unchanged', true, 'warnings', jsonb_build_array(jsonb_build_object(
       'code', 'IMPORT_ENTRY_POSTED', 'message', 'the entry is posted, so the import leaves it as it is; reverse it to change it')));
   end if;
   if jsonb_typeof(v_data -> 'lines') is distinct from 'array' or jsonb_array_length(v_data -> 'lines') < 2 then

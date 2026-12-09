@@ -1,6 +1,6 @@
 -- better-supabase module: imports
 -- @bsb-block imports@4 managed
--- @bsb-hash sha256:751168c430a473bce1a4494bd1973fe4a50013cec61c01e466780bd3ecfbc915
+-- @bsb-hash sha256:12b57c3ff405eafee3fdb62b9fe41c13bac636a1cddf583486339d41f31a57a1
 -- Import runs and the external record map. import_upsert_batch writes items through the targets blocks and the app register, skips equal content, reports rows a user changed since the last import and marks missing keys on full runs. The dry run, parsing and mapping live in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1259,7 +1259,14 @@ begin
       "went_missing_at" = null;
   end loop;
 
-  if v_found then
+  -- A target that left its subject as it is (a posted entry, say) answers
+  -- unchanged: true; the record still takes the new hash and run.
+  if exists (
+    select 1 from jsonb_array_elements(v_subjects) s
+    where coalesce(s.value ->> 'role', 'primary') = 'primary' and s.value ->> 'unchanged' = 'true'
+  ) then
+    v_unchanged := v_unchanged + 1;
+  elsif v_found then
     v_updated := v_updated + 1;
   else
     v_inserted := v_inserted + 1;

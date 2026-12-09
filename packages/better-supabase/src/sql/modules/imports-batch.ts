@@ -70,7 +70,14 @@ export function batchSql(input: {
       ${x("missingSince")} = null;
   end loop;
 
-  if v_found then
+  -- A target that left its subject as it is (a posted entry, say) answers
+  -- unchanged: true; the record still takes the new hash and run.
+  if exists (
+    select 1 from jsonb_array_elements(v_subjects) s
+    where coalesce(s.value ->> 'role', 'primary') = 'primary' and s.value ->> 'unchanged' = 'true'
+  ) then
+    v_unchanged := v_unchanged + 1;
+  elsif v_found then
     v_updated := v_updated + 1;
   else
     v_inserted := v_inserted + 1;
@@ -113,7 +120,7 @@ export function batchSql(input: {
               v_raw := null;
             end case;
             if jsonb_typeof(v_raw) is distinct from 'array' or jsonb_array_length(v_raw) <> cardinality(v_pending) then
-              raise exception 'a batch target returns one result per item' using errcode = '22023';
+              raise exception 'a batch target returns one result per item' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
             end if;
             v_results := array(select e.value from jsonb_array_elements(v_raw) e);
           exception when others then
