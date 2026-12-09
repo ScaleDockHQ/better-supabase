@@ -113,3 +113,80 @@ $$;`,
     },
   );
 });
+
+describe("pipeline moves through the state machine", () => {
+  const machine: BlockSqlLayout = {
+    ...layout(false),
+    modules: {
+      ...layout(false).modules,
+      "state-machine": {
+        options: {
+          machines: {
+            ticket: {
+              table: "public.tickets",
+              column: "status",
+              initial: "todo",
+              transitions: {
+                todo: ["doing"],
+                doing: ["done", "todo"],
+                done: [],
+              },
+            },
+          },
+        },
+      },
+    },
+  };
+
+  it(
+    "refuses a move into a status the record can't reach and keeps its stage",
+    { timeout: 60_000 },
+    async () => {
+      const files = renderBlocks(["pipelines", "state-machine"], machine);
+
+      await using stack = await liteStack({
+        driver: "pglite",
+        migrations: [
+          SETUP,
+          ...files
+            .filter((file) => file.kind === "schema")
+            .map((file) => file.contents),
+        ],
+        seed: [
+          ...files
+            .filter((file) => file.kind === "data")
+            .map((file) => file.contents),
+          `do $$
+declare
+  v_hint text;
+begin
+  perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+  insert into public.tickets (id, organization_id) values ('${TICKET}', '${TENANT}');
+  begin
+    update public.tickets set stage_id = (select s.id from better_supabase.pipeline_stages s where s.key = 'done') where id = '${TICKET}';
+    raise exception 'moved from todo to done';
+  exception when others then
+    get stacked diagnostics v_hint = pg_exception_hint;
+    if v_hint is distinct from 'STATE_TRANSITION_INVALID' then
+      raise;
+    end if;
+  end;
+  if (select s.key || ':' || t.status from better_supabase.pipeline_stages s join public.tickets t on t.stage_id = s.id where t.id = '${TICKET}') <> 'todo:todo' then
+    raise exception 'a refused move changed the ticket %', (select jsonb_agg(t) from public.tickets t);
+  end if;
+  update public.tickets set stage_id = (select s.id from better_supabase.pipeline_stages s where s.key = 'doing') where id = '${TICKET}';
+  if (select status from public.tickets where id = '${TICKET}') <> 'doing' then
+    raise exception 'a reachable move did not change the status %', (select jsonb_agg(t) from public.tickets t);
+  end if;
+  if (select count(*) from better_supabase.status_history h where h.subject_id = '${TICKET}') = 0 then
+    raise exception 'the state machine recorded no history';
+  end if;
+end;
+$$;`,
+        ],
+      });
+
+      expect(stack.url).not.toBe("");
+    },
+  );
+});

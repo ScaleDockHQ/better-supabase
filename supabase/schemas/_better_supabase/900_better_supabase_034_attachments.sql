@@ -1,6 +1,6 @@
 -- better-supabase module: attachments
 -- @bsb-block attachments@10 managed
--- @bsb-hash sha256:d49fc1dae279399aad04e2baaccac9ddfc708ebf7a668e6435281ab8fb6bccb1
+-- @bsb-hash sha256:3dcf8e0046cb7324d2664b4017a53239ca76b3f1823dedae54ecaadef2149bef
 -- Files linked to records in a tenant: a record per file, a private bucket whose policies only accept an upload a pending record expects, and reads only for scanned files. confirm_attachment() emits attachment.uploaded for the app's scan job. options.publicBuckets serves chosen buckets by public URL, for media such as product images.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1032,8 +1032,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_facet is null and not v_count and nullif(coalesce(v_filters #>> '{subjectType,0}', v_filters ->> 'subjectType'), '') is not null and nullif(coalesce(v_filters #>> '{subjectId,0}', v_filters ->> 'subjectId'), '') is not null then
-    perform "better_supabase"."record_subject_read"(nullif(coalesce(v_filters #>> '{subjectType,0}', v_filters ->> 'subjectType'), ''), nullif(coalesce(v_filters #>> '{subjectId,0}', v_filters ->> 'subjectId'), ''), null, 'attachments', 'page_attachments');
+  if v_facet is null and not v_count and nullif(case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then v_filters #>> '{subjectType,0}' else v_filters ->> 'subjectType' end, '') is not null and nullif(case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then v_filters #>> '{subjectId,0}' else v_filters ->> 'subjectId' end, '') is not null then
+    perform "better_supabase"."record_subject_read"(nullif(case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then v_filters #>> '{subjectType,0}' else v_filters ->> 'subjectType' end, ''), nullif(case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then v_filters #>> '{subjectId,0}' else v_filters ->> 'subjectId' end, ''), null, 'attachments', 'page_attachments');
   end if;
   if v_filters ? 'after' and v_filters ? 'offset' then
     raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'ATTACHMENT_INVALID';

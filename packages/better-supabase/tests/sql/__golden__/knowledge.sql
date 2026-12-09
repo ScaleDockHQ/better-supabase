@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
 -- @bsb-block knowledge@7 managed
--- @bsb-hash sha256:d5f1104cfd3382e6b64eda233679b07a3806a3f606a2e1e574bb02c84a020b48
+-- @bsb-hash sha256:546ce8c599c4a6938f7b70bca22bd2a68706fe700439ff28fc4a8a3f89d154b2
 -- Documents and chunks for retrieval with an embedding and a tsvector each, scoped to an organization, agent, project, chat, user or record (subject) and grouped into collections with a visibility, a priority and grants, plus system documents shared with every tenant; hybrid search with reciprocal rank fusion, chunks that keep their embedding when unchanged, and an embed job per document when jobs is installed. With ai-files and jobs, queue_knowledge_file ingests a file through a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -769,10 +769,10 @@ declare
   v_filters jsonb := coalesce(page_knowledge_documents.filters, '{}'::jsonb);
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
-  v_collection text := nullif(coalesce(v_filters #>> '{collectionId,0}', v_filters ->> 'collectionId'), '');
-  v_scope_id text := nullif(coalesce(v_filters #>> '{scopeId,0}', v_filters ->> 'scopeId'), '');
-  v_subject_type text := nullif(coalesce(v_filters #>> '{subjectType,0}', v_filters ->> 'subjectType'), '');
-  v_subject_id text := nullif(coalesce(v_filters #>> '{subjectId,0}', v_filters ->> 'subjectId'), '');
+  v_collection text := nullif(case when jsonb_typeof(v_filters -> 'collectionId') = 'array' then v_filters #>> '{collectionId,0}' else v_filters ->> 'collectionId' end, '');
+  v_scope_id text := nullif(case when jsonb_typeof(v_filters -> 'scopeId') = 'array' then v_filters #>> '{scopeId,0}' else v_filters ->> 'scopeId' end, '');
+  v_subject_type text := nullif(case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then v_filters #>> '{subjectType,0}' else v_filters ->> 'subjectType' end, '');
+  v_subject_id text := nullif(case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then v_filters #>> '{subjectId,0}' else v_filters ->> 'subjectId' end, '');
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
   v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
@@ -1299,7 +1299,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
 -- @bsb-block knowledge@7 managed
--- @bsb-hash sha256:3e64e3e1712c810599580248ec4a60f4fa48da7df850d3dd3cd7aa54aa0eb51e
+-- @bsb-hash sha256:9e21fc2d4db059644611647abd1f6fe13467c372de846b151e617070c9ca1955
 -- Documents and chunks for retrieval with an embedding and a tsvector each, scoped to an organization, agent, project, chat, user or record (subject) and grouped into collections with a visibility, a priority and grants, plus system documents shared with every tenant; hybrid search with reciprocal rank fusion, chunks that keep their embedding when unchanged, and an embed job per document when jobs is installed. With ai-files and jobs, queue_knowledge_file ingests a file through a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2077,10 +2077,10 @@ declare
   v_filters jsonb := coalesce(page_knowledge_documents.filters, '{}'::jsonb);
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
-  v_collection text := nullif(coalesce(v_filters #>> '{collectionId,0}', v_filters ->> 'collectionId'), '');
-  v_scope_id text := nullif(coalesce(v_filters #>> '{scopeId,0}', v_filters ->> 'scopeId'), '');
-  v_subject_type text := nullif(coalesce(v_filters #>> '{subjectType,0}', v_filters ->> 'subjectType'), '');
-  v_subject_id text := nullif(coalesce(v_filters #>> '{subjectId,0}', v_filters ->> 'subjectId'), '');
+  v_collection text := nullif(case when jsonb_typeof(v_filters -> 'collectionId') = 'array' then v_filters #>> '{collectionId,0}' else v_filters ->> 'collectionId' end, '');
+  v_scope_id text := nullif(case when jsonb_typeof(v_filters -> 'scopeId') = 'array' then v_filters #>> '{scopeId,0}' else v_filters ->> 'scopeId' end, '');
+  v_subject_type text := nullif(case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then v_filters #>> '{subjectType,0}' else v_filters ->> 'subjectType' end, '');
+  v_subject_id text := nullif(case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then v_filters #>> '{subjectId,0}' else v_filters ->> 'subjectId' end, '');
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
   v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
@@ -2646,7 +2646,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
 -- @bsb-block knowledge@7 managed
--- @bsb-hash sha256:1e6dac9c12b03163da33c2b365380d30ac7b900818d089f006b3649f97727191
+-- @bsb-hash sha256:d50e03361ef53a8497d92d8009044edefc31d40136bad40cc2a0db01ab5dd4fa
 -- Documents and chunks for retrieval with an embedding and a tsvector each, scoped to an organization, agent, project, chat, user or record (subject) and grouped into collections with a visibility, a priority and grants, plus system documents shared with every tenant; hybrid search with reciprocal rank fusion, chunks that keep their embedding when unchanged, and an embed job per document when jobs is installed. With ai-files and jobs, queue_knowledge_file ingests a file through a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3419,10 +3419,10 @@ declare
   v_filters jsonb := coalesce(page_knowledge_documents.filters, '{}'::jsonb);
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
-  v_collection text := nullif(coalesce(v_filters #>> '{collectionId,0}', v_filters ->> 'collectionId'), '');
-  v_scope_id text := nullif(coalesce(v_filters #>> '{scopeId,0}', v_filters ->> 'scopeId'), '');
-  v_subject_type text := nullif(coalesce(v_filters #>> '{subjectType,0}', v_filters ->> 'subjectType'), '');
-  v_subject_id text := nullif(coalesce(v_filters #>> '{subjectId,0}', v_filters ->> 'subjectId'), '');
+  v_collection text := nullif(case when jsonb_typeof(v_filters -> 'collectionId') = 'array' then v_filters #>> '{collectionId,0}' else v_filters ->> 'collectionId' end, '');
+  v_scope_id text := nullif(case when jsonb_typeof(v_filters -> 'scopeId') = 'array' then v_filters #>> '{scopeId,0}' else v_filters ->> 'scopeId' end, '');
+  v_subject_type text := nullif(case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then v_filters #>> '{subjectType,0}' else v_filters ->> 'subjectType' end, '');
+  v_subject_id text := nullif(case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then v_filters #>> '{subjectId,0}' else v_filters ->> 'subjectId' end, '');
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
   v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
@@ -3949,7 +3949,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
 -- @bsb-block knowledge@7 managed
--- @bsb-hash sha256:696d6a20eb78013ada2a5bff7ed7174cbfd6e96790dfd9fdcb2083908e48c56b
+-- @bsb-hash sha256:63163178d88f8227871b740e0ad2564b673248d35bfeb8594d78fdd217d60edf
 -- Documents and chunks for retrieval with an embedding and a tsvector each, scoped to an organization, agent, project, chat, user or record (subject) and grouped into collections with a visibility, a priority and grants, plus system documents shared with every tenant; hybrid search with reciprocal rank fusion, chunks that keep their embedding when unchanged, and an embed job per document when jobs is installed. With ai-files and jobs, queue_knowledge_file ingests a file through a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4717,10 +4717,10 @@ declare
   v_filters jsonb := coalesce(page_knowledge_documents.filters, '{}'::jsonb);
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
-  v_collection text := nullif(coalesce(v_filters #>> '{collectionId,0}', v_filters ->> 'collectionId'), '');
-  v_scope_id text := nullif(coalesce(v_filters #>> '{scopeId,0}', v_filters ->> 'scopeId'), '');
-  v_subject_type text := nullif(coalesce(v_filters #>> '{subjectType,0}', v_filters ->> 'subjectType'), '');
-  v_subject_id text := nullif(coalesce(v_filters #>> '{subjectId,0}', v_filters ->> 'subjectId'), '');
+  v_collection text := nullif(case when jsonb_typeof(v_filters -> 'collectionId') = 'array' then v_filters #>> '{collectionId,0}' else v_filters ->> 'collectionId' end, '');
+  v_scope_id text := nullif(case when jsonb_typeof(v_filters -> 'scopeId') = 'array' then v_filters #>> '{scopeId,0}' else v_filters ->> 'scopeId' end, '');
+  v_subject_type text := nullif(case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then v_filters #>> '{subjectType,0}' else v_filters ->> 'subjectType' end, '');
+  v_subject_id text := nullif(case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then v_filters #>> '{subjectId,0}' else v_filters ->> 'subjectId' end, '');
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
   v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
@@ -5451,7 +5451,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
 -- @bsb-block knowledge@7 managed
--- @bsb-hash sha256:0e8c02e6085cdae450a6c4aa5ce242c1906ddd078adce49fe4df9c36b70c844f
+-- @bsb-hash sha256:79dd220994c72c976c5bf16ced69a58cd849ad791b0b6c65b2ee0fe4126c4666
 -- Documents and chunks for retrieval with an embedding and a tsvector each, scoped to an organization, agent, project, chat, user or record (subject) and grouped into collections with a visibility, a priority and grants, plus system documents shared with every tenant; hybrid search with reciprocal rank fusion, chunks that keep their embedding when unchanged, and an embed job per document when jobs is installed. With ai-files and jobs, queue_knowledge_file ingests a file through a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6203,10 +6203,10 @@ declare
   v_filters jsonb := coalesce(page_knowledge_documents.filters, '{}'::jsonb);
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
-  v_collection text := nullif(coalesce(v_filters #>> '{collectionId,0}', v_filters ->> 'collectionId'), '');
-  v_scope_id text := nullif(coalesce(v_filters #>> '{scopeId,0}', v_filters ->> 'scopeId'), '');
-  v_subject_type text := nullif(coalesce(v_filters #>> '{subjectType,0}', v_filters ->> 'subjectType'), '');
-  v_subject_id text := nullif(coalesce(v_filters #>> '{subjectId,0}', v_filters ->> 'subjectId'), '');
+  v_collection text := nullif(case when jsonb_typeof(v_filters -> 'collectionId') = 'array' then v_filters #>> '{collectionId,0}' else v_filters ->> 'collectionId' end, '');
+  v_scope_id text := nullif(case when jsonb_typeof(v_filters -> 'scopeId') = 'array' then v_filters #>> '{scopeId,0}' else v_filters ->> 'scopeId' end, '');
+  v_subject_type text := nullif(case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then v_filters #>> '{subjectType,0}' else v_filters ->> 'subjectType' end, '');
+  v_subject_id text := nullif(case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then v_filters #>> '{subjectId,0}' else v_filters ->> 'subjectId' end, '');
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
   v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
@@ -6733,7 +6733,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
 -- @bsb-block knowledge@7 managed
--- @bsb-hash sha256:b87791a098dee6d3f32df99cafd5161259c6b9007dc88bd59035323e1fb71102
+-- @bsb-hash sha256:5585bca9a109da5024bd949567a1ef4cff8e4a32086519b935a979db31791e97
 -- Documents and chunks for retrieval with an embedding and a tsvector each, scoped to an organization, agent, project, chat, user or record (subject) and grouped into collections with a visibility, a priority and grants, plus system documents shared with every tenant; hybrid search with reciprocal rank fusion, chunks that keep their embedding when unchanged, and an embed job per document when jobs is installed. With ai-files and jobs, queue_knowledge_file ingests a file through a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7501,10 +7501,10 @@ declare
   v_filters jsonb := coalesce(page_knowledge_documents.filters, '{}'::jsonb);
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
-  v_collection text := nullif(coalesce(v_filters #>> '{collectionId,0}', v_filters ->> 'collectionId'), '');
-  v_scope_id text := nullif(coalesce(v_filters #>> '{scopeId,0}', v_filters ->> 'scopeId'), '');
-  v_subject_type text := nullif(coalesce(v_filters #>> '{subjectType,0}', v_filters ->> 'subjectType'), '');
-  v_subject_id text := nullif(coalesce(v_filters #>> '{subjectId,0}', v_filters ->> 'subjectId'), '');
+  v_collection text := nullif(case when jsonb_typeof(v_filters -> 'collectionId') = 'array' then v_filters #>> '{collectionId,0}' else v_filters ->> 'collectionId' end, '');
+  v_scope_id text := nullif(case when jsonb_typeof(v_filters -> 'scopeId') = 'array' then v_filters #>> '{scopeId,0}' else v_filters ->> 'scopeId' end, '');
+  v_subject_type text := nullif(case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then v_filters #>> '{subjectType,0}' else v_filters ->> 'subjectType' end, '');
+  v_subject_id text := nullif(case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then v_filters #>> '{subjectId,0}' else v_filters ->> 'subjectId' end, '');
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
   v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';

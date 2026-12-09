@@ -1,6 +1,6 @@
 -- better-supabase module: rfqs
 -- @bsb-block rfqs@1 managed
--- @bsb-hash sha256:072adb979ebbe124bf00a6bd9dd2ecb16040a1dc9a1689cb3c5a34f8446cd790
+-- @bsb-hash sha256:5eaff17f428a64dbff189a19a91ee0e1732b4d572c29585c4448c47e38af51e9
 -- Requests for quotation to invited suppliers, their quotes per line, a side by side comparison and an award that marks the winner and can create the purchase order.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -575,7 +575,7 @@ begin
   if coalesce(trim(invite_rfq_supplier.supplier_type), '') = '' or coalesce(trim(invite_rfq_supplier.supplier_id), '') = '' then
     raise exception 'a supplier needs a type and an id' using errcode = '22023', hint = 'RFQ_INVALID';
   end if;
-  if not exists (select 1 from (select p."roles", p."supplier_status" from "better_supabase"."companies" p where p."id"::text = invite_rfq_supplier.supplier_id and p."tenant_id" = v_row."tenant_id" and p."merged_into" is null union all select p."roles", p."supplier_status" from "better_supabase"."people" p where p."id"::text = invite_rfq_supplier.supplier_id and p."tenant_id" = v_row."tenant_id" and p."merged_into" is null) s(roles, status) where (s.roles is null or cardinality(s.roles) = 0 or 'supplier' = any(s.roles)) and s.status is distinct from 'blocked') then
+  if not exists (select 1 from (select p."roles", p."supplier_status" from "better_supabase"."companies" p where p."id" = better_supabase.try_column_type(invite_rfq_supplier.supplier_id, (null::"better_supabase"."companies")."id") and p."tenant_id" = v_row."tenant_id" and p."merged_into" is null union all select p."roles", p."supplier_status" from "better_supabase"."people" p where p."id" = better_supabase.try_column_type(invite_rfq_supplier.supplier_id, (null::"better_supabase"."people")."id") and p."tenant_id" = v_row."tenant_id" and p."merged_into" is null) s(roles, status) where (s.roles is null or cardinality(s.roles) = 0 or 'supplier' = any(s.roles)) and s.status is distinct from 'blocked') then
     raise exception 'the supplier is not an active supplier in contacts' using errcode = '22023', hint = 'RFQ_SUPPLIER_INVALID';
   end if;
   begin

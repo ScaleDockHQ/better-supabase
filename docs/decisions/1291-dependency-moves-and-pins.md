@@ -108,7 +108,7 @@ Checked against `pnpm-workspace.yaml` and the source on 2026-12-06.
 | `ai`                 | 7.1.0                                                                                                    | `>=7.0.184 <8`                                                  |
 | `@ai-sdk/*`          | anthropic 4.0.114, harness 1.0.202, mcp 2.0.110, react 4.0.195, sandbox-vercel 1.0.202, workflow 2.0.122 | floors trail the pins (harness at its pin), next major excluded |
 | Supabase CLI         | `supabase` 3.5.0 (`SUPABASE_CLI_TESTED` 3.5.0)                                                           | floor 3.3.0                                                     |
-| Next.js              | `next`, `@next/env`, `@next/playwright` 16.5.0                                                           | `>=16.4.6 <17`                                                  |
+| Next.js              | `next`, `@next/env`, `@next/playwright` 16.5.1                                                           | `>=16.4.6 <17`                                                  |
 | ultracite            | 8.3.2                                                                                                    | none                                                            |
 | supports-color       | 11.0.0, one copy by override                                                                             | none                                                            |
 | Expo                 | `expo` 58.1.1, `expo-router` 58.0.34, `expo-server` 58.1.1, `react-native` 0.88.1                        | `expo-server >=58.1.0 <59`                                      |

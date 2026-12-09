@@ -64,14 +64,20 @@ A line's VAT category is its `taxCode` when that is a UNCL 5305 code (`S`,
 and `Z` for 0. The exempt categories need a 0 rate and get a default
 exemption reason, such as `VATEX-EU-AE` for a reverse charge.
 
-The totals follow EN 16931: VAT counts once per category and rate, and the
-discount on the whole invoice is spread over the categories by their net
-amount. The block counts tax per line, so the two can differ by a cent; that
-cent goes into the rounding amount (BT-114), and the payable amount stays
-the invoice's total. `toUbl` throws when the invoice's prices include tax,
-since EN 16931 states net prices, and when the total doesn't follow from the
-lines. Charges added after issue, such as dunning fees, are not part of the
-document.
+The totals are the invoice's own, to the cent. The invoices block rounds
+each line's tax on its own, and the VAT breakdown sums that tax per category
+and rate, which EN 16931 accepts within one currency unit of the taxable
+amount times the rate (BR-CO-17). The discount on the whole invoice is spread
+over the categories by their net amount, the way the block spreads it. A total
+that differs from the subtotal plus tax by a few cents goes into the rounding
+amount (BT-114), and the payable amount stays the invoice's total.
+
+`toUbl` throws a `TypeError` when the invoice's prices include tax, since EN
+16931 states net prices, and when its subtotal, tax or total doesn't follow
+from the lines. It also throws when the invoice has charges added after issue,
+such as dunning fees, since the issued document can't state them: bill a
+charge on an invoice of its own, or leave out `charges` and `chargedTotal` to
+write the invoice as it was issued.
 
 ## Validate
 

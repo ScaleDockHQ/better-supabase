@@ -6,7 +6,7 @@ import { redirect } from "@/i18n/navigation";
 // waiting on uncached work; tests/instant-routes.spec.ts checks it in a build.
 export const instant = true;
 
-export default function SettingsIndex() {
+export default function SettingsIndex(): never {
   const locale = useLocale();
 
   redirect({ href: "/settings/profile", locale });

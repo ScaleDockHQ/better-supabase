@@ -1,6 +1,6 @@
 -- better-supabase module: channels
 -- @bsb-block channels@1 managed
--- @bsb-hash sha256:a2ecfc91120873f9d751c81f9bfddf80627b2b947465f26e4da967f7328962ce
+-- @bsb-hash sha256:ff0003e0910eb58ad495e0739bc84b8c3e7a30408e6a174aa295061983eef9c8
 -- Named conversations on the messaging core: public channels anyone in the tenant reads and joins, private ones for their members, each with a topic, a purpose and an optional linked record. Create, rename, join, leave and browse; messages, threads, typing and read markers come from messaging.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -403,8 +403,8 @@ begin
       select (case v_facet when 'visibility' then (x."visibility")::text end) as v
       from "better_supabase"."channels" x
       where x."tenant_id" = page_channels.tenant
-        and exists (select 1 from "better_supabase"."conversations" c where c."id" = x."id" and (coalesce(nullif(coalesce(v_filters #>> '{includeArchived,0}', v_filters ->> 'includeArchived'), '') = 'true', false) or c."archived_at" is null))
-        and (coalesce(nullif(coalesce(v_filters #>> '{browse,0}', v_filters ->> 'browse'), '') = 'true', false) or exists (select 1 from "better_supabase"."conversation_members" k where k."conversation_id" = x."id" and k."user_id" = auth.uid()))
+        and exists (select 1 from "better_supabase"."conversations" c where c."id" = x."id" and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or c."archived_at" is null))
+        and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'browse') = 'array' then v_filters #>> '{browse,0}' else v_filters ->> 'browse' end, '') = 'true', false) or exists (select 1 from "better_supabase"."conversation_members" k where k."conversation_id" = x."id" and k."user_id" = auth.uid()))
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or x."visibility"::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."topic" ilike v_search or x."purpose" ilike v_search)
       limit v_total_cap + 1
@@ -421,8 +421,8 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."channels" x
       where x."tenant_id" = page_channels.tenant
-        and exists (select 1 from "better_supabase"."conversations" c where c."id" = x."id" and (coalesce(nullif(coalesce(v_filters #>> '{includeArchived,0}', v_filters ->> 'includeArchived'), '') = 'true', false) or c."archived_at" is null))
-        and (coalesce(nullif(coalesce(v_filters #>> '{browse,0}', v_filters ->> 'browse'), '') = 'true', false) or exists (select 1 from "better_supabase"."conversation_members" k where k."conversation_id" = x."id" and k."user_id" = auth.uid()))
+        and exists (select 1 from "better_supabase"."conversations" c where c."id" = x."id" and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or c."archived_at" is null))
+        and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'browse') = 'array' then v_filters #>> '{browse,0}' else v_filters ->> 'browse' end, '') = 'true', false) or exists (select 1 from "better_supabase"."conversation_members" k where k."conversation_id" = x."id" and k."user_id" = auth.uid()))
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or x."visibility"::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."topic" ilike v_search or x."purpose" ilike v_search)
       limit v_total_cap + 1
@@ -453,8 +453,8 @@ begin
     from (
       select * from "better_supabase"."channels" x
       where x."tenant_id" = page_channels.tenant
-        and exists (select 1 from "better_supabase"."conversations" c where c."id" = x."id" and (coalesce(nullif(coalesce(v_filters #>> '{includeArchived,0}', v_filters ->> 'includeArchived'), '') = 'true', false) or c."archived_at" is null))
-        and (coalesce(nullif(coalesce(v_filters #>> '{browse,0}', v_filters ->> 'browse'), '') = 'true', false) or exists (select 1 from "better_supabase"."conversation_members" k where k."conversation_id" = x."id" and k."user_id" = auth.uid()))
+        and exists (select 1 from "better_supabase"."conversations" c where c."id" = x."id" and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or c."archived_at" is null))
+        and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'browse') = 'array' then v_filters #>> '{browse,0}' else v_filters ->> 'browse' end, '') = 'true', false) or exists (select 1 from "better_supabase"."conversation_members" k where k."conversation_id" = x."id" and k."user_id" = auth.uid()))
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or x."visibility"::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."topic" ilike v_search or x."purpose" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
@@ -480,8 +480,8 @@ begin
     from (
       select * from "better_supabase"."channels" x
       where x."tenant_id" = page_channels.tenant
-        and exists (select 1 from "better_supabase"."conversations" c where c."id" = x."id" and (coalesce(nullif(coalesce(v_filters #>> '{includeArchived,0}', v_filters ->> 'includeArchived'), '') = 'true', false) or c."archived_at" is null))
-        and (coalesce(nullif(coalesce(v_filters #>> '{browse,0}', v_filters ->> 'browse'), '') = 'true', false) or exists (select 1 from "better_supabase"."conversation_members" k where k."conversation_id" = x."id" and k."user_id" = auth.uid()))
+        and exists (select 1 from "better_supabase"."conversations" c where c."id" = x."id" and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or c."archived_at" is null))
+        and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'browse') = 'array' then v_filters #>> '{browse,0}' else v_filters ->> 'browse' end, '') = 'true', false) or exists (select 1 from "better_supabase"."conversation_members" k where k."conversation_id" = x."id" and k."user_id" = auth.uid()))
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or x."visibility"::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."topic" ilike v_search or x."purpose" ilike v_search)
         and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
@@ -507,8 +507,8 @@ begin
     from (
       select * from "better_supabase"."channels" x
       where x."tenant_id" = page_channels.tenant
-        and exists (select 1 from "better_supabase"."conversations" c where c."id" = x."id" and (coalesce(nullif(coalesce(v_filters #>> '{includeArchived,0}', v_filters ->> 'includeArchived'), '') = 'true', false) or c."archived_at" is null))
-        and (coalesce(nullif(coalesce(v_filters #>> '{browse,0}', v_filters ->> 'browse'), '') = 'true', false) or exists (select 1 from "better_supabase"."conversation_members" k where k."conversation_id" = x."id" and k."user_id" = auth.uid()))
+        and exists (select 1 from "better_supabase"."conversations" c where c."id" = x."id" and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or c."archived_at" is null))
+        and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'browse') = 'array' then v_filters #>> '{browse,0}' else v_filters ->> 'browse' end, '') = 'true', false) or exists (select 1 from "better_supabase"."conversation_members" k where k."conversation_id" = x."id" and k."user_id" = auth.uid()))
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or x."visibility"::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."topic" ilike v_search or x."purpose" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
@@ -534,8 +534,8 @@ begin
     from (
       select * from "better_supabase"."channels" x
       where x."tenant_id" = page_channels.tenant
-        and exists (select 1 from "better_supabase"."conversations" c where c."id" = x."id" and (coalesce(nullif(coalesce(v_filters #>> '{includeArchived,0}', v_filters ->> 'includeArchived'), '') = 'true', false) or c."archived_at" is null))
-        and (coalesce(nullif(coalesce(v_filters #>> '{browse,0}', v_filters ->> 'browse'), '') = 'true', false) or exists (select 1 from "better_supabase"."conversation_members" k where k."conversation_id" = x."id" and k."user_id" = auth.uid()))
+        and exists (select 1 from "better_supabase"."conversations" c where c."id" = x."id" and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or c."archived_at" is null))
+        and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'browse') = 'array' then v_filters #>> '{browse,0}' else v_filters ->> 'browse' end, '') = 'true', false) or exists (select 1 from "better_supabase"."conversation_members" k where k."conversation_id" = x."id" and k."user_id" = auth.uid()))
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or x."visibility"::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."topic" ilike v_search or x."purpose" ilike v_search)
         and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
@@ -561,8 +561,8 @@ begin
     from (
       select * from "better_supabase"."channels" x
       where x."tenant_id" = page_channels.tenant
-        and exists (select 1 from "better_supabase"."conversations" c where c."id" = x."id" and (coalesce(nullif(coalesce(v_filters #>> '{includeArchived,0}', v_filters ->> 'includeArchived'), '') = 'true', false) or c."archived_at" is null))
-        and (coalesce(nullif(coalesce(v_filters #>> '{browse,0}', v_filters ->> 'browse'), '') = 'true', false) or exists (select 1 from "better_supabase"."conversation_members" k where k."conversation_id" = x."id" and k."user_id" = auth.uid()))
+        and exists (select 1 from "better_supabase"."conversations" c where c."id" = x."id" and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or c."archived_at" is null))
+        and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'browse') = 'array' then v_filters #>> '{browse,0}' else v_filters ->> 'browse' end, '') = 'true', false) or exists (select 1 from "better_supabase"."conversation_members" k where k."conversation_id" = x."id" and k."user_id" = auth.uid()))
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or x."visibility"::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."topic" ilike v_search or x."purpose" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -588,8 +588,8 @@ begin
     from (
       select * from "better_supabase"."channels" x
       where x."tenant_id" = page_channels.tenant
-        and exists (select 1 from "better_supabase"."conversations" c where c."id" = x."id" and (coalesce(nullif(coalesce(v_filters #>> '{includeArchived,0}', v_filters ->> 'includeArchived'), '') = 'true', false) or c."archived_at" is null))
-        and (coalesce(nullif(coalesce(v_filters #>> '{browse,0}', v_filters ->> 'browse'), '') = 'true', false) or exists (select 1 from "better_supabase"."conversation_members" k where k."conversation_id" = x."id" and k."user_id" = auth.uid()))
+        and exists (select 1 from "better_supabase"."conversations" c where c."id" = x."id" and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or c."archived_at" is null))
+        and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'browse') = 'array' then v_filters #>> '{browse,0}' else v_filters ->> 'browse' end, '') = 'true', false) or exists (select 1 from "better_supabase"."conversation_members" k where k."conversation_id" = x."id" and k."user_id" = auth.uid()))
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or x."visibility"::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."topic" ilike v_search or x."purpose" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
@@ -615,8 +615,8 @@ begin
     from (
       select * from "better_supabase"."channels" x
       where x."tenant_id" = page_channels.tenant
-        and exists (select 1 from "better_supabase"."conversations" c where c."id" = x."id" and (coalesce(nullif(coalesce(v_filters #>> '{includeArchived,0}', v_filters ->> 'includeArchived'), '') = 'true', false) or c."archived_at" is null))
-        and (coalesce(nullif(coalesce(v_filters #>> '{browse,0}', v_filters ->> 'browse'), '') = 'true', false) or exists (select 1 from "better_supabase"."conversation_members" k where k."conversation_id" = x."id" and k."user_id" = auth.uid()))
+        and exists (select 1 from "better_supabase"."conversations" c where c."id" = x."id" and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or c."archived_at" is null))
+        and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'browse') = 'array' then v_filters #>> '{browse,0}' else v_filters ->> 'browse' end, '') = 'true', false) or exists (select 1 from "better_supabase"."conversation_members" k where k."conversation_id" = x."id" and k."user_id" = auth.uid()))
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or x."visibility"::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."topic" ilike v_search or x."purpose" ilike v_search)
         and (v_after is null or (coalesce((select c."last_message_at" from "better_supabase"."conversations" c where c."id" = x."id"), 'epoch'::timestamptz), x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -642,8 +642,8 @@ begin
     from (
       select * from "better_supabase"."channels" x
       where x."tenant_id" = page_channels.tenant
-        and exists (select 1 from "better_supabase"."conversations" c where c."id" = x."id" and (coalesce(nullif(coalesce(v_filters #>> '{includeArchived,0}', v_filters ->> 'includeArchived'), '') = 'true', false) or c."archived_at" is null))
-        and (coalesce(nullif(coalesce(v_filters #>> '{browse,0}', v_filters ->> 'browse'), '') = 'true', false) or exists (select 1 from "better_supabase"."conversation_members" k where k."conversation_id" = x."id" and k."user_id" = auth.uid()))
+        and exists (select 1 from "better_supabase"."conversations" c where c."id" = x."id" and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or c."archived_at" is null))
+        and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'browse') = 'array' then v_filters #>> '{browse,0}' else v_filters ->> 'browse' end, '') = 'true', false) or exists (select 1 from "better_supabase"."conversation_members" k where k."conversation_id" = x."id" and k."user_id" = auth.uid()))
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or x."visibility"::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."topic" ilike v_search or x."purpose" ilike v_search)
         and (v_after is null or (coalesce((select c."last_message_at" from "better_supabase"."conversations" c where c."id" = x."id"), 'epoch'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce((select c."last_message_at" from "better_supabase"."conversations" c where c."id" = x."id"), 'epoch'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce((select c."last_message_at" from "better_supabase"."conversations" c where c."id" = x."id"), 'epoch'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
@@ -659,8 +659,8 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."channels" x
       where x."tenant_id" = page_channels.tenant
-        and exists (select 1 from "better_supabase"."conversations" c where c."id" = x."id" and (coalesce(nullif(coalesce(v_filters #>> '{includeArchived,0}', v_filters ->> 'includeArchived'), '') = 'true', false) or c."archived_at" is null))
-        and (coalesce(nullif(coalesce(v_filters #>> '{browse,0}', v_filters ->> 'browse'), '') = 'true', false) or exists (select 1 from "better_supabase"."conversation_members" k where k."conversation_id" = x."id" and k."user_id" = auth.uid()))
+        and exists (select 1 from "better_supabase"."conversations" c where c."id" = x."id" and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or c."archived_at" is null))
+        and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'browse') = 'array' then v_filters #>> '{browse,0}' else v_filters ->> 'browse' end, '') = 'true', false) or exists (select 1 from "better_supabase"."conversation_members" k where k."conversation_id" = x."id" and k."user_id" = auth.uid()))
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or x."visibility"::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."topic" ilike v_search or x."purpose" ilike v_search)
       limit v_total_cap + 1
