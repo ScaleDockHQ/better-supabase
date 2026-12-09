@@ -1,6 +1,6 @@
 -- better-supabase module: leave
 -- @bsb-block leave@3 managed
--- @bsb-hash sha256:120a749f190918b3ece8be540199be8a6e2330eda6d8cdcfb9a25aac684c2049
+-- @bsb-hash sha256:31a6ab321bbafaf0347b56fd7207d81b4d0e39b57d6b3113d65e5a4e6bc14177
 -- Leave types, requests that go through approvals, and a balance ledger per member and year with accruals, adjustments and a year-end carryover. With employees, requests carry the employee_id of their member, or belong to an employee with owner "employee". Balances can live in the app's own table of signed amounts instead of the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1241,11 +1241,11 @@ as $$
 declare
   v_filters jsonb := coalesce(page_leave_requests.filters, '{}'::jsonb);
   v_reader boolean := coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_leave_requests.tenant, 'leave.read'), false);
-  v_everyone boolean := coalesce(nullif(coalesce(v_filters #>> '{everyone,0}', v_filters ->> 'everyone'), '')::boolean, false);
-  v_user_arg uuid := nullif(coalesce(v_filters #>> '{userId,0}', v_filters ->> 'userId'), '')::uuid;
-  v_employee_arg uuid := nullif(coalesce(v_filters #>> '{employeeId,0}', v_filters ->> 'employeeId'), '')::uuid;
-  v_from date := nullif(coalesce(v_filters #>> '{from,0}', v_filters ->> 'from'), '')::date;
-  v_to date := nullif(coalesce(v_filters #>> '{to,0}', v_filters ->> 'to'), '')::date;
+  v_everyone boolean := coalesce(nullif(case when jsonb_typeof(v_filters -> 'everyone') = 'array' then v_filters #>> '{everyone,0}' else v_filters ->> 'everyone' end, '')::boolean, false);
+  v_user_arg uuid := nullif(case when jsonb_typeof(v_filters -> 'userId') = 'array' then v_filters #>> '{userId,0}' else v_filters ->> 'userId' end, '')::uuid;
+  v_employee_arg uuid := nullif(case when jsonb_typeof(v_filters -> 'employeeId') = 'array' then v_filters #>> '{employeeId,0}' else v_filters ->> 'employeeId' end, '')::uuid;
+  v_from date := nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '')::date;
+  v_to date := nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '')::date;
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 100), 1), 500);

@@ -1,6 +1,6 @@
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:3e8bb209f6d1f2800ffa3e26e26b86d4535bda394faedf41711ea3fb635c6306
+-- @bsb-hash sha256:fca4bc42f8f25c43e74e7c5ab19232614435e15ba6641c69ca3fa0b9621a6bc3
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3354,7 +3354,8 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select x."tenant_id" as tenant, x."location_id" as location, x."status" as status,
-    x."supplier_type" as supplier_type, x."supplier_id" as supplier_id, x."currency" as currency
+    x."supplier_type" as supplier_type, x."supplier_id" as supplier_id, x."currency" as currency,
+    x."origin_type" is not distinct from 'order' and x."origin_id" is not null as drop_ship
   into v_row from "better_supabase"."purchase_orders" x where x."id" = place_purchase_order.purchase_order for update;
   if not found then
     raise exception 'purchase order not found' using errcode = 'P0002', hint = 'INVENTORY_PURCHASE_ORDER_NOT_FOUND';
@@ -3416,7 +3417,8 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select x."tenant_id" as tenant, x."location_id" as location, x."status" as status,
-    x."supplier_type" as supplier_type, x."supplier_id" as supplier_id, x."currency" as currency
+    x."supplier_type" as supplier_type, x."supplier_id" as supplier_id, x."currency" as currency,
+    x."origin_type" is not distinct from 'order' and x."origin_id" is not null as drop_ship
   into v_row from "better_supabase"."purchase_orders" x where x."id" = receive_purchase_order.purchase_order for update;
   if not found then
     raise exception 'purchase order not found' using errcode = 'P0002', hint = 'INVENTORY_PURCHASE_ORDER_NOT_FOUND';
@@ -3459,7 +3461,11 @@ begin
     update "better_supabase"."purchase_order_lines" y set "quantity_received" = y."quantity_received" + v_line.quantity where y."id" = v_line.id;
     update "better_supabase"."stock_levels" x set "incoming" = greatest(x."incoming" - v_line.quantity, 0), "updated_at" = now()
     where x."variant_id" = v_line.variant and x."location_id" = v_row.location;
-    perform "better_supabase"."move_stock"(v_row.tenant, v_line.variant, v_row.location, v_line.quantity, 'receipt', 'purchase_order', receive_purchase_order.purchase_order::text, null, v_line.detail || jsonb_build_object('unitCost', v_line.unit_cost::text, 'currency', v_row.currency::text));
+    if v_row.drop_ship then
+      perform "better_supabase"."receive_drop_ship"(receive_purchase_order.purchase_order, v_line.variant, v_line.quantity);
+    else
+      perform "better_supabase"."move_stock"(v_row.tenant, v_line.variant, v_row.location, v_line.quantity, 'receipt', 'purchase_order', receive_purchase_order.purchase_order::text, null, v_line.detail || jsonb_build_object('unitCost', v_line.unit_cost::text, 'currency', v_row.currency::text));
+    end if;
     insert into "better_supabase"."inventory_receipt_lines" ("tenant_id", "receipt_id", "purchase_order_line_id", "variant_id", "quantity", "unit_cost", "detail")
     values (v_row.tenant, v_receipt, v_line.id, v_line.variant, v_line.quantity, v_line.unit_cost, nullif(v_line.detail, '{}'::jsonb));
   end loop;
@@ -3501,7 +3507,8 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select x."tenant_id" as tenant, x."location_id" as location, x."status" as status,
-    x."supplier_type" as supplier_type, x."supplier_id" as supplier_id, x."currency" as currency
+    x."supplier_type" as supplier_type, x."supplier_id" as supplier_id, x."currency" as currency,
+    x."origin_type" is not distinct from 'order' and x."origin_id" is not null as drop_ship
   into v_row from "better_supabase"."purchase_orders" x where x."id" = cancel_purchase_order_quantity.purchase_order for update;
   if not found then
     raise exception 'purchase order not found' using errcode = 'P0002', hint = 'INVENTORY_PURCHASE_ORDER_NOT_FOUND';
@@ -3568,7 +3575,8 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select x."tenant_id" as tenant, x."location_id" as location, x."status" as status,
-    x."supplier_type" as supplier_type, x."supplier_id" as supplier_id, x."currency" as currency
+    x."supplier_type" as supplier_type, x."supplier_id" as supplier_id, x."currency" as currency,
+    x."origin_type" is not distinct from 'order' and x."origin_id" is not null as drop_ship
   into v_row from "better_supabase"."purchase_orders" x where x."id" = cancel_purchase_order.purchase_order for update;
   if not found then
     raise exception 'purchase order not found' using errcode = 'P0002', hint = 'INVENTORY_PURCHASE_ORDER_NOT_FOUND';
