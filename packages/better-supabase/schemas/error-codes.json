@@ -2662,6 +2662,10 @@
     "message": "a worker holds a chunk of this dry run; process a dry run with process_import_dry_run only"
   },
   {
+    "code": "IMPORT_ENTRY_POSTED",
+    "message": "the entry is posted, so the import leaves it as it is; reverse it to change it"
+  },
+  {
     "code": "IMPORT_FORBIDDEN",
     "message": "not allowed to check this import"
   },

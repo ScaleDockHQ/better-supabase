@@ -7,6 +7,7 @@ import { sqlString } from "../../core/template.ts";
 import { booksAccounting } from "../accounting-sources-sql.ts";
 import { int8Text } from "../money-sql.ts";
 import { assignNumberSql } from "../numbering-sql.ts";
+import { recordGuard } from "../record-guard.ts";
 import { entityType } from "../resolved-names.ts";
 import {
   fail,
@@ -17,7 +18,7 @@ import {
 } from "../shared.ts";
 import { watchSql } from "../watch-sql.ts";
 import { asText } from "./over-app.ts";
-import { actorPayload } from "./tasks-coordination-shared.ts";
+import { actorPayload, TASK_MISSING } from "./tasks-coordination-shared.ts";
 import {
   claimReadSql,
   coordinationSql,
@@ -1308,8 +1309,9 @@ declare
 begin
   select * into v_src from ${t("items")} x where x.${w("id")} = clone_task.source;
   if not found then
-    ${fail("TASK_NOT_FOUND", "no such work item", "P0002")}
+    ${TASK_MISSING}
   end if;
+  ${recordGuard({ scope: ctx.scope, tenant: `v_src.${w("tenant")}`, read: { test: (id) => `(${ctx.scope.can(id, n.read)} or ${owned})` }, missing: TASK_MISSING, forbidden: TASK_MISSING, service: n.service })}
   ${cloneTenant(ctx, { fn: "clone_task", code: "TASK_FORBIDDEN", source: "v_src", tenant: w("tenant"), owned, service: n.service, can: n.create, message: "not allowed to change work items" })}
   ${ctx.hook("before_task_clone", [
     ["uuid", "clone_task.source"],

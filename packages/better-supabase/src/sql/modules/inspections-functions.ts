@@ -40,6 +40,9 @@ function programFunctions(ctx: BlockSqlContext, q: InspectionsSql): string {
   if not found then
     ${q.programMissing}
   end if;
+  if not ${q.allowed(`v_row.${p("tenant")}`, q.read)} then
+    ${q.programMissing}
+  end if;
   if not ${q.allowed(`v_row.${p("tenant")}`, q.manage)} then
     ${q.forbidden("not allowed to manage audit programmes")}
   end if;`;
@@ -284,12 +287,16 @@ function inspectionChecks(q: InspectionsSql, src: string): string {
   end if;`;
 }
 
-/** Loads `v_row` by `func.inspection_id` for update. */
+/**
+ * Loads `v_row` by `func.inspection_id` for update. A caller who doesn't see
+ * the inspection (a reader of the organization, or a member of it, as the
+ * select policy says) gets the answer of a missing one.
+ */
 function load(q: InspectionsSql, func: string): string {
   const { i, inspections } = q;
 
   return `select * into v_row from ${inspections} x where x.${i("id")} = ${func}.inspection_id for update;
-  if not found then
+  if not found or not ${q.sees(`v_row.${i("tenant")}`, `v_row.${i("id")}`)} then
     ${q.missing}
   end if;`;
 }

@@ -1,6 +1,40 @@
 import type { BlockSqlContext } from "../context.ts";
 
+import { recordGuard } from "../record-guard.ts";
 import { fail, SERVICE_CALLER, userGrant } from "../shared.ts";
+
+/**
+ * After a lookup by id: runs `missing`, what the function runs for an id that
+ * doesn't exist, for a caller who fails `seen`, the block's read rule for the
+ * record in `tenant`.
+ */
+export function hidden(
+  ctx: BlockSqlContext,
+  tenant: string,
+  seen: string,
+  missing: string,
+): string {
+  return recordGuard({
+    scope: ctx.scope,
+    tenant,
+    read: { test: () => seen },
+    missing,
+    forbidden: missing,
+    service: SERVICE_CALLER,
+  });
+}
+
+/**
+ * Whether the caller sees submission `row`, as the submissions' select policy
+ * decides: a reviewer of its organization, or its respondent.
+ */
+export function submissionSeen(
+  ctx: BlockSqlContext,
+  review: string,
+  row: string,
+): string {
+  return `(${ctx.can("tenant", `${row}.${ctx.col("submissions", "tenant")}`, review)} or coalesce(${row}.${ctx.col("submissions", "respondent")} = auth.uid(), false))`;
+}
 
 /** What `archiveFunctions` takes from the forms module's builders. */
 export interface FormArchiveParts {
@@ -55,6 +89,7 @@ begin
   if not found then
     ${parts.submissionNotFound}
   end if;
+  ${hidden(ctx, `v_row.${s("tenant")}`, submissionSeen(ctx, review, "v_row"), parts.submissionNotFound)}
   if not (${SERVICE_CALLER} or ${ctx.can("tenant", `v_row.${s("tenant")}`, review)}) then
     ${fail("FORM_FORBIDDEN", `not allowed to ${verb} submissions`)}
   end if;

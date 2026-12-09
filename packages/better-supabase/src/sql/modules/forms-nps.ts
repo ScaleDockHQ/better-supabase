@@ -3,6 +3,7 @@ import type { BlockSqlContext } from "../context.ts";
 import { NPS_MAX } from "../../core/contracts/form-definition.ts";
 import { sqlString } from "../../core/template.ts";
 import { fail, SERVICE_CALLER, userGrant } from "../shared.ts";
+import { hidden } from "./forms-archive.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 
 /** The periods `form_nps` groups answers by, in UTC. */
@@ -35,6 +36,8 @@ export function formNpsFunction(ctx: BlockSqlContext): string {
   const s = (column: string): string => ctx.col("submissions", column);
   const fn = (name: string): string => ctx.fn(name);
   const review = ctx.permission("review", OPERATIONS["forms.review"]);
+  const read = ctx.permission("read", OPERATIONS["forms.read"]);
+  const notFound = fail("FORM_NOT_FOUND", "form not found", "P0002");
 
   return `
 -- The Net Promoter Score of an nps field (the current version's first one by
@@ -55,8 +58,9 @@ declare
 begin
   select * into v_form from ${forms} x where x.${f("id")} = form_nps.form_id;
   if not found then
-    ${fail("FORM_NOT_FOUND", "form not found", "P0002")}
+    ${notFound}
   end if;
+  ${hidden(ctx, `v_form.${f("tenant")}`, ctx.can("tenant", `v_form.${f("tenant")}`, read), notFound)}
   if not (${SERVICE_CALLER} or ${ctx.can("tenant", `v_form.${f("tenant")}`, review)}) then
     ${fail("FORM_FORBIDDEN", "not allowed to read this form's results")}
   end if;
