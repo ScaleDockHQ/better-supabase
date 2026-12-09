@@ -427,6 +427,41 @@ const isNotFound = (event: BodyEvent): boolean =>
   event.code === "P0002" ||
   event.hint.endsWith("NOT_FOUND");
 
+/**
+ * When `event`, a refusal, sits in a branch that only a caller with some access
+ * enters, and the outer branch then answers everyone else (`if not <write> then
+ * if <read> then raise ...; end if; raise <not found>; end if;`), the answer a
+ * caller without access gets: the code and hint of that raise, or the return.
+ */
+function fallbackOf(fn: ParsedFunction, event: BodyEvent): string | undefined {
+  if (!asksAccess(event.condition) || /^\s*not\b/i.test(event.condition)) {
+    return undefined;
+  }
+
+  const after =
+    /^[^;]*;\s*end\s+if\s*;\s*(raise\s+exception\b[^;]*;|return\b[^;]*;)/i.exec(
+      masked(fn.body).slice(event.at),
+    );
+
+  if (after === null) {
+    return undefined;
+  }
+
+  const end = event.at + after[0].length;
+  const text = fn.body.slice(end - after[1]!.length, end);
+
+  if (/^return\b/i.test(text)) {
+    return text.replaceAll(/\s+/g, " ").replace(/;$/, "");
+  }
+
+  const code =
+    /\berrcode\s*=\s*'([^']+)'/i.exec(text)?.[1]?.toUpperCase() ?? "P0001";
+
+  const hint = /\bhint\s*=\s*'([^']+)'/i.exec(text)?.[1] ?? "";
+
+  return `${code}${hint === "" ? "" : ` ${hint}`}`;
+}
+
 const answerOf = (event: BodyEvent): string =>
   event.kind === "return"
     ? event.text.replace(/;$/, "")
@@ -482,6 +517,14 @@ function leakOf(fn: ParsedFunction): RecordLeak | undefined {
       continue;
     }
 
+    // A refusal only a reader reaches hides the record when everyone else
+    // gets the missing answer; another answer tells the two apart.
+    const fallback = fallbackOf(fn, event);
+
+    if (fallback === answerOf(missing)) {
+      continue;
+    }
+
     if (namesArgument(event.condition, fn.name, without(fn.args, lookupArgs))) {
       // The guard checks an organization the caller passes.
       return undefined;
@@ -496,7 +539,7 @@ function leakOf(fn: ParsedFunction): RecordLeak | undefined {
           ? "return-then-forbidden"
           : "not-found-then-forbidden",
       missing: answerOf(missing),
-      foreign: answerOf(event),
+      foreign: fallback ?? answerOf(event),
       at: fn.at,
     };
   }

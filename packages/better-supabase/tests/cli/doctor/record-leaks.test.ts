@@ -131,6 +131,36 @@ $$;`;
     expect(recordLeaks(combined)).toEqual([]);
   });
 
+  it("skips a refusal only a reader reaches, with the missing answer for everyone else", () => {
+    const nested = leaky("edit_note").replace(
+      "  if not public.has_permission(v_org, 'notes.write') then\n    raise exception 'not allowed' using errcode = '42501', hint = 'NOTE_FORBIDDEN';\n  end if;",
+      "  if not public.has_permission(v_org, 'notes.write') then\n    if public.has_permission(v_org, 'notes.read') then\n      raise exception 'not allowed' using errcode = '42501', hint = 'NOTE_FORBIDDEN';\n    end if;\n    raise exception 'note not found' using errcode = 'P0002', hint = 'NOTE_NOT_FOUND';\n  end if;",
+    );
+
+    // The same shape that falls through to the write: still a leak.
+    const through = leaky("edit_note").replace(
+      "  if not public.has_permission(v_org, 'notes.write') then",
+      "  if public.is_locked(v_org) then",
+    );
+
+    expect(nested).toContain(
+      "if public.has_permission(v_org, 'notes.read') then",
+    );
+
+    // A fallback with another answer than the lookup's tells the two apart.
+    const other = nested.replace(
+      "raise exception 'note not found' using errcode = 'P0002', hint = 'NOTE_NOT_FOUND';\n  end if;\n  update",
+      "raise exception 'no note you can read' using errcode = 'P0002', hint = 'NOTE_HIDDEN';\n  end if;\n  update",
+    );
+
+    expect(recordLeaks(nested)).toEqual([]);
+    expect(recordLeaks(through)).toHaveLength(1);
+    expect(other).toContain("NOTE_HIDDEN");
+    expect(recordLeaks(other)).toMatchObject([
+      { missing: "P0002 NOTE_NOT_FOUND", foreign: "P0002 NOTE_HIDDEN" },
+    ]);
+  });
+
   it("skips a function authenticated may not run, from the SQL or the database", async () => {
     const revoked = leaky("edit_note").replace(
       "grant execute on function public.edit_note(uuid, text) to authenticated;",
