@@ -2,7 +2,8 @@
 
 - Status: accepted
 - Date: 2026-12-08
-- Amended by: [1321](1321-assumed-schemas-in-doctor-strict-coverage-and-the-proof.md)
+- Amended by: [1321](1321-assumed-schemas-in-doctor-strict-coverage-and-the-proof.md),
+  [1325](1325-db-diff-refuses-what-the-co-located-shadow-invents.md)
 
 ## Context
 

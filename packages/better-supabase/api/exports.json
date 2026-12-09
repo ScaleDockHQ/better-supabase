@@ -299,6 +299,7 @@
       "restatedEntries",
       "SKILLS_AGENTS",
       "splitPermissionLevel",
+      "subjectsOf",
       "suggestSqlApi",
       "tenantClaimPaths",
       "tenantNameOf"
@@ -346,6 +347,7 @@
       "AuthorizationRoleSource",
       "AuthorizationScope",
       "AuthorizationTableShare",
+      "AuthorizationTenantIdSet",
       "AuthorizationTokenHook",
       "AuthorizationVersions",
       "BetterSupabaseConfig",

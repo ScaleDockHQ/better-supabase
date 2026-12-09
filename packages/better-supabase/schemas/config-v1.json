@@ -1668,6 +1668,22 @@
                 "additionalProperties": false
               }
             },
+            "tenantIdSets": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "args": {
+                    "type": "string"
+                  },
+                  "idType": {
+                    "type": "string"
+                  }
+                },
+                "required": ["args", "idType"],
+                "additionalProperties": false
+              }
+            },
             "problems": {
               "type": "array",
               "items": {

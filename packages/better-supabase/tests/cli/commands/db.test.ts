@@ -2,6 +2,7 @@ import {
   chmod,
   mkdir,
   mkdtemp,
+  readdir,
   readFile,
   rm,
   writeFile,
@@ -188,6 +189,8 @@ describe("db diff", () => {
             skipped: [],
             blocking: [],
             custom: [],
+            platform: [],
+            platformBlocked: false,
             cache: "off",
             ...plan,
           });
@@ -418,6 +421,86 @@ describe("db diff", () => {
 
     expect(allowed.inStack[0]?.allowDataLoss).toBe(true);
     expect(written.code).toBe(0);
+  });
+
+  it("refuses the statements the in-stack shadow invents, then writes with --allow-platform-statements", async () => {
+    const platform = [
+      ...["anon", "authenticated", "service_role", "postgres"].map((role) => ({
+        kind: "default grant" as const,
+        sql: `REVOKE ALL ON TABLE "public"."a" FROM "${role}";`,
+      })),
+      {
+        kind: "default privileges" as const,
+        sql: 'ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "public" REVOKE ALL ON TABLES FROM "anon";',
+      },
+      { kind: "extension" as const, sql: 'DROP EXTENSION "uuid-ossp";' },
+    ];
+
+    const refused = deps({ code: 0 }, "", {
+      platform,
+      platformBlocked: true,
+      diagnostics: [
+        {
+          code: "unmanaged_member_acl",
+          severity: "warning",
+          message:
+            "left unmanaged: a co-located shadow does not replay the target's default privileges",
+        } as never,
+      ],
+    });
+
+    const result = await diff(["-f", "clean"], refused);
+
+    expect(result.code).toBe(1);
+    expect(result.errorCode).toBe("check_failed");
+    expect(result.error).toContain("1 default privilege change(s):");
+    expect(result.error).toContain(
+      "4 grant(s) or revoke(s) on objects that get default grants:",
+    );
+    expect(result.error).toContain("    and 1 more");
+    expect(result.error).toContain('DROP EXTENSION "uuid-ossp";');
+    expect(result.error).toContain("does not start from the baseline");
+    expect(result.error).toContain(
+      "pg-delta: left unmanaged: a co-located shadow",
+    );
+    expect(result.error).toContain("supabase db schema declarative sync");
+    expect(result.error).toContain("--allow-platform-statements");
+    expect(refused.inStack[0]?.allowPlatformStatements).toBe(false);
+    await expect(readdir(join(root, "supabase/migrations"))).rejects.toThrow(
+      "ENOENT",
+    );
+
+    const allowed = deps({ code: 0 }, 'DROP EXTENSION "uuid-ossp";', {
+      platform,
+    });
+
+    const written = await diff(
+      ["--allow-platform-statements", "-f", "drop_uuid"],
+      allowed,
+    );
+
+    expect(allowed.inStack[0]?.allowPlatformStatements).toBe(true);
+    expect(written.code).toBe(0);
+  });
+
+  it("fails when --prove could not clone the stack, and writes with --allow-unproven", async () => {
+    const reason =
+      "the stack could not be cloned: `create database ... template` needs the stack's database to have no other session, and pg_cron scheduler as supabase_admin, a superuser stayed connected";
+
+    const proof = { status: "skipped", reason } as const;
+    const refused = deps({ code: 0 }, "create table a ();", { proof });
+    const result = await diff(["--prove", "-f", "a"], refused);
+
+    expect(result.code).toBe(1);
+    expect(result.errorCode).toBe("check_failed");
+    expect(result.error).toContain("pg_cron scheduler as supabase_admin");
+    expect(result.error).toContain("--allow-unproven");
+
+    const allowed = deps({ code: 0 }, "create table a ();", { proof });
+    const written = await diff(["--prove", "--allow-unproven"], allowed);
+
+    expect(written.code).toBe(0);
+    expect(allowed.lines.join("\n")).toContain("The plan was not proved");
   });
 
   it("logs the plan's rename questions", async () => {

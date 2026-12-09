@@ -34,6 +34,8 @@ describe("indexFriendlyPolicy", () => {
       "(tenant, kind) in (select g.tenant, g.kind from better_supabase.portal_subjects('read') g)",
       "tenant in (select better_supabase.ids() where true)",
       "status in ('a', 'b')",
+      "not (tenant in (select better_supabase.member_organization_ids()))",
+      "not tenant in (select better_supabase.member_organization_ids())",
     ]) {
       expect(indexFriendlyPolicy(expression)).toBe(expression);
     }

@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
-import type { BlockSqlFile } from "../../sql/index.ts";
+import type { BlockSqlFile, BlockSqlLayout } from "../../sql/index.ts";
 import type { DoctorContext } from "./rules.ts";
 
 import {
@@ -39,6 +39,47 @@ export interface BlockSqlFileState {
   readonly behind: boolean;
 }
 
+const layouts = new WeakMap<DoctorContext, Promise<BlockSqlLayout>>();
+
+/**
+ * The layout `gen` renders the blocks with: the config with the app's mapping
+ * tags, its own tables and the providers. Rules that render a block read it
+ * here so they see what `gen` writes. It rejects when the config has no render,
+ * such as a provider access model the provider can't back.
+ */
+export function generatorLayout(
+  context: DoctorContext,
+): Promise<BlockSqlLayout> {
+  const cached = layouts.get(context);
+
+  if (cached !== undefined) {
+    return cached;
+  }
+
+  const access = accessModule(context);
+  const readSets = context.readSets;
+
+  const layout =
+    access.kind === "invalid"
+      ? Promise.reject(new Error(access.problem))
+      : moduleLayoutFor(context.config, {
+          names: context.config.blockNames,
+          testsDir: context.config.sql.testsDir,
+          readSets:
+            readSets === undefined || "skipped" in readSets ? [] : readSets,
+          entitlementsProvider: entitlementsModule(context),
+          accessProvider:
+            access.kind === "provider" ? access.access : undefined,
+          permissionCatalog: permissionCatalogKeys(context),
+        });
+
+  // A rule that never awaits it must not leave an unhandled rejection.
+  layout.catch(() => undefined);
+  layouts.set(context, layout);
+
+  return layout;
+}
+
 /** The `blocks` files as this release renders them, next to what is on disk. */
 export async function moduleFiles(
   context: DoctorContext,
@@ -59,19 +100,13 @@ export async function moduleFiles(
     return [];
   }
 
-  const readSets = context.readSets;
-  const skipped = readSets !== undefined && "skipped" in readSets;
+  const skipped =
+    context.readSets !== undefined && "skipped" in context.readSets;
+
   let rendered: BlockSqlFile[];
 
   try {
-    const layout = await moduleLayoutFor(context.config, {
-      names: context.config.blockNames,
-      testsDir: context.config.sql.testsDir,
-      readSets: skipped ? [] : readSets,
-      entitlementsProvider: entitlementsModule(context),
-      accessProvider: access.kind === "provider" ? access.access : undefined,
-      permissionCatalog: permissionCatalogKeys(context),
-    });
+    const layout = await generatorLayout(context);
 
     rendered = await renderBlocksCached(
       context.config,

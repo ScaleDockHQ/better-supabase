@@ -11,7 +11,7 @@ pnpm better-supabase table public.invoices disable audit
 `table` edits the `comment on table` statement in the file under `supabase/schemas` that creates
 the table (ADR 0102). The free text of the comment stays, and the feature becomes a tag after
 `@bsb`. When the file has no comment yet, the command appends one. Run `db diff` afterwards to
-write the migration.
+write the migration (on a Supabase stack, `supabase db schema declarative sync` for now; see [the shadow baseline](/docs/cli/db#the-shadow-baseline)).
 
 | Feature           | Tag               |
 | ----------------- | ----------------- |

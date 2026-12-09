@@ -29,7 +29,7 @@ comment on table public.projects is
   '@bsb subject type=project id-type=uuid tenant=organization_id title=name url=/projects/{id} deleted-at=deleted_at search versions=name,budget_minor,currency; server internal_notes';
 ```
 
-Run `better-supabase db diff` to write the migration, then `gen`. The policies, grants and indexes are yours too: write them in the same
+Run `better-supabase db diff` (on a Supabase stack, `supabase db schema declarative sync` for now; see [the shadow baseline](/docs/cli/db#the-shadow-baseline)) to write the migration, then `gen`. The policies, grants and indexes are yours too: write them in the same
 file, or let a block's policy helpers do it.
 
 ## Tags
@@ -245,7 +245,7 @@ tables (see [Your own schemas](/docs/blocks/own-schemas)) use them.
 `better-supabase migrate schema-first` turns `tables` entries in the config
 into the table files, the comment tags, the views and an
 `_custom/app_tables.sql` file for the rest. The command prints a diff first
-(see [migrate](/docs/cli/migrate)). Review the files, run `db diff`, and
+(see [migrate](/docs/cli/migrate)). Review the files, run `db diff` (on a Supabase stack, `supabase db schema declarative sync` for now; see [the shadow baseline](/docs/cli/db#the-shadow-baseline)), and
 remove the `tables` key.
 
 The bulk action `appTables.set` goes with the key. Update the selected rows

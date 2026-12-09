@@ -852,8 +852,13 @@ function sharedRoleTables(context: DoctorContext): FindingInput[] {
         permissionCatalogKeys(context),
       ),
     );
-  } catch {
-    return [];
+  } catch (error) {
+    return [
+      {
+        message: `Doctor could not render the blocks to compare the tenant and platform roles tables, so it checked neither: ${error instanceof Error ? error.message : String(error)}`,
+        target: "blocks.permissions",
+      },
+    ];
   }
 
   return problems.map(({ setting, message }) => ({
@@ -1036,7 +1041,7 @@ export const MODULE_RULES: readonly Rule[] = [
     severity: "warning",
     title: "Block on names an unknown record type",
     description:
-      "A block entry's `on` lists a type, or has a key, that `recordTypes` doesn't register and the block doesn't accept on its own, so the block's SQL refuses it when `gen` renders the migration. A block's own types, such as the share-links subjects the installed blocks contribute (`calendar`, `leave_feed`), are read from the block, as its SQL reads them. Register the type in `recordTypes` or remove it from `on`.",
+      "A block entry's `on` lists a type, or has a key, that `recordTypes` doesn't register and the block doesn't accept on its own, so the block's SQL refuses it when `gen` renders the migration. A block's own types, such as the share-links subjects the installed blocks contribute (`calendar`, `leave_feed`), are read from the block, as its SQL reads them, rendered with the layout `gen` uses (mapping tags and the app's own tables included). A render that fails is reported on `blocks.<name>.on` with its error. Register the type in `recordTypes` or remove it from `on`.",
     check: onUnknownRecordTypes,
   },
   {
