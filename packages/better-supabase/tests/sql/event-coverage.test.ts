@@ -23,6 +23,10 @@ const NOT_LITERAL = [
   "imports: import_mapping.created",
   "imports: import_mapping.updated",
   "imports: import_mapping.deleted",
+  // Recorded only with blocks.imports.options.pulls.
+  "imports: import_pull.failed",
+  "imports: import_pull.recovered",
+  "imports: import_pull.deleted",
   "subjects: subject.accessed",
   "calendar: calendar.updated",
   "bookings: booking.rescheduled",
