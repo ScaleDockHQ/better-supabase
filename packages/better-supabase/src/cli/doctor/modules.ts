@@ -1,5 +1,6 @@
 /* oxlint-disable eslint/max-lines -- the doubled audit trigger rule adds lines past the limit. 1 finding. */
 import type { BlockSqlDeprecation } from "../../sql/index.ts";
+import type { CatalogTrigger } from "../introspect/types.ts";
 import type { DoctorContext, FindingInput, Rule } from "./rules.ts";
 
 import {
@@ -696,26 +697,50 @@ const EQUIVALENT_TRIGGERS = [
   { trigger: "bsb_audit", call: "audit", pattern: /audit/i },
 ] as const;
 
+/**
+ * Whether two row triggers fire for the same event on the same row: same timing
+ * and level, a shared event (for `update of`, a shared column), no `when`
+ * condition on either, and the same arguments when both call the same function.
+ * Triggers on different events, such as an audit trigger per event, do separate
+ * work.
+ */
+function fireTogether(a: CatalogTrigger, b: CatalogTrigger): boolean {
+  const shared = a.events.filter((event) => b.events.includes(event));
+
+  const columns =
+    a.updateOf === undefined ||
+    b.updateOf === undefined ||
+    a.updateOf.some((column) => b.updateOf?.includes(column));
+
+  return (
+    a.timing === b.timing &&
+    a.level === b.level &&
+    a.conditional !== true &&
+    b.conditional !== true &&
+    shared.some((event) => event !== "update" || columns) &&
+    (a.function !== b.function ||
+      (a.args ?? []).join(",") === (b.args ?? []).join(","))
+  );
+}
+
 /** Tables where a module trigger and an older trigger do the same work. */
 function duplicateTriggers(context: DoctorContext): FindingInput[] {
   return catalogOf(context).tables.flatMap((table) =>
     EQUIVALENT_TRIGGERS.flatMap(({ trigger, call, pattern }) => {
-      if (
-        !table.triggers.some(
-          (entry) => entry.name.replace(/^bs_/, "bsb_") === trigger,
-        )
-      ) {
-        return [];
-      }
+      const isModule = (entry: CatalogTrigger): boolean =>
+        entry.name.replace(/^bs_/, "bsb_") === trigger;
+
+      const modules = table.triggers.filter(isModule);
 
       return table.triggers
         .filter(
           (entry) =>
-            entry.name.replace(/^bs_/, "bsb_") !== trigger &&
-            pattern.test(entry.function.split(".").at(-1) ?? ""),
+            !isModule(entry) &&
+            pattern.test(entry.function.split(".").at(-1) ?? "") &&
+            modules.some((module) => fireTogether(module, entry)),
         )
         .map((entry) => ({
-          message: `${qualified(table)} has ${trigger} and ${entry.name} (${entry.function}), so both run on every write. Drop ${entry.name}, or run \`select better_supabase.${call}('${qualified(table)}', replace_trigger => true)\` in a migration.`,
+          message: `${qualified(table)} has ${trigger} and ${entry.name} (${entry.function}) on the same event, so both run on every such write. Drop ${entry.name}, or run \`select better_supabase.${call}('${qualified(table)}', replace_trigger => true)\` in a migration.`,
           target: `${qualified(table)}.${entry.name}`,
           object: tableObject(table),
         }));
@@ -867,7 +892,7 @@ export const MODULE_RULES: readonly Rule[] = [
     severity: "warning",
     title: "Duplicate module trigger",
     description:
-      "A table has a module trigger (`bsb_updated_at`, `bsb_audit`) and another trigger that does the same work, so both run on every write.",
+      "A table has a module trigger (`bsb_updated_at`, `bsb_audit`) and another trigger that does the same work for the same event on the same row, so both run on every such write. Doctor compares the timing, the events, the `update of` columns, the `when` condition (a conditional trigger is never reported) and, for the same function, the arguments. Triggers of the same function on different events, such as one audit trigger per event, are not duplicates.",
     check: duplicateTriggers,
   },
   {

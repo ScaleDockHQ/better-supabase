@@ -1199,6 +1199,70 @@ describe("module upgrades (BS309, BS310)", () => {
       }),
     ]);
   });
+
+  describe("audit triggers per event", () => {
+    const audit = (
+      name: string,
+      events: ("insert" | "update" | "delete")[],
+      extra: object = {},
+    ) => ({
+      name,
+      timing: "after" as const,
+      events,
+      level: "row" as const,
+      function: "better_supabase.audit",
+      ...extra,
+    });
+
+    const findings = (triggers: ReturnType<typeof audit>[]) =>
+      run(
+        "BS310",
+        context(
+          snapshot((tables) => {
+            table(tables, "notes").triggers = triggers;
+          }),
+        ),
+      );
+
+    it("passes one trigger per event, with update of and a when condition", async () => {
+      expect(
+        await findings([
+          audit("bsb_audit", ["update"], {
+            updateOf: ["title", "body"],
+            conditional: true,
+          }),
+          audit("notes_audit_insert", ["insert"]),
+          audit("notes_audit_delete", ["delete"]),
+        ]),
+      ).toEqual([]);
+    });
+
+    it("passes update of on other columns and other arguments", async () => {
+      expect(
+        await findings([
+          audit("bsb_audit", ["update"], { updateOf: ["title"] }),
+          audit("notes_audit_body", ["update"], { updateOf: ["body"] }),
+        ]),
+      ).toEqual([]);
+      expect(
+        await findings([
+          audit("bsb_audit", ["insert"], { args: ["a"] }),
+          audit("notes_audit_b", ["insert"], { args: ["b"] }),
+        ]),
+      ).toEqual([]);
+    });
+
+    it("reports two triggers of the function on the same event", async () => {
+      expect(
+        await findings([
+          audit("bsb_audit", ["insert", "update", "delete"]),
+          audit("notes_audit", ["update"]),
+        ]),
+      ).toEqual([
+        expect.objectContaining({ target: "public.notes.notes_audit" }),
+      ]);
+    });
+  });
 });
 
 describe("exposed module schemas (BS312)", () => {
