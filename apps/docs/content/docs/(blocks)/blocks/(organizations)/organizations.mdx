@@ -124,9 +124,14 @@ suspended (`ORGANIZATION_MEMBER_SUSPENDED`).
 platform path, for an owner who left or can't sign in. The service role calls
 it, or a caller who holds the platform key in
 `permissions.transferOwnershipPlatform`; members and owners get
-`ORGANIZATION_FORBIDDEN`. It makes `new_owner` the owner and gives every other
+`ORGANIZATION_FORBIDDEN`. Without that key the function is granted to the
+service role alone, so `authenticated` and the `api` schema wrapper can't run it
+for a signed-in user. It locks the organization's memberships first, so two
+concurrent transfers can't leave two owners. It makes `new_owner` the owner and gives every other
 owner `former_role` (default `options.formerOwnerRole`) in the same statement,
-so the owner check passes. It needs a non-blank `reason`
+so the owner check passes, and runs `after_member_change` for the new owner
+(`owner`) and each demoted one (`role`). `former_role` can't be the owner role
+(`ORGANIZATION_FORMER_ROLE_OWNER`). It needs a non-blank `reason`
 (`ORGANIZATION_REASON_REQUIRED`), which the `organization.ownership_transferred`
 event and its audit entry carry with `previousOwnerIds`. It refuses a new owner
 who is not a member, disabled or suspended, as `transfer_ownership` does.

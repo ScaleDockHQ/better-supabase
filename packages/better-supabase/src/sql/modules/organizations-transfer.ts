@@ -1,7 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 
 import { sqlString } from "../../core/template.ts";
-import { fail, SERVICE_CALLER } from "../shared.ts";
+import { fail, raise, SERVICE_CALLER } from "../shared.ts";
 import { manyRoles, membershipRolesTable } from "./membership-roles.ts";
 import { checkRole, roleValue } from "./organizations-roles.ts";
 
@@ -32,7 +32,9 @@ export interface TransferForDeps {
  * `transfer_ownership_for(organization, new_owner, reason, former_role)`: the
  * service role, or platform staff with `permissions.transferOwnershipPlatform`,
  * makes `new_owner` the owner and gives every other owner `former_role` in the
- * same statement, with the reason in the audit entry.
+ * same statement, with the reason in the audit entry. It locks the
+ * organization's memberships first, so two calls can't leave two owners, and
+ * runs `after_member_change` for the new owner and each demoted one.
  */
 export function transferOwnershipForSql(
   ctx: BlockSqlContext,
@@ -75,6 +77,7 @@ as $$
 #variable_conflict use_variable
 declare
   v_previous uuid[];
+  v_member uuid;
 begin
   if not (${SERVICE_CALLER})${d.platformOverride} then
     ${fail("ORGANIZATION_FORBIDDEN", "Only the service role or platform staff transfer ownership for an owner")}
@@ -82,6 +85,10 @@ begin
   if nullif(btrim(reason), '') is null then
     ${fail("ORGANIZATION_REASON_REQUIRED", "A reason is required", "22023")}
   end if;${d.active}${checkRole(ctx, "former_role", "organization")}
+  if former_role = ${owner} or coalesce(${roleValue(ctx, "former_role", "organization")} = ${roleValue(ctx, owner, "organization")}, false) then
+    ${raise("The former owners can't keep the owner role %", "22023", "ORGANIZATION_FORMER_ROLE_OWNER", "former_role")}
+  end if;
+  perform 1 from ${d.memberships} m where m.${d.tenant} = organization order by m.${d.user} for update;
   if not exists (select 1 from ${d.memberships} m where m.${d.tenant} = organization and m.${d.user} = new_owner) then
     ${fail("ORGANIZATION_NOT_MEMBER", "The new owner must be a member", "P0002")}
   end if;
@@ -91,6 +98,9 @@ begin
   select coalesce(array_agg(m.${d.user}), '{}') into v_previous from ${d.memberships} m
   where m.${d.tenant} = organization and m.${d.user} <> new_owner and ${d.isOwner("m")};
 ${demote}  ${d.change("new_owner", "owner")}
+  foreach v_member in array v_previous loop
+    ${d.change("v_member", "role")}
+  end loop;
   ${ctx.record({ type: "organization.ownership_transferred", payload: d.event("organization", "new_owner", `, 'role', ${owner}, 'previousOwnerIds', to_jsonb(v_previous), 'reason', reason`), subject: "'organizations/' || organization::text", tenant: "organization", audit: { category: "membership", targetType: "user", recordId: "new_owner::text" } })}
   return true;
 end;

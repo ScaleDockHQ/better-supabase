@@ -129,4 +129,56 @@ $$;`,
       ),
     ).resolves.toBeUndefined();
   });
+
+  it("refuses the owner role as former_role and runs after_member_change for every changed member", async () => {
+    await expect(
+      run(
+        {},
+        `create table public.member_changes (member uuid, kind text);
+create or replace function public.after_member_change(organization uuid, member uuid, kind text)
+returns void language sql as $$
+  insert into public.member_changes values (member, kind)
+$$;
+do $$
+declare
+  v_hint text;
+begin
+  ${as('{"role":"service_role"}')}
+  ${expectHint(`perform better_supabase.transfer_ownership_for('${TENANT}', '${BEN}', 'Handover', 'owner')`, "ORGANIZATION_FORMER_ROLE_OWNER")}
+  perform better_supabase.transfer_ownership_for('${TENANT}', '${BEN}', 'Handover');
+  if (select array_agg(member::text || ':' || kind order by kind) from public.member_changes)
+    <> array['${BEN}:owner', '${ANN}:role'] then
+    raise exception 'changes %', (select array_agg(member::text || ':' || kind) from public.member_changes);
+  end if;
+  set constraints all immediate;
+end;
+$$;`,
+      ),
+    ).resolves.toBeUndefined();
+  });
+
+  it("locks the memberships and grants the function to the service role alone without the platform key", () => {
+    const sql = (modules: AnyBlocksConfig): string =>
+      renderBlocks(["organizations"], { modules })
+        .map((file) => file.contents)
+        .join("\n");
+
+    const plain = sql({});
+
+    expect(plain).toMatch(
+      /perform 1 from "better_supabase"\."memberships" m where m\."organization_id" = organization order by m\."user_id" for update;/u,
+    );
+    expect(plain).toMatch(
+      /revoke execute on function "better_supabase"\."transfer_ownership_for"\([^)]*\) from public, anon, authenticated;/u,
+    );
+    expect(
+      sql({
+        organizations: {
+          permissions: { transferOwnershipPlatform: "platform.support" },
+        },
+      }),
+    ).toMatch(
+      /grant execute on function "better_supabase"\."transfer_ownership_for"\([^)]*\) to authenticated, service_role;/u,
+    );
+  });
 });

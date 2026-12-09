@@ -14,6 +14,7 @@ import {
   revokeTable,
   fail,
   raise,
+  serviceGrant,
   triggerGrant,
 } from "../shared.ts";
 import {
@@ -1033,12 +1034,17 @@ function organizationsSql(
 ): string {
   const n = namesOf(ctx);
 
+  const serviceOnly = new Set(
+    ctx.permissionKey("transferOwnershipPlatform", "") === ""
+      ? ["transfer_ownership_for"]
+      : [],
+  );
+
   const grants = functionsOf(ctx, ctx.idType)
-    .map(
-      ([
-        name,
-        args,
-      ]) => `revoke execute on function ${ctx.fn(name)}(${args}) from public, anon;
+    .map(([name, args]) =>
+      serviceOnly.has(name)
+        ? serviceGrant(`${ctx.fn(name)}(${args})`)
+        : `revoke execute on function ${ctx.fn(name)}(${args}) from public, anon;
 grant execute on function ${ctx.fn(name)}(${args}) to authenticated, service_role;`,
     )
     .join("\n");
