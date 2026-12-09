@@ -111,24 +111,36 @@ describe("getSigningKeysCheck", () => {
     ]);
   });
 
-  it("leaves out a key set that can't be read", async () => {
-    const failing: typeof fetch = () => Promise.reject(new Error("offline"));
+  it("marks a key set that did not answer in time", async () => {
+    const file = { path: ".env", text: "SUPABASE_URL=https://abc.supabase.co" };
 
-    expect(
-      await getSigningKeysCheck(
-        [{ path: ".env", text: "SUPABASE_URL=https://abc.supabase.co" }],
-        { fetch: failing },
-      ),
-    ).toEqual([]);
+    const slow: typeof fetch = () =>
+      Promise.reject(new DOMException("took too long", "TimeoutError"));
+
+    const facts = await getSigningKeysCheck([file], { fetch: slow });
+
+    expect(facts).toEqual([expect.objectContaining({ unread: "timeout" })]);
+  });
+
+  it("marks a key set that can't be read", async () => {
+    const failing: typeof fetch = () => Promise.reject(new Error("offline"));
+    const file = { path: ".env", text: "SUPABASE_URL=https://abc.supabase.co" };
+
+    const unread = {
+      file: ".env",
+      line: 1,
+      variable: "SUPABASE_URL",
+      jwksUrl: "https://abc.supabase.co/auth/v1/.well-known/jwks.json",
+      unread: "unreachable",
+    };
+
+    expect(await getSigningKeysCheck([file], { fetch: failing })).toEqual([
+      unread,
+    ]);
 
     const { fetch } = jwksFetch({});
 
-    expect(
-      await getSigningKeysCheck(
-        [{ path: ".env", text: "SUPABASE_URL=https://abc.supabase.co" }],
-        { fetch },
-      ),
-    ).toEqual([]);
+    expect(await getSigningKeysCheck([file], { fetch })).toEqual([unread]);
   });
 });
 
@@ -151,6 +163,22 @@ describe("BS431", () => {
         ),
         target: ".vercel/.env.production.local:SUPABASE_URL",
         location: { file: ".vercel/.env.production.local", line: 4 },
+      },
+    ]);
+  });
+
+  it("says it skipped a project whose key set it could not read", async () => {
+    const [fact] = hs256;
+    const { asymmetric: _, ...unread } = fact!;
+
+    expect(await run([{ ...unread, unread: "timeout" }])).toEqual([
+      {
+        message: expect.stringContaining(
+          "BS431 skipped abc.supabase.co: its key set did not answer within 5 s",
+        ),
+        target: ".vercel/.env.production.local:SUPABASE_URL",
+        location: { file: ".vercel/.env.production.local", line: 4 },
+        incomplete: { check: "BS431", reason: "timeout" },
       },
     ]);
   });

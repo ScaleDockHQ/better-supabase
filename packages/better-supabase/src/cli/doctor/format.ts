@@ -24,14 +24,21 @@ interface DoctorSummary {
   readonly errors: number;
   readonly warnings: number;
   readonly infos: number;
+  /** The checks that did not finish (BS252), when any did not. */
+  readonly incomplete?: number;
 }
 
 function summarize(findings: readonly Finding[]): DoctorSummary {
+  const incomplete = findings.filter(
+    (finding) => finding.incomplete !== undefined,
+  ).length;
+
   return {
     errors: findings.filter((finding) => finding.severity === "error").length,
     warnings: findings.filter((finding) => finding.severity === "warning")
       .length,
     infos: findings.filter((finding) => finding.severity === "info").length,
+    ...(incomplete === 0 ? {} : { incomplete }),
   };
 }
 

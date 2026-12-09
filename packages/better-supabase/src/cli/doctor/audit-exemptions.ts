@@ -96,7 +96,8 @@ export const AUDIT_EXEMPTION_RULES: readonly Rule[] = [
 
       const tableColumn = columns["table"];
       const occurredAt = columns["occurredAt"];
-      const exempted = exemptedTables(context).slice(0, LIMIT);
+      const all = exemptedTables(context);
+      const exempted = all.slice(0, LIMIT);
 
       if (!log || !tableColumn || !occurredAt || exempted.length === 0) {
         return [];
@@ -114,11 +115,29 @@ export const AUDIT_EXEMPTION_RULES: readonly Rule[] = [
 
         const last = new Map(rows.map((row) => [row.name, row.last]));
 
-        return exempted.map((each) => ({
-          message: `${each.table} is left out of the audit log (${each.reason}). Last audit entry: ${last.get(each.table) ?? "never"}.`,
-          target: each.table,
-          ...(each.object === undefined ? {} : { object: each.object }),
-        }));
+        const truncated: FindingInput[] =
+          all.length > LIMIT
+            ? [
+                {
+                  message: `BS639 lists ${String(LIMIT)} of the ${String(all.length)} tables left out of the audit log, so ${String(all.length - LIMIT)} are not in this report. Narrow blocks.audit.options.exempt or the @bsb audit-exempt tags to see the rest, or pass --ignore BS639 to skip the check.`,
+                  incomplete: {
+                    check: "BS639",
+                    reason: "truncated",
+                    checked: LIMIT,
+                    total: all.length,
+                  },
+                },
+              ]
+            : [];
+
+        return [
+          ...exempted.map((each) => ({
+            message: `${each.table} is left out of the audit log (${each.reason}). Last audit entry: ${last.get(each.table) ?? "never"}.`,
+            target: each.table,
+            ...(each.object === undefined ? {} : { object: each.object }),
+          })),
+          ...truncated,
+        ];
       } catch (error) {
         return [
           {

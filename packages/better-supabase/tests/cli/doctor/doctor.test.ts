@@ -2847,6 +2847,56 @@ describe("doctor command", () => {
     await writeFile(join(dir, path), contents);
   }
 
+  it("leaves out the checks that did not finish under --ignore BS252", async () => {
+    await write("snapshot.json", JSON.stringify(snapshot(() => {})));
+    // A 1 ms budget stops the BS427 probe before its first trial render on a
+    // cold run; a fast one may still try the entry, so each run is judged by
+    // what it reports.
+    await write(
+      "better-supabase.config.json",
+      JSON.stringify({
+        tooling: { doctor: { probeBudgetMs: 1 } },
+        blocks: [{ block: "updated-at", api: false }],
+      }),
+    );
+
+    const report = async (extra: readonly string[]) => {
+      const result = await run([
+        "doctor",
+        "--snapshot",
+        "snapshot.json",
+        "--only",
+        "BS427",
+        "--json",
+        ...extra,
+        "--cwd",
+        dir,
+      ]);
+
+      const { data } = JSON.parse(result.stdout) as {
+        data: {
+          findings: { code: string }[];
+          summary: { incomplete?: number };
+        };
+      };
+
+      return {
+        codes: data.findings.map((finding) => finding.code),
+        incomplete: data.summary.incomplete,
+      };
+    };
+
+    const all = await report([]);
+    const stopped = all.codes.filter((code) => code === "BS252").length;
+
+    expect(all.incomplete).toBe(stopped === 0 ? undefined : stopped);
+
+    const ignored = await report(["--ignore", "BS252"]);
+
+    expect(ignored.codes).not.toContain("BS252");
+    expect(ignored.incomplete).toBeUndefined();
+  });
+
   it("locates findings in SQL files and sets the exit code", async () => {
     const snap = snapshot((tables) => {
       edit(table(tables, "notes").policies).push({

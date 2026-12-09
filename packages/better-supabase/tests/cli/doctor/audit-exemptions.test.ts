@@ -81,6 +81,65 @@ describe("BS639", () => {
     expect(findings[1]?.message).toContain("Last audit entry: never.");
   });
 
+  it("says when it lists only part of the exempt tables", async () => {
+    const table = snapshot.generator.tables.find(
+      (each) => each.schema === "public",
+    );
+
+    const extra = snapshot.extras.tables.find((each) => each.id === table!.id);
+
+    const copies = Array.from({ length: 205 }, (_, index) => ({
+      ...table!,
+      id: 900_000 + index,
+      name: `exempt_${String(index).padStart(3, "0")}`,
+    }));
+
+    const wide = {
+      ...snapshot,
+      generator: {
+        ...snapshot.generator,
+        tables: [...snapshot.generator.tables, ...copies],
+      },
+      extras: {
+        ...snapshot.extras,
+        tables: [
+          ...snapshot.extras.tables,
+          ...(extra === undefined
+            ? []
+            : copies.map((copy) => ({ ...extra, id: copy.id }))),
+        ],
+      },
+    };
+
+    const findings = await run({
+      ...context(
+        database(() => []),
+        EXEMPT,
+      ),
+      snapshot: wide,
+    });
+
+    const listed = findings.filter((finding) => finding.code === "BS639");
+    const stopped = findings.filter((finding) => finding.code === "BS252");
+
+    expect(listed).toHaveLength(200);
+    expect(stopped).toEqual([
+      expect.objectContaining({
+        severity: "info",
+        target: "BS639",
+        message: expect.stringMatching(
+          /^BS639 lists 200 of the \d+ tables left out of the audit log/,
+        ),
+        incomplete: expect.objectContaining({
+          check: "BS639",
+          reason: "truncated",
+          checked: 200,
+        }),
+      }),
+    ]);
+    expect(stopped[0]?.incomplete?.total).toBeGreaterThan(200);
+  });
+
   it("skips without audit, an exemption or a database", async () => {
     expect(await run(context(undefined, EXEMPT))).toEqual([]);
     expect(

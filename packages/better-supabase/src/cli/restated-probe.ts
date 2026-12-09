@@ -396,6 +396,31 @@ const reasonOf = (candidate: Candidate): string => {
   }
 };
 
+/** What stops the probe early: a time budget and a number of trial renders. */
+export interface ProbeLimits {
+  /** Stop after this much time; unset, the probe has no time limit. */
+  readonly budgetMs?: number;
+  /** Stop after this many trial renders; `MAX_RENDERS` when unset. */
+  readonly maxRenders?: number;
+}
+
+/** The entries the probe found, and how far it got. */
+export interface RestatedProbe {
+  readonly entries: RestatedEntry[];
+  /** The entries it decided, restated or not. */
+  readonly settled: number;
+  /** The entries it could remove. */
+  readonly total: number;
+  /** The trial renders it ran, after the first render of the config. */
+  readonly trials: number;
+  /** How long the first render of the config took. */
+  readonly baseMs: number;
+  /** How long the probe ran. */
+  readonly elapsedMs: number;
+  /** The limit that stopped it before it decided every entry. */
+  readonly stopped?: "time" | "renders";
+}
+
 /**
  * The `permissions` and `options` entries of the installed blocks that equal
  * their default: a render without the entry gives the same files. It removes
@@ -406,21 +431,34 @@ const reasonOf = (candidate: Candidate): string => {
  */
 export async function probeRestated(
   config: ResolvedConfig,
-  options: { readonly budgetMs?: number } = {},
+  options: ProbeLimits = {},
 ): Promise<RestatedEntry[]> {
+  return (await probeRestatedReport(config, options)).entries;
+}
+
+/** `probeRestated` with how far the probe got and which limit stopped it. */
+export async function probeRestatedReport(
+  config: ResolvedConfig,
+  options: ProbeLimits = {},
+): Promise<RestatedProbe> {
   return withLayoutSession(() =>
-    withHeldRenders(() => probeWithin(config, options.budgetMs)),
+    withHeldRenders(() => probeWithin(config, options)),
   );
 }
 
 async function probeWithin(
   config: ResolvedConfig,
-  budgetMs: number | undefined,
-): Promise<RestatedEntry[]> {
-  const deadline = budgetMs === undefined ? undefined : Date.now() + budgetMs;
+  { budgetMs, maxRenders = MAX_RENDERS }: ProbeLimits,
+): Promise<RestatedProbe> {
+  const started = Date.now();
+  const deadline = budgetMs === undefined ? undefined : started + budgetMs;
+  const candidates = candidatesOf(config);
   const base = await renderOf(config);
+  const baseMs = Date.now() - started;
   const found: Candidate[] = [];
   let renders = 0;
+  let settled = 0;
+  let stopped: RestatedProbe["stopped"];
 
   const unchanged = async (group: readonly Candidate[]): Promise<boolean> => {
     renders += 1;
@@ -433,22 +471,35 @@ async function probeWithin(
     }
   };
 
+  // The deadline counts the first render too, so a config whose first render
+  // takes the whole budget runs no trial and says so.
   const search = async (group: readonly Candidate[]): Promise<void> => {
-    if (
-      group.length === 0 ||
-      renders >= MAX_RENDERS ||
-      (deadline !== undefined && Date.now() > deadline)
-    ) {
+    if (group.length === 0 || stopped !== undefined) {
+      return;
+    }
+
+    if (renders >= maxRenders) {
+      stopped = "renders";
+
+      return;
+    }
+
+    if (deadline !== undefined && Date.now() > deadline) {
+      stopped = "time";
+
       return;
     }
 
     if (await unchanged(group)) {
       found.push(...group);
+      settled += group.length;
 
       return;
     }
 
     if (group.length === 1) {
+      settled += 1;
+
       return;
     }
 
@@ -457,7 +508,7 @@ async function probeWithin(
     await search(group.slice(half));
   };
 
-  await search(candidatesOf(config));
+  await search(candidates);
 
   const entries = found.map((candidate) => ({
     kind: kindOf(candidate),
@@ -466,13 +517,21 @@ async function probeWithin(
     value: undefined,
   }));
 
-  // An element of an array that goes whole is not reported again.
-  return entries.filter(
-    (entry) =>
-      !entries.some(
-        (other) => other !== entry && entry.path.startsWith(`${other.path}[`),
-      ),
-  );
+  return {
+    // An element of an array that goes whole is not reported again.
+    entries: entries.filter(
+      (entry) =>
+        !entries.some(
+          (other) => other !== entry && entry.path.startsWith(`${other.path}[`),
+        ),
+    ),
+    settled,
+    total: candidates.length,
+    trials: renders,
+    baseMs,
+    elapsedMs: Date.now() - started,
+    ...(stopped === undefined ? {} : { stopped }),
+  };
 }
 
 /**
