@@ -1,5 +1,46 @@
 # better-supabase
 
+## 0.104.0
+
+### Minor Changes
+
+- [#1312](https://github.com/ScaleDockHQ/better-supabase/pull/1312) [`f06a01c`](https://github.com/ScaleDockHQ/better-supabase/commit/f06a01c1bce061019ab7bb28bc69544ba7876a0d) Thanks [@martijn00](https://github.com/martijn00)! - Inventory reorder settings clear in one call with `clearReorder` (`clear_level_reorder`, `clear_variant_reorder`), `clear_reorder_supplier(type, id, tenant?)` lets a security definer trigger of the app's remove a deleted supplier from every setting (service role only), and `options.reorderChecks` refuses a reorder point without a quantity or maximum and a maximum under the point. The imports docs say how `process_import_dry_run` and pulls use an adopted chunk table.
+  
+  Behaviour change: `setReorderSupplier` (`set_reorder_supplier`) now refuses a supplier of a `config.recordTypes` type that doesn't exist in the level's organization, with `INVENTORY_SUPPLIER_NOT_FOUND`. A call that stored such a reference before now fails; references already stored stay as they are.
+
+### Patch Changes
+
+- [#1310](https://github.com/ScaleDockHQ/better-supabase/pull/1310) [`ae8b2df`](https://github.com/ScaleDockHQ/better-supabase/commit/ae8b2df59eb0ae1cc696a28a70a01539016af3be) Thanks [@martijn00](https://github.com/martijn00)! - Doctor BS246 no longer reports a negated set test such as `col not in (select fn())`. It used to quote the test without its `not` and suggest the array form, and a negated test gets no index condition in either form. The policy rewrite leaves negated tests alone too.
+
+- [#1311](https://github.com/ScaleDockHQ/better-supabase/pull/1311) [`ae01179`](https://github.com/ScaleDockHQ/better-supabase/commit/ae0117938de8c069a8a01ac1f03b8a881d679142) Thanks [@martijn00](https://github.com/martijn00)! - Doctor BS310 reports a second audit or `updated_at` trigger only when it fires for the same event on the same row as the module's, so one audit trigger per event is no longer reported as a duplicate.
+
+- [#1309](https://github.com/ScaleDockHQ/better-supabase/pull/1309) [`9919e14`](https://github.com/ScaleDockHQ/better-supabase/commit/9919e1477832bb7e1ac99d33055c6f9f6d801e72) Thanks [@martijn00](https://github.com/martijn00)! - `db diff` no longer writes a migration that drops `uuid-ossp` or revokes Supabase's default grants on a clean local stack. Its in-stack shadow does not start from the baseline a Supabase database starts with, so the plan of a clean stack held default privilege changes, revokes in `public` and extension drops. `db diff` now stops with `check_failed`, lists those statements and says why; use `supabase db schema declarative sync` until the shadow gains that baseline, or pass `--allow-platform-statements` when you mean to make such a change. A schema file that uses an extension the shadow lacks gets the same explanation. `db diff --prove` now fails when the stack cannot be cloned (a stack that runs pg_cron cannot be cloned by the `postgres` role) and names the sessions that held it; pass `--allow-unproven` to write the plan anyway.
+
+- [#1313](https://github.com/ScaleDockHQ/better-supabase/pull/1313) [`b57bd37`](https://github.com/ScaleDockHQ/better-supabase/commit/b57bd378dd4f1619a0add223a0ece9913f3ff647) Thanks [@martijn00](https://github.com/martijn00)! - The columns a repository extension fills are optional on every generated Insert type, views included, and doctor names a committed type that still requires one.
+  
+  - `gen` decides from the installed `updated-at`, `created-by` and `trash` blocks, not from the column metadata, that `createdAt`, `updatedAt`, `createdBy`, `updatedBy`, `impersonatedBy` and the soft delete column are optional on Insert. Before, gen made such a column optional only when it had a default, when `insertOptional` listed it or when the client stamped it, so an insertable view (no column defaults in the catalog), an actor column without a default and a table under `stamp: "trigger"` required it, while the extension refused the value at runtime unless the call passed `{ override: true }`. Passing a value now behaves the same on a table and a view: `create`, `upsert` and `update` refuse it with `invalid_request` unless the call passes `{ override: true }`.
+  - BS303 adds a finding, at the column's line, for each Insert column a stale generated module requires although an extension fills it.
+  
+  Upgrade note: the refusal itself is not new. Since the first extension release the shared guard refuses a caller value for a filled column without `{ override: true }`, and it runs before the `stamp: "trigger"` early return. What was wrong is the type: Insert required the column when it had no default (views, actor columns without a default, tables under `stamp: "trigger"`), so every call the type accepted failed at runtime. To find affected calls, run `better-supabase doctor` before you regenerate and read the BS303 findings, then run `better-supabase gen`. The typecheck still passes, because the columns only become optional. Search the named repositories for `create`, `upsert` and `update` calls that pass the column, and drop the value or pass `{ override: true }` where it is meant. A `gen.tables.<table>.insertOptional` entry for such a column is no longer needed.
+
+- [#1315](https://github.com/ScaleDockHQ/better-supabase/pull/1315) [`68c083f`](https://github.com/ScaleDockHQ/better-supabase/commit/68c083fd7f89a3a6c4c895464cf665a5ead25272) Thanks [@martijn00](https://github.com/martijn00)! - A provider's `actionKeys.recordTypes` entry now applies to the record types a block registers, such as `calendar_event`.
+  
+  - A permission key resolves most specific first: the app's config, then the provider's `actionKeys.recordTypes.<type>`, then its `actionKeys.blocks.<block>`, then the block's default. Before, the block's key or default always won over the provider's record type key.
+  - `config actions` reports the source of each key of a block's record type, instead of `config` for a key the block filled in.
+  - Breaking only for a provider that already maps a block's record type in `actionKeys.recordTypes` and relied on that entry being ignored: the registry checks (custom fields, subjects, relations, approvals, pipelines) now check that key. Doctor BS251 lists the functions whose key changes before `upgrade` writes them.
+
+- [#1320](https://github.com/ScaleDockHQ/better-supabase/pull/1320) [`2341f98`](https://github.com/ScaleDockHQ/better-supabase/commit/2341f98c739840da4d245750bf536367d83259a3) Thanks [@martijn00](https://github.com/martijn00)! - Doctor's check for block entries that repeat a default (BS427) keeps the blocks it rendered first in memory and renders again only the blocks whose inputs a tried entry changes, and its trial renders no longer replace the project's cached renders. Each render also finds the indexes the policies rely on once instead of once per file. The output is unchanged.
+
+- [#1306](https://github.com/ScaleDockHQ/better-supabase/pull/1306) [`fa42587`](https://github.com/ScaleDockHQ/better-supabase/commit/fa42587edf64a416c197eb73991b7505b8ca1b0e) Thanks [@martijn00](https://github.com/martijn00)! - `resumeUIStreamResponse` and the durable chat resume now send exactly the chunks from `startIndex` on, without repeating a text or reasoning start the client already has, and `onError` now receives the error the run wrote instead of its message text.
+
+- [#1307](https://github.com/ScaleDockHQ/better-supabase/pull/1307) [`7431efa`](https://github.com/ScaleDockHQ/better-supabase/commit/7431efa81723b31138ad0074ce2acd38de83c5b6) Thanks [@martijn00](https://github.com/martijn00)! - Record types a block registers take the provider's action keys, doctor reports a block render it cannot do instead of passing over it, and providers can declare tenant id-set helpers for BS213.
+  
+  - The record types a block registers, such as `calendar_event`, `person`, `ledger_account` and `message`, resolve each permission key as the block's own SQL does: `blocks.<name>.permissions`, then the provider's `actionKeys.blocks`, then the block's default. The custom fields, subjects, relations, approvals and pipelines checks that go through the registry now check the provider's key instead of the default.
+  - BS427 resolves those record types again when it probes a block `permissions` entry, so an entry equal to the provider's key is reported and one that changes a record type's key is not. When doctor cannot render the blocks for the probe, it says so.
+  - BS346 renders a block with the layout `gen` uses, mapping tags and the app's own tables included, so a calendar over a tagged rules table no longer reports its share-links types as unknown. A render that fails is reported with its error.
+  - BS324 and BS336 report a render that fails instead of returning no findings.
+  - An authorization provider can list its tenant id-set helpers, which return every tenant where the caller holds a key, in the new `tenantIdSets` field. BS213 reads them as tenant pins, as it reads `permissionFilters`. BS430 and BS428 ignore them, so a shared function that calls one is still refused. `permissionFilters` works as before.
+
 ## 0.103.0
 
 ### Minor Changes
