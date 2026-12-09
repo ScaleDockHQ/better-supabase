@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-08
+- Amended by: [1325](1325-db-diff-refuses-what-the-co-located-shadow-invents.md)
 
 ## Context
 

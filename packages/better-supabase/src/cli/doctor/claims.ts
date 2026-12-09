@@ -72,7 +72,7 @@ function versionSources(context: DoctorContext): FindingInput[] {
 
   if (table) {
     findings.push({
-      message: `better_supabase.user_authz_versions is in the database, but ${label} keeps the authorization versions in ${versions.function}. Nothing bumps the table any more, so a reader of it sees old versions. Drop it with a migration (\`better-supabase db diff\` writes one once the sessions module no longer renders it).`,
+      message: `better_supabase.user_authz_versions is in the database, but ${label} keeps the authorization versions in ${versions.function}. Nothing bumps the table any more, so a reader of it sees old versions. Drop it with a migration (\`supabase db schema declarative sync\` writes one once the sessions module no longer renders it).`,
       target: "better_supabase.user_authz_versions",
       object: {
         kind: "table",
