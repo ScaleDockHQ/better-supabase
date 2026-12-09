@@ -1,6 +1,7 @@
 export {
   customContracts,
   moduleBody,
+  moduleBodyCached,
   moduleTopics,
   renderBlocks,
 } from "./render.ts";
