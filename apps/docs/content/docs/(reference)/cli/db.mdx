@@ -64,6 +64,14 @@ Supabase CLI, whose shadow starts from the Supabase image: `supabase db schema
 declarative sync` under pg-delta, `supabase db diff` under migra. Decision
 record 1325 has the details.
 
+Two upstream issues track the fix:
+[supabase/pg-toolbelt#739](https://github.com/supabase/pg-toolbelt/issues/739)
+(the co-located shadow cannot reproduce the Supabase platform baseline) and
+[supabase/cli#8041](https://github.com/supabase/cli/issues/8041) (make the
+CLI's declarative shadow database available to pg-delta library callers). The
+refusal and `--allow-platform-statements` can go once a library caller can get
+a shadow with the platform baseline.
+
 ### How it plans
 
 `db diff` turns the declarative schema files into a migration. On a local

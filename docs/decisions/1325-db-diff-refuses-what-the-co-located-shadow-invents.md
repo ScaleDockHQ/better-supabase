@@ -73,6 +73,13 @@ fails and the proof was skipped while `db diff` exited 0.
   path and its cache are unusable there until upstream gives the shadow the
   platform baseline. The docs and doctor advice point to `supabase db schema
   declarative sync` meanwhile.
+- The upstream issues are
+  [supabase/pg-toolbelt#739](https://github.com/supabase/pg-toolbelt/issues/739),
+  the co-located shadow cannot reproduce the platform baseline, and
+  [supabase/cli#8041](https://github.com/supabase/cli/issues/8041), make the
+  CLI's declarative shadow database available to pg-delta library callers. The
+  refusal and `--allow-platform-statements` can go once a library caller can
+  get a shadow with the platform baseline.
 - A deliberate grant or revoke in `public` in the files is refused too and
   needs the flag; the shadow's grants there cannot be told apart from the
   stack's.
