@@ -8,8 +8,8 @@
 `bsb.action` expired the tags of the tables in `invalidates`. An action that
 changed a tenant-scoped tag or a row tag had to call `updateTag` itself, and
 every caller refreshed the router after the call. The example app wraps actions
-with `refreshCaller` at 383 call sites, and CentraKit calls `updateTag` 402
-times.
+with `refreshCaller` at 383 call sites, and adopting apps call `updateTag` by hand
+as often.
 
 ## Decision
 

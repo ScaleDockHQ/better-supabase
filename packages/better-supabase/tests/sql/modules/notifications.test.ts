@@ -19,7 +19,7 @@ const overApp = (modules: AnyBlocksConfig) =>
     .map((file) => file.contents)
     .join("\n");
 
-const CENTRAKIT: AnyBlocksConfig = {
+const LARGE_APP: AnyBlocksConfig = {
   notifications: {
     schema: "public",
     idType: "uuid",
@@ -53,7 +53,7 @@ describe("notifications module", () => {
   it("leaves actions, resolution and locale out over app tables without them", () => {
     const sql = overApp({
       notifications: {
-        ...CENTRAKIT["notifications"],
+        ...LARGE_APP["notifications"],
         columns: {
           events: { actor: "actor_user_id", data: "metadata", actions: null },
           recipients: { user: "recipient_user_id", resolution: null },
@@ -112,8 +112,8 @@ describe("notifications module", () => {
     expect(sql).toContain("'notifications:' || new.\"user_id\"::text");
   });
 
-  it("runs over CentraKit's tables with its tenant topic", () => {
-    const sql = overApp(CENTRAKIT);
+  it("runs over the large app's tables with its tenant topic", () => {
+    const sql = overApp(LARGE_APP);
 
     for (const table of ["notification_events", "notification_recipients"]) {
       expect(sql).not.toContain(

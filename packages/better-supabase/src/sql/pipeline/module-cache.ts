@@ -11,6 +11,8 @@ import { createReadTracker, readsHold } from "./read-tracking.ts";
 export interface ModuleRenderEntry {
   readonly reads: readonly Read[];
   readonly files: readonly BlockSqlFile[];
+  /** What the render threw, in a store that `keepsErrors`. */
+  readonly error?: Error;
 }
 
 /**
@@ -23,6 +25,12 @@ export interface ModuleRenderStore {
   readonly salt: string;
   readonly get: (id: string) => unknown;
   readonly set: (id: string, entry: ModuleRenderEntry) => void;
+  /**
+   * The store keeps a render's error with the reads that led to it, so the same
+   * inputs throw it again without rendering. Only a store that lives in memory
+   * for one command sets it: an error does not survive a file.
+   */
+  readonly keepsErrors?: boolean;
 }
 
 interface State {
@@ -136,6 +144,11 @@ export function renderModuleCached(
 
   if (isEntry(held) && readsHold(held.reads, { layout, installed })) {
     state.stats.hits += 1;
+
+    if (store.keepsErrors === true && held.error !== undefined) {
+      throw held.error;
+    }
+
     state.stats.served += held.files.length;
 
     return [...held.files];
@@ -149,13 +162,26 @@ export function renderModuleCached(
       tracker.wrap("layout", layout),
       tracker.wrap("installed", installed),
     );
-  } catch {
+  } catch (error) {
     // A render may do something a proxy can't take (`structuredClone` throws on
-    // one). Render the real input again: a genuine error is thrown from there,
-    // and nothing is stored.
+    // one). Render the real input again: a genuine error is thrown from there.
+    // A store that keeps errors keeps it when the tracked render threw the same,
+    // since the reads up to the throw decided it.
     state.stats.uncacheable += 1;
 
-    return render(layout, installed);
+    if (store.keepsErrors !== true || tracker.uncacheable()) {
+      return render(layout, installed);
+    }
+
+    try {
+      return render(layout, installed);
+    } catch (error_) {
+      if (error_ instanceof Error && String(error_) === String(error)) {
+        store.set(key, { reads: tracker.reads(), files: [], error: error_ });
+      }
+
+      throw error_;
+    }
   }
 
   if (tracker.uncacheable()) {

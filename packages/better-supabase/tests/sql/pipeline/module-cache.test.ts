@@ -107,6 +107,51 @@ describe(
       expect(renderBlocks(names, audited)).toEqual(plain(audited));
     });
 
+    it("renders again only the block whose option value changed", () => {
+      const modules = [
+        "organizations",
+        "invitations",
+        "api-keys",
+        "data-lifecycle",
+        "seeds",
+        "attachments",
+      ];
+
+      const layout = (slug: string): BlockSqlLayout => ({
+        modules: Object.fromEntries(
+          modules.map((name) => [
+            name,
+            name === "organizations"
+              ? { options: { reservedSlugs: [slug] } }
+              : {},
+          ]),
+        ),
+      });
+
+      renderBlocks(modules, layout("a"));
+
+      // Each module context checks the options of the block it is for, and the
+      // other modules build the organizations context too. The check reads the
+      // options untracked, so only the organizations render depends on them.
+      const changed = measured(() => void renderBlocks(modules, layout("b")));
+
+      expect(changed.misses).toBe(1);
+      const cached = renderBlocks(modules, layout("b"));
+      setModuleRenderStore(undefined);
+      expect(cached).toEqual(renderBlocks(modules, layout("b")));
+    });
+
+    it("still refuses an unknown option when every render is cached", () => {
+      const modules = ["organizations", "audit"];
+      renderBlocks(modules, { modules: { organizations: {}, audit: {} } });
+
+      expect(() =>
+        renderBlocks(modules, {
+          modules: { organizations: {}, audit: { options: { bogus: true } } },
+        }),
+      ).toThrow('blocks.audit.options: unknown option "bogus"');
+    });
+
     it("leaves every entry valid when the change is an input no module reads", () => {
       renderBlocks(names, {});
 
@@ -213,6 +258,39 @@ describe("renderModuleCached", () => {
       }),
     ).toThrow("refused");
     expect(held.size).toBe(0);
+  });
+
+  it("keeps a render's error in a store that keeps errors", () => {
+    setModuleRenderStore({
+      salt: "test",
+      keepsErrors: true,
+      get: (key) => held.get(key),
+      set: (key, entry) => void held.set(key, entry),
+    });
+
+    let calls = 0;
+
+    const refuse = (layout: BlockSqlLayout): void =>
+      void renderModuleCached("refuser", layout, [], (given) => {
+        calls += 1;
+
+        if (given.rerunnable === true) {
+          throw new TypeError("refused");
+        }
+
+        return [file("rendered")];
+      });
+
+    expect(() => {
+      refuse({ rerunnable: true });
+    }).toThrow("refused");
+    expect(calls).toBe(2);
+
+    // The same inputs throw the kept error without a render.
+    expect(() => {
+      refuse({ rerunnable: true });
+    }).toThrow(TypeError);
+    expect(calls).toBe(2);
   });
 
   it("renders the real input when only the proxy made the render throw", () => {

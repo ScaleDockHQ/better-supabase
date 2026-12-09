@@ -14,13 +14,13 @@ only a review enforces comes back.
 
 ## Decision
 
-- `tests/types/perf/bench.ts` times `upgrade` on a copy of the CentraKit
+- `tests/types/perf/bench.ts` times `upgrade` on a copy of the large app
   fixture in three cases (cold with no module files, a warm no-op, one app-file
   edit) and records seconds, modules rendered and files written in
   `baseline.json`. The seconds are scaled to the calibration of the baseline
   machine. The counts may only go down, so a render cache shows up as fewer
-  rendered modules. Lienlink is not in the repository, so only CentraKit is
-  measured.
+  rendered modules. Lienlink is not in the repository, so only the large app
+  fixture is measured.
 - The first baseline: cold renders and writes 74 files, a warm run renders 75
   and writes 1, an edit renders 75 and writes 0. The one write on a warm run is
   the audit tables pgTAP file, which the cold run cannot write because it reads
