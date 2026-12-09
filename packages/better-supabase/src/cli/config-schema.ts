@@ -336,6 +336,7 @@ const authorization = v.strictObject({
     approverFor: v.optional(v.string()),
     managedUsers: v.optional(v.string()),
     canIn: v.optional(v.string()),
+    tenantsWithPlan: v.optional(v.string()),
   }),
   requires: v.optional(
     v.array(
@@ -529,6 +530,41 @@ const authorization = v.strictObject({
     }),
   ),
   wildcards: v.optional(v.picklist(["all", "prefix", "none"])),
+  fieldWrites: v.optional(
+    v.record(
+      v.string(),
+      v.strictObject({
+        columns: v.optional(strings),
+        hint: v.optional(v.string()),
+      }),
+    ),
+  ),
+  fieldViews: v.optional(
+    v.record(
+      v.string(),
+      v.strictObject({
+        view: v.string(),
+        fieldsColumn: v.optional(v.string()),
+      }),
+    ),
+  ),
+  readLogged: v.optional(
+    v.record(
+      v.string(),
+      v.strictObject({
+        function: v.string(),
+        permission: v.string(),
+        args: v.optional(
+          v.strictObject({
+            permission: v.optional(v.string()),
+            ids: v.optional(v.string()),
+            purpose: v.optional(v.string()),
+          }),
+        ),
+        purposeHint: v.optional(v.string()),
+      }),
+    ),
+  ),
   tables: v.optional(
     v.record(
       v.string(),

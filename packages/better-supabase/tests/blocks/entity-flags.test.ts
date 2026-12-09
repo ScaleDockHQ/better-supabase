@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { BlockContext } from "../../src/blocks/index.ts";
 
 import { entityFlagHooks } from "../../src/blocks/entity-flags.ts";
+import { entityPlanHooks } from "../../src/blocks/entity-plans.ts";
 import { createBlocks, defineBlock } from "../../src/blocks/index.ts";
 import { BLOCK_MANIFESTS } from "../../src/blocks/registry.ts";
 import { AsyncResult } from "../../src/core/result.ts";
@@ -116,5 +117,44 @@ describe("the flags shipped manifests declare", () => {
     );
 
     expect(wrong).toStrictEqual([]);
+  });
+});
+
+describe("entityPlanHooks", () => {
+  it("hides the methods of an entity whose plan the tenant is not on", async () => {
+    const plans = new Set<string>();
+    const check = vi.fn((plan: string) => plans.has(plan));
+
+    const hooks = entityPlanHooks(
+      {
+        note: { plan: "pro", methods: ["list"] },
+        tag: { methods: ["tags"] },
+        pin: { plan: "team" },
+      },
+      check,
+    );
+
+    expect(Object.keys(hooks)).toStrictEqual(["list"]);
+    expect(await hooks["list"]?.before?.([], info)).toMatchObject({
+      kind: "not_found",
+      message: "note is not available",
+    });
+
+    plans.add("pro");
+    expect(await hooks["list"]?.before?.([], info)).toBeUndefined();
+    expect(check).toHaveBeenCalledWith("pro");
+  });
+
+  it("counts a throwing check as off", async () => {
+    const hooks = entityPlanHooks(
+      { note: { plan: "pro", methods: ["list"] } },
+      () => {
+        throw new Error("down");
+      },
+    );
+
+    expect(await hooks["list"]?.before?.([], info)).toMatchObject({
+      kind: "not_found",
+    });
   });
 });

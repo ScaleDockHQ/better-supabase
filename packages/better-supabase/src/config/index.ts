@@ -187,6 +187,8 @@ export type {
 export type {
   AuthorizationActionKeys,
   AuthorizationApproval,
+  AuthorizationFieldView,
+  AuthorizationFieldWrite,
   AuthorizationFixtureRole,
   AuthorizationFunctionShare,
   AuthorizationFunctions,
@@ -197,6 +199,7 @@ export type {
   AuthorizationPersona,
   AuthorizationPlatformRoles,
   AuthorizationProvider,
+  AuthorizationReadLogged,
   AuthorizationRequirement,
   AuthorizationRoleSource,
   AuthorizationScope,
@@ -205,6 +208,7 @@ export type {
   SharesConfig,
   AuthorizationTokenHook,
   AuthorizationVersions,
+  RowFields,
 } from "./authorization.ts";
 
 export {

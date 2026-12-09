@@ -701,6 +701,7 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1324](1324-variant-wide-reorder-events-are-best-effort.md)                          | The variant-wide `stock.reorder_point_reached` event is best effort under concurrent changes at two locations; the low-variant reads are exact                                             |
 | [1325](1325-db-diff-refuses-what-the-co-located-shadow-invents.md)                   | `db diff` refuses default privilege changes, extension drops and grants in `public` that the co-located shadow invents, and `--prove` fails when the stack cannot be cloned                |
 | [1326](1326-wait-on-storage-object-versioning-for-drive-revisions.md)                | Wait on Storage object versioning (public alpha) for drive revisions; the SQL revisions stay, with five conditions to adopt                                                                |
+| [1327](1327-provider-entries-for-field-writes-logged-reads-and-plans.md)             | Add provider entries for field writes, logged reads and plans                                                                                                                              |
 
 ## Archive
 
