@@ -634,7 +634,11 @@ the archived one with that code, in one upsert on the location's
 `(tenant, code)` key, so concurrent batches make one location. The code follows
 the rules of `upsert_location`. It works with inventory's own locations table
 only. Like `upsert_location`, it fires no event; the location is created under
-the imports manage key the run already checked, not inventory's.
+the imports manage key the run already checked, not inventory's. Its
+`onUnknown: "default"` and `onAmbiguous: "default"` also send a count with an
+unknown location, or without one among several active locations, there, with
+the item warning `IMPORT_COUNT_LOCATION_DEFAULTED` naming the location the
+count gave.
 
 ## Stored mappings
 

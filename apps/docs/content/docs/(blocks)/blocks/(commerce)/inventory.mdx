@@ -748,8 +748,15 @@ The `stock_count` import target creates an open count from `{ locationId or loca
 
 A count without `locationId` or `location` goes to the organization's only active location. Set `options.defaultCountLocation: { code, name }` to give an organization with no active location one: the target creates it, or reactivates the archived location with that code. It needs inventory's own locations table; with the assets block's locations, create the location there.
 
+Two flags widen it, both `"error"` by default, which refuses such a count as before. `onUnknown: "default"` sends a count whose `location` or `locationId` is not in the organization to the default location, and `onAmbiguous: "default"` sends a count without a location in an organization with more than one active location there. Each count a flag sends there carries the item warning `IMPORT_COUNT_LOCATION_DEFAULTED`, whose `location` is the name the count gave (`null` for a count without one), so the run's issues list the counts to move.
+
 ```ts title="better-supabase.config.ts"
-{ block: "inventory", options: { defaultCountLocation: { code: "MAIN", name: "Main warehouse" } } },
+{
+  block: "inventory",
+  options: {
+    defaultCountLocation: { code: "MAIN", name: "Main warehouse", onUnknown: "default", onAmbiguous: "default" },
+  },
+},
 ```
 
 ## Stock overview
