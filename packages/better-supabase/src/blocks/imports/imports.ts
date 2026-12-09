@@ -113,6 +113,18 @@ export interface ImportConflict {
   readonly resolvedAt: Temporal.Instant | null;
 }
 
+/** A tenant's stored mapping of one source, as `mappings.get` reads it. */
+export interface ImportMapping {
+  readonly organizationId: string;
+  readonly source: string;
+  readonly mapping: Readonly<Record<string, unknown>>;
+  /** Rises by one on each save; pass it back to `upsert` or `delete`. */
+  readonly version: number;
+  readonly updatedBy: string | null;
+  readonly createdAt: Temporal.Instant;
+  readonly updatedAt: Temporal.Instant;
+}
+
 export interface StartImportRunOptions {
   /** CSV header to field, for runs that come from a file. */
   readonly mapping?: Readonly<Record<string, string>>;
@@ -278,6 +290,34 @@ export interface Imports {
    * batches that each survive a retry; see \`runImportWorker\`.
    */
   readonly chunks: ImportChunks;
+  /**
+   * The mapping a user confirmed per tenant and source, with an optimistic
+   * version (`options.mappingProfiles: true`; needs `imports.manage`). A save
+   * or delete that names an older version fails with `IMPORT_MAPPING_CHANGED`.
+   */
+  readonly mappings: {
+    /** The stored mapping of the source, or `null`. */
+    get(input: {
+      organizationId: string;
+      source: string;
+    }): AsyncResult<ImportMapping | null>;
+    /**
+     * Saves the mapping. `expectedVersion` is the version read, or `null` for a
+     * source with no stored mapping.
+     */
+    upsert(input: {
+      organizationId: string;
+      source: string;
+      mapping: Readonly<Record<string, unknown>>;
+      expectedVersion: number | null;
+    }): AsyncResult<ImportMapping>;
+    /** Deletes the stored mapping; `false` when none is stored. */
+    delete(input: {
+      organizationId: string;
+      source: string;
+      expectedVersion: number;
+    }): AsyncResult<boolean>;
+  };
   readonly runs: {
     /**
      * Starts a pending run. Fails with `IMPORT_RUN_ACTIVE` while another is
@@ -351,6 +391,21 @@ export interface Imports {
   finish(
     runId: string,
   ): AsyncResult<Readonly<Record<string, ImportEntityCounts>>>;
+}
+
+/** One stored mapping row as `get_import_mapping` answers it. */
+function mappingOf(value: unknown, where: string): ImportMapping {
+  const row = recordOf(value, where);
+
+  return {
+    organizationId: textOf(row["organizationId"]),
+    source: textOf(row["source"]),
+    mapping: recordOrEmpty(row["mapping"]),
+    version: Number(row["version"] ?? 0),
+    updatedBy: nullableText(row["updatedBy"]),
+    createdAt: requiredInstant(row["createdAt"], "createdAt"),
+    updatedAt: requiredInstant(row["updatedAt"], "updatedAt"),
+  };
 }
 
 const toCount = (value: unknown): number =>
@@ -720,6 +775,34 @@ export function createImports(options: ImportsOptions): Imports {
         { tenant: organizationId, source, mapping: mapping ?? {} },
         (value) => idOf(value, "start_import"),
       ),
+    mappings: {
+      get: ({ organizationId, source }) =>
+        call(
+          "get_import_mapping",
+          { tenant: organizationId, source },
+          (value) =>
+            value === null || value === undefined
+              ? null
+              : mappingOf(value, "get_import_mapping"),
+        ),
+      upsert: ({ organizationId, source, mapping, expectedVersion }) =>
+        call(
+          "save_import_mapping",
+          {
+            tenant: organizationId,
+            source,
+            mapping,
+            expected_version: expectedVersion,
+          },
+          (value) => mappingOf(value, "save_import_mapping"),
+        ),
+      delete: ({ organizationId, source, expectedVersion }) =>
+        call(
+          "delete_import_mapping",
+          { tenant: organizationId, source, expected_version: expectedVersion },
+          (value) => value === true,
+        ),
+    },
     runs: {
       start: ({ organizationId, source, ...startOptions }) =>
         call(
