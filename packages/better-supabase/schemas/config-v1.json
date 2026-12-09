@@ -5402,6 +5402,7 @@
                 "type": "boolean",
                 "default": true
               },
+              "emailLinks": {},
               "requestColumns": {}
             }
           }
