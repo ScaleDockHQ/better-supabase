@@ -319,6 +319,17 @@ function asksAccess(condition: string): boolean {
   return false;
 }
 
+/**
+ * True when `condition` only asks whether the caller is signed in, as in `v_me
+ * is null` or `auth.uid() is null`: every signed-in caller gets past it, so it
+ * settles nothing about a record of another organization.
+ */
+function asksSignedIn(condition: string): boolean {
+  return /^\s*\(?\s*(?:\(\s*select\s+)?(?:auth\.uid\s*\(\s*\)|v_[a-z_]+)\s*\)?\s+is\s+null\s*\)?\s*$/i.test(
+    condition,
+  );
+}
+
 /** True when `condition` only asks whether a lookup found nothing. */
 function asksMissing(condition: string): boolean {
   const terms = topLevel(condition.trim(), /\s+(?:or|and)\s+/iy);
@@ -345,14 +356,26 @@ function namesArgument(
   fn: string,
   args: readonly Argument[],
 ): boolean {
-  return args.some(
-    (arg) =>
-      arg.name !== "" &&
+  return args.some((arg) => {
+    if (arg.name === "") {
+      return false;
+    }
+
+    const name = String.raw`(?:\b${fn}\s*\.\s*"?${arg.name}"?|(?<![\w."])"?${arg.name}"?)(?![\w"])`;
+
+    // An argument compared with text literals picks a permission or a mode,
+    // as in `case when fn.action in ('submit', 'return') then ...`; it doesn't
+    // name the organization the check runs in.
+    const scoped = condition.replaceAll(
       new RegExp(
-        String.raw`(?:\b${fn}\s*\.\s*"?${arg.name}"?|(?<![\w."])"?${arg.name}"?)(?![\w"])`,
-        "i",
-      ).test(condition),
-  );
+        String.raw`${name}\s*(?:(?:=|<>|!=)\s*'[^']*'|(?:not\s+)?in\s*\(\s*'[^)]*\))`,
+        "gi",
+      ),
+      "",
+    );
+
+    return new RegExp(name, "i").test(scoped);
+  });
 }
 
 /** `args` without the ones in `drop`. */
@@ -552,7 +575,9 @@ function leakOf(fn: ParsedFunction): RecordLeak | undefined {
     if (missing === undefined) {
       if (
         asksAccess(event.condition) ||
-        (event.kind === "raise" && event.code === "42501")
+        (event.kind === "raise" &&
+          event.code === "42501" &&
+          !asksSignedIn(event.condition))
       ) {
         // The caller's access is settled before any lookup.
         return undefined;

@@ -225,6 +225,44 @@ $$;`;
     ]);
   });
 
+  it("reports a check whose permission an action argument picks", () => {
+    // The action picks the permission key; the check still runs in the
+    // note's own organization, so a foreign note gets the 42501.
+    const picked = leaky("edit_note").replace(
+      "if not public.has_permission(v_org, 'notes.write') then",
+      "if not public.has_permission(v_org, case when edit_note.body in ('draft', 'note') then 'notes.write' else 'notes.manage' end) then",
+    );
+
+    // An argument the check runs in is still an organization the caller names.
+    const named = leaky("edit_note").replace(
+      "if not public.has_permission(v_org, 'notes.write') then",
+      "if not public.has_permission(edit_note.body::uuid, 'notes.write') then",
+    );
+
+    expect(picked).toContain("edit_note.body in ('draft', 'note')");
+    expect(named).toContain("edit_note.body::uuid");
+    expect(recordLeaks(picked)).toHaveLength(1);
+    expect(recordLeaks(named)).toEqual([]);
+  });
+
+  it("reports a lookup after a check that only asks for a signed-in caller", () => {
+    const signedIn = leaky("edit_note").replace(
+      "  select n.organization_id into v_org",
+      "  if auth.uid() is null then\n    raise exception 'sign in first' using errcode = '42501', hint = 'NOTE_FORBIDDEN';\n  end if;\n  select n.organization_id into v_org",
+    );
+
+    // A check on the caller's access before the lookup still settles it.
+    const settled = leaky("edit_note").replace(
+      "  select n.organization_id into v_org",
+      "  if not public.is_staff() then\n    raise exception 'staff only' using errcode = '42501', hint = 'NOTE_FORBIDDEN';\n  end if;\n  select n.organization_id into v_org",
+    );
+
+    expect(signedIn).toContain("if auth.uid() is null then");
+    expect(settled).toContain("if not public.is_staff() then");
+    expect(recordLeaks(signedIn)).toHaveLength(1);
+    expect(recordLeaks(settled)).toEqual([]);
+  });
+
   it("skips a function authenticated may not run, from the SQL or the database", async () => {
     const revoked = leaky("edit_note").replace(
       "grant execute on function public.edit_note(uuid, text) to authenticated;",
