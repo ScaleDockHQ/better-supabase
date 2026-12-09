@@ -1413,8 +1413,13 @@ mode, are the app's names and are never reported.
 
 **Warning: duplicate block trigger.** A table has `bsb_updated_at` and another
 trigger whose function looks like `updated_at`, `moddatetime` or `touch`, or
-`bsb_audit` and another audit trigger, so both run on every write. Drop the
-older trigger, or call `track_updated_at()` or `audit()` with
+`bsb_audit` and another audit trigger, and both fire for the same event on the
+same row, so both run on every such write. Doctor compares the timing, the
+events, the `update of` columns, the `when` condition and, when both call the
+same function, the arguments. A trigger with a `when` condition is not
+reported, and neither are triggers on different events, such as one audit
+trigger for `insert`, one for `update of` some columns and one for `delete`.
+Drop the older trigger, or call `track_updated_at()` or `audit()` with
 `replace_trigger => true` in a migration.
 
 ### BS311
