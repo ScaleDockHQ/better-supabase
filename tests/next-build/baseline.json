@@ -975,7 +975,7 @@
     "brotli": 451714
   },
   "/[locale]/(app)/settings/billing/page": {
-    "raw": 1368456,
+    "raw": 1368770,
     "gzip": 439380,
     "brotli": 381934
   },
@@ -1035,7 +1035,7 @@
     "brotli": 363537
   },
   "/[locale]/(app)/settings/members/page": {
-    "raw": 1605461,
+    "raw": 1605775,
     "gzip": 513919,
     "brotli": 447109
   },
@@ -1200,7 +1200,7 @@
     "brotli": 460441
   },
   "/[locale]/(app)/shop/inventory/[variantId]/page": {
-    "raw": 1422850,
+    "raw": 1423281,
     "gzip": 458727,
     "brotli": 399263
   },

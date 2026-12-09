@@ -56,7 +56,7 @@ const REORDER_NUMBERS: ReadonlySet<string> = new Set([
  * default, because the setters write one number per call and a point set before
  * its quantity is a valid step on the way.
  */
-export const reorderChecks = (ctx: BlockSqlContext): boolean =>
+const reorderChecks = (ctx: BlockSqlContext): boolean =>
   ctx.flag("reorderChecks", false);
 
 /**
