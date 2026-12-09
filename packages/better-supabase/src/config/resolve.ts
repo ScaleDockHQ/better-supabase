@@ -584,6 +584,8 @@ export function resolveConfig(
       policyHelperLimit:
         config.doctor?.policyHelperLimit ??
         CONFIG_DEFAULTS.doctor.policyHelperLimit,
+      probeBudgetMs:
+        config.doctor?.probeBudgetMs ?? CONFIG_DEFAULTS.doctor.probeBudgetMs,
       policies: {
         max:
           config.doctor?.policies?.max ?? CONFIG_DEFAULTS.doctor.policies.max,

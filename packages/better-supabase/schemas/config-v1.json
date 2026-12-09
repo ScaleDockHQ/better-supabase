@@ -3982,6 +3982,10 @@
             "policyHelperLimit": {
               "type": "number"
             },
+            "probeBudgetMs": {
+              "type": "number",
+              "minimum": 0
+            },
             "policies": {
               "type": "object",
               "properties": {

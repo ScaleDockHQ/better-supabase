@@ -1,7 +1,7 @@
 import type { Rule, TextFile } from "./rules.ts";
 
 import { tomlGet } from "../supabase-config.ts";
-import { envEntries, PUBLIC_PREFIXES } from "./env.ts";
+import { envEntries, PUBLIC_PREFIXES, timedOut } from "./env.ts";
 
 /** One hosted project's key set, as an env file names it (BS431). */
 export interface SigningKeysFact {
@@ -9,14 +9,19 @@ export interface SigningKeysFact {
   readonly line: number;
   readonly variable: string;
   readonly jwksUrl: string;
-  /** Whether the key set serves an EC, RSA or OKP key. */
-  readonly asymmetric: boolean;
+  /**
+   * Whether the key set serves an EC, RSA or OKP key; unset when it could not
+   * be read.
+   */
+  readonly asymmetric?: boolean;
+  /**
+   * Why the key set could not be read: the request took longer than 5 s, or it
+   * failed or returned no key set.
+   */
+  readonly unread?: "timeout" | "unreachable";
 }
 
-/**
- * The key sets of the hosted projects the env files name. A key set that could
- * not be read is left out.
- */
+/** The key sets of the hosted projects the env files name. */
 export type SigningKeysCheck = readonly SigningKeysFact[];
 
 const URL_VARIABLE = new RegExp(
@@ -91,19 +96,24 @@ async function fetchAsymmetric(
   url: string,
   fetcher: typeof fetch,
   signal?: AbortSignal,
-): Promise<boolean | undefined> {
+): Promise<Pick<SigningKeysFact, "asymmetric" | "unread">> {
+  const timeout = AbortSignal.timeout(JWKS_TIMEOUT_MS);
+
   try {
     const response = await fetcher(url, {
       headers: { accept: "application/jwk-set+json, application/json" },
-      signal: AbortSignal.any([
-        AbortSignal.timeout(JWKS_TIMEOUT_MS),
-        ...(signal ? [signal] : []),
-      ]),
+      signal: AbortSignal.any([timeout, ...(signal ? [signal] : [])]),
     });
 
-    return response.ok ? servesAsymmetricKey(await response.json()) : undefined;
-  } catch {
-    return undefined;
+    const asymmetric = response.ok
+      ? servesAsymmetricKey(await response.json())
+      : undefined;
+
+    return asymmetric === undefined
+      ? { unread: "unreachable" }
+      : { asymmetric };
+  } catch (error) {
+    return { unread: timedOut(error, timeout) ? "timeout" : "unreachable" };
   }
 }
 
@@ -142,19 +152,12 @@ export async function getSigningKeysCheck(
 
   const fetcher = options.fetch ?? fetch;
 
-  const facts = await Promise.all(
-    [...named.values()].map(async (fact) => {
-      const asymmetric = await fetchAsymmetric(
-        fact.jwksUrl,
-        fetcher,
-        options.signal,
-      );
-
-      return asymmetric === undefined ? [] : [{ ...fact, asymmetric }];
-    }),
+  return Promise.all(
+    [...named.values()].map(async (fact) => ({
+      ...fact,
+      ...(await fetchAsymmetric(fact.jwksUrl, fetcher, options.signal)),
+    })),
   );
-
-  return facts.flat();
 }
 
 /** The hosted project's signing keys (BS431). */
@@ -174,13 +177,32 @@ export const SIGNING_KEY_RULES: readonly Rule[] = [
         return [];
       }
 
-      return context.signingKeys
-        .filter((fact) => !fact.asymmetric)
-        .map((fact) => ({
-          message: `${new URL(fact.jwksUrl).host} serves no asymmetric signing key, so access tokens are signed with HS256. better-supabase can't verify them against the JWKS, and supabase-js getClaims() calls Auth's /user endpoint for each one. Create an ES256 or RS256 key under Project Settings, JWT Keys, then rotate to it.`,
-          target: `${fact.file}:${fact.variable}`,
-          location: { file: fact.file, line: fact.line },
-        }));
+      return context.signingKeys.flatMap((fact) => {
+        const host = new URL(fact.jwksUrl).host;
+        const target = `${fact.file}:${fact.variable}`;
+        const location = { file: fact.file, line: fact.line };
+
+        if (fact.unread !== undefined) {
+          return [
+            {
+              message: `BS431 skipped ${host}: its key set ${fact.unread === "timeout" ? `did not answer within ${String(JWKS_TIMEOUT_MS / 1000)} s` : "could not be read"}, so doctor does not know whether the project signs access tokens with HS256. Run doctor again when ${fact.jwksUrl} answers, or pass --ignore BS431 to skip the check.`,
+              target,
+              location,
+              incomplete: { check: "BS431", reason: fact.unread },
+            },
+          ];
+        }
+
+        return fact.asymmetric === false
+          ? [
+              {
+                message: `${host} serves no asymmetric signing key, so access tokens are signed with HS256. better-supabase can't verify them against the JWKS, and supabase-js getClaims() calls Auth's /user endpoint for each one. Create an ES256 or RS256 key under Project Settings, JWT Keys, then rotate to it.`,
+                target,
+                location,
+              },
+            ]
+          : [];
+      });
     },
   },
 ];
