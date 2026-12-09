@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { createFiscalRetention } from "../../../src/blocks/data-lifecycle/index.ts";
+import {
+  createFiscalRetention,
+  createOrganizationPurger,
+} from "../../../src/blocks/data-lifecycle/index.ts";
 
 const recorder = (reply: (fn: string) => unknown) => {
   const calls: [string, Record<string, unknown>][] = [];
@@ -136,5 +139,171 @@ describe("createFiscalRetention", () => {
       "list_fiscal_archive",
     ]);
     expect(calls[2]?.[1]).toMatchObject({ after: "a1" });
+  });
+
+  it("stamps, archives, pages and purges through the service functions", async () => {
+    const replies: Record<string, unknown> = {
+      list_fiscal_archive: { rows: [], after: null },
+      purge_fiscal_archive: { deleted: 3 },
+    };
+
+    const { calls, transport } = recorder(
+      (fn) => replies[fn] ?? { "public.invoices": 2 },
+    );
+
+    const fiscal = createFiscalRetention({ transport });
+
+    expect(await fiscal.stamp("o1").orThrow()).toEqual({
+      "public.invoices": 2,
+    });
+    expect(await fiscal.stamp().orThrow()).toEqual({ "public.invoices": 2 });
+    expect(await fiscal.archive("o1").orThrow()).toEqual({
+      "public.invoices": 2,
+    });
+
+    expect(
+      await fiscal
+        .archiveRows({
+          organizationId: "o1",
+          table: "public.invoices",
+          after: "a1",
+          pageSize: 5,
+        })
+        .orThrow(),
+    ).toEqual({ rows: [], after: undefined });
+
+    expect(await fiscal.purgeArchive(10).orThrow()).toBe(3);
+
+    expect(calls).toEqual([
+      ["stamp_fiscal_retention", { tenant: "o1" }],
+      ["stamp_fiscal_retention", { tenant: undefined }],
+      ["archive_fiscal_rows", { tenant: "o1" }],
+      [
+        "list_fiscal_archive",
+        {
+          tenant: "o1",
+          table_name: "public.invoices",
+          after: "a1",
+          page_size: 5,
+        },
+      ],
+      ["purge_fiscal_archive", { max_rows: 10 }],
+    ]);
+  });
+
+  it("stops the export when an upload fails", async () => {
+    const { transport } = recorder((fn) =>
+      fn === "list_fiscal_archive"
+        ? {
+            rows: [
+              {
+                id: "a1",
+                table: "public.invoices",
+                key: "i1",
+                data: {},
+                retainUntil: "2034-12-31",
+                archivedAt: "2027-01-01T00:00:00Z",
+              },
+            ],
+            after: null,
+          }
+        : {},
+    );
+
+    const storage = {
+      from: () => ({
+        upload: () =>
+          Promise.resolve({ data: null, error: { message: "full" } }),
+        createSignedUrl: () => Promise.resolve({ data: null, error: null }),
+        list: () => Promise.resolve({ data: [], error: null }),
+        remove: () => Promise.resolve({ data: [], error: null }),
+      }),
+    };
+
+    const result = await createFiscalRetention({ transport }).exportArchive({
+      organizationId: "o1",
+      storage,
+      bucket: "archive",
+    });
+
+    expect(result.ok).toBe(false);
+  });
+});
+
+describe("the purger's fiscal archive", () => {
+  const uploads: string[] = [];
+
+  const storage = {
+    from: () => ({
+      upload: (path: string) => {
+        uploads.push(path);
+
+        return Promise.resolve({ data: { path }, error: null });
+      },
+      createSignedUrl: () => Promise.resolve({ data: null, error: null }),
+      list: () => Promise.resolve({ data: [], error: null }),
+      remove: () => Promise.resolve({ data: [], error: null }),
+    }),
+  };
+
+  const replies: Record<string, unknown> = {
+    organization_credential_refs: [],
+    list_fiscal_archive: {
+      rows: [
+        {
+          id: "a1",
+          table: "public.invoices",
+          key: "i1",
+          data: {},
+          retainUntil: "2034-12-31",
+          archivedAt: "2027-01-01T00:00:00Z",
+        },
+      ],
+      after: null,
+    },
+    purge_organization: { organizationId: "o1", deleted: {} },
+  };
+
+  const reply = (fn: string): unknown => replies[fn] ?? {};
+
+  it("writes the archive export before it purges", async () => {
+    const { calls, transport } = recorder(reply);
+
+    const purge = await createOrganizationPurger({
+      transport,
+      schema: "app",
+      fiscalArchive: { storage },
+    })
+      .purge("o1")
+      .orThrow();
+
+    expect(purge.fiscalArchive?.files).toEqual([
+      "fiscal-archive/o1/public.invoices.ndjson",
+    ]);
+    expect(uploads).toEqual(["fiscal-archive/o1/public.invoices.ndjson"]);
+
+    const order = calls.map(([fn]) => fn);
+
+    expect(order.indexOf("list_fiscal_archive")).toBeLessThan(
+      order.indexOf("purge_organization"),
+    );
+  });
+
+  it("does not purge when the archive export fails", async () => {
+    const { calls, transport } = recorder((fn) => {
+      if (fn === "archive_fiscal_rows") {
+        throw new Error("down");
+      }
+
+      return reply(fn);
+    });
+
+    const result = await createOrganizationPurger({
+      transport,
+      fiscalArchive: { storage },
+    }).purge("o1");
+
+    expect(result.ok).toBe(false);
+    expect(calls.map(([fn]) => fn)).not.toContain("purge_organization");
   });
 });
