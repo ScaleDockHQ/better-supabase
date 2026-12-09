@@ -719,6 +719,12 @@ begin
       v_expires := now() + v_service.${s("holdFor")};
     end if;
   end if;
+  -- One placement per resource at a time, in resource order: a party takes
+  -- several seat rows, and two parties taking them at once could each wait on
+  -- the other's. The second placement then finds the seats taken.
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('bsb_booking_seats:' || x::text, 0))
+  from unnest(array[place_booking.resource] || coalesce(v_combined, '{}'::uuid[])) x
+  order by x;
   for v_attempt in 1..3 loop
     begin
       v_free := ${fn("booking_free_seats")}(place_booking.resource, v_blocked);
