@@ -1,6 +1,6 @@
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:865067f134659125db721fcdfe2895e22a44b28a1f39d8a4a04f4ea0901e1a9a
+-- @bsb-hash sha256:01a64d4d9888c696d66ce49ede47b4e917edb9889c7e7acddf9db943564c8e4b
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3314,7 +3314,9 @@ grant execute on function "better_supabase"."ensure_import_periods"(uuid, date, 
 -- accountId, debit, credit, ... }] } with the amounts of upsert_accounting_entry.
 -- The lines must balance, or the item is reported as an error and nothing is
 -- written. The entry posts unless post is false; in import mode it may land in
--- a closed period, never in a locked one.
+-- a closed period, never in a locked one. A changed item whose stored entry is
+-- no longer a draft leaves that entry as it is and returns the warning
+-- IMPORT_ENTRY_POSTED, so the next identical run counts it as unchanged.
 create or replace function "better_supabase"."import_accounting_entry"(run uuid, item jsonb, subject_id text)
 returns jsonb
 language plpgsql
@@ -3333,6 +3335,13 @@ declare
 begin
   if jsonb_typeof(import_accounting_entry.item -> 'data') is distinct from 'object' then
     raise exception 'an entry item needs data' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if import_accounting_entry.subject_id is not null and exists (
+    select 1 from "better_supabase"."accounting_entries" y
+    where y."id" = import_accounting_entry.subject_id::uuid and y."tenant_id" = v_tenant and y."status" <> 'draft'
+  ) then
+    return jsonb_build_object('subjectId', import_accounting_entry.subject_id, 'warnings', jsonb_build_array(jsonb_build_object(
+      'code', 'IMPORT_ENTRY_POSTED', 'message', 'the entry is posted, so the import leaves it as it is; reverse it to change it')));
   end if;
   if jsonb_typeof(v_data -> 'lines') is distinct from 'array' or jsonb_array_length(v_data -> 'lines') < 2 then
     raise exception 'an entry needs at least two lines' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';

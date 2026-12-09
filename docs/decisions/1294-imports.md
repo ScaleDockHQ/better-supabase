@@ -206,6 +206,14 @@ docs cite them. The ledger below says what each number decided.
   fail, because a sequence number may repeat across periods.
 - `list_import_source_runs` checks the permission that lists a tenant's
   runs, like `list_import_runs`.
+- The functions that load a run by id (`get_import_run`, `cancel_import_run`,
+  `list_import_issues`, `list_import_conflicts`, `list_import_diff`) share one
+  `recordGuard`: outside the run's organization the answer is
+  `IMPORT_NOT_FOUND`, as for a missing run; a member without `imports.manage`
+  gets `IMPORT_FORBIDDEN`.
+- A changed `accounting_entry` item whose entry is posted leaves the entry as
+  it is with the warning `IMPORT_ENTRY_POSTED` and stores the new hash, so the
+  next identical run counts it unchanged. A draft entry is still replaced.
 
 ### Import targets and built-in entities
 

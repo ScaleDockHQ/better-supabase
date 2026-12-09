@@ -4,6 +4,7 @@ import type { BlockSqlDefinition } from "../module-types.ts";
 import { importWaves } from "../../blocks/imports/waves.ts";
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import { filterAny, listBody, listDeclare } from "../list-template.ts";
+import { AUTH_ROLE_SERVICE } from "../record-guard.ts";
 import {
   ensureCheck,
   fail,
@@ -42,6 +43,7 @@ import {
   importIssueCounts,
   importIssueHelpers,
   importIssuesTable,
+  importRunGuard,
 } from "./imports-issues.ts";
 import { importLifecycleSql, rebaseImportSql } from "./imports-lifecycle.ts";
 import { IMPORT_NAMES } from "./imports-names.ts";
@@ -386,9 +388,7 @@ begin
   if not found then
     ${fail("IMPORT_NOT_FOUND", "import not found", "P0002")}
   end if;
-  if not (auth.role() = 'service_role' or ${ctx.scope.can(`v_run.${r("tenant")}`, manage)}) then
-    ${fail("IMPORT_FORBIDDEN", "not allowed to read this import")}
-  end if;
+  ${importRunGuard(ctx, { tenant: `v_run.${r("tenant")}`, manage, service: AUTH_ROLE_SERVICE, forbidden: "not allowed to read this import" })}
   return ${runJson("v_run")};
 end;
 $$;
@@ -431,9 +431,7 @@ begin
   if not found then
     ${fail("IMPORT_NOT_FOUND", "import not found", "P0002")}
   end if;
-  if not (auth.role() = 'service_role' or ${ctx.scope.can(`v_run.${r("tenant")}`, manage)}) then
-    ${fail("IMPORT_FORBIDDEN", "not allowed to cancel this import")}
-  end if;
+  ${importRunGuard(ctx, { tenant: `v_run.${r("tenant")}`, manage, service: AUTH_ROLE_SERVICE, forbidden: "not allowed to cancel this import" })}
   if v_run.${r("status")} not in ('pending', 'running') then
     ${conflict("IMPORT_RUN_NOT_RUNNING", "this import already finished")}
   end if;
