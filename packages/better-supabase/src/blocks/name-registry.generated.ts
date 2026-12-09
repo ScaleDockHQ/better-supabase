@@ -2036,7 +2036,7 @@ export interface BlockNameRegistry {
     readonly tables: {
       readonly "shares": "id" | "tenant" | "subjectType" | "subjectId" | "user" | "level" | "grantedBy" | "expiresAt" | "createdAt";
     };
-    readonly functions: "list_record_shares" | "list_shared_with_me" | "record_shared" | "revoke_record_share" | "share_record" | "shared_record_ids";
+    readonly functions: "list_record_shares" | "list_shared_with_me" | "record_share_guard" | "record_shared" | "revoke_record_share" | "share_record" | "shared_record_ids";
     readonly actions: never;
     readonly hooks: never;
     readonly entities: {

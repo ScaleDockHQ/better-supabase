@@ -78,6 +78,17 @@ describe("record-shares", () => {
     expect(sql).toContain("create trigger bsb_record_shares_guard");
   });
 
+  it("refuses a share that is already past, a bad level and a share with oneself", () => {
+    for (const code of [
+      "RECORD_SHARE_EXPIRES_IN_PAST",
+      "RECORD_SHARE_LEVEL_INVALID",
+      "RECORD_SHARE_SELF",
+      "RECORD_SHARE_FORBIDDEN",
+    ]) {
+      expect(sql).toContain(code);
+    }
+  });
+
   it("leaves tasks as it was without the module", () => {
     expect(
       render(BLOCKS.filter((name) => name !== "record-shares")),

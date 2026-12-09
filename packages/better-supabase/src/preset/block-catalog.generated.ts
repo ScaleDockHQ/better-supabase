@@ -5578,7 +5578,10 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "managed",
         "custom"
       ],
-      "events": [],
+      "events": [
+        "record_share.created",
+        "record_share.revoked"
+      ],
       "subpath": null,
       "react": null,
       "docs": "/docs/blocks/sql"
