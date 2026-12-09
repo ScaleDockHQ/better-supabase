@@ -137,4 +137,38 @@ $$;`,
       /must be an object/u,
     );
   });
+
+  it("checks an autoTables entry against its schemas, exclude and the tables the schema files create", () => {
+    const auto = (
+      exportRequires: Readonly<Record<string, string>>,
+      declaredTables?: readonly string[],
+    ): string =>
+      renderBlocks(["data-lifecycle"], {
+        modules: {
+          "data-lifecycle": {
+            options: {
+              autoTables: { tenant: "tenant_id", exclude: ["public.*_log"] },
+              exportRequires,
+            },
+          },
+        },
+        ...(declaredTables === undefined ? {} : { declaredTables }),
+      })
+        .map((file) => file.contents)
+        .join("\n");
+
+    expect(auto({ contracts: "compensation.read" })).toContain("'skipped'");
+    expect(
+      auto({ contracts: "compensation.read" }, ["public.contracts"]),
+    ).toContain("'skipped'");
+    expect(() =>
+      auto({ contrcts: "compensation.read" }, ["public.contracts"]),
+    ).toThrow(/public\.contrcts is not a table the schema files create/u);
+    expect(() => auto({ "hr.contracts": "compensation.read" })).toThrow(
+      /hr\.contracts is not a table organization exports read/u,
+    );
+    expect(() => auto({ access_log: "compensation.read" })).toThrow(
+      /public\.access_log is not a table organization exports read/u,
+    );
+  });
 });

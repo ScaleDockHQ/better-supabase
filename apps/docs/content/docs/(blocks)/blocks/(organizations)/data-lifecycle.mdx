@@ -133,7 +133,10 @@ open exports in a spreadsheet.
 so a member who holds `data_lifecycle.export` but not, for example, the
 permission to see pay still gets an export without the contract tables. Each
 key is `"table"` or `"schema.table"` and must be a table organization exports
-read (unless `autoTables` is on); each value is a permission key. When the
+read; each value is a permission key. With `autoTables`, a key that is not an
+explicit table must sit in one of its `schemas`, not match `exclude`, and be a
+table your schema files create, so a misspelled name fails when the SQL is
+rendered instead of leaving the real table unchecked. When the
 exporter claims the export, it checks every listed table against the export's
 requester (`requested_by`) in the organization, leaves out the tables they
 lack the key for and returns them as `skipped` next to `tables`.

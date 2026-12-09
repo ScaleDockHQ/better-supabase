@@ -2,6 +2,7 @@ import type { BlockSqlContext } from "../context.ts";
 
 import { sqlString } from "../../core/template.ts";
 import { fail } from "../shared.ts";
+import { tableGlobs } from "../text-edit.ts";
 import { autoTablesOf } from "./data-lifecycle-auto-tables.ts";
 import { entries } from "./data-lifecycle-entries.ts";
 
@@ -20,9 +21,14 @@ interface Required {
 /**
  * `options.exportRequires`: `{ "schema.table": "permission key" }`. An
  * organization export leaves out a table whose key its requester doesn't hold
- * in the organization.
+ * in the organization. Each table must be one organization exports read: an
+ * explicit entry, or with `autoTables` a table in its schemas that `exclude`
+ * keeps and, when the schema files are read, one they create.
  */
-function exportRequiresOf(ctx: BlockSqlContext): readonly Required[] {
+function exportRequiresOf(
+  ctx: BlockSqlContext,
+  declared: readonly string[] | undefined,
+): readonly Required[] {
   const option = ctx.option("exportRequires");
 
   if (option === undefined) {
@@ -56,19 +62,37 @@ function exportRequiresOf(ctx: BlockSqlContext): readonly Required[] {
     });
   }
 
-  if (autoTablesOf(ctx) === undefined) {
-    const known = new Set(
-      entries(ctx)
-        .filter((entry) => entry.subject === "organization")
-        .map((entry) => entry.name),
-    );
+  const known = new Set(
+    entries(ctx)
+      .filter((entry) => entry.subject === "organization")
+      .map((entry) => entry.name),
+  );
 
-    for (const entry of list) {
-      if (!known.has(entry.name)) {
-        throw new TypeError(
-          `${WHERE}: ${entry.name} is not a table organization exports read`,
-        );
-      }
+  const auto = autoTablesOf(ctx);
+  const excluded = tableGlobs(auto?.exclude ?? []);
+  const created = declared === undefined ? undefined : new Set(declared);
+
+  for (const entry of list) {
+    if (known.has(entry.name)) {
+      continue;
+    }
+
+    const [schema = ""] = entry.name.split(".");
+
+    if (
+      auto?.tenant === undefined ||
+      !auto.schemas.includes(schema) ||
+      excluded.some((pattern) => pattern.test(entry.name))
+    ) {
+      throw new TypeError(
+        `${WHERE}: ${entry.name} is not a table organization exports read`,
+      );
+    }
+
+    if (created !== undefined && !created.has(entry.name)) {
+      throw new TypeError(
+        `${WHERE}: ${entry.name} is not a table the schema files create`,
+      );
     }
   }
 
@@ -104,8 +128,9 @@ export function exportRequiresSql(
     readonly tenant: string;
     readonly requestedBy: string;
   },
+  declared?: readonly string[],
 ): ExportRequiresSql | undefined {
-  const list = exportRequiresOf(ctx);
+  const list = exportRequiresOf(ctx, declared);
 
   if (list.length === 0) {
     return undefined;

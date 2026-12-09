@@ -3,7 +3,7 @@ import type {
   BlockSqlContractFunction,
   BlockSqlNames,
 } from "../context.ts";
-import type { BlockSqlDefinition } from "../module-types.ts";
+import type { BlockSqlDefinition, BlockSqlLayout } from "../module-types.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
@@ -115,7 +115,7 @@ const NAMES: BlockSqlNames = {
   },
 };
 
-function build(ctx: BlockSqlContext): string {
+function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
   if (ctx.mode === "custom") {
     return "";
   }
@@ -257,11 +257,15 @@ function build(ctx: BlockSqlContext): string {
 
   const contents = records ? ctx.table("contents") : "";
 
-  const requires = exportRequiresSql(ctx, {
-    subject: subjectOf,
-    tenant: ce("tenant"),
-    requestedBy: ce("requestedBy"),
-  });
+  const requires = exportRequiresSql(
+    ctx,
+    {
+      subject: subjectOf,
+      tenant: ce("tenant"),
+      requestedBy: ce("requestedBy"),
+    },
+    layout.declaredTables,
+  );
 
   const readable = (row: string): string =>
     requires === undefined ? "" : ` and not ${requires.blocked(row, "t.name")}`;
