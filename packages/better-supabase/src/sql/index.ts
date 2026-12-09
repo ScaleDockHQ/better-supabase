@@ -164,7 +164,7 @@ export { subjectColumns } from "./subject-registry.ts";
 
 export type { AuditedTable } from "./layout-types.ts";
 
-export { blockReadRoles } from "./read-roles.ts";
+export { blockReadRoles, rolesGranting } from "./read-roles.ts";
 
 export type { ReadRolesModule } from "./read-roles.ts";
 

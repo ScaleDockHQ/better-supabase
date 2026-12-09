@@ -3506,6 +3506,12 @@
               },
               "minItems": 1
             },
+            "packs": {
+              "type": "array",
+              "items": {
+                "type": "object"
+              }
+            },
             "out": {
               "type": "string"
             },
@@ -3533,7 +3539,6 @@
               }
             }
           },
-          "required": ["instances"],
           "additionalProperties": false
         },
         "api": {

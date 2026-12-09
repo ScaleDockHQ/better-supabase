@@ -28,6 +28,7 @@ export const signaturesBlock: BlockOf<
     signature_request: {
       ...signatureRequestListSurface,
       mutability: "state-machine",
+      offline: "pack",
       emits: { create: false },
     },
   },

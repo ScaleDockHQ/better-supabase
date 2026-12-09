@@ -254,11 +254,12 @@ export interface EntitySurface {
   /** `true` when the entity's changes reach clients through realtime. */
   readonly realtime?: boolean;
   /**
-   * The entity is available offline: `true`, or the rules that pick the rows a
+   * The entity is available offline: `true`, the rules that pick the rows a
    * device holds, from which `powersync streams` writes the stream query (ADR
-   * 0926).
+   * 0926), or `"pack"` when its rows sync only as part of an offline pack the
+   * app declares with `definePack` (ADR 1326).
    */
-  readonly offline?: boolean | EntityOffline;
+  readonly offline?: boolean | "pack" | EntityOffline;
   /** `true` when every change keeps a version. */
   readonly versioned?: boolean;
   /**

@@ -29,6 +29,7 @@ export const assetsBlock: BlockOf<
     asset: {
       ...assetListSurface,
       mutability: "editable",
+      offline: "pack",
       emits: { create: true, update: true },
     },
     asset_location: {

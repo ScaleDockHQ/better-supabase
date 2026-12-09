@@ -1,0 +1,214 @@
+---
+title: Offline packs
+description: Declare the block rows a device holds for one job of work, compile them to a PowerSync sync stream that keeps to the rows the user may read, and settle offline edits with a conflict rule per table.
+---
+
+An offline pack names the block tables a device needs for one job of work,
+such as a technician's day: today's work orders with their parts, the task
+or customer each one is for, the asset, the worksheet and its template, the
+signatures and a slice of the catalog. `better-supabase powersync streams`
+compiles the pack to one PowerSync sync stream, and `packRoutes` uploads the
+technician's offline edits under the conflict rule each table declares.
+
+## Declare a pack
+
+```ts title="src/lib/offline/technician-day.ts"
+import { definePack } from "better-supabase/powersync";
+
+export const technicianDay = definePack({
+  apiVersion: 1,
+  name: "technician_day",
+  parameters: ["from", "to"],
+  tables: {
+    jobs: {
+      table: "dispatch.workOrders",
+      where: {
+        technician: "user",
+        startsAt: { gte: { parameter: "from" }, lt: { parameter: "to" } },
+        cancelledAt: { isNull: true },
+      },
+      conflict: { rule: "last-writer-wins", by: "updatedAt" },
+    },
+    parts: {
+      table: "dispatch.parts",
+      via: { pack: "jobs", on: { workOrder: "id" } },
+      conflict: { rule: "append-only" },
+    },
+    customers: {
+      table: "contacts.companies",
+      via: {
+        pack: "jobs",
+        on: { id: "subjectId" },
+        where: { subjectType: { equals: "company" } },
+      },
+    },
+    worksheets: {
+      table: "forms.submissions",
+      where: { subjectType: { equals: "work_order" } },
+      via: { pack: "jobs", on: { subjectId: "id" } },
+      conflict: {
+        rule: "append-only",
+        after: { column: "status", in: ["submitted", "reviewed"] },
+      },
+    },
+    templates: {
+      table: "forms.versions",
+      via: { pack: "worksheets", on: { id: "version" } },
+    },
+    signatures: {
+      table: "signatures.signatures",
+      via: { pack: "signature_requests", on: { request: "id" } },
+      conflict: { rule: "append-only" },
+    },
+    // ...
+  },
+});
+```
+
+Each table is `<block>.<table>`, with the table's key in the block's names
+and the logical column names the block uses (`technician`, not
+`technician_id`). The types come from the block name registry, so an unknown
+table, a column a table doesn't have, a join on a column the parent doesn't
+have and a conflict rule on a missing column all fail the type check. A
+renamed instance sets `instance` to its key in `blocks`.
+
+| Field        | What it does                                                                                                                        |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `where`      | Conditions on the table's columns: `"user"` (the signed-in user), `equals`, `in`, `isNull`, `notNull`, and `gt`, `gte`, `lt`, `lte` |
+| `via`        | The parent table in the pack and one column pair: a row syncs when its column holds that parent column of a synced parent row       |
+| `conflict`   | How a device change meets a server change, below. A table without one is read-only on the device                                    |
+| `parameters` | Subscription parameters the conditions read with `{ parameter: "from" }`, which the app passes when it subscribes                   |
+
+The complete example pack, with tasks, checklists, assets, signature
+requests and the catalog, is `apps/examples/blocks/src/technician-day.ts`.
+
+## Compile it
+
+```ts title="better-supabase.config.ts"
+import { defineConfig } from "better-supabase/config";
+import { technicianDay } from "./src/lib/offline/technician-day";
+
+export default defineConfig({
+  blocks: ["memberships", "dispatch", "contacts", "forms", "signatures"],
+  gen: { powersync: { packs: [technicianDay] } },
+});
+```
+
+`better-supabase powersync streams` writes the pack as one stream next to the
+block streams, adds its tables to the `powersync` publication and the PowerSync
+`Schema`, and writes `packTables` to `schema.ts`: each pack table's SQLite name
+and columns, which `packRoutes` reads.
+
+```yaml title="powersync/sync-streams.yaml"
+streams:
+  technician_day:
+    with:
+      readers_dispatch_read: "SELECT organization_id FROM better_supabase.memberships WHERE user_id = auth.user_id() AND disabled_at IS NULL AND (role = 'owner' OR role = 'admin' OR role = 'member')"
+    queries:
+      - "SELECT * FROM better_supabase.work_orders WHERE (technician_id = auth.user_id() OR tenant_id IN readers_dispatch_read) AND technician_id = auth.user_id() AND starts_at >= subscription.parameter('from') AND starts_at < subscription.parameter('to') AND cancelled_at IS NULL"
+      - "SELECT * FROM better_supabase.work_order_parts WHERE tenant_id IN readers_dispatch_read AND work_order_id IN (SELECT id FROM better_supabase.work_orders WHERE ...)"
+```
+
+A pack with parameters isn't subscribed automatically. The app subscribes
+with the day it shows, as ISO timestamps:
+
+```ts title="src/lib/powersync/day.ts"
+const day = powersync.syncStream("technician_day", {
+  from: "2026-12-09T00:00:00Z",
+  to: "2026-12-10T00:00:00Z",
+});
+
+await day.subscribe();
+```
+
+## Which rows a device gets
+
+PowerSync replicates past row-level security, so a stream that only followed
+the pack's joins could hand a device rows its user can't read. The compiler
+builds each table's filter from the table's own select policies instead:
+
+- Each branch of a permissive select policy that a stream can state becomes
+  one alternative. `tenant_id = any(array(select tenant_ids_with('forms.read')))`
+  becomes `tenant_id IN readers_forms_read`, the organizations where the user
+  is an active member whose role grants that key under the roles access
+  model. `technician_id = (select auth.uid())` becomes
+  `technician_id = auth.user_id()`.
+- A branch the stream can't state (a function call, a subject check) is left
+  out. That only narrows the rows: the device gets fewer rows than the user
+  can read online, never more.
+- A restrictive policy, such as the tenant scope on every block table, keeps
+  a branch only when it admits it: it has the same branch, or, for a read
+  check, it keeps the tenant to the user's organizations.
+- The pack's `where` and `via` are added with `AND`, so they narrow further.
+  A joined table keeps its own policy's filter; joining to a parent the user
+  can read doesn't widen what the child syncs.
+
+A table whose policies leave nothing a stream can state fails the compile
+with the table's name. On the `catalog` permissions model, roles aren't known
+when the stream is written, so only the user's own-row branches remain: a
+work order still syncs to its technician, and its parts fail the compile.
+
+The membership filter mirrors `tenant_ids_with`: an active membership in an
+organization whose role grants the key. PowerSync can't see the rest of that
+function, so a disabled tenant, a disabled user, a plan capability gate and a
+support session don't narrow the stream. Revoke a device's access by ending
+the session or bumping the user's authorization version, which reconnects
+PowerSync with the new claims (see [PowerSync](/docs/frontend/powersync)).
+
+## Upload offline edits
+
+Block tables take writes only through their functions, so each writable
+table gets a `write` route that replays a change through its block, and,
+for every rule but plain `append-only`, a `read` route that returns the
+server's row keyed by the device's column names.
+
+```ts title="src/lib/powersync/connector.ts"
+import { createUploadConnector, packRoutes } from "better-supabase/powersync";
+import { packTables } from "../../../powersync/schema";
+import { technicianDay } from "../offline/technician-day";
+
+export const connector = createUploadConnector({
+  endpoint: process.env.EXPO_PUBLIC_POWERSYNC_URL,
+  supabase,
+  tables: packRoutes(
+    technicianDay,
+    packTables.technician_day,
+    {
+      jobs: jobRoute(dispatch),
+      parts: { write: replayPart },
+      worksheets: { write: saveWorksheet, read: readWorksheet },
+      signatures: { write: sign },
+    },
+    { onResolved: (resolution) => log(resolution) },
+  ),
+});
+```
+
+| Rule               | A `PATCH` that meets a changed server row                                                                                                 |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `last-writer-wins` | The later `by` timestamp wins: the device's change is written, or dropped when the server's row is later                                  |
+| `server-wins`      | Dropped when the server's `by` differs from the row the device synced (`previousValues`), or is later than the device's when it has none  |
+| `merge`            | `merge({ base, local, server })` returns the patch to write, or `undefined` to keep the server's row                                      |
+| `append-only`      | Rows are only inserted. A repeated insert counts as applied. With `after`, a row changes until its column holds one of `in` on the server |
+
+Inserts and deletes replay as they are under the timestamped rules. A
+dropped or merged change calls `onResolved`. A change the rule refuses goes
+to `connector.rejected`: a final form as a `conflict`, an edit to a
+signature or to a read-only table as discarded. Track the previous values
+of a `server-wins` or `merge` table (`trackPreviousValues` on its PowerSync
+`Table`) so the rule compares with the row the device edited, and stamp `by`
+on every local write. `apps/examples/blocks/src/technician-day-sync.ts`
+replays a job's status through the dispatch block's `setStatus`.
+
+## Blocks marked for packs
+
+The entities a pack needs declare `offline: "pack"` in their manifests:
+`dispatch.work_order` and `work_order_part`, `tasks.task` and
+`checklist_item`, `contacts.company`, `assets.asset`, `forms.form` and
+`form_submission`, `signatures.signature_request` and
+`catalog.product_variant`. `powersync streams` syncs them only as part of a
+pack; the blocks that sync on their own are listed on the
+[powersync command](/docs/cli/powersync) page.
+
+Packs compile to PowerSync streams only. The SQLite, TanStack DB and Yjs
+engines read what PowerSync syncs, or keep their own local tables.
