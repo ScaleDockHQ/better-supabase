@@ -77,11 +77,13 @@ export type TimeEntriesSqlOptions = {
   readonly approvalRequired?: string;
   /**
    * `submit_timesheet` approves the week at once when its owner submits it,
-   * holds the approve permission and nobody else could decide it: no other
-   * active member holds the permission, and no active manager with a login
-   * could (a manager step, or anyone up the chain with a `decider`). The
-   * policy's approvers must be the approve permission, the manager or the
-   * decider. Default `false`.
+   * holds the approve permission, and either nobody else could decide it (no
+   * other active member holds the permission, and no active manager with a
+   * login could through a manager step or, with a `decider`, up the chain) or
+   * the owner has no active manager with a login up their reporting chain, as
+   * leave and expenses do with `selfDecideWhenTopOfChain`. The policy's
+   * approvers must be the approve permission, the manager or the decider.
+   * Default `false`.
    */
   readonly selfApproveWhenTopOfChain?: boolean;
 };

@@ -502,6 +502,45 @@ $$;`,
     ).resolves.toBeUndefined();
   });
 
+  it.each(["user", "employee"] as const)(
+    "approves the week of an approver without a manager at once while others can decide it (owner %s)",
+    async (owner) => {
+      await expect(
+        run(
+          ["employees", "time-entries"],
+          {
+            "time-entries": {
+              options: {
+                owner,
+                selfApproveWhenTopOfChain: true,
+                overlap: "allow",
+              },
+            },
+          },
+          `do $$
+declare
+  v_sheet jsonb;
+begin
+  ${as(CAROL)}
+  perform better_supabase.log_time('${TENANT}', '2099-03-02T09:00:00Z', '2099-03-02T10:00:00Z');
+  v_sheet := better_supabase.submit_timesheet('${TENANT}', '2099-03-02');
+  if v_sheet ->> 'status' <> 'approved' then
+    raise exception 'the week of an approver without a manager is %', v_sheet;
+  end if;
+  ${as(ALICE)}
+  perform better_supabase.log_time('${TENANT}', '2099-03-02T09:00:00Z', '2099-03-02T10:00:00Z');
+  v_sheet := better_supabase.submit_timesheet('${TENANT}', '2099-03-02');
+  if v_sheet ->> 'status' <> 'submitted' then
+    raise exception 'the week of an approver with an active manager is %', v_sheet;
+  end if;
+end;
+$$;`,
+          TOP,
+        ),
+      ).resolves.toBeUndefined();
+    },
+  );
+
   it("refuses self approval when a policy step doesn't name the approve key", () => {
     expect(() =>
       renderBlocks(["employees", "time-entries"], {

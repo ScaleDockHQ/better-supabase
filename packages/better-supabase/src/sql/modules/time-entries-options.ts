@@ -7,7 +7,7 @@ import {
   policyOf,
   policySnapshot,
 } from "./approvals-policies.ts";
-import { otherDecider } from "./approvals-tenant.ts";
+import { hasActiveManager, otherDecider } from "./approvals-tenant.ts";
 import { hasDecider } from "./direct-approver.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 
@@ -74,8 +74,9 @@ const FUNCTION = /^[a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*$/u;
  * `options.approvalRequired`, an app function `(tenant, timesheet_id uuid)
  * returns boolean` whose false approves the week at once, and
  * `options.selfApproveWhenTopOfChain`, which approves it at once when the
- * week's owner submits it, holds the approve permission and nobody else could
- * decide it. Both are `undefined` when the option is off.
+ * week's owner submits it, holds the approve permission, and nobody else could
+ * decide it or no active manager with a login is up the owner's reporting
+ * chain. Both are `undefined` when the option is off.
  */
 export function timesheetAtOnce(
   ctx: BlockSqlContext,
@@ -155,9 +156,18 @@ export function timesheetAtOnce(
     );
   }
 
+  const above = hasActiveManager(ctx, {
+    requester: args.requester,
+    tenant: args.tenant,
+    ...(args.employee === undefined ? {} : { employee: args.employee }),
+  });
+
+  const top =
+    above === undefined ? `not ${other}` : `(not ${other} or not ${above})`;
+
   return {
     ...(notRequired === undefined ? {} : { notRequired }),
-    self: `(auth.uid() is not null and coalesce(${args.requester} = auth.uid(), false) and coalesce(${ctx.can("tenant", args.tenant, ctx.permission("approve", OPERATIONS["time-entries.approve"]))}, false) and not ${other})`,
+    self: `(auth.uid() is not null and coalesce(${args.requester} = auth.uid(), false) and coalesce(${ctx.can("tenant", args.tenant, ctx.permission("approve", OPERATIONS["time-entries.approve"]))}, false) and ${top})`,
   };
 }
 
