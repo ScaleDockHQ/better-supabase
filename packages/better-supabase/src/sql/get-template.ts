@@ -19,6 +19,12 @@ export interface GetTemplateOptions {
   readonly allowed: (tenant: string) => string;
   /** The raise statement for a caller who may not read the row. */
   readonly forbidden: string;
+  /**
+   * Answer a row the caller may not read with null, as for an id that doesn't
+   * exist, instead of `forbidden`, so the answer doesn't tell that the id
+   * exists in another organization.
+   */
+  readonly hide?: boolean;
   /** The grant statement for the function. */
   readonly grant: string;
 }
@@ -27,7 +33,7 @@ export interface GetTemplateOptions {
  * A `get_<entity>` function of the block list contract (ADR 1077): the one row
  * with the given id as JSON, or null when there is none. A row of another
  * organization the caller can't read raises the block's forbidden error, the
- * same as the list functions do.
+ * same as the list functions do, or with `hide` returns null.
  */
 export function getFunction(options: GetTemplateOptions): string {
   const { bare, arg } = options;
@@ -52,7 +58,7 @@ begin
     return null;
   end if;
   if not ${options.allowed("v_tenant")} then
-    ${options.forbidden}
+    ${options.hide === true ? "return null;" : options.forbidden}
   end if;
   return v_row;
 end;

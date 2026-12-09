@@ -3,7 +3,12 @@ import type { OrdersNames } from "./orders-shared.ts";
 
 import { fail, userGrant } from "../shared.ts";
 import { allocateLines } from "./orders-documents.ts";
-import { columns, guard, orderFields, orderPayload } from "./orders-shared.ts";
+import {
+  columns,
+  hiddenGuard,
+  orderFields,
+  orderPayload,
+} from "./orders-shared.ts";
 
 /**
  * The states of an order staff enter: `draft` before it holds stock, and
@@ -19,10 +24,12 @@ export function staffOrderFunctions(
   const o = columns(ctx, "orders");
   const ol = columns(ctx, "orderLines");
 
+  const missing = fail("ORDERS_ORDER_NOT_FOUND", "order not found", "P0002");
+
   const load = (id: string): string =>
     `select ${orderFields(ctx, "x")} into v_order from ${orders} x where x.${o("id")} = ${id} for update;
   if not found then
-    ${fail("ORDERS_ORDER_NOT_FOUND", "order not found", "P0002")}
+    ${missing}
   end if;`;
 
   const units = `(select coalesce(sum(l.${ol("quantity")}), 0)::text from ${ctx.table("orderLines")} l where l.${ol("order")} = v_order.id)`;
@@ -88,7 +95,7 @@ declare
   v_from text;
 begin
   ${load("hold_order.order_id")}
-  ${guard(names.scope, names.manage, "v_order.tenant")}
+  ${hiddenGuard(names, names.manage, "v_order.tenant", missing)}
   if v_order.status::text not in ('pending_payment', 'confirmed') then
     ${fail("ORDERS_TRANSITION_INVALID", "only an order waiting for payment or a confirmed one can be put on hold", "55000")}
   end if;
@@ -113,7 +120,7 @@ declare
   v_target text;
 begin
   ${load("release_order_hold.order_id")}
-  ${guard(names.scope, names.manage, "v_order.tenant")}
+  ${hiddenGuard(names, names.manage, "v_order.tenant", missing)}
   if v_order.status::text <> 'on_hold' then
     ${fail("ORDERS_TRANSITION_INVALID", "the order isn't on hold", "55000")}
   end if;
@@ -146,7 +153,7 @@ declare
   v_claims text;
 begin
   ${load("confirm_draft_order.order_id")}
-  ${guard(names.scope, names.manage, "v_order.tenant")}
+  ${hiddenGuard(names, names.manage, "v_order.tenant", missing)}
   if v_order.status::text <> 'draft' then
     ${fail("ORDERS_TRANSITION_INVALID", "only a draft order can be confirmed", "55000")}
   end if;

@@ -1,7 +1,8 @@
 import type { BlockSqlContext } from "../context.ts";
 
 import { hasLegalEntityColumn } from "../numbering-sql.ts";
-import { fail, userGrant } from "../shared.ts";
+import { recordGuard } from "../record-guard.ts";
+import { fail, SERVICE_CALLER, userGrant } from "../shared.ts";
 import { linked } from "./banking-sql.ts";
 import { taxSql } from "./tax-sql.ts";
 
@@ -205,9 +206,15 @@ begin
   if v_row.${t("id")} is null then
     ${q.returnMissing}
   end if;
-  if not ${q.allowed(`v_row.${t("tenant")}`, q.manage)} then
-    ${q.forbidden("not allowed to file tax returns")}
-  end if;
+  ${recordGuard({
+    scope: ctx.scope,
+    tenant: `v_row.${t("tenant")}`,
+    read: q.read,
+    write: q.manage,
+    missing: q.returnMissing,
+    forbidden: q.forbidden("not allowed to file tax returns"),
+    service: SERVICE_CALLER,
+  })}
   if v_row.${t("status")} = 'filed' then
     return ${q.returnJson("v_row")};
   end if;

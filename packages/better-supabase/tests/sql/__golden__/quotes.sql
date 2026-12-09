@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_097_quotes.sql
 -- better-supabase module: quotes
 -- @bsb-block quotes@3 managed
--- @bsb-hash sha256:29136a1e7bafdbf10a05e8acbc6fb13dd11803147cebf8d503f7cf6336dfdb5f
+-- @bsb-hash sha256:e5c2d96960d1c8a582289713e2c3f32f81cf785afea9429dc6595e7471ae1bba
 -- Quotes with sections, optional lines, discounts, prices with or without tax, tax per rate and a deposit; published versions; a public link or the signed-in portal the customer accepts, rejects or asks changes through; expiry; and quotes from deals. With catalog, a line that names a product variant takes its price and title.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1581,6 +1581,9 @@ begin
   if not found then
     raise exception 'no such quote' using errcode = 'P0002', hint = 'QUOTE_NOT_FOUND';
   end if;
+  if not ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_src."tenant_id", 'quotes.read'), false)) then
+    raise exception 'no such quote' using errcode = 'P0002', hint = 'QUOTE_NOT_FOUND';
+  end if;
   v_tenant := coalesce(nullif(coalesce(clone_quote.overrides, '{}'::jsonb) ->> 'tenantId', '')::uuid, v_src."tenant_id");
   if v_tenant is distinct from v_src."tenant_id" and not ((auth.role() = 'service_role') or false) then
     raise exception 'not allowed to change quotes' using errcode = '42501', hint = 'QUOTE_FORBIDDEN';
@@ -2065,7 +2068,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_097_quotes.sql
 -- better-supabase module: quotes
 -- @bsb-block quotes@3 managed
--- @bsb-hash sha256:1fe873c354a1151390a9784b4535f03edacb2a60f2e315294e74c4a9eb63053c
+-- @bsb-hash sha256:7a448b80d64f762614a86b2145379f4e854fe4331d17cd630a0d43e559c2fdf8
 -- Quotes with sections, optional lines, discounts, prices with or without tax, tax per rate and a deposit; published versions; a public link or the signed-in portal the customer accepts, rejects or asks changes through; expiry; and quotes from deals. With catalog, a line that names a product variant takes its price and title.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3750,6 +3753,9 @@ begin
   if not found then
     raise exception 'no such quote' using errcode = 'P0002', hint = 'QUOTE_NOT_FOUND';
   end if;
+  if not ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_src."tenant_id", 'quotes.read'), false)) then
+    raise exception 'no such quote' using errcode = 'P0002', hint = 'QUOTE_NOT_FOUND';
+  end if;
   v_tenant := coalesce(nullif(coalesce(clone_quote.overrides, '{}'::jsonb) ->> 'tenantId', '')::uuid, v_src."tenant_id");
   if v_tenant is distinct from v_src."tenant_id" and not ((auth.role() = 'service_role') or false) then
     raise exception 'not allowed to change quotes' using errcode = '42501', hint = 'QUOTE_FORBIDDEN';
@@ -4244,7 +4250,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_097_quotes.sql
 -- better-supabase module: quotes
 -- @bsb-block quotes@3 managed
--- @bsb-hash sha256:bcd0497926b23a1c27b4b2f68a9d697350fcd730277db85b9a84da4aac571fd4
+-- @bsb-hash sha256:c9e18dd8358a0f5297efaa517ffffd0c69a607c87a6546913b3289d0e03c6522
 -- Quotes with sections, optional lines, discounts, prices with or without tax, tax per rate and a deposit; published versions; a public link or the signed-in portal the customer accepts, rejects or asks changes through; expiry; and quotes from deals. With catalog, a line that names a product variant takes its price and title.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5829,6 +5835,9 @@ begin
   if not found then
     raise exception 'no such quote' using errcode = 'P0002', hint = 'QUOTE_NOT_FOUND';
   end if;
+  if not ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_src."tenant_id", 'quotes.read'), false)) then
+    raise exception 'no such quote' using errcode = 'P0002', hint = 'QUOTE_NOT_FOUND';
+  end if;
   v_tenant := coalesce(nullif(coalesce(clone_quote.overrides, '{}'::jsonb) ->> 'tenantId', '')::uuid, v_src."tenant_id");
   if v_tenant is distinct from v_src."tenant_id" and not ((auth.role() = 'service_role') or false) then
     raise exception 'not allowed to change quotes' using errcode = '42501', hint = 'QUOTE_FORBIDDEN';
@@ -6313,7 +6322,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_097_quotes.sql
 -- better-supabase module: quotes
 -- @bsb-block quotes@3 managed
--- @bsb-hash sha256:d39b05555be551316993e32bcd00c9cf6adac1622dd31673329c68a6e1186ea1
+-- @bsb-hash sha256:039f922829c47c7ea849776125331fb20417d7a051561b8655ba718215411112
 -- Quotes with sections, optional lines, discounts, prices with or without tax, tax per rate and a deposit; published versions; a public link or the signed-in portal the customer accepts, rejects or asks changes through; expiry; and quotes from deals. With catalog, a line that names a product variant takes its price and title.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7893,6 +7902,9 @@ begin
   if not found then
     raise exception 'no such quote' using errcode = 'P0002', hint = 'QUOTE_NOT_FOUND';
   end if;
+  if not ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_src."tenant_id", 'quotes.read'), false)) then
+    raise exception 'no such quote' using errcode = 'P0002', hint = 'QUOTE_NOT_FOUND';
+  end if;
   v_tenant := coalesce(nullif(coalesce(clone_quote.overrides, '{}'::jsonb) ->> 'tenantId', '')::uuid, v_src."tenant_id");
   if v_tenant is distinct from v_src."tenant_id" and not ((auth.role() = 'service_role') or false) then
     raise exception 'not allowed to change quotes' using errcode = '42501', hint = 'QUOTE_FORBIDDEN';
@@ -8603,7 +8615,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_097_quotes.sql
 -- better-supabase module: quotes
 -- @bsb-block quotes@3 managed
--- @bsb-hash sha256:97680675332f8027a2bbeb2448b5356dd23386e84d976ce5b5ec20d627084ff6
+-- @bsb-hash sha256:3f0270066987b7f2d1eba6c7554a2a47f8788f304964d729d5a9a87cf7dfc857
 -- Quotes with sections, optional lines, discounts, prices with or without tax, tax per rate and a deposit; published versions; a public link or the signed-in portal the customer accepts, rejects or asks changes through; expiry; and quotes from deals. With catalog, a line that names a product variant takes its price and title.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10181,6 +10193,9 @@ begin
   if not found then
     raise exception 'no such quote' using errcode = 'P0002', hint = 'QUOTE_NOT_FOUND';
   end if;
+  if not ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_src."tenant_id", 'quotes.read'), false)) then
+    raise exception 'no such quote' using errcode = 'P0002', hint = 'QUOTE_NOT_FOUND';
+  end if;
   v_tenant := coalesce(nullif(coalesce(clone_quote.overrides, '{}'::jsonb) ->> 'tenantId', '')::uuid, v_src."tenant_id");
   if v_tenant is distinct from v_src."tenant_id" and not ((auth.role() = 'service_role') or false) then
     raise exception 'not allowed to change quotes' using errcode = '42501', hint = 'QUOTE_FORBIDDEN';
@@ -10665,7 +10680,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_097_quotes.sql
 -- better-supabase module: quotes
 -- @bsb-block quotes@3 managed
--- @bsb-hash sha256:956f10a4d87cb9512e9475c27d43555ce09bf0e4c7c76a875e5fc63dec7821d3
+-- @bsb-hash sha256:263ebb8d328ead561de87809cfcc04649e0253c3a3923d8e454b14fc82c9e954
 -- Quotes with sections, optional lines, discounts, prices with or without tax, tax per rate and a deposit; published versions; a public link or the signed-in portal the customer accepts, rejects or asks changes through; expiry; and quotes from deals. With catalog, a line that names a product variant takes its price and title.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12243,6 +12258,9 @@ begin
   end if;
   select * into v_src from "better_supabase"."quotes" x where x."id" = clone_quote.source;
   if not found then
+    raise exception 'no such quote' using errcode = 'P0002', hint = 'QUOTE_NOT_FOUND';
+  end if;
+  if not ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_src."org_id", 'quotes.read'), false)) then
     raise exception 'no such quote' using errcode = 'P0002', hint = 'QUOTE_NOT_FOUND';
   end if;
   v_tenant := coalesce(nullif(coalesce(clone_quote.overrides, '{}'::jsonb) ->> 'tenantId', '')::uuid, v_src."org_id");

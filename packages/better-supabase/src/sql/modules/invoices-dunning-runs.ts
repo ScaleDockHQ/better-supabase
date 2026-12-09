@@ -300,6 +300,18 @@ export function dunningRunFunctions(
     ? `x.${y("run")}`
     : "null::uuid";
 
+  const runMissing = fail(
+    "INVOICE_DUNNING_RUN_NOT_FOUND",
+    "no such dunning run",
+    "P0002",
+  );
+
+  const invoiceMissing = fail(
+    "INVOICE_NOT_FOUND",
+    "no such invoice you can read",
+    "P0002",
+  );
+
   const allowed = (tenant: string, permission: string): string =>
     `(${n.service} or ${ctx.scope.can(tenant, permission)})`;
 
@@ -346,10 +358,10 @@ declare
 begin
   select a.${r("tenant")} into v_tenant from ${runs} a where a.${r("id")} = list_invoice_dunning_run_items.run;
   if v_tenant is null then
-    ${fail("INVOICE_DUNNING_RUN_NOT_FOUND", "no such dunning run", "P0002")}
+    ${runMissing}
   end if;
   if not ${allowed("v_tenant", n.read)} then
-    ${fail("INVOICE_FORBIDDEN", "not allowed to read this organization's invoices", "42501")}
+    ${runMissing}
   end if;
   return coalesce((
     select jsonb_agg(jsonb_build_object('partyId', g.party, 'balance', g.balance::text, 'fee', g.fee::text, 'items', g.items) order by g.party nulls last)
@@ -380,10 +392,10 @@ declare
 begin
   select x.${i("tenant")} into v_tenant from ${t("invoices")} x where x.${i("id")} = list_invoice_dunning_history.invoice;
   if v_tenant is null then
-    ${fail("INVOICE_NOT_FOUND", "no such invoice you can read", "P0002")}
+    ${invoiceMissing}
   end if;
   if not ${allowed("v_tenant", n.read)} then
-    ${fail("INVOICE_FORBIDDEN", "not allowed to read this organization's invoices", "42501")}
+    ${invoiceMissing}
   end if;
   return coalesce((
     select jsonb_agg(jsonb_build_object('kind', x.${y("kind")}, 'level', x.${y("level")}, 'textKey', ${histText}, 'templateKey', ${histTemplate},

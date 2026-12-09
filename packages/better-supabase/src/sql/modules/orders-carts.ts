@@ -2,7 +2,13 @@ import type { BlockSqlContext } from "../context.ts";
 import type { OrdersNames } from "./orders-shared.ts";
 
 import { fail, serviceGrant, userGrant } from "../shared.ts";
-import { amountOf, columns, guard, serviceOnlyGuard } from "./orders-shared.ts";
+import {
+  amountOf,
+  columns,
+  guard,
+  hiddenGuard,
+  serviceOnlyGuard,
+} from "./orders-shared.ts";
 
 const MAX_QUANTITY = 10_000;
 
@@ -161,7 +167,7 @@ begin
   if not found then
     return false;
   end if;
-  ${guard(names.scope, names.manage, "v_tenant")}
+  ${hiddenGuard(names, names.manage, "v_tenant", "return false;")}
   delete from ${rates} x where x.${s("id")} = delete_shipping_rate.rate;
   return true;
 end;
