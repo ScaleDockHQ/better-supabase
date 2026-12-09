@@ -395,7 +395,7 @@ begin
   if v_tenant is null then
     return false;
   end if;
-  ${guard(names, "v_tenant")}
+  ${guard(names, "v_tenant", names.manage, "return false;")}
   delete from ${channels} x where x.${k("id")} = delete_catalog_channel.channel;
   return true;
 end;
@@ -453,7 +453,7 @@ begin
   if v_tenant is null then
     ${fail("CATALOG_CHANNEL_NOT_FOUND", "channel not found", "P0002")}
   end if;
-  ${guard(names, "v_tenant")}
+  ${guard(names, "v_tenant", names.manage, fail("CATALOG_CHANNEL_NOT_FOUND", "channel not found", "P0002"))}
   if exists (
     select 1 from unnest(coalesce(set_channel_listing.products, '{}'::uuid[])) i
     where not exists (select 1 from ${products} x where x.${p("id")} = i and x.${p("tenant")} = v_tenant)
@@ -559,7 +559,7 @@ begin
   if v_tenant is null then
     ${fail("CATALOG_PRODUCT_NOT_FOUND", "product not found", "P0002")}
   end if;
-  ${guard(names, "v_tenant")}
+  ${guard(names, "v_tenant", names.manage, fail("CATALOG_PRODUCT_NOT_FOUND", "product not found", "P0002"))}
   ${localeCheck(locales, "set_product_translation.locale")}
   ${titleCheck("set_product_translation.title")}${
     trDesc
@@ -603,7 +603,7 @@ begin
   if v_tenant is null then
     ${fail("CATALOG_VARIANT_NOT_FOUND", "variant not found", "P0002")}
   end if;
-  ${guard(names, "v_tenant")}
+  ${guard(names, "v_tenant", names.manage, fail("CATALOG_VARIANT_NOT_FOUND", "variant not found", "P0002"))}
   ${localeCheck(locales, "set_variant_translation.locale")}
   ${titleCheck("set_variant_translation.title")}
   if set_variant_translation.title is null then
@@ -734,7 +734,7 @@ begin
   if v_tenant is null then
     ${fail("CATALOG_PRODUCT_NOT_FOUND", "product not found", "P0002")}
   end if;
-  ${guard(names, "v_tenant")}
+  ${guard(names, "v_tenant", names.manage, fail("CATALOG_PRODUCT_NOT_FOUND", "product not found", "P0002"))}
   ${variantCheck("create_product_media.variant", "create_product_media.product")}
   if not exists (
     select 1 from ${at.table("attachments")} f
@@ -776,7 +776,7 @@ begin
   if v_tenant is null then
     ${fail("CATALOG_MEDIA_NOT_FOUND", "media item not found", "P0002")}
   end if;
-  ${guard(names, "v_tenant")}
+  ${guard(names, "v_tenant", names.manage, fail("CATALOG_MEDIA_NOT_FOUND", "media item not found", "P0002"))}
   ${variantCheck("update_product_media.variant", "v_product")}
   ${altCheck("update_product_media.alt")}
   update ${media} x set ${m("variant")} = update_product_media.variant, ${m("alt")} = coalesce(update_product_media.alt, '{}'::jsonb)
@@ -801,7 +801,7 @@ begin
   if v_tenant is null then
     ${fail("CATALOG_PRODUCT_NOT_FOUND", "product not found", "P0002")}
   end if;
-  ${guard(names, "v_tenant")}
+  ${guard(names, "v_tenant", names.manage, fail("CATALOG_PRODUCT_NOT_FOUND", "product not found", "P0002"))}
   if (select count(distinct i) from unnest(v_order) i) <> cardinality(v_order)
     or (select count(*) from ${media} x where x.${m("product")} = reorder_product_media.product) <> cardinality(v_order)
     or exists (select 1 from unnest(v_order) i where not exists (select 1 from ${media} x where x.${m("id")} = i and x.${m("product")} = reorder_product_media.product))
@@ -831,7 +831,7 @@ begin
   if v_tenant is null then
     return false;
   end if;
-  ${guard(names, "v_tenant")}
+  ${guard(names, "v_tenant", names.manage, "return false;")}
   delete from ${media} x where x.${m("id")} = delete_product_media.media;
   ${compact("v_product")}
   return true;

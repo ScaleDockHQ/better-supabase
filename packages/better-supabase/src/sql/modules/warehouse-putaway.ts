@@ -3,7 +3,7 @@ import type { BlockSqlContext } from "../context.ts";
 import { getFunction } from "../get-template.ts";
 import { filterAny, listBody, listDeclare } from "../list-template.ts";
 import { fail, userGrant } from "../shared.ts";
-import { pickable } from "./warehouse-picking.ts";
+import { pickable, seen } from "./warehouse-picking.ts";
 import { warehouseSql } from "./warehouse-sql.ts";
 
 /** The most bins or placements a read function returns. */
@@ -195,6 +195,7 @@ begin
   if not found then
     return false;
   end if;
+  ${q.hide(`v_row.${r("tenant")}`, "return false;")}
   if not ${q.allowed(`v_row.${r("tenant")}`, q.manage)} then
     ${q.forbidden("not allowed to manage putaway rules")}
   end if;
@@ -241,6 +242,7 @@ ${getFunction({
   rowJson: ruleRow,
   allowed: (tenant) => q.allowed(tenant, q.read),
   forbidden: q.forbidden("not allowed to read putaway rules"),
+  hide: true,
   grant: userGrant(`${fn("get_putaway_rule")}(uuid)`),
 })}
 
@@ -613,6 +615,7 @@ begin
   if not found then
     ${q.listMissing}
   end if;
+  ${q.hide(`v_list.${p("tenant")}`, q.listMissing, () => seen(q, "v_list"))}
   if not coalesce(${pickable(q, "v_list")}, false) then
     ${q.forbidden("not allowed to pick from this list")}
   end if;
@@ -643,6 +646,12 @@ ${userGrant(`${fn("set_pick_route")}(uuid, uuid[])`)}
 }
 
 function receiptFunction(q: ReturnType<typeof warehouseSql>): string {
+  const receiptMissing = fail(
+    "WAREHOUSE_RECEIPT_NOT_FOUND",
+    "no such goods receipt",
+    "P0002",
+  );
+
   const { fn, inventory } = q;
   const receipts = inventory.table("receipts");
   const receiptLines = inventory.table("receiptLines");
@@ -669,11 +678,9 @@ declare
 begin
   select * into v_receipt from ${receipts} x where x.${a("id")} = suggest_receipt_putaway.receipt_id;
   if not found then
-    ${fail("WAREHOUSE_RECEIPT_NOT_FOUND", "no such goods receipt", "P0002")}
+    ${receiptMissing}
   end if;
-  if not (${q.allowed(`v_receipt.${a("tenant")}`, q.read)} or ${q.allowed(`v_receipt.${a("tenant")}`, q.pick)}) then
-    ${q.forbidden("not allowed to read putaway suggestions")}
-  end if;
+  ${q.hide(`v_receipt.${a("tenant")}`, receiptMissing, (tenant) => `(${q.allowed(tenant, q.read)} or ${q.allowed(tenant, q.pick)})`)}
   if v_receipt.${a("location")} is null then
     ${q.state("the receipt has no location")}
   end if;
