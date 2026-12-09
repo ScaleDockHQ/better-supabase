@@ -1,5 +1,6 @@
 import type { BlockSqlContext } from "../context.ts";
 
+import { recordGuard } from "../record-guard.ts";
 import {
   fail,
   lockTable,
@@ -7,6 +8,31 @@ import {
   serviceGrant,
   userGrant,
 } from "../shared.ts";
+
+/**
+ * The guard of a function that loads an import run by id: a caller outside the
+ * run's organization gets the not-found error a missing run gets, a member
+ * without the manage permission gets `IMPORT_FORBIDDEN`.
+ */
+export function importRunGuard(
+  ctx: BlockSqlContext,
+  options: {
+    readonly tenant: string;
+    readonly manage: string;
+    readonly service: string;
+    readonly forbidden: string;
+  },
+): string {
+  return recordGuard({
+    scope: ctx.scope,
+    tenant: options.tenant,
+    read: { test: (id) => `${id} in (select ${ctx.scope.members()})` },
+    write: options.manage,
+    service: options.service,
+    missing: fail("IMPORT_NOT_FOUND", "import not found", "P0002"),
+    forbidden: fail("IMPORT_FORBIDDEN", options.forbidden),
+  });
+}
 
 export const ISSUES = (ctx: BlockSqlContext): string =>
   `${ctx.schema}.${ctx.tableName("issues").name}`;
@@ -155,9 +181,7 @@ begin
   if v_tenant is null then
     ${fail("IMPORT_NOT_FOUND", "import not found", "P0002")}
   end if;
-  if not (${SERVICE_CALLER} or ${ctx.scope.can("v_tenant", manage)}) then
-    ${fail("IMPORT_FORBIDDEN", "not allowed to list import issues")}
-  end if;
+  ${importRunGuard(ctx, { tenant: "v_tenant", manage, service: SERVICE_CALLER, forbidden: "not allowed to list import issues" })}
   if list_import_issues.after is not null then
     begin
       v_after_at := split_part(convert_from(decode(translate(list_import_issues.after, '-_.', '+/='), 'base64'), 'utf8'), '|', 1)::timestamptz;
@@ -222,9 +246,7 @@ begin
   if v_tenant is null then
     ${fail("IMPORT_NOT_FOUND", "import not found", "P0002")}
   end if;
-  if not (${SERVICE_CALLER} or ${ctx.scope.can("v_tenant", manage)}) then
-    ${fail("IMPORT_FORBIDDEN", "not allowed to list import conflicts")}
-  end if;
+  ${importRunGuard(ctx, { tenant: "v_tenant", manage, service: SERVICE_CALLER, forbidden: "not allowed to list import conflicts" })}
   if list_import_conflicts.after is not null then
     begin
       v_after_at := split_part(convert_from(decode(translate(list_import_conflicts.after, '-_.', '+/='), 'base64'), 'utf8'), '|', 1)::timestamptz;
@@ -264,6 +286,7 @@ security definer
 set search_path = ''
 as $$
 declare
+  v_tenant ${ctx.idType};
   v_counts jsonb;
   v_diff jsonb;
   v_limit integer := least(greatest(coalesce(list_import_diff.row_limit, 50), 1), 200);
@@ -272,10 +295,11 @@ declare
   v_found integer;
   v_next text;
 begin
-  select r.${r("counts")}, r.${r("diff")} into v_counts, v_diff from ${runs} r where r.${r("id")} = list_import_diff.run;
-  if v_counts is null then
+  select r.${r("tenant")}, r.${r("counts")}, r.${r("diff")} into v_tenant, v_counts, v_diff from ${runs} r where r.${r("id")} = list_import_diff.run;
+  if v_tenant is null then
     ${fail("IMPORT_NOT_FOUND", "import not found", "P0002")}
   end if;
+  ${importRunGuard(ctx, { tenant: "v_tenant", manage, service: SERVICE_CALLER, forbidden: "not allowed to list the import diff" })}
   if list_import_diff.after is not null then
     if list_import_diff.after !~ '^[0-9]{1,9}$' then
       ${fail("IMPORT_ITEM_INVALID", "after is not a cursor of this list", "22023")}

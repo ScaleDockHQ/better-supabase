@@ -287,6 +287,13 @@ a ledger import. `unlockPeriod(periodId, reason)` puts it back to closed. A
 closed period still refuses normal posting, but an import run (the `imports`
 block's `accounting_entry` target) may post into it.
 
+An entry the import posted is not rewritten by a later run. When the source
+changes an item whose entry is no longer a draft, the entry stays as it is, the
+item counts as unchanged with the warning `IMPORT_ENTRY_POSTED`, and its import
+record takes the new content hash, so the next run of the same file passes it
+without a warning. Reverse the entry to change it. A draft entry
+(`post: false`) is still replaced by its changed item.
+
 ## Revenue recognition
 
 With `recognition: true`, a sale that covers a service period is earned month by
