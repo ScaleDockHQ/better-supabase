@@ -1536,6 +1536,35 @@ describe("BS428", () => {
     ).toEqual([]);
   });
 
+  it("does not take a tenant id set helper as the tenant pin", async () => {
+    const using =
+      "organization_id in (select acl.tenant_ids_with('customer.read'))";
+
+    const { snapshot, name } = withSelect(using);
+
+    const found = await findings(
+      "BS428",
+      {
+        auth: {
+          authorization: withProvider({
+            tables: {
+              [name]: { share: "tenant", permissions: ["customer.read"] },
+            },
+            tenantIdSets: {
+              "acl.tenant_ids_with": { args: "text", idType: "uuid" },
+            },
+          }),
+        },
+        blocks: ["memberships", "permissions"],
+      },
+      { snapshot },
+    );
+
+    expect(found[0]?.message).toContain(
+      "don't pin organization_id to a tenant the caller acts in",
+    );
+  });
+
   it("reports permissions the policies don't check and a missing table", async () => {
     const [differs] = await run(PINNED, {
       share: "tenant",
@@ -1848,6 +1877,59 @@ describe("BS430", () => {
     );
 
     expect(computed?.message).toContain("isn't a string literal");
+  });
+
+  it("refuses a shares.functions entry that calls a tenant id set helper", async () => {
+    const { table: named } = withFunction({ source: "" });
+
+    const { snapshot, table } = withFunction({
+      source: `${reads(named)} where c.organization_id in (select acl.tenant_ids_with('customer.read'))`,
+    });
+
+    const withHelper = (
+      declared: Pick<
+        AuthorizationProvider,
+        "tenantIdSets" | "permissionFilters"
+      >,
+    ) =>
+      findings(
+        "BS430",
+        {
+          auth: {
+            authorization: withProvider({
+              tables: {
+                [table]: { share: "tenant", permissions: ["customer.read"] },
+              },
+              ...declared,
+            }),
+          },
+          shares: {
+            functions: {
+              customer_payload: {
+                tables: [table],
+                permissions: ["customer.read"],
+              },
+            },
+          },
+          blocks: ["memberships", "permissions"],
+        },
+        { snapshot },
+      );
+
+    const found = await withHelper({
+      tenantIdSets: { "acl.tenant_ids_with": { args: "text", idType: "uuid" } },
+    });
+
+    expect(found).toHaveLength(1);
+    expect(found[0]?.message).toContain("acl.tenant_ids_with");
+
+    // The same helper declared as a permission filter is admitted, so the
+    // refusal above comes from tenantIdSets not counting.
+    expect(
+      await withHelper({
+        permissionFilters: { "acl.tenant_ids_with": { keyArgument: 0 } },
+      }),
+    ).toEqual([]);
   });
 
   it("checks the tenant argument of a permission filter that takes one", async () => {

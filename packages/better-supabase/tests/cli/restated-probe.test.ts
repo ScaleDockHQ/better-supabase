@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { mergeRestated, probeRestated } from "../../src/cli/restated-probe.ts";
 import { resolveConfig } from "../../src/config/index.ts";
+import { stubProvider } from "../fixtures/authorization-provider.ts";
 
 const config = (claimFormat: string) =>
   resolveConfig(
@@ -241,6 +242,41 @@ describe("mergeRestated", () => {
 
     expect(entries.map((entry) => entry.path)).toContain(
       "blocks.organizations.callbacks.functions.after_organization_create",
+    );
+  });
+});
+
+describe("a block permissions entry its record types read", () => {
+  const withProvider = (read: string) =>
+    resolveConfig(
+      {
+        blocks: {
+          calendar: { permissions: { read } },
+          relations: { on: ["calendar_event"] },
+        },
+        authorization: {
+          ...stubProvider,
+          actionKeys: { blocks: { calendar: { read: "cal.view" } } },
+        },
+        // SAFETY: resolveConfig's input type leaves out the provider, which
+        // defineConfig types; the object is a full config.
+      } as never,
+      "/project",
+    );
+
+  it("is restated when it repeats the provider's key", async () => {
+    const entries = await probeRestated(withProvider("cal.view"));
+
+    expect(entries.map((entry) => entry.path)).toContain(
+      "blocks.calendar.permissions.read",
+    );
+  });
+
+  it("is kept when it differs from the provider's key", async () => {
+    const entries = await probeRestated(withProvider("calendar.see"));
+
+    expect(entries.map((entry) => entry.path)).not.toContain(
+      "blocks.calendar.permissions.read",
     );
   });
 });

@@ -75,3 +75,34 @@ describe("the provider's permission filters pin the tenant (BS213)", () => {
     );
   });
 });
+
+describe("the provider's tenant id sets pin the tenant for BS213 only", () => {
+  const config = {
+    config: resolveConfig(
+      {
+        auth: {
+          authorization: withProvider({
+            tenantIdSets: {
+              "acl.allowed_org_ids": { args: "text", idType: "uuid" },
+            },
+          }),
+        },
+      },
+      "/project",
+    ),
+  } as DoctorContext;
+
+  it("pins both policy forms for BS213", () => {
+    const pins = tenantPins(config, true);
+
+    expect(pinned(ARRAY, pins)).toBe(true);
+    expect(pinned(SCALAR, pins)).toBe(true);
+  });
+
+  it("does not pin for the share checks", () => {
+    const pins = tenantPins(config);
+
+    expect(pinned(ARRAY, pins)).toBe(false);
+    expect(pinned(SCALAR, pins)).toBe(false);
+  });
+});

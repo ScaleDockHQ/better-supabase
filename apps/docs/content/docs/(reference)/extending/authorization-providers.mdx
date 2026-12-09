@@ -1083,6 +1083,7 @@ over the provider's.
 | `sharedFunctions`                                                                                    | the functions a `share: "tenant"` fill may call, with the tables each reads and the permissions they check                                              | 0.85    |
 | `permissionFilters`                                                                                  | helpers that return the ids a literal permission key grants, which a `sharedFunctions` function may call                                                | 0.86    |
 | `permissionFilters.<name>.tenantArgument`, array keys                                                | a filter that takes the tenant, which must be the shared function's tenant parameter, and an array literal of keys at `keyArgument`                     | 0.98    |
+| `tenantIdSets`                                                                                       | helpers that return every tenant where the caller holds a key, which pin a tenant column for BS213 and nothing else                                     | 0.103.1 |
 
 Doctor reports a config value equal to the provider's (BS427).
 
@@ -1196,6 +1197,38 @@ export const authorization = defineAuthorizationHooks({
   shareKey: permissionsShareKey(),
 });
 ```
+
+### tenantIdSets
+
+An id-set helper returns every tenant where the caller holds a permission key,
+such as `authz.tenant_ids_with('crm.write')`. A write policy that compares the
+tenant column with one pins the column to a tenant the caller acts in, so
+doctor BS213 does not report that column as one the caller can write to grant
+themselves access. List the helper in `tenantIdSets`, by `schema.name`, with
+its SQL argument types and the type of the ids it returns:
+
+```ts
+tenantIdSets: {
+  "authz.tenant_ids_with": { args: "text", idType: "uuid" },
+},
+```
+
+BS213 then accepts both policy forms:
+
+```sql
+organization_id = any(array(select authz.tenant_ids_with('crm.write')))
+organization_id in (select authz.tenant_ids_with('crm.write'))
+```
+
+Nothing else reads `tenantIdSets`. Such a helper spans all of the caller's
+tenants, so a shared cache entry filled through it could show one caller's
+other tenants to another. BS430 refuses a call to it in a `sharedFunctions` or
+`shares.functions` function, and BS428 does not take it as the tenant pin of a
+shared table. A helper that depends only on the caller's grants in the active
+tenant belongs in `permissionFilters`, which BS213 reads as well. Before
+0.103.1 a provider could make BS213 see an id-set helper only through
+`permissionFilters`, which also admitted it in shared functions; move such an
+entry to `tenantIdSets`.
 
 ## Test a provider
 

@@ -587,6 +587,14 @@ export interface AuthorizationPermissionFilter {
   readonly tenantArgument?: number;
 }
 
+/** One entry of `AuthorizationProvider.tenantIdSets`. */
+export interface AuthorizationTenantIdSet {
+  /** The SQL argument types, as `requires` writes them (`text`). */
+  readonly args: string;
+  /** The type of the tenant ids it returns, such as `uuid`. */
+  readonly idType: string;
+}
+
 /**
  * An authorization system the SQL modules, the policies and doctor delegate to.
  * It is plain data, usually built from the provider's own output files.
@@ -720,6 +728,19 @@ export interface AuthorizationProvider<Key extends string = string> {
   readonly permissionFilters?: Readonly<
     Record<string, AuthorizationPermissionFilter>
   >;
+  /**
+   * The provider's SQL helpers that return every tenant id where the caller
+   * holds a permission key (`authz.tenant_ids_with(key)`), by `schema.name`. A
+   * write policy that compares the tenant column with one, as `tenant_col in
+   * (select helper('<key>'))` or `tenant_col = any(array(select
+   * helper('<key>')))`, pins the column to a tenant the caller acts in, so
+   * doctor BS213 does not report the column. Nothing else reads this field:
+   * such a helper spans the caller's tenants, so it is never a filter a `share:
+   * "tenant"` fill may call (BS430) and never pins a shared table (BS428).
+   * Declare a helper that depends only on the active tenant under
+   * `permissionFilters` instead.
+   */
+  readonly tenantIdSets?: Readonly<Record<string, AuthorizationTenantIdSet>>;
   /** What the provider found wrong while building this, for doctor. */
   readonly problems?: readonly string[];
 }
