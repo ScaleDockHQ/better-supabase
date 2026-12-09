@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_134_assignment.sql
 -- better-supabase module: assignment
 -- @bsb-block assignment@1 managed
--- @bsb-hash sha256:43fe084af8bcc705796afd66c58918924d569b7a6777cdbb08fbc7693fde389f
+-- @bsb-hash sha256:6d4ac24bb1f7fe4700d47c4bfff5a72493f21a7949fdd739606152736346a81c
 -- Queues of members that pick an owner for new leads, deals or tickets: round robin, weighted, fewest open items or a record field, within a territory written as rule conditions, skipping members on leave, outside hours or at a daily or weekly cap, with a log of every pick.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -310,7 +310,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select x."tenant_id" into v_tenant from "better_supabase"."assignment_queues" x where x."id" = delete_assignment_queue.queue;
-  if v_tenant is null then
+  if v_tenant is null or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'assignment.read'), false)) then
     return false;
   end if;
   if not coalesce(better_supabase.can('tenant', v_tenant, 'assignment.manage'), false) then
@@ -550,7 +550,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_134_assignment.sql
 -- better-supabase module: assignment
 -- @bsb-block assignment@1 managed
--- @bsb-hash sha256:849f32f7924bc4ae20de8584a2fbd413cd410eac7665661384439aba6bf21d94
+-- @bsb-hash sha256:1f91da8cc69e5c34d7ddf89642d83c397ba9e4cac1e37d4c04df1ff9975bcd35
 -- Queues of members that pick an owner for new leads, deals or tickets: round robin, weighted, fewest open items or a record field, within a territory written as rule conditions, skipping members on leave, outside hours or at a daily or weekly cap, with a log of every pick.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -865,7 +865,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select x."tenant_id" into v_tenant from "better_supabase"."assignment_queues" x where x."id" = delete_assignment_queue.queue;
-  if v_tenant is null then
+  if v_tenant is null or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'assignment.read'), false)) then
     return false;
   end if;
   if not coalesce(better_supabase.can('tenant', v_tenant, 'assignment.manage'), false) then
@@ -1108,7 +1108,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_134_assignment.sql
 -- better-supabase module: assignment
 -- @bsb-block assignment@1 managed
--- @bsb-hash sha256:2905025e86ea57e8bf257b74cb1e4b1317929404d54f3af5db660ee2209d64f2
+-- @bsb-hash sha256:2506f7b8b0c4af7abb34284c9a25a05a3397078114e5ca5d3c8b16cc767bdd5f
 -- Queues of members that pick an owner for new leads, deals or tickets: round robin, weighted, fewest open items or a record field, within a territory written as rule conditions, skipping members on leave, outside hours or at a daily or weekly cap, with a log of every pick.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1422,7 +1422,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select x."tenant_id" into v_tenant from "app_private"."assignment_queues" x where x."id" = delete_assignment_queue.queue;
-  if v_tenant is null then
+  if v_tenant is null or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'assignment.read'), false)) then
     return false;
   end if;
   if not coalesce(better_supabase.can('tenant', v_tenant, 'assignment.manage'), false) then
@@ -1662,7 +1662,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_134_assignment.sql
 -- better-supabase module: assignment
 -- @bsb-block assignment@1 managed
--- @bsb-hash sha256:17abd4e08edc8c708fbb2405625fb8877b476e43c791030d220e318f4e8cdbb3
+-- @bsb-hash sha256:436c09e9a267be6bdac0306045cebfa63a0870c7950e977d0bd0d68b5d7143d9
 -- Queues of members that pick an owner for new leads, deals or tickets: round robin, weighted, fewest open items or a record field, within a territory written as rule conditions, skipping members on leave, outside hours or at a daily or weekly cap, with a log of every pick.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1971,7 +1971,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select x."tenant_id" into v_tenant from "better_supabase"."assignment_queues" x where x."id" = delete_assignment_queue.queue;
-  if v_tenant is null then
+  if v_tenant is null or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'assignment.read'), false)) then
     return false;
   end if;
   if not coalesce(better_supabase.can('tenant', v_tenant, 'assignment.manage'), false) then
@@ -2274,7 +2274,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_134_assignment.sql
 -- better-supabase module: assignment
 -- @bsb-block assignment@1 managed
--- @bsb-hash sha256:a3badcc8b821cae12ccdb393006dfed194509640ab8b04a87d8409f7c8e908d6
+-- @bsb-hash sha256:ebe7649960068c3046961b3be7f45b4d8ab72bd44073674bc6bbf13713e09546
 -- Queues of members that pick an owner for new leads, deals or tickets: round robin, weighted, fewest open items or a record field, within a territory written as rule conditions, skipping members on leave, outside hours or at a daily or weekly cap, with a log of every pick.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2576,7 +2576,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select x."tenant_id" into v_tenant from "better_supabase"."assignment_queues" x where x."id" = delete_assignment_queue.queue;
-  if v_tenant is null then
+  if v_tenant is null or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'assignment.read'), false)) then
     return false;
   end if;
   if not coalesce(better_supabase.can('tenant', v_tenant, 'assignment.manage'), false) then
@@ -2816,7 +2816,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_134_assignment.sql
 -- better-supabase module: assignment
 -- @bsb-block assignment@1 managed
--- @bsb-hash sha256:0644c1c2f8da4aa9fa8f24d8cd02ba99184e2466abc6f841e7ce8d24b269d356
+-- @bsb-hash sha256:f7fbb1dfc11515ddc09345e9dd75671d62bcc3059bf7e07f748614b9f937fdc3
 -- Queues of members that pick an owner for new leads, deals or tickets: round robin, weighted, fewest open items or a record field, within a territory written as rule conditions, skipping members on leave, outside hours or at a daily or weekly cap, with a log of every pick.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3125,7 +3125,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select x."org_id" into v_tenant from "better_supabase"."assignment_queues" x where x."id" = delete_assignment_queue.queue;
-  if v_tenant is null then
+  if v_tenant is null or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'assignment.read'), false)) then
     return false;
   end if;
   if not coalesce(better_supabase.can('tenant', v_tenant, 'assignment.manage'), false) then

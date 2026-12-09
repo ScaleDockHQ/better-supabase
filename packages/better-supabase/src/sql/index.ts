@@ -25,6 +25,8 @@ export {
   upgradeFloor,
 } from "./upgrade-floor.ts";
 
+export { collectDefaultReads, type DefaultRead } from "./default-reads.ts";
+
 export {
   moduleRenderStats,
   setModuleRenderStore,

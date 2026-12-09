@@ -1,6 +1,6 @@
 -- better-supabase module: subjects
 -- @bsb-block subjects@2 managed
--- @bsb-hash sha256:ef6c8b1e14177a8f660218498a7deda1bc6d9f5774ab41da23dbd886a8a56b26
+-- @bsb-hash sha256:a6cbfbae2b3967f7b951f76012211b2b9aafffecb6ff9234a6e0a2e1cdf015a1
 -- The app-wide subject registry from config.recordTypes: subject_title, subject_url, subject_titles, can_subject, can_subject_for and record_summary for every registered type, my_work across the installed blocks, record teams (subject_members, create_subject_member, end_subject_member, list_subject_members, my_subjects) that grant subjects.<type>.team actions, read logging for types with subjects.<type>.auditReads (record_subject_read, subject_access_log), and Realtime presence on presence:<type>:<id> for readers of the subject.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2859,7 +2859,10 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_row from "better_supabase"."subject_members" m where m."id" = end_subject_member.member_id;
-  if not found then
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')
+    or coalesce(v_row."user_id" = auth.uid(), false) or (v_row."team_id" is not null and v_row."team_id" in (select "better_supabase"."team_ids_of"((select auth.uid()))))
+    or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'subjects.manage'), false)
+    or coalesce("better_supabase"."can_subject"(v_row."subject_type", v_row."subject_id", 'read'), false)) then
     raise exception 'record team member not found' using errcode = 'P0002', hint = 'SUBJECT_MEMBER_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')

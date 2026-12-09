@@ -15,6 +15,7 @@ import {
   searchPattern,
 } from "../list-template.ts";
 import { RANK_KEY_PATTERN, rankAfter } from "../rank-sql.ts";
+import { AUTH_ROLE_SERVICE, recordGuard } from "../record-guard.ts";
 import { fail, userGrant } from "../shared.ts";
 import { byField, templateRows } from "./option-sets-bindings.ts";
 
@@ -308,6 +309,33 @@ export function setFunctions(
       "not allowed to manage option sets",
     );
 
+  // A caller who can't read the option set (the sets and items read policies)
+  // gets `missing`, the answer for an id that doesn't exist; a reader without
+  // `write` gets the forbidden answer.
+  const hidden = (
+    tenant: string,
+    missing: string,
+    write: string = names.manage,
+  ): string =>
+    recordGuard({
+      scope: ctx.scope,
+      tenant,
+      read: names.read,
+      write,
+      missing,
+      forbidden: fail(
+        "OPTION_SET_FORBIDDEN",
+        "not allowed to manage option sets",
+      ),
+      service: AUTH_ROLE_SERVICE,
+    });
+
+  const setMissing = fail(
+    "OPTION_SET_NOT_FOUND",
+    "option set not found",
+    "P0002",
+  );
+
   const unknownField = fail(
     "OPTION_SET_FIELD_UNKNOWN",
     "this field has no option set binding",
@@ -484,9 +512,9 @@ declare
 begin
   select * into v_row from ${t("sets")} x where x.${s("id")} = get_option_set.option_set_id;
   if not found then
-    ${fail("OPTION_SET_NOT_FOUND", "option set not found", "P0002")}
+    ${setMissing}
   end if;
-  ${guard(`v_row.${s("tenant")}`, names.read, "OPTION_SET_FORBIDDEN", "not allowed to read option sets")}
+  ${hidden(`v_row.${s("tenant")}`, setMissing, names.read)}
   return ${setJson("v_row", "false")};
 end;
 $$;
@@ -584,9 +612,9 @@ begin
   select x.${s("tenant")}, x.${s("subjectType")}, x.${s("field")} into v_tenant, v_type, v_field
   from ${t("sets")} x where x.${s("id")} = upsert_option_set_item.option_set and x.${s("archivedAt")} is null;
   if v_tenant is null then
-    ${fail("OPTION_SET_NOT_FOUND", "option set not found", "P0002")}
+    ${setMissing}
   end if;
-  ${manage("v_tenant")}
+  ${hidden("v_tenant", setMissing)}
   ${bounds}
   if upsert_option_set_item.level is null or upsert_option_set_item.level < v_min or upsert_option_set_item.level > v_max then
     ${fail("OPTION_SET_LEVEL_INVALID", "the level is outside the bounds of this field", "22023")}
@@ -631,7 +659,7 @@ begin
   if v_tenant is null then
     return false;
   end if;
-  ${manage("v_tenant")}
+  ${hidden("v_tenant", "return false;")}
   if rank_option_set_item.rank is null or rank_option_set_item.rank !~ ${RANK_KEY_PATTERN} then
     ${fail("OPTION_SET_RANK_INVALID", "not a rank key", "22023")}
   end if;
@@ -665,7 +693,7 @@ begin
   if v_tenant is null then
     return false;
   end if;
-  ${manage("v_tenant")}
+  ${hidden("v_tenant", "return false;")}
   if archive_option_set_item.replacement is not null and not exists (
     select 1 from ${t("items")} x
     where x.${i("id")} = archive_option_set_item.replacement and x.${i("set")} = v_set
@@ -719,7 +747,7 @@ begin
   if v_tenant is null then
     return false;
   end if;
-  ${manage("v_tenant")}
+  ${hidden("v_tenant", "return false;")}
   update ${t("items")} x set ${i("archivedAt")} = null, ${i("updatedAt")} = now() where x.${i("id")} = restore_option_set_item.item;
   ${configured(
     "option_set_item.restored",

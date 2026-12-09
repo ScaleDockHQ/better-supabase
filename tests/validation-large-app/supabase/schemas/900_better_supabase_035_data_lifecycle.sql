@@ -1,6 +1,6 @@
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@9 managed
--- @bsb-hash sha256:48a645ef013566e7430b6755295bfc785aa3f522cbd0922ca6c587e317a04bae
+-- @bsb-hash sha256:1743fcf9c4e63dd633199a3ab5b0c123e2b19f9ad20f6dc50135f883148635c4
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -710,7 +710,7 @@ begin
     raise exception 'request not found' using errcode = 'P0002', hint = 'DSAR_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'data_lifecycle.export'), false)) then
-    raise exception 'You may not handle data subject requests here' using errcode = '42501', hint = 'DSAR_FORBIDDEN';
+    raise exception 'request not found' using errcode = 'P0002', hint = 'DSAR_NOT_FOUND';
   end if;
   if v_row."closed_at" is not null then
     raise exception 'the request is already fulfilled or refused' using errcode = '55000', hint = 'DSAR_CLOSED';
@@ -754,7 +754,7 @@ begin
     raise exception 'request not found' using errcode = 'P0002', hint = 'DSAR_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'data_lifecycle.export'), false)) then
-    raise exception 'You may not handle data subject requests here' using errcode = '42501', hint = 'DSAR_FORBIDDEN';
+    raise exception 'request not found' using errcode = 'P0002', hint = 'DSAR_NOT_FOUND';
   end if;
   if v_row."closed_at" is not null then
     raise exception 'the request is already fulfilled or refused' using errcode = '55000', hint = 'DSAR_CLOSED';
@@ -806,7 +806,7 @@ begin
     raise exception 'request not found' using errcode = 'P0002', hint = 'DSAR_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'data_lifecycle.export'), false)) then
-    raise exception 'You may not handle data subject requests here' using errcode = '42501', hint = 'DSAR_FORBIDDEN';
+    raise exception 'request not found' using errcode = 'P0002', hint = 'DSAR_NOT_FOUND';
   end if;
   if v_row."closed_at" is not null then
     raise exception 'the request is already fulfilled or refused' using errcode = '55000', hint = 'DSAR_CLOSED';
@@ -864,7 +864,7 @@ begin
     raise exception 'request not found' using errcode = 'P0002', hint = 'DSAR_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'data_lifecycle.export'), false)) then
-    raise exception 'You may not handle data subject requests here' using errcode = '42501', hint = 'DSAR_FORBIDDEN';
+    raise exception 'request not found' using errcode = 'P0002', hint = 'DSAR_NOT_FOUND';
   end if;
   if v_row."closed_at" is not null then
     raise exception 'the request is already fulfilled or refused' using errcode = '55000', hint = 'DSAR_CLOSED';
@@ -1173,7 +1173,7 @@ begin
     raise exception 'data subject request not found' using errcode = 'P0002', hint = 'DSAR_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'data_lifecycle.export'), false)) then
-    raise exception 'You may not handle data subject requests here' using errcode = '42501', hint = 'DSAR_FORBIDDEN';
+    raise exception 'data subject request not found' using errcode = 'P0002', hint = 'DSAR_NOT_FOUND';
   end if;
   return to_jsonb(v_row) || jsonb_build_object('overdue', v_row."closed_at" is null and v_row."due_at" < now());
 end;
@@ -1214,7 +1214,7 @@ begin
     raise exception 'request not found' using errcode = 'P0002', hint = 'DSAR_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'data_lifecycle.export'), false)) then
-    raise exception 'You may not handle data subject requests here' using errcode = '42501', hint = 'DSAR_FORBIDDEN';
+    raise exception 'request not found' using errcode = 'P0002', hint = 'DSAR_NOT_FOUND';
   end if;
   if v_row."kind" <> 'erasure' then
     raise exception 'only an erasure request is executed' using errcode = '22023', hint = 'DSAR_INVALID';

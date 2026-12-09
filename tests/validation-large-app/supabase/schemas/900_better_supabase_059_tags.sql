@@ -1,6 +1,6 @@
 -- better-supabase module: tags
 -- @bsb-block tags@2 managed
--- @bsb-hash sha256:50b3f5644bba8e1341690daedb9f017c0215d6af130069529f11eba19146037c
+-- @bsb-hash sha256:c3188d29c4647a5d1d78419ed4240adb3c6af000ed2619c6a7f3972db2f29826
 -- Tenant tags with a kind, and a link from a tag to a subject. Over the app's tables it can use one link table per subject.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -117,6 +117,9 @@ begin
   if not found then
     raise exception 'tag not found' using errcode = 'P0002', hint = 'TAG_NOT_FOUND';
   end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'tags.read'), false) or coalesce(better_supabase.can('tenant', v_tenant, 'tags.manage'), false)) then
+    raise exception 'tag not found' using errcode = 'P0002', hint = 'TAG_NOT_FOUND';
+  end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'tags.manage'), false)) then
     raise exception 'not allowed to manage tags' using errcode = '42501', hint = 'TAG_FORBIDDEN';
   end if;
@@ -142,6 +145,9 @@ begin
   end if;
   select "tenant_id" into v_tenant from "large_app"."organization_tags" where "id" = delete_tag.tag_id;
   if not found then
+    raise exception 'tag not found' using errcode = 'P0002', hint = 'TAG_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'tags.read'), false) or coalesce(better_supabase.can('tenant', v_tenant, 'tags.manage'), false)) then
     raise exception 'tag not found' using errcode = 'P0002', hint = 'TAG_NOT_FOUND';
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'tags.manage'), false)) then
@@ -520,7 +526,7 @@ begin
     return null;
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'tags.read'), false) or coalesce(better_supabase.can('tenant', v_tenant, 'tags.manage'), false)) then
-    raise exception 'not allowed to read tags' using errcode = '42501', hint = 'TAG_FORBIDDEN';
+    return null;
   end if;
   return (select jsonb_build_object('id', t."id", 'kind', t."kind", 'name', t."name", 'slug', t."slug", 'color', t."color", 'description', t."description") from "large_app"."organization_tags" t where t."id" = get_tag.tag_id);
 end;

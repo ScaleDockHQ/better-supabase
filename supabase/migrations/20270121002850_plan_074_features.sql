@@ -5809,7 +5809,7 @@ begin
     raise exception 'request not found' using errcode = 'P0002', hint = 'DSAR_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'data_lifecycle.export'), false)) then
-    raise exception 'You may not handle data subject requests here' using errcode = '42501', hint = 'DSAR_FORBIDDEN';
+    raise exception 'request not found' using errcode = 'P0002', hint = 'DSAR_NOT_FOUND';
   end if;
   if v_row."kind" <> 'erasure' then
     raise exception 'only an erasure request is executed' using errcode = '22023', hint = 'DSAR_INVALID';
@@ -6281,7 +6281,7 @@ begin
     return null;
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'custom_fields.read'), false)) then
-    raise exception 'not allowed to read custom fields' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
+    return null;
   end if;
   return jsonb_build_object(
     'id', v_row."id",
@@ -13845,6 +13845,12 @@ begin
   into v_tenant, v_type, v_subject, v_definition
   from "better_supabase"."field_values" v where v."id" = update_field_value.value_id;
   if not found then
+    raise exception 'field value not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_VALUE_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or (case when v_type in ('drive_node') then case v_type
+    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = (v_subject)::uuid and s."tenant_id" = v_tenant and (coalesce(better_supabase.can('tenant', v_tenant, 'drive.read'), false) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)))
+    else false
+  end else coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.read'), false) end)) then
     raise exception 'field value not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_VALUE_NOT_FOUND';
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)) then

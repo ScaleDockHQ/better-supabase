@@ -431,7 +431,9 @@ declare
   v_row ${assignments}%rowtype;
 begin
   select * into v_row from ${assignments} x where x.${g("id")} = unassign_acknowledgement.assignment_id for update;
-  if not found then
+  -- An assignment the caller can't read, as the read policy decides, answers
+  -- as missing.
+  if not found or not (${SERVICE_CALLER} or ${ctx.can("tenant", `v_row.${g("tenant")}`, read)}) then
     ${fail("ACKNOWLEDGEMENT_ASSIGNMENT_NOT_FOUND", "acknowledgement assignment not found", "P0002")}
   end if;
   if not (${SERVICE_CALLER} or (${ctx.can("tenant", `v_row.${g("tenant")}`, manage)} and ${readable(`v_row.${g("subjectType")}`, `v_row.${g("subjectId")}`, `v_row.${g("tenant")}`)})) then
@@ -454,7 +456,9 @@ as $$
 declare
   v_tenant ${idType} := ${subjectTenant("list_acknowledgement_assignments.subject_type", "list_acknowledgement_assignments.subject_id")};
 begin
-  if v_tenant is null then
+  -- A record of an organization where the caller can't read acknowledgements
+  -- answers as one that doesn't exist.
+  if v_tenant is null or not (${SERVICE_CALLER} or ${ctx.can("tenant", "v_tenant", read)}) then
     return '[]'::jsonb;
   end if;
   if not (${SERVICE_CALLER} or (${ctx.can("tenant", "v_tenant", read)} and ${readable("list_acknowledgement_assignments.subject_type", "list_acknowledgement_assignments.subject_id", "v_tenant")})) then
@@ -653,7 +657,9 @@ declare
   v_tenant ${idType} := ${subjectTenant("acknowledgements_of.subject_type", "acknowledgements_of.subject_id")};
   v_version uuid;
 begin
-  if v_tenant is null then
+  -- A record of an organization where the caller can't read acknowledgements
+  -- answers as one that doesn't exist.
+  if v_tenant is null or not (${SERVICE_CALLER} or ${ctx.can("tenant", "v_tenant", read)}) then
     return '[]'::jsonb;
   end if;
   if not (${SERVICE_CALLER} or (${ctx.can("tenant", "v_tenant", read)} and ${readable("acknowledgements_of.subject_type", "acknowledgements_of.subject_id", "v_tenant")})) then

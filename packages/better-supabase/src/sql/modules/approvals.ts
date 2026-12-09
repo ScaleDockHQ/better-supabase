@@ -16,6 +16,7 @@ import {
   listDeclare,
 } from "../list-template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { recordGuard } from "../record-guard.ts";
 import {
   extraFieldsArg,
   extraFieldsJson,
@@ -554,6 +555,30 @@ create trigger ${ctx.trigger("approval_memo")} after insert or update or delete 
     "P0002",
   );
 
+  // Who may see a request, as the requests read policy decides (a reader of
+  // its organization unless another module decides it, or the requester),
+  // plus an approver of its current step. Anyone else gets the missing
+  // answer, so no call tells them the request exists.
+  const seenRequest = (row: string): string => {
+    const tenant = `${row}.${c("tenant")}`;
+
+    const reads = tenantless
+      ? `case when ${tenant} is null then ${ctx.staff(read)} else ${ctx.can("tenant", tenant, read)} end`
+      : ctx.can("tenant", tenant, read);
+
+    return `((coalesce(${reads}, false) and not ${linkedRow(`${row}.${c("subjectType")}`)}) or coalesce(${row}.${c("requestedBy")} = auth.uid(), false) or coalesce(${fn("approval_eligible")}(${row}), false))`;
+  };
+
+  const hideRequest = (row: string): string =>
+    recordGuard({
+      scope: ctx.scope,
+      tenant: `${row}.${c("tenant")}`,
+      read: { test: () => seenRequest(row) },
+      missing: notFound,
+      forbidden: notFound,
+      service: SERVICE_CALLER,
+    });
+
   const queues = [
     ...new Set(
       policies.flatMap((policy) =>
@@ -1091,6 +1116,7 @@ ${renderPolicy(makePolicy({ table: decisions, name: ctx.naming.rename("approval_
     linked: (type) => linkedRow(type),
     read,
     manage,
+    hide: hideRequest,
   });
 
   const linksTable = linksTableSql(ctx, kit, tenantless);
@@ -1416,7 +1442,7 @@ ${approvalsTenantSql(ctx, {
 
 ${decideSql(ctx, kit)}
 
-${itemsSql(ctx, kit, { tenantless, linked: (type) => linkedRow(type), read, manage })}
+${itemsSql(ctx, kit, { tenantless, linked: (type) => linkedRow(type), read, manage, hide: hideRequest })}
 
 ${linksSql(ctx, kit)}
 
@@ -1437,6 +1463,7 @@ begin${
   if not found then
     ${notFound}
   end if;
+  ${hideRequest("v_req")}
   if v_req.${c("status")} <> 'pending' then
     ${fail("APPROVAL_CLOSED", "this request is no longer pending", "22023")}
   end if;
@@ -1485,6 +1512,7 @@ begin
   if not found then
     ${notFound}
   end if;
+  ${hideRequest("v_req")}
   if not (${SERVICE_CALLER} or coalesce(v_req.${c("requestedBy")} = auth.uid(), false) or ${ctx.can("tenant", `v_req.${c("tenant")}`, manage)}) then
     ${fail("APPROVAL_FORBIDDEN", "only the requester or a manager can cancel this request")}
   end if;

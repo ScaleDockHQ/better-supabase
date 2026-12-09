@@ -264,12 +264,13 @@ describe.skipIf(!live)("signatures", () => {
       expect(await signatures.decline({ requestId: fresh.id }).then(hint)).toBe(
         "SIGNATURE_FORBIDDEN",
       );
+      // A stranger can't read the request, so it answers as missing.
       await s.as(stranger);
       expect(await signatures.get(fresh.id).then(hint)).toBe(
-        "SIGNATURE_FORBIDDEN",
+        "SIGNATURE_REQUEST_NOT_FOUND",
       );
       expect(await signatures.cancel(fresh.id).then(hint)).toBe(
-        "SIGNATURE_FORBIDDEN",
+        "SIGNATURE_REQUEST_NOT_FOUND",
       );
       await s.as(ada);
 

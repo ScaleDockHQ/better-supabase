@@ -8,6 +8,7 @@ import {
   searchPattern,
 } from "../list-template.ts";
 import { fail, userGrant } from "../shared.ts";
+import { hideDefinition } from "./custom-fields-guard.ts";
 import { packsOn, scopesOn } from "./custom-fields-packs.ts";
 
 /** The JSON of definition row `alias`, as `list_field_definitions` returns it. */
@@ -184,9 +185,7 @@ begin
   if not found then
     return null;
   end if;
-  if not (auth.role() = 'service_role' or ${ctx.scope.can(`v_row.${ctx.col("definitions", "tenant")}`, read)}) then
-    ${fail("CUSTOM_FIELD_FORBIDDEN", "not allowed to read custom fields")}
-  end if;
+  ${hideDefinition(ctx, `v_row.${ctx.col("definitions", "tenant")}`, "return null;")}
   return ${definitionJson(ctx, "v_row", rank)};
 end;
 $$;

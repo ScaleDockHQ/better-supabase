@@ -27,6 +27,7 @@ import {
 } from "../shared.ts";
 import { subjectActionCheck, subjectReadable } from "../subjects.ts";
 import { archiveFunctions } from "./custom-fields-archive.ts";
+import { hideDefinition, hideValue } from "./custom-fields-guard.ts";
 import {
   FIELD_LIST_FUNCTIONS,
   fieldListFunctions,
@@ -399,6 +400,24 @@ ${packColumns(ctx, definitions)}${scopeColumns(ctx, definitions)}`
     : `not coalesce(d.${ctx.col("definitions", "sensitive")}, false)
         or ${ctx.scope.can(`v.${ctx.col("values", "tenant")}`, `coalesce(d.${ctx.col("definitions", "permission")}, ${sensitive})`)}`;
 
+  // The check get_field_values applies to a value's subject, for a value
+  // loaded by id into v_type and v_subject: a caller who fails it gets the
+  // missing answer.
+  const valueReadable = (tenant: string): string =>
+    fieldReadGate(
+      "v_type",
+      recordSubjects,
+      readAccess === "record" && recordSubjects.length === subjects.length,
+      {
+        record: subjectReadable(ctx, recordSubjects, {
+          type: "v_type",
+          id: "v_subject",
+          tenant,
+        }),
+        tenant: ctx.scope.can(tenant, read),
+      },
+    );
+
   // Setting a value again replaces it (and seals it once, in the insert)
   // instead of failing on the unique key of tenant, record and field, which
   // gains the legal entity with per-entity values.
@@ -632,6 +651,7 @@ begin
   if not found then
     ${fail("CUSTOM_FIELD_VALUE_NOT_FOUND", "field value not found", "P0002")}
   end if;
+  ${hideValue(ctx, "v_tenant", valueReadable, fail("CUSTOM_FIELD_VALUE_NOT_FOUND", "field value not found", "P0002"))}
   if not (auth.role() = 'service_role' or ${ctx.scope.can("v_tenant", manage)}) then
     ${fail("CUSTOM_FIELD_FORBIDDEN", "not allowed to set custom fields")}
   end if;${
@@ -681,6 +701,7 @@ begin
   if not found then
     ${fail("CUSTOM_FIELD_VALUE_NOT_FOUND", "field value not found", "P0002")}
   end if;
+  ${hideValue(ctx, "v_tenant", valueReadable, fail("CUSTOM_FIELD_VALUE_NOT_FOUND", "field value not found", "P0002"))}
   if not (auth.role() = 'service_role' or ${ctx.scope.can("v_tenant", manage)}) then
     ${fail("CUSTOM_FIELD_FORBIDDEN", "not allowed to delete this field value")}
   end if;${
@@ -812,6 +833,7 @@ begin
   if not found then
     ${fail("CUSTOM_FIELD_NOT_FOUND", "field not found", "P0002")}
   end if;
+  ${hideDefinition(ctx, "v_tenant", fail("CUSTOM_FIELD_NOT_FOUND", "field not found", "P0002"))}
   if not (auth.role() = 'service_role' or ${ctx.scope.can("v_tenant", manage)}) then
     ${fail("CUSTOM_FIELD_FORBIDDEN", "not allowed to manage custom fields")}
   end if;
@@ -866,6 +888,7 @@ begin
   if not found then
     ${fail("CUSTOM_FIELD_NOT_FOUND", "field not found", "P0002")}
   end if;
+  ${hideDefinition(ctx, "v_tenant", fail("CUSTOM_FIELD_NOT_FOUND", "field not found", "P0002"))}
   if not (auth.role() = 'service_role' or ${ctx.scope.can("v_tenant", manage)}) then
     ${fail("CUSTOM_FIELD_FORBIDDEN", "not allowed to manage custom fields")}
   end if;

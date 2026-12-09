@@ -446,6 +446,14 @@ function build(ctx: BlockSqlContext): string {
       ? ` and ${type} <> ${sqlString(aiDocumentSubject(ctx.of("ai-files")))}`
       : "";
 
+  // A version answers as missing to a caller who can't read it, as the read
+  // policies decide: versions.read in its organization, and never an AI
+  // document's version.
+  const hidden = (tenant: string, type: string): string =>
+    `if not (${SERVICE_CALLER} or (${ctx.can("tenant", tenant, read)}${own(type)})) then
+    ${notFound}
+  end if;`;
+
   const versionIdKey = {
     expr: `x.${c("id")}`,
     dir: "asc",
@@ -685,7 +693,8 @@ begin
   if not found then
     ${notFound}
   end if;
-  if not (${SERVICE_CALLER} or (${ctx.can("tenant", `v_row.${c("tenant")}`, read)} and ${subjectReadable(ctx, subjects, { type: `v_row.${c("subjectType")}`, id: `v_row.${c("subjectId")}`, tenant: `v_row.${c("tenant")}` })}${own(`v_row.${c("subjectType")}`)})) then
+  ${hidden(`v_row.${c("tenant")}`, `v_row.${c("subjectType")}`)}
+  if not (${SERVICE_CALLER} or ${subjectReadable(ctx, subjects, { type: `v_row.${c("subjectType")}`, id: `v_row.${c("subjectId")}`, tenant: `v_row.${c("tenant")}` })}) then
     ${forbidden}
   end if;
   return ${summary("v_row")} || jsonb_build_object('content', v_row.${c("content")});
@@ -785,6 +794,7 @@ begin
   if v_subject_type is null then
     ${notFound}
   end if;
+  ${hidden("v_tenant", "v_subject_type")}
   if not (${SERVICE_CALLER} or (${ctx.can("tenant", "v_tenant", restore)} and ${subjectReadable(ctx, subjects, { type: "v_subject_type", id: "v_subject_id", tenant: "v_tenant" })} and ${subjectWritable(ctx, subjects, { type: "v_subject_type", tenant: "v_tenant" })}${own("v_subject_type")})) then
     ${fail("VERSION_FORBIDDEN", "not allowed to restore this version")}
   end if;
@@ -847,6 +857,7 @@ begin
   if v_subject_type is null then
     ${notFound}
   end if;
+  ${hidden("v_tenant", "v_subject_type")}
   if not (${SERVICE_CALLER} or (${ctx.can("tenant", "v_tenant", create)} and ${subjectReadable(ctx, subjects, { type: "v_subject_type", id: "v_subject_id", tenant: "v_tenant" })}${own("v_subject_type")})) then
     ${fail("VERSION_FORBIDDEN", "not allowed to label this version")}
   end if;
@@ -879,6 +890,7 @@ begin
   if v_subject_type is null then
     ${notFound}
   end if;
+  ${hidden("v_tenant", "v_subject_type")}
   if not (${SERVICE_CALLER} or (${ctx.can("tenant", "v_tenant", manage)}${own("v_subject_type")})) then
     ${fail("VERSION_FORBIDDEN", "not allowed to delete versions")}
   end if;

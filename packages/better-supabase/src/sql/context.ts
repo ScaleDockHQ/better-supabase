@@ -35,6 +35,7 @@ import { composeNames } from "../core/entity-naming.ts";
 import { sqlIdent, sqlString } from "../core/template.ts";
 import { tableOwnership } from "./app-owned.ts";
 import { liveStatement } from "./audit-actions.ts";
+import { recordDefaultRead } from "./default-reads.ts";
 import { defaultRuleRow, shipsEnabled } from "./default-rule-row.ts";
 import { resolveExtraColumns } from "./extra-columns.ts";
 import {
@@ -1178,8 +1179,9 @@ export function createModuleContext(
     config.permissions[action] ??
     source.providerActionKeys?.[instance]?.[action];
 
-  const permissionKey = (action: string, fallback: string): string =>
-    namedKey(action) ??
+  // The key without the app's entry: the provider's, then the module's.
+  const unnamedKey = (action: string, fallback: string): string =>
+    source.providerActionKeys?.[instance]?.[action] ??
     resourcePermissionKey(
       ownKey(fallback),
       action,
@@ -1188,6 +1190,23 @@ export function createModuleContext(
       source.permissionCatalog,
       ownKey,
     );
+
+  const permissionKey = (action: string, fallback: string): string => {
+    const written = config.permissions[action];
+
+    if (written === undefined) {
+      return unnamedKey(action, fallback);
+    }
+
+    const unnamed = unnamedKey(action, fallback);
+    recordDefaultRead(
+      `${where}.permissions.${action}`,
+      written === unnamed,
+      unnamed,
+    );
+
+    return written;
+  };
 
   const ownKey = (key: string): string =>
     instanceArea(
@@ -1322,6 +1341,8 @@ export function createModuleContext(
 
       return fallback;
     }
+
+    recordDefaultRead(`${where}.options.${name}`, value === fallback, fallback);
 
     if (
       typeof value !== "string" &&
@@ -1787,6 +1808,14 @@ export function createModuleContext(
       if (value === undefined) {
         return fallback;
       }
+
+      recordDefaultRead(
+        `${where}.options.${name}`,
+        Array.isArray(value) &&
+          value.length === fallback.length &&
+          value.every((item, index) => item === fallback[index]),
+        fallback,
+      );
 
       if (
         !Array.isArray(value) ||

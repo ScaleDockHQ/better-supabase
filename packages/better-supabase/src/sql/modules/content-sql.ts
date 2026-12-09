@@ -68,6 +68,12 @@ export interface ContentSql {
   readonly forbidden: (message: string) => string;
   readonly missing: string;
   /**
+   * After a lookup by id into `row`: a caller without the read permission in
+   * the entry's organization, the key the entries' select policy uses, gets
+   * `missing`, as for an id that doesn't exist.
+   */
+  readonly hidden: (row: string) => string;
+  /**
    * Cancels the pending publish request of the draft in `row`, so a change
    * after the request needs a new one. Empty without approvals.
    */
@@ -233,6 +239,10 @@ export function contentSql(ctx: BlockSqlContext): ContentSql {
     invalid: (message) => fail("CONTENT_INVALID", message, "22023"),
     forbidden: (message) => fail("CONTENT_FORBIDDEN", message),
     missing: fail("CONTENT_NOT_FOUND", "no such content entry", "P0002"),
+    hidden: (row) =>
+      `if not (${SERVICE_CALLER} or (${row}.${e("tenant")} is not null and ${ctx.can("tenant", `${row}.${e("tenant")}`, read)})) then
+    ${fail("CONTENT_NOT_FOUND", "no such content entry", "P0002")}
+  end if;`,
     withdraw: (row) =>
       approvals === undefined
         ? ""

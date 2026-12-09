@@ -750,6 +750,9 @@ ${
     ? metadataFirstSql(ctx, t, c, {
         mayUpload: upload.claimable("v_row"),
         mayManage: canManage("v_row"),
+        // The read policy: attachments.read in the tenant and a readable
+        // subject.
+        mayRead: `(${inTenant("v_row", "read")} and ${fn("attachment_subject_readable")}(v_row.${c("subjectType")}, v_row.${c("subjectId")}, v_row.${c("tenant")}))`,
         json,
       })
     : ""

@@ -52,11 +52,10 @@ select set_config(
 );
 set local role authenticated;
 
-select throws_ok(
-  $$select better_supabase.get_webhook_delivery(delivery) from fixture$$,
+select is(
+  (select better_supabase.get_webhook_delivery(delivery) from fixture),
   null,
-  null,
-  'a caller outside the tenant is refused'
+  'a caller outside the tenant reads null, as for an unknown delivery'
 );
 
 reset role;
