@@ -1,4 +1,4 @@
-# 1326: Internal record shares add access and never cross tenants
+# 1327: Internal record shares add access and never cross tenants
 
 - Status: accepted
 - Date: 2026-12-09
