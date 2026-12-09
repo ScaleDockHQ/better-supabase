@@ -17,8 +17,52 @@ const OUTSIDER = "00000000-0000-4000-8000-0000000000a1";
 /** The user who holds only the suite's read permission, in `OTHER`. */
 export const READER = "00000000-0000-4000-8000-0000000000b1";
 
+/** The user who holds every permission in `OTHER`. */
+const HOLDER = "00000000-0000-4000-8000-0000000000c1";
+
 /** Migrating and seeding PGlite in process takes several seconds, once per file. */
 export const BOOT = { timeout: 120_000 };
+
+/**
+ * A `prelude` for blocks that write Storage policies or buckets: PGlite has no
+ * Storage schema, so this holds the columns the modules read.
+ */
+export const STORAGE = `create schema if not exists storage;
+create table if not exists storage.buckets (
+  id text primary key,
+  name text not null,
+  public boolean default false,
+  file_size_limit bigint,
+  allowed_mime_types text[]
+);
+create table if not exists storage.objects (
+  id uuid primary key default gen_random_uuid(),
+  bucket_id text references storage.buckets (id),
+  name text not null,
+  owner uuid,
+  metadata jsonb,
+  version text
+);
+alter table storage.objects enable row level security;`;
+
+/**
+ * A `setup` statement: runs `insert`, an insert of one row in `OTHER`, and
+ * records the row's id as `kind`. `$<kind>` in `insert` is the id of a kind
+ * recorded before.
+ */
+export function seed(kind: string, insert: string): string {
+  const bound = insert.replaceAll(
+    /\$(\w+)/gu,
+    (_, other: string) =>
+      `(select id from public.foreign_ids where kind = '${other}')`,
+  );
+
+  return `  with row as (
+    ${bound}
+    returning id
+  )
+  insert into public.foreign_ids select '${kind}', id from row;`;
+}
 
 /** What a block's suite renders, seeds and calls. */
 export interface ForeignRecordsSuite {
@@ -44,8 +88,24 @@ export interface ForeignRecordsSuite {
   readonly returns?: ReadonlySet<string>;
   /** Functions a reader may call, which the forbidden check skips. */
   readonly reads?: ReadonlySet<string>;
+  /**
+   * Functions whose own rule lets the reader through, such as a picker on a
+   * list or a customer on their order: the reader must get neither the missing
+   * answer nor a 42501.
+   */
+  readonly admits?: ReadonlySet<string>;
   /** The answer a reader without the write permission gets, as a LIKE pattern. */
   readonly forbidden: string;
+  /**
+   * Also check that a caller with every permission in `OTHER` gets neither the
+   * missing answer nor a 42501, so the new checks let the holder through.
+   */
+  readonly holder?: boolean;
+  /**
+   * Functions the holder check skips: their answer for the holder can't be told
+   * from a missing id's, such as a list that is empty either way.
+   */
+  readonly unheld?: ReadonlySet<string>;
 }
 
 // The outsider holds every permission in the first organization and none in the
@@ -55,6 +115,7 @@ const stub = (
 ): string => `create or replace function better_supabase.member_can(member uuid, tenant uuid, permission text)
 returns boolean language sql stable as $$
   select (member = '${OUTSIDER}' and tenant = '${TENANT}')
+    or (member = '${HOLDER}' and tenant = '${OTHER}')
     or (member = '${READER}' and tenant = '${OTHER}' and permission = '${read}')
 $$;
 
@@ -67,6 +128,26 @@ declare
 begin
   execute 'select ' || call;
   return 'returned';
+exception when others then
+  get stacked diagnostics v_state = returned_sqlstate, v_hint = pg_exception_hint, v_message = message_text;
+  return v_state || ' ' || coalesce(v_hint, '') || ' ' || v_message;
+end $$;
+
+-- What a call answers, as answer() does, with the value it returned; whatever
+-- it changed is rolled back, so the holder's calls leave the records as they are.
+create function public.attempt(call text) returns text language plpgsql as $$
+declare
+  v_value text;
+  v_state text;
+  v_hint text;
+  v_message text;
+begin
+  begin
+    execute 'select (' || call || ')::text' into v_value;
+    raise exception using errcode = 'BSB00', message = coalesce(v_value, 'null');
+  exception when sqlstate 'BSB00' then
+    return 'returned ' || sqlerrm;
+  end;
 exception when others then
   get stacked diagnostics v_state = returned_sqlstate, v_hint = pg_exception_hint, v_message = message_text;
   return v_state || ' ' || coalesce(v_hint, '') || ' ' || v_message;
@@ -115,12 +196,16 @@ end $$;`;
 
 /**
  * Registers, in the calling `describe` (give it `BOOT`), the tests that another
- * organization's record answers like an id that doesn't exist, and that a
- * reader without the write permission gets `suite.forbidden`.
+ * organization's record answers like an id that doesn't exist, that a reader
+ * without the write permission gets `suite.forbidden`, and, with
+ * `suite.holder`, that a caller with every permission in that organization gets
+ * neither the missing answer nor a 42501.
  */
 export function foreignRecordTests(suite: ForeignRecordsSuite): void {
   const returns = suite.returns ?? new Set<string>();
   const reads = suite.reads ?? new Set<string>();
+  const unheld = suite.unheld ?? new Set<string>();
+  const admits = suite.admits ?? new Set<string>();
 
   const hides = (kind: string, call: string): string => `
   v_foreign := public.answer('${bind(call, foreignId(kind))}');
@@ -128,6 +213,13 @@ export function foreignRecordTests(suite: ForeignRecordsSuite): void {
   if v_foreign is distinct from v_missing
       or v_missing not like '${returns.has(nameOf(call)) ? "returned" : "P0002 %_NOT_FOUND %"}' then
     raise exception '${nameOf(call)}: another organization''s ${kind} answered "%", a missing one "%"', v_foreign, v_missing;
+  end if;`;
+
+  const passes = (kind: string, call: string, who = "holder"): string => `
+  v_answer := public.attempt('${bind(call, foreignId(kind))}');
+  v_missing := public.attempt('${bind(call, "gen_random_uuid()")}');
+  if v_answer = v_missing or v_answer like '42501 %' then
+    raise exception '${nameOf(call)}: the ${who} got "%" for the ${kind}, a missing one "%"', v_answer, v_missing;
   end if;`;
 
   const forbids = (kind: string, call: string): string => `
@@ -222,7 +314,31 @@ end $$;`;
           READER,
           calls
             .filter((call) => !reads.has(nameOf(call)))
-            .map((call) => forbids(kind, call)),
+            .map((call) =>
+              admits.has(nameOf(call))
+                ? passes(kind, call, "reader")
+                : forbids(kind, call),
+            ),
+        ),
+      );
+
+      expect(connection).toBeDefined();
+    },
+  );
+
+  if (suite.holder !== true) {
+    return;
+  }
+
+  it.each(kinds)(
+    "lets the holder of every permission past the checks on a %s",
+    async (kind, calls) => {
+      await run(
+        asUser(
+          HOLDER,
+          calls
+            .filter((call) => !unheld.has(nameOf(call)))
+            .map((call) => passes(kind, call)),
         ),
       );
 

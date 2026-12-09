@@ -21,6 +21,14 @@ function visible(q: WarehouseSql, row: string): string {
 }
 
 /**
+ * Whether the caller sees the list: a reader, the picker it is assigned to, or
+ * a picker of its organization. Anyone else gets the answer of a missing list.
+ */
+export function seen(q: WarehouseSql, row: string): string {
+  return `(${visible(q, row)} or coalesce(${q.allowed(`${row}.${q.p("tenant")}`, q.pick)}, false))`;
+}
+
+/**
  * Whether the caller may pick from the list: a picker it is assigned to, or a
  * manager.
  */
@@ -296,6 +304,7 @@ begin
   if not found then
     ${q.waveMissing}
   end if;
+  ${q.hide(`v_row.${w("tenant")}`, q.waveMissing)}
   if not ${q.allowed(`v_row.${w("tenant")}`, q.manage)} then
     ${q.forbidden("not allowed to manage pick waves")}
   end if;
@@ -333,6 +342,7 @@ begin
   if not found then
     ${q.waveMissing}
   end if;
+  ${q.hide(`v_row.${w("tenant")}`, q.waveMissing)}
   if not ${q.allowed(`v_row.${w("tenant")}`, q.manage)} then
     ${q.forbidden("not allowed to manage pick waves")}
   end if;
@@ -387,6 +397,7 @@ begin
     ${q.lineMissing}
   end if;
   select * into v_list from ${lists} x where x.${p("id")} = v_line.${l("list")};
+  ${q.hide(`v_list.${p("tenant")}`, q.lineMissing, () => seen(q, "v_list"))}
   if not coalesce(${pickable(q, "v_list")}, false) then
     ${q.forbidden("not allowed to pick from this list")}
   end if;
@@ -454,6 +465,7 @@ begin
   if not found then
     ${q.listMissing}
   end if;
+  ${q.hide(`v_list.${p("tenant")}`, q.listMissing, () => seen(q, "v_list"))}
   if not coalesce(${pickable(q, "v_list")}, false) then
     ${q.forbidden("not allowed to pick from this list")}
   end if;
@@ -666,6 +678,7 @@ ${getFunction({
   rowJson: waveRow,
   allowed: (tenant) => q.allowed(tenant, q.read),
   forbidden: q.forbidden("not allowed to read pick waves"),
+  hide: true,
   grant: userGrant(`${fn("get_pick_wave")}(uuid)`),
 })}`;
 }

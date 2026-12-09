@@ -280,9 +280,9 @@ With `work_order` in `config.recordTypes`, the bare name follows the
 convention and picks up both functions:
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  imports: { options: { targets: ["work_order"] } },
-},
+blocks: [
+  { block: "imports", options: { targets: ["work_order"] } },
+],
 ```
 
 `import_upsert_batch` passes `item.tenant` from the run, so a target never
