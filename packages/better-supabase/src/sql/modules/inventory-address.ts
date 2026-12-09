@@ -2,7 +2,7 @@ import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
 import type { InventoryNames } from "./inventory-stock.ts";
 
 import { fail, userGrant } from "../shared.ts";
-import { columns, recordGuard } from "./inventory-stock.ts";
+import { columns, recordAccess } from "./inventory-stock.ts";
 
 /** The keys of `locations.address`; every value is text. */
 const ADDRESS_KEYS = [
@@ -65,7 +65,7 @@ begin
   if v_tenant is null then
     ${fail("INVENTORY_LOCATION_NOT_FOUND", "location not found", "P0002")}
   end if;
-  ${recordGuard(names, names.manage, "v_tenant", fail("INVENTORY_LOCATION_NOT_FOUND", "location not found", "P0002"))}
+  ${recordAccess(names, names.manage, "v_tenant", fail("INVENTORY_LOCATION_NOT_FOUND", "location not found", "P0002"))}
   if v_address is not null and jsonb_typeof(v_address) = 'null' then
     v_address := null;
   end if;

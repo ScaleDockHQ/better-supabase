@@ -16,7 +16,7 @@ import {
   guard,
   locationsOf,
   moveStock,
-  recordGuard,
+  recordAccess,
 } from "./inventory-stock.ts";
 import { supplierBlockedSql } from "./procurement-sql.ts";
 
@@ -43,7 +43,7 @@ export function transferFunctions(
   if not found then
     ${fail("INVENTORY_TRANSFER_NOT_FOUND", "transfer not found", "P0002")}
   end if;
-  ${recordGuard(names, names.manage, "v_row.tenant", fail("INVENTORY_TRANSFER_NOT_FOUND", "transfer not found", "P0002"))}`;
+  ${recordAccess(names, names.manage, "v_row.tenant", fail("INVENTORY_TRANSFER_NOT_FOUND", "transfer not found", "P0002"))}`;
 
   const s = columns(ctx, "serials");
 
@@ -240,7 +240,7 @@ export function purchaseOrderFunctions(
   if not found then
     ${fail("INVENTORY_PURCHASE_ORDER_NOT_FOUND", "purchase order not found", "P0002")}
   end if;
-  ${recordGuard(names, names.purchase, "v_row.tenant", fail("INVENTORY_PURCHASE_ORDER_NOT_FOUND", "purchase order not found", "P0002"))}`;
+  ${recordAccess(names, names.purchase, "v_row.tenant", fail("INVENTORY_PURCHASE_ORDER_NOT_FOUND", "purchase order not found", "P0002"))}`;
 
   const event = (type: string, name: string, status: string): string =>
     ctx.record({

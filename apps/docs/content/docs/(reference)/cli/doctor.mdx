@@ -503,6 +503,23 @@ rule goes away once
 makes `foldername` an inlinable SQL function, ships in the Storage release the
 CLI pins.
 
+### BS125
+
+**Warning: function tells another organization's record from a missing one.**
+A `security definer` PL/pgSQL function in your schema files or migrations that
+`authenticated` may run takes a `uuid`, loads a record by it, answers a missing
+record with a not-found raise (`P0002` or a `*_NOT_FOUND` hint) or a `return`,
+and only then refuses the caller with `42501`. A caller who can't read the
+record's organization gets one answer for an id that doesn't exist and another
+for an id that exists in another organization, so they learn the id exists.
+Check that the caller may read the record's organization right after the
+lookup and answer a caller who can't exactly as for a missing id; then refuse a
+reader who lacks the write permission. Not reported: SQL-language and
+`security invoker` functions (row level security hides the row), a function
+whose guard checks an organization the caller passes as an argument, and a
+function that settles the caller's access before its lookup. Block functions
+are left out: the library tracks those itself.
+
 ## Performance
 
 ### BS204

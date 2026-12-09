@@ -16,7 +16,12 @@ import {
   purchaseOrderWrites,
   UNIT_COST,
 } from "./inventory-purchase-lines.ts";
-import { columns, guard, locationsOf, recordGuard } from "./inventory-stock.ts";
+import {
+  columns,
+  guard,
+  locationsOf,
+  recordAccess,
+} from "./inventory-stock.ts";
 import { QUANTITY } from "./inventory-tracking.ts";
 import { linked } from "./manufacturing-sql.ts";
 import { asService } from "./orders-shared.ts";
@@ -474,7 +479,7 @@ begin
   if not found then
     ${fail("INVENTORY_REQUISITION_NOT_FOUND", "purchase requisition not found", "P0002")}
   end if;
-  ${recordGuard(names, names.purchase, `v_row.${rq("tenant")}`, fail("INVENTORY_REQUISITION_NOT_FOUND", "purchase requisition not found", "P0002"))}
+  ${recordAccess(names, names.purchase, `v_row.${rq("tenant")}`, fail("INVENTORY_REQUISITION_NOT_FOUND", "purchase requisition not found", "P0002"))}
   if v_row.${rq("status")} <> 'pending' then
     ${fail("INVENTORY_REQUISITION_STATUS", "only a pending requisition is decided", "55000")}
   end if;${
@@ -531,7 +536,7 @@ begin
   end if;
   select x.${rq("tenant")}, x.${rq("location")} into v_tenant, v_location
   from ${t("requisitions")} x where x.${rq("id")} = purchase_order_from_requisitions.requisitions[1];
-  ${recordGuard(names, names.purchase, "v_tenant", fail("INVENTORY_REQUISITION_NOT_FOUND", "purchase requisition not found", "P0002"))}
+  ${recordAccess(names, names.purchase, "v_tenant", fail("INVENTORY_REQUISITION_NOT_FOUND", "purchase requisition not found", "P0002"))}
   if exists (select 1 from ${t("requisitions")} x where x.${rq("id")} = any (purchase_order_from_requisitions.requisitions) and x.${rq("status")} <> 'approved') then
     ${fail("INVENTORY_REQUISITION_STATUS", "only approved requisitions become a purchase order", "55000")}
   end if;
@@ -574,7 +579,7 @@ begin
   if not found then
     ${fail("INVENTORY_REQUISITION_NOT_FOUND", "purchase requisition not found", "P0002")}
   end if;
-  ${recordGuard(names, names.read, `v_row.${rq("tenant")}`, fail("INVENTORY_REQUISITION_NOT_FOUND", "purchase requisition not found", "P0002"))}
+  ${recordAccess(names, names.read, `v_row.${rq("tenant")}`, fail("INVENTORY_REQUISITION_NOT_FOUND", "purchase requisition not found", "P0002"))}
   return ${json("v_row")};
 end;
 $$;

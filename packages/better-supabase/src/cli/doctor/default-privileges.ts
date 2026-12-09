@@ -2,6 +2,7 @@ import type { CatalogTable } from "../introspect/types.ts";
 import type { DoctorContext, FindingInput, Rule } from "./rules.ts";
 
 import { withoutComments } from "../schema-reader/index.ts";
+import { RECORD_LEAK_RULES } from "./record-leaks.ts";
 import { exposed, exposedSchemas, qualified, tableObject } from "./shared.ts";
 
 /** The Data API roles whose access Supabase grants by default today. */
@@ -223,4 +224,6 @@ export const DEFAULT_PRIVILEGE_RULES: readonly Rule[] = [
       "A table, view or function in an exposed schema (`[api] schemas`) that `anon` or `authenticated` reach, while no file in `supabase/schemas` or `supabase/migrations` grants it to them: not by name, not with `grant ... on all ... in schema`, and not through the project's own `alter default privileges`. The access comes from Supabase's default privileges, or from Postgres's default `execute` for `public` on functions. Supabase is moving new objects in `public` to opt-in Data API exposure, so the object stops answering the API on a project or branch created without those defaults. Grant each object explicitly next to its definition. Needs the project's SQL files; trigger functions are skipped.",
     check: defaultPrivilegeFindings,
   },
+  // A function authenticated may run that tells a foreign record from a missing one.
+  ...RECORD_LEAK_RULES,
 ];

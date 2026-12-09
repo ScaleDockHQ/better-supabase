@@ -2,7 +2,7 @@ import type { BlockSqlContext } from "../context.ts";
 import type { InventoryNames } from "./inventory-stock.ts";
 
 import { fail, serviceGrant, userGrant } from "../shared.ts";
-import { columns, recordGuard } from "./inventory-stock.ts";
+import { columns, recordAccess } from "./inventory-stock.ts";
 
 /** How releases and transfers treat allocations, from the block's options. */
 export interface AllocationMoveOptions {
@@ -74,7 +74,7 @@ function loadRow(
   into v_row from ${ctx.table("allocations")} x where x.${a("id")} = ${name}.allocation for update;
   if not found then
     ${fail("INVENTORY_ALLOCATION_NOT_FOUND", "allocation not found", "P0002")}
-  end if;${checked ? `\n  ${recordGuard(names, names.reserve, "v_row.tenant", fail("INVENTORY_ALLOCATION_NOT_FOUND", "allocation not found", "P0002"))}` : ""}`;
+  end if;${checked ? `\n  ${recordAccess(names, names.reserve, "v_row.tenant", fail("INVENTORY_ALLOCATION_NOT_FOUND", "allocation not found", "P0002"))}` : ""}`;
 }
 
 /**

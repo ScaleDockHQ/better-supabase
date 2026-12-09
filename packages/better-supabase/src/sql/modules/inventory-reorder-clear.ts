@@ -5,7 +5,7 @@ import { fail, serviceGrant, userGrant } from "../shared.ts";
 import {
   columns,
   getLocation,
-  recordGuard,
+  recordAccess,
   variantCheck,
 } from "./inventory-stock.ts";
 
@@ -82,7 +82,7 @@ declare
   v_active boolean;
 begin
   ${getLocation(ctx, "clear_level_reorder.location")}
-  ${recordGuard(names, names.manage, "v_tenant", fail("INVENTORY_LOCATION_NOT_FOUND", "location not found", "P0002"))}
+  ${recordAccess(names, names.manage, "v_tenant", fail("INVENTORY_LOCATION_NOT_FOUND", "location not found", "P0002"))}
   ${variantCheck(ctx, "clear_level_reorder.variant", "v_tenant")}
   update ${ctx.table("levels")} x
   set ${levelColumns.map((column) => `${lv(column)} = null`).join(", ")}, ${lv("updatedAt")} = now()
@@ -123,7 +123,7 @@ begin
   if v_tenant is null then
     ${fail("INVENTORY_VARIANT_NOT_FOUND", "variant not found", "P0002")}
   end if;
-  ${recordGuard(names, names.manage, "v_tenant", fail("INVENTORY_VARIANT_NOT_FOUND", "variant not found", "P0002"))}
+  ${recordAccess(names, names.manage, "v_tenant", fail("INVENTORY_VARIANT_NOT_FOUND", "variant not found", "P0002"))}
   delete from ${ctx.table("variantReorder")} x where x.${r("variant")} = clear_variant_reorder.variant;
   return found;
 end;
