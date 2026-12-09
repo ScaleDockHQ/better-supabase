@@ -249,7 +249,7 @@ const email = emailAction({
       html: "<p>Hello {{ owner.name }}, the contract ends on {{ endDate }}.</p>",
     },
   },
-  render: (text, values, escape) =>
+  render: ({ text, values, escape }) =>
     renderMergeFields(text, values, escape === undefined ? {} : { escape }),
   attachments: {
     contract: async ({ context }) => ({
@@ -374,7 +374,7 @@ The database decides what fires, from three rules:
 - **Not for the past.** A record fires only when it came due after the rule was last turned on (`activatedAt`), so enabling "14 days before contract end" does not fire for contracts that are already inside the window. Changing the timing of an enabled rule counts as turning it on.
 - **Not too late.** A record fires only within `timing.catchUpMinutes` of coming due (default 1440, one day), so a job that was down catches up, and a rule whose conditions turn true weeks later doesn't fire for a date long past.
 
-`createTimedRules` runs it from a schedule. `records` reads the records of one rule from your own tables and gets the range its date field must fall in, to filter the query by; `onOutcomes` receives the action outcomes of each fired record. The action key of each record is `rule:<id>:<kind>:<record id>@<due time>`, which a provider takes as its idempotency key.
+`createTimedRules` runs it from a schedule. `records` reads the records of one rule from your own tables and gets the range its date field must fall in, to filter the query by; `onOutcomes` receives `{ rule, subjectId, outcomes }` for each fired record. The action key of each record is `rule:<id>:<kind>:<record id>@<due time>`, which a provider takes as its idempotency key.
 
 ```ts title="lib/timed-rules.ts"
 import {

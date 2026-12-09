@@ -324,11 +324,11 @@ export interface EmailActionOptions {
    * `better-supabase/blocks/templates` fits. `escape: "html"` is passed for the
    * HTML body. Without it the text is sent as written.
    */
-  readonly render?: (
-    text: string,
-    values: Readonly<Record<string, unknown>>,
-    escape?: "html",
-  ) => string;
+  readonly render?: (input: {
+    readonly text: string;
+    readonly values: Readonly<Record<string, unknown>>;
+    readonly escape?: "html";
+  }) => string;
   /**
    * Attachments by name, named in `config.attachments`: each builds the file
    * for one record, such as the contract's PDF. `undefined` skips the
@@ -436,7 +436,11 @@ export function emailAction(options: EmailActionOptions): Action {
       const fill = (text: string, escape?: "html"): string =>
         options.render === undefined
           ? text
-          : options.render(text, values, escape);
+          : options.render({
+              text,
+              values,
+              ...(escape === undefined ? {} : { escape }),
+            });
 
       const attachments: RuleEmailAttachment[] = [];
       const names = config?.["attachments"];

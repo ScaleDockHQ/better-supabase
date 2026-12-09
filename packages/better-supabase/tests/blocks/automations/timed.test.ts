@@ -208,7 +208,7 @@ describe("emailAction", () => {
           html: "<p>{{name}}</p>",
         },
       },
-      render: (text, values, escape) =>
+      render: ({ text, values, escape }) =>
         text.replaceAll(/\{\{([\w.]+)\}\}/g, (_, path: string) => {
           const value = path
             .split(".")

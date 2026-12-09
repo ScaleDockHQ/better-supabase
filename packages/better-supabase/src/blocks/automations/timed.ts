@@ -49,11 +49,11 @@ export interface TimedRulesOptions {
   /** The clock. Default: the current instant. */
   readonly now?: () => Temporal.Instant;
   /** Receives each fired record's action outcomes, failed ones included. */
-  readonly onOutcomes?: (
-    rule: Rule,
-    subjectId: string,
-    outcomes: readonly RuleActionOutcome[],
-  ) => void;
+  readonly onOutcomes?: (input: {
+    readonly rule: Rule;
+    readonly subjectId: string;
+    readonly outcomes: readonly RuleActionOutcome[];
+  }) => void;
 }
 
 /** What one run of the timed rules did. */
@@ -208,7 +208,7 @@ export function createTimedRules(options: TimedRulesOptions): TimedRules {
         .dispatch({ matches: [{ rule, results: hit.results }], context })
         .orThrow();
 
-      options.onOutcomes?.(rule, hit.subjectId, outcomes);
+      options.onOutcomes?.({ rule, subjectId: hit.subjectId, outcomes });
     }
 
     return fired.length;
