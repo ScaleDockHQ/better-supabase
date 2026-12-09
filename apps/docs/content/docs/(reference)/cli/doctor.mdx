@@ -2767,7 +2767,7 @@ reads the provider's function instead. Doctor reports a
 custom access token hook other than the provider's that reads
 `better_supabase.authz_version(`. Either one gives tokens and the bootstrap a
 version nothing bumps, so a role change never looks newer. Drop the table
-with a migration (`better-supabase db diff` writes it), and use the
+with a migration (`supabase db schema declarative sync` writes it), and use the
 provider's hook or read its versions function.
 
 ### BS421
@@ -3677,7 +3677,8 @@ left on device`, which is how `supabase db diff` and `declarative sync` fail
 on a machine with many worktrees. The finding names the stacks that hold
 segments. Run [`stack prune --stop-idle`](/docs/cli/dev#prune) to destroy
 the stacks of deleted worktrees and branches and stop the others, or raise
-the limit. [`db diff`](/docs/cli/db#diff) needs no shadow database.
+the limit. [`db diff`](/docs/cli/db#diff) plans in the running stack where [its
+shadow baseline](/docs/cli/db#the-shadow-baseline) allows.
 
 ### BS701
 

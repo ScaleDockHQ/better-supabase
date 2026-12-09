@@ -118,7 +118,7 @@ The native stack starts one stack per checkout and branch, and each running
 Postgres holds a System V shared memory segment. When segments run out,
 [`dev stack prune`](#prune) removes the stacks of deleted worktrees and
 branches, and [`db diff`](/docs/cli/db#diff) diffs the declarative schema
-without a shadow database.
+in the running stack where [its shadow baseline](/docs/cli/db#the-shadow-baseline) allows.
 
 Side effects: Writes files.
 

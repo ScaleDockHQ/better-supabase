@@ -34,6 +34,38 @@ pnpm better-supabase db diff -f add_invoices
 pnpm better-supabase db diff --in-stack
 ```
 
+### The shadow baseline
+
+`db diff` plans correctly only where its shadow database starts from the same
+baseline as the stack. On a Supabase stack it does not today. pg-delta's
+shadow is a new database made with `create database ... template template0`
+in the stack's Postgres. A Supabase database starts with default privileges
+for `anon`, `authenticated` and `service_role` in `public` and with extensions
+such as `uuid-ossp` and `pgcrypto` installed, and the shadow has none of them.
+So the plan of a clean stack changes default privileges, revokes grants in
+`public` and drops the preinstalled extensions. Applying it would remove
+`uuid-ossp` from your database.
+
+`db diff` therefore stops with a `check_failed` error and writes nothing when
+the plan holds such a statement: an `alter default privileges`, a `drop
+extension`, or a grant or revoke in a schema that pg-delta's Supabase profile
+says gets default grants (`public`). The error counts each kind, shows the
+first statements and says why. Every extension drop is refused, also one of an
+extension the files never name, because a file that stopped naming an
+extension plans the same drop. Run with `--allow-platform-statements` only
+when you mean to change default privileges or drop an extension.
+
+A schema file that uses an extension the shadow lacks, such as `default
+extensions.uuid_generate_v4()`, cannot load into it. That failure gets the same
+explanation.
+
+Until the shadow can start from that baseline, write migrations with the
+Supabase CLI, whose shadow starts from the Supabase image: `supabase db schema
+declarative sync` under pg-delta, `supabase db diff` under migra. Decision
+record 1325 has the details.
+
+### How it plans
+
 `db diff` turns the declarative schema files into a migration. On a local
 database under pg-delta, it plans with pg-delta's library: it creates a shadow
 database in the same Postgres as the stack, loads the files into it, and plans
@@ -72,18 +104,26 @@ declarative sync` for the same reason.
 - With `--prove`, the plan is applied to a clone of the local stack and
   refused unless the clone converges to the files, no table loses rows, and no
   undeclared action rewrites a table. Cloning briefly disconnects the stack's
-  services, which reconnect on their own. A stack that cannot be cloned skips
-  the proof and says why.
+  services, which reconnect on their own. A stack that cannot be cloned stops
+  the diff with the sessions that held it, unless you pass `--allow-unproven`.
+  A stack that runs pg_cron cannot be cloned: its scheduler stays connected as
+  the superuser `supabase_admin`, the `postgres` role cannot end that session,
+  and `create database ... template` needs the database to have no other
+  session. Neither the Supabase CLI nor pg-delta offers a supported way to copy
+  a running stack yet ([supabase/cli#7900](https://github.com/supabase/cli/issues/7900),
+  [supabase/pg-toolbelt#603](https://github.com/supabase/pg-toolbelt/issues/603)).
 
-| Flag                   | Effect                                                                                        |
-| ---------------------- | --------------------------------------------------------------------------------------------- |
-| `-f, --file`           | Saves the diff as `supabase/migrations/<timestamp>_<name>.sql` instead of printing it.        |
-| `--in-stack`           | Plans with the library on the running stack, without the Supabase CLI.                        |
-| `--allow-data-loss`    | Writes the migration even when it destroys data.                                              |
-| `--no-strict-coverage` | Writes the migration even when pg-delta finds objects it cannot manage.                       |
-| `--prove`              | Applies the plan to a clone of the stack and refuses it unless it converges and keeps data.   |
-| `--no-cache`           | Plans with pg-delta again instead of reusing the cached plan.                                 |
-| `--stack <name>`       | Uses the database of `supabase/stacks/<name>/config.toml` (default `$BETTER_SUPABASE_STACK`). |
+| Flag                          | Effect                                                                                                   |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `-f, --file`                  | Saves the diff as `supabase/migrations/<timestamp>_<name>.sql` instead of printing it.                   |
+| `--in-stack`                  | Plans with the library on the running stack, without the Supabase CLI.                                   |
+| `--allow-data-loss`           | Writes the migration even when it destroys data.                                                         |
+| `--allow-platform-statements` | Writes the migration even when it changes default privileges, drops an extension, or grants in `public`. |
+| `--no-strict-coverage`        | Writes the migration even when pg-delta finds objects it cannot manage.                                  |
+| `--prove`                     | Applies the plan to a clone of the stack and refuses it unless it converges and keeps data.              |
+| `--allow-unproven`            | With `--prove`, writes the migration even when the stack could not be cloned.                            |
+| `--no-cache`                  | Plans with pg-delta again instead of reusing the cached plan.                                            |
+| `--stack <name>`              | Uses the database of `supabase/stacks/<name>/config.toml` (default `$BETTER_SUPABASE_STACK`).            |
 
 A library plan is kept in `node_modules/.cache/better-supabase/plans` and used
 again while nothing that decides it has changed: the schema files (path,

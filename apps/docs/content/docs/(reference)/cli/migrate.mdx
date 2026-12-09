@@ -34,7 +34,7 @@ the caller's row level security, without the `drop view` of the old file.
 The files are written once. A file that exists is left alone unless you pass `--force`.
 
 After the command, delete `tables` from the config, rename `records` to `subjects`, run `better-supabase upgrade`
-to remove the old app tables file, then `better-supabase db diff` to check that the schema
+to remove the old app tables file, then `better-supabase db diff` (on a Supabase stack, `supabase db schema declarative sync` for now; see [the shadow baseline](/docs/cli/db#the-shadow-baseline)) to check that the schema
 did not change.
 
 | Flag        | Effect                                               |
