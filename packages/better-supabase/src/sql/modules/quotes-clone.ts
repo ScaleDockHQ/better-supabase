@@ -13,12 +13,14 @@ export function cloneQuoteSql(
     readonly t: (table: string) => string;
     readonly c: (table: string, column: string) => string;
     readonly service: string;
+    readonly read: string;
     readonly write: string;
   },
 ): string {
   const fn = n.fn;
   const t = n.t;
   const q = (column: string): string => n.c("quotes", column);
+  const missing = fail("QUOTE_NOT_FOUND", "no such quote", "P0002");
   const lines = ctx.table("lines");
   const parent = ctx.col("lines", "parent");
   const parentKey = sqlString(ctx.colName("lines", "parent"));
@@ -83,9 +85,9 @@ export function cloneQuoteSql(
       "id",
     )} = clone_quote.source;`,
     "  if not found then",
-    `    ${fail("QUOTE_NOT_FOUND", "no such quote", "P0002")}`,
+    `    ${missing}`,
     "  end if;",
-    `  ${cloneTenant(ctx, { fn: "clone_quote", code: "QUOTE_FORBIDDEN", source: "v_src", tenant: q("tenant"), owned, service: n.service, can: n.write, message: "not allowed to change quotes" })}`,
+    `  ${cloneTenant(ctx, { fn: "clone_quote", code: "QUOTE_FORBIDDEN", source: "v_src", tenant: q("tenant"), owned, service: n.service, can: n.write, message: "not allowed to change quotes", hide: { read: n.read, missing } })}`,
     `  ${ctx.hook("before_quote_clone", [
       ["uuid", "clone_quote.source"],
       ["jsonb", "clone_quote.overrides"],

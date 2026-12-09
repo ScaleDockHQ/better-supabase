@@ -166,7 +166,15 @@ World's stream can't be read. `startIndex` counts UI chunks from the start
 of the segment. A negative index counts back from the newest chunk, so `-5`
 replays the last five. Every stream response also has the
 `x-workflow-stream-tail-index` header, the index of the newest UI chunk
-written when the response opened.
+written when the response opened. It counts the chunks a client has read at
+that point: `start`, `start-step` and the chunks of the run's parts. The
+`finish-step` and `finish` chunks that close a stream follow it once the run
+ends, so a client that resumes from the header's index plus one neither
+repeats nor skips a chunk.
+
+Error text is masked in these responses: every error the run wrote, a run's
+error, a tool's error and an invalid tool call, reaches the client as
+"An error occurred.", the AI SDK's default.
 
 ### Resuming a run without `durableChat`
 
@@ -206,11 +214,11 @@ read from its start and normalized with the AI SDK's
 chunks the client already read plus the resumed ones build the same message as
 the uninterrupted stream.
 
-| Option            | What it does                                                                                                                                                                                                                                                                                                        |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `messageMetadata` | Called with each chunk, as in `toUIMessageStream`. Its value goes on a `start` or `finish` chunk, and after any other chunk it is sent as a `message-metadata` chunk.                                                                                                                                               |
-| `onError`         | Called with each error the run wrote, as the World returns it, before the AI SDK turns it into text; its return value is the `errorText` the client gets. A failed read of the World's stream becomes a closing `error` chunk. Without it the run's error message passes through and a failed read aborts the body. |
-| `keepAliveMs`     | Sends an SSE comment at once and again whenever the stream is idle this long, so a proxy keeps the connection open. The AI SDK's client skips comments.                                                                                                                                                             |
+| Option            | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `messageMetadata` | Called with each chunk, as in `toUIMessageStream`. Its value goes on a `start` or `finish` chunk, and after any other chunk it is sent as a `message-metadata` chunk.                                                                                                                                                                                                                                                                                                                    |
+| `onError`         | Called once with each error the run wrote, as the World returns it: a run's error, a tool's error and an invalid tool call. Its return value is the `errorText` of the `error`, `tool-output-error` or `tool-input-error` chunk the client gets, with every `@ai-sdk/workflow` release. A failed read of the World's stream becomes a closing `error` chunk. Without it, error text is masked: each error reaches the client as "An error occurred.", and a failed read aborts the body. |
+| `keepAliveMs`     | Sends an SSE comment at once and again whenever the stream is idle this long, so a proxy keeps the connection open. The AI SDK's client skips comments.                                                                                                                                                                                                                                                                                                                                  |
 
 A client that resumes after the run's last chunk gets one `finish` chunk, with
 the metadata `messageMetadata` returns for it, so `useChat` closes the message.

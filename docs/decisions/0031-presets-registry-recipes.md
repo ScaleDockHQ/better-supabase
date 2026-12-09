@@ -7,7 +7,7 @@
 
 Starting an app on better-supabase means choosing blocks one by one: there
 are no presets, `init` never asks about blocks, the docs recipes are
-copy-paste pages, and adopting is config-heavy (the centrakit config is 397
+copy-paste pages, and adopting is config-heavy (the large app fixture's config is 397
 lines for 21 modules). shadcn solved the same onboarding problem for UI:
 `/create` builds a versioned preset code, `init --preset` and `apply`
 install it, and a registry of items (`files[].target`, `dependencies`,

@@ -1,6 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 import type { OrdersNames } from "./orders-shared.ts";
 
+import { AUTH_ROLE_SERVICE, recordGuard } from "../record-guard.ts";
 import { fail, serviceGrant, userGrant } from "../shared.ts";
 import { variantTracked } from "./catalog-tracking.ts";
 import { moveStock } from "./inventory-stock.ts";
@@ -8,7 +9,7 @@ import { shipAllocations } from "./orders-documents.ts";
 import { paymentGate, quantityRule, quantityValid } from "./orders-fields.ts";
 import {
   columns,
-  guard,
+  hiddenGuard,
   orderFields,
   orderPayload,
   serviceOnlyGuard,
@@ -52,10 +53,16 @@ export function afterSaleFunctions(
   const rf = columns(ctx, "refunds");
   const p = columns(ctx, "payments");
 
+  const orderMissing = fail(
+    "ORDERS_ORDER_NOT_FOUND",
+    "order not found",
+    "P0002",
+  );
+
   const load = (id: string): string =>
     `select ${orderFields(ctx, "x")} into v_order from ${orders} x where x.${o("id")} = ${id} for update;
   if not found then
-    ${fail("ORDERS_ORDER_NOT_FOUND", "order not found", "P0002")}
+    ${orderMissing}
   end if;`;
 
   const subject = "'orders/' || v_order.id::text";
@@ -111,11 +118,23 @@ export function afterSaleFunctions(
       audit: false,
     });
 
+  const fulfillmentMissing = fail(
+    "ORDERS_FULFILLMENT_NOT_FOUND",
+    "fulfillment not found",
+    "P0002",
+  );
+
+  const returnMissing = fail(
+    "ORDERS_RETURN_NOT_FOUND",
+    "return not found",
+    "P0002",
+  );
+
   const getFulfillment = (id: string): string =>
     `select x.${f("id")} as id, x.${f("order")} as order_id, ${ctx.label("fulfillments", "status", `x.${f("status")}`)} as status into v_fulfillment
   from ${fulfillments} x where x.${f("id")} = ${id} for update;
   if not found then
-    ${fail("ORDERS_FULFILLMENT_NOT_FOUND", "fulfillment not found", "P0002")}
+    ${fulfillmentMissing}
   end if;
   ${load("v_fulfillment.order_id")}`;
 
@@ -123,7 +142,7 @@ export function afterSaleFunctions(
     `select x.${r("id")} as id, x.${r("order")} as order_id, ${ctx.label("returns", "status", `x.${r("status")}`)} as status into v_return
   from ${returns} x where x.${r("id")} = ${id} for update;
   if not found then
-    ${fail("ORDERS_RETURN_NOT_FOUND", "return not found", "P0002")}
+    ${returnMissing}
   end if;
   ${load("v_return.order_id")}`;
 
@@ -146,7 +165,7 @@ declare
   v_id uuid;
 begin
   ${load("create_fulfillment.order_id")}
-  ${guard(names.scope, names.manage, "v_order.tenant")}
+  ${hiddenGuard(names, names.manage, "v_order.tenant", orderMissing)}
   if v_order.status::text not in ('paid', 'confirmed') then
     ${fail("ORDERS_NOT_PAID", "only a paid or confirmed order can be fulfilled", "55000")}
   end if;${paymentGate(ctx)}${unsupported(trackingUrl, "create_fulfillment.tracking_url", "ORDERS_TRACKING_URL_UNSUPPORTED", "this fulfillment table has no tracking URL column")}
@@ -213,7 +232,7 @@ declare
   v_claims text;
 begin
   ${getFulfillment("ship_fulfillment.fulfillment")}
-  ${guard(names.scope, names.manage, "v_order.tenant")}
+  ${hiddenGuard(names, names.manage, "v_order.tenant", fulfillmentMissing)}
   if v_fulfillment.status = 'shipped' then
     return false;
   end if;
@@ -263,7 +282,7 @@ declare
   v_order record;
 begin
   ${getFulfillment("deliver_fulfillment.fulfillment")}
-  ${guard(names.scope, names.manage, "v_order.tenant")}
+  ${hiddenGuard(names, names.manage, "v_order.tenant", fulfillmentMissing)}
   if v_fulfillment.status = 'delivered' then
     return false;
   end if;
@@ -294,7 +313,7 @@ declare
   v_order record;
 begin
   ${getFulfillment("cancel_fulfillment.fulfillment")}
-  ${guard(names.scope, names.manage, "v_order.tenant")}
+  ${hiddenGuard(names, names.manage, "v_order.tenant", fulfillmentMissing)}
   if v_fulfillment.status = 'cancelled' then
     return false;
   end if;
@@ -326,6 +345,18 @@ declare
   v_units integer := 0;
 begin
   ${load("request_return.order_id")}
+  ${recordGuard({
+    scope: ctx.scope,
+    tenant: "v_order.tenant",
+    // The order's customer sees it too.
+    read: {
+      test: (tenant) =>
+        `(coalesce(v_order.customer = auth.uid(), false) or ${ctx.scope.can(tenant, names.read)})`,
+    },
+    missing: orderMissing,
+    forbidden: "",
+    service: AUTH_ROLE_SERVICE,
+  })}
   if not (auth.role() = 'service_role' or coalesce(v_order.customer = auth.uid(), false) or ${ctx.scope.can("v_order.tenant", names.manage)}) then
     ${fail("ORDERS_FORBIDDEN", "not allowed to return this order")}
   end if;
@@ -380,7 +411,7 @@ declare
   v_units integer := 0;
 begin
   ${getReturn("receive_return.return_id")}
-  ${guard(names.scope, names.manage, "v_order.tenant")}
+  ${hiddenGuard(names, names.manage, "v_order.tenant", returnMissing)}
   if v_return.status = 'received' then
     return false;
   end if;
@@ -413,7 +444,7 @@ declare
   v_order record;
 begin
   ${getReturn("reject_return.return_id")}
-  ${guard(names.scope, names.manage, "v_order.tenant")}
+  ${hiddenGuard(names, names.manage, "v_order.tenant", returnMissing)}
   if v_return.status <> 'requested' then
     ${fail("ORDERS_TRANSITION_INVALID", "only a requested return can be rejected", "55000")}
   end if;
@@ -441,7 +472,7 @@ declare
   v_id uuid;
 begin
   ${load("create_refund.order_id")}
-  ${guard(names.scope, names.manage, "v_order.tenant")}${unsupported(refundReason, "create_refund.reason", "ORDERS_REFUND_REASON_UNSUPPORTED", "this refund table has no reason column")}
+  ${hiddenGuard(names, names.manage, "v_order.tenant", orderMissing)}${unsupported(refundReason, "create_refund.reason", "ORDERS_REFUND_REASON_UNSUPPORTED", "this refund table has no reason column")}
   ${ctx.hook("before_refund_create", [["uuid", "v_order.id"]])}
   if create_refund.return_id is not null and not exists (
     select 1 from ${returns} x where x.${r("id")} = create_refund.return_id and x.${r("order")} = v_order.id) then

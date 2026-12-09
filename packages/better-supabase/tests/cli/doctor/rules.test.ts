@@ -2926,7 +2926,7 @@ describe("attachments subject on block-wide keys (BS345)", () => {
 
   it("passes provider membership helpers, a wider or branch and a table no client inserts into", async () => {
     const provider =
-      "(organization_id IN ( SELECT centrakit.authz_organization_member_ids() AS authz_organization_member_ids))";
+      "(organization_id IN ( SELECT large_app.authz_organization_member_ids() AS authz_organization_member_ids))";
 
     const wider = `(${provider} OR (id IN ( SELECT pm.note_id FROM project_members pm WHERE (pm.user_id = ( SELECT auth.uid() AS uid)))))`;
 
@@ -3267,7 +3267,7 @@ describe("block policy widens an app table's access (BS347)", () => {
 
   it("passes a block condition that adds an and operand to the app's", async () => {
     const mayWrite =
-      "( SELECT centrakit.authz_actor_may_write() AS authz_actor_may_write)";
+      "( SELECT large_app.authz_actor_may_write() AS authz_actor_may_write)";
 
     const run347 = (block: string) =>
       run(
@@ -5620,6 +5620,59 @@ describe("app-declared shares", () => {
     expect(found.map((finding) => finding.target)).toEqual([
       "shares.tables.public.customers",
     ]);
+  });
+});
+
+describe("a check that did not finish (BS252)", () => {
+  const partial = {
+    code: "BS997",
+    severity: "warning" as const,
+    title: "Partial",
+    description: "Stops early.",
+    check: () => [
+      { message: "found one", target: "public.a" },
+      {
+        message: "checked 3 of 5",
+        incomplete: {
+          check: "BS997",
+          reason: "time-limit" as const,
+          checked: 3,
+          total: 5,
+        },
+      },
+    ],
+  };
+
+  it("reports it in the check's place as a hint", async () => {
+    const findings = await runRules(context(), [partial]);
+
+    expect(findings).toEqual([
+      expect.objectContaining({ code: "BS997", target: "public.a" }),
+      expect.objectContaining({
+        code: "BS252",
+        severity: "info",
+        title: "A doctor check did not finish",
+        target: "BS997",
+        message: "checked 3 of 5",
+        incomplete: {
+          check: "BS997",
+          reason: "time-limit",
+          checked: 3,
+          total: 5,
+        },
+      }),
+    ]);
+  });
+
+  it("is an error under tooling.doctor.strict", async () => {
+    const findings = await runRules(
+      context(base, {}, { tooling: { doctor: { strict: true } } }),
+      [partial],
+    );
+
+    expect(findings.find((finding) => finding.code === "BS252")).toMatchObject({
+      severity: "error",
+    });
   });
 });
 

@@ -124,7 +124,7 @@ begin
   if v_tenant is null then
     ${fail("CATALOG_VARIANT_NOT_FOUND", "variant not found", "P0002")}
   end if;
-  ${guard(names, "v_tenant", names.update)}
+  ${guard(names, "v_tenant", names.update, fail("CATALOG_VARIANT_NOT_FOUND", "variant not found", "P0002"))}
   if set_variant_status.status is null or not (set_variant_status.status = any (${sqlString(`{${labels.join(",")}}`)}::text[])) then
     ${fail("CATALOG_STATUS_INVALID", `the status must be ${labels.join(", ")}`, "22023")}
   end if;

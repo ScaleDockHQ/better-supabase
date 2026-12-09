@@ -38,6 +38,7 @@ export const CONFIG_DEFAULTS: {
     readonly format: "text";
     readonly sources: readonly string[];
     readonly policyHelperLimit: number;
+    readonly probeBudgetMs: number;
     readonly policies: { readonly max: number };
     readonly parallelReads: number;
   };
@@ -66,6 +67,7 @@ export const CONFIG_DEFAULTS: {
     format: "text",
     sources: ["src/**/*.{ts,tsx}"],
     policyHelperLimit: 5,
+    probeBudgetMs: 20_000,
     policies: { max: 4 },
     parallelReads: 3,
   },

@@ -4,6 +4,7 @@ import type { BlockSqlScope } from "../scope.ts";
 import { isRecord } from "../../core/guards.ts";
 import { sqlString } from "../../core/template.ts";
 import { withFixedNumber } from "../numbering-sql.ts";
+import { AUTH_ROLE_SERVICE, recordGuard } from "../record-guard.ts";
 import { fail } from "../shared.ts";
 import { amountOf as bareAmountOf } from "./catalog-functions.ts";
 
@@ -65,6 +66,28 @@ export function guard(
   return `if not (auth.role() = 'service_role' or ${scope.can(tenant, permission)}) then
     ${fail("ORDERS_FORBIDDEN", "not allowed to manage these orders")}
   end if;`;
+}
+
+/**
+ * The guard after a lookup by id: a caller who can't read orders in `tenant`
+ * gets `missing`, and one without `permission` gets `ORDERS_FORBIDDEN`. Pass
+ * `names.read` as `permission` for a function that only reads.
+ */
+export function hiddenGuard(
+  names: Pick<OrdersNames, "scope" | "read">,
+  permission: string,
+  tenant: string,
+  missing: string,
+): string {
+  return recordGuard({
+    scope: names.scope,
+    tenant,
+    read: names.read,
+    write: permission,
+    missing,
+    forbidden: fail("ORDERS_FORBIDDEN", "not allowed to manage these orders"),
+    service: AUTH_ROLE_SERVICE,
+  });
 }
 
 export function serviceOnlyGuard(): string {

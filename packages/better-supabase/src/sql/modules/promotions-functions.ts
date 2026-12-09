@@ -1,6 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 import type { BlockSqlScope } from "../scope.ts";
 
+import { AUTH_ROLE_SERVICE, recordGuard } from "../record-guard.ts";
 import {
   columnsObject,
   extraFieldsArg,
@@ -18,6 +19,12 @@ export interface PromotionsNames {
   readonly read: string;
 }
 
+const PROMOTION_MISSING = fail(
+  "PROMOTIONS_NOT_FOUND",
+  "promotion not found",
+  "P0002",
+);
+
 /** Codes a cart can hold at once. */
 const MAX_CART_CODES = 5;
 
@@ -27,10 +34,36 @@ const MAX_GENERATED = 10_000;
 /** Generated code characters: no 0/O or 1/I. */
 const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
-function guard(names: PromotionsNames, tenant: string): string {
-  return `if not (auth.role() = 'service_role' or ${names.scope.can(tenant, names.manage)}) then
-    ${fail("PROMOTIONS_FORBIDDEN", "not allowed to manage these promotions")}
+/**
+ * Refuses a caller without the manage permission in `tenant`. With `missing`,
+ * the guard after a lookup by id: a caller who can't read the record's
+ * organization gets `missing` first.
+ */
+function guard(
+  names: PromotionsNames,
+  tenant: string,
+  missing?: string,
+): string {
+  const forbidden = fail(
+    "PROMOTIONS_FORBIDDEN",
+    "not allowed to manage these promotions",
+  );
+
+  if (missing === undefined) {
+    return `if not (auth.role() = 'service_role' or ${names.scope.can(tenant, names.manage)}) then
+    ${forbidden}
   end if;`;
+  }
+
+  return recordGuard({
+    scope: names.scope,
+    tenant,
+    read: names.read,
+    write: names.manage,
+    missing,
+    forbidden,
+    service: AUTH_ROLE_SERVICE,
+  });
 }
 
 /** The columns your schema files add, added to the promotions table. */
@@ -224,9 +257,9 @@ declare
 begin
   select x.${p("tenant")} into v_tenant from ${promotions} x where x.${p("id")} = set_promotion_active.promotion;
   if not found then
-    ${fail("PROMOTIONS_NOT_FOUND", "promotion not found", "P0002")}
+    ${PROMOTION_MISSING}
   end if;
-  ${guard(names, "v_tenant")}
+  ${guard(names, "v_tenant", PROMOTION_MISSING)}
   update ${promotions} x set ${p("active")} = set_promotion_active.active, ${p("updatedAt")} = now()
   where x.${p("id")} = set_promotion_active.promotion;
   if set_promotion_active.active then
@@ -251,7 +284,7 @@ begin
   if not found then
     return false;
   end if;
-  ${guard(names, "v_tenant")}
+  ${guard(names, "v_tenant", "return false;")}
   if exists (select 1 from ${ctx.table("redemptions")} x where x.${r("promotion")} = delete_promotion.promotion) then
     ${fail("PROMOTIONS_IN_USE", "the promotion was redeemed; deactivate it instead", "55000")}
   end if;
@@ -298,9 +331,9 @@ declare
 begin
   select x.${p("tenant")} into v_tenant from ${ctx.table("promotions")} x where x.${p("id")} = create_promotion_codes.promotion;
   if not found then
-    ${fail("PROMOTIONS_NOT_FOUND", "promotion not found", "P0002")}
+    ${PROMOTION_MISSING}
   end if;
-  ${guard(names, "v_tenant")}
+  ${guard(names, "v_tenant", PROMOTION_MISSING)}
   if (create_promotion_codes.codes is null) = (create_promotion_codes.count is null) then
     ${fail("PROMOTIONS_INVALID", "pass codes or a count", "22023")}
   end if;
@@ -369,7 +402,7 @@ begin
   if not found then
     return false;
   end if;
-  ${guard(names, "v_tenant")}
+  ${guard(names, "v_tenant", "return false;")}
   if v_used > 0 then
     ${fail("PROMOTIONS_IN_USE", "the code was redeemed", "55000")}
   end if;

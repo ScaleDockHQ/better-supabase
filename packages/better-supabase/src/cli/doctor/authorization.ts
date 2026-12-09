@@ -33,9 +33,10 @@ import {
   providerLabel,
   unsafeKey,
 } from "../authorization.ts";
-import { mergeRestated, probeRestated } from "../restated-probe.ts";
+import { mergeRestated } from "../restated-probe.ts";
 import { accessModule, adoptionContext, appViewsOf } from "./app-tables.ts";
 import { functionShares } from "./function-shares.ts";
+import { doctorProbe } from "./incomplete.ts";
 import { providerCalls } from "./provider-calls.ts";
 import { withoutStrings } from "./rls.ts";
 import { catalogOf, policyObject, qualified } from "./shared.ts";
@@ -381,9 +382,6 @@ function requirementProblem(
       };
 }
 
-/** Doctor spends at most this long rendering blocks without a config entry. */
-const PROBE_BUDGET_MS = 20_000;
-
 /**
  * Config entries that equal their resolved default (BS427): identity column
  * mappings, `null`s for columns the views lack, empty maps, a tenant column
@@ -397,25 +395,9 @@ async function restatedDefaults(
       ? context.config.authorization
       : undefined;
 
-  let failed: string | undefined;
-
-  const probed = await probeRestated(context.config, {
-    budgetMs: PROBE_BUDGET_MS,
-  }).catch((error: unknown) => {
-    failed = error instanceof Error ? error.message : String(error);
-
-    return [];
-  });
-
-  const unprobed: FindingInput[] =
-    failed === undefined
-      ? []
-      : [
-          {
-            message: `Doctor could not render the blocks to check which block entries repeat a default, so it reports none of them: ${failed}`,
-            target: "blocks",
-          },
-        ];
+  const { entries: probed, notes: unprobed } = await doctorProbe(
+    context.config,
+  );
 
   return [
     ...unprobed,

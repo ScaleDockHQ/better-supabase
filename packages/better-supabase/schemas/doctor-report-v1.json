@@ -25,7 +25,12 @@
       "properties": {
         "errors": { "type": "integer", "minimum": 0 },
         "warnings": { "type": "integer", "minimum": 0 },
-        "infos": { "type": "integer", "minimum": 0 }
+        "infos": { "type": "integer", "minimum": 0 },
+        "incomplete": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "How many checks did not finish (BS252 findings). Absent when every check finished."
+        }
       }
     },
     "phases": {
@@ -121,6 +126,7 @@
               "BS249",
               "BS250",
               "BS251",
+              "BS252",
               "BS260",
               "BS301",
               "BS302",
@@ -385,7 +391,39 @@
               }
             }
           },
-          "help": { "type": "string", "format": "uri" }
+          "help": { "type": "string", "format": "uri" },
+          "incomplete": {
+            "type": "object",
+            "description": "Set on a BS252 finding: the check that stopped before it looked at everything, and how far it got.",
+            "additionalProperties": false,
+            "required": ["check", "reason"],
+            "properties": {
+              "check": {
+                "type": "string",
+                "description": "The code of the check that did not finish."
+              },
+              "reason": {
+                "enum": [
+                  "time-limit",
+                  "work-limit",
+                  "timeout",
+                  "unreachable",
+                  "truncated"
+                ],
+                "description": "`time-limit` and `work-limit`: the check reached its own limit. `timeout`: a request it needed took too long. `unreachable`: a request failed. `truncated`: it lists only part of what it found."
+              },
+              "checked": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "How many items the check looked at."
+              },
+              "total": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "How many items there were."
+              }
+            }
+          }
         }
       }
     }

@@ -1,6 +1,6 @@
 -- better-supabase module: tills
 -- @bsb-block tills@1 managed
--- @bsb-hash sha256:c2c7739cfd66ae9511416865a2622814362321eafac6b807dac78105877dd9ed
+-- @bsb-hash sha256:a5b50cfa95843146d6b7e015dea5ed6ffcab9c714d74497a298e492b5dca50c6
 -- Till sessions with an opening float, cash in and out, end-of-day counts that book their difference in accounting, and cash deposits that reconcile to bank transactions.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -510,7 +510,7 @@ begin
     return null;
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_tenant is not null and coalesce(better_supabase.can('tenant', v_tenant, 'tills.read'), false))) then
-    raise exception 'not allowed to read tills' using errcode = '42501', hint = 'TILL_FORBIDDEN';
+    return null;
   end if;
   return v_row;
 end;

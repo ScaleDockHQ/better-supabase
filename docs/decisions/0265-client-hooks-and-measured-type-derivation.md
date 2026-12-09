@@ -30,7 +30,7 @@ interface, and a check that client files stay off the generated barrels.
 derive both types from a `Row` alias, and `gen` wrote them in place of the two
 copies of the columns. The generated file shrank, and the type benchmark failed
 its 10% gate: on the 150-table profile TypeScript 7 went from 40,130 to 89,191
-instantiations and 17,560 to 21,436 types, and on the CentraKit profile from
+instantiations and 17,560 to 21,436 types, and on the composite profile from
 50,328 to 132,862 instantiations. A mapped type per table and verb costs more
 than the lines it replaces, and every conditional type that reads `Insert`
 instantiates it again. The change was reverted. The text of `Insert` and `Update`

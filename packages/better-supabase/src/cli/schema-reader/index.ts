@@ -1077,3 +1077,29 @@ export async function canonicalKey(
     (await checkedCanonicalSql(statement, options)) ?? collapsed(statement)
   );
 }
+
+/**
+ * Runs `run`, then forgets the texts it read first: their facts, statements and
+ * parts. A caller that reads many texts it never needs again (each trial render
+ * of the BS427 probe) keeps memory flat this way. Only for a caller that does
+ * all its synchronous reads of those texts inside `run`, with no other reader
+ * running meanwhile: a text read before `run` stays, since these stores only
+ * grow and keep their keys in insertion order.
+ */
+export async function forgettingNewTexts<T>(run: () => Promise<T>): Promise<T> {
+  const stores = [primed, unparsed, split, raw, parted, blanked, coded];
+  const sizes = stores.map((store) => store.size);
+
+  try {
+    return await run();
+  } finally {
+    for (const [index, store] of stores.entries()) {
+      const kept = sizes[index] ?? 0;
+      const added = [...store.keys()].slice(kept);
+
+      for (const text of added) {
+        store.delete(text);
+      }
+    }
+  }
+}

@@ -1,5 +1,6 @@
 import type { BlockSqlContext } from "../context.ts";
 
+import { recordGuard } from "../record-guard.ts";
 import { fail } from "../shared.ts";
 
 /**
@@ -19,9 +20,26 @@ export function cloneTenant(
     readonly service: string;
     readonly can: string;
     readonly message: string;
+    /**
+     * Reads the source, with the function's answer for a source id that doesn't
+     * exist: a caller without the permission gets that answer.
+     */
+    readonly hide?: { readonly read: string; readonly missing: string };
   },
 ): string {
-  return `v_tenant := coalesce(nullif(coalesce(${spec.fn}.overrides, '{}'::jsonb) ->> 'tenantId', '')::${ctx.idType}, ${spec.source}.${spec.tenant});
+  const hide = spec.hide
+    ? `${recordGuard({
+        scope: ctx.scope,
+        tenant: `${spec.source}.${spec.tenant}`,
+        read: spec.hide.read,
+        missing: spec.hide.missing,
+        forbidden: "",
+        service: spec.service,
+      })}
+  `
+    : "";
+
+  return `${hide}v_tenant := coalesce(nullif(coalesce(${spec.fn}.overrides, '{}'::jsonb) ->> 'tenantId', '')::${ctx.idType}, ${spec.source}.${spec.tenant});
   if v_tenant is distinct from ${spec.source}.${spec.tenant} and not (${spec.service} or ${spec.owned}) then
     ${fail(spec.code, spec.message)}
   end if;

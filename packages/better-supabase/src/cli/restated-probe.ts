@@ -7,6 +7,8 @@ import type {
 import { subjectsOf } from "../config/index.ts";
 import { renderBlocks, SQL_MODULES } from "../sql/index.ts";
 import { withHeldRenders } from "./cache/memo-backend.ts";
+import { blockConfigEntries } from "./gen/blocks.ts";
+import { forgettingNewTexts } from "./schema-reader/index.ts";
 import { withLayoutSession } from "./sql-layout.ts";
 import { layoutFor } from "./sql/providers.ts";
 
@@ -249,11 +251,25 @@ function patched(
     return result as T;
   };
 
+  // A block without `api` takes the project's `sql.api`, as resolving the
+  // config file would give it.
+  const fallbackApi = config.sql.blockDefaults?.api;
+
   const blocks = Object.fromEntries(
-    Object.entries(config.blocks).map(([name, entry]) => [
-      name,
-      entry === undefined ? entry : patch("blocks", name, entry),
-    ]),
+    Object.entries(config.blocks).map(([name, entry]) => {
+      if (entry === undefined) {
+        return [name, entry];
+      }
+
+      const result = patch("blocks", name, entry);
+
+      return [
+        name,
+        result.api === undefined && fallbackApi !== undefined
+          ? { ...result, api: fallbackApi }
+          : result,
+      ];
+    }),
   );
 
   // The record types a block registers were resolved from its entry, so a
@@ -296,17 +312,25 @@ function patched(
   };
 }
 
+/** The key the generated block config takes among the rendered files. */
+const BLOCK_CONFIG = "\0block-config";
+
+/**
+ * The module files the config renders, and the block config `gen` writes for
+ * it: an entry such as `api: false` can leave the SQL alone and still change
+ * the generated config.
+ */
 async function renderOf(
   config: ResolvedConfig,
 ): Promise<ReadonlyMap<string, string>> {
   const layout = await layoutFor(config, {}, config.blockNames);
 
-  return new Map(
-    renderBlocks(config.blockNames, layout).map((file) => [
-      file.path,
-      file.contents,
-    ]),
-  );
+  return new Map([
+    ...renderBlocks(config.blockNames, layout).map(
+      (file) => [file.path, file.contents] as const,
+    ),
+    [BLOCK_CONFIG, JSON.stringify(blockConfigEntries(config))],
+  ]);
 }
 
 const sameRender = (
@@ -396,68 +420,100 @@ const reasonOf = (candidate: Candidate): string => {
   }
 };
 
+/** What stops the probe early: a time budget and a number of trial renders. */
+export interface ProbeLimits {
+  /** Stop after this much time; unset, the probe has no time limit. */
+  readonly budgetMs?: number;
+  /** Stop after this many trial renders; `MAX_RENDERS` when unset. */
+  readonly maxRenders?: number;
+}
+
+/** The entries the probe found, and how far it got. */
+export interface RestatedProbe {
+  readonly entries: RestatedEntry[];
+  /** The entries it decided, restated or not. */
+  readonly settled: number;
+  /** The entries it could remove. */
+  readonly total: number;
+  /** The trial renders it ran, after the first render of the config. */
+  readonly trials: number;
+  /** How long the first render of the config took. */
+  readonly baseMs: number;
+  /** How long the probe ran. */
+  readonly elapsedMs: number;
+  /** The limit that stopped it before it decided every entry. */
+  readonly stopped?: "time" | "renders";
+}
+
 /**
  * The `permissions` and `options` entries of the installed blocks that equal
- * their default: a render without the entry gives the same files. It removes
- * the whole set, and splits the set until each survivor is a single entry, so a
- * clean config costs one render. It stops after a fixed number of renders and
- * reports what it found. `budgetMs` also stops it after that much time, so
- * doctor stays fast on a large project.
+ * their default: a render without the entry gives the same files. It tries each
+ * entry once, without the entries it already found, and stops after a fixed
+ * number of trial renders and reports what it found. `budgetMs` also stops it
+ * after that much time, so doctor stays fast on a large project.
  */
 export async function probeRestated(
   config: ResolvedConfig,
-  options: { readonly budgetMs?: number } = {},
+  options: ProbeLimits = {},
 ): Promise<RestatedEntry[]> {
+  return (await probeRestatedReport(config, options)).entries;
+}
+
+/** `probeRestated` with how far the probe got and which limit stopped it. */
+export async function probeRestatedReport(
+  config: ResolvedConfig,
+  options: ProbeLimits = {},
+): Promise<RestatedProbe> {
   return withLayoutSession(() =>
-    withHeldRenders(() => probeWithin(config, options.budgetMs)),
+    withHeldRenders(() => probeWithin(config, options)),
   );
 }
 
 async function probeWithin(
   config: ResolvedConfig,
-  budgetMs: number | undefined,
-): Promise<RestatedEntry[]> {
-  const deadline = budgetMs === undefined ? undefined : Date.now() + budgetMs;
+  { budgetMs, maxRenders = MAX_RENDERS }: ProbeLimits,
+): Promise<RestatedProbe> {
+  const started = Date.now();
+  const deadline = budgetMs === undefined ? undefined : started + budgetMs;
+  const candidates = candidatesOf(config);
   const base = await renderOf(config);
+  const baseMs = Date.now() - started;
   const found: Candidate[] = [];
   let renders = 0;
+  let settled = 0;
+  let stopped: RestatedProbe["stopped"];
 
-  const unchanged = async (group: readonly Candidate[]): Promise<boolean> => {
+  // One trial per entry, with the entries already found removed too, so every
+  // entry it reports can go at once. The held renders make a trial render
+  // again only the modules whose reads the removal changed. The deadline counts
+  // the first render too, so a config whose first render takes the whole budget
+  // runs no trial and says so.
+  for (const candidate of candidates) {
+    if (renders >= maxRenders) {
+      stopped = "renders";
+      break;
+    }
+
+    if (deadline !== undefined && Date.now() > deadline) {
+      stopped = "time";
+      break;
+    }
+
     renders += 1;
+    settled += 1;
 
     // A removal the render refuses (a column without its table) is not restated.
     try {
-      return sameRender(base, await renderOf(patched(config, group)));
+      const trial = patched(config, [...found, candidate]);
+
+      // A trial's module texts are read for this render only.
+      if (sameRender(base, await forgettingNewTexts(() => renderOf(trial)))) {
+        found.push(candidate);
+      }
     } catch {
-      return false;
+      // Not restated.
     }
-  };
-
-  const search = async (group: readonly Candidate[]): Promise<void> => {
-    if (
-      group.length === 0 ||
-      renders >= MAX_RENDERS ||
-      (deadline !== undefined && Date.now() > deadline)
-    ) {
-      return;
-    }
-
-    if (await unchanged(group)) {
-      found.push(...group);
-
-      return;
-    }
-
-    if (group.length === 1) {
-      return;
-    }
-
-    const half = Math.ceil(group.length / 2);
-    await search(group.slice(0, half));
-    await search(group.slice(half));
-  };
-
-  await search(candidatesOf(config));
+  }
 
   const entries = found.map((candidate) => ({
     kind: kindOf(candidate),
@@ -466,13 +522,21 @@ async function probeWithin(
     value: undefined,
   }));
 
-  // An element of an array that goes whole is not reported again.
-  return entries.filter(
-    (entry) =>
-      !entries.some(
-        (other) => other !== entry && entry.path.startsWith(`${other.path}[`),
-      ),
-  );
+  return {
+    // An element of an array that goes whole is not reported again.
+    entries: entries.filter(
+      (entry) =>
+        !entries.some(
+          (other) => other !== entry && entry.path.startsWith(`${other.path}[`),
+        ),
+    ),
+    settled,
+    total: candidates.length,
+    trials: renders,
+    baseMs,
+    elapsedMs: Date.now() - started,
+    ...(stopped === undefined ? {} : { stopped }),
+  };
 }
 
 /**

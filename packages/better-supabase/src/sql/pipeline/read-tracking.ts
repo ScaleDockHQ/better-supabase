@@ -127,6 +127,23 @@ export function readsHold(
   return reads.every((read) => seenNow(read, roots) === read.seen);
 }
 
+/** The real value behind each proxy a tracker handed out. */
+const realOf = new WeakMap<object, object>();
+
+/**
+ * `value` without its read-tracking proxy, so reading it records nothing. Only
+ * for a check that every tracked render also runs untracked before it, so the
+ * check still sees each change: a cached render never depends on it.
+ */
+export function untracked<T>(value: T): T {
+  if (typeof value !== "object" || value === null) {
+    return value;
+  }
+
+  // SAFETY: a proxy stands for the value it was made from, of the same type.
+  return (realOf.get(value) as T | undefined) ?? value;
+}
+
 /** Records what a render reads through the values `wrap` returns. */
 export interface ReadTracker {
   /** The reads so far, one per root, path and kind. */
@@ -174,8 +191,8 @@ export function createReadTracker(): ReadTracker {
     real: object,
     root: ReadRoot,
     path: readonly string[],
-  ): object =>
-    new Proxy(Array.isArray(real) ? [] : {}, {
+  ): object => {
+    const proxy = new Proxy(Array.isArray(real) ? [] : {}, {
       get(_target, key) {
         if (typeof key === "symbol") {
           // SAFETY: a symbol key reads an inherited member such as `Symbol.iterator`.
@@ -314,6 +331,11 @@ export function createReadTracker(): ReadTracker {
         return Reflect.deleteProperty(real, key);
       },
     });
+
+    realOf.set(proxy, real);
+
+    return proxy;
+  };
 
   return {
     reads: () => [...reads.values()],

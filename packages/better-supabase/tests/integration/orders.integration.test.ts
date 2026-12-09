@@ -453,13 +453,15 @@ describe.skipIf(!live)("orders module in Postgres", () => {
     );
 
     await pay(order);
+    // A member who can't read orders gets the order as missing, as from
+    // get_order.
     await session.as(member);
     expect(
       await session.hint(
         "better_supabase.create_fulfillment($1, null, null, null, null, null)",
         [order.id],
       ),
-    ).toBe("ORDERS_FORBIDDEN");
+    ).toBe("ORDERS_ORDER_NOT_FOUND");
     await session.as(owner);
     const teeLine = line(order, "TEE");
     const mugLine = line(order, "MUG");

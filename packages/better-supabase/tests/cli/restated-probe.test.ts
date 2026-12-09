@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { mergeRestated, probeRestated } from "../../src/cli/restated-probe.ts";
+import {
+  mergeRestated,
+  probeRestated,
+  probeRestatedReport,
+} from "../../src/cli/restated-probe.ts";
 import { resolveConfig } from "../../src/config/index.ts";
 import { stubProvider } from "../fixtures/authorization-provider.ts";
 
@@ -27,8 +31,28 @@ describe("probeRestated", () => {
     );
   });
 
-  it("stops at once when the budget is spent", async () => {
-    expect(await probeRestated(config("array"), { budgetMs: -1 })).toEqual([]);
+  it("stops after the first render when the budget is spent, and says so", async () => {
+    const report = await probeRestatedReport(config("array"), { budgetMs: -1 });
+
+    expect(report).toMatchObject({
+      entries: [],
+      settled: 0,
+      trials: 0,
+      stopped: "time",
+    });
+    expect(report.total).toBeGreaterThan(0);
+    expect(report.baseMs).toBeGreaterThanOrEqual(0);
+  });
+
+  it("stops after its trial renders, and decides every entry without a limit", async () => {
+    expect(
+      await probeRestatedReport(config("array"), { maxRenders: 0 }),
+    ).toMatchObject({ settled: 0, trials: 0, stopped: "renders" });
+
+    const full = await probeRestatedReport(config("array"));
+
+    expect(full.settled).toBe(full.total);
+    expect(full.stopped).toBeUndefined();
   });
 
   it("keeps sameTenant entries the render needs", async () => {
@@ -61,6 +85,8 @@ describe("probeRestated", () => {
 });
 
 describe("probeRestated on sameTenant elements", () => {
+  // The two copies can't both go: the probe keeps what it found removed while
+  // it tries the next entry, so it reports only what can be removed together.
   it("reports a repeated sameTenant element by its index", async () => {
     const entry = {
       table: "tasks",
@@ -80,10 +106,6 @@ describe("probeRestated on sameTenant elements", () => {
     expect(entries.map((each) => [each.path, each.reason])).toEqual([
       [
         "blocks.memberships.options.sameTenant[0]",
-        "equals the entry the block derives from the schema",
-      ],
-      [
-        "blocks.memberships.options.sameTenant[1]",
         "equals the entry the block derives from the schema",
       ],
     ]);
@@ -121,6 +143,9 @@ describe("probeRestated by kind", () => {
       },
       [],
     ],
+    // `sql.api` gives each block an API schema, so `api: false` changes the
+    // generated block config even where the SQL stays the same.
+    [{ blocks: { "updated-at": { api: false } }, sql: { api: "api" } }, []],
     [
       {
         recordTypes: {

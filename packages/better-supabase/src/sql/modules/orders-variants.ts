@@ -2,7 +2,7 @@ import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
 import type { OrdersNames } from "./orders-shared.ts";
 
 import { fail, userGrant } from "../shared.ts";
-import { columns, guard } from "./orders-shared.ts";
+import { columns, hiddenGuard } from "./orders-shared.ts";
 
 const VARIANT_COLUMNS = ["variantOf", "variantLabel", "isSelected"] as const;
 
@@ -51,6 +51,8 @@ export function orderVariantFunctions(
     "refunded",
   ]);
 
+  const missing = fail("ORDER_NOT_FOUND", "no such order", "P0002");
+
   const group = (row: string): string =>
     `coalesce(${row}.${o("variantOf")}, ${row}.${o("id")})`;
 
@@ -73,9 +75,9 @@ declare
 begin
   select * into v_order from ${orders} x where x.${o("id")} = set_order_variant.id for update;
   if not found then
-    ${fail("ORDER_NOT_FOUND", "no such order", "P0002")}
+    ${missing}
   end if;
-  ${guard(ctx.scope, n.manage, `v_order.${o("tenant")}`)}
+  ${hiddenGuard(n, n.manage, `v_order.${o("tenant")}`, missing)}
   if set_order_variant.variant_of is null then
     update ${orders} x set ${o("variantOf")} = null, ${o("variantLabel")} = null, ${o("isSelected")} = true
     where x.${o("id")} = v_order.${o("id")};
@@ -115,9 +117,9 @@ declare
 begin
   select * into v_order from ${orders} x where x.${o("id")} = select_order_variant.id;
   if not found then
-    ${fail("ORDER_NOT_FOUND", "no such order", "P0002")}
+    ${missing}
   end if;
-  ${guard(ctx.scope, n.manage, `v_order.${o("tenant")}`)}
+  ${hiddenGuard(n, n.manage, `v_order.${o("tenant")}`, missing)}
   if ${group("v_order")} = v_order.${o("id")} and not exists (
     select 1 from ${orders} s where s.${o("variantOf")} = v_order.${o("id")}) then
     ${fail("ORDER_VARIANT_INVALID", "this order has no variants", "22023")}
@@ -148,11 +150,9 @@ declare
 begin
   select * into v_order from ${orders} x where x.${o("id")} = list_order_variants.id;
   if not found then
-    ${fail("ORDER_NOT_FOUND", "no such order", "P0002")}
+    ${missing}
   end if;
-  if not (auth.role() = 'service_role' or ${ctx.scope.can(`v_order.${o("tenant")}`, n.read)}) then
-    ${fail("ORDERS_FORBIDDEN", "not allowed to read these orders")}
-  end if;
+  ${hiddenGuard(n, n.read, `v_order.${o("tenant")}`, missing)}
   return (select coalesce(jsonb_agg(${rowJson("x")} order by x.${o("placedAt")}, x.${o("id")}), '[]'::jsonb)
     from ${orders} x where ${group("x")} = ${group("v_order")});
 end;

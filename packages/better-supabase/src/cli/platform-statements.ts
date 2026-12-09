@@ -3,7 +3,11 @@
  * a bare `create database` on the stack's cluster: it does not start from the
  * baseline a Supabase database starts with (the default privileges Supabase
  * sets and the extensions it preinstalls), so that baseline reads as a change
- * (ADR 1322).
+ * (ADR 1325). The upstream issues are supabase/pg-toolbelt#739 (the co-located
+ * shadow can't reproduce the platform baseline) and supabase/cli#8041 (the
+ * CLI's declarative shadow for pg-delta library callers). The refusal and
+ * `--allow-platform-statements` can go once a library caller can get a shadow
+ * with the platform baseline.
  */
 
 /** The part of a pg-delta `StableId` the check reads. */
@@ -129,9 +133,13 @@ export function platformSummary(
 
 const firstLine = (sql: string): string => sql.split("\n")[0] ?? "";
 
-/** Where the limitation and the upstream issues are written down. */
+/**
+ * Where the limitation and the upstream issues are written down. The refusal
+ * and `--allow-platform-statements` can go once a library caller can get a
+ * shadow with the platform baseline.
+ */
 const BASELINE_DOCS =
-  "https://bettersupabase.com/docs/cli/db#the-shadow-baseline";
+  "See https://bettersupabase.com/docs/cli/db#the-shadow-baseline and the upstream issues https://github.com/supabase/pg-toolbelt/issues/739 and https://github.com/supabase/cli/issues/8041.";
 
 /** Why the statements appear, for the refusal and the failed shadow load. */
 export const BASELINE_REASON =

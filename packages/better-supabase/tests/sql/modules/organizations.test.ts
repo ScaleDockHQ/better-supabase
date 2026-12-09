@@ -7,7 +7,7 @@ import { moduleProvider } from "../../fixtures/authorization-provider.ts";
 import { ownTablesOf } from "../../fixtures/own-tables.ts";
 import { moduleBody, renderBlocks } from "../app-columns.ts";
 
-const CENTRAKIT: AnyBlocksConfig = {
+const LARGE_APP: AnyBlocksConfig = {
   permissions: { model: "catalog", platformClaim: "system_permissions" },
   memberships: {
     tables: { memberships: "public.organization_users" },
@@ -34,7 +34,7 @@ const CENTRAKIT: AnyBlocksConfig = {
   },
 };
 
-const CENTRAKIT_TABLES = ownTablesOf(CENTRAKIT, [
+const LARGE_APP_TABLES = ownTablesOf(LARGE_APP, [
   "memberships",
   "organizations",
 ]);
@@ -211,10 +211,10 @@ describe("organizations module", () => {
     );
   });
 
-  it("runs over CentraKit's tables with catalog role ids and its seeding hook", () => {
+  it("runs over the large app's tables with catalog role ids and its seeding hook", () => {
     const sql = renderBlocks(["organizations"], {
-      modules: CENTRAKIT,
-      ownTables: CENTRAKIT_TABLES,
+      modules: LARGE_APP,
+      ownTables: LARGE_APP_TABLES,
       accessProvider: moduleProvider,
     }).find((file) => file.module === "organizations")!.contents;
 
@@ -304,7 +304,7 @@ describe("organizations module", () => {
   });
 
   it("returns the app's attribute columns from mine", () => {
-    const sql = body(CENTRAKIT, CENTRAKIT_TABLES);
+    const sql = body(LARGE_APP, LARGE_APP_TABLES);
 
     expect(sql).toContain(
       `jsonb_build_object('website', o."website", 'default_currency', o."default_currency")`,

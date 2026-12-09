@@ -5,7 +5,7 @@
 
 ## Context
 
-A warm `upgrade` on the CentraKit fixture took 7.5 s on the stage 2 baseline
+A warm `upgrade` on the large app fixture took 7.5 s on the stage 2 baseline
 machine, as long as a cold one, and `gen --watch` polled modification times. A
 profile of the warm run showed where the time went: 60 percent was
 `moduleLayoutFor`, which renders every block's body once more to learn which
@@ -47,7 +47,7 @@ change is editing.
   from the command's own report (`data.cache.rendered`), and takes
   `BENCH_ONLY=upgrade` for work on the generator alone.
 
-Measured on one machine (calibration ts6 0.11 s), `upgrade` on CentraKit:
+Measured on one machine (calibration ts6 0.11 s), `upgrade` on the large app fixture:
 
 | Case                   | Before                                      | After                         |
 | ---------------------- | ------------------------------------------- | ----------------------------- |

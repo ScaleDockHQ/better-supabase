@@ -36,6 +36,6 @@ cannot fix.
 
 ## Consequences
 
-The CentraKit and Lienlink fixtures pass `upgrade --check`. Migrations that
+The large app and Lienlink fixtures pass `upgrade --check`. Migrations that
 rename an object report it under BS376 and BS377 until the rename is a drop and
 a create, so a rename ships as a reviewed hand migration, as ADR 0250 says.

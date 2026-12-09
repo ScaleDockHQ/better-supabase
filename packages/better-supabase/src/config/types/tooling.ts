@@ -298,6 +298,12 @@ export interface DoctorConfig {
    */
   readonly policyHelperLimit?: number;
   /**
+   * Milliseconds the BS427 render probe may spend before it stops and reports a
+   * BS252 finding with how many entries it checked. `0` lifts the limit, and
+   * the cap of 400 trial renders with it. Defaults to 20000.
+   */
+  readonly probeBudgetMs?: number;
+  /**
    * Policies per table and command. `max` is how many apply to one command of
    * one table before BS641 lists them with their origin. Defaults to 4.
    */

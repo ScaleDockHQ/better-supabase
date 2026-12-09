@@ -6,9 +6,9 @@
 ## Context
 
 A project that adopts a block over its own table writes a `tables` entry for the
-table and a `columns` entry for each column whose name differs. CentraKit has 34
-`tables` entries that only name the block's default table in the schema the app
-uses, and 206 column entries that differ from the convention. The entries repeat
+table and a `columns` entry for each column whose name differs. A large adopter has
+many `tables` entries that only name the block's default table in the schema the app
+uses, and many column entries that differ from the convention. The entries repeat
 a fact the schema files already hold, and `appFields` (the generator's list of
 columns the app adds to a block's table) read only the table a removed option
 named, so a block without one (memberships, or any block that owns several
