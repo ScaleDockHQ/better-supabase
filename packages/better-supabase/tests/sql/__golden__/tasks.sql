@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@10 managed
--- @bsb-hash sha256:321f8ad00745d83d58ae9214c8358dd1d15728fa87c40943952920931263f15d
+-- @bsb-hash sha256:ebe6293d57ed087082d57e753aad81f95547597e90af2300f56e8fca572faed8
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -550,7 +550,15 @@ begin
       raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
     end if;
     v_seq := coalesce(substring(v_identifier from '([0-9]+)$')::bigint, 0);
-    perform set_config('better_supabase.fixed_number', '', true);
+    if split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 3) = 'next_free' and exists (select 1 from "better_supabase"."tasks" x where x."tenant_id" = create_task.tenant and x."number" = v_seq) then
+      perform set_config('better_supabase.number_reassigned', v_identifier, true);
+      perform set_config('better_supabase.fixed_number', '', true);
+      perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(create_task.tenant::text || ':task', 0));
+      select coalesce(max(x."number"), 0) + 1 into v_seq from "better_supabase"."tasks" x where x."tenant_id" = create_task.tenant;
+      v_identifier := 'TASK-' || v_seq::text;
+    else
+      perform set_config('better_supabase.fixed_number', '', true);
+    end if;
   else
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(create_task.tenant::text || ':task', 0));
   select coalesce(max(x."number"), 0) + 1 into v_seq from "better_supabase"."tasks" x where x."tenant_id" = create_task.tenant;
@@ -3424,7 +3432,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@10 managed
--- @bsb-hash sha256:eab43b6cfded1d9667f7b10a9e11b65f0f9beb8086f6387246fb05bd784415b4
+-- @bsb-hash sha256:19b640b751afbd9c6b5bab9584e862967df2dbabb7ab2ee15545b5315b0e695c
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3973,7 +3981,15 @@ begin
       raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
     end if;
     v_seq := coalesce(substring(v_identifier from '([0-9]+)$')::bigint, 0);
-    perform set_config('better_supabase.fixed_number', '', true);
+    if split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 3) = 'next_free' and exists (select 1 from "better_supabase"."tasks" x where x."tenant_id" = create_task.tenant and x."number" = v_seq) then
+      perform set_config('better_supabase.number_reassigned', v_identifier, true);
+      perform set_config('better_supabase.fixed_number', '', true);
+      perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(create_task.tenant::text || ':task', 0));
+      select coalesce(max(x."number"), 0) + 1 into v_seq from "better_supabase"."tasks" x where x."tenant_id" = create_task.tenant;
+      v_identifier := 'TASK-' || v_seq::text;
+    else
+      perform set_config('better_supabase.fixed_number', '', true);
+    end if;
   else
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(create_task.tenant::text || ':task', 0));
   select coalesce(max(x."number"), 0) + 1 into v_seq from "better_supabase"."tasks" x where x."tenant_id" = create_task.tenant;
@@ -7320,7 +7336,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@10 managed
--- @bsb-hash sha256:8e4c9ee3b5e1840cf2c1c7fe6f45cdedd5d12ca63a477724992af9f0fb7edc17
+-- @bsb-hash sha256:8267073c9538283b8dcac5aebc2dcc65169a12ea6bddeb1e9d813c4825068e27
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7874,7 +7890,15 @@ begin
       raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
     end if;
     v_seq := coalesce(substring(v_identifier from '([0-9]+)$')::bigint, 0);
-    perform set_config('better_supabase.fixed_number', '', true);
+    if split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 3) = 'next_free' and exists (select 1 from "app_private"."tasks" x where x."tenant_id" = create_task.tenant and x."number" = v_seq) then
+      perform set_config('better_supabase.number_reassigned', v_identifier, true);
+      perform set_config('better_supabase.fixed_number', '', true);
+      perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(create_task.tenant::text || ':task', 0));
+      select coalesce(max(x."number"), 0) + 1 into v_seq from "app_private"."tasks" x where x."tenant_id" = create_task.tenant;
+      v_identifier := 'TASK-' || v_seq::text;
+    else
+      perform set_config('better_supabase.fixed_number', '', true);
+    end if;
   else
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(create_task.tenant::text || ':task', 0));
   select coalesce(max(x."number"), 0) + 1 into v_seq from "app_private"."tasks" x where x."tenant_id" = create_task.tenant;
@@ -10748,7 +10772,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@10 managed
--- @bsb-hash sha256:693233ce2f3f23adc7cf13682770a0b49efe2df5bdcd5fda138aab8844dc42a1
+-- @bsb-hash sha256:8d1713e2284a7f27a2846a91706c61c0bcb885fd9a37ab0f70a6d298dd46942b
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11297,7 +11321,15 @@ begin
       raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
     end if;
     v_seq := coalesce(substring(v_identifier from '([0-9]+)$')::bigint, 0);
-    perform set_config('better_supabase.fixed_number', '', true);
+    if split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 3) = 'next_free' and exists (select 1 from "better_supabase"."tasks" x where x."tenant_id" = create_task.tenant and x."number" = v_seq) then
+      perform set_config('better_supabase.number_reassigned', v_identifier, true);
+      perform set_config('better_supabase.fixed_number', '', true);
+      perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(create_task.tenant::text || ':task', 0));
+      select coalesce(max(x."number"), 0) + 1 into v_seq from "better_supabase"."tasks" x where x."tenant_id" = create_task.tenant;
+      v_identifier := 'TASK-' || v_seq::text;
+    else
+      perform set_config('better_supabase.fixed_number', '', true);
+    end if;
   else
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(create_task.tenant::text || ':task', 0));
   select coalesce(max(x."number"), 0) + 1 into v_seq from "better_supabase"."tasks" x where x."tenant_id" = create_task.tenant;
@@ -14668,7 +14700,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@10 managed
--- @bsb-hash sha256:4ce3a3453b3ed6567e91ecfaf91b901e9cd10987800200d59bdeb544693341d9
+-- @bsb-hash sha256:a2a5b68263afaa26aa0a723a6ec8f42bde87f5b5b9ce0711e1483f46c8f367d9
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -15195,7 +15227,15 @@ begin
       raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
     end if;
     v_seq := coalesce(substring(v_identifier from '([0-9]+)$')::bigint, 0);
-    perform set_config('better_supabase.fixed_number', '', true);
+    if split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 3) = 'next_free' and exists (select 1 from "better_supabase"."tasks" x where x."tenant_id" = create_task.tenant and x."number" = v_seq) then
+      perform set_config('better_supabase.number_reassigned', v_identifier, true);
+      perform set_config('better_supabase.fixed_number', '', true);
+      perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(create_task.tenant::text || ':task', 0));
+      select coalesce(max(x."number"), 0) + 1 into v_seq from "better_supabase"."tasks" x where x."tenant_id" = create_task.tenant;
+      v_identifier := 'TASK-' || v_seq::text;
+    else
+      perform set_config('better_supabase.fixed_number', '', true);
+    end if;
   else
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(create_task.tenant::text || ':task', 0));
   select coalesce(max(x."number"), 0) + 1 into v_seq from "better_supabase"."tasks" x where x."tenant_id" = create_task.tenant;
@@ -18069,7 +18109,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@10 managed
--- @bsb-hash sha256:8126fa8f0a99c3d79e563e5d42c89251e363edcdebf8d8f6cba4a473c9c36fb5
+-- @bsb-hash sha256:14d1d8b0549ae3e03e0941441c8796f2d43c10551e2581dcab6b4f3b407085f4
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -18618,7 +18658,15 @@ begin
       raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
     end if;
     v_seq := coalesce(substring(v_identifier from '([0-9]+)$')::bigint, 0);
-    perform set_config('better_supabase.fixed_number', '', true);
+    if split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 3) = 'next_free' and exists (select 1 from "better_supabase"."tasks" x where x."org_id" = create_task.tenant and x."number" = v_seq) then
+      perform set_config('better_supabase.number_reassigned', v_identifier, true);
+      perform set_config('better_supabase.fixed_number', '', true);
+      perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(create_task.tenant::text || ':task', 0));
+      select coalesce(max(x."number"), 0) + 1 into v_seq from "better_supabase"."tasks" x where x."org_id" = create_task.tenant;
+      v_identifier := 'TASK-' || v_seq::text;
+    else
+      perform set_config('better_supabase.fixed_number', '', true);
+    end if;
   else
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(create_task.tenant::text || ':task', 0));
   select coalesce(max(x."number"), 0) + 1 into v_seq from "better_supabase"."tasks" x where x."org_id" = create_task.tenant;

@@ -7,7 +7,7 @@ const REPO = join(import.meta.dirname, "../../../../..");
 const CORPUS = [
   "packages/better-supabase/tests/sql/__golden__",
   "supabase/schemas",
-  "tests/validation-centrakit/supabase/schemas",
+  "tests/validation-large-app/supabase/schemas",
 ];
 
 function walk(directory: string, found: string[] = []): string[] {

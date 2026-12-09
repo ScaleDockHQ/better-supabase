@@ -151,8 +151,10 @@ export async function installMemo(root: string): Promise<void> {
  * it has one. The first render of each module stays: a probe renders the
  * baseline once, and each removal it tries renders again only the modules whose
  * inputs the removal changed, because every other module's held render still
- * reads the same layout. Nothing the run renders reaches the store, so a probe
- * does not replace the project's renders with its trial ones.
+ * reads the same layout. A render that throws keeps its error the same way, so
+ * a removal that leaves a failing module's inputs alone does not render it
+ * again. Nothing the run renders reaches the store, so a probe does not replace
+ * the project's renders with its trial ones.
  */
 export async function withHeldRenders<T>(run: () => Promise<T>): Promise<T> {
   const outer = active?.modules;
@@ -160,6 +162,7 @@ export async function withHeldRenders<T>(run: () => Promise<T>): Promise<T> {
 
   setModuleRenderStore({
     salt: outer?.salt ?? "held",
+    keepsErrors: true,
     get: (id) => held.get(id) ?? outer?.get(id),
     set: (id, entry) => {
       if (!held.has(id)) {

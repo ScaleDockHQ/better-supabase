@@ -5,7 +5,7 @@
 
 ## Context
 
-The base layer promises three things that no existing fixture checks. After `upgrade`, `supabase db schema declarative sync --strict-coverage` finds nothing to change. A second `upgrade` keeps every object the app declares. Doctor fails on the patterns that break the first two. `tests/validation-centrakit` adopts every module against a large schema and needs the local stack, so it is slow and does not isolate these promises.
+The base layer promises three things that no existing fixture checks. After `upgrade`, `supabase db schema declarative sync --strict-coverage` finds nothing to change. A second `upgrade` keeps every object the app declares. Doctor fails on the patterns that break the first two. `tests/validation-large-app` adopts every module against a large schema and needs the local stack, so it is slow and does not isolate these promises.
 
 ## Decision
 
@@ -23,4 +23,4 @@ The `validation-lienlink` fixture of the plan stays open: it needs projection vi
 
 ## Consequences
 
-The fixture runs in `pnpm test` in about 15 s. `db:gen` skips it, like CentraKit, because it has no app code. After a generator change that alters module output, run `upgrade`, then `supabase db schema declarative sync --no-apply --strict-coverage -f declarative_base` on an empty `migrations` folder, and refresh `snapshot.json` from the reset database.
+The fixture runs in `pnpm test` in about 15 s. `db:gen` skips it, like the large app fixture, because it has no app code. After a generator change that alters module output, run `upgrade`, then `supabase db schema declarative sync --no-apply --strict-coverage -f declarative_base` on an empty `migrations` folder, and refresh `snapshot.json` from the reset database.

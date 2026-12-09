@@ -2,7 +2,7 @@
 -- the imports block, driven through the fixture targets `customer` and
 -- `customer_note` (a note with a foreign key to a customer of the same run).
 begin;
-select plan(31);
+select plan(32);
 
 select set_config('request.jwt.claims', '{"role":"service_role"}', true);
 set local role service_role;
@@ -242,6 +242,17 @@ select isnt(
   better_supabase.claim_import_pull('00000000-0000-4000-8000-000000000001', 'hashed', 60) ->> 'claim',
   current_setting('bsb.claim'),
   'the next worker takes over an expired lease with a new claim'
+);
+
+-- Every pull function, old and new, runs for the service role only.
+select is(
+  (select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+   where n.nspname = 'better_supabase' and p.proname in ('claim_import_pull', 'advance_import_pull',
+     'complete_import_pull', 'fail_import_pull', 'due_import_pulls', 'delete_import_pull')
+     and (has_function_privilege('authenticated', p.oid, 'execute') or has_function_privilege('anon', p.oid, 'execute')
+       or not has_function_privilege('service_role', p.oid, 'execute'))),
+  0,
+  'the pull functions are service-role only'
 );
 
 select * from finish();

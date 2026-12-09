@@ -6,7 +6,7 @@
 ## Context
 
 Apps need folders and files with sharing: a file manager, a document
-library, CentraKit's `file_node` tree. The attachments module already stores
+library, a shared file tree. The attachments module already stores
 uploads with scanning and signed URLs, versions keeps numbered snapshots,
 trash keeps a bin and share-links keeps links and per-user state. A drive
 built on its own storage would repeat all four.

@@ -435,7 +435,8 @@ may be your own enum or domain.
   - `better_supabase.import_runs`: `id`, `tenant_id`, `source`, `status`, `mapping`, `counts`, `errors`, `diff`, `dry_run`, `full`, `input_checksum`, `correlation_id`, `mapper_version`, `scope_aliases`, `plan`, `outcome`, `lease_expires_at`, `heartbeat_at`, `created_by`, `created_at`, `started_at`, `finished_at`; typed: `status`
   - `better_supabase.import_records`: `id`, `tenant_id`, `source`, `scope`, `entity`, `external_key`, `role`, `subject_type`, `subject_id`, `content_hash`, `first_run_id`, `last_run_id`, `subject_imported_updated_at`, `source_updated_at`, `owned_hash`, `went_missing_at`
   - `better_supabase.import_chunks`: `run_id`, `tenant_id`, `entity`, `chunk`, `items`, `status`, `result`, `claimed_at`, `done_at`, `created_at`
-  - `better_supabase.import_pulls`: `tenant_id`, `source`, `status`, `cursor`, `run_id`, `claim`, `lease_seconds`, `lease_expires_at`, `last_success_at`, `last_error`, `last_error_at`, `failures`, `next_due_at`, `created_at`, `updated_at`
+  - `better_supabase.import_pulls`: `tenant_id`, `source`, `connection_key`, `status`, `cursor`, `run_id`, `claim`, `lease_seconds`, `lease_expires_at`, `last_success_at`, `last_error`, `last_error_at`, `failures`, `next_due_at`, `created_at`, `updated_at`
+  - `better_supabase.import_mappings`: `tenant_id`, `source`, `mapping`, `version`, `updated_by`, `created_at`, `updated_at`
   - `better_supabase.import_refs`: `id`, `tenant_id`, `kind`, `key`, `payload`, `created_at`
   - `better_supabase.import_run_issues`: `id`, `run_id`, `tenant_id`, `source`, `entity`, `key`, `kind`, `code`, `message`, `created_at`
   - `better_supabase.import_dry_run_keys`: `run_id`, `tenant_id`, `entity`, `scope`, `external_key`, `action`, `subject_type`, `subject_id`, `created_at`

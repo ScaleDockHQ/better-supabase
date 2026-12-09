@@ -3,7 +3,7 @@
 -- period and a repeatable ledger import. The admin (…00a1) of Acme (…0001)
 -- keeps the books, the service role runs the import.
 begin;
-select plan(24);
+select plan(31);
 
 select set_config(
   'request.jwt.claims',
@@ -161,6 +161,62 @@ select is(
   1,
   'and writes no second entry'
 );
+select set_config('test.record', (select content_hash from better_supabase.import_records
+  where entity = 'accounting_entry' and external_key = 'feb-1'), true);
+select set_config('test.posted', (select to_jsonb(y)::text from better_supabase.accounting_entries y
+  where tenant_id = '00000000-0000-4000-8000-000000000001' and entry_date = '2026-02-10'), true);
+select is(
+  (select better_supabase.import_upsert_batch(
+    current_setting('better_supabase.run')::uuid, 'accounting_entry',
+    '[{"key":"feb-1","data":{"journalCode":"SAL","entryDate":"2026-02-10","memo":"changed at the source","lines":[{"accountCode":"1200","debit":"500"},{"accountCode":"4000","credit":"500"}]}}]'::jsonb
+  ) - 'conflictKeys' - 'dryRun'),
+  '{"inserted":0,"updated":0,"unchanged":1,"conflicted":0,"errors":[],"warnings":[{"code":"IMPORT_ENTRY_POSTED","message":"the entry is posted, so the import leaves it as it is; reverse it to change it","entity":"accounting_entry","key":"feb-1"}]}'::jsonb,
+  'a changed item for a posted entry is unchanged with a warning, not an error'
+);
+select is(
+  (select to_jsonb(y) from better_supabase.accounting_entries y
+   where tenant_id = '00000000-0000-4000-8000-000000000001' and entry_date = '2026-02-10'),
+  current_setting('test.posted')::jsonb,
+  'and the posted entry stays exactly as it was'
+);
+select ok(
+  (select content_hash <> current_setting('test.record') and went_missing_at is null
+     and last_run_id = current_setting('better_supabase.run')::uuid
+   from better_supabase.import_records where entity = 'accounting_entry' and external_key = 'feb-1'),
+  'and its import record takes the new hash and the run'
+);
+select is(
+  (select better_supabase.import_upsert_batch(
+    current_setting('better_supabase.run')::uuid, 'accounting_entry',
+    '[{"key":"feb-1","data":{"journalCode":"SAL","entryDate":"2026-02-10","memo":"changed at the source","lines":[{"accountCode":"1200","debit":"500"},{"accountCode":"4000","credit":"500"}]}}]'::jsonb
+  ) - 'conflictKeys' - 'dryRun'),
+  '{"inserted":0,"updated":0,"unchanged":1,"conflicted":0,"errors":[]}'::jsonb,
+  'the same changed file again is unchanged, with no warning'
+);
+select is(
+  (select better_supabase.import_upsert_batch(
+    current_setting('better_supabase.run')::uuid, 'accounting_entry',
+    '[{"key":"draft-1","data":{"journalCode":"SAL","entryDate":"2026-02-12","post":false,"lines":[{"accountCode":"1200","debit":"300"},{"accountCode":"4000","credit":"300"}]}}]'::jsonb
+  ) ->> 'inserted'),
+  '1',
+  'the import writes a draft entry'
+);
+select is(
+  (select better_supabase.import_upsert_batch(
+    current_setting('better_supabase.run')::uuid, 'accounting_entry',
+    '[{"key":"draft-1","data":{"journalCode":"SAL","entryDate":"2026-02-12","post":false,"memo":"changed draft","lines":[{"accountCode":"1200","debit":"300"},{"accountCode":"4000","credit":"300"}]}}]'::jsonb
+  ) ->> 'updated'),
+  '1',
+  'a changed item still rewrites a draft entry'
+);
+select is(
+  (select memo from better_supabase.accounting_entries
+   where tenant_id = '00000000-0000-4000-8000-000000000001' and entry_date = '2026-02-12'),
+  'changed draft',
+  'with the new memo'
+);
+select better_supabase.delete_accounting_entry(id) from better_supabase.accounting_entries
+where tenant_id = '00000000-0000-4000-8000-000000000001' and entry_date = '2026-02-12';
 select is(
   (select better_supabase.import_upsert_batch(
     current_setting('better_supabase.run')::uuid, 'accounting_entry',

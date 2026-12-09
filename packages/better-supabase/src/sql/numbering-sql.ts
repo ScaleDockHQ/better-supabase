@@ -46,6 +46,10 @@ function fixedSettingSql(entity: string, entitySql?: string): string {
   return `(case when split_part(${setting}, chr(31), 1) = ${entitySql ?? sqlString(entity)} then nullif(split_part(${setting}, chr(31), 2), '') end)`;
 }
 
+/** Whether the importer's `set_fixed_number` asked for `next_free`. */
+const NEXT_FREE_SQL =
+  "split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 3) = 'next_free'";
+
 /**
  * Whether the legal entity column `key` of \`options.on\` exists on a table of
  * the calling module, so its rows have a number scope.
@@ -104,6 +108,12 @@ export function assignNumberSql(
   // A legal entity scope: the fallback counts that entity's rows only.
   const scoped = scope !== "''";
 
+  // A fixed number whose sequence number a row of the tenant (and scope)
+  // already holds, which set_fixed_number's next_free replaces. Only the
+  // fallback counter takes it: a numbering sequence may repeat a sequence
+  // number in another period, so the table's own key decides there.
+  const taken = `exists (select 1 from ${fallback.table} x where x.${fallback.tenant} = ${tenant} and x.${fallback.seq} = ${target.seq}${scoped ? ` and ${ctx.of("numbering").fn("number_scope")}(x.${fallback.tenant}, x.legal_entity_id) = ${scope}` : ""})`;
+
   const gate = (body: string): string =>
     options.when === undefined
       ? body
@@ -149,6 +159,7 @@ export function assignNumberSql(
         at,
         scope,
         ...(options.fixed === undefined ? {} : { fixed: options.fixed }),
+        taken,
       },
     ),
   );
@@ -189,6 +200,11 @@ export function withFixedNumber(
     readonly registered?: boolean;
     /** SQL that holds the entity name when it is chosen at run time. */
     readonly entitySql?: string;
+    /**
+     * A boolean SQL expression over `target.seq`: the fixed number is taken.
+     * With it, `set_fixed_number(..., 'next_free')` falls back to `normal`.
+     */
+    readonly taken?: string;
   },
 ): string {
   const named = options.entitySql ?? sqlString(entity);
@@ -207,10 +223,23 @@ export function withFixedNumber(
     end if;
     ${target.seq} := coalesce(substring(${target.text} from '([0-9]+)$')::bigint, 0);`;
 
+  const clear = "perform set_config('better_supabase.fixed_number', '', true);";
+
+  const take =
+    options.taken === undefined
+      ? `${clear}${options.after ?? ""}`
+      : `if ${NEXT_FREE_SQL} and ${options.taken} then
+      perform set_config('better_supabase.number_reassigned', ${target.text}, true);
+      ${clear}
+      ${normal.replaceAll("\n", "\n    ")}
+    else
+      ${clear}${(options.after ?? "").replaceAll("\n", "\n  ")}
+    end if;`;
+
   return `if ${fixed} is not null then
     ${target.text} := ${fixed};
     ${register}
-    perform set_config('better_supabase.fixed_number', '', true);${options.after ?? ""}
+    ${take}
   else
     ${normal}
   end if;`;

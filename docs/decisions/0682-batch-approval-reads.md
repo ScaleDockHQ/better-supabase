@@ -6,7 +6,7 @@
 
 ## Context
 
-CentraKit's doctor run (BS634) found two loops that read one approval per call: a bill list that
+A doctor run on an adopting app (BS634) found two loops that read one approval per call: a bill list that
 called `invoices.approvalStatus(id)` for every bill on the page, and the approvals sweep job that
 called `approvals.get(id)` for every request it escalated or expired before notifying about it.
 Neither block had a batch method, so an app could not do better without its own SQL.

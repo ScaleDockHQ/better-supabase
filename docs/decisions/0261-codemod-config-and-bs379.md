@@ -28,6 +28,6 @@ the config can't know a view's columns, so the codemod loads the layout.
 
 ## Consequences
 
-An app upgrades with `better-supabase codemod config` and no hand edits. The
-CentraKit dry run is the same shape as the validation fixtures; its tables are
+An app upgrades with `better-supabase codemod config` and no hand edits. A
+dry run on a large adopter is the same shape as the validation fixtures; its tables are
 tables, so it holds no refused nulls.

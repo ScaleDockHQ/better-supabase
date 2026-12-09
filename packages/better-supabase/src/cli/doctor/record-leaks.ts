@@ -75,9 +75,13 @@ const CREATE = new RegExp(
 const unquote = (name: string): string =>
   name.startsWith('"') ? name.slice(1, -1) : name.toLowerCase();
 
+/** A dollar-quote tag, `$$` or `$name$`. */
+const DOLLAR = /^\$(?:[A-Za-z_][\w]*)?\$/;
+
 /**
- * `text` with the contents of string literals and comments replaced by spaces,
- * so keyword searches skip them and indexes still line up.
+ * `text` with the contents of string literals, dollar-quoted strings and
+ * comments replaced by spaces, so keyword searches skip them and indexes still
+ * line up.
  */
 function masked(text: string): string {
   let out = "";
@@ -87,11 +91,21 @@ function masked(text: string): string {
     const char = text[index]!;
     const next = text[index + 1];
 
+    const tag =
+      char === "$" ? DOLLAR.exec(text.slice(index, index + 64)) : null;
+
     if (char === "'") {
+      // An E'...' string escapes a quote with a backslash.
+      const escapes =
+        /[eE]/.test(text[index - 1] ?? "") &&
+        !/[\w$]/.test(text[index - 2] ?? "");
+
       let end = index + 1;
 
       while (end < text.length) {
-        if (text[end] === "'" && text[end + 1] === "'") {
+        if (escapes && text[end] === "\\") {
+          end += 2;
+        } else if (text[end] === "'" && text[end + 1] === "'") {
           end += 2;
         } else if (text[end] === "'") {
           break;
@@ -100,8 +114,30 @@ function masked(text: string): string {
         }
       }
 
-      out += `'${" ".repeat(Math.max(0, end - index - 1))}'`;
+      out += `'${" ".repeat(Math.max(0, Math.min(end, text.length) - index - 1))}'`;
       index = end + 1;
+    } else if (char === '"') {
+      // A quoted identifier keeps its text; a quote inside it starts nothing.
+      const end = text.indexOf('"', index + 1);
+      const stop = end === -1 ? text.length : end + 1;
+
+      out += text.slice(index, stop);
+      index = stop;
+    } else if (tag !== null && !/[\w$]/.test(text[index - 1] ?? "")) {
+      // A dollar-quoted string keeps its tags, so a function body is still
+      // found, and hides its contents from a search over the whole file.
+      const end = text.indexOf(tag[0], index + tag[0].length);
+      const stop = end === -1 ? text.length : end + tag[0].length;
+      const inner = text.slice(index + tag[0].length, end === -1 ? stop : end);
+
+      // A `do` block's body runs as SQL, so its own strings are masked and
+      // its statements stay readable.
+      const statements = /\bdo\s*$/i.test(
+        text.slice(Math.max(0, index - 16), index),
+      );
+
+      out += `${tag[0]}${statements ? masked(inner) : inner.replaceAll(/[^\n]/g, " ")}${end === -1 ? "" : tag[0]}`;
+      index = stop;
     } else if (char === "-" && next === "-") {
       const end = text.indexOf("\n", index);
       const stop = end === -1 ? text.length : end;
@@ -701,7 +737,8 @@ export function recordLeaks(
   const seen = new Set<string>();
   const leaks: RecordLeak[] = [];
 
-  for (const fn of parseFunctions(sql)) {
+  // The last definition of an overload in the SQL is the one that stands.
+  for (const fn of parseFunctions(sql).toReversed()) {
     const key = `${fn.schema}.${fn.name}(${fn.args.map((arg) => arg.type).join(",")})`;
 
     if (seen.has(key)) {
@@ -732,41 +769,124 @@ export function recordLeaks(
     }
   }
 
-  return leaks;
+  return leaks.toReversed();
 }
 
-const DROP = new RegExp(
-  String.raw`\bdrop\s+function\s+(?:if\s+exists\s+)?(${NAME})(?:\s*\.\s*(${NAME}))?`,
-  "gi",
+const DROP = /\bdrop\s+function\s+(?:if\s+exists\s+)?([^;]*)/gi;
+
+const DROPPED = new RegExp(
+  String.raw`^\s*(${NAME})(?:\s*\.\s*(${NAME}))?\s*(?:\(([\s\S]*)\))?`,
+  "i",
 );
 
+const TYPE_NAMES: Readonly<Record<string, string>> = {
+  int: "integer",
+  int4: "integer",
+  int8: "bigint",
+  int2: "smallint",
+  bool: "boolean",
+  float8: "double precision",
+  float4: "real",
+  decimal: "numeric",
+  varchar: "character varying",
+  timestamptz: "timestamp with time zone",
+  "timestamp without time zone": "timestamp",
+  timetz: "time with time zone",
+  "time without time zone": "time",
+};
+
+/** A type as one spelling: lower case, no modifiers, no `pg_catalog.`. */
+function normalType(type: string): string {
+  const plain = type
+    .replaceAll('"', "")
+    .replaceAll(/\([^)]*\)/g, "")
+    .replaceAll(/\s*\[\s*\]/g, "[]")
+    .replaceAll(/\s+/g, " ")
+    .trim()
+    .toLowerCase()
+    .replace(/^pg_catalog\./, "");
+
+  const array = plain.endsWith("[]") ? "[]" : "";
+  const base = array === "" ? plain : plain.slice(0, -2);
+
+  return `${TYPE_NAMES[base] ?? base}${array}`;
+}
+
+/** One statement that creates or drops a function. */
+interface Definition {
+  readonly at: number;
+  readonly name: string;
+  /**
+   * The argument types; `undefined` for a drop without a list, which names
+   * every overload. A dropped argument may still carry its name.
+   */
+  readonly args: readonly string[] | undefined;
+  readonly defined: boolean;
+}
+
+/** Whether `statement` creates or drops the overload `name(types)`. */
+function touches(
+  statement: Definition,
+  name: string,
+  types: readonly string[],
+): boolean {
+  return (
+    statement.name === name &&
+    (statement.args === undefined ||
+      (statement.args.length === types.length &&
+        statement.args.every(
+          (arg, index) =>
+            arg === types[index] || arg.endsWith(` ${types[index]}`),
+        )))
+  );
+}
+
 /**
- * The functions `sql` creates or drops, each with whether its last statement in
- * the file leaves it defined.
+ * The overloads one `drop function` statement names: it may list several, each
+ * with or without its argument types.
  */
-function definedIn(sql: string): Map<string, boolean> {
+function droppedBy(list: string, at: number): Definition[] {
+  return topLevel(list, /,/y).flatMap((part): Definition[] => {
+    const match = DROPPED.exec(part);
+
+    if (match === null) {
+      return [];
+    }
+
+    return [
+      {
+        at,
+        name:
+          match[2] === undefined
+            ? `public.${unquote(match[1]!)}`
+            : `${unquote(match[1]!)}.${unquote(match[2])}`,
+        args:
+          match[3] === undefined
+            ? undefined
+            : topLevel(match[3], /,/y).map((arg) =>
+                normalType(arg.replace(/^(?:in|out|inout|variadic)\s+/i, "")),
+              ),
+        defined: false,
+      },
+    ];
+  });
+}
+
+/** The statements in `sql` that create or drop a function, in order. */
+function definitionsIn(sql: string): Definition[] {
   const plain = masked(sql);
 
-  const statements: [number, string, boolean][] = [
-    ...parseFunctions(sql).map((fn): [number, string, boolean] => [
-      fn.at,
-      `${fn.schema}.${fn.name}`,
-      true,
-    ]),
-    ...[...plain.matchAll(DROP)].map((match): [number, string, boolean] => [
-      match.index,
-      match[2] === undefined
-        ? `public.${unquote(match[1]!)}`
-        : `${unquote(match[1]!)}.${unquote(match[2])}`,
-      false,
-    ]),
-  ];
-
-  return new Map(
-    statements
-      .toSorted((a, b) => a[0] - b[0])
-      .map(([, name, defined]) => [name, defined]),
-  );
+  return [
+    ...parseFunctions(sql).map((fn): Definition => ({
+      at: fn.at,
+      name: `${fn.schema}.${fn.name}`,
+      args: fn.args.map((arg) => normalType(arg.type)),
+      defined: true,
+    })),
+    ...[...plain.matchAll(DROP)].flatMap((match) =>
+      droppedBy(match[1]!, match.index),
+    ),
+  ].toSorted((a, b) => a.at - b.at);
 }
 
 const HELP =
@@ -803,31 +923,49 @@ function recordLeakFindings(context: DoctorContext): FindingInput[] {
     inventory.get(`${schema}.${name}`) ?? fromSql(schema, name);
 
   const seen = new Set<string>();
-  // The first file that creates or drops a function decides whether the
-  // database still has it.
-  const decided = new Map<string, boolean>();
+  // The statements of the files already read, which are newer than the file
+  // being read: the newest definition of an overload is the one the database
+  // runs, and a newer drop removes it.
+  const newer: Definition[] = [];
 
-  // Schema files come first, then migrations newest first: the first
-  // definition of a function is the one the database runs.
-  return files.flatMap((file) => {
-    const fresh = [...definedIn(file.text)].filter(
-      ([name]) => !decided.has(name),
-    );
+  // Schema files come first, then migrations newest first. Every file counts
+  // toward which definition is live, whoever wrote it: a migration named like
+  // the library's may still be the project's own diff. Only the project's
+  // files are reported on.
+  return all.flatMap((file) => {
+    const statements = definitionsIn(file.text);
 
-    for (const [name, defined] of fresh) {
-      decided.set(name, defined);
+    if (writtenByBlocks(file)) {
+      newer.push(...statements);
+
+      return [];
     }
 
-    const current = new Set(
-      fresh.filter(([, defined]) => defined).map(([name]) => name),
-    );
+    const live = (at: number): boolean => {
+      const own = statements.find((statement) => statement.at === at);
 
-    return recordLeaks(file.text, { callable }).flatMap(
+      const args = own?.args;
+
+      if (args === undefined) {
+        return false;
+      }
+
+      const { name } = own!;
+
+      return (
+        !newer.some((statement) => touches(statement, name, args)) &&
+        !statements.some(
+          (statement) => statement.at > at && touches(statement, name, args),
+        )
+      );
+    };
+
+    const found = recordLeaks(file.text, { callable }).flatMap(
       (leak): FindingInput[] => {
         const name = `${leak.schema}.${leak.name}`;
         const signature = `${name}(${leak.signature})`;
 
-        if (seen.has(signature) || blocks.has(name) || !current.has(name)) {
+        if (seen.has(signature) || blocks.has(name) || !live(leak.at)) {
           return [];
         }
 
@@ -846,6 +984,10 @@ function recordLeakFindings(context: DoctorContext): FindingInput[] {
         ];
       },
     );
+
+    newer.push(...statements);
+
+    return found;
   });
 }
 

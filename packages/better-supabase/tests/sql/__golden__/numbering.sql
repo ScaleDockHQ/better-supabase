@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_057_numbering.sql
 -- better-supabase module: numbering
 -- @bsb-block numbering@1 managed
--- @bsb-hash sha256:52f78d157a6886b7982b728c6fed4099f9dfcdab4e44ef54dac2df41fff756f1
+-- @bsb-hash sha256:5be09956dc69e5178a18061e8dcae5f0e39fa21286ba00a9bee08fe6a11b7bcd
 -- Gapless numbers per tenant, entity and period. next_number locks the row in the caller's transaction, and a trigger fills the document column so a separate round trip cannot open a gap.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -239,7 +239,11 @@ grant execute on function "better_supabase"."register_fixed_number"(uuid, text, 
 -- Names the number the next document of an entity takes, for the entities
 -- that have no argument for it (quotes, orders, cases and the rest). Import
 -- mode only; the creating function uses the number once and clears it.
-create or replace function "better_supabase"."set_fixed_number"(p_entity text, p_number text)
+-- p_on_taken 'next_free' lets a creating function that knows its table take
+-- the next number when the fixed one is taken, and note the fixed number in
+-- better_supabase.number_reassigned; 'fail' (the default) keeps the error.
+
+create or replace function "better_supabase"."set_fixed_number"(p_entity text, p_number text, p_on_taken text default 'fail')
 returns void
 language plpgsql
 security definer
@@ -252,11 +256,14 @@ begin
   if nullif(btrim(p_entity), '') is null or nullif(btrim(p_number), '') is null then
     raise exception 'name the entity and its number' using errcode = '22023', hint = 'NUMBER_FIXED_INVALID';
   end if;
-  perform set_config('better_supabase.fixed_number', p_entity || chr(31) || p_number, true);
+  if coalesce(p_on_taken, 'fail') not in ('fail', 'next_free') then
+    raise exception 'p_on_taken is fail or next_free' using errcode = '22023', hint = 'NUMBER_FIXED_INVALID';
+  end if;
+  perform set_config('better_supabase.fixed_number', p_entity || chr(31) || p_number || chr(31) || coalesce(p_on_taken, 'fail'), true);
 end;
 $$;
-revoke execute on function "better_supabase"."set_fixed_number"(text, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."set_fixed_number"(text, text) to service_role;
+revoke execute on function "better_supabase"."set_fixed_number"(text, text, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."set_fixed_number"(text, text, text) to service_role;
 
 create or replace function "better_supabase"."number_format"(p_tenant uuid, p_entity text)
 returns text
@@ -374,7 +381,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_057_numbering.sql
 -- better-supabase module: numbering
 -- @bsb-block numbering@1 managed
--- @bsb-hash sha256:19e304129397f1f15dd3987025869ed5ce87331e45c5d9b39c07659b52f5d2e3
+-- @bsb-hash sha256:3d5fdc7e3facdcf7b7514339a35d45ab765b5011c1e4a80152ba80e3b6fda118
 -- Gapless numbers per tenant, entity and period. next_number locks the row in the caller's transaction, and a trigger fills the document column so a separate round trip cannot open a gap.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -643,7 +650,11 @@ grant execute on function "better_supabase"."register_fixed_number"(uuid, text, 
 -- Names the number the next document of an entity takes, for the entities
 -- that have no argument for it (quotes, orders, cases and the rest). Import
 -- mode only; the creating function uses the number once and clears it.
-create or replace function "better_supabase"."set_fixed_number"(p_entity text, p_number text)
+-- p_on_taken 'next_free' lets a creating function that knows its table take
+-- the next number when the fixed one is taken, and note the fixed number in
+-- better_supabase.number_reassigned; 'fail' (the default) keeps the error.
+
+create or replace function "better_supabase"."set_fixed_number"(p_entity text, p_number text, p_on_taken text default 'fail')
 returns void
 language plpgsql
 security definer
@@ -656,11 +667,14 @@ begin
   if nullif(btrim(p_entity), '') is null or nullif(btrim(p_number), '') is null then
     raise exception 'name the entity and its number' using errcode = '22023', hint = 'NUMBER_FIXED_INVALID';
   end if;
-  perform set_config('better_supabase.fixed_number', p_entity || chr(31) || p_number, true);
+  if coalesce(p_on_taken, 'fail') not in ('fail', 'next_free') then
+    raise exception 'p_on_taken is fail or next_free' using errcode = '22023', hint = 'NUMBER_FIXED_INVALID';
+  end if;
+  perform set_config('better_supabase.fixed_number', p_entity || chr(31) || p_number || chr(31) || coalesce(p_on_taken, 'fail'), true);
 end;
 $$;
-revoke execute on function "better_supabase"."set_fixed_number"(text, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."set_fixed_number"(text, text) to service_role;
+revoke execute on function "better_supabase"."set_fixed_number"(text, text, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."set_fixed_number"(text, text, text) to service_role;
 
 create or replace function "better_supabase"."number_format"(p_tenant uuid, p_entity text)
 returns text
@@ -800,7 +814,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_057_numbering.sql
 -- better-supabase module: numbering
 -- @bsb-block numbering@1 managed
--- @bsb-hash sha256:6b676b3d38ddcfa2a0efa3f25bbae39d162d65ed76e15c4bf86a95a62d76537a
+-- @bsb-hash sha256:7c9d6cdc369961d45beeccb48ef516ddccb7481d6ea0bf518884e8062f4a4ce0
 -- Gapless numbers per tenant, entity and period. next_number locks the row in the caller's transaction, and a trigger fills the document column so a separate round trip cannot open a gap.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1043,7 +1057,11 @@ grant execute on function "app_private"."register_fixed_number"(uuid, text, text
 -- Names the number the next document of an entity takes, for the entities
 -- that have no argument for it (quotes, orders, cases and the rest). Import
 -- mode only; the creating function uses the number once and clears it.
-create or replace function "app_private"."set_fixed_number"(p_entity text, p_number text)
+-- p_on_taken 'next_free' lets a creating function that knows its table take
+-- the next number when the fixed one is taken, and note the fixed number in
+-- better_supabase.number_reassigned; 'fail' (the default) keeps the error.
+
+create or replace function "app_private"."set_fixed_number"(p_entity text, p_number text, p_on_taken text default 'fail')
 returns void
 language plpgsql
 security definer
@@ -1056,11 +1074,14 @@ begin
   if nullif(btrim(p_entity), '') is null or nullif(btrim(p_number), '') is null then
     raise exception 'name the entity and its number' using errcode = '22023', hint = 'NUMBER_FIXED_INVALID';
   end if;
-  perform set_config('better_supabase.fixed_number', p_entity || chr(31) || p_number, true);
+  if coalesce(p_on_taken, 'fail') not in ('fail', 'next_free') then
+    raise exception 'p_on_taken is fail or next_free' using errcode = '22023', hint = 'NUMBER_FIXED_INVALID';
+  end if;
+  perform set_config('better_supabase.fixed_number', p_entity || chr(31) || p_number || chr(31) || coalesce(p_on_taken, 'fail'), true);
 end;
 $$;
-revoke execute on function "app_private"."set_fixed_number"(text, text) from public, anon, authenticated;
-grant execute on function "app_private"."set_fixed_number"(text, text) to service_role;
+revoke execute on function "app_private"."set_fixed_number"(text, text, text) from public, anon, authenticated;
+grant execute on function "app_private"."set_fixed_number"(text, text, text) to service_role;
 
 create or replace function "app_private"."number_format"(p_tenant uuid, p_entity text)
 returns text
@@ -1178,7 +1199,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_057_numbering.sql
 -- better-supabase module: numbering
 -- @bsb-block numbering@1 managed
--- @bsb-hash sha256:18b95f3c9c04639d6d36799f8a47fc838a9abcff172f4cf35fd6d70cb35787c1
+-- @bsb-hash sha256:f4f31069c77d9149045e0eb3d7fb19a700ac561bc2204af366a0f931242f1dbb
 -- Gapless numbers per tenant, entity and period. next_number locks the row in the caller's transaction, and a trigger fills the document column so a separate round trip cannot open a gap.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1416,7 +1437,11 @@ grant execute on function "better_supabase"."register_fixed_number"(uuid, text, 
 -- Names the number the next document of an entity takes, for the entities
 -- that have no argument for it (quotes, orders, cases and the rest). Import
 -- mode only; the creating function uses the number once and clears it.
-create or replace function "better_supabase"."set_fixed_number"(p_entity text, p_number text)
+-- p_on_taken 'next_free' lets a creating function that knows its table take
+-- the next number when the fixed one is taken, and note the fixed number in
+-- better_supabase.number_reassigned; 'fail' (the default) keeps the error.
+
+create or replace function "better_supabase"."set_fixed_number"(p_entity text, p_number text, p_on_taken text default 'fail')
 returns void
 language plpgsql
 security definer
@@ -1429,11 +1454,14 @@ begin
   if nullif(btrim(p_entity), '') is null or nullif(btrim(p_number), '') is null then
     raise exception 'name the entity and its number' using errcode = '22023', hint = 'NUMBER_FIXED_INVALID';
   end if;
-  perform set_config('better_supabase.fixed_number', p_entity || chr(31) || p_number, true);
+  if coalesce(p_on_taken, 'fail') not in ('fail', 'next_free') then
+    raise exception 'p_on_taken is fail or next_free' using errcode = '22023', hint = 'NUMBER_FIXED_INVALID';
+  end if;
+  perform set_config('better_supabase.fixed_number', p_entity || chr(31) || p_number || chr(31) || coalesce(p_on_taken, 'fail'), true);
 end;
 $$;
-revoke execute on function "better_supabase"."set_fixed_number"(text, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."set_fixed_number"(text, text) to service_role;
+revoke execute on function "better_supabase"."set_fixed_number"(text, text, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."set_fixed_number"(text, text, text) to service_role;
 
 create or replace function "better_supabase"."number_format"(p_tenant uuid, p_entity text)
 returns text
@@ -1636,14 +1664,14 @@ as $$ select "better_supabase"."register_fixed_number"($1, $2, $3, $4, $5) $$;
 revoke execute on function "api"."register_fixed_number"(uuid, text, text, timestamptz, text) from public, anon, authenticated;
 grant execute on function "api"."register_fixed_number"(uuid, text, text, timestamptz, text) to service_role;
 
-create or replace function "api"."set_fixed_number"(p_entity text, p_number text)
+create or replace function "api"."set_fixed_number"(p_entity text, p_number text, p_on_taken text default 'fail')
 returns void
 language sql
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."set_fixed_number"($1, $2) $$;
-revoke execute on function "api"."set_fixed_number"(text, text) from public, anon, authenticated;
-grant execute on function "api"."set_fixed_number"(text, text) to service_role;
+as $$ select "better_supabase"."set_fixed_number"($1, $2, $3) $$;
+revoke execute on function "api"."set_fixed_number"(text, text, text) from public, anon, authenticated;
+grant execute on function "api"."set_fixed_number"(text, text, text) to service_role;
 
 create or replace function "api"."number_format"(p_tenant uuid, p_entity text)
 returns text
@@ -1701,7 +1729,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_057_numbering.sql
 -- better-supabase module: numbering
 -- @bsb-block numbering@1 managed
--- @bsb-hash sha256:b88c06c636f39e01e21bf7125372ba49580f9119cc96765c017ac4c856486ade
+-- @bsb-hash sha256:5b05e6cfdab16ecabde417a7678e0464d102c78238ae41db71ca6bf043155ab9
 -- Gapless numbers per tenant, entity and period. next_number locks the row in the caller's transaction, and a trigger fills the document column so a separate round trip cannot open a gap.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1936,7 +1964,11 @@ grant execute on function "better_supabase"."register_fixed_number"(uuid, text, 
 -- Names the number the next document of an entity takes, for the entities
 -- that have no argument for it (quotes, orders, cases and the rest). Import
 -- mode only; the creating function uses the number once and clears it.
-create or replace function "better_supabase"."set_fixed_number"(p_entity text, p_number text)
+-- p_on_taken 'next_free' lets a creating function that knows its table take
+-- the next number when the fixed one is taken, and note the fixed number in
+-- better_supabase.number_reassigned; 'fail' (the default) keeps the error.
+
+create or replace function "better_supabase"."set_fixed_number"(p_entity text, p_number text, p_on_taken text default 'fail')
 returns void
 language plpgsql
 security definer
@@ -1949,11 +1981,14 @@ begin
   if nullif(btrim(p_entity), '') is null or nullif(btrim(p_number), '') is null then
     raise exception 'name the entity and its number' using errcode = '22023', hint = 'NUMBER_FIXED_INVALID';
   end if;
-  perform set_config('better_supabase.fixed_number', p_entity || chr(31) || p_number, true);
+  if coalesce(p_on_taken, 'fail') not in ('fail', 'next_free') then
+    raise exception 'p_on_taken is fail or next_free' using errcode = '22023', hint = 'NUMBER_FIXED_INVALID';
+  end if;
+  perform set_config('better_supabase.fixed_number', p_entity || chr(31) || p_number || chr(31) || coalesce(p_on_taken, 'fail'), true);
 end;
 $$;
-revoke execute on function "better_supabase"."set_fixed_number"(text, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."set_fixed_number"(text, text) to service_role;
+revoke execute on function "better_supabase"."set_fixed_number"(text, text, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."set_fixed_number"(text, text, text) to service_role;
 
 create or replace function "better_supabase"."number_format"(p_tenant uuid, p_entity text)
 returns text
@@ -2071,7 +2106,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_057_numbering.sql
 -- better-supabase module: numbering
 -- @bsb-block numbering@1 managed
--- @bsb-hash sha256:06b13bc5e8fb0ab72faaceab83aa20a7be8693f707a1bf2728e8d8106e948765
+-- @bsb-hash sha256:8e2e50d6fbe34274e808cfade5b1ff74e948719a739a6672d514cd35421f2143
 -- Gapless numbers per tenant, entity and period. next_number locks the row in the caller's transaction, and a trigger fills the document column so a separate round trip cannot open a gap.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2309,7 +2344,11 @@ grant execute on function "better_supabase"."register_fixed_number"(uuid, text, 
 -- Names the number the next document of an entity takes, for the entities
 -- that have no argument for it (quotes, orders, cases and the rest). Import
 -- mode only; the creating function uses the number once and clears it.
-create or replace function "better_supabase"."set_fixed_number"(p_entity text, p_number text)
+-- p_on_taken 'next_free' lets a creating function that knows its table take
+-- the next number when the fixed one is taken, and note the fixed number in
+-- better_supabase.number_reassigned; 'fail' (the default) keeps the error.
+
+create or replace function "better_supabase"."set_fixed_number"(p_entity text, p_number text, p_on_taken text default 'fail')
 returns void
 language plpgsql
 security definer
@@ -2322,11 +2361,14 @@ begin
   if nullif(btrim(p_entity), '') is null or nullif(btrim(p_number), '') is null then
     raise exception 'name the entity and its number' using errcode = '22023', hint = 'NUMBER_FIXED_INVALID';
   end if;
-  perform set_config('better_supabase.fixed_number', p_entity || chr(31) || p_number, true);
+  if coalesce(p_on_taken, 'fail') not in ('fail', 'next_free') then
+    raise exception 'p_on_taken is fail or next_free' using errcode = '22023', hint = 'NUMBER_FIXED_INVALID';
+  end if;
+  perform set_config('better_supabase.fixed_number', p_entity || chr(31) || p_number || chr(31) || coalesce(p_on_taken, 'fail'), true);
 end;
 $$;
-revoke execute on function "better_supabase"."set_fixed_number"(text, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."set_fixed_number"(text, text) to service_role;
+revoke execute on function "better_supabase"."set_fixed_number"(text, text, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."set_fixed_number"(text, text, text) to service_role;
 
 create or replace function "better_supabase"."number_format"(p_tenant uuid, p_entity text)
 returns text
