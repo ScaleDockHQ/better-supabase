@@ -2,6 +2,11 @@ import type { ExtraColumn, BlockSqlContext } from "../context.ts";
 import type { BlockSqlScope } from "../scope.ts";
 
 import {
+  AUTH_ROLE_SERVICE,
+  permissionGuard,
+  recordGuard,
+} from "../record-guard.ts";
+import {
   fail,
   serviceGrant,
   userGrant,
@@ -16,6 +21,11 @@ import {
   variantReorderBranch,
   variantThreshold,
 } from "./inventory-reorder.ts";
+
+const INVENTORY_FORBIDDEN = fail(
+  "INVENTORY_FORBIDDEN",
+  "not allowed to change this inventory",
+);
 
 export interface InventoryNames {
   /** The block's scope checks. */
@@ -42,14 +52,44 @@ const ADJUST_REASONS = [
   "scrap",
 ] as const;
 
+/**
+ * Refuses with `INVENTORY_FORBIDDEN` unless the caller holds `permission` in
+ * `tenant`.
+ */
 export function guard(
   scope: BlockSqlScope,
   permission: string,
   tenant: string,
 ): string {
-  return `if not (auth.role() = 'service_role' or ${scope.can(tenant, permission)}) then
-    ${fail("INVENTORY_FORBIDDEN", "not allowed to change this inventory")}
-  end if;`;
+  return permissionGuard({
+    scope,
+    tenant,
+    permission,
+    refused: INVENTORY_FORBIDDEN,
+    service: AUTH_ROLE_SERVICE,
+  });
+}
+
+/**
+ * The guard of an inventory function after it loads a record's organization
+ * into `tenant`: a caller who can't read it gets `missing`, a reader without
+ * `permission` gets `INVENTORY_FORBIDDEN`.
+ */
+export function recordAccess(
+  names: InventoryNames,
+  permission: string,
+  tenant: string,
+  missing: string,
+): string {
+  return recordGuard({
+    scope: names.scope,
+    tenant,
+    read: names.read,
+    write: permission,
+    missing,
+    forbidden: INVENTORY_FORBIDDEN,
+    service: AUTH_ROLE_SERVICE,
+  });
 }
 
 /**
