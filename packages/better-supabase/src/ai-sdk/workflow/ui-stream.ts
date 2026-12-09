@@ -70,20 +70,87 @@ async function* chunksOf(
   }
 }
 
-/** A segment's World stream as UI chunks, with the answer's id on `start`. */
+/**
+ * The chunks a resume sends: the normalized stream from `uiStartIndex` on.
+ * `normalizeUIMessageStreamParts` runs over the whole stream, so it knows the
+ * parts the client already holds and adds no `*-start` for them. A chunk the
+ * normalizer adds goes with the chunk that follows it.
+ *
+ * @yields {UIMessageChunk} The normalized chunks from `uiStartIndex` on.
+ */
+async function* fromIndex(
+  normalized: AsyncIterable<UIMessageChunk>,
+  positions: WeakMap<UIMessageChunk, number>,
+  uiStartIndex: number,
+): AsyncGenerator<UIMessageChunk> {
+  let added: UIMessageChunk[] = [];
+
+  for await (const chunk of normalized) {
+    const position = positions.get(chunk);
+
+    if (position === undefined) {
+      added.push(chunk);
+    } else {
+      if (position >= uiStartIndex) {
+        yield* added;
+        yield chunk;
+      }
+
+      added = [];
+    }
+  }
+
+  yield* added;
+}
+
+async function* numbered(
+  chunks: AsyncIterable<UIMessageChunk>,
+  positions: WeakMap<UIMessageChunk, number>,
+): AsyncGenerator<UIMessageChunk> {
+  let position = 0;
+
+  for await (const chunk of chunks) {
+    positions.set(chunk, position);
+    position += 1;
+    yield chunk;
+  }
+}
+
+/**
+ * A segment's World stream as UI chunks from `uiStartIndex`, with the answer's
+ * id on `start`. `onError` maps a run's error before
+ * `createModelCallToUIChunkTransform` turns it into text, so it sees the error
+ * the run wrote.
+ */
 export function segmentChunks(
   workflowRunId: string,
   streamId: string | undefined,
   messageId: string | undefined,
   uiStartIndex: number,
   signal?: AbortSignal,
+  onError?: (error: unknown) => string,
 ): ReadableStream<UIMessageChunk> {
   const parts = getRun(workflowRunId).getReadable<ModelCallStreamPart>(
     namespaceOf(streamId),
   );
 
-  const chunks = parts
-    .pipeThrough(createModelCallToUIChunkTransform({ uiStartIndex }))
+  const mapped =
+    onError === undefined
+      ? parts
+      : parts.pipeThrough(
+          new TransformStream<ModelCallStreamPart, ModelCallStreamPart>({
+            transform(part, controller) {
+              controller.enqueue(
+                part.type === "error"
+                  ? { ...part, error: onError(part.error) }
+                  : part,
+              );
+            },
+          }),
+        );
+
+  const chunks = mapped
+    .pipeThrough(createModelCallToUIChunkTransform())
     .pipeThrough(
       new TransformStream<UIMessageChunk, UIMessageChunk>({
         transform(chunk, controller) {
@@ -96,7 +163,17 @@ export function segmentChunks(
       }),
     );
 
-  return streamOf(normalizeUIMessageStreamParts(chunksOf(chunks, signal)));
+  const positions = new WeakMap<UIMessageChunk, number>();
+
+  return streamOf(
+    fromIndex(
+      normalizeUIMessageStreamParts(
+        numbered(chunksOf(chunks, signal), positions),
+      ),
+      positions,
+      uiStartIndex,
+    ),
+  );
 }
 
 /** `stream` once its first chunk arrives, or `undefined` when reading it fails. */
@@ -255,11 +332,12 @@ export interface ResumeUIStreamOptions<
     readonly part: UIMessageChunk;
   }) => MetadataOf<UI_MESSAGE> | undefined;
   /**
-   * The text the client sees for an error: called with the text of each `error`
-   * chunk the run wrote, and with the error when reading the World's stream
-   * fails, which then ends the stream with an `error` chunk. Without it, a
-   * run's error text passes through and a read failure aborts the response
-   * body.
+   * The text the client sees for an error: called with each error the run wrote
+   * to its stream, as the World returns it, before the AI SDK turns it into
+   * text, and with the error when reading the World's stream fails, which then
+   * ends the stream with an `error` chunk. Its return value is the `errorText`
+   * the client gets. Without it, a run's error message passes through and a
+   * read failure aborts the response body.
    */
   readonly onError?: (error: unknown) => string;
   /**
@@ -290,19 +368,14 @@ function resumedChunks<UI_MESSAGE extends UIMessage>(
   ): void => {
     sent = true;
 
-    const mapped: UIMessageChunk =
-      chunk.type === "error" && onError !== undefined
-        ? { ...chunk, errorText: onError(chunk.errorText) }
-        : chunk;
-
-    const metadata = messageMetadata?.({ part: mapped });
+    const metadata = messageMetadata?.({ part: chunk });
 
     if (metadata === undefined) {
-      controller.enqueue(mapped);
-    } else if (mapped.type === "start" || mapped.type === "finish") {
-      controller.enqueue({ ...mapped, messageMetadata: metadata });
+      controller.enqueue(chunk);
+    } else if (chunk.type === "start" || chunk.type === "finish") {
+      controller.enqueue({ ...chunk, messageMetadata: metadata });
     } else {
-      controller.enqueue(mapped);
+      controller.enqueue(chunk);
       controller.enqueue({
         type: "message-metadata",
         messageMetadata: metadata,
@@ -346,13 +419,14 @@ function resumedChunks<UI_MESSAGE extends UIMessage>(
 /**
  * A workflow run's model-call stream as an SSE UI message stream, from a UI
  * chunk position. The World counts raw parts and one part can make several UI
- * chunks, so the stream is read from its start and converted with
- * `createModelCallToUIChunkTransform({ uiStartIndex })`, and the
- * `x-workflow-stream-tail-index` header reports the newest UI chunk's index.
- * The response comes from `createUIMessageStreamResponse` as soon as the
- * stream's tail is known, before the run writes its next chunk.
- * `resumeStreamResponse` from `better-supabase/workflow-sdk` answers in raw
- * positions instead.
+ * chunks, so the stream is read from its start, converted with
+ * `createModelCallToUIChunkTransform` and `normalizeUIMessageStreamParts`, and
+ * sent from the UI chunk at `startIndex`: no part start the client already
+ * holds is sent again. The `x-workflow-stream-tail-index` header reports the
+ * newest UI chunk's index. The response comes from
+ * `createUIMessageStreamResponse` as soon as the stream's tail is known, before
+ * the run writes its next chunk. `resumeStreamResponse` from
+ * `better-supabase/workflow-sdk` answers in raw positions instead.
  */
 export async function resumeUIStreamResponse<
   UI_MESSAGE extends UIMessage = UIMessage,
@@ -385,6 +459,7 @@ export async function resumeUIStreamResponse<
       options.messageId,
       startIndex,
       options.signal,
+      options.onError,
     );
   } catch {
     return missing();
