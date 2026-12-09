@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
+import type { LiteLayout } from "../../support/lite-layouts.ts";
+
 import { renderBlocks } from "../../../src/sql/render.ts";
-import { liteStack } from "../../../src/testing/lite.ts";
+import { liteLayouts } from "../../support/lite-layouts.ts";
 
 const TENANT = "11111111-1111-4111-8111-111111111111";
 
@@ -34,11 +36,10 @@ const SERVICE = `perform set_config('request.jwt.claims', '{"role":"service_role
 /** Lite migrates and seeds PGlite in process; booting takes a second or more. */
 const BOOT = { timeout: 60_000 };
 
-async function run(check: string, modules = ["quotes"]): Promise<void> {
+const layoutOf = (modules: readonly string[]): LiteLayout => {
   const files = renderBlocks(modules);
 
-  await using stack = await liteStack({
-    driver: "pglite",
+  return {
     migrations: [
       ROLES,
       PGCRYPTO,
@@ -50,12 +51,21 @@ async function run(check: string, modules = ["quotes"]): Promise<void> {
       ...files
         .filter((file) => file.kind === "data")
         .map((file) => file.contents),
-      check,
     ],
-  });
+  };
+};
 
-  expect(stack.url).not.toBe("");
-}
+const NAMES: readonly string[] = ["quotes"];
+
+const WITH_INVOICES: readonly string[] = ["quotes", "invoices"];
+
+// One database per layout for the file; each check is rolled back.
+const db = liteLayouts([layoutOf(NAMES), layoutOf(WITH_INVOICES)]);
+
+const run = (
+  check: string,
+  modules: readonly string[] = NAMES,
+): Promise<void> => db.run(layoutOf(modules), check);
 
 // Two rates with prices that include tax, a fixed document discount and an
 // optional line the customer takes on acceptance.
@@ -245,7 +255,7 @@ begin
   end if;
 end;
 $$;`,
-        ["quotes", "invoices"],
+        WITH_INVOICES,
       ),
     ).resolves.toBeUndefined();
   });
