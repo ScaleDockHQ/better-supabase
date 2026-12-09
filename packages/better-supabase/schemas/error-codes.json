@@ -1518,8 +1518,16 @@
     "message": "not a rank key"
   },
   {
+    "code": "CUSTOM_FIELD_SCOPE_INVALID",
+    "message": "a scope needs both a scope type and a scope id"
+  },
+  {
+    "code": "CUSTOM_FIELD_SCOPE_MISMATCH",
+    "message": "the field is scoped to another parent than this record"
+  },
+  {
     "code": "CUSTOM_FIELD_VALUE_INVALID",
-    "message": "the value doesn"
+    "message": "fields is an object of field key to value"
   },
   {
     "code": "CUSTOM_FIELD_VALUE_NOT_FOUND",

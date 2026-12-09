@@ -186,7 +186,71 @@ With the [`legal-entities`](/docs/blocks/legal-entities) block installed, `field
 
 ## Importing values
 
-With the [`imports`](/docs/database/imports) block installed, `field_value` is an import target. An item's `data` is `{ subject: { entity, key }, field, value }`, where `subject` names a record by the external key in the import record map, `field` is the key of its definition and `value` is text, a number or a boolean. Items can name the record by `subjectType` and `subjectId` instead, and add `legalEntityId` with the legal-entities block. `import_field_value` checks the value against the field's type, encrypts it for an encrypted field and writes it with the same event as `set_field_value`. A row that doesn't pass fails with `IMPORT_ITEM_INVALID` and a message that names the problem.
+With the [`imports`](/docs/database/imports) block installed, `field_value` is an import target. An item's `data` is `{ subject: { entity, key }, field, value }`, where `subject` names a record by the external key in the import record map, `field` is the key of its definition and `value` is text, a number or a boolean. Items can name the record by `subjectType` and `subjectId` instead, and add `legalEntityId` with the legal-entities block. `import_field_value` checks the value against the field's type, encrypts it for an encrypted field and writes it with the same event as `set_field_value`. A row that doesn't pass fails with `IMPORT_ITEM_INVALID` and a message that names the problem, a scoped field on a record of another parent included.
+
+`fieldValueItems` maps the columns of a parsed CSV onto fields. Each mapped, non-empty cell becomes one `field_value` item keyed `<record key>/<field key>`; import the records first, then upsert the items as entity `field_value`:
+
+```ts
+import { fieldValueItems } from "better-supabase/blocks/custom-fields";
+
+const items = fieldValueItems(rows, {
+  entity: "deal",
+  keyColumn: "Deal ID",
+  columns: { Region: "region", Seats: "seats" },
+});
+await db.imports.upsertBatch(run, "field_value", items).orThrow();
+```
+
+## Fields scoped to a parent
+
+A field can belong to one parent record, such as one pipeline or one project, and then applies only to that parent's records (normalized layout). `options.scopes` names, per record type, the scope types and the column of the record's table that holds the parent's id:
+
+```ts title="better-supabase.config.ts"
+{
+  block: "custom-fields",
+  options: { scopes: { deal: { pipeline: "pipeline_id" } } },
+}
+```
+
+`scopeDefinition` sets the scope, and `null` makes the field tenant-wide again. `definitionsFor` returns the fields that apply to one record: the tenant-wide ones and the ones scoped to its parent.
+
+```ts
+const region = await db.customFields
+  .saveDefinition({
+    entity: "deal",
+    key: "region",
+    label: "Region",
+    type: "text",
+  })
+  .orThrow();
+await db.customFields
+  .scopeDefinition({
+    id: region.id,
+    scope: { type: "pipeline", id: pipelineId },
+  })
+  .orThrow();
+
+const applicable = await db.customFields
+  .definitionsFor({ type: "deal", id: dealId })
+  .orThrow(); // includes "region" only for a deal in that pipeline
+```
+
+`scope_field_definition(definition, scope_type, scope_id)` fails with `CUSTOM_FIELD_SCOPE_INVALID` for a scope type the record type doesn't declare. `set_field_value`, `update_field_value` and an import refuse a scoped field on a record of another parent: `CUSTOM_FIELD_SCOPE_MISMATCH`, or `IMPORT_ITEM_INVALID` from an import. `get_field_values` leaves out the values of a scope the record has left, such as a deal moved to another pipeline. A field key stays unique per organization and record type, so two pipelines cannot reuse one key yet. Definitions come back with `scope: { type, id }`.
+
+## Filtering and sorting lists
+
+A list that declares `customFields` in its surface filters and sorts on custom values. `page_deals` does, when the normalized layout is installed:
+
+```ts
+const page = await db.deals
+  .page({
+    filters: { "field.region": ["EMEA", "APAC"], outcome: ["open"] },
+    sort: { by: "fieldNumber.seats", direction: "desc" },
+  })
+  .orThrow();
+```
+
+`field.<key>` filters take a value or a list of values; a record matches when each named field holds one of its values, as an exact text match. A sort by `field.<key>` orders as text and `fieldNumber.<key>` as a number, and a record without a value sorts first. The SQL form is `filters.fields` and `filters.sort` (`field` or `fieldNumber`) with `filters.sortField`. Sensitive and encrypted fields never filter or sort, so a list can't expose a value `get_field_values` would hide, and the caller needs `custom_fields.read`. The lookups go through three helpers (`field_filter_subjects`, `field_sort_definition`, `field_sort_value`), because the field tables answer only to the block's functions.
 
 ## Keyed layout
 

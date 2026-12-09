@@ -27,6 +27,37 @@ export interface EntityListSurface {
   readonly facets?: readonly string[];
   readonly filters?: readonly string[];
   readonly search?: boolean | readonly string[];
+  /**
+   * The list reads custom field values (ADR 1326): `filters` takes
+   * `field.<key>` and `sort.by` takes `field.<key>` (text order) or
+   * `fieldNumber.<key>` (numeric order). The SQL list function filters on the
+   * values of the entity's custom fields and needs the `custom-fields` block.
+   */
+  readonly customFields?: boolean;
+}
+
+/** The prefix of a custom field filter or sort: `field.<key>`. */
+const FIELD_PREFIX = "field.";
+
+/** The prefix of a numeric custom field sort: `fieldNumber.<key>`. */
+const FIELD_NUMBER_PREFIX = "fieldNumber.";
+
+/** The custom field key a sort or filter name addresses, with its sort kind. */
+function fieldName(
+  name: string,
+):
+  | { readonly kind: "field" | "fieldNumber"; readonly key: string }
+  | undefined {
+  for (const [prefix, kind] of [
+    [FIELD_PREFIX, "field"],
+    [FIELD_NUMBER_PREFIX, "fieldNumber"],
+  ] as const) {
+    if (name.startsWith(prefix) && name.length > prefix.length) {
+      return { kind, key: name.slice(prefix.length) };
+    }
+  }
+
+  return undefined;
 }
 
 /**
@@ -200,7 +231,9 @@ function sortIssue(
   sorts: readonly { readonly by: string }[],
 ): string | undefined {
   const undeclared = sorts.find(
-    (sort) => !(surface.sorts ?? []).includes(sort.by),
+    (sort) =>
+      !(surface.sorts ?? []).includes(sort.by) &&
+      !(surface.customFields === true && fieldName(sort.by) !== undefined),
   );
 
   if (undeclared !== undefined) {
@@ -244,14 +277,31 @@ export function listFilters(
 
     // The SQL list function reads one sort, so it gets the first term. The
     // page reports the rest as ignored (ADR 0896).
-    filters["sort"] = first.by;
+    const field =
+      surface.customFields === true ? fieldName(first.by) : undefined;
+
+    if (field === undefined || (surface.sorts ?? []).includes(first.by)) {
+      filters["sort"] = first.by;
+    } else {
+      filters["sort"] = field.kind;
+      filters["sortField"] = field.key;
+    }
 
     if (first.direction !== undefined) {
       filters["direction"] = first.direction;
     }
   }
 
+  const fields: Record<string, string[]> = {};
+
   for (const [key, values] of Object.entries(options.filters ?? {})) {
+    const field = surface.customFields === true ? fieldName(key) : undefined;
+
+    if (field?.kind === "field" && !(surface.filters ?? []).includes(key)) {
+      fields[field.key] = [...values];
+      continue;
+    }
+
     if (!(surface.filters ?? []).includes(key)) {
       return invalid(
         `${entity} filters by ${listOf(surface.filters)}, not "${key}"`,
@@ -259,6 +309,10 @@ export function listFilters(
     }
 
     filters[key] = [...values];
+  }
+
+  if (Object.keys(fields).length > 0) {
+    filters["fields"] = fields;
   }
 
   if (options.q !== undefined && options.q !== "") {

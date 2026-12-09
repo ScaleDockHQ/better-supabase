@@ -14,6 +14,7 @@ import { assignNumberSql } from "../numbering-sql.ts";
 import { fail, userGrant, writeExtraColumns } from "../shared.ts";
 import { subjectInTenant } from "../subject-check-sql.ts";
 import { watchSql } from "../watch-sql.ts";
+import { fieldListParts } from "./custom-fields-filter.ts";
 
 /** The deal columns, logical name to default name. */
 export const DEAL_COLUMNS: Readonly<Record<string, string>> = {
@@ -302,6 +303,18 @@ export function dealFunctions(ctx: BlockSqlContext, n: DealNames): string {
   ): Readonly<Record<string, string>> =>
     has(column) ? { [key]: `x.${d(column)}::text` } : {};
 
+  // Custom field values filter and sort the page (normalized layout).
+  const customFields = ctx.installed("custom-fields")
+    ? fieldListParts(ctx.of("custom-fields"), {
+        type: "deal",
+        tenant: d("tenant"),
+        id: d("id"),
+        tenantArg: "page_deals.tenant",
+        idKey,
+        invalid: (message: string) => fail("DEAL_INVALID", message, "22023"),
+      })
+    : undefined;
+
   const dealPage = {
     name: "page_deals",
     from: t("deals"),
@@ -319,6 +332,7 @@ export function dealFunctions(ctx: BlockSqlContext, n: DealNames): string {
       filterAny("currency", `x.${d("currency")}`),
       ...optionalFilter("companyId", "companyId"),
       `(v_search is null or x.${d("name")} ilike v_search or x.${d("identifier")} ilike v_search)`,
+      ...(customFields === undefined ? [] : [customFields.where]),
     ],
     keys: createdKeys,
     sorts: {
@@ -332,6 +346,7 @@ export function dealFunctions(ctx: BlockSqlContext, n: DealNames): string {
         { expr: `lower(x.${d("name")})`, dir: "asc", type: "text" },
         idKey,
       ],
+      ...customFields?.sorts,
     },
     facets: {
       outcome: `x.${d("outcome")}::text`,
@@ -959,7 +974,9 @@ ${userGrant(`${fn("list_deals_for_subject")}(${ctx.idType}, text, text, integer)
 -- (ADR 1077). It runs as the caller, so the deals the caller can't read stay
 -- out, as on the table. filters is { pipelineId, stageId, outcome, ownerId,
 -- motion, priority, forecast, currency, companyId (each a value or a list),
--- search (name, identifier), sort (createdAt, closeOn, amount, name),
+-- fields ({ <field key>: value or list }, with the custom-fields block),
+-- search (name, identifier), sort (createdAt, closeOn, amount, name, field,
+-- fieldNumber; the last two order by the custom field sortField),
 -- direction, facet, count, limit, after, offset, paged, total, totalCap }.
 create or replace function ${fn("page_deals")}(tenant ${ctx.idType}, filters jsonb default '{}')
 returns jsonb
@@ -972,9 +989,19 @@ as $$
 declare
   v_filters jsonb := coalesce(page_deals.filters, '{}'::jsonb);
   v_search text := ${searchPattern()};
-  ${listDeclare(dealPage)}
+  ${listDeclare(dealPage)}${
+    customFields === undefined
+      ? ""
+      : `
+  ${customFields.declare}`
+  }
 begin
-  ${listBody(dealPage)}
+  ${
+    customFields === undefined
+      ? ""
+      : `${customFields.before}
+  `
+  }${listBody(dealPage)}
 end;
 $$;
 ${userGrant(`${fn("page_deals")}(${ctx.idType}, jsonb)`)}

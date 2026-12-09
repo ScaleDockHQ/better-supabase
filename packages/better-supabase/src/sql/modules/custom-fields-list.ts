@@ -8,10 +8,10 @@ import {
   searchPattern,
 } from "../list-template.ts";
 import { fail, userGrant } from "../shared.ts";
-import { packsOn } from "./custom-fields-packs.ts";
+import { packsOn, scopesOn } from "./custom-fields-packs.ts";
 
 /** The JSON of definition row `alias`, as `list_field_definitions` returns it. */
-function definitionJson(
+export function definitionJson(
   ctx: BlockSqlContext,
   alias: string,
   rank: string,
@@ -35,6 +35,12 @@ function definitionJson(
       packsOn(ctx)
         ? `'pack', ${alias}.${ctx.col("definitions", "pack")},
     'packVersion', ${alias}.${ctx.col("definitions", "packVersion")},
+    `
+        : ""
+    }${
+      scopesOn(ctx)
+        ? `'scopeType', ${alias}.${ctx.col("definitions", "scopeType")},
+    'scopeId', ${alias}.${ctx.col("definitions", "scopeId")},
     `
         : ""
     }${archivable ? `'archivedAt', ${alias}.${ctx.col("definitions", "archivedAt")},\n    ` : ""}'rank', ${rank === "" ? "null" : `${alias}.${rank}`}

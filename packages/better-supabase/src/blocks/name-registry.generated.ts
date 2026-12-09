@@ -763,15 +763,15 @@ export interface BlockNameRegistry {
   };
   readonly "custom-fields": {
     readonly tables: {
-      readonly "definitions": "id" | "tenant" | "entity" | "key" | "label" | "type" | "required" | "sensitive" | "permission" | "rank" | "encrypted" | "pack" | "packVersion" | "archivedAt";
+      readonly "definitions": "id" | "tenant" | "entity" | "key" | "label" | "type" | "required" | "sensitive" | "permission" | "rank" | "encrypted" | "pack" | "packVersion" | "scopeType" | "scopeId" | "archivedAt";
       readonly "options": "id" | "definition" | "value" | "label" | "rank";
       readonly "values": "id" | "tenant" | "definition" | "subjectType" | "subjectId" | "valueText" | "valueNumber" | "valueDate" | "valueBool" | "optionId" | "valueJson" | "valueUrl" | "valueEmail" | "key" | "label" | "type" | "rank" | "createdAt" | "updatedAt";
     };
-    readonly functions: "archive_field_definition" | "delete_field_definition" | "delete_field_value" | "get_field_definition" | "get_field_values" | "install_field_pack" | "list_field_definitions" | "page_field_definitions" | "purge_field_definition" | "rank_field_definition" | "restore_field_definition" | "set_field_value" | "update_field_value" | "upsert_field_definition";
+    readonly functions: "archive_field_definition" | "delete_field_definition" | "delete_field_value" | "field_filter_subjects" | "field_sort_definition" | "field_sort_value" | "get_field_definition" | "get_field_values" | "install_field_pack" | "list_field_definitions" | "list_subject_field_definitions" | "page_field_definitions" | "purge_field_definition" | "rank_field_definition" | "restore_field_definition" | "scope_field_definition" | "set_field_value" | "update_field_value" | "upsert_field_definition";
     readonly actions: "manage" | "read" | "sensitive" | "purge";
     readonly hooks: never;
     readonly entities: {
-      readonly "field_definition": "id" | "tenant_id" | "entity" | "key" | "label" | "type" | "required" | "sensitive" | "permission" | "rank" | "encrypted" | "pack" | "pack_version" | "archived_at";
+      readonly "field_definition": "id" | "tenant_id" | "entity" | "key" | "label" | "type" | "required" | "sensitive" | "permission" | "rank" | "encrypted" | "pack" | "pack_version" | "scope_type" | "scope_id" | "archived_at";
     };
     readonly primary: "field_definition";
   };

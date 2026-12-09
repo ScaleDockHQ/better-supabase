@@ -1,6 +1,6 @@
 -- better-supabase module: custom-fields
--- @bsb-block custom-fields@4 managed
--- @bsb-hash sha256:731b1313d25594ae9ff133a576ace4170a61240489eb4771b81642bc9ca569e4
+-- @bsb-block custom-fields@5 managed
+-- @bsb-hash sha256:e261941dc9c797dc954c22b6baa5052f475573b3554438f65abd28f629d2387a
 -- Field definitions, options and typed values. A sensitive value is readable only with the field's permission. Inline layout stores the definition on the value row.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -696,6 +696,89 @@ $$;
 revoke execute on function "better_supabase"."get_field_definition"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_field_definition"(uuid) to authenticated, service_role;
 
+-- The ids of the records of one type whose custom fields hold the values in
+-- fields ({ <key>: value or list }, every key must match). Sensitive and
+-- encrypted fields never match. A list filters on this instead of reading the
+-- tables, which only the block's functions can.
+create or replace function "better_supabase"."field_filter_subjects"(tenant uuid, subject_type text, fields jsonb)
+returns setof text
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+begin
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', field_filter_subjects.tenant, 'custom_fields.read'), false)) then
+    raise exception 'not allowed to read custom fields' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
+  end if;
+  if jsonb_typeof(field_filter_subjects.fields) is distinct from 'object' then
+    raise exception 'fields is an object of field key to value' using errcode = '22023', hint = 'CUSTOM_FIELD_VALUE_INVALID';
+  end if;
+  return query
+  select m.subject_id from (
+    select y."subject_id" as subject_id, count(distinct f.key) as n
+    from jsonb_each(field_filter_subjects.fields) f
+    join "large_app"."field_definitions" d on d."tenant_id" = field_filter_subjects.tenant
+      and d."entity" = field_filter_subjects.subject_type and d."key" = f.key and not d."sensitive" and not coalesce(d."encrypted", false)
+    join "large_app"."field_values" y on y."definition_id" = d."id"
+      and y."tenant_id" = field_filter_subjects.tenant
+      and y."subject_type" = field_filter_subjects.subject_type
+      and y."value_text" = any(case when jsonb_typeof(f.value) = 'array' then array(select jsonb_array_elements_text(f.value)) else array[f.value #>> '{}'] end)
+    group by y."subject_id"
+  ) m
+  where m.n = (select count(*) from jsonb_each(field_filter_subjects.fields));
+end;
+$$;
+revoke execute on function "better_supabase"."field_filter_subjects"(uuid, text, jsonb) from public, anon;
+grant execute on function "better_supabase"."field_filter_subjects"(uuid, text, jsonb) to authenticated, service_role;
+
+-- The id of the field a list sorts by, or null when the type has no field with
+-- this key that a list may show: a sensitive or encrypted field is never one.
+create or replace function "better_supabase"."field_sort_definition"(tenant uuid, subject_type text, key text)
+returns uuid
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_id uuid;
+begin
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', field_sort_definition.tenant, 'custom_fields.read'), false)) then
+    raise exception 'not allowed to read custom fields' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
+  end if;
+  select d."id" into v_id from "large_app"."field_definitions" d
+  where d."tenant_id" = field_sort_definition.tenant and d."entity" = field_sort_definition.subject_type
+    and d."key" = field_sort_definition.key and not d."sensitive" and not coalesce(d."encrypted", false);
+  return v_id;
+end;
+$$;
+revoke execute on function "better_supabase"."field_sort_definition"(uuid, text, text) from public, anon;
+grant execute on function "better_supabase"."field_sort_definition"(uuid, text, text) to authenticated, service_role;
+
+-- One record's value of a field, for a list that sorts by it. It reads one row
+-- through the key of tenant, record type, record id and field, and answers
+-- null for a sensitive or encrypted field or a caller who may not read fields.
+create or replace function "better_supabase"."field_sort_value"(tenant uuid, subject_type text, subject_id text, definition uuid)
+returns text
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select y."value_text" from "large_app"."field_values" y
+  join "large_app"."field_definitions" d on d."id" = y."definition_id"
+  where y."tenant_id" = field_sort_value.tenant and y."subject_type" = field_sort_value.subject_type
+    and y."subject_id" = field_sort_value.subject_id and y."definition_id" = field_sort_value.definition
+    and not d."sensitive" and not coalesce(d."encrypted", false)
+    and (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', field_sort_value.tenant, 'custom_fields.read'), false))
+  limit 1
+$$;
+revoke execute on function "better_supabase"."field_sort_value"(uuid, text, text, uuid) from public, anon;
+grant execute on function "better_supabase"."field_sort_value"(uuid, text, text, uuid) to authenticated, service_role;
+
 -- Installs a field pack (apiVersion 1): { key, version, subjects: { <type>:
 -- [{ key, label, type, required?, sensitive?, permission? }] } }. A definition
 -- is matched by (pack, key), so a second install changes nothing.
@@ -877,6 +960,7 @@ begin
     raise exception 'the value doesn''t match the field''s format' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
   end if;
 
+  
   select y."id" into v_row from "large_app"."field_values" y
   where y."tenant_id" = v_tenant and y."subject_type" = v_type and y."subject_id" = v_subject and y."definition_id" = v_definition;
   if found then

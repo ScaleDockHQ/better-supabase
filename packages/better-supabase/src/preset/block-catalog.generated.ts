@@ -2593,6 +2593,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "notifications",
         "numbering",
         "activities",
+        "custom-fields",
         "pipelines"
       ],
       "modes": [
