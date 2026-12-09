@@ -1317,6 +1317,30 @@ so an app with a provider sees this once after upgrading. Grant the new key to
 the roles that should keep the action, or set the old key in
 `blocks.<name>.permissions` to keep it.
 
+### BS252
+
+**Info: a doctor check did not finish.** A check stopped before it looked at
+everything, so finding nothing in it does not mean there is nothing to find.
+Doctor reports it in the check's place, with the check's code as the target,
+how much it checked of how much, why it stopped and how to finish it or leave
+it out:
+
+- [BS427](#bs427) stops its render probe after
+  `tooling.doctor.probeBudgetMs` (20 seconds by default) or 400 trial renders.
+  Set `probeBudgetMs` to `0` to check every entry;
+- [BS431](#bs431) skips a hosted project whose key set does not answer within
+  5 seconds or cannot be read;
+- [BS503](#bs503) skips comparing `SUPABASE_JWKS` with the running stack when
+  the stack's key set does not answer within 5 seconds or cannot be read;
+- [BS639](#bs639) lists at most 200 exempt tables.
+
+In the JSON report the finding carries an `incomplete` object (`check`,
+`reason`, and `checked` and `total` when the check counts), and
+`summary.incomplete` counts these findings, so a CI step can tell a clean run
+from a partial one. The finding is a hint, and an error under
+`tooling.doctor.strict`. `--ignore BS252` leaves these findings out, and
+`--ignore` with the check's own code leaves the check out.
+
 ### BS245
 
 **Warning: a task pipeline lacks a stage an option names.**
@@ -2870,8 +2894,14 @@ uses without it, so it is a second copy that goes stale. Doctor reports:
   entry: an entry equal to the provider's key is reported, and an entry that
   changes a record type's key is not.
 
-When doctor cannot render the blocks for the probe, it reports one finding on
-`blocks` with the render's error instead of passing over the entries.
+The probe removes one entry at a time, together with the entries it already
+found, so every entry it reports can go at once. A render after a removal
+renders again only the modules whose cached render read what the removal
+changed. When doctor cannot render the blocks for the probe, it reports one
+finding on `blocks` with the render's error instead of passing over the
+entries. When the probe reaches `tooling.doctor.probeBudgetMs` (20 seconds by
+default) or 400 trial renders, it reports [BS252](#bs252) with how many
+entries it tried.
 
 Values are compared after they resolve, not as written: object key order, the
 order of `active` values, white space and the case of unquoted words in a SQL
@@ -3009,9 +3039,10 @@ supabase-js `getClaims()` quietly calls Auth's `/user` endpoint for each one
 instead of verifying it locally. Create an ES256 or RS256 key in the dashboard
 under Project Settings, JWT Keys, then rotate to it. With `--vercel`, the files
 `vercel pull` wrote are checked too. Local URLs are skipped (BS403 covers the
-local stack), as is a key set that can't be fetched within 5 seconds, and a
-Supabase Lite project (`[db] driver` in `config.toml`), which signs with HS256
-by design.
+local stack), as is a Supabase Lite project (`[db] driver` in `config.toml`),
+which signs with HS256 by design. A key set that does not answer within 5
+seconds or cannot be read is reported as [BS252](#bs252), so a skipped project
+does not pass as checked.
 
 ## Env files
 
@@ -3046,9 +3077,10 @@ variable, or start the app with `better-supabase dev run -- <cmd>`, which sets t
 stack's values over the shell's. An exported `SUPABASE_JWKS` is reported too:
 the server prefers those inline keys over `SUPABASE_JWKS_URL`, so keys from a
 hosted project reject every token the local stack signs. Keys the stack's
-JWKS URL serves too (what `pnpm env:local` writes) are accepted. Doctor only checks
-this when the shell exports a `SUPABASE_*` variable and the local stack is
-running.
+JWKS URL serves too (what `pnpm env:local` writes) are accepted. When that URL
+does not answer within 5 seconds or cannot be read, doctor reports
+[BS252](#bs252) instead of guessing. Doctor only checks this when the shell
+exports a `SUPABASE_*` variable and the local stack is running.
 
 ### BS504
 
@@ -3540,8 +3572,9 @@ skips because `blocks.audit.options.exempt` or an `@bsb audit-exempt` tag names
 it, with the reason and the time of the table's last entry in
 `better_supabase.audit_events`, or `never`. A table that had entries before its
 exemption shows when they stopped. The JSON report carries the same rows, one
-finding each. Review the list when a table's purpose changes. Needs a database;
-saved snapshots skip it.
+finding each. It lists at most 200 tables and reports [BS252](#bs252) with the
+total when there are more. Review the list when a table's purpose changes.
+Needs a database; saved snapshots skip it.
 
 ### BS641
 
