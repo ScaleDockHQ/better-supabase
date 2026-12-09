@@ -161,6 +161,27 @@ $$;`;
     ]);
   });
 
+  it("skips a lookup whose own where clause checks the caller's access", () => {
+    const lookup =
+      "select n.organization_id into v_org from public.notes n where n.id = edit_note.note;";
+
+    const filtered = leaky("edit_note").replace(
+      lookup,
+      "select n.organization_id into v_org from public.notes n where n.id = edit_note.note and public.has_permission(n.organization_id, 'notes.read');",
+    );
+
+    // A check inside a subquery of the select list doesn't filter the row.
+    const nested = leaky("edit_note").replace(
+      lookup,
+      "select n.organization_id, (select count(*) from public.tags t where public.has_permission(t.organization_id, 'tags.read')) into v_org from public.notes n where n.id = edit_note.note;",
+    );
+
+    expect(filtered).toContain("notes.read");
+    expect(nested).toContain("tags.read");
+    expect(recordLeaks(filtered)).toEqual([]);
+    expect(recordLeaks(nested)).toHaveLength(1);
+  });
+
   it("skips a function authenticated may not run, from the SQL or the database", async () => {
     const revoked = leaky("edit_note").replace(
       "grant execute on function public.edit_note(uuid, text) to authenticated;",
