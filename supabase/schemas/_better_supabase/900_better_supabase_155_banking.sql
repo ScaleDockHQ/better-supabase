@@ -257,7 +257,7 @@ create table "better_supabase"."bank_connections" (
   "credential_ref" jsonb not null constraint bsb_bank_connections_credential_ref_check check (jsonb_typeof("credential_ref") = 'object' and "credential_ref" ? 'provider'),
   -- When the account holder's consent ends (PSD2 consents last 180 days).
   "consent_expires_at" timestamptz,
-  -- Set when bank_connection.renewal_due went out for this consent.
+  -- Set when bank_connection.renewal_requested went out for this consent.
   "renewal_notified_at" timestamptz,
   -- The provider's cursor after the last page imported.
   "cursor" text constraint bsb_bank_connections_cursor_check check ("cursor" is null or length("cursor") <= 2000),
@@ -1226,7 +1226,7 @@ $$;
 revoke execute on function "better_supabase"."delete_bank_connection"(uuid) from public, anon;
 grant execute on function "better_supabase"."delete_bank_connection"(uuid) to authenticated, service_role;
 
--- Records bank_connection.renewal_due once for each active connection whose
+-- Records bank_connection.renewal_requested once for each active connection whose
 -- consent ends within within_days days, and marks the ones that already ended
 -- expired. The service role calls it on a schedule. Returns the connections it
 -- announced. A renewed consent (a new consentExpiresAt) is announced again
@@ -1262,7 +1262,7 @@ begin
       "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
-    perform "better_supabase".emit_event('bank_connection.renewal_due', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'accountId', v_row."account_id", 'provider', v_row."provider", 'consentExpiresAt', v_row."consent_expires_at", 'expired', v_row."status" = 'expired'), 'bank-connections/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/banking');
+    perform "better_supabase".emit_event('bank_connection.renewal_requested', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'accountId', v_row."account_id", 'provider', v_row."provider", 'consentExpiresAt', v_row."consent_expires_at", 'expired', v_row."status" = 'expired'), 'bank-connections/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/banking');
     v_out := v_out || jsonb_build_array(jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'accountId', v_row."account_id", 'provider', v_row."provider", 'providerRef', v_row."provider_ref", 'credentialRef', v_row."credential_ref", 'consentExpiresAt', v_row."consent_expires_at", 'renewalNotifiedAt', v_row."renewal_notified_at", 'cursor', v_row."cursor", 'lastSyncedAt', v_row."last_synced_at", 'status', v_row."status", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") - 'credentialRef');
   end loop;
   return v_out;

@@ -65,7 +65,7 @@ const EVENTS: BlockSqlEvents<BankingEvents> = {
     subject: "bank-transactions",
     payload: TRANSACTION,
   },
-  "bank_connection.renewal_due": {
+  "bank_connection.renewal_requested": {
     subject: "bank-connections",
     payload: [
       "organizationId",

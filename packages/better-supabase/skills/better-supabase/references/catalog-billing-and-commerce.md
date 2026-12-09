@@ -267,7 +267,7 @@ Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each
 - Entities: `bank_transaction`, `bank_account`, `bank_statement`, `bank_match`, `bank_rule`, `bank_connection`
 - Tables: `bank_transactions`, `bank_accounts`, `bank_statements`, `bank_matches`, `bank_rules`, `bank_connections`
 - Permission keys: `banking.read`, `banking.import`, `banking.reconcile`, `banking.manage`
-- Events (`BankingEvents`): `bank_connection.renewal_due`, `bank_statement.imported`, `bank_transaction.matched`, `bank_transaction.unmatched`
+- Events (`BankingEvents`): `bank_connection.renewal_requested`, `bank_statement.imported`, `bank_transaction.matched`, `bank_transaction.unmatched`
 
 ## funding
 

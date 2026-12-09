@@ -361,7 +361,7 @@ export interface BankConnection {
   readonly credentialRef?: CredentialRef;
   /** When the holder's consent ends. */
   readonly consentExpiresAt?: Temporal.Instant;
-  /** When `bank_connection.renewal_due` went out for this consent. */
+  /** When `bank_connection.renewal_requested` went out for this consent. */
   readonly renewalNotifiedAt?: Temporal.Instant;
   /** Where an interrupted sync resumes; absent when the last sync finished. */
   readonly cursor?: string;
@@ -612,10 +612,10 @@ export interface Banking<
     maxPages?: number;
   }): AsyncResult<BankConnectionSync>;
   /**
-   * Records `bank_connection.renewal_due` for each active connection whose
-   * consent ends within `withinDays` (default 14), once per consent, and marks
-   * ended ones `expired`. Run it on a schedule as the service role. Returns the
-   * connections it announced.
+   * Records `bank_connection.renewal_requested` for each active connection
+   * whose consent ends within `withinDays` (default 14), once per consent, and
+   * marks ended ones `expired`. Run it on a schedule as the service role.
+   * Returns the connections it announced.
    */
   notifyExpiringConsents(input?: {
     withinDays?: number;

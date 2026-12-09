@@ -376,7 +376,7 @@ describe("bank feed provider and file imports", BOOT, () => {
     expect(await banking.notifyExpiringConsents().orThrow()).toEqual([]);
 
     const events = await query<{ readonly payload: Record<string, unknown> }>(
-      "select payload from better_supabase.outbox_events where type = 'bank_connection.renewal_due'",
+      "select payload from better_supabase.outbox_events where type = 'bank_connection.renewal_requested'",
     );
 
     expect(events).toHaveLength(1);

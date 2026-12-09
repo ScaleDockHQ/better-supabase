@@ -60,7 +60,7 @@ create table if not exists ${connections} (
   ${c("credentialRef")} jsonb not null check (jsonb_typeof(${c("credentialRef")}) = 'object' and ${c("credentialRef")} ? 'provider'),
   -- When the account holder's consent ends (PSD2 consents last 180 days).
   ${c("consentExpiresAt")} timestamptz,
-  -- Set when bank_connection.renewal_due went out for this consent.
+  -- Set when bank_connection.renewal_requested went out for this consent.
   ${c("renewalNotifiedAt")} timestamptz,
   -- The provider's cursor after the last page imported.
   ${c("cursor")} text check (${c("cursor")} is null or length(${c("cursor")}) <= 2000),
@@ -222,7 +222,7 @@ end;
 $$;
 ${userGrant(`${fn("delete_bank_connection")}(uuid)`)}
 
--- Records bank_connection.renewal_due once for each active connection whose
+-- Records bank_connection.renewal_requested once for each active connection whose
 -- consent ends within within_days days, and marks the ones that already ended
 -- expired. The service role calls it on a schedule. Returns the connections it
 -- announced. A renewed consent (a new consentExpiresAt) is announced again
@@ -259,7 +259,7 @@ begin
     where x.${c("id")} = v_row.${c("id")}
     returning * into v_row;
     ${ctx.record({
-      type: "bank_connection.renewal_due",
+      type: "bank_connection.renewal_requested",
       payload: eventPayload,
       subject: `'bank-connections/' || v_row.${c("id")}::text`,
       tenant: `v_row.${c("tenant")}`,

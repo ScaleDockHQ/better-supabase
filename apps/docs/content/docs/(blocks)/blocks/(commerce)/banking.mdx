@@ -318,7 +318,7 @@ returns.
 ## Events
 
 `bank_statement.imported`, `bank_transaction.matched`,
-`bank_transaction.unmatched`, `bank_connection.renewal_due`,
+`bank_transaction.unmatched`, `bank_connection.renewal_requested`,
 `payment_batch.created`, `payment_batch.posted` and `payment_batch.cancelled`. The payment batch events also write an audit
 entry. The [events page](/docs/extending/events) lists their payloads.
 
@@ -438,7 +438,7 @@ importing either again adds nothing. `skipped` counts them.
 
 **Consent renewal.** PSD2 consents end after 180 days. Run
 `notifyExpiringConsents({ withinDays: 14 })` as the service role, on a
-schedule. It records `bank_connection.renewal_due` once for each active
+schedule. It records `bank_connection.renewal_requested` once for each active
 connection whose consent ends within that window, and marks ended ones
 `expired`; `syncConnection` then fails with `BANK_CONSENT_EXPIRED`. To renew,
 call `renewConsent`, redirect the holder, and call `finishLink` with the same

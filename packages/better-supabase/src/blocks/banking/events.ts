@@ -42,8 +42,8 @@ export interface BankTransactionMatchedEventData extends BankTransactionEventDat
 }
 
 /**
- * `bank_connection.renewal_due`: a bank connection's consent ends soon (or has
- * ended), so the account holder has to consent again.
+ * `bank_connection.renewal_requested`: a bank connection's consent ends soon
+ * (or has ended), so the account holder has to consent again.
  */
 export interface BankConnectionRenewalDueEventData {
   readonly organizationId: string;
@@ -79,7 +79,7 @@ export type BankingEvents = {
   readonly "bank_statement.imported": BankStatementImportedEventData;
   readonly "bank_transaction.matched": BankTransactionMatchedEventData;
   readonly "bank_transaction.unmatched": BankTransactionEventData;
-  readonly "bank_connection.renewal_due": BankConnectionRenewalDueEventData;
+  readonly "bank_connection.renewal_requested": BankConnectionRenewalDueEventData;
   readonly "payment_batch.created": PaymentBatchEventData;
   readonly "payment_batch.posted": PaymentBatchEventData;
   readonly "payment_batch.cancelled": PaymentBatchEventData;
@@ -90,7 +90,8 @@ export const bankingEvents: Events<BankingEvents> = defineEvents({
   "bank_statement.imported": event<BankStatementImportedEventData>(),
   "bank_transaction.matched": event<BankTransactionMatchedEventData>(),
   "bank_transaction.unmatched": event<BankTransactionEventData>(),
-  "bank_connection.renewal_due": event<BankConnectionRenewalDueEventData>(),
+  "bank_connection.renewal_requested":
+    event<BankConnectionRenewalDueEventData>(),
   "payment_batch.created": event<PaymentBatchEventData>(),
   "payment_batch.posted": event<PaymentBatchEventData>(),
   "payment_batch.cancelled": event<PaymentBatchEventData>(),

@@ -65,7 +65,7 @@ select is(
   'and only once'
 );
 select is(
-  (select count(*) from better_supabase.outbox_events where type = 'bank_connection.renewal_due'),
+  (select count(*) from better_supabase.outbox_events where type = 'bank_connection.renewal_requested'),
   1::bigint,
   'the event is in the outbox'
 );

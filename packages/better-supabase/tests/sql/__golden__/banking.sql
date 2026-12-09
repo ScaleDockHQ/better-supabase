@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_155_banking.sql
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
--- @bsb-hash sha256:3eff2993a777433a6c483814661213d4ee93fd3f17aaabb606727a29323546e8
+-- @bsb-hash sha256:4b3581344a1d9e4f8a4b9b5abd41f77bb1638b9a61521e9f44deb8f24361a07c
 -- Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each transaction to invoices, expense reports and accounting entries with suggestions from RF and Dutch payment references, bank rules that book or set aside what they match, and a reconciliation status per account against the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -190,7 +190,7 @@ create table "better_supabase"."bank_connections" (
   "credential_ref" jsonb not null constraint bsb_bank_connections_credential_ref_check check (jsonb_typeof("credential_ref") = 'object' and "credential_ref" ? 'provider'),
   -- When the account holder's consent ends (PSD2 consents last 180 days).
   "consent_expires_at" timestamptz,
-  -- Set when bank_connection.renewal_due went out for this consent.
+  -- Set when bank_connection.renewal_requested went out for this consent.
   "renewal_notified_at" timestamptz,
   -- The provider's cursor after the last page imported.
   "cursor" text constraint bsb_bank_connections_cursor_check check ("cursor" is null or length("cursor") <= 2000),
@@ -1136,7 +1136,7 @@ $$;
 revoke execute on function "better_supabase"."delete_bank_connection"(uuid) from public, anon;
 grant execute on function "better_supabase"."delete_bank_connection"(uuid) to authenticated, service_role;
 
--- Records bank_connection.renewal_due once for each active connection whose
+-- Records bank_connection.renewal_requested once for each active connection whose
 -- consent ends within within_days days, and marks the ones that already ended
 -- expired. The service role calls it on a schedule. Returns the connections it
 -- announced. A renewed consent (a new consentExpiresAt) is announced again
@@ -1847,7 +1847,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_155_banking.sql
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
--- @bsb-hash sha256:6a0e25ec02e616992001999162cc0d7a15a260a10c1d8707c1bd998b4556f9fc
+-- @bsb-hash sha256:50d5450619dffad817a45894bccacc761de0796f92f8238b989566dadd034237
 -- Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each transaction to invoices, expense reports and accounting entries with suggestions from RF and Dutch payment references, bank rules that book or set aside what they match, and a reconciliation status per account against the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2104,7 +2104,7 @@ create table "better_supabase"."bank_connections" (
   "credential_ref" jsonb not null constraint bsb_bank_connections_credential_ref_check check (jsonb_typeof("credential_ref") = 'object' and "credential_ref" ? 'provider'),
   -- When the account holder's consent ends (PSD2 consents last 180 days).
   "consent_expires_at" timestamptz,
-  -- Set when bank_connection.renewal_due went out for this consent.
+  -- Set when bank_connection.renewal_requested went out for this consent.
   "renewal_notified_at" timestamptz,
   -- The provider's cursor after the last page imported.
   "cursor" text constraint bsb_bank_connections_cursor_check check ("cursor" is null or length("cursor") <= 2000),
@@ -3073,7 +3073,7 @@ $$;
 revoke execute on function "better_supabase"."delete_bank_connection"(uuid) from public, anon;
 grant execute on function "better_supabase"."delete_bank_connection"(uuid) to authenticated, service_role;
 
--- Records bank_connection.renewal_due once for each active connection whose
+-- Records bank_connection.renewal_requested once for each active connection whose
 -- consent ends within within_days days, and marks the ones that already ended
 -- expired. The service role calls it on a schedule. Returns the connections it
 -- announced. A renewed consent (a new consentExpiresAt) is announced again
@@ -3109,7 +3109,7 @@ begin
       "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
-    perform "better_supabase".emit_event('bank_connection.renewal_due', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'accountId', v_row."account_id", 'provider', v_row."provider", 'consentExpiresAt', v_row."consent_expires_at", 'expired', v_row."status" = 'expired'), 'bank-connections/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/banking');
+    perform "better_supabase".emit_event('bank_connection.renewal_requested', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'accountId', v_row."account_id", 'provider', v_row."provider", 'consentExpiresAt', v_row."consent_expires_at", 'expired', v_row."status" = 'expired'), 'bank-connections/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/banking');
     v_out := v_out || jsonb_build_array(jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'accountId', v_row."account_id", 'provider', v_row."provider", 'providerRef', v_row."provider_ref", 'credentialRef', v_row."credential_ref", 'consentExpiresAt', v_row."consent_expires_at", 'renewalNotifiedAt', v_row."renewal_notified_at", 'cursor', v_row."cursor", 'lastSyncedAt', v_row."last_synced_at", 'status', v_row."status", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") - 'credentialRef');
   end loop;
   return v_out;
@@ -4545,7 +4545,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_155_banking.sql
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
--- @bsb-hash sha256:cadd9c711f9e45ed27d1d929df8db23669da17805a2197650cfa3ae29874d4bb
+-- @bsb-hash sha256:744b60252211647426e08774d5879fe009e19d25cf3a58b1eae3cbf79b557a27
 -- Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each transaction to invoices, expense reports and accounting entries with suggestions from RF and Dutch payment references, bank rules that book or set aside what they match, and a reconciliation status per account against the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4739,7 +4739,7 @@ create table "app_private"."bank_connections" (
   "credential_ref" jsonb not null constraint bsb_bank_connections_credential_ref_check check (jsonb_typeof("credential_ref") = 'object' and "credential_ref" ? 'provider'),
   -- When the account holder's consent ends (PSD2 consents last 180 days).
   "consent_expires_at" timestamptz,
-  -- Set when bank_connection.renewal_due went out for this consent.
+  -- Set when bank_connection.renewal_requested went out for this consent.
   "renewal_notified_at" timestamptz,
   -- The provider's cursor after the last page imported.
   "cursor" text constraint bsb_bank_connections_cursor_check check ("cursor" is null or length("cursor") <= 2000),
@@ -5685,7 +5685,7 @@ $$;
 revoke execute on function "app_private"."delete_bank_connection"(uuid) from public, anon;
 grant execute on function "app_private"."delete_bank_connection"(uuid) to authenticated, service_role;
 
--- Records bank_connection.renewal_due once for each active connection whose
+-- Records bank_connection.renewal_requested once for each active connection whose
 -- consent ends within within_days days, and marks the ones that already ended
 -- expired. The service role calls it on a schedule. Returns the connections it
 -- announced. A renewed consent (a new consentExpiresAt) is announced again
@@ -6396,7 +6396,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_155_banking.sql
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
--- @bsb-hash sha256:b7672ce5746a02b12fa55f14dcdd86b6df7968485bc128e9c410be0082416f2d
+-- @bsb-hash sha256:fb049f3b950f7fae0bddd8cd33843c42a4b4511553bc5bd076f6c03632cea3af
 -- Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each transaction to invoices, expense reports and accounting entries with suggestions from RF and Dutch payment references, bank rules that book or set aside what they match, and a reconciliation status per account against the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6585,7 +6585,7 @@ create table "better_supabase"."bank_connections" (
   "credential_ref" jsonb not null constraint bsb_bank_connections_credential_ref_check check (jsonb_typeof("credential_ref") = 'object' and "credential_ref" ? 'provider'),
   -- When the account holder's consent ends (PSD2 consents last 180 days).
   "consent_expires_at" timestamptz,
-  -- Set when bank_connection.renewal_due went out for this consent.
+  -- Set when bank_connection.renewal_requested went out for this consent.
   "renewal_notified_at" timestamptz,
   -- The provider's cursor after the last page imported.
   "cursor" text constraint bsb_bank_connections_cursor_check check ("cursor" is null or length("cursor") <= 2000),
@@ -7531,7 +7531,7 @@ $$;
 revoke execute on function "better_supabase"."delete_bank_connection"(uuid) from public, anon;
 grant execute on function "better_supabase"."delete_bank_connection"(uuid) to authenticated, service_role;
 
--- Records bank_connection.renewal_due once for each active connection whose
+-- Records bank_connection.renewal_requested once for each active connection whose
 -- consent ends within within_days days, and marks the ones that already ended
 -- expired. The service role calls it on a schedule. Returns the connections it
 -- announced. A renewed consent (a new consentExpiresAt) is announced again
@@ -8454,7 +8454,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_155_banking.sql
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
--- @bsb-hash sha256:db3a880b6d448366b1f6068efdd1508bf0ee0027145a9149361e2cfaffda2ff9
+-- @bsb-hash sha256:27ab4a0b71ee9c5aac9c279bf93ced8cb682d7662ae9f1cc33e000f526057bc8
 -- Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each transaction to invoices, expense reports and accounting entries with suggestions from RF and Dutch payment references, bank rules that book or set aside what they match, and a reconciliation status per account against the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9539,7 +9539,7 @@ $$;
 revoke execute on function "better_supabase"."delete_bank_connection"(uuid) from public, anon;
 grant execute on function "better_supabase"."delete_bank_connection"(uuid) to authenticated, service_role;
 
--- Records bank_connection.renewal_due once for each active connection whose
+-- Records bank_connection.renewal_requested once for each active connection whose
 -- consent ends within within_days days, and marks the ones that already ended
 -- expired. The service role calls it on a schedule. Returns the connections it
 -- announced. A renewed consent (a new consentExpiresAt) is announced again
@@ -10250,7 +10250,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_155_banking.sql
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
--- @bsb-hash sha256:de300dcde95fe3297e294a5c8941b362f642185696d305650b293148266c7004
+-- @bsb-hash sha256:6a188be5ebcb56d140049310cfc3648de6cbf1c52d01b3cee145c1b287f275c7
 -- Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each transaction to invoices, expense reports and accounting entries with suggestions from RF and Dutch payment references, bank rules that book or set aside what they match, and a reconciliation status per account against the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10439,7 +10439,7 @@ create table "better_supabase"."bank_connections" (
   "credential_ref" jsonb not null constraint bsb_bank_connections_credential_ref_check check (jsonb_typeof("credential_ref") = 'object' and "credential_ref" ? 'provider'),
   -- When the account holder's consent ends (PSD2 consents last 180 days).
   "consent_expires_at" timestamptz,
-  -- Set when bank_connection.renewal_due went out for this consent.
+  -- Set when bank_connection.renewal_requested went out for this consent.
   "renewal_notified_at" timestamptz,
   -- The provider's cursor after the last page imported.
   "cursor" text constraint bsb_bank_connections_cursor_check check ("cursor" is null or length("cursor") <= 2000),
@@ -11385,7 +11385,7 @@ $$;
 revoke execute on function "better_supabase"."delete_bank_connection"(uuid) from public, anon;
 grant execute on function "better_supabase"."delete_bank_connection"(uuid) to authenticated, service_role;
 
--- Records bank_connection.renewal_due once for each active connection whose
+-- Records bank_connection.renewal_requested once for each active connection whose
 -- consent ends within within_days days, and marks the ones that already ended
 -- expired. The service role calls it on a schedule. Returns the connections it
 -- announced. A renewed consent (a new consentExpiresAt) is announced again

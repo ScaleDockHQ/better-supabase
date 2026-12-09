@@ -28758,7 +28758,7 @@ export const PRESET_CATALOG: PresetCatalog = {
           "bank_statement.imported",
           "bank_transaction.matched",
           "bank_transaction.unmatched",
-          "bank_connection.renewal_due",
+          "bank_connection.renewal_requested",
           "payment_batch.created",
           "payment_batch.posted",
           "payment_batch.cancelled"

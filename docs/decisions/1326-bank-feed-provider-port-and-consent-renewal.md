@@ -28,7 +28,7 @@ aggregator's transaction id.
   and the last sync. No token reaches a table. Only functions touch it: the
   table grants nothing to `authenticated`.
 - **Consent renewal is an event.** `notify_bank_consents(within_days)`, for the
-  service role, records `bank_connection.renewal_due` once per consent and
+  service role, records `bank_connection.renewal_requested` once per consent and
   marks ended consents `expired`. A new `consentExpiresAt` re-arms it.
 - **Dedupe across sources in `import_bank_statement`.** Beyond the
   `(account, external_id)` key, a transaction is skipped when an earlier

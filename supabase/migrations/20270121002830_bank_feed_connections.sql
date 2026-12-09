@@ -1093,7 +1093,7 @@ begin
       "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
-    perform "better_supabase".emit_event('bank_connection.renewal_due', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'accountId', v_row."account_id", 'provider', v_row."provider", 'consentExpiresAt', v_row."consent_expires_at", 'expired', v_row."status" = 'expired'), 'bank-connections/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/banking');
+    perform "better_supabase".emit_event('bank_connection.renewal_requested', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'accountId', v_row."account_id", 'provider', v_row."provider", 'consentExpiresAt', v_row."consent_expires_at", 'expired', v_row."status" = 'expired'), 'bank-connections/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/banking');
     v_out := v_out || jsonb_build_array(jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'accountId', v_row."account_id", 'provider', v_row."provider", 'providerRef', v_row."provider_ref", 'credentialRef', v_row."credential_ref", 'consentExpiresAt', v_row."consent_expires_at", 'renewalNotifiedAt', v_row."renewal_notified_at", 'cursor', v_row."cursor", 'lastSyncedAt', v_row."last_synced_at", 'status', v_row."status", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") - 'credentialRef');
   end loop;
   return v_out;
