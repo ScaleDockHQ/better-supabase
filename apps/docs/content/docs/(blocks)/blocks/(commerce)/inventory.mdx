@@ -430,6 +430,55 @@ stock for waiting backorders and records `allocation.released`; a move records
 `documentId` and the new one in `toDocumentType` and `toDocumentId`. They
 replace app SQL that updated `stock_allocations` rows.
 
+A partial release frees backorder before held stock: the release lowers what
+the document still needs, and the stock it holds keeps serving the rest. Freeing
+held stock first would only hand it to the oldest waiting backorder, which can
+be the same allocation. When part of an allocation was fulfilled, releasing the
+rest closes it as `fulfilled` with its quantity lowered to what was fulfilled,
+so `restoreAllocation` can still put a cancelled shipment back. An allocation
+that fulfilled nothing is kept with status `released`. A transfer moves only
+what is left to fulfill and leaves what was fulfilled with the old document.
+
+### Release and transfer options
+
+Four options change how releases and transfers treat allocations. They all
+default to the behavior above.
+
+| Option                       | Effect                                                                                                                                                                                                 |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `releasedAllocations`        | `"delete"` deletes the row of an allocation a release closes when it fulfilled nothing (`release_allocation` still returns it, as `released`). Default `"keep"`.                                       |
+| `transferBackorders: false`  | A transfer moves held stock only, at most `quantity`. The backorder stays with the old document, and an allocation that holds nothing fails with `INVENTORY_QUANTITY_INVALID`.                         |
+| `mergeTransfers: true`       | A transfer adds to the open allocation of the same variant and location on the target line, when there is one, instead of creating a second allocation. A whole allocation merged this way is deleted. |
+| `uncheckedAllocations: true` | Adds `release_allocation_unchecked` and `transfer_allocation_unchecked`, described below.                                                                                                              |
+
+`release_allocation` and `transfer_allocation` check the reserve permission
+(`inventory.reserve`, or the key `permissions.reserve` names) for every caller
+but the service role. An app's own `security definer` function for another
+flow, such as a task or an invoice that holds stock, runs with its caller's
+claims and fails that check. With `uncheckedAllocations: true`, the block also
+renders `release_allocation_unchecked(allocation, quantity)` and
+`transfer_allocation_unchecked(allocation, document_type, document_id, line_id, quantity)`:
+the same logic without the check, executable by the service role only. The
+app's function, which runs as its owner, calls them after it checked that the
+caller may change the documents:
+
+```sql
+create function app.cancel_task_hold(task uuid) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_allocation uuid;
+begin
+  -- app.can_update_task is the app's own check of the caller.
+  select t.allocation_id into v_allocation from app.tasks t
+  where t.id = cancel_task_hold.task and app.can_update_task(t.id);
+  if v_allocation is null then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+  return better_supabase.release_allocation_unchecked(v_allocation);
+end;
+$$;
+```
+
 Pass `backorder: false` to refuse what isn't available
 (`INVENTORY_INSUFFICIENT`). Orders allocate their lines themselves (see
 [orders from documents](/docs/blocks/orders#orders-from-documents)), sent

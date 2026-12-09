@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:6474c2ecdf122aeb3bfae3ae2fdd7a6fd4cc3dab0cdf121244fc0da2f1624860
+-- @bsb-hash sha256:a0f8e6c7ef2c68e5abfc842bdedc2de3878eaebd16c095d7e7584674e1c7baea
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1330,7 +1330,7 @@ begin
   end if;
   for v_row in
     select x."id" as id, x."tenant_id" as tenant, x."variant_id" as variant, x."location_id" as location,
-      x."document_type" as document_type, x."document_id" as document_id, x."quantity" as quantity, x."allocated" as allocated
+      x."document_type" as document_type, x."document_id" as document_id, x."quantity" as quantity, x."allocated" as allocated, x."fulfilled" as fulfilled
     from "better_supabase"."stock_allocations" x
     where x."tenant_id" = release_allocations.tenant and x."document_type" = release_allocations.document_type
       and x."document_id" = release_allocations.document_id and x."status" = 'open'
@@ -1341,7 +1341,11 @@ begin
       update "better_supabase"."stock_levels" x set "reserved" = greatest(x."reserved" + -v_row.allocated, 0), "updated_at" = now()
     where x."variant_id" = v_row.variant and x."location_id" = v_row.location;
     end if;
-    update "better_supabase"."stock_allocations" x set "allocated" = 0, "status" = 'released', "updated_at" = now() where x."id" = v_row.id;
+    if v_row.fulfilled > 0 then
+      update "better_supabase"."stock_allocations" x set "allocated" = 0, "quantity" = x."fulfilled", "status" = 'fulfilled', "updated_at" = now() where x."id" = v_row.id;
+    else
+      update "better_supabase"."stock_allocations" x set "allocated" = 0, "status" = 'released', "updated_at" = now() where x."id" = v_row.id;
+    end if;
     null;
     if v_row.allocated > 0 then
       perform "better_supabase"."fill_backorders"(v_row.tenant, v_row.variant, v_row.location);
@@ -1397,7 +1401,11 @@ begin
       update "better_supabase"."stock_levels" x set "reserved" = greatest(x."reserved" + -v_held, 0), "updated_at" = now()
     where x."variant_id" = v_row.variant and x."location_id" = v_row.location;
     end if;
-    update "better_supabase"."stock_allocations" x set "allocated" = 0, "status" = 'released', "updated_at" = now() where x."id" = v_row.id;
+    if v_row.fulfilled > 0 then
+      update "better_supabase"."stock_allocations" x set "allocated" = 0, "quantity" = x."fulfilled", "status" = 'fulfilled', "updated_at" = now() where x."id" = v_row.id;
+    else
+      update "better_supabase"."stock_allocations" x set "allocated" = 0, "status" = 'released', "updated_at" = now() where x."id" = v_row.id;
+    end if;
   else
     v_backorder := v_left - v_row.allocated;
     v_held := greatest(release_allocation.quantity - v_backorder, 0);
@@ -1425,8 +1433,8 @@ grant execute on function "better_supabase"."release_allocation"(uuid, numeric) 
 -- Moves an open allocation to another document (a quote that became an order),
 -- keeping what it holds. line_id names the line on the new document. A quantity
 -- below what the allocation has left moves only that much, holding stock first,
--- into a new allocation and leaves the rest where it was. Returns the moved
--- allocation.
+-- into a new allocation and leaves the rest where it was; what was fulfilled
+-- stays with the old document. Returns the moved allocation.
 create or replace function "better_supabase"."transfer_allocation"(allocation uuid, document_type text, document_id text, line_id text default null, quantity numeric default null)
 returns jsonb
 language plpgsql
@@ -1437,6 +1445,7 @@ as $$
 declare
   v_row record;
   v_left numeric;
+  v_move numeric;
   v_held numeric;
   v_new uuid;
 begin
@@ -1464,19 +1473,22 @@ begin
     and (transfer_allocation.quantity <= 0 or transfer_allocation.quantity > v_left) then
     raise exception 'the quantity must be more than zero and at most what the allocation has left' using errcode = '22023', hint = 'INVENTORY_QUANTITY_INVALID';
   end if;
-  if transfer_allocation.quantity is null or transfer_allocation.quantity = v_left then
+  v_move := coalesce(transfer_allocation.quantity, v_left);
+  v_held := least(v_move, v_row.allocated);
+  if v_move = v_left and v_row.fulfilled = 0 then
     update "better_supabase"."stock_allocations" x set "document_type" = transfer_allocation.document_type, "document_id" = transfer_allocation.document_id,
       "line_id" = transfer_allocation.line_id, "updated_at" = now()
     where x."id" = v_row.id;
     v_new := v_row.id;
   else
-    v_held := least(transfer_allocation.quantity, v_row.allocated);
     update "better_supabase"."stock_allocations" x set "allocated" = x."allocated" - v_held,
-      "quantity" = x."quantity" - transfer_allocation.quantity, "updated_at" = now()
+      "quantity" = x."quantity" - v_move,
+      "status" = case when x."quantity" - v_move <= x."fulfilled" then 'fulfilled' else x."status" end,
+      "updated_at" = now()
     where x."id" = v_row.id;
     insert into "better_supabase"."stock_allocations" ("tenant_id", "variant_id", "location_id", "document_type", "document_id", "line_id", "quantity", "allocated")
     values (v_row.tenant, v_row.variant, v_row.location, transfer_allocation.document_type, transfer_allocation.document_id,
-      transfer_allocation.line_id, transfer_allocation.quantity, v_held)
+      transfer_allocation.line_id, v_move, v_held)
     returning "id" into v_new;
   end if;
   null;
@@ -5826,7 +5838,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:17302ce6c02eded3ec8c9f52b7ce941b7a2c99c89eadf24a93f7cfda05a13bd3
+-- @bsb-hash sha256:2ee86475ec29fcd396136efdf7e3103723d936f80ea4acb86e917de5649bd984
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7162,7 +7174,7 @@ begin
   end if;
   for v_row in
     select x."id" as id, x."tenant_id" as tenant, x."variant_id" as variant, x."location_id" as location,
-      x."document_type" as document_type, x."document_id" as document_id, x."quantity" as quantity, x."allocated" as allocated
+      x."document_type" as document_type, x."document_id" as document_id, x."quantity" as quantity, x."allocated" as allocated, x."fulfilled" as fulfilled
     from "better_supabase"."stock_allocations" x
     where x."tenant_id" = release_allocations.tenant and x."document_type" = release_allocations.document_type
       and x."document_id" = release_allocations.document_id and x."status" = 'open'
@@ -7173,7 +7185,11 @@ begin
       update "better_supabase"."stock_levels" x set "reserved" = greatest(x."reserved" + -v_row.allocated, 0), "updated_at" = now()
     where x."variant_id" = v_row.variant and x."location_id" = v_row.location;
     end if;
-    update "better_supabase"."stock_allocations" x set "allocated" = 0, "status" = 'released', "updated_at" = now() where x."id" = v_row.id;
+    if v_row.fulfilled > 0 then
+      update "better_supabase"."stock_allocations" x set "allocated" = 0, "quantity" = x."fulfilled", "status" = 'fulfilled', "updated_at" = now() where x."id" = v_row.id;
+    else
+      update "better_supabase"."stock_allocations" x set "allocated" = 0, "status" = 'released', "updated_at" = now() where x."id" = v_row.id;
+    end if;
     perform "better_supabase".emit_event('allocation.released', jsonb_build_object('organizationId', v_row.tenant, 'id', v_row.id, 'variantId', v_row.variant, 'locationId', v_row.location,
         'documentType', v_row.document_type, 'documentId', v_row.document_id, 'quantity', v_row.quantity::text), 'stock-allocations/' || v_row.id::text, (v_row.tenant)::text, null, 'better-supabase/inventory');
     if v_row.allocated > 0 then
@@ -7230,7 +7246,11 @@ begin
       update "better_supabase"."stock_levels" x set "reserved" = greatest(x."reserved" + -v_held, 0), "updated_at" = now()
     where x."variant_id" = v_row.variant and x."location_id" = v_row.location;
     end if;
-    update "better_supabase"."stock_allocations" x set "allocated" = 0, "status" = 'released', "updated_at" = now() where x."id" = v_row.id;
+    if v_row.fulfilled > 0 then
+      update "better_supabase"."stock_allocations" x set "allocated" = 0, "quantity" = x."fulfilled", "status" = 'fulfilled', "updated_at" = now() where x."id" = v_row.id;
+    else
+      update "better_supabase"."stock_allocations" x set "allocated" = 0, "status" = 'released', "updated_at" = now() where x."id" = v_row.id;
+    end if;
   else
     v_backorder := v_left - v_row.allocated;
     v_held := greatest(release_allocation.quantity - v_backorder, 0);
@@ -7259,8 +7279,8 @@ grant execute on function "better_supabase"."release_allocation"(uuid, numeric) 
 -- Moves an open allocation to another document (a quote that became an order),
 -- keeping what it holds. line_id names the line on the new document. A quantity
 -- below what the allocation has left moves only that much, holding stock first,
--- into a new allocation and leaves the rest where it was. Returns the moved
--- allocation.
+-- into a new allocation and leaves the rest where it was; what was fulfilled
+-- stays with the old document. Returns the moved allocation.
 create or replace function "better_supabase"."transfer_allocation"(allocation uuid, document_type text, document_id text, line_id text default null, quantity numeric default null)
 returns jsonb
 language plpgsql
@@ -7271,6 +7291,7 @@ as $$
 declare
   v_row record;
   v_left numeric;
+  v_move numeric;
   v_held numeric;
   v_new uuid;
 begin
@@ -7298,23 +7319,26 @@ begin
     and (transfer_allocation.quantity <= 0 or transfer_allocation.quantity > v_left) then
     raise exception 'the quantity must be more than zero and at most what the allocation has left' using errcode = '22023', hint = 'INVENTORY_QUANTITY_INVALID';
   end if;
-  if transfer_allocation.quantity is null or transfer_allocation.quantity = v_left then
+  v_move := coalesce(transfer_allocation.quantity, v_left);
+  v_held := least(v_move, v_row.allocated);
+  if v_move = v_left and v_row.fulfilled = 0 then
     update "better_supabase"."stock_allocations" x set "document_type" = transfer_allocation.document_type, "document_id" = transfer_allocation.document_id,
       "line_id" = transfer_allocation.line_id, "updated_at" = now()
     where x."id" = v_row.id;
     v_new := v_row.id;
   else
-    v_held := least(transfer_allocation.quantity, v_row.allocated);
     update "better_supabase"."stock_allocations" x set "allocated" = x."allocated" - v_held,
-      "quantity" = x."quantity" - transfer_allocation.quantity, "updated_at" = now()
+      "quantity" = x."quantity" - v_move,
+      "status" = case when x."quantity" - v_move <= x."fulfilled" then 'fulfilled' else x."status" end,
+      "updated_at" = now()
     where x."id" = v_row.id;
     insert into "better_supabase"."stock_allocations" ("tenant_id", "variant_id", "location_id", "document_type", "document_id", "line_id", "quantity", "allocated")
     values (v_row.tenant, v_row.variant, v_row.location, transfer_allocation.document_type, transfer_allocation.document_id,
-      transfer_allocation.line_id, transfer_allocation.quantity, v_held)
+      transfer_allocation.line_id, v_move, v_held)
     returning "id" into v_new;
   end if;
   perform "better_supabase".emit_event('allocation.transferred', jsonb_build_object('organizationId', v_row.tenant, 'id', v_row.id, 'variantId', v_row.variant, 'locationId', v_row.location,
-        'documentType', v_row.document_type, 'documentId', v_row.document_id, 'quantity', v_row.quantity::text, 'toDocumentType', transfer_allocation.document_type, 'toDocumentId', transfer_allocation.document_id, 'transferred', coalesce(transfer_allocation.quantity, v_left)::text), 'stock-allocations/' || v_row.id::text, (v_row.tenant)::text, null, 'better-supabase/inventory');
+        'documentType', v_row.document_type, 'documentId', v_row.document_id, 'quantity', v_row.quantity::text, 'toDocumentType', transfer_allocation.document_type, 'toDocumentId', transfer_allocation.document_id, 'transferred', v_move::text), 'stock-allocations/' || v_row.id::text, (v_row.tenant)::text, null, 'better-supabase/inventory');
   return (select jsonb_build_object('id', x."id", 'variantId', x."variant_id", 'locationId', x."location_id",
     'documentType', x."document_type", 'documentId', x."document_id", 'lineId', x."line_id",
     'quantity', x."quantity"::text, 'allocated', x."allocated"::text, 'fulfilled', x."fulfilled"::text,
@@ -11718,7 +11742,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:15c819cab46c7f5e4f8189f8387a4ec806ca2aa578ac1c97c9d0152cb4a58a71
+-- @bsb-hash sha256:50f4a446f63fd32e697efb352ccfe06526a95b36ad6d76efef19c5d863d55fa9
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -13052,7 +13076,7 @@ begin
   end if;
   for v_row in
     select x."id" as id, x."tenant_id" as tenant, x."variant_id" as variant, x."location_id" as location,
-      x."document_type" as document_type, x."document_id" as document_id, x."quantity" as quantity, x."allocated" as allocated
+      x."document_type" as document_type, x."document_id" as document_id, x."quantity" as quantity, x."allocated" as allocated, x."fulfilled" as fulfilled
     from "app_private"."stock_allocations" x
     where x."tenant_id" = release_allocations.tenant and x."document_type" = release_allocations.document_type
       and x."document_id" = release_allocations.document_id and x."status" = 'open'
@@ -13063,7 +13087,11 @@ begin
       update "app_private"."stock_levels" x set "reserved" = greatest(x."reserved" + -v_row.allocated, 0), "updated_at" = now()
     where x."variant_id" = v_row.variant and x."location_id" = v_row.location;
     end if;
-    update "app_private"."stock_allocations" x set "allocated" = 0, "status" = 'released', "updated_at" = now() where x."id" = v_row.id;
+    if v_row.fulfilled > 0 then
+      update "app_private"."stock_allocations" x set "allocated" = 0, "quantity" = x."fulfilled", "status" = 'fulfilled', "updated_at" = now() where x."id" = v_row.id;
+    else
+      update "app_private"."stock_allocations" x set "allocated" = 0, "status" = 'released', "updated_at" = now() where x."id" = v_row.id;
+    end if;
     null;
     if v_row.allocated > 0 then
       perform "app_private"."fill_backorders"(v_row.tenant, v_row.variant, v_row.location);
@@ -13119,7 +13147,11 @@ begin
       update "app_private"."stock_levels" x set "reserved" = greatest(x."reserved" + -v_held, 0), "updated_at" = now()
     where x."variant_id" = v_row.variant and x."location_id" = v_row.location;
     end if;
-    update "app_private"."stock_allocations" x set "allocated" = 0, "status" = 'released', "updated_at" = now() where x."id" = v_row.id;
+    if v_row.fulfilled > 0 then
+      update "app_private"."stock_allocations" x set "allocated" = 0, "quantity" = x."fulfilled", "status" = 'fulfilled', "updated_at" = now() where x."id" = v_row.id;
+    else
+      update "app_private"."stock_allocations" x set "allocated" = 0, "status" = 'released', "updated_at" = now() where x."id" = v_row.id;
+    end if;
   else
     v_backorder := v_left - v_row.allocated;
     v_held := greatest(release_allocation.quantity - v_backorder, 0);
@@ -13147,8 +13179,8 @@ grant execute on function "app_private"."release_allocation"(uuid, numeric) to a
 -- Moves an open allocation to another document (a quote that became an order),
 -- keeping what it holds. line_id names the line on the new document. A quantity
 -- below what the allocation has left moves only that much, holding stock first,
--- into a new allocation and leaves the rest where it was. Returns the moved
--- allocation.
+-- into a new allocation and leaves the rest where it was; what was fulfilled
+-- stays with the old document. Returns the moved allocation.
 create or replace function "app_private"."transfer_allocation"(allocation uuid, document_type text, document_id text, line_id text default null, quantity numeric default null)
 returns jsonb
 language plpgsql
@@ -13159,6 +13191,7 @@ as $$
 declare
   v_row record;
   v_left numeric;
+  v_move numeric;
   v_held numeric;
   v_new uuid;
 begin
@@ -13186,19 +13219,22 @@ begin
     and (transfer_allocation.quantity <= 0 or transfer_allocation.quantity > v_left) then
     raise exception 'the quantity must be more than zero and at most what the allocation has left' using errcode = '22023', hint = 'INVENTORY_QUANTITY_INVALID';
   end if;
-  if transfer_allocation.quantity is null or transfer_allocation.quantity = v_left then
+  v_move := coalesce(transfer_allocation.quantity, v_left);
+  v_held := least(v_move, v_row.allocated);
+  if v_move = v_left and v_row.fulfilled = 0 then
     update "app_private"."stock_allocations" x set "document_type" = transfer_allocation.document_type, "document_id" = transfer_allocation.document_id,
       "line_id" = transfer_allocation.line_id, "updated_at" = now()
     where x."id" = v_row.id;
     v_new := v_row.id;
   else
-    v_held := least(transfer_allocation.quantity, v_row.allocated);
     update "app_private"."stock_allocations" x set "allocated" = x."allocated" - v_held,
-      "quantity" = x."quantity" - transfer_allocation.quantity, "updated_at" = now()
+      "quantity" = x."quantity" - v_move,
+      "status" = case when x."quantity" - v_move <= x."fulfilled" then 'fulfilled' else x."status" end,
+      "updated_at" = now()
     where x."id" = v_row.id;
     insert into "app_private"."stock_allocations" ("tenant_id", "variant_id", "location_id", "document_type", "document_id", "line_id", "quantity", "allocated")
     values (v_row.tenant, v_row.variant, v_row.location, transfer_allocation.document_type, transfer_allocation.document_id,
-      transfer_allocation.line_id, transfer_allocation.quantity, v_held)
+      transfer_allocation.line_id, v_move, v_held)
     returning "id" into v_new;
   end if;
   null;
@@ -17548,7 +17584,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:d1c9198c0797af56ee6ecc4751d7ecf28370d518d46d53ddd82c5deefac25d6f
+-- @bsb-hash sha256:3e7526efbc951aa63edb08f69768bf50df9a730a9d68f32ebf7bb8f209e49ed3
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -18877,7 +18913,7 @@ begin
   end if;
   for v_row in
     select x."id" as id, x."tenant_id" as tenant, x."variant_id" as variant, x."location_id" as location,
-      x."document_type" as document_type, x."document_id" as document_id, x."quantity" as quantity, x."allocated" as allocated
+      x."document_type" as document_type, x."document_id" as document_id, x."quantity" as quantity, x."allocated" as allocated, x."fulfilled" as fulfilled
     from "better_supabase"."stock_allocations" x
     where x."tenant_id" = release_allocations.tenant and x."document_type" = release_allocations.document_type
       and x."document_id" = release_allocations.document_id and x."status" = 'open'
@@ -18888,7 +18924,11 @@ begin
       update "better_supabase"."stock_levels" x set "reserved" = greatest(x."reserved" + -v_row.allocated, 0), "updated_at" = now()
     where x."variant_id" = v_row.variant and x."location_id" = v_row.location;
     end if;
-    update "better_supabase"."stock_allocations" x set "allocated" = 0, "status" = 'released', "updated_at" = now() where x."id" = v_row.id;
+    if v_row.fulfilled > 0 then
+      update "better_supabase"."stock_allocations" x set "allocated" = 0, "quantity" = x."fulfilled", "status" = 'fulfilled', "updated_at" = now() where x."id" = v_row.id;
+    else
+      update "better_supabase"."stock_allocations" x set "allocated" = 0, "status" = 'released', "updated_at" = now() where x."id" = v_row.id;
+    end if;
     null;
     if v_row.allocated > 0 then
       perform "better_supabase"."fill_backorders"(v_row.tenant, v_row.variant, v_row.location);
@@ -18944,7 +18984,11 @@ begin
       update "better_supabase"."stock_levels" x set "reserved" = greatest(x."reserved" + -v_held, 0), "updated_at" = now()
     where x."variant_id" = v_row.variant and x."location_id" = v_row.location;
     end if;
-    update "better_supabase"."stock_allocations" x set "allocated" = 0, "status" = 'released', "updated_at" = now() where x."id" = v_row.id;
+    if v_row.fulfilled > 0 then
+      update "better_supabase"."stock_allocations" x set "allocated" = 0, "quantity" = x."fulfilled", "status" = 'fulfilled', "updated_at" = now() where x."id" = v_row.id;
+    else
+      update "better_supabase"."stock_allocations" x set "allocated" = 0, "status" = 'released', "updated_at" = now() where x."id" = v_row.id;
+    end if;
   else
     v_backorder := v_left - v_row.allocated;
     v_held := greatest(release_allocation.quantity - v_backorder, 0);
@@ -18972,8 +19016,8 @@ grant execute on function "better_supabase"."release_allocation"(uuid, numeric) 
 -- Moves an open allocation to another document (a quote that became an order),
 -- keeping what it holds. line_id names the line on the new document. A quantity
 -- below what the allocation has left moves only that much, holding stock first,
--- into a new allocation and leaves the rest where it was. Returns the moved
--- allocation.
+-- into a new allocation and leaves the rest where it was; what was fulfilled
+-- stays with the old document. Returns the moved allocation.
 create or replace function "better_supabase"."transfer_allocation"(allocation uuid, document_type text, document_id text, line_id text default null, quantity numeric default null)
 returns jsonb
 language plpgsql
@@ -18984,6 +19028,7 @@ as $$
 declare
   v_row record;
   v_left numeric;
+  v_move numeric;
   v_held numeric;
   v_new uuid;
 begin
@@ -19011,19 +19056,22 @@ begin
     and (transfer_allocation.quantity <= 0 or transfer_allocation.quantity > v_left) then
     raise exception 'the quantity must be more than zero and at most what the allocation has left' using errcode = '22023', hint = 'INVENTORY_QUANTITY_INVALID';
   end if;
-  if transfer_allocation.quantity is null or transfer_allocation.quantity = v_left then
+  v_move := coalesce(transfer_allocation.quantity, v_left);
+  v_held := least(v_move, v_row.allocated);
+  if v_move = v_left and v_row.fulfilled = 0 then
     update "better_supabase"."stock_allocations" x set "document_type" = transfer_allocation.document_type, "document_id" = transfer_allocation.document_id,
       "line_id" = transfer_allocation.line_id, "updated_at" = now()
     where x."id" = v_row.id;
     v_new := v_row.id;
   else
-    v_held := least(transfer_allocation.quantity, v_row.allocated);
     update "better_supabase"."stock_allocations" x set "allocated" = x."allocated" - v_held,
-      "quantity" = x."quantity" - transfer_allocation.quantity, "updated_at" = now()
+      "quantity" = x."quantity" - v_move,
+      "status" = case when x."quantity" - v_move <= x."fulfilled" then 'fulfilled' else x."status" end,
+      "updated_at" = now()
     where x."id" = v_row.id;
     insert into "better_supabase"."stock_allocations" ("tenant_id", "variant_id", "location_id", "document_type", "document_id", "line_id", "quantity", "allocated")
     values (v_row.tenant, v_row.variant, v_row.location, transfer_allocation.document_type, transfer_allocation.document_id,
-      transfer_allocation.line_id, transfer_allocation.quantity, v_held)
+      transfer_allocation.line_id, v_move, v_held)
     returning "id" into v_new;
   end if;
   null;
@@ -23993,7 +24041,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:6f38017a9d0560dde746c61fb8d2814fb788b0c40eb93a8986e922647d6d2dce
+-- @bsb-hash sha256:cf097c072732d02a33d6059798d42a827bbc2b965e259dec9ac1b56eab2941e9
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -25260,7 +25308,7 @@ begin
   end if;
   for v_row in
     select x."id" as id, x."tenant_id" as tenant, x."variant_id" as variant, x."location_id" as location,
-      x."document_type" as document_type, x."document_id" as document_id, x."quantity" as quantity, x."allocated" as allocated
+      x."document_type" as document_type, x."document_id" as document_id, x."quantity" as quantity, x."allocated" as allocated, x."fulfilled" as fulfilled
     from "better_supabase"."stock_allocations" x
     where x."tenant_id" = release_allocations.tenant and x."document_type" = release_allocations.document_type
       and x."document_id" = release_allocations.document_id and x."status" = 'open'
@@ -25271,7 +25319,11 @@ begin
       update "better_supabase"."stock_levels" x set "reserved" = greatest(x."reserved" + -v_row.allocated, 0), "updated_at" = now()
     where x."variant_id" = v_row.variant and x."location_id" = v_row.location;
     end if;
-    update "better_supabase"."stock_allocations" x set "allocated" = 0, "status" = 'released', "updated_at" = now() where x."id" = v_row.id;
+    if v_row.fulfilled > 0 then
+      update "better_supabase"."stock_allocations" x set "allocated" = 0, "quantity" = x."fulfilled", "status" = 'fulfilled', "updated_at" = now() where x."id" = v_row.id;
+    else
+      update "better_supabase"."stock_allocations" x set "allocated" = 0, "status" = 'released', "updated_at" = now() where x."id" = v_row.id;
+    end if;
     null;
     if v_row.allocated > 0 then
       perform "better_supabase"."fill_backorders"(v_row.tenant, v_row.variant, v_row.location);
@@ -25327,7 +25379,11 @@ begin
       update "better_supabase"."stock_levels" x set "reserved" = greatest(x."reserved" + -v_held, 0), "updated_at" = now()
     where x."variant_id" = v_row.variant and x."location_id" = v_row.location;
     end if;
-    update "better_supabase"."stock_allocations" x set "allocated" = 0, "status" = 'released', "updated_at" = now() where x."id" = v_row.id;
+    if v_row.fulfilled > 0 then
+      update "better_supabase"."stock_allocations" x set "allocated" = 0, "quantity" = x."fulfilled", "status" = 'fulfilled', "updated_at" = now() where x."id" = v_row.id;
+    else
+      update "better_supabase"."stock_allocations" x set "allocated" = 0, "status" = 'released', "updated_at" = now() where x."id" = v_row.id;
+    end if;
   else
     v_backorder := v_left - v_row.allocated;
     v_held := greatest(release_allocation.quantity - v_backorder, 0);
@@ -25355,8 +25411,8 @@ grant execute on function "better_supabase"."release_allocation"(uuid, numeric) 
 -- Moves an open allocation to another document (a quote that became an order),
 -- keeping what it holds. line_id names the line on the new document. A quantity
 -- below what the allocation has left moves only that much, holding stock first,
--- into a new allocation and leaves the rest where it was. Returns the moved
--- allocation.
+-- into a new allocation and leaves the rest where it was; what was fulfilled
+-- stays with the old document. Returns the moved allocation.
 create or replace function "better_supabase"."transfer_allocation"(allocation uuid, document_type text, document_id text, line_id text default null, quantity numeric default null)
 returns jsonb
 language plpgsql
@@ -25367,6 +25423,7 @@ as $$
 declare
   v_row record;
   v_left numeric;
+  v_move numeric;
   v_held numeric;
   v_new uuid;
 begin
@@ -25394,19 +25451,22 @@ begin
     and (transfer_allocation.quantity <= 0 or transfer_allocation.quantity > v_left) then
     raise exception 'the quantity must be more than zero and at most what the allocation has left' using errcode = '22023', hint = 'INVENTORY_QUANTITY_INVALID';
   end if;
-  if transfer_allocation.quantity is null or transfer_allocation.quantity = v_left then
+  v_move := coalesce(transfer_allocation.quantity, v_left);
+  v_held := least(v_move, v_row.allocated);
+  if v_move = v_left and v_row.fulfilled = 0 then
     update "better_supabase"."stock_allocations" x set "document_type" = transfer_allocation.document_type, "document_id" = transfer_allocation.document_id,
       "line_id" = transfer_allocation.line_id, "updated_at" = now()
     where x."id" = v_row.id;
     v_new := v_row.id;
   else
-    v_held := least(transfer_allocation.quantity, v_row.allocated);
     update "better_supabase"."stock_allocations" x set "allocated" = x."allocated" - v_held,
-      "quantity" = x."quantity" - transfer_allocation.quantity, "updated_at" = now()
+      "quantity" = x."quantity" - v_move,
+      "status" = case when x."quantity" - v_move <= x."fulfilled" then 'fulfilled' else x."status" end,
+      "updated_at" = now()
     where x."id" = v_row.id;
     insert into "better_supabase"."stock_allocations" ("tenant_id", "variant_id", "location_id", "document_type", "document_id", "line_id", "quantity", "allocated")
     values (v_row.tenant, v_row.variant, v_row.location, transfer_allocation.document_type, transfer_allocation.document_id,
-      transfer_allocation.line_id, transfer_allocation.quantity, v_held)
+      transfer_allocation.line_id, v_move, v_held)
     returning "id" into v_new;
   end if;
   null;
@@ -29755,7 +29815,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:ba2afc82790c938623e2bc7b82a9ee7255532bfc46cedfeb79cf14ee0dffe4f9
+-- @bsb-hash sha256:509605d153ac72b312488532f9177220f3119060f9b05b454e3142ec408e72bf
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -31084,7 +31144,7 @@ begin
   end if;
   for v_row in
     select x."id" as id, x."org_id" as tenant, x."variant_id" as variant, x."location_id" as location,
-      x."document_type" as document_type, x."document_id" as document_id, x."quantity" as quantity, x."allocated" as allocated
+      x."document_type" as document_type, x."document_id" as document_id, x."quantity" as quantity, x."allocated" as allocated, x."fulfilled" as fulfilled
     from "better_supabase"."stock_allocations" x
     where x."org_id" = release_allocations.tenant and x."document_type" = release_allocations.document_type
       and x."document_id" = release_allocations.document_id and x."status" = 'open'
@@ -31095,7 +31155,11 @@ begin
       update "better_supabase"."stock_levels" x set "reserved" = greatest(x."reserved" + -v_row.allocated, 0), "updated_at" = now()
     where x."variant_id" = v_row.variant and x."location_id" = v_row.location;
     end if;
-    update "better_supabase"."stock_allocations" x set "allocated" = 0, "status" = 'released', "updated_at" = now() where x."id" = v_row.id;
+    if v_row.fulfilled > 0 then
+      update "better_supabase"."stock_allocations" x set "allocated" = 0, "quantity" = x."fulfilled", "status" = 'fulfilled', "updated_at" = now() where x."id" = v_row.id;
+    else
+      update "better_supabase"."stock_allocations" x set "allocated" = 0, "status" = 'released', "updated_at" = now() where x."id" = v_row.id;
+    end if;
     null;
     if v_row.allocated > 0 then
       perform "better_supabase"."fill_backorders"(v_row.tenant, v_row.variant, v_row.location);
@@ -31151,7 +31215,11 @@ begin
       update "better_supabase"."stock_levels" x set "reserved" = greatest(x."reserved" + -v_held, 0), "updated_at" = now()
     where x."variant_id" = v_row.variant and x."location_id" = v_row.location;
     end if;
-    update "better_supabase"."stock_allocations" x set "allocated" = 0, "status" = 'released', "updated_at" = now() where x."id" = v_row.id;
+    if v_row.fulfilled > 0 then
+      update "better_supabase"."stock_allocations" x set "allocated" = 0, "quantity" = x."fulfilled", "status" = 'fulfilled', "updated_at" = now() where x."id" = v_row.id;
+    else
+      update "better_supabase"."stock_allocations" x set "allocated" = 0, "status" = 'released', "updated_at" = now() where x."id" = v_row.id;
+    end if;
   else
     v_backorder := v_left - v_row.allocated;
     v_held := greatest(release_allocation.quantity - v_backorder, 0);
@@ -31179,8 +31247,8 @@ grant execute on function "better_supabase"."release_allocation"(uuid, numeric) 
 -- Moves an open allocation to another document (a quote that became an order),
 -- keeping what it holds. line_id names the line on the new document. A quantity
 -- below what the allocation has left moves only that much, holding stock first,
--- into a new allocation and leaves the rest where it was. Returns the moved
--- allocation.
+-- into a new allocation and leaves the rest where it was; what was fulfilled
+-- stays with the old document. Returns the moved allocation.
 create or replace function "better_supabase"."transfer_allocation"(allocation uuid, document_type text, document_id text, line_id text default null, quantity numeric default null)
 returns jsonb
 language plpgsql
@@ -31191,6 +31259,7 @@ as $$
 declare
   v_row record;
   v_left numeric;
+  v_move numeric;
   v_held numeric;
   v_new uuid;
 begin
@@ -31218,19 +31287,22 @@ begin
     and (transfer_allocation.quantity <= 0 or transfer_allocation.quantity > v_left) then
     raise exception 'the quantity must be more than zero and at most what the allocation has left' using errcode = '22023', hint = 'INVENTORY_QUANTITY_INVALID';
   end if;
-  if transfer_allocation.quantity is null or transfer_allocation.quantity = v_left then
+  v_move := coalesce(transfer_allocation.quantity, v_left);
+  v_held := least(v_move, v_row.allocated);
+  if v_move = v_left and v_row.fulfilled = 0 then
     update "better_supabase"."stock_allocations" x set "document_type" = transfer_allocation.document_type, "document_id" = transfer_allocation.document_id,
       "line_id" = transfer_allocation.line_id, "updated_at" = now()
     where x."id" = v_row.id;
     v_new := v_row.id;
   else
-    v_held := least(transfer_allocation.quantity, v_row.allocated);
     update "better_supabase"."stock_allocations" x set "allocated" = x."allocated" - v_held,
-      "quantity" = x."quantity" - transfer_allocation.quantity, "updated_at" = now()
+      "quantity" = x."quantity" - v_move,
+      "status" = case when x."quantity" - v_move <= x."fulfilled" then 'fulfilled' else x."status" end,
+      "updated_at" = now()
     where x."id" = v_row.id;
     insert into "better_supabase"."stock_allocations" ("org_id", "variant_id", "location_id", "document_type", "document_id", "line_id", "quantity", "allocated")
     values (v_row.tenant, v_row.variant, v_row.location, transfer_allocation.document_type, transfer_allocation.document_id,
-      transfer_allocation.line_id, transfer_allocation.quantity, v_held)
+      transfer_allocation.line_id, v_move, v_held)
     returning "id" into v_new;
   end if;
   null;

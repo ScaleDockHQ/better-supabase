@@ -225,6 +225,10 @@ const NAMES: BlockSqlNames = {
     "purchaseOrderFunctions",
     "repeatPurchaseVariants",
     "defaultCountLocation",
+    "uncheckedAllocations",
+    "releasedAllocations",
+    "transferBackorders",
+    "mergeTransfers",
   ],
   hooks: [
     "before_stock_adjust",
@@ -704,6 +708,20 @@ const ALLOCATION_CONTRACT: readonly BlockSqlContractFunction[] = [
   },
 ];
 
+/** The entry points `uncheckedAllocations` adds, for the app's own SQL. */
+const UNCHECKED_ALLOCATION_CONTRACT: readonly BlockSqlContractFunction[] = [
+  {
+    name: "release_allocation_unchecked",
+    args: ["uuid", "numeric"],
+    returns: "jsonb",
+  },
+  {
+    name: "transfer_allocation_unchecked",
+    args: ["uuid", "text", "text", "text", "numeric"],
+    returns: "jsonb",
+  },
+];
+
 function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
   const transfers = ctx.hasTable("transfers") && ctx.hasTable("transferLines");
 
@@ -816,6 +834,9 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
     { name: "expire_lots", args: ["{id}", "date"], returns: "integer" },
     { name: "stock_valuation", args: ["uuid"], returns: "jsonb" },
     ...(ctx.hasTable("allocations") ? ALLOCATION_CONTRACT : []),
+    ...(ctx.hasTable("allocations") && ctx.flag("uncheckedAllocations", false)
+      ? UNCHECKED_ALLOCATION_CONTRACT
+      : []),
     ...(transfers
       ? [
           {

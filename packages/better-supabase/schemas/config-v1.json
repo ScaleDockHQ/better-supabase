@@ -6897,7 +6897,23 @@
                 "type": "boolean",
                 "default": false
               },
-              "defaultCountLocation": {}
+              "defaultCountLocation": {},
+              "uncheckedAllocations": {
+                "type": "boolean",
+                "default": false
+              },
+              "releasedAllocations": {
+                "type": "string",
+                "default": "keep"
+              },
+              "transferBackorders": {
+                "type": "boolean",
+                "default": true
+              },
+              "mergeTransfers": {
+                "type": "boolean",
+                "default": false
+              }
             }
           }
         }
