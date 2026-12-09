@@ -4,7 +4,13 @@ import type { BlockSqlRead } from "../reads.ts";
 
 import { declareRead } from "../reads.ts";
 import { userGrant } from "../shared.ts";
-import { columns } from "./inventory-stock.ts";
+
+// A local accessor, not inventory-stock's: the block client imports this file
+// for its read shapes and would carry the stock functions along.
+const columns =
+  (ctx: BlockSqlContext, table: string) =>
+  (column: string): string =>
+    ctx.col(table, column);
 
 /** What `inventory_overview` returns. */
 export const INVENTORY_OVERVIEW_RESULT: ReadType = {
@@ -16,6 +22,21 @@ export const INVENTORY_OVERVIEW_RESULT: ReadType = {
       locationId: "text",
       onHand: "text",
       available: "text",
+      reorderPoint: "text",
+      reorderQuantity: "text?",
+      maxLevel: "text?",
+      supplierType: "text?",
+      supplierId: "text?",
+      suggestedQuantity: "text?",
+    },
+  ],
+  lowVariantCount: "number",
+  lowVariants: [
+    {
+      variantId: "text",
+      onHand: "text",
+      available: "text",
+      incoming: "text",
       reorderPoint: "text",
       reorderQuantity: "text?",
       maxLevel: "text?",
@@ -53,6 +74,24 @@ export interface InventoryLowStock {
   readonly supplierId: string | null;
 }
 
+/**
+ * A variant at or below its variant-wide reorder point (`options.reorder:
+ * "variant"`). Quantities are summed over the variant's locations.
+ */
+export interface InventoryLowVariant {
+  readonly variantId: string;
+  readonly onHand: string;
+  readonly available: string;
+  readonly incoming: string;
+  readonly reorderPoint: string;
+  /** What to order: up to the maximum, else the reorder quantity. */
+  readonly suggestedQuantity: string | null;
+  readonly reorderQuantity: string | null;
+  readonly maxLevel: string | null;
+  readonly supplierType: string | null;
+  readonly supplierId: string | null;
+}
+
 export interface InventoryExpiringLot {
   readonly lotId: string;
   readonly code: string;
@@ -70,6 +109,13 @@ export interface InventoryOverview {
   readonly lowStockCount: number;
   /** The emptiest levels first, up to `limit`. */
   readonly lowStock: readonly InventoryLowStock[];
+  /**
+   * All variants at or below their variant-wide reorder point; 0 without
+   * `options.reorder: "variant"`.
+   */
+  readonly lowVariantCount: number;
+  /** The emptiest of those variants first, up to `limit`. */
+  readonly lowVariants: readonly InventoryLowVariant[];
   /** Lots with stock that expire within `expiryDays`, soonest first. */
   readonly expiring: readonly InventoryExpiringLot[];
 }
@@ -84,8 +130,8 @@ export const INVENTORY_READS: readonly BlockSqlRead[] = [
       expiryDays: { param: "expiry_days", type: "int", optional: true },
     },
     INVENTORY_OVERVIEW_RESULT,
-    "The stock page in one call: how many levels exist, the levels at or below their reorder point and the lots that expire soon.",
-    ["levels", "lots", "buckets"],
+    "The stock page in one call: how many levels exist, the levels and variants at or below their reorder point and the lots that expire soon.",
+    ["levels", "lots", "buckets", "variantReorder"],
   ),
 ];
 
@@ -93,7 +139,8 @@ export const INVENTORY_READS: readonly BlockSqlRead[] = [
  * The reorder fields of a level row: the quantity, maximum and supplier, and
  * what to order while the level is at or below its reorder point. The maximum
  * orders up to it, less what is available and incoming; without one the reorder
- * quantity is the suggestion.
+ * quantity is the suggestion (`greatest` skips a null, so the maximum is
+ * checked first).
  */
 export function reorderJson(ctx: BlockSqlContext, alias: string): string {
   const lv = columns(ctx, "levels");
@@ -106,7 +153,7 @@ export function reorderJson(ctx: BlockSqlContext, alias: string): string {
     : "null::numeric";
 
   const suggested = `case when ${alias}.${lv("reorderPoint")} is not null and ${alias}.${lv("available")} <= ${alias}.${lv("reorderPoint")}
-      then coalesce(greatest(${max} - ${alias}.${lv("available")} - ${alias}.${lv("incoming")}, 0), ${alias}.${lv("reorderQuantity")}) end`;
+      then case when ${max} is not null then greatest(${max} - ${alias}.${lv("available")} - ${alias}.${lv("incoming")}, 0) else ${alias}.${lv("reorderQuantity")} end end`;
 
   return `'reorderQuantity', ${alias}.${lv("reorderQuantity")}::text, 'maxLevel', ${max}::text,
     'supplierType', ${col("reorderSupplierType")}, 'supplierId', ${col("reorderSupplierId")},
@@ -127,7 +174,9 @@ export function inventoryReads(ctx: BlockSqlContext): string {
 
   return `
 -- The stock page in one call: the level count, the levels at or below their
--- reorder point (the emptiest first) and the lots that expire soon.
+-- reorder point (the emptiest first), the variants at or below their
+-- variant-wide point (stock summed over the locations) and the lots that
+-- expire soon.
 create or replace function ${fn}(tenant ${ctx.idType}, row_limit integer default 20, expiry_days integer default 30)
 returns jsonb
 language plpgsql
@@ -139,6 +188,8 @@ declare
   v_low jsonb;
   v_low_count integer;
   v_level_count integer;
+  v_low_variants jsonb;
+  v_low_variant_count integer;
   v_expiring jsonb;
 begin
   select count(*)::integer into v_level_count
@@ -163,6 +214,8 @@ begin
     limit greatest(coalesce(inventory_overview.row_limit, 20), 0)
   ) x;
 
+  ${lowVariantsSql(ctx, "inventory_overview")}
+
   ${
     ctx.hasTable("lots") && ctx.hasTable("buckets")
       ? `select coalesce(jsonb_agg(jsonb_build_object(
@@ -175,7 +228,8 @@ begin
   }
 
   return jsonb_build_object('levelCount', v_level_count, 'lowStockCount', v_low_count,
-    'lowStock', v_low, 'expiring', v_expiring);
+    'lowStock', v_low, 'lowVariantCount', v_low_variant_count, 'lowVariants', v_low_variants,
+    'expiring', v_expiring);
 end;
 $$;
 ${userGrant(`${fn}(${ctx.idType}, integer, integer)`)}
@@ -265,4 +319,54 @@ as $$
 $$;
 ${userGrant(`${ctx.fn("list_inventory_movements")}(${ctx.idType}, uuid, uuid, uuid, uuid, text, text, integer, integer)`)}
 `;
+}
+
+/**
+ * PL/pgSQL for `inventory_overview` that fills `v_low_variant_count` and
+ * `v_low_variants`: the variants whose summed available stock is at or below
+ * their variant-wide point, the emptiest first. Zero and empty without the
+ * table.
+ */
+function lowVariantsSql(ctx: BlockSqlContext, fn: string): string {
+  if (!ctx.hasTable("variantReorder")) {
+    return `v_low_variant_count := 0;
+  v_low_variants := '[]'::jsonb;`;
+  }
+
+  const lv = columns(ctx, "levels");
+  const r = columns(ctx, "variantReorder");
+  const has = (column: string): boolean => ctx.has("variantReorder", column);
+
+  const pick = (column: string, type: string): string =>
+    has(column) ? `r.${r(column)}` : `null::${type}`;
+
+  const totals = `(
+    select ${pick("reorderPoint", "numeric")} as reorder_point, ${pick("reorderQuantity", "numeric")} as reorder_quantity,
+      ${pick("maxLevel", "numeric")} as max_level, ${pick("reorderSupplierType", "text")} as supplier_type,
+      ${pick("reorderSupplierId", "text")} as supplier_id,
+      r.${r("variant")} as variant, coalesce(sum(y.${lv("onHand")}), 0) as on_hand,
+      coalesce(sum(y.${lv("available")}), 0) as available, coalesce(sum(y.${lv("incoming")}), 0) as incoming
+    from ${ctx.table("variantReorder")} r
+    left join ${ctx.table("levels")} y on y.${lv("tenant")} = r.${r("tenant")} and y.${lv("variant")} = r.${r("variant")}
+    where r.${r("tenant")} = ${fn}.tenant and r.${r("reorderPoint")} is not null
+    group by 1, 2, 3, 4, 5, 6
+  )`;
+
+  return `select count(*)::integer into v_low_variant_count
+  from ${totals} t where t.available <= t.reorder_point;
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+      'variantId', t.variant, 'onHand', t.on_hand::text, 'available', t.available::text,
+      'incoming', t.incoming::text, 'reorderPoint', t.reorder_point::text,
+      'reorderQuantity', t.reorder_quantity::text, 'maxLevel', t.max_level::text,
+      'supplierType', t.supplier_type, 'supplierId', t.supplier_id,
+      'suggestedQuantity', (case when t.max_level is not null then greatest(t.max_level - t.available - t.incoming, 0) else t.reorder_quantity end)::text)
+    order by t.available - t.reorder_point, t.variant), '[]'::jsonb)
+  into v_low_variants
+  from (
+    select * from ${totals} t
+    where t.available <= t.reorder_point
+    order by t.available - t.reorder_point, t.variant
+    limit greatest(coalesce(${fn}.row_limit, 20), 0)
+  ) t;`;
 }

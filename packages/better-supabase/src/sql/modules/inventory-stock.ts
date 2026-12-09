@@ -9,6 +9,7 @@ import {
   writeExtraColumns,
 } from "../shared.ts";
 import { variantTracked } from "./catalog-tracking.ts";
+import { variantReorderBranch, variantThreshold } from "./inventory-reorder.ts";
 
 export interface InventoryNames {
   /** The block's scope checks. */
@@ -180,7 +181,8 @@ function variantCheck(
 
 /**
  * Records `stock.reorder_point_reached` when available drops to the reorder
- * point.
+ * point, and once more without a location when the variant's stock summed over
+ * its locations drops to its variant-wide point.
  */
 export function threshold(
   ctx: BlockSqlContext,
@@ -207,7 +209,7 @@ export function threshold(
 
   return `if ${values.point} is not null and ${values.before} > ${values.point} and ${values.after} <= ${values.point} then
     ${record}
-  end if;`;
+  end if;${variantThreshold(ctx, values)}`;
 }
 
 /** Loads a location's tenant into `v_tenant`, raising when it doesn't exist. */
@@ -357,6 +359,28 @@ export function stockFunctions(
   const k = columns(ctx, "buckets");
   const reasons = ADJUST_REASONS.map((reason) => `'${reason}'`).join(", ");
 
+  // A null location writes the variant-wide setting (options.reorder "variant").
+  const variant = (
+    name: string,
+    check: string,
+    set: readonly (readonly [string, string])[],
+  ): string =>
+    variantReorderBranch(
+      ctx,
+      (tenant) => guard(names.scope, names.manage, tenant),
+      name,
+      check,
+      set,
+    );
+
+  const pointCheck = `if set_reorder_point.reorder_point < 0 then
+    ${fail("INVENTORY_QUANTITY_INVALID", "the reorder point must be zero or more", "22023")}
+  end if;`;
+
+  const quantityCheck = `if set_reorder_quantity.reorder_quantity is not null and set_reorder_quantity.reorder_quantity <= 0 then
+    ${fail("INVENTORY_QUANTITY_INVALID", "the quantity must be greater than zero", "22023")}
+  end if;`;
+
   return `
 -- Adds or removes stock at a location through the ledger. detail names the
 -- bin, lot, serial numbers or unit cost, as for move_stock. Returns the
@@ -471,12 +495,10 @@ declare
   v_tenant ${ctx.idType};
   v_active boolean;
 begin
-  ${getLocation(ctx, "set_reorder_point.location")}
+  ${variant("set_reorder_point", pointCheck, [["reorderPoint", "set_reorder_point.reorder_point"]])}${getLocation(ctx, "set_reorder_point.location")}
   ${guard(names.scope, names.manage, "v_tenant")}
   ${variantCheck(ctx, "set_reorder_point.variant", "v_tenant")}
-  if set_reorder_point.reorder_point < 0 then
-    ${fail("INVENTORY_QUANTITY_INVALID", "the reorder point must be zero or more", "22023")}
-  end if;
+  ${pointCheck}
   insert into ${levels} as x (${lv("tenant")}, ${lv("variant")}, ${lv("location")}, ${lv("reorderPoint")})
   values (v_tenant, set_reorder_point.variant, set_reorder_point.location, set_reorder_point.reorder_point)
   on conflict (${lv("variant")}, ${lv("location")}) do update
@@ -496,12 +518,10 @@ declare
   v_tenant ${ctx.idType};
   v_active boolean;
 begin
-  ${getLocation(ctx, "set_reorder_quantity.location")}
+  ${variant("set_reorder_quantity", quantityCheck, [["reorderQuantity", "set_reorder_quantity.reorder_quantity"]])}${getLocation(ctx, "set_reorder_quantity.location")}
   ${guard(names.scope, names.manage, "v_tenant")}
   ${variantCheck(ctx, "set_reorder_quantity.variant", "v_tenant")}
-  if set_reorder_quantity.reorder_quantity is not null and set_reorder_quantity.reorder_quantity <= 0 then
-    ${fail("INVENTORY_QUANTITY_INVALID", "the quantity must be greater than zero", "22023")}
-  end if;
+  ${quantityCheck}
   insert into ${levels} as x (${lv("tenant")}, ${lv("variant")}, ${lv("location")}, ${lv("reorderQuantity")})
   values (v_tenant, set_reorder_quantity.variant, set_reorder_quantity.location, set_reorder_quantity.reorder_quantity)
   on conflict (${lv("variant")}, ${lv("location")}) do update
@@ -539,7 +559,7 @@ declare
   v_tenant ${ctx.idType};
   v_active boolean;
 begin
-  ${getLocation(ctx, `${name}.location`)}
+  ${variantReorderBranch(ctx, (tenant) => guard(names.scope, names.manage, tenant), name, check, set)}${getLocation(ctx, `${name}.location`)}
   ${guard(names.scope, names.manage, "v_tenant")}
   ${variantCheck(ctx, `${name}.variant`, "v_tenant")}
   ${check}

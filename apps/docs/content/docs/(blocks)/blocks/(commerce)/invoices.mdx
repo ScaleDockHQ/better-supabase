@@ -456,6 +456,14 @@ export default defineConfig({
 });
 ```
 
+The match compares a bill line with the order lines of the same variant,
+which it reads from the line's product id. When your bill lines keep the
+product and the variant in separate columns of a table of your own, name the
+variant column with `options.matchVariantColumn`, such as `"variant_id"`. The
+lines table must be mapped (`tables.lines`), and the column must exist on it.
+See [purchase orders you write yourself](/docs/blocks/inventory#purchase-orders-you-write-yourself)
+for order tables with their own statuses and without the block's functions.
+
 ### Credit limits
 
 With the [contacts](/docs/blocks/contacts) block installed, issuing a sales

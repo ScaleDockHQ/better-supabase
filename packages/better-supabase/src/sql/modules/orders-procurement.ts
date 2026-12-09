@@ -2,6 +2,7 @@ import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
 import type { OrdersNames } from "./orders-shared.ts";
 
 import { fail, userGrant } from "../shared.ts";
+import { purchaseOrderWrites } from "./inventory-purchase-lines.ts";
 import { locationsOf } from "./inventory-stock.ts";
 import { linked } from "./manufacturing-sql.ts";
 import { columns } from "./orders-shared.ts";
@@ -46,11 +47,7 @@ export function orderCreditSql(ctx: BlockSqlContext): string {
 const dropShips = (ctx: BlockSqlContext): boolean => {
   const inventory = linked(ctx, "inventory");
 
-  return (
-    inventory !== undefined &&
-    inventory.hasTable("purchaseOrders") &&
-    inventory.hasTable("purchaseOrderLines")
-  );
+  return inventory !== undefined && purchaseOrderWrites(inventory);
 };
 
 /**

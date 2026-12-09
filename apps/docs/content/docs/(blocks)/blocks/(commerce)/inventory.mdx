@@ -222,6 +222,48 @@ suggestion is the maximum less what is available and incoming, or the reorder
 quantity without a maximum; otherwise it is null. A levels table of your own
 can map the three columns to `null`, and the two functions are left out.
 
+### One reorder point per variant
+
+Set `reorder: "variant"` to also keep one reorder setting per variant across
+all its locations, compared with the variant's available stock summed over the
+locations. The setters write it when the location is `null`:
+
+```ts title="better-supabase.config.ts"
+blocks: [{ block: "inventory", options: { reorder: "variant" } }],
+```
+
+```ts
+await inventory
+  .setReorderPoint({ variantId, locationId: null, reorderPoint: 10 })
+  .orThrow();
+await inventory
+  .setReorderQuantity({ variantId, locationId: null, reorderQuantity: 20 })
+  .orThrow();
+```
+
+The setting lives in `stock_reorder_settings` (one row per variant, readable
+by `inventory.read`, written by `inventory.manage` through the same four
+setters). A location's own setting decides that level, and the variant-wide
+setting decides the variant as a whole; neither falls back to the other. So a
+level's status, `lowStock`, `lowStockCount` and `inventory_status_counts` read
+only the levels' own points, while `variantPage` rows (`reorderPoint`,
+`suggestedQuantity` and `status`), the overview's `lowVariants` and
+`lowVariantCount` and a `stock.reorder_point_reached` event without a
+`locationId` read only the variant-wide one. The event fires when a movement
+or reservation takes the summed stock to the point. It is best effort: two
+transactions that change the same variant at two locations at the same time
+each sum the stock without the other's change, so that crossing can record the
+event twice or not at all. The reads compute the sum when they run and are
+always exact, so a job that must not miss a low variant reads `lowVariants`
+(ADR 1324). Without the
+option nothing changes: the table isn't created, a `null` location fails with
+`INVENTORY_LOCATION_NOT_FOUND` as before, `lowVariants` is empty and a variant
+row's reorder fields are `null`. A table of your own can take the settings
+through `tables.variantReorder`, and may map `reorderQuantity`, `maxLevel` and
+the supplier columns to `null`. The block adds a unique index on its variant
+column, since the setters upsert one row per variant; a table that already
+holds two rows for one variant fails that migration until they are merged.
+
 A catalog variant or product with stock history can't be deleted
 (`CATALOG_VARIANT_IN_USE`, `CATALOG_PRODUCT_IN_USE`); archive it instead.
 
@@ -600,7 +642,7 @@ A count without `locationId` or `location` goes to the organization's only activ
 
 ## Stock overview
 
-`overview({ organizationId, limit?, expiryDays? })` reads the stock page in one call from the SQL function `inventory_overview`: `levelCount`, the levels at or below their reorder point (`lowStockCount` counts all of them, `lowStock` lists the emptiest `limit`, default 20), and the lots with stock that expire within `expiryDays` (default 30), soonest first. Quantities are text, in each variant's unit. The function runs as the caller, so row security decides which levels are counted, and it reads lots through `expiring_lots`, which checks the `inventory.read` permission. `levelPage({ organizationId, filters })` returns on hand, allocated, available, incoming, the reorder point and a status (`in_stock`, `low` or `out`), and `filters: { variantId: [...] }` reads a page of products in one query. `movementPage({ organizationId, filters })` pages ledger movements of kind `stock.%`, newest first, filtered by `kind`, `variantId`, `productId`, `locationId`, `binId`, `lotId`, `documentType` and `documentId`. `inventory_status_counts` counts in-stock, low and out. Open purchase orders already add their remaining quantity to `stock_levels.incoming`.
+`overview({ organizationId, limit?, expiryDays? })` reads the stock page in one call from the SQL function `inventory_overview`: `levelCount`, the levels at or below their reorder point (`lowStockCount` counts all of them, `lowStock` lists the emptiest `limit`, default 20), the variants at or below their [variant-wide point](#one-reorder-point-per-variant) (`lowVariantCount` and `lowVariants`), and the lots with stock that expire within `expiryDays` (default 30), soonest first. Quantities are text, in each variant's unit. The function runs as the caller, so row security decides which levels are counted, and it reads lots through `expiring_lots`, which checks the `inventory.read` permission. `levelPage({ organizationId, filters })` returns on hand, allocated, available, incoming, the reorder point and a status (`in_stock`, `low` or `out`), and `filters: { variantId: [...] }` reads a page of products in one query. `movementPage({ organizationId, filters })` pages ledger movements of kind `stock.%`, newest first, filtered by `kind`, `variantId`, `productId`, `locationId`, `binId`, `lotId`, `documentType` and `documentId`. `inventory_status_counts` counts in-stock, low and out. Open purchase orders already add their remaining quantity to `stock_levels.incoming`.
 
 ```ts
 const stock = await db.$blocks.inventory
@@ -625,7 +667,7 @@ const history = await db.$blocks.inventory
 | Event                                                                          | When                                             |
 | ------------------------------------------------------------------------------ | ------------------------------------------------ |
 | `stock.adjusted`                                                               | `adjustStock` and `countStock`                   |
-| `stock.reorder_point_reached`                                                  | Available stock drops to the reorder point       |
+| `stock.reorder_point_reached`                                                  | Available stock drops to a reorder point         |
 | `reservation.created`, `reservation.committed`                                 | `reserve`, `commitReservation`                   |
 | `reservation.released`                                                         | A release, with `reason` `released` or `expired` |
 | `allocation.created`, `allocation.filled`, `allocation.released`               | `allocate`, a backorder filled, a release        |
@@ -658,6 +700,73 @@ serials, buckets and allocations (`items`, `bins`, `lots`, `serials`,
 and their functions are left out. Map them to your own purchase order tables
 instead, and the invoices block's [three-way match](/docs/blocks/invoices#the-three-way-match)
 reads your order lines.
+
+### Purchase orders you write yourself
+
+An app that keeps its own purchase order workflow sets
+`purchaseOrderFunctions: false`. The block then renders none of its purchase
+order functions (save, place, receive, cancel, requisitions, the orders
+block's drop ship and the manufacturing block's purchase orders), and only
+reads the mapped tables: the three-way match and the purchase order document
+work over your rows. Without the functions, `location`, `supplierType`,
+`supplierId`, `expectedAt`, `note` and `placedAt` can be mapped to `null`
+(with the functions on, mapping one of them to `null` fails at render time),
+and so can `number` and the other optional columns:
+
+```ts title="better-supabase.config.ts"
+blocks: [
+  {
+    block: "inventory",
+    options: { purchaseOrderFunctions: false },
+    tables: {
+      purchaseOrders: "public.purchase_orders",
+      purchaseOrderLines: "public.purchase_order_lines",
+      purchaseOrderTaxLines: null,
+    },
+    columns: {
+      purchaseOrders: {
+        tenant: "organization_id",
+        location: null,
+        supplierType: null,
+        supplierId: null,
+        number: null,
+        expectedAt: null,
+        note: null,
+        placedAt: "sent_at",
+      },
+      purchaseOrderLines: {
+        tenant: "organization_id",
+        unitCost: "unit_cost_cents",
+        taxCode: null,
+        taxRateBps: null,
+      },
+    },
+    values: {
+      purchaseOrders: {
+        status: {
+          ordered: "sent",
+          received: ["received", "closed"],
+          cancelled: "canceled",
+        },
+      },
+    },
+  },
+  { block: "invoices", options: { matchVariantColumn: "variant_id" } },
+],
+```
+
+`values` maps the block's status labels to yours: the first value of a list is
+the one the block writes and every value reads as the label, so `closed` reads
+as `received`. The status column may be an enum. The match sums the lines of
+one variant, so an order can repeat a variant on several lines, and the
+invoices block's `matchVariantColumn` names the variant column of a bill lines
+table that keeps product and variant apart (the match uses the line's product
+id otherwise).
+
+The block's own lines table has a unique key on order and variant. Set
+`repeatPurchaseVariants: true` to drop it, so `savePurchaseOrder` accepts a
+variant on several lines; placing and cancelling an order sum its lines per
+variant either way.
 
 ## Not included
 
