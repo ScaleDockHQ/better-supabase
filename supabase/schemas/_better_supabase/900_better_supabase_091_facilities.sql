@@ -1,6 +1,6 @@
 -- better-supabase module: facilities
 -- @bsb-block facilities@10 managed tasks
--- @bsb-hash sha256:7ef4a836ec0e8994648ff4d4e89f21d840000595eb3ce7a00ba55d54a33809a1
+-- @bsb-hash sha256:d36437343f85ff5d5ff7a6b75339261c31ee8fb89302b16d34b2f681e3838728
 -- @bsb-names facilities task=maintenance_request/maintenance_requests project=maintenance_project/maintenance_projects
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -53,7 +53,7 @@ grant select on "better_supabase"."maintenance_requests" to authenticated;
 grant all on "better_supabase"."maintenance_requests" to service_role;
 create policy bsb_maintenance_requests_read on "better_supabase"."maintenance_requests"
   for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('facilities.read'))));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('facilities.read'))) or "id" = any(array(select r::uuid from better_supabase.shared_record_ids('maintenance_request', 'read') r)));
 
 create table "better_supabase"."maintenance_request_assignees" (
   "tenant_id" uuid not null,
@@ -2752,7 +2752,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."maintenance_requests
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('facilities.read'))))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('facilities.read'))) or "id" = any(array(select r::uuid from better_supabase.shared_record_ids('maintenance_request', 'read') r)))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."maintenance_requests" as restrictive
   for insert to public

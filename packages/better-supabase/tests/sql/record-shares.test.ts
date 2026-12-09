@@ -49,7 +49,12 @@ describe("record-shares", () => {
   });
 
   it("opts in the tasks entity with permissive read and write-level update policies", () => {
-    expect(sql).toContain("create policy bsb_record_shares_read on");
+    // Tasks folds the read share into its own read policy: one permissive
+    // select policy per table. The update policy is the module's.
+    expect(sql).toMatch(/shared_record_ids"?\('task', 'read'\)/);
+    expect(sql).not.toMatch(
+      /bsb_record_shares_read on "better_supabase"\."tasks"/,
+    );
     expect(sql).toContain("create policy bsb_record_shares_write on");
     expect(sql).toMatch(/shared_record_ids"?\('task', 'write'\)/);
   });

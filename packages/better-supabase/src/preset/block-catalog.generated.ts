@@ -5572,7 +5572,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "integrates": [
         "outbox",
         "audit",
-        "subjects"
+        "subjects",
+        "tasks"
       ],
       "modes": [
         "managed",

@@ -12794,7 +12794,8 @@ export const PRESET_CATALOG: PresetCatalog = {
       "integrates": [
         "outbox",
         "audit",
-        "subjects"
+        "subjects",
+        "tasks"
       ],
       "manifest": "permissions",
       "scopes": [

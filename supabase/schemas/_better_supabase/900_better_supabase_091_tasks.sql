@@ -1,6 +1,6 @@
 -- better-supabase module: tasks
 -- @bsb-block tasks@10 managed
--- @bsb-hash sha256:4e482fa20cad9689df920caf5651a6eb364a4a0a55e515291202d77e2fa22c11
+-- @bsb-hash sha256:6ab6d18d583d8652980fd720dbb5810d3951d22f51f0caa7c493ccb860ec3466
 -- @bsb-names tasks task=work_item/work_items project=work_project/work_projects
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -110,7 +110,7 @@ grant select on "better_supabase"."work_items" to authenticated;
 grant all on "better_supabase"."work_items" to service_role;
 create policy bsb_work_items_read on "better_supabase"."work_items"
   for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tasks.read'))));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tasks.read'))) or "id" = any(array(select r::uuid from better_supabase.shared_record_ids('work_item', 'read') r)));
 
 create table "better_supabase"."work_item_assignees" (
   "tenant_id" uuid not null,
@@ -3752,7 +3752,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."work_items" as restr
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tasks.read'))))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tasks.read'))) or "id" = any(array(select r::uuid from better_supabase.shared_record_ids('work_item', 'read') r)))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."work_items" as restrictive
   for insert to public

@@ -3432,7 +3432,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@10 managed
--- @bsb-hash sha256:7c770b11a4a3fd3745649298ede9d5f37c83d9bb2874022b4384946ee330d30d
+-- @bsb-hash sha256:bea6d28a2632ac7142043364acd3188497855b2ec89afe4d82650543135435b4
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3541,7 +3541,7 @@ grant select on "better_supabase"."tasks" to authenticated;
 grant all on "better_supabase"."tasks" to service_role;
 create policy bsb_tasks_read on "better_supabase"."tasks"
   for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tasks.read'))));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tasks.read'))) or "id" = any(array(select r::uuid from better_supabase.shared_record_ids('task', 'read') r)));
 
 create table "better_supabase"."task_assignees" (
   "tenant_id" uuid not null,
@@ -7183,7 +7183,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."tasks" as restrictiv
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tasks.read'))))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tasks.read'))) or "id" = any(array(select r::uuid from better_supabase.shared_record_ids('task', 'read') r)))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."tasks" as restrictive
   for insert to public

@@ -14,6 +14,7 @@ import { fail, SERVICE_CALLER, userGrant } from "../shared.ts";
 import { subjectTenant } from "../subject-check-sql.ts";
 import { moveSubjectRows, subjectMergeHandler } from "../subject-merge-sql.ts";
 import { lockModuleTable } from "./over-app.ts";
+import { taskType } from "./tasks.ts";
 
 const PAYLOAD = [
   "organizationId",
@@ -110,6 +111,12 @@ function build(ctx: BlockSqlContext): string {
   const allowed = (tenant: string, key: string): string =>
     `(${SERVICE_CALLER} or ${ctx.scope.can(tenant, key)})`;
 
+  // A block that folds the share into its own read policy (tasks) keeps one
+  // permissive select policy per table.
+  const folded = new Set(
+    ctx.installed("tasks") ? [taskType(ctx.of("tasks"))] : [],
+  );
+
   const policies = shareable
     .map(({ subject }) => {
       const target = subject.qualified;
@@ -117,9 +124,13 @@ function build(ctx: BlockSqlContext): string {
       const ids = (level: string): string =>
         `${subject.id} = any(array(select better_supabase.try_column_type(r, (null::${target}).${subject.id}) from ${fn("shared_record_ids")}(${sqlString(subject.type)}, '${level}') r))`;
 
-      return `drop policy if exists ${index("read")} on ${target};
+      const read = folded.has(subject.type)
+        ? ""
+        : `drop policy if exists ${index("read")} on ${target};
 ${renderPolicy(makePolicy({ table: target, name: index("read"), command: "select", roles: ["authenticated"], using: ids("read") }), { target })}
-drop policy if exists ${index("write")} on ${target};
+`;
+
+      return `${read}drop policy if exists ${index("write")} on ${target};
 ${renderPolicy(makePolicy({ table: target, name: index("write"), command: "update", roles: ["authenticated"], using: ids("write"), check: ids("write") }), { target })}`;
     })
     .join("\n");
@@ -396,7 +407,7 @@ export const RECORD_SHARES: BlockSqlDefinition = {
   description:
     "Internal per-record shares: a member of the organization reads or changes one record without holding the role that would let them, never deletes it, and never across organizations. Works with the built-in permissions and with any authorization provider.",
   requires: ["memberships", "permissions"],
-  integrates: ["outbox", "audit", "subjects"],
+  integrates: ["outbox", "audit", "subjects", "tasks"],
   target: "schema",
   modes: ["managed", "custom"],
   names: NAMES,

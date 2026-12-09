@@ -14,6 +14,7 @@ import { sqlString, sqlIdent } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { declareRead } from "../reads.ts";
 import { entityType } from "../resolved-names.ts";
+import { orShared } from "../scope.ts";
 import { searchColumnSql } from "../search-column.ts";
 import { fail, schemaPreamble, triggerGrant } from "../shared.ts";
 import {
@@ -611,7 +612,13 @@ function tables(ctx: BlockSqlContext, n: TaskNames): string {
         name: `${ctx.tableName(table).name}_read`,
         command: "select",
         roles: ["authenticated"],
-        using: ctx.scope.check(c(table, "tenant"), n.read),
+        using:
+          ctx.scope.check(c(table, "tenant"), n.read) +
+          (table === "items"
+            ? orShared(
+                ctx.scope.sharedRows(c(table, "id"), "uuid", sqlString(n.type)),
+              )
+            : ""),
       }),
       { target: t(table) },
     );

@@ -1,6 +1,6 @@
 -- better-supabase module: record-shares
 -- @bsb-block record-shares@1 managed
--- @bsb-hash sha256:3c99da7318475c15b7a9e714cbeab9b7d85b788c4651e19cc64ffae983cbbc61
+-- @bsb-hash sha256:dadf789674904e610bcc3805c07714b6de097b494da9e72298fb93ec5c83ed2a
 -- Internal per-record shares: a member of the organization reads or changes one record without holding the role that would let them, never deletes it, and never across organizations. Works with the built-in permissions and with any authorization provider.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -401,9 +401,6 @@ grant execute on function "better_supabase"."list_shared_with_me"(text) to authe
 -- Delete stays with the table's own policies, and the tenant policy on the
 -- shares table keeps the rows inside the caller's organizations.
 
-create policy bsb_record_shares_read on "better_supabase"."work_items"
-  for select to authenticated
-  using ("id" = any(array(select better_supabase.try_column_type(r, (null::"better_supabase"."work_items")."id") from "better_supabase"."shared_record_ids"('work_item', 'read') r)));
 create policy bsb_record_shares_write on "better_supabase"."work_items"
   for update to authenticated
   using (("id" = any(array(select better_supabase.try_column_type(r, (null::"better_supabase"."work_items")."id") from "better_supabase"."shared_record_ids"('work_item', 'write') r))) and (select better_supabase.actor_may_write()))

@@ -81,6 +81,13 @@ export interface BlockSqlScope {
     id: string,
     level: "read" | "write",
   ): string;
+  /**
+   * A row policy check for a block's own read policy: `id` (a column of
+   * `idType`) is a record of `type` the caller holds a live share on. Folding
+   * it into that policy keeps one permissive policy per table. `false` without
+   * the `record-shares` module.
+   */
+  sharedRows(id: string, idType: string, type: string): string;
 }
 
 export interface BlockSqlScopeSource {
@@ -137,6 +144,11 @@ export function moduleScope(source: BlockSqlScopeSource): BlockSqlScope {
       ? `better_supabase.record_shared((${tenant})::text, ${type}, (${id})::text, '${level}')`
       : "false";
 
+  const sharedRows = (id: string, idType: string, type: string): string =>
+    shares
+      ? `${id} = any(array(select r::${idType} from better_supabase.shared_record_ids(${type}, 'read') r))`
+      : "false";
+
   const guestParty = (tenant: string, type: string, id: string): string =>
     guests
       ? `((${tenant})::text, (${type})::text, (${id})::text) in (select g.tenant, g.party_type, g.party_id from better_supabase.portal_parties() g)`
@@ -173,6 +185,7 @@ export function moduleScope(source: BlockSqlScopeSource): BlockSqlScope {
         guest,
         guestParty,
         shared,
+        sharedRows,
       };
     }
 
@@ -194,6 +207,7 @@ export function moduleScope(source: BlockSqlScopeSource): BlockSqlScope {
         guest,
         guestParty,
         shared,
+        sharedRows,
       };
     }
 
@@ -216,6 +230,7 @@ export function moduleScope(source: BlockSqlScopeSource): BlockSqlScope {
         guest,
         guestParty,
         shared,
+        sharedRows,
       };
     }
 
