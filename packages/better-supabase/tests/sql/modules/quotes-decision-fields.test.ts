@@ -1,8 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { AnyBlocksConfig } from "../../../src/config/blocks.ts";
+import type { PgliteConnection } from "../../../src/lite/runtime.ts";
 
-import { liteStack } from "../../../src/testing/lite.ts";
+import { getLite, migrateLite } from "../../../src/lite/runtime.ts";
 import { renderBlocks } from "../app-columns.ts";
 
 const TENANT = "11111111-1111-4111-8111-111111111111";
@@ -47,6 +48,20 @@ const EVIDENCE: AnyBlocksConfig = {
   },
 };
 
+const DEFAULTS: AnyBlocksConfig = {
+  quotes: {
+    options: {
+      resend: true,
+      extraColumns: {
+        terms_version: "text not null default 'v1'",
+        consent: "text default 'none' not null check (consent <> '')",
+        signature_hash: "text",
+      },
+      decisionFields: ["terms_version", "consent"],
+    },
+  },
+};
+
 const LOG = `
 create table public.quote_updates (old_status text, new_status text, terms_version text, signature_hash text);
 create or replace function public.log_quote_update() returns trigger language plpgsql as $$
@@ -65,28 +80,72 @@ $$;
 
 const BOOT = { timeout: 60_000 };
 
-async function run(check: string, modules: AnyBlocksConfig): Promise<void> {
-  const files = renderBlocks(["quotes"], { modules });
+/**
+ * One database per config: the quotes schema, its data and the logging trigger
+ * are applied once, and each test runs its block in a transaction that is
+ * rolled back, so the tests share the boot and not their rows.
+ */
+function database(modules: AnyBlocksConfig): {
+  readonly run: (check: string) => Promise<void>;
+} {
+  let connection: PgliteConnection | undefined;
 
-  await using stack = await liteStack({
-    driver: "pglite",
-    migrations: [
+  beforeAll(async () => {
+    const lite = await getLite();
+
+    if (!lite) {
+      throw new Error("@supabase/lite is a devDependency of these tests");
+    }
+
+    connection = await lite.createPgliteConnection();
+    await new lite.App({
+      connection,
+      auth: {
+        enabled: true,
+        jwt_secret: "x".repeat(32),
+        publishable_key: "sb_publishable_test",
+        secret_key: "sb_secret_test",
+      },
+    }).init();
+
+    const files = renderBlocks(["quotes"], { modules });
+
+    await migrateLite(connection, [
       ROLES,
       PGCRYPTO,
       ...files
         .filter((file) => file.kind === "schema")
         .map((file) => file.contents),
-    ],
-    seed: [
-      ...files
-        .filter((file) => file.kind === "data")
-        .map((file) => file.contents),
-      LOG,
-      check,
-    ],
+    ]);
+
+    for (const file of files.filter((each) => each.kind === "data")) {
+      await connection.driver.exec(file.contents);
+    }
+
+    await connection.driver.exec(LOG);
+  }, 120_000);
+
+  afterAll(async () => {
+    await connection?.close();
   });
 
-  expect(stack.url).not.toBe("");
+  return {
+    run: async (check) => {
+      const driver = connection?.driver;
+
+      if (!driver) {
+        throw new Error("the database did not boot");
+      }
+
+      await driver.exec("begin");
+
+      try {
+        await driver.exec(check);
+      } finally {
+        await driver.exec("rollback");
+      }
+    },
+  };
 }
 
 const sqlOf = (modules: AnyBlocksConfig): string =>
@@ -100,9 +159,11 @@ const sentQuote = `v_id := (better_supabase.create_quote('${TENANT}', '{"title":
   perform better_supabase.send_quote(v_id);`;
 
 describe("quote decision fields", BOOT, () => {
+  const evidence = database(EVIDENCE);
+
   it("writes the evidence with the decision in one update that the accept hook sees", async () => {
     await expect(
-      run(
+      evidence.run(
         `do $$
 declare
   v_id uuid;
@@ -126,14 +187,13 @@ begin
   end if;
 end;
 $$;`,
-        EVIDENCE,
       ),
     ).resolves.toBeUndefined();
   });
 
   it("keeps decision fields out of the published snapshot and clears them on a new decision", async () => {
     await expect(
-      run(
+      evidence.run(
         `do $$
 declare
   v_id uuid;
@@ -160,14 +220,13 @@ begin
   end if;
 end;
 $$;`,
-        EVIDENCE,
       ),
     ).resolves.toBeUndefined();
   });
 
   it("keeps decision fields out of create, update and variants, and clears them on the customer's own answer", async () => {
     await expect(
-      run(
+      evidence.run(
         `do $$
 declare
   v_id uuid;
@@ -199,14 +258,13 @@ begin
   end if;
 end;
 $$;`,
-        EVIDENCE,
       ),
     ).resolves.toBeUndefined();
   });
 
   it("refuses a field the config doesn't list", async () => {
     await expect(
-      run(
+      evidence.run(
         `do $$
 declare
   v_id uuid;
@@ -216,66 +274,56 @@ begin
   perform better_supabase.decide_quote(v_id, 'accepted', null, 'Ann', null, null, '{"project_code": "P-2"}'::jsonb);
 end;
 $$;`,
-        EVIDENCE,
       ),
     ).rejects.toThrow(/decisionFields/);
   });
 
-  it("resets a not null decision field with a default to that default", async () => {
-    await expect(
-      run(
-        `do $$
-declare
-  v_id uuid;
-  v_token text;
-begin
-  ${SERVICE}
-  ${sentQuote}
-  if (select (terms_version, consent) from better_supabase.quotes where id = v_id)
-    is distinct from ('v1'::text, 'none'::text) then
-    raise exception 'insert %', (select to_jsonb(q) from better_supabase.quotes q where id = v_id);
-  end if;
-  perform better_supabase.decide_quote(v_id, 'changes_requested', 'cheaper', 'Ann', null, null, '{"terms_version": "v3", "consent": "it''s signed"}'::jsonb);
-  if (select (terms_version, consent) from better_supabase.quotes where id = v_id)
-    is distinct from ('v3'::text, 'it''s signed'::text) then
-    raise exception 'decision %', (select to_jsonb(q) from better_supabase.quotes q where id = v_id);
-  end if;
-  perform better_supabase.revise_quote(v_id);
-  v_token := better_supabase.send_quote(v_id) ->> 'token';
-  if (select (terms_version, consent) from better_supabase.quotes where id = v_id)
-    is distinct from ('v1'::text, 'none'::text) then
-    raise exception 'send %', (select to_jsonb(q) from better_supabase.quotes q where id = v_id);
-  end if;
-  perform better_supabase.decide_quote(v_id, 'changes_requested', 'again', 'Ann', null, null, '{"consent": null}'::jsonb);
-  if (select (terms_version, consent) from better_supabase.quotes where id = v_id)
-    is distinct from ('v1'::text, 'none'::text) then
-    raise exception 'absent keys %', (select to_jsonb(q) from better_supabase.quotes q where id = v_id);
-  end if;
-  perform better_supabase.revise_quote(v_id);
-  v_token := better_supabase.send_quote(v_id) ->> 'token';
-  update better_supabase.quotes set terms_version = 'preset' where id = v_id;
-  perform better_supabase.respond_to_quote(v_token, 'accepted', 'Ann', null);
-  if (select (status::text, terms_version) from better_supabase.quotes where id = v_id)
-    is distinct from ('accepted'::text, 'v1'::text) then
-    raise exception 'response %', (select to_jsonb(q) from better_supabase.quotes q where id = v_id);
-  end if;
-end;
-$$;`,
-        {
-          quotes: {
-            options: {
-              resend: true,
-              extraColumns: {
-                terms_version: "text not null default 'v1'",
-                consent: "text default 'none' not null check (consent <> '')",
-                signature_hash: "text",
-              },
-              decisionFields: ["terms_version", "consent"],
-            },
-          },
-        },
-      ),
-    ).resolves.toBeUndefined();
+  describe("with defaults on its decision fields", () => {
+    const defaults = database(DEFAULTS);
+
+    it("resets a not null decision field with a default to that default", async () => {
+      await expect(
+        defaults.run(
+          `do $$
+  declare
+    v_id uuid;
+    v_token text;
+  begin
+    ${SERVICE}
+    ${sentQuote}
+    if (select (terms_version, consent) from better_supabase.quotes where id = v_id)
+      is distinct from ('v1'::text, 'none'::text) then
+      raise exception 'insert %', (select to_jsonb(q) from better_supabase.quotes q where id = v_id);
+    end if;
+    perform better_supabase.decide_quote(v_id, 'changes_requested', 'cheaper', 'Ann', null, null, '{"terms_version": "v3", "consent": "it''s signed"}'::jsonb);
+    if (select (terms_version, consent) from better_supabase.quotes where id = v_id)
+      is distinct from ('v3'::text, 'it''s signed'::text) then
+      raise exception 'decision %', (select to_jsonb(q) from better_supabase.quotes q where id = v_id);
+    end if;
+    perform better_supabase.revise_quote(v_id);
+    v_token := better_supabase.send_quote(v_id) ->> 'token';
+    if (select (terms_version, consent) from better_supabase.quotes where id = v_id)
+      is distinct from ('v1'::text, 'none'::text) then
+      raise exception 'send %', (select to_jsonb(q) from better_supabase.quotes q where id = v_id);
+    end if;
+    perform better_supabase.decide_quote(v_id, 'changes_requested', 'again', 'Ann', null, null, '{"consent": null}'::jsonb);
+    if (select (terms_version, consent) from better_supabase.quotes where id = v_id)
+      is distinct from ('v1'::text, 'none'::text) then
+      raise exception 'absent keys %', (select to_jsonb(q) from better_supabase.quotes q where id = v_id);
+    end if;
+    perform better_supabase.revise_quote(v_id);
+    v_token := better_supabase.send_quote(v_id) ->> 'token';
+    update better_supabase.quotes set terms_version = 'preset' where id = v_id;
+    perform better_supabase.respond_to_quote(v_token, 'accepted', 'Ann', null);
+    if (select (status::text, terms_version) from better_supabase.quotes where id = v_id)
+      is distinct from ('accepted'::text, 'v1'::text) then
+      raise exception 'response %', (select to_jsonb(q) from better_supabase.quotes q where id = v_id);
+    end if;
+  end;
+  $$;`,
+        ),
+      ).resolves.toBeUndefined();
+    });
   });
 
   it("refuses a not null decision field without a default", () => {
