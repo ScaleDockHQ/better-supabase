@@ -36,29 +36,15 @@ export interface EntityListSurface {
   readonly customFields?: boolean;
 }
 
-/** The prefix of a custom field filter or sort: `field.<key>`. */
-const FIELD_PREFIX = "field.";
+/** `field.<key>` or `fieldNumber.<key>`: a custom field filter or sort name. */
+const FIELD_NAME = /^(field|fieldNumber)\.(.+)$/;
 
-/** The prefix of a numeric custom field sort: `fieldNumber.<key>`. */
-const FIELD_NUMBER_PREFIX = "fieldNumber.";
-
-/** The custom field key a sort or filter name addresses, with its sort kind. */
-function fieldName(
+/** The match of a custom field name when the surface reads custom fields. */
+const fieldName = (
+  surface: EntityListSurface,
   name: string,
-):
-  | { readonly kind: "field" | "fieldNumber"; readonly key: string }
-  | undefined {
-  for (const [prefix, kind] of [
-    [FIELD_PREFIX, "field"],
-    [FIELD_NUMBER_PREFIX, "fieldNumber"],
-  ] as const) {
-    if (name.startsWith(prefix) && name.length > prefix.length) {
-      return { kind, key: name.slice(prefix.length) };
-    }
-  }
-
-  return undefined;
-}
+): RegExpExecArray | null =>
+  surface.customFields === true ? FIELD_NAME.exec(name) : null;
 
 /**
  * What a list adds when its organization comes with the call instead of the
@@ -233,7 +219,7 @@ function sortIssue(
   const undeclared = sorts.find(
     (sort) =>
       !(surface.sorts ?? []).includes(sort.by) &&
-      !(surface.customFields === true && fieldName(sort.by) !== undefined),
+      fieldName(surface, sort.by) === null,
   );
 
   if (undeclared !== undefined) {
@@ -277,14 +263,12 @@ export function listFilters(
 
     // The SQL list function reads one sort, so it gets the first term. The
     // page reports the rest as ignored (ADR 0896).
-    const field =
-      surface.customFields === true ? fieldName(first.by) : undefined;
+    const field = fieldName(surface, first.by);
 
-    if (field === undefined || (surface.sorts ?? []).includes(first.by)) {
-      filters["sort"] = first.by;
-    } else {
-      filters["sort"] = field.kind;
-      filters["sortField"] = field.key;
+    filters["sort"] = field?.[1] ?? first.by;
+
+    if (field !== null) {
+      filters["sortField"] = field[2];
     }
 
     if (first.direction !== undefined) {
@@ -295,10 +279,10 @@ export function listFilters(
   const fields: Record<string, string[]> = {};
 
   for (const [key, values] of Object.entries(options.filters ?? {})) {
-    const field = surface.customFields === true ? fieldName(key) : undefined;
+    const field = fieldName(surface, key);
 
-    if (field?.kind === "field" && !(surface.filters ?? []).includes(key)) {
-      fields[field.key] = [...values];
+    if (field?.[1] === "field" && !(surface.filters ?? []).includes(key)) {
+      fields[field[2] ?? key] = [...values];
       continue;
     }
 
