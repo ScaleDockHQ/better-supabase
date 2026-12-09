@@ -49,14 +49,26 @@ import { decodeOverview } from "./overview.ts";
 
 /**
  * Organization columns by database name: `name`, `slug`, the columns in
- * `blocks.organizations.options.attributes` and the ones the columns the app's
- * schema files add adds. Other keys are ignored.
+ * `blocks.organizations.options.attributes` and the ones the app's schema files
+ * add, plus the keys in `options.hookAttributes`. Any other key fails with
+ * `ORGANIZATION_ATTRIBUTE_UNKNOWN` instead of being dropped.
  */
 export interface OrganizationAttributes {
   readonly name?: string;
   readonly slug?: string;
   readonly [column: string]: unknown;
 }
+
+/**
+ * The attributes `create` and `update` take: with `options.fields`, only
+ * `name`, `slug` and the fields it describes, so a misspelled key fails to
+ * compile; without it, any key, which the database checks.
+ */
+export type OrganizationAttributesOf<F extends object> = [keyof F] extends [
+  never,
+]
+  ? OrganizationAttributes
+  : { readonly name?: string; readonly slug?: string } & Partial<F>;
 
 export interface CreateOrganizationOptions {
   /** The owner, when the transport runs as the service role. */
@@ -293,12 +305,12 @@ export interface Organizations<
 > {
   create(
     input: {
-      attributes: OrganizationAttributes & Partial<F>;
+      attributes: OrganizationAttributesOf<F>;
     } & CreateOrganizationOptions,
   ): AsyncResult<{ readonly id: string }>;
   update(input: {
     organizationId: string;
-    attributes: OrganizationAttributes & Partial<F>;
+    attributes: OrganizationAttributesOf<F>;
   }): AsyncResult<true>;
   /** `false` when it did not exist (or was already soft-deleted). */
   delete(organizationId: string): AsyncResult<boolean>;
@@ -367,6 +379,18 @@ export interface Organizations<
   transferOwnership(input: {
     organizationId: string;
     newOwnerId: string;
+    formerRole?: string | undefined;
+  }): AsyncResult<true>;
+  /**
+   * For the service role or platform staff with
+   * `permissions.transferOwnershipPlatform`: makes `newOwnerId` the owner and
+   * gives every other owner `formerRole` (default `options.formerOwnerRole`) at
+   * once, recording `reason` in the audit entry.
+   */
+  transferOwnershipFor(input: {
+    organizationId: string;
+    newOwnerId: string;
+    reason: string;
     formerRole?: string | undefined;
   }): AsyncResult<true>;
   markUsed(organizationId: string): AsyncResult<boolean>;
@@ -1048,6 +1072,26 @@ function organizationsClient<
         {
           organization: organizationId,
           new_owner: newOwnerId,
+          former_role: formerRole,
+        },
+        () => {
+          organizationEvent("organization.ownership_transferred", {
+            organizationId,
+            userId: newOwnerId,
+          });
+
+          return true as const;
+        },
+      );
+    },
+    transferOwnershipFor({ organizationId, newOwnerId, reason, formerRole }) {
+      return run(
+        "organizations",
+        "transfer_ownership_for",
+        {
+          organization: organizationId,
+          new_owner: newOwnerId,
+          reason,
           former_role: formerRole,
         },
         () => {

@@ -4122,6 +4122,7 @@
       "queue": [
         "IDEMPOTENCY_KEY_",
         "JOB_LEASE_",
+        "SCHEDULE_",
         "WEBHOOK_"
       ],
       "quotes": [

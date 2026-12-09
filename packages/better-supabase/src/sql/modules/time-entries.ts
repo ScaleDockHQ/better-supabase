@@ -1,4 +1,4 @@
-/* oxlint-disable eslint/max-lines -- the approvalRequired and selfApproveWhenTopOfChain options add lines past the limit. 1 finding. */
+/* oxlint-disable eslint/max-lines -- the approvalRequired, selfApproveWhenTopOfChain and selfDecideWhenTopOfChain options add lines past the limit. 1 finding. */
 import type { TimeEntriesEvents } from "../../blocks/time-entries/events.ts";
 import type {
   BlockSqlContext,
@@ -136,6 +136,7 @@ const NAMES: BlockSqlNames = {
     "writer",
     "approvalRequired",
     "selfApproveWhenTopOfChain",
+    "selfDecideWhenTopOfChain",
   ],
   tables: {
     entries: {

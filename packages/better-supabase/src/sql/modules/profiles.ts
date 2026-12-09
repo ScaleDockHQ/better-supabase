@@ -13,13 +13,16 @@ import {
   fail,
   triggerGrant,
 } from "../shared.ts";
+import { memberEmails, privateColumns } from "./profiles-private.ts";
 
 const NAMES: BlockSqlNames = {
   options: [
     "avatarSource",
     "columnGrants",
+    "emailReadPermission",
     "metadata",
     "mirrorEmail",
+    "privateColumns",
     "readPolicy",
     "reservedUsernames",
     "serviceColumns",
@@ -584,25 +587,30 @@ ${usernameCheck(ctx)}`
   const members = readPolicy(ctx).members;
   const read = members ? membersRead(ctx) : `${c("key")} = (select auth.uid())`;
 
-  const visible = [
+  const all = [
     ...definitions
       .map(([logical]) => logical)
-      .filter(
-        (logical) => present(ctx, logical) && !PRIVATE_COLUMNS.has(logical),
-      )
+      .filter((logical) => present(ctx, logical))
       .map(c),
     ...extra.map(([name]) => name),
   ];
 
-  const selectGrant = members
-    ? `-- Peers see the public columns; the caller reads the private ones
--- (${[...PRIVATE_COLUMNS]
-        .filter((logical) => ctx.has("profiles", logical))
-        .map(c)
-        .join(", ")}) through ${ctx.fn("my_profile")}().
+  const hidden = new Set([
+    ...(members
+      ? [...PRIVATE_COLUMNS].filter((logical) => present(ctx, logical)).map(c)
+      : []),
+    ...privateColumns(ctx, all),
+  ]);
+
+  const visible = all.filter((name) => !hidden.has(name));
+
+  const selectGrant =
+    hidden.size > 0
+      ? `-- Other users see the public columns; the caller reads the private ones
+-- (${[...hidden].join(", ")}) through ${ctx.fn("my_profile")}().
 revoke select on ${t} from authenticated;
 grant select (${visible.join(", ")}) on ${t} to authenticated;`
-    : `grant select on ${t} to authenticated;`;
+      : `grant select on ${t} to authenticated;`;
 
   return `
 create table if not exists ${t} (
@@ -1130,7 +1138,7 @@ function build(ctx: BlockSqlContext): string {
     `${schemaPreamble(ctx)}${peers(ctx)}${table(ctx)}${platformRead(ctx)}`,
     grants(ctx),
     guard(ctx),
-    functions(ctx),
+    `${functions(ctx)}${memberEmails(ctx, readPolicy(ctx).platform)}`,
     authTriggers(ctx),
   ].join("\n");
 }
@@ -1143,9 +1151,13 @@ export const PROFILES: BlockSqlDefinition = {
   requires: [],
   integrates: ["memberships", "teams"],
   dependencies: (layout) => {
-    const policy = layout.modules?.["profiles"]?.options?.["readPolicy"];
+    const options = layout.modules?.["profiles"]?.options;
+    const policy = options?.["readPolicy"];
 
-    return typeof policy === "object" && policy !== null && "platform" in policy
+    return (typeof policy === "object" &&
+      policy !== null &&
+      "platform" in policy) ||
+      typeof options?.["emailReadPermission"] === "string"
       ? ["permissions"]
       : [];
   },
@@ -1153,11 +1165,14 @@ export const PROFILES: BlockSqlDefinition = {
   modes: ["managed", "custom"],
   version: 3,
   names: NAMES,
-  contract: () => [
+  contract: (ctx) => [
     { name: "sync_profile", args: ["uuid"], returns: "boolean" },
     { name: "backfill_profiles", args: [], returns: "integer" },
     { name: "my_profile", args: [], returns: "jsonb" },
     { name: "update_my_profile", args: ["jsonb"], returns: "boolean" },
+    ...(ctx.text("emailReadPermission", "") === ""
+      ? []
+      : [{ name: "profile_emails", args: ["{id}"], returns: "jsonb" }]),
   ],
   build,
   data: (ctx) =>

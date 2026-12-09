@@ -14,6 +14,13 @@ export type OrganizationsSqlOptions = {
   readonly attributes?: readonly string[];
   readonly deleteMode?: string;
   readonly formerOwnerRole?: string;
+  /**
+   * Keys `create_organization` and `update_organization` accept in `attrs`
+   * without a column, for a `before_organization_*` hook that reads them. Any
+   * other key that is not an attribute column fails with
+   * `ORGANIZATION_ATTRIBUTE_UNKNOWN`.
+   */
+  readonly hookAttributes?: readonly string[];
   readonly ownerInvariant?: boolean;
   readonly ownerRole?: string;
   readonly reservedSlugs?: readonly string[];
@@ -36,6 +43,7 @@ export const organizationsSqlOptions: BlockOptionsSchema<OrganizationsSqlOptions
     attributesExclude: option.strings({ default: [] }),
     deleteMode: option.string({ default: "hard" }),
     formerOwnerRole: option.string({ default: "admin" }),
+    hookAttributes: option.strings({ default: [] }),
     ownerInvariant: option.boolean({ default: true }),
     ownerRole: option.string({ default: "owner" }),
     reservedSlugs: option.strings({ default: [] }),

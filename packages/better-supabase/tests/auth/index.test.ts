@@ -24,6 +24,7 @@ describe("better-supabase/auth", () => {
       | "invalid-credentials"
       | "rate-limited"
       | "banned"
+      | "email-delivery"
       | "unknown"
     >();
   });

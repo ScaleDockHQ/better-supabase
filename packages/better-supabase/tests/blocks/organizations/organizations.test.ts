@@ -527,6 +527,31 @@ describe("createOrganizations", () => {
     ]);
   });
 
+  it("transfers ownership for the platform with a reason", async () => {
+    const { transport, calls } = fake({ transfer_ownership_for: true });
+    const events = new EventHub();
+    const seen: string[] = [];
+    events.on("block", (event) => seen.push(event.type));
+    const organizations = createOrganizations({ transport, events });
+
+    expect(
+      await organizations.transferOwnershipFor({
+        organizationId: "org-1",
+        newOwnerId: "user-2",
+        reason: "The owner left",
+      }),
+    ).toMatchObject({ ok: true, data: true });
+    expect(calls.at(-1)).toMatchObject({
+      fn: "transfer_ownership_for",
+      args: {
+        organization: "org-1",
+        new_owner: "user-2",
+        reason: "The owner left",
+      },
+    });
+    expect(seen).toEqual(["organization.ownership_transferred"]);
+  });
+
   it("adds and removes roles, and reads the role set", async () => {
     const { transport, calls } = fake({
       create_member_role: true,

@@ -21,6 +21,7 @@ const MODULE_OPTIONS: Readonly<Record<string, Record<string, unknown>>> = {
   permissions: { model: "catalog" },
   approvals: { options: { tenantPolicies: true } },
   "legal-entities": { options: { on: ["invoices"] } },
+  profiles: { options: { emailReadPermission: "members.read_emails" } },
 };
 
 // Record access requests exist only next to a subject with a team, project

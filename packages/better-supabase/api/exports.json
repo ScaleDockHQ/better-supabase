@@ -2899,6 +2899,7 @@
       "devDrain",
       "devDrainSecret",
       "idempotencyBlock",
+      "isCron",
       "isVercelScheduleMessage",
       "leaseOverlap",
       "MAINTENANCE_TIMER_BLOCK",
@@ -3428,6 +3429,7 @@
       "MembersControllerOptions",
       "MembersSnapshot",
       "OrganizationAttributes",
+      "OrganizationAttributesOf",
       "OrganizationInvitationRow",
       "OrganizationMember",
       "OrganizationMembership",
@@ -3465,6 +3467,7 @@
       "BlockTransport",
       "BlockTransportMiddleware",
       "Profile",
+      "ProfileEmail",
       "Profiles",
       "ProfilesOptions",
       "RpcClient"

@@ -3,6 +3,7 @@ export {
   type AvatarUploader,
   createProfiles,
   type Profile,
+  type ProfileEmail,
   type Profiles,
   type ProfilesOptions,
 } from "./profiles.ts";

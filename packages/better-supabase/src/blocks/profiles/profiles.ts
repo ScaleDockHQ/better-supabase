@@ -85,6 +85,21 @@ export interface Profiles<F extends object = Record<never, never>> {
    * so their hooks see each step.
    */
   setAvatar(input: { file: Blob } | { path: string | null }): AsyncResult<true>;
+  /**
+   * The emails of every member of an organization, from `profile_emails`, with
+   * suspended members flagged `disabled`. Needs `options.emailReadPermission`,
+   * which the caller must hold there, unless they are platform staff with
+   * `readPolicy.platform` or the service role.
+   */
+  memberEmails(organizationId: string): AsyncResult<readonly ProfileEmail[]>;
+}
+
+/** One member's email, from `memberEmails`. */
+export interface ProfileEmail {
+  readonly userId: string;
+  readonly email: string | null;
+  /** Whether the membership is suspended. */
+  readonly disabled: boolean;
 }
 
 /**
@@ -126,6 +141,19 @@ export function createProfiles<
     updateMine(attrs) {
       return AsyncResult.from(() => fields.write(attrs)).andThen((valid) =>
         run("update_my_profile", { attrs: valid }, (value) => value === true),
+      );
+    },
+    memberEmails(organizationId) {
+      return run("profile_emails", { tenant: organizationId }, (value) =>
+        Array.isArray(value)
+          ? value
+              .filter(isRecord)
+              .map((row) => ({
+                userId: String(row["userId"]),
+                email: optionalText(row["email"]) ?? null,
+                disabled: row["disabled"] === true,
+              }))
+          : [],
       );
     },
     setAvatar: (input) => {

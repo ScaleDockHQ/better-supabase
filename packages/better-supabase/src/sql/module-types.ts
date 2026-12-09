@@ -372,7 +372,8 @@ export interface BlockSqlLayout {
   readonly policyGrants?: readonly TableGrant[];
   /**
    * The tables the schema files create, for
-   * `blocks['sessions'].options.policies`.
+   * `blocks['sessions'].options.policies` and the `autoTables` entries of
+   * `blocks['data-lifecycle'].options.exportRequires`.
    */
   readonly declaredTables?: readonly string[];
   /**

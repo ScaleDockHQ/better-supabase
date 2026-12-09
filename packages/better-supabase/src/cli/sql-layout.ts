@@ -344,6 +344,13 @@ export async function moduleLayoutFor(
     resolved.has("sessions") &&
     config.blocks["sessions"]?.options?.["policies"] === true;
 
+  const lifecycle = config.blocks["data-lifecycle"]?.options;
+
+  const autoExportRequires =
+    resolved.has("data-lifecycle") &&
+    lifecycle?.["exportRequires"] !== undefined &&
+    (lifecycle["tables"] === "auto" || lifecycle["autoTables"] !== undefined);
+
   const sameTenant = config.blocks["memberships"]?.options?.["sameTenant"];
 
   const autoSameTenant =
@@ -437,7 +444,7 @@ export async function moduleLayoutFor(
             ).declaredColumns,
           }
         : {}),
-    ...(fromPolicies || sessionPolicies
+    ...(fromPolicies || sessionPolicies || autoExportRequires
       ? {
           declaredTables: declaredTables(
             await declarativeTexts(config),

@@ -843,7 +843,7 @@
     "raw": 1642652
   },
   "/[locale]/(auth)/login/page": {
-    "raw": 1626611
+    "raw": 1627205
   },
   "/[locale]/(auth)/mfa/page": {
     "raw": 1557453
@@ -852,7 +852,7 @@
     "raw": 437245
   },
   "/[locale]/(auth)/pricing/[code]/page": {
-    "raw": 1639491
+    "raw": 1640088
   },
   "/[locale]/(auth)/reset-password/page": {
     "raw": 1557527
@@ -891,7 +891,7 @@
     "raw": 434445
   },
   "/[locale]/bench/scopes/page": {
-    "raw": 1618940
+    "raw": 1619526
   },
   "/[locale]/islands/page": {
     "raw": 3142428
@@ -915,7 +915,7 @@
     "raw": 2913087
   },
   "/api/audit/export-jobs/route": {
-    "raw": 1539315
+    "raw": 1539850
   },
   "/api/audit/export/[job]/route": {
     "raw": 1396146
@@ -930,7 +930,7 @@
     "raw": 1399103
   },
   "/api/bridge/customers/route": {
-    "raw": 946456
+    "raw": 947875
   },
   "/api/bs-cache/route": {
     "raw": 196852
@@ -1086,7 +1086,7 @@
     "raw": 5075256
   },
   "/api/jobs/list/route": {
-    "raw": 1564299
+    "raw": 1564834
   },
   "/api/leases/list/route": {
     "raw": 2897778
@@ -1170,7 +1170,7 @@
     "raw": 2904445
   },
   "/api/queues/audit-export/route": {
-    "raw": 661558
+    "raw": 662160
   },
   "/api/queues/block-ticks/route": {
     "raw": 5073879
@@ -1239,10 +1239,10 @@
     "raw": 2897209
   },
   "/api/v1/[...path]/route": {
-    "raw": 1158607
+    "raw": 1160115
   },
   "/api/v1/openapi.json/route": {
-    "raw": 1238464
+    "raw": 1239883
   },
   "/api/warranty/list/route": {
     "raw": 2897005
@@ -1260,7 +1260,7 @@
     "raw": 5017676
   },
   "/api/workflows/hooks/[token]/route": {
-    "raw": 3572344
+    "raw": 3572877
   },
   "/api/workflows/runs/list/route": {
     "raw": 5017658

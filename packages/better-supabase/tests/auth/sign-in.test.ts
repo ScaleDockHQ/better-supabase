@@ -42,6 +42,73 @@ describe("authFailure", () => {
   });
 });
 
+describe("authFailure for an email Auth could not send", () => {
+  it("returns email_delivery_failed for Auth's message and for a hook error of an email call", () => {
+    const failed = {
+      kind: "network",
+      code: "email_delivery_failed",
+      message: "Sign-up could not send the email",
+    };
+
+    expect(
+      authFailure(
+        new AuthApiError(
+          "Error sending confirmation email",
+          500,
+          "unexpected_failure",
+        ),
+        "Sign-up",
+        false,
+      ),
+    ).toMatchObject(failed);
+    expect(
+      authFailure(
+        new AuthApiError("Send Email hook failed", 500, "hook_timeout"),
+        "Sign-up",
+        false,
+        true,
+      ),
+    ).toMatchObject(failed);
+    expect(
+      authFailure(
+        new AuthApiError("hook failed", 500, "hook_timeout"),
+        "Sign-in",
+        false,
+      ),
+    ).toMatchObject({ kind: "network", message: "Sign-in failed with 500" });
+  });
+
+  it("keeps another hook's error on an email call apart from email delivery", () => {
+    expect(
+      authFailure(
+        new AuthApiError(
+          "Failed to reach hook within maximum time of 5 seconds",
+          500,
+          "hook_timeout",
+        ),
+        "Sign-up",
+        false,
+        true,
+      ),
+    ).toMatchObject({ kind: "network", message: "Sign-up failed with 500" });
+    expect(
+      authFailure(
+        new AuthApiError(
+          "custom_access_token hook rejected the claims",
+          422,
+          "hook_payload_invalid_content_type",
+        ),
+        "Sign-up",
+        false,
+        true,
+      ),
+    ).toMatchObject({
+      kind: "unauthorized",
+      code: "hook_payload_invalid_content_type",
+    });
+  });
+});
+
 describe("isStandInUser", () => {
   it("is true for a user without identities", () => {
     expect(isStandInUser({ id: "u", identities: [] })).toBe(true);
