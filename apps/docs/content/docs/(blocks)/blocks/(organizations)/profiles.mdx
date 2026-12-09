@@ -234,9 +234,11 @@ whole row is granted, as before; `readPolicy: 'members'` adds its own private
 columns to the list.
 
 `emailReadPermission` adds `profile_emails(organization)`, a security definer
-function that returns `[{ userId, email }]` for the active members of the
-organization when the caller holds that permission there (checked with
-`can()`), or is the service role; others get `PROFILE_FORBIDDEN`. It needs the
+function that returns `[{ userId, email, disabled }]` for every member of the
+organization, with `disabled` true for a suspended membership, so an admin can
+still reach a suspended member. The caller must hold that permission there
+(checked with `can()`), be platform staff with the `readPolicy.platform` key,
+or be the service role; others get `PROFILE_FORBIDDEN`. It needs the
 `email` column and the tenant module, and pulls in the `permissions` module.
 `profiles.memberEmails(organizationId)` calls it.
 

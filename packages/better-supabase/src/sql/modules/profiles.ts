@@ -1138,7 +1138,7 @@ function build(ctx: BlockSqlContext): string {
     `${schemaPreamble(ctx)}${peers(ctx)}${table(ctx)}${platformRead(ctx)}`,
     grants(ctx),
     guard(ctx),
-    `${functions(ctx)}${memberEmails(ctx)}`,
+    `${functions(ctx)}${memberEmails(ctx, readPolicy(ctx).platform)}`,
     authTriggers(ctx),
   ].join("\n");
 }

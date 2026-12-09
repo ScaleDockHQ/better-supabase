@@ -1,7 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
-import { activeMembership, fail, SERVICE_CALLER } from "../shared.ts";
+import { fail, membershipDisabledAt, SERVICE_CALLER } from "../shared.ts";
 
 const IDENT = /^[a-z_][a-z0-9_]*$/;
 
@@ -35,9 +35,11 @@ export function privateColumns(
 
 /**
  * `options.emailReadPermission`: `profile_emails(tenant)` returns the emails of
- * the tenant's members to a caller who holds this permission there.
+ * every member of the tenant, suspended ones flagged `disabled`, to a caller
+ * who holds this permission there, to platform staff with `readPolicy.platform`
+ * and to the service role.
  */
-export function memberEmails(ctx: BlockSqlContext): string {
+export function memberEmails(ctx: BlockSqlContext, platform?: string): string {
   const permission = ctx.text("emailReadPermission", "");
   const where = "blocks.profiles.options.emailReadPermission";
 
@@ -61,10 +63,20 @@ export function memberEmails(ctx: BlockSqlContext): string {
   const key = ctx.col("profiles", "key");
   const email = ctx.col("profiles", "email");
   const fn = ctx.fn("profile_emails");
+  const disabledAt = membershipDisabledAt(ctx);
+
+  const disabled =
+    disabledAt === undefined ? "false" : `mm.${disabledAt} is not null`;
+
+  const staff =
+    platform === undefined
+      ? ""
+      : ` or ${ctx.scope.platform(sqlString(platform))}`;
 
   return `
--- The emails of a tenant's members, for a caller who holds ${permission} there
--- (blocks.profiles.options.emailReadPermission) or the service role.
+-- The emails of all a tenant's members, suspended ones flagged disabled, for a
+-- caller who holds ${permission} there (blocks.profiles.options.emailReadPermission),
+-- platform staff with readPolicy.platform, or the service role.
 create or replace function ${fn}(tenant ${ctx.idType})
 returns jsonb
 language plpgsql
@@ -73,13 +85,14 @@ security definer
 set search_path = ''
 as $$
 begin
-  if not (${SERVICE_CALLER} or ${ctx.can("tenant", "profile_emails.tenant", sqlString(permission))}) then
+  if not (${SERVICE_CALLER}${staff} or ${ctx.can("tenant", "profile_emails.tenant", sqlString(permission))}) then
     ${fail("PROFILE_FORBIDDEN", "Not allowed to read the members' emails")}
   end if;
   return coalesce((
-    select jsonb_agg(jsonb_build_object('userId', p.${key}, 'email', p.${email}) order by p.${email})
-    from ${t} p
-    where p.${key} in (select mm.${mu} from ${m} mm where mm.${mt} = profile_emails.tenant${activeMembership(ctx, "mm")})
+    select jsonb_agg(jsonb_build_object('userId', p.${key}, 'email', p.${email}, 'disabled', ${disabled}) order by p.${email}, p.${key})
+    from ${m} mm
+    join ${t} p on p.${key} = mm.${mu}
+    where mm.${mt} = profile_emails.tenant
   ), '[]'::jsonb);
 end;
 $$;

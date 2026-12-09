@@ -40,15 +40,15 @@ describe("createProfiles", () => {
     const profiles = createProfiles({
       transport: fake({
         profile_emails: [
-          { userId: "u1", email: "ada@example.com" },
-          { userId: "u2", email: null },
+          { userId: "u1", email: "ada@example.com", disabled: false },
+          { userId: "u2", email: null, disabled: true },
         ],
       }),
     });
 
     expect(await profiles.memberEmails("org-1").orThrow()).toEqual([
-      { userId: "u1", email: "ada@example.com" },
-      { userId: "u2", email: null },
+      { userId: "u1", email: "ada@example.com", disabled: false },
+      { userId: "u2", email: null, disabled: true },
     ]);
   });
 

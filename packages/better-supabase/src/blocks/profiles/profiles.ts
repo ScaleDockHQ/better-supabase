@@ -86,8 +86,10 @@ export interface Profiles<F extends object = Record<never, never>> {
    */
   setAvatar(input: { file: Blob } | { path: string | null }): AsyncResult<true>;
   /**
-   * The emails of an organization's members, from `profile_emails`. Needs
-   * `options.emailReadPermission`, which the caller must hold there.
+   * The emails of every member of an organization, from `profile_emails`, with
+   * suspended members flagged `disabled`. Needs `options.emailReadPermission`,
+   * which the caller must hold there, unless they are platform staff with
+   * `readPolicy.platform` or the service role.
    */
   memberEmails(organizationId: string): AsyncResult<readonly ProfileEmail[]>;
 }
@@ -96,6 +98,8 @@ export interface Profiles<F extends object = Record<never, never>> {
 export interface ProfileEmail {
   readonly userId: string;
   readonly email: string | null;
+  /** Whether the membership is suspended. */
+  readonly disabled: boolean;
 }
 
 /**
@@ -147,6 +151,7 @@ export function createProfiles<
               .map((row) => ({
                 userId: String(row["userId"]),
                 email: optionalText(row["email"]) ?? null,
+                disabled: row["disabled"] === true,
               }))
           : [],
       );

@@ -8,6 +8,8 @@ import { liteStack } from "../../../src/testing/lite.ts";
 const TENANT = "00000000-0000-4000-8000-000000000001";
 const ADA = "11111111-1111-4111-8111-111111111111";
 const BOB = "22222222-2222-4222-8222-222222222222";
+const CY = "33333333-3333-4333-8333-333333333333";
+const DEE = "44444444-4444-4444-8444-444444444444";
 
 const STUB = `
 do $$
@@ -29,28 +31,39 @@ create table if not exists auth.users (id uuid primary key, email text, raw_user
 `;
 
 const BLOCKS: AnyBlocksConfig = {
+  memberships: { columns: { memberships: { disabledAt: "disabled_at" } } },
   profiles: {
     options: {
       privateColumns: ["email"],
       emailReadPermission: "members.read_emails",
+      readPolicy: { members: false, platform: "platform.profiles" },
     },
   },
 };
 
 // Like an app policy that lets co-members read each other's profile, and an
-// access model where only Ada holds members.read_emails.
+// access model where only Ada holds members.read_emails, Cy is suspended and
+// Dee is platform staff outside the organization.
 const SEED = `
 create policy app_peers_read on better_supabase.profiles for select to authenticated using (true);
 create or replace function better_supabase.can(scope text, scope_id uuid, permission text)
 returns boolean language sql stable as $$
   select permission <> 'members.read_emails' or auth.uid() = '${ADA}'::uuid
 $$;
-insert into auth.users (id, email) values ('${ADA}', 'ada@example.com'), ('${BOB}', 'bob@example.com');
+create or replace function better_supabase.is_platform(permission text)
+returns boolean language sql stable as $$
+  select permission = 'platform.profiles' and auth.uid() = '${DEE}'::uuid
+$$;
+insert into auth.users (id, email) values
+  ('${ADA}', 'ada@example.com'), ('${BOB}', 'bob@example.com'),
+  ('${CY}', 'cy@example.com'), ('${DEE}', 'dee@example.com');
 insert into better_supabase.profiles (id, email, username) values
-  ('${ADA}', 'ada@example.com', 'ada'), ('${BOB}', 'bob@example.com', 'bob')
+  ('${ADA}', 'ada@example.com', 'ada'), ('${BOB}', 'bob@example.com', 'bob'),
+  ('${CY}', 'cy@example.com', 'cyd'), ('${DEE}', 'dee@example.com', 'dee')
   on conflict (id) do update set email = excluded.email;
-insert into better_supabase.memberships (organization_id, user_id, role) values
-  ('${TENANT}', '${ADA}', 'member'), ('${TENANT}', '${BOB}', 'member');
+insert into better_supabase.memberships (organization_id, user_id, role, disabled_at) values
+  ('${TENANT}', '${ADA}', 'member', null), ('${TENANT}', '${BOB}', 'member', null),
+  ('${TENANT}', '${CY}', 'member', now());
 `;
 
 const as = (user: string): string =>
@@ -83,7 +96,7 @@ async function run(blocks: AnyBlocksConfig, check: string): Promise<void> {
 }
 
 describe("profiles private columns", { timeout: 120_000 }, () => {
-  it("hides a colleague's email, keeps the caller's own and lets a permitted caller read the members' emails", async () => {
+  it("hides a colleague's email, keeps the caller's own and lets a permitted caller, platform staff and the service role read every member's email", async () => {
     await expect(
       run(
         BLOCKS,
@@ -117,10 +130,20 @@ begin
   ${as(ADA)}
   v_emails := better_supabase.profile_emails('${TENANT}');
   if v_emails <> jsonb_build_array(
-    jsonb_build_object('userId', '${ADA}', 'email', 'ada@example.com'),
-    jsonb_build_object('userId', '${BOB}', 'email', 'bob@example.com')
+    jsonb_build_object('userId', '${ADA}', 'email', 'ada@example.com', 'disabled', false),
+    jsonb_build_object('userId', '${BOB}', 'email', 'bob@example.com', 'disabled', false),
+    jsonb_build_object('userId', '${CY}', 'email', 'cy@example.com', 'disabled', true)
   ) then
     raise exception 'Ada reads %', v_emails;
+  end if;
+  ${as(DEE)}
+  if jsonb_array_length(better_supabase.profile_emails('${TENANT}')) <> 3 then
+    raise exception 'platform staff can''t read the members'' emails';
+  end if;
+  perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+  perform set_config('role', 'service_role', true);
+  if jsonb_array_length(better_supabase.profile_emails('${TENANT}')) <> 3 then
+    raise exception 'the service role can''t read the members'' emails';
   end if;
 end;
 $$;`,
