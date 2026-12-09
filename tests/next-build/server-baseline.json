@@ -840,13 +840,13 @@
     "raw": 436737
   },
   "/[locale]/(auth)/invite/[token]/page": {
-    "raw": 1642133
+    "raw": 1642652
   },
   "/[locale]/(auth)/login/page": {
-    "raw": 1626097
+    "raw": 1626611
   },
   "/[locale]/(auth)/mfa/page": {
-    "raw": 1556940
+    "raw": 1557453
   },
   "/[locale]/(auth)/oauth/consent/page": {
     "raw": 437245
@@ -855,7 +855,7 @@
     "raw": 1638977
   },
   "/[locale]/(auth)/reset-password/page": {
-    "raw": 1557014
+    "raw": 1557527
   },
   "/[locale]/(auth)/send/[token]/page": {
     "raw": 3661698
@@ -864,7 +864,7 @@
     "raw": 3171708
   },
   "/[locale]/(auth)/signup/page": {
-    "raw": 1632107
+    "raw": 1632621
   },
   "/[locale]/(auth)/waitlist/page": {
     "raw": 3122354
@@ -891,7 +891,7 @@
     "raw": 434445
   },
   "/[locale]/bench/scopes/page": {
-    "raw": 1618427
+    "raw": 1618940
   },
   "/[locale]/islands/page": {
     "raw": 3142428
