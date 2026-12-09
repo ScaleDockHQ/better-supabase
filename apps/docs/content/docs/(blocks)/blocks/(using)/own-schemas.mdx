@@ -708,6 +708,8 @@ may be your own enum or domain.
   - `better_supabase.reactions`: `id`, `tenant_id`, `subject_type`, `subject_id`, `actor`, `user_id`, `kind`, `emoji`, `value`; typed: `kind`
   - `better_supabase.reaction_scores`: `tenant_id`, `subject_type`, `subject_id`, `score`, `up`, `down`
   - `better_supabase.custom_emoji`: `id`, `tenant_id`, `shortcode`, `url`
+- `record-shares`
+  - `better_supabase.record_shares`: `id`, `tenant_id`, `subject_type`, `subject_id`, `user_id`, `level`, `granted_by`, `expires_at`, `created_at`
 - `referrals`
   - `better_supabase.referral_codes`: `id`, `tenant_id`, `code`, `referrer_id`, `invitation_id`, `reward_amount`, `reward_unit`, `max_uses`, `uses`, `active`, `expires_at`, `created_at`
   - `better_supabase.referrals`: `id`, `tenant_id`, `code_id`, `referrer_id`, `referred_id`, `referred_organization_id`, `referred_email`, `status`, `reward_amount`, `reward_unit`, `qualified_at`, `qualified_by`, `rewarded_at`, `ledger_transaction_id`, `voided_at`, `created_at`

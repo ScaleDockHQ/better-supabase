@@ -647,6 +647,9 @@ export default defineConfig({
     // organization in `permission_overrides`. switch_organization writes
     // app_metadata.tenant_id; the token hook copies it into the access token.
     { block: "permissions", model: "catalog", activeTenant: "claim" },
+    // Internal per-record shares: a member reaches one work item without the
+    // role. Tasks opt in with tasks.share.
+    "record-shares",
     // The fixture audits none of its CRM tables (doctor BS315). Members with
     // `audit.read` read their organization's log, and the app's actions
     // record events as the signed-in user.

@@ -183,6 +183,13 @@ export interface BlockSqlEntitySubject {
     readonly read: string;
     readonly write: string;
     /**
+     * The action whose key shares one record with one member (`record-shares`).
+     * Setting it opts the entity in: the module adds a permissive read policy
+     * and a write-level update policy for live shares, and the entity's write
+     * functions accept a write share.
+     */
+    readonly share?: string;
+    /**
      * The action whose key `attachments` checks for files on the entity, in
      * place of `attachments.upload`. Set it when the table's own write policies
      * check more than tenant membership (doctor BS345).
@@ -1496,6 +1503,7 @@ export function createModuleContext(
     idType,
     access: installed.has("permissions"),
     guests: installed.has("guests") || source.providerGuests === true,
+    shares: installed.has("record-shares"),
     members: () =>
       createModuleContext("memberships", namesOf, shared).fn(
         "member_organization_ids",

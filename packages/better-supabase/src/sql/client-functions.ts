@@ -228,6 +228,8 @@ const CLIENT_FUNCTIONS: Readonly<Record<string, string>> = {
     "check_in_pass get_pass issue_pass list_pass_check_ins list_passes my_passes page_passes revoke_pass",
   permissions:
     "can explain_permission list_roles my_permissions set_permission_override",
+  "record-shares":
+    "list_record_shares list_shared_with_me revoke_record_share share_record",
   pipelines:
     "archive_pipeline archive_pipeline_stage get_pipeline list_pipelines page_pipelines pipeline_board pipeline_health pipeline_stats rank_pipeline_stage restore_pipeline restore_pipeline_stage set_pipeline_transitions upsert_pipeline upsert_pipeline_stage",
   posts:

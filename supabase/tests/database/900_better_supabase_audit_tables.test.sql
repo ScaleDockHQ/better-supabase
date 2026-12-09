@@ -1,12 +1,12 @@
 -- better-supabase module: audit
 -- @bsb-block-test audit
--- @bsb-hash sha256:065abd8709c67bcad527ef334e6c761593e1ab0c0eff76ba34ecc0c738064d2e
+-- @bsb-hash sha256:b48c6ad2307841bfb6fbfd061c6fe660ab6b525c87247038a64be63b3d0b6edb
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(1314);
+select extensions.plan(1319);
 
 create temp table bsb_audit_probe_0 (like "better_supabase"."access_requests" including defaults including identity including generated) on commit drop;
 do $$
@@ -9512,7 +9512,7 @@ select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supa
 select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_197' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.reactions write entries');
 drop table pg_temp.bsb_audit_probe_197;
 
-create temp table bsb_audit_probe_198 (like "better_supabase"."referral_codes" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_198 (like "better_supabase"."record_shares" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -9553,14 +9553,14 @@ begin
   delete from pg_temp.bsb_audit_probe_198;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'referral_codes', 'bsb_audit', 'better_supabase.referral_codes has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'referral_codes', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.referral_codes calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."referral_codes"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.referral_codes is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."referral_codes"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.referral_codes is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_198' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.referral_codes write entries');
+select extensions.has_trigger('better_supabase', 'record_shares', 'bsb_audit', 'better_supabase.record_shares has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'record_shares', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.record_shares calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."record_shares"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.record_shares is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."record_shares"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.record_shares is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_198' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.record_shares write entries');
 drop table pg_temp.bsb_audit_probe_198;
 
-create temp table bsb_audit_probe_199 (like "better_supabase"."referrals" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_199 (like "better_supabase"."referral_codes" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -9601,14 +9601,14 @@ begin
   delete from pg_temp.bsb_audit_probe_199;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'referrals', 'bsb_audit', 'better_supabase.referrals has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'referrals', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.referrals calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."referrals"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.referrals is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."referrals"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.referrals is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_199' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.referrals write entries');
+select extensions.has_trigger('better_supabase', 'referral_codes', 'bsb_audit', 'better_supabase.referral_codes has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'referral_codes', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.referral_codes calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."referral_codes"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.referral_codes is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."referral_codes"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.referral_codes is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_199' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.referral_codes write entries');
 drop table pg_temp.bsb_audit_probe_199;
 
-create temp table bsb_audit_probe_200 (like "better_supabase"."relations" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_200 (like "better_supabase"."referrals" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -9649,14 +9649,14 @@ begin
   delete from pg_temp.bsb_audit_probe_200;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'relations', 'bsb_audit', 'better_supabase.relations has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'relations', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.relations calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."relations"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.relations is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."relations"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.relations is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_200' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.relations write entries');
+select extensions.has_trigger('better_supabase', 'referrals', 'bsb_audit', 'better_supabase.referrals has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'referrals', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.referrals calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."referrals"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.referrals is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."referrals"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.referrals is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_200' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.referrals write entries');
 drop table pg_temp.bsb_audit_probe_200;
 
-create temp table bsb_audit_probe_201 (like "better_supabase"."reminders" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_201 (like "better_supabase"."relations" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -9697,14 +9697,14 @@ begin
   delete from pg_temp.bsb_audit_probe_201;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'reminders', 'bsb_audit', 'better_supabase.reminders has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'reminders', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.reminders calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."reminders"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.reminders is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."reminders"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.reminders is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_201' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.reminders write entries');
+select extensions.has_trigger('better_supabase', 'relations', 'bsb_audit', 'better_supabase.relations has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'relations', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.relations calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."relations"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.relations is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."relations"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.relations is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_201' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.relations write entries');
 drop table pg_temp.bsb_audit_probe_201;
 
-create temp table bsb_audit_probe_202 (like "better_supabase"."rendered_documents" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_202 (like "better_supabase"."reminders" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -9745,14 +9745,14 @@ begin
   delete from pg_temp.bsb_audit_probe_202;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'rendered_documents', 'bsb_audit', 'better_supabase.rendered_documents has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'rendered_documents', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.rendered_documents calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."rendered_documents"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.rendered_documents is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."rendered_documents"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.rendered_documents is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_202' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.rendered_documents write entries');
+select extensions.has_trigger('better_supabase', 'reminders', 'bsb_audit', 'better_supabase.reminders has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'reminders', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.reminders calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."reminders"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.reminders is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."reminders"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.reminders is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_202' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.reminders write entries');
 drop table pg_temp.bsb_audit_probe_202;
 
-create temp table bsb_audit_probe_203 (like "better_supabase"."reviews" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_203 (like "better_supabase"."rendered_documents" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -9793,14 +9793,14 @@ begin
   delete from pg_temp.bsb_audit_probe_203;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'reviews', 'bsb_audit', 'better_supabase.reviews has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'reviews', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.reviews calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."reviews"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.reviews is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."reviews"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.reviews is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_203' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.reviews write entries');
+select extensions.has_trigger('better_supabase', 'rendered_documents', 'bsb_audit', 'better_supabase.rendered_documents has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'rendered_documents', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.rendered_documents calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."rendered_documents"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.rendered_documents is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."rendered_documents"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.rendered_documents is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_203' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.rendered_documents write entries');
 drop table pg_temp.bsb_audit_probe_203;
 
-create temp table bsb_audit_probe_204 (like "better_supabase"."rfq_lines" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_204 (like "better_supabase"."reviews" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -9841,14 +9841,14 @@ begin
   delete from pg_temp.bsb_audit_probe_204;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'rfq_lines', 'bsb_audit', 'better_supabase.rfq_lines has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'rfq_lines', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.rfq_lines calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."rfq_lines"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.rfq_lines is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."rfq_lines"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.rfq_lines is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_204' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.rfq_lines write entries');
+select extensions.has_trigger('better_supabase', 'reviews', 'bsb_audit', 'better_supabase.reviews has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'reviews', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.reviews calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."reviews"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.reviews is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."reviews"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.reviews is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_204' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.reviews write entries');
 drop table pg_temp.bsb_audit_probe_204;
 
-create temp table bsb_audit_probe_205 (like "better_supabase"."rfq_quote_lines" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_205 (like "better_supabase"."rfq_lines" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -9889,14 +9889,14 @@ begin
   delete from pg_temp.bsb_audit_probe_205;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'rfq_quote_lines', 'bsb_audit', 'better_supabase.rfq_quote_lines has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'rfq_quote_lines', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.rfq_quote_lines calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."rfq_quote_lines"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.rfq_quote_lines is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."rfq_quote_lines"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.rfq_quote_lines is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_205' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.rfq_quote_lines write entries');
+select extensions.has_trigger('better_supabase', 'rfq_lines', 'bsb_audit', 'better_supabase.rfq_lines has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'rfq_lines', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.rfq_lines calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."rfq_lines"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.rfq_lines is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."rfq_lines"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.rfq_lines is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_205' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.rfq_lines write entries');
 drop table pg_temp.bsb_audit_probe_205;
 
-create temp table bsb_audit_probe_206 (like "better_supabase"."rfq_quotes" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_206 (like "better_supabase"."rfq_quote_lines" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -9937,14 +9937,14 @@ begin
   delete from pg_temp.bsb_audit_probe_206;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'rfq_quotes', 'bsb_audit', 'better_supabase.rfq_quotes has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'rfq_quotes', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.rfq_quotes calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."rfq_quotes"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.rfq_quotes is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."rfq_quotes"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.rfq_quotes is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_206' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.rfq_quotes write entries');
+select extensions.has_trigger('better_supabase', 'rfq_quote_lines', 'bsb_audit', 'better_supabase.rfq_quote_lines has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'rfq_quote_lines', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.rfq_quote_lines calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."rfq_quote_lines"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.rfq_quote_lines is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."rfq_quote_lines"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.rfq_quote_lines is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_206' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.rfq_quote_lines write entries');
 drop table pg_temp.bsb_audit_probe_206;
 
-create temp table bsb_audit_probe_207 (like "better_supabase"."rfq_suppliers" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_207 (like "better_supabase"."rfq_quotes" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -9985,14 +9985,14 @@ begin
   delete from pg_temp.bsb_audit_probe_207;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'rfq_suppliers', 'bsb_audit', 'better_supabase.rfq_suppliers has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'rfq_suppliers', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.rfq_suppliers calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."rfq_suppliers"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.rfq_suppliers is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."rfq_suppliers"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.rfq_suppliers is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_207' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.rfq_suppliers write entries');
+select extensions.has_trigger('better_supabase', 'rfq_quotes', 'bsb_audit', 'better_supabase.rfq_quotes has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'rfq_quotes', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.rfq_quotes calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."rfq_quotes"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.rfq_quotes is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."rfq_quotes"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.rfq_quotes is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_207' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.rfq_quotes write entries');
 drop table pg_temp.bsb_audit_probe_207;
 
-create temp table bsb_audit_probe_208 (like "better_supabase"."rfqs" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_208 (like "better_supabase"."rfq_suppliers" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -10033,14 +10033,14 @@ begin
   delete from pg_temp.bsb_audit_probe_208;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'rfqs', 'bsb_audit', 'better_supabase.rfqs has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'rfqs', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.rfqs calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."rfqs"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.rfqs is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."rfqs"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.rfqs is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_208' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.rfqs write entries');
+select extensions.has_trigger('better_supabase', 'rfq_suppliers', 'bsb_audit', 'better_supabase.rfq_suppliers has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'rfq_suppliers', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.rfq_suppliers calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."rfq_suppliers"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.rfq_suppliers is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."rfq_suppliers"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.rfq_suppliers is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_208' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.rfq_suppliers write entries');
 drop table pg_temp.bsb_audit_probe_208;
 
-create temp table bsb_audit_probe_209 (like "better_supabase"."risk_assessments" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_209 (like "better_supabase"."rfqs" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -10081,14 +10081,14 @@ begin
   delete from pg_temp.bsb_audit_probe_209;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'risk_assessments', 'bsb_audit', 'better_supabase.risk_assessments has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'risk_assessments', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.risk_assessments calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."risk_assessments"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.risk_assessments is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."risk_assessments"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.risk_assessments is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_209' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.risk_assessments write entries');
+select extensions.has_trigger('better_supabase', 'rfqs', 'bsb_audit', 'better_supabase.rfqs has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'rfqs', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.rfqs calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."rfqs"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.rfqs is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."rfqs"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.rfqs is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_209' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.rfqs write entries');
 drop table pg_temp.bsb_audit_probe_209;
 
-create temp table bsb_audit_probe_210 (like "better_supabase"."risk_matrices" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_210 (like "better_supabase"."risk_assessments" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -10129,14 +10129,14 @@ begin
   delete from pg_temp.bsb_audit_probe_210;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'risk_matrices', 'bsb_audit', 'better_supabase.risk_matrices has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'risk_matrices', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.risk_matrices calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."risk_matrices"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.risk_matrices is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."risk_matrices"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.risk_matrices is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_210' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.risk_matrices write entries');
+select extensions.has_trigger('better_supabase', 'risk_assessments', 'bsb_audit', 'better_supabase.risk_assessments has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'risk_assessments', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.risk_assessments calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."risk_assessments"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.risk_assessments is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."risk_assessments"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.risk_assessments is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_210' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.risk_assessments write entries');
 drop table pg_temp.bsb_audit_probe_210;
 
-create temp table bsb_audit_probe_211 (like "better_supabase"."risks" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_211 (like "better_supabase"."risk_matrices" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -10177,14 +10177,14 @@ begin
   delete from pg_temp.bsb_audit_probe_211;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'risks', 'bsb_audit', 'better_supabase.risks has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'risks', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.risks calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."risks"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.risks is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."risks"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.risks is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_211' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.risks write entries');
+select extensions.has_trigger('better_supabase', 'risk_matrices', 'bsb_audit', 'better_supabase.risk_matrices has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'risk_matrices', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.risk_matrices calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."risk_matrices"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.risk_matrices is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."risk_matrices"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.risk_matrices is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_211' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.risk_matrices write entries');
 drop table pg_temp.bsb_audit_probe_211;
 
-create temp table bsb_audit_probe_212 (like "better_supabase"."role_permissions" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_212 (like "better_supabase"."risks" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -10225,14 +10225,14 @@ begin
   delete from pg_temp.bsb_audit_probe_212;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'role_permissions', 'bsb_audit', 'better_supabase.role_permissions has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'role_permissions', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.role_permissions calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."role_permissions"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.role_permissions is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."role_permissions"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.role_permissions is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_212' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.role_permissions write entries');
+select extensions.has_trigger('better_supabase', 'risks', 'bsb_audit', 'better_supabase.risks has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'risks', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.risks calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."risks"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.risks is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."risks"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.risks is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_212' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.risks write entries');
 drop table pg_temp.bsb_audit_probe_212;
 
-create temp table bsb_audit_probe_213 (like "better_supabase"."roles" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_213 (like "better_supabase"."role_permissions" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -10273,14 +10273,14 @@ begin
   delete from pg_temp.bsb_audit_probe_213;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'roles', 'bsb_audit', 'better_supabase.roles has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'roles', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.roles calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."roles"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.roles is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."roles"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.roles is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_213' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.roles write entries');
+select extensions.has_trigger('better_supabase', 'role_permissions', 'bsb_audit', 'better_supabase.role_permissions has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'role_permissions', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.role_permissions calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."role_permissions"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.role_permissions is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."role_permissions"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.role_permissions is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_213' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.role_permissions write entries');
 drop table pg_temp.bsb_audit_probe_213;
 
-create temp table bsb_audit_probe_214 (like "better_supabase"."sbom_components" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_214 (like "better_supabase"."roles" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -10321,14 +10321,14 @@ begin
   delete from pg_temp.bsb_audit_probe_214;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'sbom_components', 'bsb_audit', 'better_supabase.sbom_components has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'sbom_components', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.sbom_components calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."sbom_components"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.sbom_components is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."sbom_components"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.sbom_components is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_214' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.sbom_components write entries');
+select extensions.has_trigger('better_supabase', 'roles', 'bsb_audit', 'better_supabase.roles has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'roles', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.roles calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."roles"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.roles is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."roles"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.roles is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_214' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.roles write entries');
 drop table pg_temp.bsb_audit_probe_214;
 
-create temp table bsb_audit_probe_215 (like "better_supabase"."score_models" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_215 (like "better_supabase"."sbom_components" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -10369,14 +10369,14 @@ begin
   delete from pg_temp.bsb_audit_probe_215;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'score_models', 'bsb_audit', 'better_supabase.score_models has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'score_models', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.score_models calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."score_models"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.score_models is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."score_models"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.score_models is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_215' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.score_models write entries');
+select extensions.has_trigger('better_supabase', 'sbom_components', 'bsb_audit', 'better_supabase.sbom_components has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'sbom_components', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.sbom_components calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."sbom_components"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.sbom_components is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."sbom_components"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.sbom_components is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_215' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.sbom_components write entries');
 drop table pg_temp.bsb_audit_probe_215;
 
-create temp table bsb_audit_probe_216 (like "better_supabase"."segments" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_216 (like "better_supabase"."score_models" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -10417,14 +10417,14 @@ begin
   delete from pg_temp.bsb_audit_probe_216;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'segments', 'bsb_audit', 'better_supabase.segments has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'segments', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.segments calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."segments"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.segments is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."segments"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.segments is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_216' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.segments write entries');
+select extensions.has_trigger('better_supabase', 'score_models', 'bsb_audit', 'better_supabase.score_models has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'score_models', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.score_models calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."score_models"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.score_models is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."score_models"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.score_models is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_216' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.score_models write entries');
 drop table pg_temp.bsb_audit_probe_216;
 
-create temp table bsb_audit_probe_217 (like "better_supabase"."sequences" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_217 (like "better_supabase"."segments" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -10465,14 +10465,14 @@ begin
   delete from pg_temp.bsb_audit_probe_217;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'sequences', 'bsb_audit', 'better_supabase.sequences has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'sequences', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.sequences calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."sequences"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.sequences is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."sequences"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.sequences is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_217' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.sequences write entries');
+select extensions.has_trigger('better_supabase', 'segments', 'bsb_audit', 'better_supabase.segments has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'segments', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.segments calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."segments"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.segments is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."segments"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.segments is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_217' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.segments write entries');
 drop table pg_temp.bsb_audit_probe_217;
 
-create temp table bsb_audit_probe_218 (like "better_supabase"."share_links" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_218 (like "better_supabase"."sequences" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -10513,14 +10513,14 @@ begin
   delete from pg_temp.bsb_audit_probe_218;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'share_links', 'bsb_audit', 'better_supabase.share_links has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'share_links', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.share_links calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."share_links"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.share_links is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."share_links"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.share_links is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_218' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.share_links write entries');
+select extensions.has_trigger('better_supabase', 'sequences', 'bsb_audit', 'better_supabase.sequences has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'sequences', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.sequences calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."sequences"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.sequences is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."sequences"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.sequences is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_218' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.sequences write entries');
 drop table pg_temp.bsb_audit_probe_218;
 
-create temp table bsb_audit_probe_219 (like "better_supabase"."shared_views" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_219 (like "better_supabase"."share_links" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -10561,14 +10561,14 @@ begin
   delete from pg_temp.bsb_audit_probe_219;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'shared_views', 'bsb_audit', 'better_supabase.shared_views has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'shared_views', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.shared_views calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."shared_views"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.shared_views is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."shared_views"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.shared_views is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_219' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.shared_views write entries');
+select extensions.has_trigger('better_supabase', 'share_links', 'bsb_audit', 'better_supabase.share_links has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'share_links', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.share_links calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."share_links"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.share_links is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."share_links"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.share_links is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_219' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.share_links write entries');
 drop table pg_temp.bsb_audit_probe_219;
 
-create temp table bsb_audit_probe_220 (like "better_supabase"."shift_assignments" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_220 (like "better_supabase"."shared_views" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -10609,14 +10609,14 @@ begin
   delete from pg_temp.bsb_audit_probe_220;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'shift_assignments', 'bsb_audit', 'better_supabase.shift_assignments has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'shift_assignments', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.shift_assignments calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."shift_assignments"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.shift_assignments is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."shift_assignments"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.shift_assignments is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_220' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.shift_assignments write entries');
+select extensions.has_trigger('better_supabase', 'shared_views', 'bsb_audit', 'better_supabase.shared_views has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'shared_views', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.shared_views calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."shared_views"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.shared_views is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."shared_views"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.shared_views is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_220' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.shared_views write entries');
 drop table pg_temp.bsb_audit_probe_220;
 
-create temp table bsb_audit_probe_221 (like "better_supabase"."shift_availability" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_221 (like "better_supabase"."shift_assignments" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -10657,14 +10657,14 @@ begin
   delete from pg_temp.bsb_audit_probe_221;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'shift_availability', 'bsb_audit', 'better_supabase.shift_availability has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'shift_availability', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.shift_availability calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."shift_availability"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.shift_availability is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."shift_availability"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.shift_availability is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_221' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.shift_availability write entries');
+select extensions.has_trigger('better_supabase', 'shift_assignments', 'bsb_audit', 'better_supabase.shift_assignments has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'shift_assignments', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.shift_assignments calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."shift_assignments"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.shift_assignments is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."shift_assignments"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.shift_assignments is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_221' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.shift_assignments write entries');
 drop table pg_temp.bsb_audit_probe_221;
 
-create temp table bsb_audit_probe_222 (like "better_supabase"."shift_swaps" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_222 (like "better_supabase"."shift_availability" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -10705,14 +10705,14 @@ begin
   delete from pg_temp.bsb_audit_probe_222;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'shift_swaps', 'bsb_audit', 'better_supabase.shift_swaps has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'shift_swaps', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.shift_swaps calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."shift_swaps"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.shift_swaps is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."shift_swaps"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.shift_swaps is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_222' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.shift_swaps write entries');
+select extensions.has_trigger('better_supabase', 'shift_availability', 'bsb_audit', 'better_supabase.shift_availability has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'shift_availability', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.shift_availability calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."shift_availability"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.shift_availability is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."shift_availability"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.shift_availability is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_222' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.shift_availability write entries');
 drop table pg_temp.bsb_audit_probe_222;
 
-create temp table bsb_audit_probe_223 (like "better_supabase"."shift_templates" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_223 (like "better_supabase"."shift_swaps" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -10753,14 +10753,14 @@ begin
   delete from pg_temp.bsb_audit_probe_223;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'shift_templates', 'bsb_audit', 'better_supabase.shift_templates has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'shift_templates', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.shift_templates calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."shift_templates"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.shift_templates is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."shift_templates"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.shift_templates is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_223' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.shift_templates write entries');
+select extensions.has_trigger('better_supabase', 'shift_swaps', 'bsb_audit', 'better_supabase.shift_swaps has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'shift_swaps', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.shift_swaps calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."shift_swaps"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.shift_swaps is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."shift_swaps"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.shift_swaps is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_223' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.shift_swaps write entries');
 drop table pg_temp.bsb_audit_probe_223;
 
-create temp table bsb_audit_probe_224 (like "better_supabase"."shifts" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_224 (like "better_supabase"."shift_templates" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -10801,14 +10801,14 @@ begin
   delete from pg_temp.bsb_audit_probe_224;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'shifts', 'bsb_audit', 'better_supabase.shifts has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'shifts', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.shifts calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."shifts"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.shifts is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."shifts"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.shifts is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_224' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.shifts write entries');
+select extensions.has_trigger('better_supabase', 'shift_templates', 'bsb_audit', 'better_supabase.shift_templates has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'shift_templates', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.shift_templates calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."shift_templates"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.shift_templates is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."shift_templates"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.shift_templates is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_224' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.shift_templates write entries');
 drop table pg_temp.bsb_audit_probe_224;
 
-create temp table bsb_audit_probe_225 (like "better_supabase"."shipment_lines" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_225 (like "better_supabase"."shifts" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -10849,14 +10849,14 @@ begin
   delete from pg_temp.bsb_audit_probe_225;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'shipment_lines', 'bsb_audit', 'better_supabase.shipment_lines has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'shipment_lines', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.shipment_lines calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."shipment_lines"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.shipment_lines is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."shipment_lines"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.shipment_lines is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_225' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.shipment_lines write entries');
+select extensions.has_trigger('better_supabase', 'shifts', 'bsb_audit', 'better_supabase.shifts has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'shifts', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.shifts calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."shifts"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.shifts is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."shifts"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.shifts is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_225' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.shifts write entries');
 drop table pg_temp.bsb_audit_probe_225;
 
-create temp table bsb_audit_probe_226 (like "better_supabase"."shipment_packages" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_226 (like "better_supabase"."shipment_lines" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -10897,14 +10897,14 @@ begin
   delete from pg_temp.bsb_audit_probe_226;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'shipment_packages', 'bsb_audit', 'better_supabase.shipment_packages has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'shipment_packages', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.shipment_packages calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."shipment_packages"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.shipment_packages is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."shipment_packages"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.shipment_packages is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_226' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.shipment_packages write entries');
+select extensions.has_trigger('better_supabase', 'shipment_lines', 'bsb_audit', 'better_supabase.shipment_lines has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'shipment_lines', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.shipment_lines calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."shipment_lines"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.shipment_lines is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."shipment_lines"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.shipment_lines is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_226' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.shipment_lines write entries');
 drop table pg_temp.bsb_audit_probe_226;
 
-create temp table bsb_audit_probe_227 (like "better_supabase"."shipment_tracking_events" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_227 (like "better_supabase"."shipment_packages" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -10945,14 +10945,14 @@ begin
   delete from pg_temp.bsb_audit_probe_227;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'shipment_tracking_events', 'bsb_audit', 'better_supabase.shipment_tracking_events has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'shipment_tracking_events', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.shipment_tracking_events calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."shipment_tracking_events"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.shipment_tracking_events is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."shipment_tracking_events"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.shipment_tracking_events is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_227' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.shipment_tracking_events write entries');
+select extensions.has_trigger('better_supabase', 'shipment_packages', 'bsb_audit', 'better_supabase.shipment_packages has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'shipment_packages', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.shipment_packages calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."shipment_packages"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.shipment_packages is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."shipment_packages"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.shipment_packages is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_227' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.shipment_packages write entries');
 drop table pg_temp.bsb_audit_probe_227;
 
-create temp table bsb_audit_probe_228 (like "better_supabase"."shipments" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_228 (like "better_supabase"."shipment_tracking_events" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -10993,14 +10993,14 @@ begin
   delete from pg_temp.bsb_audit_probe_228;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'shipments', 'bsb_audit', 'better_supabase.shipments has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'shipments', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.shipments calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."shipments"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.shipments is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."shipments"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.shipments is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_228' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.shipments write entries');
+select extensions.has_trigger('better_supabase', 'shipment_tracking_events', 'bsb_audit', 'better_supabase.shipment_tracking_events has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'shipment_tracking_events', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.shipment_tracking_events calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."shipment_tracking_events"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.shipment_tracking_events is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."shipment_tracking_events"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.shipment_tracking_events is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_228' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.shipment_tracking_events write entries');
 drop table pg_temp.bsb_audit_probe_228;
 
-create temp table bsb_audit_probe_229 (like "better_supabase"."signature_requests" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_229 (like "better_supabase"."shipments" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -11041,14 +11041,14 @@ begin
   delete from pg_temp.bsb_audit_probe_229;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'signature_requests', 'bsb_audit', 'better_supabase.signature_requests has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'signature_requests', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.signature_requests calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."signature_requests"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.signature_requests is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."signature_requests"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.signature_requests is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_229' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.signature_requests write entries');
+select extensions.has_trigger('better_supabase', 'shipments', 'bsb_audit', 'better_supabase.shipments has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'shipments', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.shipments calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."shipments"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.shipments is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."shipments"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.shipments is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_229' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.shipments write entries');
 drop table pg_temp.bsb_audit_probe_229;
 
-create temp table bsb_audit_probe_230 (like "better_supabase"."sla_policies" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_230 (like "better_supabase"."signature_requests" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -11089,14 +11089,14 @@ begin
   delete from pg_temp.bsb_audit_probe_230;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'sla_policies', 'bsb_audit', 'better_supabase.sla_policies has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'sla_policies', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.sla_policies calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."sla_policies"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.sla_policies is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."sla_policies"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.sla_policies is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_230' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.sla_policies write entries');
+select extensions.has_trigger('better_supabase', 'signature_requests', 'bsb_audit', 'better_supabase.signature_requests has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'signature_requests', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.signature_requests calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."signature_requests"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.signature_requests is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."signature_requests"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.signature_requests is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_230' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.signature_requests write entries');
 drop table pg_temp.bsb_audit_probe_230;
 
-create temp table bsb_audit_probe_231 (like "better_supabase"."stock_lot_links" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_231 (like "better_supabase"."sla_policies" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -11137,14 +11137,14 @@ begin
   delete from pg_temp.bsb_audit_probe_231;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'stock_lot_links', 'bsb_audit', 'better_supabase.stock_lot_links has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'stock_lot_links', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.stock_lot_links calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."stock_lot_links"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.stock_lot_links is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."stock_lot_links"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.stock_lot_links is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_231' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.stock_lot_links write entries');
+select extensions.has_trigger('better_supabase', 'sla_policies', 'bsb_audit', 'better_supabase.sla_policies has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'sla_policies', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.sla_policies calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."sla_policies"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.sla_policies is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."sla_policies"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.sla_policies is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_231' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.sla_policies write entries');
 drop table pg_temp.bsb_audit_probe_231;
 
-create temp table bsb_audit_probe_232 (like "better_supabase"."subject_collections" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_232 (like "better_supabase"."stock_lot_links" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -11185,14 +11185,14 @@ begin
   delete from pg_temp.bsb_audit_probe_232;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'subject_collections', 'bsb_audit', 'better_supabase.subject_collections has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'subject_collections', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.subject_collections calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."subject_collections"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.subject_collections is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."subject_collections"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.subject_collections is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_232' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.subject_collections write entries');
+select extensions.has_trigger('better_supabase', 'stock_lot_links', 'bsb_audit', 'better_supabase.stock_lot_links has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'stock_lot_links', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.stock_lot_links calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."stock_lot_links"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.stock_lot_links is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."stock_lot_links"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.stock_lot_links is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_232' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.stock_lot_links write entries');
 drop table pg_temp.bsb_audit_probe_232;
 
-create temp table bsb_audit_probe_233 (like "better_supabase"."tags" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_233 (like "better_supabase"."subject_collections" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -11233,14 +11233,14 @@ begin
   delete from pg_temp.bsb_audit_probe_233;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'tags', 'bsb_audit', 'better_supabase.tags has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'tags', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.tags calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."tags"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.tags is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."tags"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.tags is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_233' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.tags write entries');
+select extensions.has_trigger('better_supabase', 'subject_collections', 'bsb_audit', 'better_supabase.subject_collections has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'subject_collections', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.subject_collections calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."subject_collections"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.subject_collections is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."subject_collections"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.subject_collections is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_233' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.subject_collections write entries');
 drop table pg_temp.bsb_audit_probe_233;
 
-create temp table bsb_audit_probe_234 (like "better_supabase"."tax_codes" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_234 (like "better_supabase"."tags" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -11281,14 +11281,14 @@ begin
   delete from pg_temp.bsb_audit_probe_234;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'tax_codes', 'bsb_audit', 'better_supabase.tax_codes has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'tax_codes', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.tax_codes calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."tax_codes"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.tax_codes is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."tax_codes"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.tax_codes is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_234' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.tax_codes write entries');
+select extensions.has_trigger('better_supabase', 'tags', 'bsb_audit', 'better_supabase.tags has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'tags', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.tags calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."tags"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.tags is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."tags"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.tags is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_234' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.tags write entries');
 drop table pg_temp.bsb_audit_probe_234;
 
-create temp table bsb_audit_probe_235 (like "better_supabase"."tax_rates" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_235 (like "better_supabase"."tax_codes" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -11329,14 +11329,14 @@ begin
   delete from pg_temp.bsb_audit_probe_235;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'tax_rates', 'bsb_audit', 'better_supabase.tax_rates has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'tax_rates', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.tax_rates calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."tax_rates"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.tax_rates is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."tax_rates"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.tax_rates is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_235' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.tax_rates write entries');
+select extensions.has_trigger('better_supabase', 'tax_codes', 'bsb_audit', 'better_supabase.tax_codes has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'tax_codes', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.tax_codes calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."tax_codes"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.tax_codes is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."tax_codes"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.tax_codes is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_235' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.tax_codes write entries');
 drop table pg_temp.bsb_audit_probe_235;
 
-create temp table bsb_audit_probe_236 (like "better_supabase"."tax_returns" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_236 (like "better_supabase"."tax_rates" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -11377,14 +11377,14 @@ begin
   delete from pg_temp.bsb_audit_probe_236;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'tax_returns', 'bsb_audit', 'better_supabase.tax_returns has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'tax_returns', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.tax_returns calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."tax_returns"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.tax_returns is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."tax_returns"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.tax_returns is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_236' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.tax_returns write entries');
+select extensions.has_trigger('better_supabase', 'tax_rates', 'bsb_audit', 'better_supabase.tax_rates has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'tax_rates', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.tax_rates calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."tax_rates"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.tax_rates is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."tax_rates"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.tax_rates is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_236' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.tax_rates write entries');
 drop table pg_temp.bsb_audit_probe_236;
 
-create temp table bsb_audit_probe_237 (like "better_supabase"."teams" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_237 (like "better_supabase"."tax_returns" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -11425,14 +11425,14 @@ begin
   delete from pg_temp.bsb_audit_probe_237;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'teams', 'bsb_audit', 'better_supabase.teams has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'teams', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.teams calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."teams"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.teams is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."teams"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.teams is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_237' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.teams write entries');
+select extensions.has_trigger('better_supabase', 'tax_returns', 'bsb_audit', 'better_supabase.tax_returns has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'tax_returns', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.tax_returns calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."tax_returns"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.tax_returns is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."tax_returns"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.tax_returns is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_237' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.tax_returns write entries');
 drop table pg_temp.bsb_audit_probe_237;
 
-create temp table bsb_audit_probe_238 (like "better_supabase"."templates" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_238 (like "better_supabase"."teams" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -11473,14 +11473,14 @@ begin
   delete from pg_temp.bsb_audit_probe_238;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'templates', 'bsb_audit', 'better_supabase.templates has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'templates', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.templates calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."templates"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.templates is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."templates"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.templates is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_238' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.templates write entries');
+select extensions.has_trigger('better_supabase', 'teams', 'bsb_audit', 'better_supabase.teams has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'teams', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.teams calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."teams"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.teams is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."teams"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.teams is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_238' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.teams write entries');
 drop table pg_temp.bsb_audit_probe_238;
 
-create temp table bsb_audit_probe_239 (like "better_supabase"."till_counts" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_239 (like "better_supabase"."templates" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -11521,14 +11521,14 @@ begin
   delete from pg_temp.bsb_audit_probe_239;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'till_counts', 'bsb_audit', 'better_supabase.till_counts has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'till_counts', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.till_counts calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."till_counts"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.till_counts is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."till_counts"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.till_counts is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_239' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.till_counts write entries');
+select extensions.has_trigger('better_supabase', 'templates', 'bsb_audit', 'better_supabase.templates has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'templates', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.templates calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."templates"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.templates is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."templates"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.templates is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_239' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.templates write entries');
 drop table pg_temp.bsb_audit_probe_239;
 
-create temp table bsb_audit_probe_240 (like "better_supabase"."till_deposits" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_240 (like "better_supabase"."till_counts" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -11569,14 +11569,14 @@ begin
   delete from pg_temp.bsb_audit_probe_240;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'till_deposits', 'bsb_audit', 'better_supabase.till_deposits has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'till_deposits', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.till_deposits calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."till_deposits"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.till_deposits is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."till_deposits"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.till_deposits is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_240' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.till_deposits write entries');
+select extensions.has_trigger('better_supabase', 'till_counts', 'bsb_audit', 'better_supabase.till_counts has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'till_counts', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.till_counts calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."till_counts"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.till_counts is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."till_counts"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.till_counts is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_240' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.till_counts write entries');
 drop table pg_temp.bsb_audit_probe_240;
 
-create temp table bsb_audit_probe_241 (like "better_supabase"."till_movements" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_241 (like "better_supabase"."till_deposits" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -11617,14 +11617,14 @@ begin
   delete from pg_temp.bsb_audit_probe_241;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'till_movements', 'bsb_audit', 'better_supabase.till_movements has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'till_movements', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.till_movements calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."till_movements"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.till_movements is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."till_movements"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.till_movements is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_241' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.till_movements write entries');
+select extensions.has_trigger('better_supabase', 'till_deposits', 'bsb_audit', 'better_supabase.till_deposits has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'till_deposits', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.till_deposits calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."till_deposits"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.till_deposits is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."till_deposits"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.till_deposits is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_241' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.till_deposits write entries');
 drop table pg_temp.bsb_audit_probe_241;
 
-create temp table bsb_audit_probe_242 (like "better_supabase"."till_sessions" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_242 (like "better_supabase"."till_movements" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -11665,14 +11665,14 @@ begin
   delete from pg_temp.bsb_audit_probe_242;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'till_sessions', 'bsb_audit', 'better_supabase.till_sessions has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'till_sessions', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.till_sessions calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."till_sessions"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.till_sessions is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."till_sessions"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.till_sessions is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_242' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.till_sessions write entries');
+select extensions.has_trigger('better_supabase', 'till_movements', 'bsb_audit', 'better_supabase.till_movements has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'till_movements', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.till_movements calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."till_movements"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.till_movements is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."till_movements"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.till_movements is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_242' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.till_movements write entries');
 drop table pg_temp.bsb_audit_probe_242;
 
-create temp table bsb_audit_probe_243 (like "better_supabase"."tills" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_243 (like "better_supabase"."till_sessions" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -11713,14 +11713,14 @@ begin
   delete from pg_temp.bsb_audit_probe_243;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'tills', 'bsb_audit', 'better_supabase.tills has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'tills', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.tills calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."tills"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.tills is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."tills"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.tills is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_243' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.tills write entries');
+select extensions.has_trigger('better_supabase', 'till_sessions', 'bsb_audit', 'better_supabase.till_sessions has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'till_sessions', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.till_sessions calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."till_sessions"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.till_sessions is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."till_sessions"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.till_sessions is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_243' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.till_sessions write entries');
 drop table pg_temp.bsb_audit_probe_243;
 
-create temp table bsb_audit_probe_244 (like "better_supabase"."time_entries" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_244 (like "better_supabase"."tills" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -11761,14 +11761,14 @@ begin
   delete from pg_temp.bsb_audit_probe_244;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'time_entries', 'bsb_audit', 'better_supabase.time_entries has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'time_entries', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.time_entries calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."time_entries"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.time_entries is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."time_entries"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.time_entries is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_244' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.time_entries write entries');
+select extensions.has_trigger('better_supabase', 'tills', 'bsb_audit', 'better_supabase.tills has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'tills', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.tills calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."tills"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.tills is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."tills"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.tills is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_244' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.tills write entries');
 drop table pg_temp.bsb_audit_probe_244;
 
-create temp table bsb_audit_probe_245 (like "better_supabase"."time_rates" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_245 (like "better_supabase"."time_entries" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -11809,14 +11809,14 @@ begin
   delete from pg_temp.bsb_audit_probe_245;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'time_rates', 'bsb_audit', 'better_supabase.time_rates has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'time_rates', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.time_rates calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."time_rates"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.time_rates is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."time_rates"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.time_rates is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_245' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.time_rates write entries');
+select extensions.has_trigger('better_supabase', 'time_entries', 'bsb_audit', 'better_supabase.time_entries has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'time_entries', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.time_entries calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."time_entries"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.time_entries is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."time_entries"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.time_entries is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_245' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.time_entries write entries');
 drop table pg_temp.bsb_audit_probe_245;
 
-create temp table bsb_audit_probe_246 (like "better_supabase"."timeline_entries" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_246 (like "better_supabase"."time_rates" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -11857,14 +11857,14 @@ begin
   delete from pg_temp.bsb_audit_probe_246;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'timeline_entries', 'bsb_audit', 'better_supabase.timeline_entries has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'timeline_entries', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.timeline_entries calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."timeline_entries"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.timeline_entries is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."timeline_entries"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.timeline_entries is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_246' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.timeline_entries write entries');
+select extensions.has_trigger('better_supabase', 'time_rates', 'bsb_audit', 'better_supabase.time_rates has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'time_rates', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.time_rates calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."time_rates"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.time_rates is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."time_rates"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.time_rates is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_246' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.time_rates write entries');
 drop table pg_temp.bsb_audit_probe_246;
 
-create temp table bsb_audit_probe_247 (like "better_supabase"."timesheets" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_247 (like "better_supabase"."timeline_entries" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -11905,14 +11905,14 @@ begin
   delete from pg_temp.bsb_audit_probe_247;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'timesheets', 'bsb_audit', 'better_supabase.timesheets has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'timesheets', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.timesheets calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."timesheets"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.timesheets is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."timesheets"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.timesheets is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_247' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.timesheets write entries');
+select extensions.has_trigger('better_supabase', 'timeline_entries', 'bsb_audit', 'better_supabase.timeline_entries has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'timeline_entries', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.timeline_entries calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."timeline_entries"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.timeline_entries is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."timeline_entries"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.timeline_entries is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_247' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.timeline_entries write entries');
 drop table pg_temp.bsb_audit_probe_247;
 
-create temp table bsb_audit_probe_248 (like "better_supabase"."variant_sizes" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_248 (like "better_supabase"."timesheets" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -11953,14 +11953,14 @@ begin
   delete from pg_temp.bsb_audit_probe_248;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'variant_sizes', 'bsb_audit', 'better_supabase.variant_sizes has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'variant_sizes', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.variant_sizes calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."variant_sizes"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.variant_sizes is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."variant_sizes"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.variant_sizes is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_248' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.variant_sizes write entries');
+select extensions.has_trigger('better_supabase', 'timesheets', 'bsb_audit', 'better_supabase.timesheets has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'timesheets', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.timesheets calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."timesheets"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.timesheets is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."timesheets"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.timesheets is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_248' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.timesheets write entries');
 drop table pg_temp.bsb_audit_probe_248;
 
-create temp table bsb_audit_probe_249 (like "better_supabase"."versions" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_249 (like "better_supabase"."variant_sizes" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -12001,14 +12001,14 @@ begin
   delete from pg_temp.bsb_audit_probe_249;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'versions', 'bsb_audit', 'better_supabase.versions has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'versions', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.versions calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."versions"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.versions is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."versions"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.versions is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_249' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.versions write entries');
+select extensions.has_trigger('better_supabase', 'variant_sizes', 'bsb_audit', 'better_supabase.variant_sizes has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'variant_sizes', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.variant_sizes calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."variant_sizes"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.variant_sizes is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."variant_sizes"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.variant_sizes is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_249' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.variant_sizes write entries');
 drop table pg_temp.bsb_audit_probe_249;
 
-create temp table bsb_audit_probe_250 (like "better_supabase"."vex_statements" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_250 (like "better_supabase"."versions" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -12049,14 +12049,14 @@ begin
   delete from pg_temp.bsb_audit_probe_250;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'vex_statements', 'bsb_audit', 'better_supabase.vex_statements has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'vex_statements', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.vex_statements calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."vex_statements"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.vex_statements is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."vex_statements"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.vex_statements is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_250' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.vex_statements write entries');
+select extensions.has_trigger('better_supabase', 'versions', 'bsb_audit', 'better_supabase.versions has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'versions', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.versions calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."versions"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.versions is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."versions"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.versions is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_250' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.versions write entries');
 drop table pg_temp.bsb_audit_probe_250;
 
-create temp table bsb_audit_probe_251 (like "better_supabase"."vulnerabilities" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_251 (like "better_supabase"."vex_statements" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -12097,14 +12097,14 @@ begin
   delete from pg_temp.bsb_audit_probe_251;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'vulnerabilities', 'bsb_audit', 'better_supabase.vulnerabilities has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'vulnerabilities', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.vulnerabilities calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."vulnerabilities"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.vulnerabilities is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."vulnerabilities"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.vulnerabilities is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_251' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.vulnerabilities write entries');
+select extensions.has_trigger('better_supabase', 'vex_statements', 'bsb_audit', 'better_supabase.vex_statements has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'vex_statements', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.vex_statements calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."vex_statements"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.vex_statements is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."vex_statements"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.vex_statements is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_251' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.vex_statements write entries');
 drop table pg_temp.bsb_audit_probe_251;
 
-create temp table bsb_audit_probe_252 (like "better_supabase"."waitlist_entries" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_252 (like "better_supabase"."vulnerabilities" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -12145,14 +12145,14 @@ begin
   delete from pg_temp.bsb_audit_probe_252;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'waitlist_entries', 'bsb_audit', 'better_supabase.waitlist_entries has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'waitlist_entries', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.waitlist_entries calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."waitlist_entries"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.waitlist_entries is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."waitlist_entries"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.waitlist_entries is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_252' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.waitlist_entries write entries');
+select extensions.has_trigger('better_supabase', 'vulnerabilities', 'bsb_audit', 'better_supabase.vulnerabilities has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'vulnerabilities', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.vulnerabilities calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."vulnerabilities"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.vulnerabilities is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."vulnerabilities"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.vulnerabilities is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_252' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.vulnerabilities write entries');
 drop table pg_temp.bsb_audit_probe_252;
 
-create temp table bsb_audit_probe_253 (like "better_supabase"."warranty_claims" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_253 (like "better_supabase"."waitlist_entries" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -12193,14 +12193,14 @@ begin
   delete from pg_temp.bsb_audit_probe_253;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'warranty_claims', 'bsb_audit', 'better_supabase.warranty_claims has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'warranty_claims', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.warranty_claims calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."warranty_claims"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.warranty_claims is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."warranty_claims"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.warranty_claims is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_253' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.warranty_claims write entries');
+select extensions.has_trigger('better_supabase', 'waitlist_entries', 'bsb_audit', 'better_supabase.waitlist_entries has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'waitlist_entries', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.waitlist_entries calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."waitlist_entries"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.waitlist_entries is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."waitlist_entries"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.waitlist_entries is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_253' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.waitlist_entries write entries');
 drop table pg_temp.bsb_audit_probe_253;
 
-create temp table bsb_audit_probe_254 (like "better_supabase"."webhook_endpoints" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_254 (like "better_supabase"."warranty_claims" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -12241,14 +12241,14 @@ begin
   delete from pg_temp.bsb_audit_probe_254;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'webhook_endpoints', 'bsb_audit', 'better_supabase.webhook_endpoints has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'webhook_endpoints', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.webhook_endpoints calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."webhook_endpoints"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.webhook_endpoints is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."webhook_endpoints"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.webhook_endpoints is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_254' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.webhook_endpoints write entries');
+select extensions.has_trigger('better_supabase', 'warranty_claims', 'bsb_audit', 'better_supabase.warranty_claims has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'warranty_claims', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.warranty_claims calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."warranty_claims"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.warranty_claims is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."warranty_claims"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.warranty_claims is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_254' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.warranty_claims write entries');
 drop table pg_temp.bsb_audit_probe_254;
 
-create temp table bsb_audit_probe_255 (like "better_supabase"."work_centers" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_255 (like "better_supabase"."webhook_endpoints" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -12289,14 +12289,14 @@ begin
   delete from pg_temp.bsb_audit_probe_255;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'work_centers', 'bsb_audit', 'better_supabase.work_centers has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'work_centers', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.work_centers calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."work_centers"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.work_centers is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."work_centers"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.work_centers is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_255' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.work_centers write entries');
+select extensions.has_trigger('better_supabase', 'webhook_endpoints', 'bsb_audit', 'better_supabase.webhook_endpoints has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'webhook_endpoints', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.webhook_endpoints calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."webhook_endpoints"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.webhook_endpoints is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."webhook_endpoints"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.webhook_endpoints is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_255' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.webhook_endpoints write entries');
 drop table pg_temp.bsb_audit_probe_255;
 
-create temp table bsb_audit_probe_256 (like "better_supabase"."work_item_checklist_items" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_256 (like "better_supabase"."work_centers" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -12337,14 +12337,14 @@ begin
   delete from pg_temp.bsb_audit_probe_256;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'work_item_checklist_items', 'bsb_audit', 'better_supabase.work_item_checklist_items has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'work_item_checklist_items', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.work_item_checklist_items calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."work_item_checklist_items"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.work_item_checklist_items is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."work_item_checklist_items"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.work_item_checklist_items is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_256' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.work_item_checklist_items write entries');
+select extensions.has_trigger('better_supabase', 'work_centers', 'bsb_audit', 'better_supabase.work_centers has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'work_centers', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.work_centers calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."work_centers"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.work_centers is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."work_centers"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.work_centers is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_256' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.work_centers write entries');
 drop table pg_temp.bsb_audit_probe_256;
 
-create temp table bsb_audit_probe_257 (like "better_supabase"."work_items" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_257 (like "better_supabase"."work_item_checklist_items" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -12385,14 +12385,14 @@ begin
   delete from pg_temp.bsb_audit_probe_257;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'work_items', 'bsb_audit', 'better_supabase.work_items has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'work_items', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.work_items calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."work_items"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.work_items is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."work_items"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.work_items is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_257' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.work_items write entries');
+select extensions.has_trigger('better_supabase', 'work_item_checklist_items', 'bsb_audit', 'better_supabase.work_item_checklist_items has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'work_item_checklist_items', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.work_item_checklist_items calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."work_item_checklist_items"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.work_item_checklist_items is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."work_item_checklist_items"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.work_item_checklist_items is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_257' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.work_item_checklist_items write entries');
 drop table pg_temp.bsb_audit_probe_257;
 
-create temp table bsb_audit_probe_258 (like "better_supabase"."work_order_parts" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_258 (like "better_supabase"."work_items" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -12433,14 +12433,14 @@ begin
   delete from pg_temp.bsb_audit_probe_258;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'work_order_parts', 'bsb_audit', 'better_supabase.work_order_parts has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'work_order_parts', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.work_order_parts calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."work_order_parts"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.work_order_parts is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."work_order_parts"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.work_order_parts is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_258' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.work_order_parts write entries');
+select extensions.has_trigger('better_supabase', 'work_items', 'bsb_audit', 'better_supabase.work_items has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'work_items', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.work_items calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."work_items"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.work_items is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."work_items"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.work_items is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_258' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.work_items write entries');
 drop table pg_temp.bsb_audit_probe_258;
 
-create temp table bsb_audit_probe_259 (like "better_supabase"."work_orders" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_259 (like "better_supabase"."work_order_parts" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -12481,14 +12481,14 @@ begin
   delete from pg_temp.bsb_audit_probe_259;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'work_orders', 'bsb_audit', 'better_supabase.work_orders has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'work_orders', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.work_orders calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."work_orders"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.work_orders is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."work_orders"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.work_orders is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_259' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.work_orders write entries');
+select extensions.has_trigger('better_supabase', 'work_order_parts', 'bsb_audit', 'better_supabase.work_order_parts has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'work_order_parts', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.work_order_parts calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."work_order_parts"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.work_order_parts is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."work_order_parts"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.work_order_parts is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_259' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.work_order_parts write entries');
 drop table pg_temp.bsb_audit_probe_259;
 
-create temp table bsb_audit_probe_260 (like "better_supabase"."work_projects" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_260 (like "better_supabase"."work_orders" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -12529,14 +12529,14 @@ begin
   delete from pg_temp.bsb_audit_probe_260;
 end;
 $$;
-select extensions.has_trigger('better_supabase', 'work_projects', 'bsb_audit', 'better_supabase.work_projects has the bsb_audit trigger');
-select extensions.trigger_is('better_supabase', 'work_projects', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.work_projects calls audit_row_change()');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."work_projects"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.work_projects is registered with its ignored columns');
-select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."work_projects"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.work_projects is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_260' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.work_projects write entries');
+select extensions.has_trigger('better_supabase', 'work_orders', 'bsb_audit', 'better_supabase.work_orders has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'work_orders', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.work_orders calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."work_orders"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.work_orders is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."work_orders"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.work_orders is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_260' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.work_orders write entries');
 drop table pg_temp.bsb_audit_probe_260;
 
-create temp table bsb_audit_probe_261 (like "better_supabase"."workflow_definitions" including defaults including identity including generated) on commit drop;
+create temp table bsb_audit_probe_261 (like "better_supabase"."work_projects" including defaults including identity including generated) on commit drop;
 do $$
 declare
   col record;
@@ -12577,12 +12577,60 @@ begin
   delete from pg_temp.bsb_audit_probe_261;
 end;
 $$;
+select extensions.has_trigger('better_supabase', 'work_projects', 'bsb_audit', 'better_supabase.work_projects has the bsb_audit trigger');
+select extensions.trigger_is('better_supabase', 'work_projects', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.work_projects calls audit_row_change()');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."work_projects"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.work_projects is registered with its ignored columns');
+select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."work_projects"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.work_projects is registered with its redacted columns');
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_261' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.work_projects write entries');
+drop table pg_temp.bsb_audit_probe_261;
+
+create temp table bsb_audit_probe_262 (like "better_supabase"."workflow_definitions" including defaults including identity including generated) on commit drop;
+do $$
+declare
+  col record;
+  sets text;
+begin
+  for col in
+    select a.attname from pg_catalog.pg_attribute a
+    where a.attrelid = 'pg_temp.bsb_audit_probe_262'::regclass and a.attnum > 0 and not a.attisdropped
+      and a.attnotnull and a.attidentity = ''
+  loop
+    execute format('alter table pg_temp.bsb_audit_probe_262 alter column %I drop not null', col.attname);
+  end loop;
+  perform better_supabase.audit('pg_temp.bsb_audit_probe_262', ignore => '{}'::text[], redact => '{}'::text[]);
+  insert into pg_temp.bsb_audit_probe_262 default values;
+  select string_agg(format('%I = %s', a.attname, v.value), ', ') into sets
+  from pg_catalog.pg_attribute a
+  join pg_catalog.pg_type t on t.oid = a.atttypid
+  cross join lateral (
+    select case
+      when t.typtype = 'e' then quote_literal((select e.enumlabel from pg_catalog.pg_enum e where e.enumtypid = t.oid order by e.enumsortorder limit 1)) || '::' || format_type(t.oid, null)
+      when t.typtype <> 'b' then null
+      when t.typname = 'uuid' then 'gen_random_uuid()'
+      when t.typname in ('json', 'jsonb') then quote_literal('{"probe": true}') || '::' || t.typname
+      when t.typname = 'bool' then 'true'
+      when t.typname in ('date') then quote_literal('2001-02-03') || '::date'
+      when t.typname in ('time', 'timetz') then quote_literal('04:05:06') || '::' || t.typname
+      when t.typcategory = 'D' then quote_literal('2001-02-03 04:05:06+00') || '::' || t.typname
+      when t.typcategory = 'N' then '1'
+      when t.typcategory = 'S' then quote_literal('p')
+      when t.typcategory = 'A' then quote_literal('{}') || '::' || format_type(t.oid, null)
+    end as value
+  ) v
+  where a.attrelid = 'pg_temp.bsb_audit_probe_262'::regclass and a.attnum > 0 and not a.attisdropped
+    and a.attidentity = '' and a.attgenerated = '' and v.value is not null;
+  if sets is not null then
+    execute format('update pg_temp.bsb_audit_probe_262 set %s', sets);
+  end if;
+  delete from pg_temp.bsb_audit_probe_262;
+end;
+$$;
 select extensions.has_trigger('better_supabase', 'workflow_definitions', 'bsb_audit', 'better_supabase.workflow_definitions has the bsb_audit trigger');
 select extensions.trigger_is('better_supabase', 'workflow_definitions', 'bsb_audit', 'better_supabase', 'audit_row_change', 'bsb_audit on better_supabase.workflow_definitions calls audit_row_change()');
 select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."workflow_definitions"'::regclass) -> 'ignore', '[]'))), '{}'::text[], 'better_supabase.workflow_definitions is registered with its ignored columns');
 select extensions.is(array(select jsonb_array_elements_text(coalesce(better_supabase.audit_settings('"better_supabase"."workflow_definitions"'::regclass) -> 'redact', '[]'))), '{}'::text[], 'better_supabase.workflow_definitions is registered with its redacted columns');
-select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_261' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.workflow_definitions write entries');
-drop table pg_temp.bsb_audit_probe_261;
+select extensions.results_eq($$select l."op"::text from "better_supabase"."audit_events" l where l."table_name" = (select n.nspname from pg_catalog.pg_namespace n where n.oid = pg_catalog.pg_my_temp_schema()) || '.bsb_audit_probe_262' order by l."id"$$, $$values ('insert'), ('update'), ('delete')$$, 'inserts, updates and deletes on better_supabase.workflow_definitions write entries');
+drop table pg_temp.bsb_audit_probe_262;
 
 create temp table bsb_audit_stmt_probe (
   id uuid primary key,

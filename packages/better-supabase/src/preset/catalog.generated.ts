@@ -4498,7 +4498,8 @@ export const PRESET_CATALOG: PresetCatalog = {
               "deletedAt": "archivedAt",
               "permissions": {
                 "read": "read",
-                "write": "write"
+                "write": "write",
+                "share": "share"
               },
               "rank": {
                 "column": "rank",
@@ -4684,7 +4685,8 @@ export const PRESET_CATALOG: PresetCatalog = {
         "keys": {
           "read": "tasks.read",
           "write": "tasks.write",
-          "manage": "tasks.manage"
+          "manage": "tasks.manage",
+          "share": "tasks.share"
         }
       }
     },
@@ -12780,6 +12782,50 @@ export const PRESET_CATALOG: PresetCatalog = {
       "requires": [],
       "integrates": [],
       "manifest": "rls-guard"
+    },
+    {
+      "name": "record-shares",
+      "title": "Record shares",
+      "category": "identity",
+      "requires": [
+        "memberships",
+        "permissions"
+      ],
+      "integrates": [
+        "outbox",
+        "audit",
+        "subjects"
+      ],
+      "manifest": "permissions",
+      "scopes": [
+        "tenant"
+      ],
+      "entities": {
+        "specs": {
+          "record_share": {
+            "table": "shares",
+            "singular": "record_share",
+            "primary": true
+          }
+        },
+        "tables": {
+          "shares": {
+            "name": "record_shares",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "subjectType": "subject_type",
+              "subjectId": "subject_id",
+              "user": "user_id",
+              "level": "level",
+              "grantedBy": "granted_by",
+              "expiresAt": "expires_at",
+              "createdAt": "created_at"
+            }
+          }
+        },
+        "keys": {}
+      }
     }
   ],
   "manifests": [
@@ -13283,7 +13329,8 @@ export const PRESET_CATALOG: PresetCatalog = {
     {
       "name": "permissions",
       "sql": [
-        "permissions"
+        "permissions",
+        "record-shares"
       ],
       "category": "identity",
       "client": {
@@ -13291,7 +13338,24 @@ export const PRESET_CATALOG: PresetCatalog = {
         "subpath": "better-supabase/blocks/permissions"
       },
       "consumes": {},
-      "provides": []
+      "provides": [],
+      "entityTypes": [
+        {
+          "name": "RecordShare"
+        },
+        {
+          "name": "RecordShareEventData"
+        },
+        {
+          "name": "RecordShareLevel"
+        },
+        {
+          "name": "RecordShares"
+        },
+        {
+          "name": "RecordSharesEvents"
+        }
+      ]
     },
     {
       "name": "access-requests",

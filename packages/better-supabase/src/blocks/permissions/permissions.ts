@@ -1,25 +1,29 @@
 import type { BlockHooks } from "../../core/block-hooks.ts";
 import type { Logger } from "../../core/logger.ts";
 import type { BlockTenant } from "../../core/tenant-source.ts";
-import type { BlockOptions } from "../shared.ts";
+import type { BlockOptions, BlockTemporalOptions } from "../shared.ts";
 import type {
   PermissionFlags,
   PermissionSet,
 } from "./permissions-controller.ts";
+import type { RecordShares } from "./record-shares.ts";
 
 import { withBlockHooks } from "../../core/block-hooks.ts";
 import { requireTenant } from "../../core/block-tenant.ts";
 import { AsyncResult } from "../../core/result.ts";
 import {
+  applyTemporal,
   blockCall,
+  instantArg,
   recordOf,
   recordsOf,
   stringsOf,
   textOf,
 } from "../shared.ts";
 import { can, permissionFlags } from "./permissions-controller.ts";
+import { recordShareOf, recordSharesOf } from "./record-shares.ts";
 
-export interface PermissionsOptions extends BlockOptions {
+export interface PermissionsOptions extends BlockOptions, BlockTemporalOptions {
   /** `withBlockHooks` hooks around the client's methods. */
   readonly hooks?: BlockHooks<Permissions>;
   /** Receives the errors `after` hooks throw. Default: `console`. */
@@ -85,7 +89,7 @@ export interface PermissionExplanation {
  * `AuthorizationProvider`. `K` types the keys; annotate the client as
  * `Access<PermissionKey>` with the key union `gen` writes.
  */
-export interface Permissions<K extends string = string> {
+export interface Permissions<K extends string = string> extends RecordShares {
   /**
    * The keys of `keys` the caller holds, checked one by one with `can()`.
    * Without `keys`, every key the access model lists for the caller, wildcards
@@ -196,6 +200,7 @@ function explanationOf(value: unknown): PermissionExplanation {
 export function createPermissions<K extends string = string>(
   options: PermissionsOptions,
 ): Permissions<K> {
+  applyTemporal(options);
   const call = blockCall(options.transport, options.schema, options.mappers);
 
   const load = (
@@ -233,6 +238,39 @@ export function createPermissions<K extends string = string>(
         call("list_roles", { tenant }, (value) =>
           recordsOf(value, "list_roles").map(catalogRoleOf),
         ),
+      ),
+    shareRecord: ({ record, userId, level, expiresAt, ...perCall }) =>
+      requireTenant(perCall.tenant ?? options.tenant).andThen((tenant) =>
+        call(
+          "share_record",
+          {
+            tenant,
+            subject_type: record.type,
+            subject_id: record.id,
+            grantee: userId,
+            level: level ?? "read",
+            expires_at: instantArg(expiresAt),
+          },
+          (value) => recordShareOf(value, "share_record"),
+        ),
+      ),
+    revokeRecordShare: (shareId) =>
+      call(
+        "revoke_record_share",
+        { share_id: shareId },
+        (value) => value === true,
+      ),
+    recordShares: (record) =>
+      call(
+        "list_record_shares",
+        { subject_type: record.type, subject_id: record.id },
+        (value) => recordSharesOf(value, "list_record_shares"),
+      ),
+    sharedWithMe: (input) =>
+      call(
+        "list_shared_with_me",
+        { subject_type: input?.type ?? null },
+        (value) => recordSharesOf(value, "list_shared_with_me"),
       ),
     setOverride: ({ role, permission, granted, ...perCall }) =>
       requireTenant(perCall.tenant ?? options.tenant).andThen((tenant) =>

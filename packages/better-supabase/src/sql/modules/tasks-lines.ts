@@ -1,9 +1,10 @@
 import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
 import type { TaskNames } from "./tasks-functions.ts";
 
-import { sqlIdent } from "../../core/template.ts";
+import { sqlIdent, sqlString } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { RANK_KEY_PATTERN, rankAfter } from "../rank-sql.ts";
+import { orShared } from "../scope.ts";
 import { fail, userGrant } from "../shared.ts";
 import { lockModuleTable } from "./over-app.ts";
 
@@ -25,8 +26,10 @@ export function taskLinesSql(ctx: BlockSqlContext, n: TaskNames): string {
     return "";
   }
 
+  // A write share lets a member change the item without the role; it never
+  // reaches the delete functions.
   const editable = (alias: string): string =>
-    `(${n.service} or ${ctx.scope.can(`${alias}.${w("tenant")}`, n.write)})`;
+    `(${n.service} or ${ctx.scope.can(`${alias}.${w("tenant")}`, n.write)}${orShared(ctx.scope.shared(`${alias}.${w("tenant")}`, sqlString(n.type), `${alias}.${w("id")}`, "write"))})`;
 
   const readable = (alias: string): string =>
     `(${n.service} or ${ctx.scope.can(`${alias}.${w("tenant")}`, n.read)})`;

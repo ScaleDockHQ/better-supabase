@@ -204,7 +204,7 @@ const NAMES: BlockSqlNames = {
       subject: {
         title: "title",
         deletedAt: "archivedAt",
-        permissions: { read: "read", write: "write" },
+        permissions: { read: "read", write: "write", share: "share" },
         rank: { column: "rank", group: "stage" },
         search: { title: "title", body: ["identifier", "body"] },
         realtime: true,

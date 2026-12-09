@@ -15,6 +15,7 @@ const SECOND_MODULES: Readonly<Record<string, string>> = {
   housekeeping: "queue",
   invitations: "organizations",
   recurrence: "reminders",
+  "record-shares": "permissions",
   seeds: "organizations",
 };
 
