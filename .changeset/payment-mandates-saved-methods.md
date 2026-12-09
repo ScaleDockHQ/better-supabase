@@ -1,0 +1,5 @@
+---
+"better-supabase": minor
+---
+
+The payment provider interface has a version 2 (`apiVersion: 2`, `PaymentProviderV2`) with `createMandate`, `listPaymentMethods`, `setDefaultMethod` and `chargeSavedMethod`: SEPA Core mandates with a reference, signature date and sequence type, saved cards and debits, off-session charges with an idempotency key, a retry schedule (`retryAfter`, `nextAttemptAt`) and normalized failure and reversal reasons (`payment.reversed` events). Version 1 providers keep working: `paymentProviderOf`, the orders block and the donations block take both. `stripePayments` is now version 2; a hand-written `StripePaymentsClient` needs `setupIntents`, `mandates`, `paymentMethods` and `customers` (the Stripe SDK has them). `sepaDirectDebitXml` writes a `pain.008.001.08` SEPA direct debit file for providers that don't collect debits, and `sepaSequenceType`, `sepaPreNotificationDate` and `sepaRefundDeadline` carry the SEPA rules. `testPaymentProvider` accepts version 2 and takes `savedMethods`.

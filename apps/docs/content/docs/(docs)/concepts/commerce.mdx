@@ -54,7 +54,7 @@ gaining a cent.
 
 ## Payments
 
-A `PaymentProvider` takes payments for orders. It has `apiVersion: 1`, a
+A `PaymentProvider` takes payments for orders. It has `apiVersion: 1` (or `2`, see [Mandates and saved methods](#mandates-and-saved-methods)), a
 `name`, and:
 
 | Method                                      | Does                                                                    |
@@ -106,6 +106,106 @@ export async function POST(request: Request) {
     if (event.type === "payment.succeeded") await markPaid(event.reference);
   return new Response(null, { status: 204 });
 }
+```
+
+### Mandates and saved methods
+
+`apiVersion: 2` adds what recurring billing and SEPA Direct Debit need. A
+version 1 provider keeps working wherever a provider is taken; check
+`supportsSavedMethods(provider)` before you call the new methods.
+
+| Method                                               | Does                                                                             |
+| ---------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `createMandate({ customer, scheme, iban, ... })`     | Saves a SEPA debit method with the debtor's acceptance and returns the `Mandate` |
+| `listPaymentMethods(customer)`                       | The customer's saved cards and debits, the default flagged                       |
+| `setDefaultMethod(customer, paymentMethod)`          | Makes a saved method the one `chargeSavedMethod` uses without a `paymentMethod`  |
+| `chargeSavedMethod({ amount, reference, customer })` | Charges a saved method without the customer present; returns a `SavedCharge`     |
+
+A `Mandate` has the unique `reference` (`MndtId`), the `signedOn` date, the
+`sequence` of the next collection (`FRST`, `RCUR`, `OOFF`, `FNAL`) and
+`preNotificationDays`, 14 unless agreed otherwise. `sepaSequenceType`,
+`sepaPreNotificationDate` and `sepaRefundDeadline` give the dates SEPA works
+with: Core debits can be refunded for 8 weeks when authorized and 13 months
+when unauthorized, B2B debits never. Stripe takes `sepa_core` mandates only.
+
+A declined charge is a result, not an error, so a billing run can record it
+and carry on. `SavedCharge.failure` has a `reason` (`insufficient_funds`,
+`card_declined`, `expired_method`, `authentication_required`,
+`mandate_invalid`, `account_closed`, `invalid_account`, `processing_error`,
+`other`), the provider's own `code` and `retryable`. Pass `retry: { afterDays:
+[3, 5] }` and `attempt` and a retryable failure gets a `nextAttemptAt` (`retryAfter`
+does the same on its own); the provider never sleeps or retries for you, so your
+job runs the next attempt with the same `reference` and a new idempotency key.
+A debit that comes back after it settled arrives from `parseWebhook` as a
+`payment.reversed` event with a `reversal` reason (`unauthorized`,
+`refund_requested`, `insufficient_funds`, `disputed`, ...).
+
+```ts title="lib/billing.ts"
+const mandate = await payments
+  .createMandate({
+    customer: "cus_123",
+    scheme: "sepa_core",
+    iban: "DE89370400440532013000",
+    accountHolder: "Jenny Rosen",
+    acceptance: {
+      ipAddress: request.ip,
+      userAgent: request.headers.get("user-agent") ?? "",
+    },
+  })
+  .orThrow();
+
+await payments.setDefaultMethod("cus_123", mandate.paymentMethodId).orThrow();
+
+const charge = await payments
+  .chargeSavedMethod(
+    {
+      amount: money(4900n, "EUR"),
+      reference: "inv-2026-0007",
+      customer: "cus_123",
+      retry: { afterDays: [3, 5] },
+    },
+    { idempotencyKey: "inv-2026-0007:1" },
+  )
+  .orThrow();
+
+if (charge.failure)
+  await flagInException(
+    charge.payment.reference,
+    charge.failure,
+    charge.nextAttemptAt,
+  );
+```
+
+### SEPA direct debit file
+
+When the provider doesn't collect SEPA debits, `sepaDirectDebitXml` writes
+the collections as an ISO 20022 `pain.008.001.08` file for your bank. It
+takes the creditor, its creditor identifier and the debits with their mandate
+reference and signature date, and groups them into one payment block per
+scheme (`CORE`, `B2B`) and sequence type, each with its count and control sum.
+Names are cut to the SEPA character set; it throws a `RangeError` for a
+currency other than EUR, a bad IBAN or a repeated end-to-end id.
+
+```ts title="lib/sepa-file.ts"
+const xml = sepaDirectDebitXml({
+  messageId: "DD-2026-11-02",
+  createdAt: Temporal.Now.instant(),
+  collectionOn: "2026-11-03",
+  creditorName: "Acme B.V.",
+  creditorIban: "NL91ABNA0417164300",
+  creditorId: "NL98ZZZ123456780000",
+  debits: [
+    {
+      endToEndId: "INV-1001",
+      amount: money(118_000n, "EUR"),
+      mandateReference: mandate.reference,
+      mandateSignedOn: mandate.signedOn,
+      sequence: mandate.sequence,
+      debtorName: "Müller GmbH",
+      debtorIban: "DE89370400440532013000",
+    },
+  ],
+});
 ```
 
 ### Stripe amounts
