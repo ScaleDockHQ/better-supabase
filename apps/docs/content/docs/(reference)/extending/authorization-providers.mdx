@@ -1189,7 +1189,7 @@ fieldViews: {
 ```
 
 ```ts
-import { providerReads } from "better-supabase/blocks";
+import { providerReads } from "better-supabase/server";
 import { authorizationProvider } from "./authorization";
 
 const db = createSupabase(schema)
@@ -1263,14 +1263,15 @@ organization_id = any(array(select authz.tenant_ids_with('orders.read')))
 
 The tag is refused when the provider has no `tenantsWithPlan`. An entity
 surface can declare `plan: "pro"`. `entityPlanHooks` from
-`better-supabase/blocks` turns it into hooks that return `not_found` from each
+`better-supabase/server` turns it into hooks that return `not_found` from each
 method in the entity's `methods` while the tenant is not on the plan, the way
 `flag` does with `entityFlagHooks` (ADR 0922). Pass them to `createBlocks`
 under the block's key. The check is a function from the plan name to a boolean;
 answer it with the same set the policies use:
 
 ```ts
-import { createBlocks, entityPlanHooks } from "better-supabase/blocks";
+import { createBlocks } from "better-supabase/blocks";
+import { entityPlanHooks } from "better-supabase/server";
 
 const blocks = createBlocks(set, {
   hooks: {

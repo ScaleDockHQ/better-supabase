@@ -246,17 +246,9 @@ export type {
   EntitySurface,
 } from "./entity-surface.ts";
 
-export { providerReads, ROW_FIELDS_KEY } from "../core/provider-reads.ts";
-
-export type { ProviderReadsSource } from "../core/provider-reads.ts";
-
 export { entityFlagHooks } from "./entity-flags.ts";
 
-export { entityPlanHooks } from "./entity-plans.ts";
-
 export type { EntityFlagCheck } from "./entity-flags.ts";
-
-export type { EntityPlanCheck } from "./entity-plans.ts";
 
 export { webhookEventCatalog } from "./event-catalog.ts";
 
