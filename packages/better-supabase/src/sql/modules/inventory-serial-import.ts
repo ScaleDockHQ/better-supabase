@@ -147,14 +147,7 @@ begin
     ${fail("IMPORT_SERIAL_IN_STOCK", "the serial is in stock; only a stock movement takes it out", "55000")}
   end if;
   if v_lot is null and nullif(v_data ->> 'lot', '') is not null then
-    if length(v_data ->> 'lot') > 100 then
-      ${fail("IMPORT_ITEM_INVALID", "a lot code is 1 to 100 characters", "22023")}
-    end if;
-    insert into ${lots} as x (${lt("tenant")}, ${lt("variant")}, ${lt("code")}, ${lt("expiresOn")})
-    values (v_tenant, v_variant, v_data ->> 'lot', v_expires)
-    on conflict (${lt("variant")}, ${lt("code")}) do update
-      set ${lt("expiresOn")} = coalesce(excluded.${lt("expiresOn")}, x.${lt("expiresOn")})
-    returning x.${lt("id")} into v_lot;
+    v_lot := ${fn("stock_lot_for")}(v_tenant, v_variant, v_data ->> 'lot', v_expires);
   end if;
   if v_row.id is not null then
     update ${serials} x set ${s("serial")} = v_serial, ${s("status")} = v_status, ${s("lot")} = coalesce(v_lot, x.${s("lot")}),
