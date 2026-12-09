@@ -84,6 +84,13 @@ export type TimeEntriesSqlOptions = {
    * decider. Default `false`.
    */
   readonly selfApproveWhenTopOfChain?: boolean;
+  /**
+   * What `selfApproveWhenTopOfChain` does, and also approves the week at once
+   * when the owner holds the approve permission and has no active manager with
+   * a login up their reporting chain, even when other members could decide it,
+   * as leave and expenses do. Needs the employees block. Default `false`.
+   */
+  readonly selfDecideWhenTopOfChain?: boolean;
 };
 
 export const timeEntriesSqlOptions: BlockOptionsSchema<TimeEntriesSqlOptions> =
@@ -104,5 +111,6 @@ export const timeEntriesSqlOptions: BlockOptionsSchema<TimeEntriesSqlOptions> =
     writer: option.string(),
     approvalRequired: option.string(),
     selfApproveWhenTopOfChain: option.boolean({ default: false }),
+    selfDecideWhenTopOfChain: option.boolean({ default: false }),
     on: option.strings(),
   });

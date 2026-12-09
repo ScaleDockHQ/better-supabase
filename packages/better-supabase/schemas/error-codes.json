@@ -1674,6 +1674,10 @@
     "message": "The exports table has no subject_type and subject_id columns"
   },
   {
+    "code": "DATA_EXPORT_TABLE_FORBIDDEN",
+    "message": "The requester may not export this table"
+  },
+  {
     "code": "DATA_RESTORE_FORBIDDEN",
     "message": "Only the service role restores data"
   },
@@ -4508,6 +4512,9 @@
     "message": "this variant is not for sale"
   },
   {
+    "code": "ORGANIZATION_ATTRIBUTE_UNKNOWN"
+  },
+  {
     "code": "ORGANIZATION_DELETION_FORBIDDEN",
     "message": "Only the service role purges organizations"
   },
@@ -4557,6 +4564,10 @@
   {
     "code": "ORGANIZATION_PURGED",
     "message": "The organization was already purged"
+  },
+  {
+    "code": "ORGANIZATION_REASON_REQUIRED",
+    "message": "A reason is required"
   },
   {
     "code": "ORGANIZATION_ROLE_CEILING",
@@ -4902,6 +4913,10 @@
   {
     "code": "PROFILE_COLUMN_READONLY",
     "message": "These profile columns are managed by the service"
+  },
+  {
+    "code": "PROFILE_FORBIDDEN",
+    "message": "Not allowed to read the members"
   },
   {
     "code": "PROJECT_NOT_FOUND",
@@ -5341,6 +5356,9 @@
   {
     "code": "SAVED_VIEW_RANK_INVALID",
     "message": "not a rank key"
+  },
+  {
+    "code": "SCHEDULE_INVALID"
   },
   {
     "code": "SCIM_INVALID",

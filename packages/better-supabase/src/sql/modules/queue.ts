@@ -3,6 +3,7 @@ import type { BlockSqlDefinition } from "../module-types.ts";
 
 import { sqlIdent } from "../../core/template.ts";
 import { schemaPreamble, serviceOnly, revokeTable } from "../shared.ts";
+import { CRON_SCHEDULE_VALID } from "./queue-cron.ts";
 import { LEASE_FUNCTIONS, LEASES_TABLE, leasesSql } from "./queue-leases.ts";
 import {
   MESSAGES_TABLE,
@@ -614,10 +615,18 @@ begin
     raise exception 'pg_cron runs schedules in cron.timezone, not %; set blocks.queue.options.scheduler to "drain" for per-schedule time zones', timezone;
   end if;${ensureQueue(backend)}
 ${PROBE_CHECK}
-  execute format('select %s($1::text, $2::text, $3::text)', v_schedule::oid::regproc)
-    into v_id
-    using job_name, schedule, format('select better_supabase.enqueue_job(%L, %L::jsonb)', queue, payload::text)
-      || case when probe is null then '' else format(' where better_supabase.schedule_has_work(%L)', probe) end;
+  begin
+    execute format('select %s($1::text, $2::text, $3::text)', v_schedule::oid::regproc)
+      into v_id
+      using job_name, schedule, format('select better_supabase.enqueue_job(%L, %L::jsonb)', queue, payload::text)
+        || case when probe is null then '' else format(' where better_supabase.schedule_has_work(%L)', probe) end;
+  exception when others then
+    if sqlerrm ilike '%invalid schedule%' then
+      raise exception 'Invalid schedule %: %', schedule, sqlerrm
+        using errcode = '22023', hint = 'SCHEDULE_INVALID';
+    end if;
+    raise;
+  end;
   return v_id;
 end;
 $$;
@@ -763,9 +772,9 @@ ${PROBE_CHECK}
   if not exists (select 1 from pg_catalog.pg_timezone_names z where z.name = timezone) then
     raise exception 'Unknown time zone %', timezone;
   end if;
-  if schedule !~* '^[[:space:]]*(@(yearly|annually|monthly|weekly|daily|midnight|hourly)|[0-9]+[[:space:]]+(second|minute|hour)s?|[^[:space:]]+([[:space:]]+[^[:space:]]+){4})[[:space:]]*$' then
-    raise exception 'Invalid schedule %: expected five cron fields, a macro such as @daily, or an interval such as 5 minutes', schedule
-      using errcode = '22023';
+  if not better_supabase.cron_schedule_valid(schedule) then
+    raise exception 'Invalid schedule %: expected five cron fields inside their ranges, a macro such as @daily, or an interval such as 5 minutes', schedule
+      using errcode = '22023', hint = 'SCHEDULE_INVALID';
   end if;
   insert into ${schedules} as s (${c("jobName")}, ${c("schedule")}, ${c("timezone")}, ${c("queue")}, ${c("payload")}, ${c("nextRun")}, ${c("firstAfter")}, ${c("tenant")}, ${c("probe")})
   values (job_name, schedule, timezone, queue, payload, date_trunc('milliseconds', next_run),
@@ -903,6 +912,7 @@ const GRANTS = (backend: JobsBackend): string =>
     "extend_job_lease(text, bigint, integer, integer)",
     "schedule_job(text, text, text, jsonb, text, timestamptz, text, text)",
     "schedule_has_work(text)",
+    "cron_schedule_valid(text)",
     "unschedule_job(text)",
     "list_schedules(text, text)",
     "unschedule_tenant(text)",
@@ -956,6 +966,7 @@ function jobsSql(ctx: BlockSqlContext): string {
       ? pgmq(archiveGuard(ctx))
       : table(ctx, archiveGuard(ctx)),
     SCHEDULE_HAS_WORK,
+    CRON_SCHEDULE_VALID,
     scheduler === "pg_cron" ? PG_CRON(backend) : drain(ctx),
     HTTP_TICK,
     leasesSql(ctx),

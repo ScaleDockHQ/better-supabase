@@ -3,9 +3,12 @@ import { describe, expect, it } from "vitest";
 
 import {
   hasMigrationSuffix,
+  markMigration,
   migrationFile,
+  migrationMarker,
   migrationStamp,
   stampAfter,
+  withoutMarker,
 } from "../../../src/cli/sql/migration-names.ts";
 
 describe("migrationStamp", () => {
@@ -149,5 +152,49 @@ describe("stampAfter with pg-delta multi-file migrations", () => {
         new Date("2026-06-01T00:00:05Z"),
       ),
     ).toBe("20260601000011");
+  });
+});
+
+describe("the library's migration marker", () => {
+  const body = "-- better-supabase sql: the SQL modules notes.\n\nselect 1;\n";
+
+  it("puts the kind and version first in a library migration", () => {
+    const marked = markMigration("_better_supabase_modules.sql", body, "1.2.3");
+
+    expect(marked.split("\n")[0]).toBe("-- @bsb-migration modules 1.2.3");
+    expect(migrationMarker(marked)).toEqual({
+      kind: "modules",
+      version: "1.2.3",
+    });
+    expect(withoutMarker(marked)).toBe(body);
+  });
+
+  it("leaves a project's suffix and an already marked text alone", () => {
+    expect(markMigration("_notes.sql", body, "1.2.3")).toBe(body);
+
+    const marked = markMigration("_better_supabase_modules.sql", body, "1.2.3");
+
+    expect(markMigration("_better_supabase_modules.sql", marked, "1.2.4")).toBe(
+      marked,
+    );
+    expect(migrationMarker(body)).toBeUndefined();
+  });
+
+  it("keeps the file name a marked migration gets", async () => {
+    const plain = await migrationFile(
+      [],
+      new Date("2026-03-04T05:06:07.000Z"),
+      "_better_supabase_modules.sql",
+      body,
+    );
+
+    const marked = await migrationFile(
+      [],
+      new Date("2026-03-04T05:06:07.000Z"),
+      "_better_supabase_modules.sql",
+      markMigration("_better_supabase_modules.sql", body, "1.2.3"),
+    );
+
+    expect(marked.name).toBe(plain.name);
   });
 });

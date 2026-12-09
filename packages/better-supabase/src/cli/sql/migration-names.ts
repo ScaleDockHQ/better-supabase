@@ -112,3 +112,49 @@ export async function migrationFile(
     ? { name: `${stampAfter(existing, now)}${hashes[0]!}`, exists: false }
     : { name: same, exists: true };
 }
+
+/** The first line of every migration the library writes. */
+const MIGRATION_MARKER = /^-- @bsb-migration ([a-z][a-z_]*) (\S+)[ \t]*$/;
+
+/** A migration suffix the library writes: `_better_supabase_<kind>.sql`. */
+const LIBRARY_SUFFIX = /^_better_supabase_([a-z][a-z_]*)\.sql$/;
+
+/**
+ * `contents` with the marker line `-- @bsb-migration <kind> <version>` first,
+ * where the kind comes from `suffix`. A suffix the library doesn't own, or text
+ * that already starts with a marker, comes back as it is. The marker is a
+ * comment, so the content hash in the file name doesn't change.
+ */
+export function markMigration(
+  suffix: string,
+  contents: string,
+  version: string,
+): string {
+  const kind = LIBRARY_SUFFIX.exec(suffix)?.[1];
+
+  if (kind === undefined || MIGRATION_MARKER.test(firstLine(contents))) {
+    return contents;
+  }
+
+  return `-- @bsb-migration ${kind} ${version}\n${contents}`;
+}
+
+/** The kind and version a migration's marker line names, if it has one. */
+export function migrationMarker(
+  text: string,
+): { readonly kind: string; readonly version: string } | undefined {
+  const match = MIGRATION_MARKER.exec(firstLine(text));
+
+  return match === null ? undefined : { kind: match[1]!, version: match[2]! };
+}
+
+/** `text` without a leading marker line, for comparing migrations. */
+export const withoutMarker = (text: string): string =>
+  MIGRATION_MARKER.test(firstLine(text))
+    ? text.slice(text.indexOf("\n") + 1)
+    : text;
+
+const firstLine = (text: string): string =>
+  text
+    .slice(0, (text.indexOf("\n") + 1 || text.length + 1) - 1)
+    .replace(/\r$/, "");

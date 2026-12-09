@@ -1,3 +1,4 @@
+-- @bsb-migration module_data 0.105.0
 -- better-supabase add --adopt: the rows and settings of custom-fields, automations, record-shares that no data migration holds yet.
 
 set lock_timeout = '5s';

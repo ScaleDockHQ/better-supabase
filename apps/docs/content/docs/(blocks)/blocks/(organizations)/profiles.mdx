@@ -161,22 +161,24 @@ blocks: [
 
 `blocks.profiles.options`:
 
-| Option              | Default                                             | What it does                                                                                                     |
-| ------------------- | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `metadata`          | the keys in the table above                         | metadata key to column name; replaces the defaults                                                               |
-| `splitName`         | `true`                                              | fills first and last name from a full name                                                                       |
-| `username`          | `true`                                              | allocates a username on sign-up                                                                                  |
-| `usernameFrom`      | `["user_name", "preferred_username", "username"]`   | metadata keys tried before the email, or `{ names, separator }` and `{ columns, separator }` entries (see below) |
-| `usernameMinLength` | `3`                                                 | shorter names become `user`                                                                                      |
-| `usernameMaxLength` | `32`                                                | the longest name, suffix included                                                                                |
-| `reservedUsernames` | `admin`, `api`, `support`, `www` and more           | names nobody gets; allocation adds a suffix                                                                      |
-| `updatable`         | name, avatar, username, onboarding and your columns | the columns users can update                                                                                     |
-| `avatarSource`      | `"url"`                                             | `"path"` makes the author of a comment or upload carry `avatarPath` (the Storage path) instead of `avatarUrl`    |
-| `columnGrants`      | `true` when managed                                 | revokes `update` and grants it on `updatable` only                                                               |
-| `serviceColumns`    | see above                                           | the columns only the service changes; `[]` drops the guard. `updated_at` is never guarded                        |
-| `readPolicy`        | `self`                                              | `members` also shows profiles of people in the same organizations (needs `tenant`); see below                    |
-| `syncTrigger`       | `true`                                              | `false` leaves sign-up to your own trigger, which calls `sync_profile`                                           |
-| `mirrorEmail`       | `true`                                              | keeps `email` equal to `auth.users.email`                                                                        |
+| Option                | Default                                             | What it does                                                                                                     |
+| --------------------- | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `metadata`            | the keys in the table above                         | metadata key to column name; replaces the defaults                                                               |
+| `splitName`           | `true`                                              | fills first and last name from a full name                                                                       |
+| `username`            | `true`                                              | allocates a username on sign-up                                                                                  |
+| `usernameFrom`        | `["user_name", "preferred_username", "username"]`   | metadata keys tried before the email, or `{ names, separator }` and `{ columns, separator }` entries (see below) |
+| `usernameMinLength`   | `3`                                                 | shorter names become `user`                                                                                      |
+| `usernameMaxLength`   | `32`                                                | the longest name, suffix included                                                                                |
+| `reservedUsernames`   | `admin`, `api`, `support`, `www` and more           | names nobody gets; allocation adds a suffix                                                                      |
+| `updatable`           | name, avatar, username, onboarding and your columns | the columns users can update                                                                                     |
+| `avatarSource`        | `"url"`                                             | `"path"` makes the author of a comment or upload carry `avatarPath` (the Storage path) instead of `avatarUrl`    |
+| `columnGrants`        | `true` when managed                                 | revokes `update` and grants it on `updatable` only                                                               |
+| `serviceColumns`      | see above                                           | the columns only the service changes; `[]` drops the guard. `updated_at` is never guarded                        |
+| `readPolicy`          | `self`                                              | `members` also shows profiles of people in the same organizations (needs `tenant`); see below                    |
+| `syncTrigger`         | `true`                                              | `false` leaves sign-up to your own trigger, which calls `sync_profile`                                           |
+| `mirrorEmail`         | `true`                                              | keeps `email` equal to `auth.users.email`                                                                        |
+| `privateColumns`      | none                                                | columns `authenticated` can't select, whatever the read policy; see below                                        |
+| `emailReadPermission` | none                                                | a permission key: `profile_emails(organization)` returns the members' emails to a caller who holds it there      |
 
 An entry of `usernameFrom` can join several metadata keys when all of them
 are set, so a "first_last" convention is a setting:
@@ -217,6 +219,36 @@ still apply, so the private columns stay behind them.
 
 ```ts
 profiles: { options: { readPolicy: { members: true, platform: "platform.user.read" } } },
+```
+
+### Private columns
+
+`privateColumns` keeps columns such as `email` out of reach of other users
+even when a read policy of your own lets members read each other's profiles.
+The block then revokes table-level `select` from `authenticated` and grants it
+on every other column of the table (the mapped columns and the ones your schema
+files add), so a PostgREST request that names a private column, or `*`, gets
+`permission denied`. Each user still reads their own row, private columns
+included, through `my_profile()` (`profiles.mine()`). Without the option the
+whole row is granted, as before; `readPolicy: 'members'` adds its own private
+columns to the list.
+
+`emailReadPermission` adds `profile_emails(organization)`, a security definer
+function that returns `[{ userId, email, disabled }]` for every member of the
+organization, with `disabled` true for a suspended membership, so an admin can
+still reach a suspended member. The caller must hold that permission there
+(checked with `can()`), be platform staff with the `readPolicy.platform` key,
+or be the service role; others get `PROFILE_FORBIDDEN`. It needs the
+`email` column and the tenant module, and pulls in the `permissions` module.
+`profiles.memberEmails(organizationId)` calls it.
+
+```ts
+profiles: {
+  options: {
+    privateColumns: ["email"],
+    emailReadPermission: "members.read_emails",
+  },
+},
 ```
 
 ## Existing profiles

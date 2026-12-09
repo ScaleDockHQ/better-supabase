@@ -5,19 +5,20 @@ import type { DoctorContext } from "./rules.ts";
 import { resolveBlocks } from "../../sql/index.ts";
 import { accessProviderMode } from "../authorization.ts";
 import { declaredTables } from "../sql-facts.ts";
-import { writtenByBlocks } from "../sql-layout.ts";
+import { ownershipFiles, writtenByBlocks } from "../sql-layout.ts";
 import { catalogOf, qualified } from "./shared.ts";
 
 /**
  * The app's tables in the database, as `ownTables`: those in `schemas` that no
- * block file or module migration creates.
+ * block file or library migration creates. The declarative schema files decide
+ * that when the project has them, else the migrations.
  */
 export function appTablesOf(
   context: DoctorContext,
 ): Readonly<Record<string, string>> {
   const created = new Set(
     declaredTables(
-      (context.sqlFiles ?? []).filter(writtenByBlocks),
+      ownershipFiles(context.sqlFiles ?? []).filter(writtenByBlocks),
       context.config.schemas,
     ),
   );

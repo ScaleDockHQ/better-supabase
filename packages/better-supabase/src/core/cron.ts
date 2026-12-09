@@ -194,8 +194,27 @@ function firstRunOn(
  * as `30 seconds`.
  */
 export function assertCron(expression: string): void {
-  if (!INTERVAL.test(expression.trim())) {
+  const interval = INTERVAL.exec(expression.trim());
+
+  if (!interval) {
     parse(expression);
+  } else if (Number(interval[1]) < 1) {
+    throw invalid(expression, "the interval must be positive");
+  }
+}
+
+/**
+ * Whether `expression` is a schedule `nextCronRun` understands, by the rules of
+ * `assertCron`, which the drain scheduler's `schedule_job` applies in SQL too.
+ * Use it to validate a schedule in a form or a schema before you save it.
+ */
+export function isCron(expression: string): boolean {
+  try {
+    assertCron(expression);
+
+    return true;
+  } catch {
+    return false;
   }
 }
 

@@ -9,6 +9,7 @@ export const OPTIONAL_MODULE_PERMISSIONS: Readonly<
     deletePlatform: "platform",
     updateRolePlatform: "platform",
     removeMemberPlatform: "platform",
+    transferOwnershipPlatform: "platform",
     insertMember: "tenant",
     insertMemberPlatform: "platform",
   },

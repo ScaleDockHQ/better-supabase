@@ -518,7 +518,13 @@ reader who lacks the write permission. Not reported: SQL-language and
 `security invoker` functions (row level security hides the row), a function
 whose guard checks an organization the caller passes as an argument, and a
 function that settles the caller's access before its lookup. Block functions
-are left out: the library tracks those itself.
+are left out: the library tracks those itself. When the project has
+declarative schema files, the functions in them are the ones checked, and the
+migrations, which repeat them, are not. Without schema files, the migrations
+are checked. Every migration still decides whether a function is live: a newer
+drop or replacement settles an older definition. A migration is the library's
+only by its [`-- @bsb-migration` line or an older library header](/docs/blocks/sql#the-librarys-migrations),
+never by its file name.
 
 ## Performance
 

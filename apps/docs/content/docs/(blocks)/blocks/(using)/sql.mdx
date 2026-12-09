@@ -187,6 +187,29 @@ comments. A command that would write statements an existing migration already
 holds leaves the folder alone, and `--force` writes them again as a new
 migration. Names without a hash, from earlier releases, are still read.
 
+## The library's migrations
+
+Every migration `add`, `upgrade`, `gen` and `codemod adopt-names` write starts
+with one line that names its kind and the release that wrote it:
+
+```sql
+-- @bsb-migration modules 0.105.0
+```
+
+The kind comes from the file name's suffix, such as `modules`, `module_data`,
+`extensions`, `block_upgrade`, `reviewed_upgrade`, `read_sets`,
+`permission_catalog`, `entity_page_indexes` or `adopt_names`. The line is a
+comment, so it doesn't change the content hash in the file name, and the CLI
+ignores it when it compares a migration with the statements it would write.
+
+Doctor and the CLI read a migration as the library's when its first line is
+this marker. A migration an older release wrote has no marker; it counts as the
+library's when one of its leading comments is the header that release wrote,
+such as `-- better-supabase sql:` or `-- better-supabase upgrade:`. The file
+name never decides it, so a migration of your own whose name looks like
+`<stamp>_better_supabase_upgrade.sql` is read as yours. Keep the marker line
+first when you edit a reviewed migration.
+
 ## Modules
 
 | Module                      | What it adds                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |

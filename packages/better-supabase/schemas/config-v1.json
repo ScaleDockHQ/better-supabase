@@ -6335,7 +6335,8 @@
               "fiscalYearEnd": {
                 "type": "number",
                 "default": 12
-              }
+              },
+              "exportRequires": {}
             }
           }
         }
@@ -7902,6 +7903,13 @@
                 "type": "string",
                 "default": "admin"
               },
+              "hookAttributes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": []
+              },
               "ownerInvariant": {
                 "type": "boolean",
                 "default": true
@@ -8141,10 +8149,19 @@
               "columnGrants": {
                 "type": "boolean"
               },
+              "emailReadPermission": {
+                "type": "string"
+              },
               "metadata": {},
               "mirrorEmail": {
                 "type": "boolean",
                 "default": true
+              },
+              "privateColumns": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
               },
               "readPolicy": {},
               "reservedUsernames": {
@@ -9121,6 +9138,10 @@
                 "type": "string"
               },
               "selfApproveWhenTopOfChain": {
+                "type": "boolean",
+                "default": false
+              },
+              "selfDecideWhenTopOfChain": {
                 "type": "boolean",
                 "default": false
               },

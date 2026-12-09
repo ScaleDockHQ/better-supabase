@@ -5,6 +5,7 @@ export type AuthErrorKind =
   | "invalid-credentials"
   | "rate-limited"
   | "banned"
+  | "email-delivery"
   | "unknown";
 
 const BY_CODE: Readonly<Record<string, AuthErrorKind>> = {
@@ -19,9 +20,13 @@ const BY_CODE: Readonly<Record<string, AuthErrorKind>> = {
   over_email_send_rate_limit: "rate-limited",
   over_sms_send_rate_limit: "rate-limited",
   user_banned: "banned",
+  email_delivery_failed: "email-delivery",
   unexpected_failure: "retryable",
   request_timeout: "retryable",
 };
+
+/** Auth's message when it could not send a confirmation or other email. */
+const EMAIL_NOT_SENT = /error sending [a-z ]*email/i;
 
 /** Message fallbacks for responses that carry no `code`, in one table. */
 const BY_MESSAGE: readonly (readonly [RegExp, AuthErrorKind])[] = [
@@ -36,7 +41,9 @@ const BY_MESSAGE: readonly (readonly [RegExp, AuthErrorKind])[] = [
 
 /**
  * Classifies an auth-js error. `code` and `status` decide first; the message is
- * the fallback for older Auth servers.
+ * the fallback for older Auth servers. `email-delivery` means Auth could not
+ * send the email (its "Error sending ... email" message, or the
+ * `email_delivery_failed` code the Next.js auth flows set).
  */
 export function authErrorKind(error: unknown): AuthErrorKind {
   if (typeof error !== "object" || error === null) {
@@ -45,6 +52,12 @@ export function authErrorKind(error: unknown): AuthErrorKind {
 
   // SAFETY: every field is read as unknown and type-checked below.
   const { code, status, name, message } = error as Record<string, unknown>;
+
+  // Auth answers unexpected_failure with this message when it can't send an
+  // email, so the message wins over that code.
+  if (typeof message === "string" && EMAIL_NOT_SENT.test(message)) {
+    return "email-delivery";
+  }
 
   if (typeof code === "string" && code in BY_CODE) {
     return BY_CODE[code] ?? "unknown";

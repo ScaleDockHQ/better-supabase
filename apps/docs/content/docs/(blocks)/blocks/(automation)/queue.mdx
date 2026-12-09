@@ -360,7 +360,16 @@ argument.
 again replaces it. A schedule is five cron fields (lists, ranges, steps, and
 names such as `MON-FRI`), a macro (`@hourly`, `@daily`, `@weekly`,
 `@monthly`, `@yearly`) or an interval (`30 seconds`, `5 minutes`). An
-invalid schedule returns an error before anything is written.
+invalid schedule returns an error before anything is written. `isCron(value)`
+and `assertCron(value)` from `better-supabase/blocks/queue` check a schedule by
+the same rules, for a form or a schema: `isCron` returns a boolean and
+`assertCron` throws a `TypeError` that names the field.
+
+```ts
+import { isCron } from "better-supabase/blocks/queue";
+
+const Schedule = z.string().refine(isCron, "Not a valid schedule");
+```
 
 ```ts
 await jobs.schedule("nightly-digest", "0 3 * * *", "send_email", {
@@ -637,10 +646,13 @@ cron or time zone clears it, and the next drain computes the first run of
 the new one. Call `better_supabase.unschedule_job('reminder:' || old.id)`
 from a delete trigger to remove it.
 
-`schedule_job` rejects a schedule that isn't five cron fields, a macro or an
-interval. A cron that passes that check but that the drain can't read (a
-field out of range) stays without a next run, and `listSchedules` shows its
-`nextRun` as null.
+`schedule_job` rejects a schedule that isn't five cron fields inside their
+ranges, a macro or an interval, with the hint `SCHEDULE_INVALID`, so a cron
+such as `abc 99 * * *` never reaches the schedules table.
+`better_supabase.cron_schedule_valid(schedule)` (service role) applies the
+same rules as `assertCron`. Under pg_cron, `schedule_job` raises pg_cron's own
+"invalid schedule" error with the same hint, since pg_cron also reads syntax
+such as `$` for the last day of the month.
 
 #### External schedulers
 

@@ -11,7 +11,11 @@ import { SQL_MODULES } from "../sql/index.ts";
 import { withoutConfigPaths } from "./codemod-prune.ts";
 import { scanSql } from "./schema-reader/index.ts";
 import { migrationsDir } from "./sql-layout.ts";
-import { migrationFile } from "./sql/migration-names.ts";
+import { markMigration, migrationFile } from "./sql/migration-names.ts";
+import { VERSION } from "./version.ts";
+
+/** The migration the codemod writes the renames into. */
+const ADOPT_NAMES_SUFFIX = "_better_supabase_adopt_names.sql";
 
 /** The names one table goes by in the app and in the block (ADR 1190). */
 export interface NamePlan {
@@ -365,16 +369,10 @@ export function adoptNamesCodemod(): Codemod {
         files.push({
           path: resolve(
             dir,
-            (
-              await migrationFile(
-                existing,
-                new Date(),
-                "_better_supabase_adopt_names.sql",
-                sql,
-              )
-            ).name,
+            (await migrationFile(existing, new Date(), ADOPT_NAMES_SUFFIX, sql))
+              .name,
           ),
-          contents: sql,
+          contents: markMigration(ADOPT_NAMES_SUFFIX, sql, VERSION),
           policy: "create",
         });
       }

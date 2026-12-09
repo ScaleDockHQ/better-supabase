@@ -1,3 +1,4 @@
+-- @bsb-migration permission_catalog 0.105.0
 -- The permission catalog of the installed blocks and the default grants of the owner,
 -- admin and member roles. Managed by `better-supabase gen` (gen.permissionCatalog):
 -- it writes a new migration when the installed blocks or their keys change.

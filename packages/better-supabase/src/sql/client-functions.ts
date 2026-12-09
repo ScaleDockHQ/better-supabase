@@ -217,7 +217,7 @@ const CLIENT_FUNCTIONS: Readonly<Record<string, string>> = {
   orders:
     "add_to_cart cancel_fulfillment cancel_order complete_refund confirm_draft_order create_cart create_fulfillment create_refund delete_shipping_rate deliver_fulfillment expire_orders get_order hold_order merge_carts order_from_lines order_from_quote order_status_board page_orders place_order price_cart purchase_order_from_order receive_return record_payment reject_return release_order_hold request_return set_cart_details set_cart_line set_cart_shipping_rate set_order_tax_transaction ship_fulfillment shipping_options upsert_shipping_rate",
   organizations:
-    "create_organization delete_member delete_organization leave_organization list_members list_my_organizations mark_used organization_overview organization_slug_problem page_organization_members resume_member sole_owned_organizations suspend_member switch_organization transfer_ownership update_member_role update_member_roles update_organization",
+    "create_organization delete_member delete_organization leave_organization list_members list_my_organizations mark_used organization_overview organization_slug_problem page_organization_members resume_member sole_owned_organizations suspend_member switch_organization transfer_ownership transfer_ownership_for update_member_role update_member_roles update_organization",
   outbox:
     "emit_event outbox_ack outbox_claim outbox_dead_letters outbox_fail outbox_history outbox_register outbox_unregister purge_outbox",
   "option-sets":
@@ -234,7 +234,7 @@ const CLIENT_FUNCTIONS: Readonly<Record<string, string>> = {
     "archive_pipeline archive_pipeline_stage get_pipeline list_pipelines page_pipelines pipeline_board pipeline_health pipeline_stats rank_pipeline_stage restore_pipeline restore_pipeline_stage set_pipeline_transitions upsert_pipeline upsert_pipeline_stage",
   posts:
     "archive_post create_post get_post list_posts merge_posts page_post_boards page_posts purge_post restore_post set_post_state update_post upsert_post_board vote_on_post",
-  profiles: "my_profile update_my_profile",
+  profiles: "my_profile profile_emails update_my_profile",
   projects:
     "link_initiative_project page_initiatives page_project_updates save_initiative save_project_update",
   promotions:

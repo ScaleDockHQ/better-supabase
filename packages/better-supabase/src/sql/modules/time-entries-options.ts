@@ -7,7 +7,7 @@ import {
   policyOf,
   policySnapshot,
 } from "./approvals-policies.ts";
-import { otherDecider } from "./approvals-tenant.ts";
+import { hasActiveManager, otherDecider } from "./approvals-tenant.ts";
 import { hasDecider } from "./direct-approver.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 
@@ -72,10 +72,12 @@ const FUNCTION = /^[a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*$/u;
 /**
  * What `submit_timesheet` checks before it files a week with approvals:
  * `options.approvalRequired`, an app function `(tenant, timesheet_id uuid)
- * returns boolean` whose false approves the week at once, and
+ * returns boolean` whose false approves the week at once,
  * `options.selfApproveWhenTopOfChain`, which approves it at once when the
  * week's owner submits it, holds the approve permission and nobody else could
- * decide it. Both are `undefined` when the option is off.
+ * decide it, and `options.selfDecideWhenTopOfChain`, which also approves it
+ * when no active manager with a login is up the owner's reporting chain. Both
+ * are `undefined` when the option is off.
  */
 export function timesheetAtOnce(
   ctx: BlockSqlContext,
@@ -87,11 +89,16 @@ export function timesheetAtOnce(
   },
 ): { readonly notRequired?: string; readonly self?: string } {
   const required = ctx.text("approvalRequired", "");
-  const self = ctx.flag("selfApproveWhenTopOfChain", false);
+  const decide = ctx.flag("selfDecideWhenTopOfChain", false);
+  const self = decide || ctx.flag("selfApproveWhenTopOfChain", false);
+
+  const option = decide
+    ? "selfDecideWhenTopOfChain"
+    : "selfApproveWhenTopOfChain";
 
   if ((required !== "" || self) && !ctx.flag("approvals", true)) {
     throw new TypeError(
-      `${WHERE}.approvalRequired and selfApproveWhenTopOfChain decide whether a week goes to the approvals block, so they need approvals`,
+      `${WHERE}.approvalRequired, selfApproveWhenTopOfChain and selfDecideWhenTopOfChain decide whether a week goes to the approvals block, so they need approvals`,
     );
   }
 
@@ -119,11 +126,11 @@ export function timesheetAtOnce(
     OPERATIONS["time-entries.approve"],
   );
 
-  assertCountedApprovers(policy, approve, `${WHERE}.selfApproveWhenTopOfChain`);
+  assertCountedApprovers(policy, approve, `${WHERE}.${option}`);
 
   if (!policy.steps.every((step) => step.approvers.permission === approve)) {
     throw new TypeError(
-      `${WHERE}.selfApproveWhenTopOfChain approves for the owner only when every policy step names ${approve}, which the owner holds`,
+      `${WHERE}.${option} approves for the owner only when every policy step names ${approve}, which the owner holds`,
     );
   }
 
@@ -133,7 +140,7 @@ export function timesheetAtOnce(
     ctx.providerCallerOnly === true
   ) {
     throw new TypeError(
-      `${WHERE}.selfApproveWhenTopOfChain needs an access model that answers for other users (blocks.permissions.functions.canUser, or the provider's idsWithFor and isPlatformFor) to find the other approvers`,
+      `${WHERE}.${option} needs an access model that answers for other users (blocks.permissions.functions.canUser, or the provider's idsWithFor and isPlatformFor) to find the other approvers`,
     );
   }
 
@@ -151,17 +158,37 @@ export function timesheetAtOnce(
 
   if (other === undefined) {
     throw new TypeError(
-      `${WHERE}.selfApproveWhenTopOfChain with a manager step or a decider needs the employees block's tables`,
+      `${WHERE}.${option} with a manager step or a decider needs the employees block's tables`,
     );
   }
 
+  const above = decide
+    ? hasActiveManager(ctx, {
+        requester: args.requester,
+        tenant: args.tenant,
+        ...(args.employee === undefined ? {} : { employee: args.employee }),
+      })
+    : undefined;
+
+  if (decide && above === undefined) {
+    throw new TypeError(
+      `${WHERE}.selfDecideWhenTopOfChain needs the employees block's tables`,
+    );
+  }
+
+  const top =
+    above === undefined ? `not ${other}` : `(not ${other} or not ${above})`;
+
   return {
     ...(notRequired === undefined ? {} : { notRequired }),
-    self: `(auth.uid() is not null and coalesce(${args.requester} = auth.uid(), false) and coalesce(${ctx.can("tenant", args.tenant, ctx.permission("approve", OPERATIONS["time-entries.approve"]))}, false) and not ${other})`,
+    self: `(auth.uid() is not null and coalesce(${args.requester} = auth.uid(), false) and coalesce(${ctx.can("tenant", args.tenant, ctx.permission("approve", OPERATIONS["time-entries.approve"]))}, false) and ${top})`,
   };
 }
 
-/** The statements of `options.approvalRequired` and `selfApproveWhenTopOfChain`. */
+/**
+ * The statements of `options.approvalRequired`, `selfApproveWhenTopOfChain` and
+ * `selfDecideWhenTopOfChain`.
+ */
 export interface AtOnceSql {
   /** The declarations `decide` and `approve` use. */
   readonly declare: string;

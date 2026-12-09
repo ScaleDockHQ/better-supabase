@@ -14,6 +14,7 @@ import {
   revokeTable,
   fail,
   raise,
+  serviceGrant,
   triggerGrant,
 } from "../shared.ts";
 import {
@@ -48,6 +49,7 @@ import {
   soleOwnedSql,
 } from "./organizations-sole-owned.ts";
 import { memberSuspension } from "./organizations-suspension.ts";
+import { transferOwnershipForSql } from "./organizations-transfer.ts";
 import {
   accessModel,
   OPERATIONS,
@@ -61,6 +63,7 @@ const NAMES: BlockSqlNames = {
     "assignmentGuard",
     "attributes",
     "attributesExclude",
+    "hookAttributes",
     "deleteMode",
     "formerOwnerRole",
     "ownerInvariant",
@@ -325,6 +328,34 @@ function attributeColumns(ctx: BlockSqlContext): readonly string[] {
 const unquoted = (ident: string): string =>
   ident.slice(1, -1).replaceAll('""', '"');
 
+/**
+ * Refuses an `attrs` key that is neither an attribute column nor in
+ * `options.hookAttributes`, so a key nothing stores fails instead of being
+ * dropped while the call succeeds.
+ */
+function unknownAttributes(
+  ctx: BlockSqlContext,
+  fn: string,
+  extra: readonly string[] = [],
+): string {
+  const allowed = [
+    ...new Set([
+      ...attributeColumns(ctx).map(unquoted),
+      ...ctx.list("hookAttributes", []),
+      ...extra,
+    ]),
+  ].map(sqlString);
+
+  return `
+  if jsonb_typeof(${fn}.attrs) = 'object' and exists (
+    select 1 from jsonb_object_keys(${fn}.attrs) k where k <> all (array[${allowed.join(", ")}]::text[])
+  ) then
+    raise exception 'Unknown organization attributes: %', (
+      select string_agg(k, ', ' order by k) from jsonb_object_keys(${fn}.attrs) k where k <> all (array[${allowed.join(", ")}]::text[])
+    ) using errcode = '22023', hint = 'ORGANIZATION_ATTRIBUTE_UNKNOWN';
+  end if;`;
+}
+
 const event = (organization: string, user: string, extra = ""): string =>
   `jsonb_build_object('organizationId', ${organization}::text, 'userId', ${user}${extra})`;
 
@@ -414,7 +445,7 @@ begin
   end if;
   if better_supabase.user_disabled(owner) then
     ${fail("ORGANIZATION_FORBIDDEN", "The user is disabled")}
-  end if;${createCheck}${slug ? raiseSlug(ctx, `attrs ->> ${slug}`, "null") : ""}
+  end if;${createCheck}${unknownAttributes(ctx, "create_organization", ["owner_id"])}${slug ? raiseSlug(ctx, `attrs ->> ${slug}`, "null") : ""}
   ${ctx.hook("before_organization_create", [
     ["jsonb", "attrs"],
     ["uuid", "owner"],
@@ -442,7 +473,7 @@ as $$
 begin
   if not (${SERVICE_CALLER}) and not coalesce(better_supabase.member_can(auth.uid(), organization, ${ctx.permission("update", OPERATIONS["organizations.update"])}), false)${platformOverride(ctx, "updatePlatform")} then
     ${fail("ORGANIZATION_FORBIDDEN", "Not allowed to update the organization")}
-  end if;${slug ? `\n  if attrs ? ${slug} then${raiseSlug(ctx, `attrs ->> ${slug}`, "organization").replaceAll("\n", "\n  ")}\n  end if;` : ""}
+  end if;${unknownAttributes(ctx, "update_organization")}${slug ? `\n  if attrs ? ${slug} then${raiseSlug(ctx, `attrs ->> ${slug}`, "organization").replaceAll("\n", "\n  ")}\n  end if;` : ""}
   ${ctx.hook("before_organization_update", [
     [id, "organization"],
     ["jsonb", "attrs"],
@@ -466,10 +497,11 @@ $$;
 }
 
 /**
- * `permissions.updatePlatform`, `deletePlatform`, `updateRolePlatform` and
- * `removeMemberPlatform`: a platform key (`is_platform`) that lets platform
- * staff edit or delete any tenant, or manage its members, without the service
- * role. Nothing when unset.
+ * `permissions.updatePlatform`, `deletePlatform`, `updateRolePlatform`,
+ * `removeMemberPlatform` and `transferOwnershipPlatform`: a platform key
+ * (`is_platform`) that lets platform staff edit or delete any tenant, manage
+ * its members or hand on its ownership, without the service role. Nothing when
+ * unset.
  */
 function platformOverride(
   ctx: BlockSqlContext,
@@ -477,7 +509,8 @@ function platformOverride(
     | "updatePlatform"
     | "deletePlatform"
     | "updateRolePlatform"
-    | "removeMemberPlatform",
+    | "removeMemberPlatform"
+    | "transferOwnershipPlatform",
 ): string {
   const key = ctx.permissionKey(action, "");
 
@@ -886,7 +919,20 @@ ${
   return true;
 end;
 $$;
-
+${transferOwnershipForSql(ctx, {
+  tenant: n.tenant,
+  user: n.user,
+  role: n.role,
+  memberships: n.m,
+  ownerRole: n.ownerRole,
+  former,
+  isOwner: (alias) => isOwner(ctx, n, alias),
+  active,
+  suspendedOwner,
+  platformOverride: platformOverride(ctx, "transferOwnershipPlatform"),
+  change,
+  event,
+})}
 ${roleSet}
 -- Records that the caller opened the organization (the last_used_at column of
 -- memberships, when it has one), for "recent organizations" lists.
@@ -974,6 +1020,7 @@ const FUNCTIONS = (id: string): readonly (readonly [string, string])[] => [
   ["leave_organization", id],
   ["sole_owned_organizations", `uuid, ${id}`],
   ["transfer_ownership", `${id}, uuid, text`],
+  ["transfer_ownership_for", `${id}, uuid, text, text`],
   ["mark_used", id],
   ["switch_organization", id],
   ["list_my_organizations", ""],
@@ -1016,12 +1063,17 @@ function organizationsSql(
 ): string {
   const n = namesOf(ctx);
 
+  const serviceOnly = new Set(
+    ctx.permissionKey("transferOwnershipPlatform", "") === ""
+      ? ["transfer_ownership_for"]
+      : [],
+  );
+
   const grants = functionsOf(ctx, ctx.idType)
-    .map(
-      ([
-        name,
-        args,
-      ]) => `revoke execute on function ${ctx.fn(name)}(${args}) from public, anon;
+    .map(([name, args]) =>
+      serviceOnly.has(name)
+        ? serviceGrant(`${ctx.fn(name)}(${args})`)
+        : `revoke execute on function ${ctx.fn(name)}(${args}) from public, anon;
 grant execute on function ${ctx.fn(name)}(${args}) to authenticated, service_role;`,
     )
     .join("\n");
