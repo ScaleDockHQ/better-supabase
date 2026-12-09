@@ -1,3 +1,18 @@
+-- squawk-ignore-file constraint-missing-not-valid, adding-foreign-key-constraint
+-- The new checks and keys sit on columns this migration adds, which are null
+-- or take a default, so the scan refuses nothing, and the tables hold a few
+-- rows per organization.
+-- squawk-ignore-file ban-drop-constraint
+-- Each dropped check is replaced below by one that allows the new values.
+-- squawk-ignore-file ban-drop-function
+-- Each dropped function is created again below, either with a trailing
+-- argument that has a default (sla_due_at's holidays, the booking functions'
+-- party size, the rule functions' old subject, the delivery state's reason) or
+-- with the same arguments and a changed result (list_share_links,
+-- record_e_invoice_delivery), and the TypeScript clients pass named arguments.
+-- squawk-ignore-file ban-drop-not-null
+-- A ready e-invoice delivery has no message id until its channel takes it; the
+-- message check added below keeps every other state's message id required.
 SET local check_function_bodies = off;
 
 DROP POLICY "bsb_maintenance_requests_read" ON "better_supabase"."maintenance_requests";
