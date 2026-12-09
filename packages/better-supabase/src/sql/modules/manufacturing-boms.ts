@@ -340,6 +340,7 @@ begin
   if not found then
     ${q.bomMissing}
   end if;
+  ${q.hide(`v_row.${b("tenant")}`, q.bomMissing)}
   if not ${q.allowed(`v_row.${b("tenant")}`, q.manage)} then
     ${q.forbidden("not allowed to activate bills of materials")}
   end if;
@@ -596,6 +597,7 @@ ${getFunction({
   rowJson: q.workCenterJson("x"),
   allowed: (tenant) => q.allowed(tenant, q.read),
   forbidden: q.forbidden("not allowed to read work centers"),
+  hide: true,
   grant: userGrant(`${fn("get_work_center")}(uuid)`),
 })}`;
 }

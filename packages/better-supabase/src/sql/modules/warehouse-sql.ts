@@ -2,6 +2,7 @@ import type { BlockSqlContext } from "../context.ts";
 import type { InventoryLocations } from "./inventory-stock.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { recordGuard } from "../record-guard.ts";
 import { entityType } from "../resolved-names.ts";
 import { fail, SERVICE_CALLER } from "../shared.ts";
 import { locationsOf } from "./inventory-stock.ts";
@@ -45,6 +46,16 @@ export interface WarehouseSql {
   readonly allowed: (tenant: string, permission: string) => string;
   readonly invalid: (message: string) => string;
   readonly forbidden: (message: string) => string;
+  /**
+   * After a lookup by id: runs `missing` for a caller who can't read the
+   * record's organization (`warehouse.read`, or `read` when given), as for an
+   * id that doesn't exist.
+   */
+  readonly hide: (
+    tenant: string,
+    missing: string,
+    read?: (tenant: string) => string,
+  ) => string;
   readonly state: (message: string) => string;
   readonly waveMissing: string;
   readonly listMissing: string;
@@ -112,6 +123,18 @@ export function warehouseSql(ctx: BlockSqlContext): WarehouseSql {
     allowed,
     invalid: (message) => fail("WAREHOUSE_INVALID", message, "22023"),
     forbidden: (message) => fail("WAREHOUSE_FORBIDDEN", message),
+    hide: (tenant, missing, read) =>
+      recordGuard({
+        scope: ctx.scope,
+        tenant,
+        read:
+          read === undefined
+            ? ctx.permission("read", OPERATIONS["warehouse.read"])
+            : { test: read },
+        missing,
+        forbidden: missing,
+        service: SERVICE_CALLER,
+      }),
     state: (message) => fail("WAREHOUSE_STATE", message, "55000"),
     waveMissing: fail("WAREHOUSE_WAVE_NOT_FOUND", "no such pick wave", "P0002"),
     listMissing: fail(
