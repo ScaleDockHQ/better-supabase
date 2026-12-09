@@ -61,7 +61,7 @@ begin
   if v_tenant is null then
     ${fail("CATALOG_VARIANT_NOT_FOUND", "variant not found", "P0002")}
   end if;
-  ${guard(names, "v_tenant")}
+  ${guard(names, "v_tenant", names.manage, fail("CATALOG_VARIANT_NOT_FOUND", "variant not found", "P0002"))}
   if upper(set_price.currency) is distinct from v_currency then
     ${fail("CATALOG_CURRENCY_INVALID", "a variant is priced in its product's currency", "22023")}
   end if;
@@ -117,7 +117,7 @@ begin
   if v_tenant is null then
     return false;
   end if;
-  ${guard(names, "v_tenant")}
+  ${guard(names, "v_tenant", names.manage, "return false;")}
   update ${variants} x set ${v("price")} = null, ${v("updatedAt")} = now() where x.${v("id")} = delete_price.price;
   return true;
 end;
@@ -224,7 +224,7 @@ begin
   if v_tenant is null then
     return false;
   end if;
-  ${guard(names, "v_tenant")}
+  ${guard(names, "v_tenant", names.manage, "return false;")}
   delete from ${priceLists} x where x.${pl("id")} = delete_price_list.price_list;
   return true;
 end;
@@ -254,7 +254,7 @@ begin
   if v_tenant is null then
     ${fail("CATALOG_VARIANT_NOT_FOUND", "variant not found", "P0002")}
   end if;
-  ${guard(names, "v_tenant")}
+  ${guard(names, "v_tenant", names.manage, fail("CATALOG_VARIANT_NOT_FOUND", "variant not found", "P0002"))}
   if ${fn("currency_minor_units")}(set_price.currency) is null then
     ${fail("CATALOG_CURRENCY_INVALID", "not an ISO 4217 currency code", "22023")}
   end if;
@@ -360,7 +360,7 @@ begin
   if v_tenant is null then
     return false;
   end if;
-  ${guard(names, "v_tenant")}
+  ${guard(names, "v_tenant", names.manage, "return false;")}
   delete from ${prices} x where x.${pr("id")} = delete_price.price;
   return true;
 end;
@@ -436,7 +436,7 @@ begin
   if v_tenant is null then
     ${fail("CATALOG_PRODUCT_NOT_FOUND", "product not found", "P0002")}
   end if;
-  ${guard(names, "v_tenant")}
+  ${guard(names, "v_tenant", names.manage, fail("CATALOG_PRODUCT_NOT_FOUND", "product not found", "P0002"))}
   if exists (
     select 1 from unnest(coalesce(set_product_categories.categories, '{}'::uuid[])) c
     where not exists (select 1 from ${categories} x where x.${k("id")} = c and x.${k("tenant")} = v_tenant)
@@ -562,7 +562,7 @@ begin
   if v_tenant is null then
     ${fail("CATALOG_CATEGORY_NOT_FOUND", "category not found", "P0002")}
   end if;
-  ${guard(names, "v_tenant", names.categoryUpdate)}
+  ${guard(names, "v_tenant", names.categoryUpdate, fail("CATALOG_CATEGORY_NOT_FOUND", "category not found", "P0002"))}
   if move_category.parent is not null and not exists (select 1 from ${categories} x where x.${k("id")} = move_category.parent and x.${k("tenant")} = v_tenant) then
     ${fail("CATALOG_CATEGORY_NOT_FOUND", "parent category not found", "P0002")}
   end if;
@@ -588,7 +588,7 @@ begin
   if v_tenant is null then
     return false;
   end if;
-  ${guard(names, "v_tenant", names.categoryDelete)}
+  ${guard(names, "v_tenant", names.categoryDelete, "return false;")}
   begin
     delete from ${categories} x where x.${k("id")} = delete_category.category;
   exception when foreign_key_violation then
@@ -642,7 +642,7 @@ begin
   if v_tenant is null then
     ${fail("CATALOG_COLLECTION_NOT_FOUND", "collection not found", "P0002")}
   end if;
-  ${guard(names, "v_tenant")}
+  ${guard(names, "v_tenant", names.manage, fail("CATALOG_COLLECTION_NOT_FOUND", "collection not found", "P0002"))}
   if v_kind <> 'manual' then
     ${fail("CATALOG_COLLECTION_RULE", "a rule collection picks its products from its rule", "22023")}
   end if;
@@ -678,7 +678,7 @@ begin
   if v_tenant is null then
     return false;
   end if;
-  ${guard(names, "v_tenant")}
+  ${guard(names, "v_tenant", names.manage, "return false;")}
   delete from ${entries} x where x.${e("collection")} = remove_from_collection.collection and x.${e("product")} = remove_from_collection.product;
   return found;
 end;
@@ -763,7 +763,7 @@ begin
   if v_tenant is null then
     return false;
   end if;
-  ${guard(names, "v_tenant")}
+  ${guard(names, "v_tenant", names.manage, "return false;")}
   delete from ${collections} x where x.${k("id")} = delete_collection.collection;
   return true;
 end;

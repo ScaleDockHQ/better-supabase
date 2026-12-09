@@ -9,9 +9,9 @@
 About 25 block list functions page by OFFSET and build their filters as `param is null or column =
 param`, so a deep page reads and discards every skipped row and the first page sorts the whole
 tenant. ADR 0598 fixed the audit log and the inbox with passed-filter queries, keyset cursors and
-capped totals, but each as its own function. The performance audit also found that CentraKit writes
-policies, list functions and idempotency indexes by hand: 600 actor policies, 12 `list_*_ids`
-functions and 17 offset lists. The `@bsb` tags of ADR 0102 could render these, but a tag that writes
+capped totals, but each as its own function. The performance audit also found that an adopting app writes
+policies, list functions and idempotency indexes by hand: actor policies, `list_*_ids`
+functions and offset lists. The `@bsb` tags of ADR 0102 could render these, but a tag that writes
 policies has to say what it may assume of the authorization provider, which ADR 0114 left open.
 
 ## Decision

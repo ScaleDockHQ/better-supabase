@@ -5,9 +5,9 @@
 
 ## Context
 
-CentraKit wraps `bsb.action` in `tenantAction` (299 lines, 517 actions) because
+An adopting app wraps `bsb.action` in its own tenant action helper because
 its outcome carries a translated `message`, `fieldErrors` and a `code`, it has
-guards every action shares, and it returns `better-result` values. Its 390
+guards every action shares, and it returns `better-result` values. Its
 client call sites repeat the same toast in `startTransition`.
 
 ## Decision

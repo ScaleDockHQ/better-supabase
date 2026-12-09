@@ -27,7 +27,7 @@ table (`owner_user_id`, `customer_user_id`). Every one of them references
 - `scim_users`' `scim_user_id` in `scim_group_members` stays: it references the
   `scim_users` table, not `auth.users`, and the catalog test counts it.
 - An app that adopts its own table keeps its column names and maps them in
-  `columns`; the CentraKit validation project maps `actor_user_id` of its status
+  `columns`; the large app validation project maps `actor_user_id` of its status
   history this way.
 
 ## Consequences

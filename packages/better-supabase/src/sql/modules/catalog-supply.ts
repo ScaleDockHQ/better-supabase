@@ -250,7 +250,7 @@ begin
   if v_tenant is null then
     return false;
   end if;
-  ${guard(names, "v_tenant")}
+  ${guard(names, "v_tenant", names.manage, "return false;")}
   delete from ${identifiers} x where x.${i("id")} = delete_product_identifier.identifier;
   return true;
 end;
@@ -353,7 +353,7 @@ begin
   if v_tenant is null then
     return false;
   end if;
-  ${guard(names, "v_tenant")}
+  ${guard(names, "v_tenant", names.manage, "return false;")}
   delete from ${relations} x
   where x.${r("from")} = delete_product_relation.from_variant and x.${r("to")} = delete_product_relation.to_variant and x.${r("kind")} = delete_product_relation.kind;
   return true;
@@ -629,7 +629,7 @@ begin
   if v_tenant is null then
     return false;
   end if;
-  ${guard(names, "v_tenant")}
+  ${guard(names, "v_tenant", names.manage, "return false;")}
   delete from ${items} x where x.${s("id")} = delete_supplier_item.item;
   return true;
 end;
@@ -681,7 +681,7 @@ begin
   if not found then
     ${fail("CATALOG_SUPPLIER_ITEM_NOT_FOUND", "supplier item not found", "P0002")}
   end if;
-  ${guard(names, `v_item.${s("tenant")}`, names.create)}
+  ${guard(names, `v_item.${s("tenant")}`, names.create, fail("CATALOG_SUPPLIER_ITEM_NOT_FOUND", "supplier item not found", "P0002"))}
   if v_item.${s("variant")} is not null then
     select y.${v("product")} into v_product from ${variants} y where y.${v("id")} = v_item.${s("variant")};
     return jsonb_build_object('productId', v_product, 'variantId', v_item.${s("variant")}, 'created', false);
@@ -751,7 +751,7 @@ begin
   if v_tenant is null then
     ${fail("CATALOG_VARIANT_NOT_FOUND", "variant not found", "P0002")}
   end if;
-  ${guard(names, "v_tenant", names.update)}
+  ${guard(names, "v_tenant", names.update, fail("CATALOG_VARIANT_NOT_FOUND", "variant not found", "P0002"))}
   if v_code is not null and v_code !~ '^[0-9]{4,10}$' then
     ${fail("CATALOG_TRADE_CODE_INVALID", "a trade code has 4 to 10 digits", "22023")}
   end if;

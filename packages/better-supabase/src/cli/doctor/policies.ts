@@ -94,8 +94,8 @@ const ANY_CALL = /(?<![\w."])(?:"?(\w+)"?\s*\.\s*)?"?(\w+)"?\s*\(/g;
 
 /**
  * The `schema.name` each of the provider's function templates can produce
- * (`centrakit.authz_{scope}_ids_with({permission})` matches
- * `centrakit.authz_organization_ids_with`), as patterns.
+ * (`app.authz_{scope}_ids_with({permission})` matches
+ * `app.authz_organization_ids_with`), as patterns.
  */
 export function providerFunctionPatterns(
   functions: object | undefined,

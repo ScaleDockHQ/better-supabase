@@ -36,7 +36,7 @@ ADR 0246 for the unit that owns rows is tenant.
 - Code that read these columns by name changes: TypeScript readers of block rows,
   the audit export query, the fixture's hand-written functions
   (`bump_override_authz_versions`, `app_organization_invitations`), the seed and
-  pgTAP files. The CentraKit validation project maps `tenant: "organization_id"`
+  pgTAP files. The large app validation project maps `tenant: "organization_id"`
   on its notification and webhook tables.
 
 ## Consequences

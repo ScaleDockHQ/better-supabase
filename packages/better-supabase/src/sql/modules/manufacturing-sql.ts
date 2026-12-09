@@ -1,6 +1,7 @@
 import type { BlockSqlContext, ExtraColumn } from "../context.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { recordGuard } from "../record-guard.ts";
 import { extraFieldsJson, fail, SERVICE_CALLER } from "../shared.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 
@@ -55,6 +56,12 @@ export interface ManufacturingSql {
   /** The service role, or a member of `tenant` with `permission`. */
   readonly allowed: (tenant: string, permission: string) => string;
   readonly forbidden: (message: string) => string;
+  /**
+   * After a lookup by id: runs `missing` for a caller without
+   * `manufacturing.read` in the record's organization, as for an id that
+   * doesn't exist.
+   */
+  readonly hide: (tenant: string, missing: string) => string;
   readonly bomInvalid: (message: string) => string;
   readonly orderInvalid: (message: string) => string;
   readonly bomMissing: string;
@@ -129,6 +136,15 @@ export function manufacturingSql(ctx: BlockSqlContext): ManufacturingSql {
     allowed: (tenant, permission) =>
       `(${SERVICE_CALLER} or (${tenant} is not null and ${ctx.can("tenant", tenant, permission)}))`,
     forbidden: (message) => fail("MANUFACTURING_FORBIDDEN", message),
+    hide: (tenant, missing) =>
+      recordGuard({
+        scope: ctx.scope,
+        tenant,
+        read,
+        missing,
+        forbidden: missing,
+        service: SERVICE_CALLER,
+      }),
     bomInvalid: (message) =>
       fail("MANUFACTURING_BOM_INVALID", message, "22023"),
     orderInvalid: (message) =>

@@ -1316,7 +1316,7 @@
   - A baseline built before 0.83 does not move restored transaction ids back on `baseline apply`; rebuild it with `baseline build`. Restored rows share one transaction id, so the outbox orders them by position.
   - The quotes block declares an `expire` timer (daily at 03:00) that runs `expire()`, so `blockSchedules` schedules quote expiry like the other block timers.
 
-- [#1141](https://github.com/ScaleDockHQ/better-supabase/pull/1141) [`9d984c4`](https://github.com/ScaleDockHQ/better-supabase/commit/9d984c4e3ef4937e187e02edded63d54de6a1545) Thanks [@martijn00](https://github.com/martijn00)! - Request stats count a read that a `"use cache: private"` function makes through `bsb.cached()` with no session handle, including its time. This was already the case in 0.85; a test now holds it to the shape CentraKit uses for its order payload RPC.
+- [#1141](https://github.com/ScaleDockHQ/better-supabase/pull/1141) [`9d984c4`](https://github.com/ScaleDockHQ/better-supabase/commit/9d984c4e3ef4937e187e02edded63d54de6a1545) Thanks [@martijn00](https://github.com/martijn00)! - Request stats count a read that a `"use cache: private"` function makes through `bsb.cached()` with no session handle, including its time. This was already the case in 0.85; a test now holds it to the shape an order payload RPC uses.
 
 - [#1143](https://github.com/ScaleDockHQ/better-supabase/pull/1143) [`41f7f24`](https://github.com/ScaleDockHQ/better-supabase/commit/41f7f245936ddd80bd57a4c68601f300d12063e3) Thanks [@martijn00](https://github.com/martijn00)! - `canonicalJson` skips the key sort for objects whose keys are already in order, and `snapshotOf` returns the snapshot it already built for the same verified auth state.
 
@@ -4524,7 +4524,7 @@
 
 ### Patch Changes
 
-- [#802](https://github.com/ScaleDockHQ/better-supabase/pull/802) [`a95f43d`](https://github.com/ScaleDockHQ/better-supabase/commit/a95f43da9433f61735ee4c571e49099437e956c0) Thanks [@martijn00](https://github.com/martijn00)! - `upgrade` no longer renders every module that adds app columns to a block table when an app file adds a column to one table. A module now reads only the entry of its own table in the app's added columns, so adding the first column to a table re-renders 4 modules on the CentraKit fixture instead of 30. The generated SQL is the same.
+- [#802](https://github.com/ScaleDockHQ/better-supabase/pull/802) [`a95f43d`](https://github.com/ScaleDockHQ/better-supabase/commit/a95f43da9433f61735ee4c571e49099437e956c0) Thanks [@martijn00](https://github.com/martijn00)! - `upgrade` no longer renders every module that adds app columns to a block table when an app file adds a column to one table. A module now reads only the entry of its own table in the app's added columns, so adding the first column to a table re-renders 4 modules on the large app fixture instead of 30. The generated SQL is the same.
 
 - [#748](https://github.com/ScaleDockHQ/better-supabase/pull/748) [`b862c00`](https://github.com/ScaleDockHQ/better-supabase/commit/b862c00e1d1550cb481a9bbbfeeddf0f2168aaf6) Thanks [@martijn00](https://github.com/martijn00)! - An app table's reference to a tenant-scoped table is a foreign key on `(tenant, column)`. Its index now covers both columns, `(column, tenant)`, instead of `(column)` alone, so the foreign key checks and joins read an index and the Performance Advisor no longer reports the key as unindexed. Run `better-supabase upgrade` and generate the migration; the old single-column index is dropped.
 
@@ -4542,7 +4542,7 @@
 
 - [#787](https://github.com/ScaleDockHQ/better-supabase/pull/787) [`d3d1dc0`](https://github.com/ScaleDockHQ/better-supabase/commit/d3d1dc0336d300392bbe70010adcbff35bc2a1f0) Thanks [@martijn00](https://github.com/martijn00)! - `doctor` reports `BS399` (info) when `better_supabase.audit_events` is still a plain table with an estimated one million rows or more, and names `blocks.audit.options.partitioned` and `convert_audit_log_to_partitioned()`. It needs a database; saved snapshots skip it.
 
-- [#746](https://github.com/ScaleDockHQ/better-supabase/pull/746) [`b8f7cc7`](https://github.com/ScaleDockHQ/better-supabase/commit/b8f7cc70c3dc8e5cf20212ac96249363cb8d05eb) Thanks [@martijn00](https://github.com/martijn00)! - The trigger that freezes an issued invoice checks import mode in its `when` clause. The trigger is deferred and its function ran at commit, after an import had restored its flag, so an import of issued invoices froze every one of them (47,668 freezes, about 219 s on CentraKit's data). Run `better-supabase upgrade` and generate the migration.
+- [#746](https://github.com/ScaleDockHQ/better-supabase/pull/746) [`b8f7cc7`](https://github.com/ScaleDockHQ/better-supabase/commit/b8f7cc70c3dc8e5cf20212ac96249363cb8d05eb) Thanks [@martijn00](https://github.com/martijn00)! - The trigger that freezes an issued invoice checks import mode in its `when` clause. The trigger is deferred and its function ran at commit, after an import had restored its flag, so an import of issued invoices froze every one of them. Run `better-supabase upgrade` and generate the migration.
 
 - [#744](https://github.com/ScaleDockHQ/better-supabase/pull/744) [`2a60fda`](https://github.com/ScaleDockHQ/better-supabase/commit/2a60fda97bf17414fe71f42afcb4528b81de5be0) Thanks [@mick340](https://github.com/mick340)! - `employee.offboarded` no longer carries the free-text `reason`, so outbox consumers and outbound webhooks never receive it. The reason stays on the employee (`offboard_reason`); a consumer that needs it reads the employee.
 
@@ -7169,7 +7169,7 @@
 
 ### Patch Changes
 
-- [#447](https://github.com/ScaleDockHQ/better-supabase/pull/447) [`c937494`](https://github.com/ScaleDockHQ/better-supabase/commit/c937494e7c3b8efcd7a5b32510a0e5c37bc45bc8) Thanks [@martijn00](https://github.com/martijn00)! - The App tables docs page describes tables as SQL in `supabase/schemas` with `@bsb` tags, and the Record grid recipe sets a field through the typed repository instead of the `appTables.set` bulk action. The CentraKit validation project declares its record types as `subject` tags.
+- [#447](https://github.com/ScaleDockHQ/better-supabase/pull/447) [`c937494`](https://github.com/ScaleDockHQ/better-supabase/commit/c937494e7c3b8efcd7a5b32510a0e5c37bc45bc8) Thanks [@martijn00](https://github.com/martijn00)! - The App tables docs page describes tables as SQL in `supabase/schemas` with `@bsb` tags, and the Record grid recipe sets a field through the typed repository instead of the `appTables.set` bulk action. The large app validation project declares its record types as `subject` tags.
 
 ## 0.28.0
 
@@ -8780,7 +8780,7 @@
   
   `expandRule` takes a `window` so long-running series expand only the occurrences in a range, and `revoke_share_link` no longer fails with an ambiguous `id` column.
 
-- [#148](https://github.com/ScaleDockHQ/better-supabase/pull/148) [`1d622d1`](https://github.com/ScaleDockHQ/better-supabase/commit/1d622d15bc4014df94aafd89c8284fc8386e0830) Thanks [@martijn00](https://github.com/martijn00)! - Close the gaps CentraKit hit while adopting better-supabase:
+- [#148](https://github.com/ScaleDockHQ/better-supabase/pull/148) [`1d622d1`](https://github.com/ScaleDockHQ/better-supabase/commit/1d622d15bc4014df94aafd89c8284fc8386e0830) Thanks [@martijn00](https://github.com/martijn00)! - Close the gaps a large adopter hit while adopting better-supabase:
   
   - Support sessions work with an app-owned request context, and the proxy prunes stale cookie chunks and takes an auth-outage hook.
   - `createJobs`, `createIdempotency` and `withLease` accept a block transport (`rpcTransport`), so job stats, dead jobs, retries, idempotency keys and leases work through the `blocks.<name>.api` wrappers without a direct Postgres connection.
