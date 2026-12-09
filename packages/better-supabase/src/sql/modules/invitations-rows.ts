@@ -350,6 +350,11 @@ begin
   if current_invite.${c("id")} is null then${platformEdit}
     ${fail("INVITATION_INVALID", "No open invitation %", "invitation_id")}
   end if;
+  -- A caller who can't read the invitation, as its select policy decides,
+  -- gets the answer an id that doesn't exist gets.
+  if not service and not (current_invite.${c("tenant")} in (select ${ctx.fn("invitation_tenant_ids")}())) then
+    ${fail("INVITATION_INVALID", "No open invitation %", "invitation_id")}
+  end if;
   if current_invite.${c("expiresAt")} < now() then
     ${fail("INVITATION_EXPIRED", "The invitation has expired; resend it to renew it")}
   end if;

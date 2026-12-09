@@ -194,6 +194,7 @@ declare
   v_foreign text;
   v_missing text;
   v_answer text;
+  v_gone uuid;
 begin
 ${signIn(user)}
 ${checks.join("\n")}
@@ -273,8 +274,10 @@ export function foreignRecordTests(suite: ForeignRecordsSuite): void {
   const admits = suite.admits ?? new Set<string>();
 
   const hides = (kind: string, call: string): string => `
-  v_foreign := public.answer('${bind(call, foreignId(kind))}');
-  v_missing := public.answer('${bind(call, "gen_random_uuid()")}');
+  -- A message may name the id it was called with, as the same text.
+  v_gone := gen_random_uuid();
+  v_foreign := replace(public.answer('${bind(call, foreignId(kind))}'), ${foreignId(kind)}::text, '<id>');
+  v_missing := replace(public.answer('${bind(call, "v_gone")}'), v_gone::text, '<id>');
   if v_foreign is distinct from v_missing
       or v_missing not like '${returns.has(nameOf(call)) ? "returned" : (suite.missing?.[nameOf(call)] ?? "P0002 %_NOT_FOUND %")}' then
     raise exception '${nameOf(call)}: another organization''s ${kind} answered "%", a missing one "%"', v_foreign, v_missing;
