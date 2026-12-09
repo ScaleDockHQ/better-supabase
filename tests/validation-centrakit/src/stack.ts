@@ -329,8 +329,43 @@ export async function withCentraKit(
   body: (session: Session) => Promise<void>,
   extra?: Extra,
 ): Promise<void> {
+  const fixture = await installFixture(pool, extra);
+
+  try {
+    await body(fixture.session);
+  } finally {
+    await fixture.end();
+  }
+}
+
+/** One install that several tests of a file share. */
+export interface FixtureInstall {
+  readonly session: Session;
+  /** Runs `body` in a savepoint and rolls back to it, keeping the install. */
+  run(body: (session: Session) => Promise<void>): Promise<void>;
+  /** Rolls the install back and releases the connection. */
+  end(): Promise<void>;
+}
+
+/**
+ * Installs the fixture in a transaction that stays open until `end`. The
+ * install is most of a short test's time, so a file whose tests each need a
+ * fresh install shares one in `beforeAll` and runs each test in a savepoint.
+ */
+export async function installFixture(
+  pool: Pool,
+  extra?: Extra,
+): Promise<FixtureInstall> {
   const client = await pool.connect();
   const session = new Session(client);
+
+  const end = async (): Promise<void> => {
+    try {
+      await client.query("rollback");
+    } finally {
+      client.release();
+    }
+  };
 
   try {
     await client.query("begin");
@@ -430,9 +465,23 @@ export async function withCentraKit(
         "utf-8",
       ),
     );
-    await body(session);
-  } finally {
-    await client.query("rollback");
-    client.release();
+  } catch (error) {
+    await end();
+    throw error;
   }
+
+  return {
+    session,
+    end,
+    async run(body) {
+      await client.query("savepoint fixture_test");
+
+      try {
+        await body(session);
+      } finally {
+        // Also undoes the claims and role the test set.
+        await client.query("rollback to savepoint fixture_test");
+      }
+    },
+  };
 }
