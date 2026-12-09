@@ -1,8 +1,55 @@
 SET local check_function_bodies = off;
 
+-- The function moves from sql to plpgsql for its permission check and is
+-- created again below with the same signature and grants.
+-- squawk-ignore ban-drop-function
 DROP FUNCTION "better_supabase"."list_import_source_runs"(uuid, text);
 
+-- set_fixed_number gains a third argument with a default, so a call with two
+-- arguments keeps working; the two-argument form would make it ambiguous.
+-- squawk-ignore ban-drop-function
 DROP FUNCTION "better_supabase"."set_fixed_number"(text, text);
+
+CREATE OR REPLACE FUNCTION better_supabase.cancel_import_run (
+  id uuid
+)
+  RETURNS boolean
+  LANGUAGE plpgsql
+  SECURITY DEFINER
+  SET search_path TO ''
+  AS $function$
+#variable_conflict use_variable
+declare
+  v_run "better_supabase"."import_runs";
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_run from "better_supabase"."import_runs" r where r."id" = cancel_import_run.id for update;
+  if not found then
+    raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or v_run."tenant_id" in (select better_supabase.member_organization_ids())) then
+    raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_run."tenant_id", 'imports.manage'), false)) then
+    raise exception 'not allowed to cancel this import' using errcode = '42501', hint = 'IMPORT_FORBIDDEN';
+  end if;
+  if v_run."status" not in ('pending', 'running') then
+    raise exception 'this import already finished' using errcode = 'PT409', hint = 'IMPORT_RUN_NOT_RUNNING';
+  end if;
+  update "better_supabase"."import_runs" r set "status" = 'canceled', "finished_at" = now()
+  where r."id" = cancel_import_run.id;
+
+  if v_run."dry_run" then
+    delete from "better_supabase"."import_chunks" x where x."run_id" = cancel_import_run.id;
+    delete from "better_supabase".import_run_issues i where i."run_id" = cancel_import_run.id;
+    delete from "better_supabase"."import_dry_run_keys" d where d."run_id" = cancel_import_run.id;
+  end if;
+  perform "better_supabase"."search_refresh_run"(cancel_import_run.id);
+  return true;
+end;
+$function$;
 
 CREATE OR REPLACE FUNCTION better_supabase.create_deal (
   tenant   uuid,
@@ -726,6 +773,117 @@ begin
     end if;
   end;
   return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."work_item_assignees" ra where ra."work_item_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."work_items" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."work_item_checklist_items" rk where rk."work_item_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'work_item' and rr."subject_id" = x."id"::text)) || jsonb_build_object('claim', "better_supabase"."work_item_claim"(x."id")) from "better_supabase"."work_items" x where x."id" = v_id);
+end;
+$function$;
+
+CREATE OR REPLACE FUNCTION better_supabase.get_import_run (
+  id uuid
+)
+  RETURNS jsonb
+  LANGUAGE plpgsql
+  STABLE
+  SECURITY DEFINER
+  SET search_path TO ''
+  AS $function$
+#variable_conflict use_variable
+declare
+  v_run "better_supabase"."import_runs";
+begin
+  select * into v_run from "better_supabase"."import_runs" r where r."id" = get_import_run.id;
+  if not found then
+    raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or v_run."tenant_id" in (select better_supabase.member_organization_ids())) then
+    raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_run."tenant_id", 'imports.manage'), false)) then
+    raise exception 'not allowed to read this import' using errcode = '42501', hint = 'IMPORT_FORBIDDEN';
+  end if;
+  return jsonb_build_object('id', v_run."id", 'organizationId', v_run."tenant_id", 'source', v_run."source", 'status', v_run."status", 'outcome', v_run."outcome", 'plan', v_run."plan", 'mapping', v_run."mapping", 'counts', v_run."counts", 'errors', v_run."errors", 'dryRun', v_run."dry_run", 'full', v_run."full", 'inputChecksum', v_run."input_checksum", 'correlationId', v_run."correlation_id", 'mapperVersion', v_run."mapper_version", 'scopeAliases', v_run."scope_aliases", 'leaseUntil', v_run."lease_expires_at", 'heartbeatAt', v_run."heartbeat_at", 'createdBy', v_run."created_by", 'createdAt', v_run."created_at", 'startedAt', v_run."started_at", 'finishedAt', v_run."finished_at", 'issues', (
+    select jsonb_build_object(
+      'conflict', count(*) filter (where i."kind" = 'conflict' and i."resolved_at" is null),
+      'error', count(*) filter (where i."kind" = 'error' and i."resolved_at" is null),
+      'warning', count(*) filter (where i."kind" = 'warning' and i."resolved_at" is null)
+    )
+    from "better_supabase".import_run_issues i
+    where i."run_id" = v_run."id"
+  ), 'chunks', (
+    select jsonb_build_object(
+      'pending', count(*) filter (where k."status" = 'pending'),
+      'claimed', count(*) filter (where k."status" = 'claimed'),
+      'done', count(*) filter (where k."status" = 'done'),
+      'failed', count(*) filter (where k."status" = 'failed'),
+      'bytes', coalesce(sum(pg_column_size(k."items")), 0)
+    )
+    from "better_supabase"."import_chunks" k
+    where k."run_id" = v_run."id"
+  ));
+end;
+$function$;
+
+CREATE OR REPLACE FUNCTION better_supabase.import_accounting_entry (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  RETURNS jsonb
+  LANGUAGE plpgsql
+  SECURITY DEFINER
+  SET search_path TO ''
+  AS $function$
+#variable_conflict use_column
+declare
+  v_tenant uuid := (import_accounting_entry.item ->> 'tenant')::uuid;
+  v_data jsonb := import_accounting_entry.item -> 'data';
+  v_journal uuid;
+  v_lines jsonb;
+  v_debit numeric;
+  v_credit numeric;
+  v_row jsonb;
+begin
+  if jsonb_typeof(import_accounting_entry.item -> 'data') is distinct from 'object' then
+    raise exception 'an entry item needs data' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if import_accounting_entry.subject_id is not null and exists (
+    select 1 from "better_supabase"."accounting_entries" y
+    where y."id" = import_accounting_entry.subject_id::uuid and y."tenant_id" = v_tenant and y."status" <> 'draft'
+  ) then
+    return jsonb_build_object('subjectId', import_accounting_entry.subject_id, 'warnings', jsonb_build_array(jsonb_build_object(
+      'code', 'IMPORT_ENTRY_POSTED', 'message', 'the entry is posted, so the import leaves it as it is; reverse it to change it')));
+  end if;
+  if jsonb_typeof(v_data -> 'lines') is distinct from 'array' or jsonb_array_length(v_data -> 'lines') < 2 then
+    raise exception 'an entry needs at least two lines' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  begin
+    v_journal := (select y."id" from "better_supabase"."accounting_journals" y where y."tenant_id" = v_tenant
+      and case when nullif(v_data ->> 'journalId', '') is not null then y."id" = nullif(v_data ->> 'journalId', '')::uuid else y."code" = v_data ->> 'journalCode' end);
+    select jsonb_agg((e.value - 'accountCode') || jsonb_build_object('accountId', (select y."id" from "better_supabase"."accounting_accounts" y where y."tenant_id" = v_tenant and case when nullif(e.value ->> 'accountId', '') is not null then y."id" = nullif(e.value ->> 'accountId', '')::uuid else y."code" = e.value ->> 'accountCode' end)) order by e.ordinality),
+      coalesce(sum((coalesce(nullif(e.value ->> 'debit', ''), '0'))::numeric), 0),
+      coalesce(sum((coalesce(nullif(e.value ->> 'credit', ''), '0'))::numeric), 0)
+    into v_lines, v_debit, v_credit
+    from jsonb_array_elements(v_data -> 'lines') with ordinality e;
+  exception
+    when invalid_text_representation then
+      raise exception 'an entry''s ids are uuids and its amounts integers' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end;
+  if v_journal is null then
+    raise exception 'the journal isn''t a journal of the organization; import journals first' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if exists (select 1 from jsonb_array_elements(v_lines) e where e.value ->> 'accountId' is null) then
+    raise exception 'a line''s account isn''t an account of the organization; import accounts first' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if v_debit <> v_credit then
+    raise exception 'the lines don''t balance: debits and credits differ' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  perform "better_supabase"."ensure_import_periods"(v_tenant, (v_data ->> 'entryDate')::date,
+    coalesce((import_accounting_entry.item -> 'options' -> 'fiscalYear' ->> 'startMonth')::integer, 1),
+    coalesce((import_accounting_entry.item -> 'options' ->> 'closeHistorical')::boolean, false));
+  v_row := "better_supabase"."upsert_accounting_entry"(v_journal, (v_data ->> 'entryDate')::date, v_lines, nullif(v_data ->> 'memo', ''), nullif(v_data ->> 'reference', ''),
+    null, null, import_accounting_entry.subject_id::uuid);
+  if coalesce((v_data ->> 'post')::boolean, true) then
+    v_row := "better_supabase"."post_accounting_entry"((v_row ->> 'id')::uuid);
+  end if;
+  return jsonb_build_object('subjectId', v_row ->> 'id');
 end;
 $function$;
 
@@ -2165,6 +2323,202 @@ begin
       'payments', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'amount', (-e."amount")::text, 'paidAt', y."effective_at", 'method', y."metadata" ->> 'method', 'reference', y."metadata" ->> 'reference', 'note', y."metadata" ->> 'note', 'recordedBy', y."actor_id") order by y."effective_at", y."created_at")
         from "better_supabase"."ledger_entries" e join "better_supabase"."ledger_transactions" y on y."id" = e."transaction_id"
         where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = v_row."tenant_id" and a."code" = 'invoice:' || v_row."id"::text)), '[]'::jsonb))|| case when v_warnings is null then '{}'::jsonb else jsonb_build_object('warnings', v_warnings) end;
+end;
+$function$;
+
+CREATE OR REPLACE FUNCTION better_supabase.list_import_conflicts (
+  run       uuid,
+  entity    text    DEFAULT NULL::text,
+  after     text    DEFAULT NULL::text,
+  row_limit integer DEFAULT 100
+)
+  RETURNS jsonb
+  LANGUAGE plpgsql
+  STABLE
+  SECURITY DEFINER
+  SET search_path TO ''
+  AS $function$
+declare
+  v_tenant uuid;
+  v_limit integer := least(greatest(coalesce(list_import_conflicts.row_limit, 100), 1), 1000);
+  v_after_at timestamptz;
+  v_after_id uuid;
+  v_rows jsonb;
+  v_found integer;
+  v_next text;
+begin
+  select r."tenant_id" into v_tenant from "better_supabase"."import_runs" r where r."id" = list_import_conflicts.run;
+  if v_tenant is null then
+    raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or v_tenant in (select better_supabase.member_organization_ids())) then
+    raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'imports.manage'), false)) then
+    raise exception 'not allowed to list import conflicts' using errcode = '42501', hint = 'IMPORT_FORBIDDEN';
+  end if;
+  if list_import_conflicts.after is not null then
+    begin
+      v_after_at := split_part(convert_from(decode(translate(list_import_conflicts.after, '-_.', '+/='), 'base64'), 'utf8'), '|', 1)::timestamptz;
+      v_after_id := split_part(convert_from(decode(translate(list_import_conflicts.after, '-_.', '+/='), 'base64'), 'utf8'), '|', 2)::uuid;
+    exception when others then
+      raise exception 'after is not a cursor of this list' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+    end;
+  end if;
+  select coalesce(jsonb_agg(jsonb_build_object('entity', t."entity", 'key', t."key", 'code', t."code", 'message', t."message", 'createdAt', t."created_at", 'resolvedAt', t."resolved_at") order by t."created_at", t."id") filter (where t."n" <= v_limit), '[]'::jsonb),
+    count(*),
+    max(translate(encode(convert_to(t."created_at"::text || '|' || t."id"::text, 'utf8'), 'base64'), '+/=', '-_.')) filter (where t."n" = v_limit)
+  into v_rows, v_found, v_next
+  from (
+    select p.*, row_number() over (order by p."created_at", p."id") as "n"
+    from (
+      select i."id", i."entity", i."key", i."code", i."message", i."created_at", i."resolved_at"
+      from "better_supabase".import_run_issues i
+      where i."run_id" = list_import_conflicts.run and i."kind" = 'conflict'
+        and (list_import_conflicts.entity is null or i."entity" = list_import_conflicts.entity)
+        and (v_after_at is null or (i."created_at", i."id") > (v_after_at, v_after_id))
+      order by i."created_at", i."id"
+      limit v_limit + 1
+    ) p
+  ) t;
+  return jsonb_build_object('rows', v_rows, 'next_cursor', case when v_found > v_limit then v_next else null end);
+end;
+$function$;
+
+CREATE OR REPLACE FUNCTION better_supabase.list_import_diff (
+  run        uuid,
+  entity     text    DEFAULT NULL::text,
+  row_limit  integer DEFAULT 50,
+  row_offset integer DEFAULT 0,
+  after      text    DEFAULT NULL::text
+)
+  RETURNS jsonb
+  LANGUAGE plpgsql
+  STABLE
+  SECURITY DEFINER
+  SET search_path TO ''
+  AS $function$
+declare
+  v_tenant uuid;
+  v_counts jsonb;
+  v_diff jsonb;
+  v_limit integer := least(greatest(coalesce(list_import_diff.row_limit, 50), 1), 200);
+  v_after integer := 0;
+  v_rows jsonb;
+  v_found integer;
+  v_next text;
+begin
+  select r."tenant_id", r."counts", r."diff" into v_tenant, v_counts, v_diff from "better_supabase"."import_runs" r where r."id" = list_import_diff.run;
+  if v_tenant is null then
+    raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or v_tenant in (select better_supabase.member_organization_ids())) then
+    raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'imports.manage'), false)) then
+    raise exception 'not allowed to list the import diff' using errcode = '42501', hint = 'IMPORT_FORBIDDEN';
+  end if;
+  if list_import_diff.after is not null then
+    if list_import_diff.after !~ '^[0-9]{1,9}$' then
+      raise exception 'after is not a cursor of this list' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+    end if;
+    v_after := list_import_diff.after::integer;
+  end if;
+  select coalesce(jsonb_agg(d.value order by d.ord) filter (where d.n <= v_limit), '[]'::jsonb),
+    count(*),
+    max(d.ord::text) filter (where d.n = v_limit)
+  into v_rows, v_found, v_next
+  from (
+    select p.value, p.ord, row_number() over (order by p.ord) as n
+    from (
+      select e.value, e.ord
+      from jsonb_array_elements(coalesce(v_diff, '[]'::jsonb)) with ordinality e(value, ord)
+      where e.ord > v_after
+        and (list_import_diff.entity is null or e.value ->> 'entity' = list_import_diff.entity)
+      order by e.ord
+      offset case when list_import_diff.after is null then greatest(coalesce(list_import_diff.row_offset, 0), 0) else 0 end
+      limit v_limit + 1
+    ) p
+  ) d;
+  return jsonb_build_object(
+    'counts', case when list_import_diff.entity is null then v_counts else coalesce(v_counts -> list_import_diff.entity, '{}'::jsonb) end,
+    'rows', v_rows,
+    'next_cursor', case when v_found > v_limit then v_next else null end
+  );
+end;
+$function$;
+
+CREATE OR REPLACE FUNCTION better_supabase.list_import_issues (
+  run        uuid,
+  entity     text    DEFAULT NULL::text,
+  row_limit  integer DEFAULT 50,
+  row_offset integer DEFAULT 0,
+  after      text    DEFAULT NULL::text
+)
+  RETURNS jsonb
+  LANGUAGE plpgsql
+  STABLE
+  SECURITY DEFINER
+  SET search_path TO ''
+  AS $function$
+declare
+  v_tenant uuid;
+  v_limit integer := least(greatest(coalesce(list_import_issues.row_limit, 50), 1), 200);
+  v_after_at timestamptz;
+  v_after_id uuid;
+  v_total integer;
+  v_rows jsonb;
+  v_next text;
+  v_found integer;
+begin
+  select r."tenant_id" into v_tenant from "better_supabase"."import_runs" r where r."id" = list_import_issues.run;
+  if v_tenant is null then
+    raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or v_tenant in (select better_supabase.member_organization_ids())) then
+    raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'imports.manage'), false)) then
+    raise exception 'not allowed to list import issues' using errcode = '42501', hint = 'IMPORT_FORBIDDEN';
+  end if;
+  if list_import_issues.after is not null then
+    begin
+      v_after_at := split_part(convert_from(decode(translate(list_import_issues.after, '-_.', '+/='), 'base64'), 'utf8'), '|', 1)::timestamptz;
+      v_after_id := split_part(convert_from(decode(translate(list_import_issues.after, '-_.', '+/='), 'base64'), 'utf8'), '|', 2)::uuid;
+    exception when others then
+      raise exception 'after is not a cursor of this list' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+    end;
+  else
+    select count(*) into v_total from (
+      select 1 from "better_supabase".import_run_issues i
+      where i."run_id" = list_import_issues.run
+        and (list_import_issues.entity is null or i."entity" = list_import_issues.entity)
+      limit 10001
+    ) c;
+  end if;
+  select coalesce(jsonb_agg(to_jsonb(t) - 'id' - 'n' order by t."created_at", t."id") filter (where t."n" <= v_limit), '[]'::jsonb),
+    count(*),
+    max(translate(encode(convert_to(t."created_at"::text || '|' || t."id"::text, 'utf8'), 'base64'), '+/=', '-_.')) filter (where t."n" = v_limit)
+  into v_rows, v_found, v_next
+  from (
+    select p.*, row_number() over (order by p."created_at", p."id") as "n"
+    from (
+      select i."id", i."entity", i."key", i."kind", i."code", i."message", i."created_at", i."resolved_at"
+      from "better_supabase".import_run_issues i
+      where i."run_id" = list_import_issues.run
+        and (list_import_issues.entity is null or i."entity" = list_import_issues.entity)
+        and (v_after_at is null or (i."created_at", i."id") > (v_after_at, v_after_id))
+      order by i."created_at", i."id"
+      limit v_limit + 1
+      offset case when list_import_issues.after is null then greatest(coalesce(list_import_issues.row_offset, 0), 0) else 0 end
+    ) p
+  ) t;
+  return jsonb_build_object(
+    'rows', v_rows,
+    'total', case when v_total is null then null else least(v_total, 10000) end,
+    'capped', coalesce(v_total > 10000, false),
+    'next_cursor', case when v_found > v_limit then v_next else null end
+  );
 end;
 $function$;
 

@@ -500,6 +500,7 @@ ${getFunction({
   rowJson: q.meterJson("x"),
   allowed: (tenant) => q.allowed(tenant, q.read),
   forbidden: q.forbidden("not allowed to read maintenance"),
+  hide: true,
   grant: userGrant(`${fn("get_maintenance_meter")}(uuid)`),
 })}`;
 }
