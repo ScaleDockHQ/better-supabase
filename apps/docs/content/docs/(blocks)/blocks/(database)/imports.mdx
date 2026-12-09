@@ -165,8 +165,13 @@ changed. When only the stamp moved, the library realigns it and applies the
 row. `naturalKey` is `(tenant, item jsonb) returns text`. When no import record
 exists and it returns a subject, the write updates that row. `refs` maps each
 ref field to the entity it points at. The batch resolves those keys in one
-query and passes `resolved` to the write. A missing key is the warning
-`IMPORT_REF_MISSING`. A conflict, an error and a warning are stored on `import_run_issues`. A later run that
+query and passes `resolved` to the write. It matches the primary record of the
+item's own scope first, then of a scope the run's `scopeAliases` lets that
+scope read, as `import_resolve` does. A missing key is the warning
+`IMPORT_REF_MISSING`. A write that leaves its subject as it is on purpose
+returns `unchanged: true` with the subject: the item counts as unchanged and
+its import record still takes the new hash, so the next run does not compare
+it again. A conflict, an error and a warning are stored on `import_run_issues`. A later run that
 applies the key sets `resolved_at`. `list_import_issues` pages them by keyset: pass the `next_cursor` of the
 previous page as `after`. `row_offset` still works while `after` is null. The
 total is capped at 10,000 and is null on a keyset page. `resolve_import_conflict` takes `keep` (the database
@@ -424,7 +429,10 @@ import.
 A quote or invoice whose number is already taken fails by default. Put
 `onTaken: "next_free"` in the item's `data` and the import issues the next free
 number instead and reports `IMPORT_NUMBER_REASSIGNED` as a warning; an unknown
-value is `IMPORT_ITEM_INVALID`.
+value is `IMPORT_ITEM_INVALID`. An app target that numbers through
+`set_fixed_number` passes `'next_free'` as its third argument for the same
+fallback, and the batch reports the same warning for the item (see
+[Numbering](/docs/blocks/numbering#imports-and-historical-numbers)).
 
 An imported quote that is already stored is kept as imported. Put
 `update: "apply"` in the item's `data` to replace it: the import reopens a
@@ -495,7 +503,9 @@ ledger entry. That row mode is the fast path and does not link the invoice to
 a receipt. Link mode is the `invoice_allocation` target: it writes
 `invoice_allocations` with `source` `import` and moves the paid total, and it
 posts no ledger entry. Use it when the receipt is already on the ledger. `suppliedOn` fills `supplied_on`, and fills the issue date when
-`issuedOn` is empty. A blank title keeps the number template. A line with a
+`issuedOn` is empty. `supplierReference`, the supplier's own number of a
+purchase invoice, is taken at the top level of `data` or in `attrs`, and an
+applied update writes it. A blank title keeps the number template. A line with a
 product is `product`. A payment term code and a tax rate that matches one
 code are resolved when those blocks are installed. A negative total becomes a
 credit note when `resolved.original` or `originalId` names the invoice, and
@@ -513,6 +523,26 @@ suppliers are owed. Each item takes `number`, `side` (`customer` or
 and the `company` or `contact`. The item keeps its original dates, so the
 ageing is right on day one. It goes through `import_invoice_document`, so
 sending the same list again writes nothing.
+
+Each open item becomes a document with one line for the balance. When your
+invoice line table has a column of its own that the line needs, such as a
+required line type, set it with `invoices.options.openItemLine`, the same shape
+as `depositLine`:
+
+```ts
+{
+  block: "invoices",
+  options: {
+    openItemLine: {
+      description: "Opening balance {number}",
+      fields: { line_type: "opening" },
+    },
+  },
+},
+```
+
+`fields` may only name columns your schema files add to the line table.
+`description` defaults to `openingTitleTemplate`.
 
 ## Over your own tables
 
@@ -589,6 +619,42 @@ the archived one with that code, in one upsert on the location's
 the rules of `upsert_location`. It works with inventory's own locations table
 only. Like `upsert_location`, it fires no event; the location is created under
 the imports manage key the run already checked, not inventory's.
+
+## Stored mappings
+
+A mapping screen asks a user which column of a file fills which field. With
+`imports.options.mappingProfiles: true`, the block keeps the confirmed answer
+in `import_mappings`, one row per tenant and source, so the next run of the
+source starts from it. Members with the imports manage permission read and
+write the rows through three functions, and a select policy on the same
+permission lets them read the table:
+
+```ts
+const stored = await imports.mappings.get({ organizationId, source: "legacy" });
+
+const saved = await imports.mappings.upsert({
+  organizationId,
+  source: "legacy",
+  mapping: { Klant: "displayName", Postcode: "postalCode" },
+  expectedVersion: stored.ok ? (stored.data?.version ?? null) : null,
+});
+```
+
+`mapping` is any JSON object; the block stores it as given. `version` starts at
+1 and rises by one on each save. `upsert` takes the version the caller read, or
+`null` for a source with no stored mapping, and a different stored version
+fails with `IMPORT_MAPPING_CHANGED` (409), so two editors never overwrite each
+other. `delete({ organizationId, source, expectedVersion })` follows the same
+rule and returns `false` when nothing is stored. A caller without the
+permission gets `IMPORT_FORBIDDEN` whether or not the tenant has a mapping.
+Each save and delete records `import_mapping.created`, `import_mapping.updated`
+or `import_mapping.deleted` with an audit entry under `configuration`, and
+the audit block's row trigger covers the table when its `blockTables` is
+`all`. The rows
+go with a tenant export and purge. The SQL functions are
+`get_import_mapping(tenant, source)`,
+`save_import_mapping(tenant, source, mapping, expected_version)` and
+`delete_import_mapping(tenant, source, expected_version)`.
 
 ## Pull state for API sources
 

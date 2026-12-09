@@ -6,6 +6,7 @@ import type {
 
 import { sqlString } from "../../core/template.ts";
 import { subjectUuid } from "../contributions.ts";
+import { recordGuard } from "../record-guard.ts";
 import {
   fail,
   pageSize,
@@ -71,6 +72,20 @@ export function approvalTimesheetFunctions(
 
   const { timesheetNotFound, weekOf, ended, running, policy } = names;
   const fn = (name: string): string => ctx.fn(name);
+
+  // Runs timesheetNotFound unless the caller sees the week in v_sheet as
+  // timesheets_read decides: their own week, or the read permission.
+  const hidden = recordGuard({
+    scope: ctx.scope,
+    tenant: `v_sheet.${t("tenant")}`,
+    read: {
+      test: (tenant) =>
+        `(coalesce(v_sheet.${t("user")} = auth.uid(), false) or ${ctx.can("tenant", tenant, read)})`,
+    },
+    missing: timesheetNotFound,
+    forbidden: timesheetNotFound,
+    service: SERVICE_CALLER,
+  });
 
   const atOnce = atOnceSql(
     timesheetAtOnce(ctx, {
@@ -241,6 +256,7 @@ begin
   if not found then
     ${timesheetNotFound}
   end if;
+  ${hidden}
   if not (${SERVICE_CALLER} or ${ctx.can("tenant", `v_sheet.${t("tenant")}`, manage)}) then
     ${forbidden("not allowed to reopen timesheets")}
   end if;
@@ -273,6 +289,7 @@ begin
   if not found then
     ${timesheetNotFound}
   end if;
+  ${hidden}
   if not (${SERVICE_CALLER} or coalesce(v_sheet.${t("user")} = auth.uid(), false) or ${ctx.can("tenant", `v_sheet.${t("tenant")}`, manage)}${deciderCall(ctx, "blocks.time-entries.options", `v_sheet.${t("id")}`, { requester: `v_sheet.${t("user")}`, tenant: `v_sheet.${t("tenant")}` })}${writerCall(ctx, "blocks.time-entries.options", `v_sheet.${t("tenant")}`, `v_sheet.${t("user")}`)}) then
     ${forbidden("not allowed to withdraw this timesheet")}
   end if;

@@ -1,6 +1,6 @@
 -- better-supabase module: imports
 -- @bsb-block imports@4 managed
--- @bsb-hash sha256:7a40bee41168f010a795b6fc7598a938c8297ebfb5e50730a8585051e039294a
+-- @bsb-hash sha256:82d9af103358e871fee90cebd7184bd3bccbe4588284e9042ffb83340536c4ad
 -- Import runs and the external record map. import_upsert_batch writes items through the targets blocks and the app register, skips equal content, reports rows a user changed since the last import and marks missing keys on full runs. The dry run, parsing and mapping live in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -216,6 +216,9 @@ declare
 begin
   select * into v_run from "better_supabase"."import_runs" r where r."id" = get_import_run.id;
   if not found then
+    raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or v_run."tenant_id" in (select better_supabase.member_organization_ids())) then
     raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_run."tenant_id", 'imports.manage'), false)) then
@@ -505,6 +508,9 @@ begin
   if not found then
     raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
   end if;
+  if not (auth.role() = 'service_role' or v_run."tenant_id" in (select better_supabase.member_organization_ids())) then
+    raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
+  end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_run."tenant_id", 'imports.manage'), false)) then
     raise exception 'not allowed to cancel this import' using errcode = '42501', hint = 'IMPORT_FORBIDDEN';
   end if;
@@ -678,6 +684,9 @@ begin
   if v_tenant is null then
     raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or v_tenant in (select better_supabase.member_organization_ids())) then
+    raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'imports.manage'), false)) then
     raise exception 'not allowed to list import issues' using errcode = '42501', hint = 'IMPORT_FORBIDDEN';
   end if;
@@ -746,6 +755,9 @@ begin
   if v_tenant is null then
     raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or v_tenant in (select better_supabase.member_organization_ids())) then
+    raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'imports.manage'), false)) then
     raise exception 'not allowed to list import conflicts' using errcode = '42501', hint = 'IMPORT_FORBIDDEN';
   end if;
@@ -789,6 +801,7 @@ security definer
 set search_path = ''
 as $$
 declare
+  v_tenant uuid;
   v_counts jsonb;
   v_diff jsonb;
   v_limit integer := least(greatest(coalesce(list_import_diff.row_limit, 50), 1), 200);
@@ -797,9 +810,15 @@ declare
   v_found integer;
   v_next text;
 begin
-  select r."counts", r."diff" into v_counts, v_diff from "better_supabase"."import_runs" r where r."id" = list_import_diff.run;
-  if v_counts is null then
+  select r."tenant_id", r."counts", r."diff" into v_tenant, v_counts, v_diff from "better_supabase"."import_runs" r where r."id" = list_import_diff.run;
+  if v_tenant is null then
     raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or v_tenant in (select better_supabase.member_organization_ids())) then
+    raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'imports.manage'), false)) then
+    raise exception 'not allowed to list the import diff' using errcode = '42501', hint = 'IMPORT_FORBIDDEN';
   end if;
   if list_import_diff.after is not null then
     if list_import_diff.after !~ '^[0-9]{1,9}$' then
@@ -988,19 +1007,27 @@ revoke execute on function "better_supabase"."list_import_sources"() from public
 grant execute on function "better_supabase"."list_import_sources"() to authenticated, service_role;
 
 -- Every run of the tenant, whoever started it: the CLI, an API or the UI.
+-- Needs the permission that lists the tenant's runs.
 create or replace function "better_supabase"."list_import_source_runs"(tenant uuid, source text default null)
 returns jsonb
-language sql
+language plpgsql
 stable
 security definer
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(jsonb_build_object(
-    'id', r."id", 'source', r."source", 'status', r."status", 'createdAt', r."created_at"
-  ) order by r."created_at" desc), '[]'::jsonb)
-  from "better_supabase"."import_runs" r
-  where r."tenant_id" = list_import_source_runs.tenant
-    and (list_import_source_runs.source is null or r."source" = list_import_source_runs.source)
+begin
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', list_import_source_runs.tenant, 'imports.manage'), false)) then
+    raise exception 'not allowed to list imports' using errcode = '42501', hint = 'IMPORT_FORBIDDEN';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object(
+      'id', r."id", 'source', r."source", 'status', r."status", 'createdAt', r."created_at"
+    ) order by r."created_at" desc), '[]'::jsonb)
+    from "better_supabase"."import_runs" r
+    where r."tenant_id" = list_import_source_runs.tenant
+      and (list_import_source_runs.source is null or r."source" = list_import_source_runs.source)
+  );
+end;
 $$;
 revoke execute on function "better_supabase"."list_import_source_runs"(uuid, text) from public, anon;
 grant execute on function "better_supabase"."list_import_source_runs"(uuid, text) to authenticated, service_role;
@@ -1073,19 +1100,30 @@ begin
   end if;
 
   v_ref_map := coalesce((
-    select jsonb_object_agg(wanted.field || chr(31) || wanted.key, found."subject_id")
+    select jsonb_object_agg(hit.field || chr(31) || hit.scope || chr(31) || hit.key, hit.subject)
     from (
-      select ref.field, ref.entity, item.value -> 'refs' ->> ref.field as key
-      from jsonb_array_elements(v_items) item(value)
-      cross join (values ('supplier', 'supplier', 'supplier_item'), ('customer', 'customer', 'supplier_item'), ('tax', 'tax_code', 'product'), ('product', 'product', 'product_category'), ('category', 'category', 'product_category'), ('billTo', 'party', 'party'), ('company', 'party', 'party_contact'), ('person', 'party', 'party_contact'), ('party', 'party', 'contact_method'), ('party', 'party', 'party_location'), ('party', 'party', 'party_bank_account'), ('asset', 'asset', 'due_check'), ('asset', 'asset', 'asset_identifier'), ('customer', 'customer', 'customer_note')) as ref(field, entity, target)
-      where ref.target = v_entity
-    ) wanted
-    join "better_supabase"."import_records" found
-      on found."tenant_id" = v_run."tenant_id"
-      and found."source" = v_run."source"
-      and found."entity" = wanted.entity
-      and found."external_key" = wanted.key
-    where wanted.key is not null
+      select distinct on (wanted.field, wanted.scope, wanted.key)
+        wanted.field, wanted.scope, wanted.key, found."subject_id" as subject
+      from (
+        select distinct ref.field, ref.entity, coalesce(item.value ->> 'scope', '') as scope, item.value -> 'refs' ->> ref.field as key
+        from jsonb_array_elements(v_items) item(value)
+        cross join (values ('supplier', 'supplier', 'supplier_item'), ('customer', 'customer', 'supplier_item'), ('tax', 'tax_code', 'product'), ('product', 'product', 'product_category'), ('category', 'category', 'product_category'), ('billTo', 'party', 'party'), ('company', 'party', 'party_contact'), ('person', 'party', 'party_contact'), ('party', 'party', 'contact_method'), ('party', 'party', 'party_location'), ('party', 'party', 'party_bank_account'), ('asset', 'asset', 'due_check'), ('asset', 'asset', 'asset_identifier'), ('customer', 'customer', 'customer_note')) as ref(field, entity, target)
+        where ref.target = v_entity
+      ) wanted
+      join "better_supabase"."import_records" found
+        on found."tenant_id" = v_run."tenant_id"
+        and found."source" = v_run."source"
+        and found."entity" = wanted.entity
+        and found."external_key" = wanted.key
+        and found."role" = 'primary'
+        and (found."scope" = wanted.scope or found."scope" in (
+          select a."of" from jsonb_to_recordset(v_run."scope_aliases") as a(scope text, "of" text, entities jsonb)
+          where a.scope = wanted.scope
+            and (a.entities is null or jsonb_typeof(a.entities) <> 'array' or jsonb_array_length(a.entities) = 0 or a.entities ? wanted.entity)
+        ))
+      where wanted.key is not null
+      order by wanted.field, wanted.scope, wanted.key, (found."scope" = wanted.scope) desc
+    ) hit
   ), '{}'::jsonb);
   v_known := coalesce((
     select jsonb_object_agg(k."scope" || chr(31) || k."external_key", to_jsonb(k))
@@ -1135,7 +1173,7 @@ begin
               v_raw := null;
             end case;
             if jsonb_typeof(v_raw) is distinct from 'array' or jsonb_array_length(v_raw) <> cardinality(v_pending) then
-              raise exception 'a batch target returns one result per item' using errcode = '22023';
+              raise exception 'a batch target returns one result per item' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
             end if;
             v_results := array(select e.value from jsonb_array_elements(v_raw) e);
           exception when others then
@@ -1293,6 +1331,12 @@ begin
     raise exception 'the import target returned no primary subject' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
   end if;
 
+  -- set_fixed_number(..., 'next_free') replaced a taken number.
+  if nullif(current_setting('better_supabase.number_reassigned', true), '') is not null then
+    v_warnings := v_warnings || jsonb_build_array(jsonb_build_object('code', 'IMPORT_NUMBER_REASSIGNED', 'message', 'number ' || current_setting('better_supabase.number_reassigned', true) || ' was taken; the next free number was assigned', 'entity', v_entity, 'key', v_key));
+    perform set_config('better_supabase.number_reassigned', '', true);
+  end if;
+
   for v_subject in select s.value from jsonb_array_elements(v_subjects) s loop
     if jsonb_typeof(v_subject -> 'warnings') = 'array' then
       v_warnings := v_warnings || (select coalesce(jsonb_agg(w.value || jsonb_build_object('entity', v_entity, 'key', v_key)), '[]'::jsonb) from jsonb_array_elements(v_subject -> 'warnings') w);
@@ -1318,7 +1362,14 @@ begin
       "went_missing_at" = null;
   end loop;
 
-  if v_found then
+  -- A target that left its subject as it is (a posted entry, say) answers
+  -- unchanged: true; the record still takes the new hash and run.
+  if exists (
+    select 1 from jsonb_array_elements(v_subjects) s
+    where coalesce(s.value ->> 'role', 'primary') = 'primary' and s.value ->> 'unchanged' = 'true'
+  ) then
+    v_unchanged := v_unchanged + 1;
+  elsif v_found then
     v_updated := v_updated + 1;
   else
     v_inserted := v_inserted + 1;
@@ -1512,11 +1563,11 @@ begin
         v_subject_id := case when v_found then v_rec."subject_id" else null end;
         v_call := v_item || jsonb_build_object('tenant', v_run."tenant_id", 'scope', v_scope);
         v_resolved := coalesce((
-    select jsonb_object_agg(ref.field, v_ref_map ->> (ref.field || chr(31) || (v_item -> 'refs' ->> ref.field)))
+    select jsonb_object_agg(ref.field, v_ref_map ->> (ref.field || chr(31) || v_scope || chr(31) || (v_item -> 'refs' ->> ref.field)))
     from (values ('supplier', 'supplier', 'supplier_item'), ('customer', 'customer', 'supplier_item'), ('tax', 'tax_code', 'product'), ('product', 'product', 'product_category'), ('category', 'category', 'product_category'), ('billTo', 'party', 'party'), ('company', 'party', 'party_contact'), ('person', 'party', 'party_contact'), ('party', 'party', 'contact_method'), ('party', 'party', 'party_location'), ('party', 'party', 'party_bank_account'), ('asset', 'asset', 'due_check'), ('asset', 'asset', 'asset_identifier'), ('customer', 'customer', 'customer_note')) as ref(field, entity, target)
     where ref.target = v_entity
       and v_item -> 'refs' ->> ref.field is not null
-      and v_ref_map ? (ref.field || chr(31) || (v_item -> 'refs' ->> ref.field))
+      and v_ref_map ? (ref.field || chr(31) || v_scope || chr(31) || (v_item -> 'refs' ->> ref.field))
   ), '{}'::jsonb);
   v_warnings := v_warnings || coalesce((
     select jsonb_agg(jsonb_build_object(
@@ -1528,7 +1579,7 @@ begin
     from (values ('supplier', 'supplier', 'supplier_item'), ('customer', 'customer', 'supplier_item'), ('tax', 'tax_code', 'product'), ('product', 'product', 'product_category'), ('category', 'category', 'product_category'), ('billTo', 'party', 'party'), ('company', 'party', 'party_contact'), ('person', 'party', 'party_contact'), ('party', 'party', 'contact_method'), ('party', 'party', 'party_location'), ('party', 'party', 'party_bank_account'), ('asset', 'asset', 'due_check'), ('asset', 'asset', 'asset_identifier'), ('customer', 'customer', 'customer_note')) as ref(field, entity, target)
     where ref.target = v_entity
       and v_item -> 'refs' ->> ref.field is not null
-      and not (v_ref_map ? (ref.field || chr(31) || (v_item -> 'refs' ->> ref.field)))
+      and not (v_ref_map ? (ref.field || chr(31) || v_scope || chr(31) || (v_item -> 'refs' ->> ref.field)))
   ), '[]'::jsonb);
   v_call := v_call || jsonb_build_object('resolved', v_resolved);
         if v_entity = any (array['product', 'stock_count', 'stock_allocation', 'party', 'customer']::text[]) then
@@ -1672,6 +1723,12 @@ begin
     raise exception 'the import target returned no primary subject' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
   end if;
 
+  -- set_fixed_number(..., 'next_free') replaced a taken number.
+  if nullif(current_setting('better_supabase.number_reassigned', true), '') is not null then
+    v_warnings := v_warnings || jsonb_build_array(jsonb_build_object('code', 'IMPORT_NUMBER_REASSIGNED', 'message', 'number ' || current_setting('better_supabase.number_reassigned', true) || ' was taken; the next free number was assigned', 'entity', v_entity, 'key', v_key));
+    perform set_config('better_supabase.number_reassigned', '', true);
+  end if;
+
   for v_subject in select s.value from jsonb_array_elements(v_subjects) s loop
     if jsonb_typeof(v_subject -> 'warnings') = 'array' then
       v_warnings := v_warnings || (select coalesce(jsonb_agg(w.value || jsonb_build_object('entity', v_entity, 'key', v_key)), '[]'::jsonb) from jsonb_array_elements(v_subject -> 'warnings') w);
@@ -1697,7 +1754,14 @@ begin
       "went_missing_at" = null;
   end loop;
 
-  if v_found then
+  -- A target that left its subject as it is (a posted entry, say) answers
+  -- unchanged: true; the record still takes the new hash and run.
+  if exists (
+    select 1 from jsonb_array_elements(v_subjects) s
+    where coalesce(s.value ->> 'role', 'primary') = 'primary' and s.value ->> 'unchanged' = 'true'
+  ) then
+    v_unchanged := v_unchanged + 1;
+  elsif v_found then
     v_updated := v_updated + 1;
   else
     v_inserted := v_inserted + 1;
@@ -1734,7 +1798,7 @@ begin
               v_raw := null;
             end case;
             if jsonb_typeof(v_raw) is distinct from 'array' or jsonb_array_length(v_raw) <> cardinality(v_pending) then
-              raise exception 'a batch target returns one result per item' using errcode = '22023';
+              raise exception 'a batch target returns one result per item' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
             end if;
             v_results := array(select e.value from jsonb_array_elements(v_raw) e);
           exception when others then
@@ -1892,6 +1956,12 @@ begin
     raise exception 'the import target returned no primary subject' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
   end if;
 
+  -- set_fixed_number(..., 'next_free') replaced a taken number.
+  if nullif(current_setting('better_supabase.number_reassigned', true), '') is not null then
+    v_warnings := v_warnings || jsonb_build_array(jsonb_build_object('code', 'IMPORT_NUMBER_REASSIGNED', 'message', 'number ' || current_setting('better_supabase.number_reassigned', true) || ' was taken; the next free number was assigned', 'entity', v_entity, 'key', v_key));
+    perform set_config('better_supabase.number_reassigned', '', true);
+  end if;
+
   for v_subject in select s.value from jsonb_array_elements(v_subjects) s loop
     if jsonb_typeof(v_subject -> 'warnings') = 'array' then
       v_warnings := v_warnings || (select coalesce(jsonb_agg(w.value || jsonb_build_object('entity', v_entity, 'key', v_key)), '[]'::jsonb) from jsonb_array_elements(v_subject -> 'warnings') w);
@@ -1917,7 +1987,14 @@ begin
       "went_missing_at" = null;
   end loop;
 
-  if v_found then
+  -- A target that left its subject as it is (a posted entry, say) answers
+  -- unchanged: true; the record still takes the new hash and run.
+  if exists (
+    select 1 from jsonb_array_elements(v_subjects) s
+    where coalesce(s.value ->> 'role', 'primary') = 'primary' and s.value ->> 'unchanged' = 'true'
+  ) then
+    v_unchanged := v_unchanged + 1;
+  elsif v_found then
     v_updated := v_updated + 1;
   else
     v_inserted := v_inserted + 1;
@@ -3104,6 +3181,157 @@ $$;
 revoke execute on function "better_supabase"."import_hashes"(uuid, text, text, jsonb) from public, anon, authenticated;
 grant execute on function "better_supabase"."import_hashes"(uuid, text, text, jsonb) to service_role;
 
+create table "better_supabase"."import_mappings" (
+  "tenant_id" uuid not null,
+  "source" text not null constraint bsb_import_mappings_source_check check (length("source") >= 1 and length("source") <= 200),
+  "mapping" jsonb not null default '{}'::jsonb constraint bsb_import_mappings_mapping_check check (jsonb_typeof("mapping") = 'object'),
+  "version" integer not null default 1,
+  "updated_by" uuid,
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now(),
+  primary key ("tenant_id", "source")
+);
+alter table "better_supabase"."import_mappings" enable row level security;
+revoke all on "better_supabase"."import_mappings" from public, anon, authenticated;
+grant select on "better_supabase"."import_mappings" to authenticated;
+grant all on "better_supabase"."import_mappings" to service_role;
+create policy bsb_import_mappings_read on "better_supabase"."import_mappings"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('imports.manage'))));
+
+-- The stored mapping of a tenant's source, or null when none is saved.
+create or replace function "better_supabase"."get_import_mapping"(tenant uuid, source text)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."import_mappings";
+begin
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', get_import_mapping.tenant, 'imports.manage'), false)) then
+    raise exception 'not allowed to manage imports' using errcode = '42501', hint = 'IMPORT_FORBIDDEN';
+  end if;
+  select * into v_row from "better_supabase"."import_mappings" x
+  where x."tenant_id" = get_import_mapping.tenant and x."source" = get_import_mapping.source;
+  if not found then
+    return null;
+  end if;
+  return jsonb_build_object('organizationId', v_row."tenant_id", 'source', v_row."source", 'mapping', v_row."mapping", 'version', v_row."version", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."get_import_mapping"(uuid, text) from public, anon;
+grant execute on function "better_supabase"."get_import_mapping"(uuid, text) to authenticated, service_role;
+
+-- Saves the mapping of a tenant's source. expected_version is the version the
+-- caller read, or null for a source with no mapping yet; any other stored
+-- version is IMPORT_MAPPING_CHANGED (409). Returns the saved row.
+create or replace function "better_supabase"."save_import_mapping"(tenant uuid, source text, mapping jsonb, expected_version integer default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."import_mappings";
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', save_import_mapping.tenant, 'imports.manage'), false)) then
+    raise exception 'not allowed to manage imports' using errcode = '42501', hint = 'IMPORT_FORBIDDEN';
+  end if;
+  if coalesce(length(save_import_mapping.source), 0) not between 1 and 200 or jsonb_typeof(save_import_mapping.mapping) is distinct from 'object' then
+    raise exception 'a mapping needs a source of 1 to 200 characters and a mapping object' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if save_import_mapping.expected_version is null then
+    insert into "better_supabase"."import_mappings" as x ("tenant_id", "source", "mapping", "updated_by")
+    values (save_import_mapping.tenant, save_import_mapping.source, save_import_mapping.mapping, auth.uid())
+    on conflict ("tenant_id", "source") do nothing
+    returning x.* into v_row;
+    if v_row."source" is null then
+      raise exception 'the mapping changed since it was read; read it again' using errcode = 'PT409', hint = 'IMPORT_MAPPING_CHANGED';
+    end if;
+    perform "better_supabase".emit_event('import_mapping.created', jsonb_build_object('organizationId', save_import_mapping.tenant, 'source', save_import_mapping.source, 'version', v_row."version"), 'import-mappings/' || save_import_mapping.source, (save_import_mapping.tenant)::text, null, 'better-supabase/imports');
+  perform better_supabase.audit_event(
+    event_type => 'import_mapping.created',
+    category => 'configuration',
+    target_type => 'import_mapping',
+    record_id => save_import_mapping.source,
+    tenant => (save_import_mapping.tenant)::uuid,
+    metadata => jsonb_build_object('organizationId', save_import_mapping.tenant, 'source', save_import_mapping.source, 'version', v_row."version")
+  );
+  else
+    update "better_supabase"."import_mappings" x set "mapping" = save_import_mapping.mapping, "version" = x."version" + 1,
+      "updated_by" = auth.uid(), "updated_at" = now()
+    where x."tenant_id" = save_import_mapping.tenant and x."source" = save_import_mapping.source
+      and x."version" = save_import_mapping.expected_version
+    returning x.* into v_row;
+    if v_row."source" is null then
+      raise exception 'the mapping changed since it was read; read it again' using errcode = 'PT409', hint = 'IMPORT_MAPPING_CHANGED';
+    end if;
+    perform "better_supabase".emit_event('import_mapping.updated', jsonb_build_object('organizationId', save_import_mapping.tenant, 'source', save_import_mapping.source, 'version', v_row."version"), 'import-mappings/' || save_import_mapping.source, (save_import_mapping.tenant)::text, null, 'better-supabase/imports');
+  perform better_supabase.audit_event(
+    event_type => 'import_mapping.updated',
+    category => 'configuration',
+    target_type => 'import_mapping',
+    record_id => save_import_mapping.source,
+    tenant => (save_import_mapping.tenant)::uuid,
+    metadata => jsonb_build_object('organizationId', save_import_mapping.tenant, 'source', save_import_mapping.source, 'version', v_row."version")
+  );
+  end if;
+  return jsonb_build_object('organizationId', v_row."tenant_id", 'source', v_row."source", 'mapping', v_row."mapping", 'version', v_row."version", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."save_import_mapping"(uuid, text, jsonb, integer) from public, anon;
+grant execute on function "better_supabase"."save_import_mapping"(uuid, text, jsonb, integer) to authenticated, service_role;
+
+-- Deletes the mapping of a tenant's source at expected_version. False when
+-- none is stored; IMPORT_MAPPING_CHANGED (409) when another version is.
+create or replace function "better_supabase"."delete_import_mapping"(tenant uuid, source text, expected_version integer)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."import_mappings";
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', delete_import_mapping.tenant, 'imports.manage'), false)) then
+    raise exception 'not allowed to manage imports' using errcode = '42501', hint = 'IMPORT_FORBIDDEN';
+  end if;
+  delete from "better_supabase"."import_mappings" x
+  where x."tenant_id" = delete_import_mapping.tenant and x."source" = delete_import_mapping.source
+    and x."version" = delete_import_mapping.expected_version
+  returning x.* into v_row;
+  if v_row."source" is null then
+    if exists (select 1 from "better_supabase"."import_mappings" x where x."tenant_id" = delete_import_mapping.tenant and x."source" = delete_import_mapping.source) then
+      raise exception 'the mapping changed since it was read; read it again' using errcode = 'PT409', hint = 'IMPORT_MAPPING_CHANGED';
+    end if;
+    return false;
+  end if;
+  perform "better_supabase".emit_event('import_mapping.deleted', jsonb_build_object('organizationId', delete_import_mapping.tenant, 'source', delete_import_mapping.source, 'version', v_row."version"), 'import-mappings/' || delete_import_mapping.source, (delete_import_mapping.tenant)::text, null, 'better-supabase/imports');
+  perform better_supabase.audit_event(
+    event_type => 'import_mapping.deleted',
+    category => 'configuration',
+    target_type => 'import_mapping',
+    record_id => delete_import_mapping.source,
+    tenant => (delete_import_mapping.tenant)::uuid,
+    metadata => jsonb_build_object('organizationId', delete_import_mapping.tenant, 'source', delete_import_mapping.source, 'version', v_row."version")
+  );
+  return true;
+end;
+$$;
+revoke execute on function "better_supabase"."delete_import_mapping"(uuid, text, integer) from public, anon;
+grant execute on function "better_supabase"."delete_import_mapping"(uuid, text, integer) to authenticated, service_role;
+
 -- The imports job of maintenance(): drops the items of chunks whose run ended
 -- and of failed chunks older than keepFailedItems.
 create or replace function "better_supabase"."import_chunk_maintenance"()
@@ -3219,6 +3447,22 @@ create policy bsb_tenant_scope_update on "better_supabase"."import_pulls" as res
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."import_pulls" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."import_mappings" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('imports.manage'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."import_mappings" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."import_mappings" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."import_mappings" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
@@ -3607,6 +3851,34 @@ set search_path = ''
 as $$ select "better_supabase"."import_hashes"($1, $2, $3, $4) $$;
 revoke execute on function "api"."import_hashes"(uuid, text, text, jsonb) from public, anon, authenticated;
 grant execute on function "api"."import_hashes"(uuid, text, text, jsonb) to service_role;
+
+create or replace function "api"."get_import_mapping"(tenant uuid, source text)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."get_import_mapping"($1, $2) $$;
+revoke execute on function "api"."get_import_mapping"(uuid, text) from public, anon;
+grant execute on function "api"."get_import_mapping"(uuid, text) to authenticated, service_role;
+
+create or replace function "api"."save_import_mapping"(tenant uuid, source text, mapping jsonb, expected_version integer default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."save_import_mapping"($1, $2, $3, $4) $$;
+revoke execute on function "api"."save_import_mapping"(uuid, text, jsonb, integer) from public, anon;
+grant execute on function "api"."save_import_mapping"(uuid, text, jsonb, integer) to authenticated, service_role;
+
+create or replace function "api"."delete_import_mapping"(tenant uuid, source text, expected_version integer)
+returns boolean
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."delete_import_mapping"($1, $2, $3) $$;
+revoke execute on function "api"."delete_import_mapping"(uuid, text, integer) from public, anon;
+grant execute on function "api"."delete_import_mapping"(uuid, text, integer) to authenticated, service_role;
 
 create or replace function "api"."import_chunk_maintenance"()
 returns jsonb

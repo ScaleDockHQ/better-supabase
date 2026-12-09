@@ -520,8 +520,10 @@ begin
   if not found then
     return false;
   end if;
+  -- Only an inviter of the code's organization sees its codes; anyone else
+  -- gets the answer of a code that doesn't exist.
   if not ${inviter("v_tenant")} then
-    ${fail("WAITLIST_FORBIDDEN", "You may not revoke this invite code")}
+    return false;
   end if;
   update ${k} x set ${ck("revokedAt")} = now()
   where x.${ck("id")} = revoke_invite_code.id and x.${ck("revokedAt")} is null

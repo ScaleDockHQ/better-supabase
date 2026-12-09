@@ -32324,6 +32324,9 @@ export const PRESET_CATALOG: PresetCatalog = {
           "import.completed",
           "import.failed",
           "import.entity_completed",
+          "import_mapping.created",
+          "import_mapping.updated",
+          "import_mapping.deleted",
           "import_pull.failed",
           "import_pull.recovered",
           "import_pull.deleted"

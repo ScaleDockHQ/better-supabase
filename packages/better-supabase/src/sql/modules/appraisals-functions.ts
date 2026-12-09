@@ -303,6 +303,7 @@ begin
   if not found then
     ${q.cycleMissing}
   end if;
+  ${q.hide(`v_cycle.${y("tenant")}`, q.allowed(`v_cycle.${y("tenant")}`, q.read), q.cycleMissing)}
   if not ${q.allowed(`v_cycle.${y("tenant")}`, q.manage)} then
     ${q.forbidden("not allowed to manage review cycles")}
   end if;
@@ -379,6 +380,7 @@ begin
   if not found then
     ${q.cycleMissing}
   end if;
+  ${q.hide(`v_cycle.${y("tenant")}`, q.allowed(`v_cycle.${y("tenant")}`, q.read), q.cycleMissing)}
   if not ${q.allowed(`v_cycle.${y("tenant")}`, q.manage)} then
     ${q.forbidden("not allowed to manage review cycles")}
   end if;
@@ -513,6 +515,7 @@ begin
   if not found then
     ${q.reviewMissing}
   end if;
+  ${q.hide(`v_review.${r("tenant")}`, `coalesce((${q.allowed(`v_review.${r("tenant")}`, q.read)} and not ${fn("appraisal_review_hidden")}(v_review.${r("id")})) or v_review.${r("reviewer")} = auth.uid(), false)`, q.reviewMissing)}
   select * into v_row from ${appraisals} x where x.${a("id")} = v_review.${r("appraisal")} for update;
   select * into v_cycle from ${cycles} x where x.${y("id")} = v_row.${a("cycle")};
   if not coalesce(${q.allowed(`v_review.${r("tenant")}`, q.review)} and v_review.${r("reviewer")} = auth.uid(), false) then
@@ -640,6 +643,7 @@ begin
   if not found then
     ${q.appraisalMissing}
   end if;
+  ${q.hide(`v_row.${a("tenant")}`, visible(q, "v_row"), q.appraisalMissing)}
   if not ${q.allowed(`v_row.${a("tenant")}`, q.manage)} then
     ${q.forbidden("not allowed to calibrate appraisals")}
   end if;
@@ -690,6 +694,7 @@ begin
   if not found then
     ${q.appraisalMissing}
   end if;
+  ${q.hide(`v_row.${a("tenant")}`, visible(q, "v_row"), q.appraisalMissing)}
   if not ${q.allowed(`v_row.${a("tenant")}`, q.manage)} then
     ${q.forbidden("not allowed to calibrate appraisals")}
   end if;
@@ -745,6 +750,7 @@ begin
   if not found then
     ${q.appraisalMissing}
   end if;
+  ${q.hide(`v_row.${a("tenant")}`, visible(q, "v_row"), q.appraisalMissing)}
   if not ${q.allowed(`v_row.${a("tenant")}`, q.manage)} then
     ${q.forbidden("not allowed to manage appraisals")}
   end if;
@@ -906,6 +912,7 @@ begin
   if not found then
     ${q.appraisalMissing}
   end if;
+  ${q.hide(`v_row.${a("tenant")}`, visible(q, "v_row"), q.appraisalMissing)}
   if not ${q.allowed(`v_row.${a("tenant")}`, q.manage)} then
     ${q.forbidden("not allowed to sign off appraisals")}
   end if;

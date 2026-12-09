@@ -8,6 +8,7 @@ import {
   listDeclare,
   searchPattern,
 } from "../list-template.ts";
+import { recordGuard } from "../record-guard.ts";
 import { fail, pageSize, SERVICE_CALLER, userGrant } from "../shared.ts";
 import { moduleOperations } from "./permissions-model.ts";
 import { archiveFunctions } from "./scores-archive.ts";
@@ -64,6 +65,18 @@ export function scoresFunctions(ctx: BlockSqlContext): string {
     "score model not found",
     "P0002",
   );
+
+  // A model the caller can't read answers as a missing one (the models select
+  // policy), before the manage or purge check.
+  const hide = (missing: string): string =>
+    recordGuard({
+      scope: ctx.scope,
+      tenant: `v_row.${m("tenant")}`,
+      read,
+      missing,
+      forbidden: missing,
+      service: SERVICE_CALLER,
+    });
 
   /** Column `column` of row `row` in `table`, or null when the table lacks it. */
   const field = (table: string, row: string, column: string): string =>
@@ -425,7 +438,7 @@ end;
 $$;
 ${userGrant(`${fn("get_score_model")}(uuid)`)}
 
-${archiveFunctions(ctx, { models, m, fn, manage, modelJson, modelRecord, modelMissing, forbidden })}
+${archiveFunctions(ctx, { models, m, fn, manage, modelJson, modelRecord, modelMissing, forbidden, hide })}
 -- Removes a score model with its versions and scores for good; false when
 -- there is none. Archive keeps them. permissions.purge gates it, falling back
 -- to manage.
@@ -443,6 +456,7 @@ begin
   if not found then
     return false;
   end if;
+  ${hide("return false;")}
   if not ${allowed(`v_row.${m("tenant")}`, purge)} then
     ${forbidden("not allowed to purge score models")}
   end if;

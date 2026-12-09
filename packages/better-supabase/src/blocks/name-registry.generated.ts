@@ -1196,6 +1196,7 @@ export interface BlockNameRegistry {
       readonly "records": "id" | "tenant" | "source" | "scope" | "entity" | "externalKey" | "role" | "subjectType" | "subjectId" | "contentHash" | "firstRun" | "lastRun" | "subjectUpdatedAt" | "sourceUpdatedAt" | "ownedHash" | "missingSince";
       readonly "chunks": "run" | "tenant" | "entity" | "chunk" | "items" | "status" | "result" | "claimedAt" | "doneAt" | "createdAt";
       readonly "pulls": "tenant" | "source" | "key" | "status" | "cursor" | "run" | "claim" | "leaseSeconds" | "leaseUntil" | "lastSuccessAt" | "lastError" | "lastErrorAt" | "failures" | "nextDueAt" | "createdAt" | "updatedAt";
+      readonly "mappings": "tenant" | "source" | "mapping" | "version" | "updatedBy" | "createdAt" | "updatedAt";
       readonly "refs": "id" | "tenant" | "kind" | "key" | "payload" | "createdAt";
       readonly "issues": "id" | "run" | "tenant" | "source" | "entity" | "key" | "kind" | "code" | "message" | "createdAt" | "resolvedAt";
       readonly "dryRunKeys": "run" | "tenant" | "entity" | "scope" | "externalKey" | "action" | "subjectType" | "subjectId" | "createdAt";

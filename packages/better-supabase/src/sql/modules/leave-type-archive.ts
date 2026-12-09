@@ -1,6 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { recordGuard } from "../record-guard.ts";
 import { SERVICE_CALLER, userGrant } from "../shared.ts";
 
 interface TypeArchiveDeps {
@@ -8,6 +9,8 @@ interface TypeArchiveDeps {
   readonly fail: (code: string, message: string, errcode: string) => string;
   readonly forbidden: (message: string) => string;
   readonly manage: string;
+  readonly read: string;
+  readonly request: string;
   readonly typeJson: (row: string) => string;
 }
 
@@ -34,7 +37,7 @@ const VERBS = [
  * type.
  */
 export function typeArchiveFunctions(deps: TypeArchiveDeps): string {
-  const { ctx, fail, forbidden, manage, typeJson } = deps;
+  const { ctx, fail, forbidden, manage, read, request, typeJson } = deps;
   const types = ctx.table("types");
   const ty = (column: string): string => ctx.col("types", column);
 
@@ -52,6 +55,26 @@ export function typeArchiveFunctions(deps: TypeArchiveDeps): string {
       },
     });
 
+  const notFound = fail(
+    "LEAVE_TYPE_NOT_FOUND",
+    "leave type not found",
+    "P0002",
+  );
+
+  // A caller who can't see the type as leave_types_read decides (the request
+  // or read permission) gets notFound, as for an id that doesn't exist.
+  const hidden = recordGuard({
+    scope: ctx.scope,
+    tenant: `v_row.${ty("tenant")}`,
+    read: {
+      test: (tenant) =>
+        `(${ctx.can("tenant", tenant, request)} or ${ctx.can("tenant", tenant, read)})`,
+    },
+    missing: notFound,
+    forbidden: notFound,
+    service: SERVICE_CALLER,
+  });
+
   return VERBS.map(
     (verb) => `-- ${verb.comment}
 create or replace function ${ctx.fn(verb.fn)}(type_id uuid)
@@ -65,8 +88,9 @@ declare
 begin
   select * into v_row from ${types} x where x.${ty("id")} = ${verb.fn}.type_id for update;
   if not found then
-    ${fail("LEAVE_TYPE_NOT_FOUND", "leave type not found", "P0002")}
+    ${notFound}
   end if;
+  ${hidden}
   if not (${SERVICE_CALLER} or ${ctx.can("tenant", `v_row.${ty("tenant")}`, manage)}) then
     ${forbidden("not allowed to manage leave types")}
   end if;

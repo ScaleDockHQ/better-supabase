@@ -13,4 +13,17 @@ describe("import sources", () => {
     expect(sql).toContain('r."tenant_id" = list_import_source_runs.tenant');
     expect(sql).not.toContain("created_by = auth.uid()");
   });
+
+  it("lists a tenant's runs only to a caller who manages its imports", () => {
+    const sql = renderBlocks(["imports"])
+      .map((file) => file.contents)
+      .join("\n");
+
+    const start = sql.indexOf('"better_supabase"."list_import_source_runs"(');
+    const body = sql.slice(start, sql.indexOf("$$;", start));
+
+    expect(body).toContain("auth.role() = 'service_role' or");
+    expect(body).toContain("list_import_source_runs.tenant, 'imports.manage')");
+    expect(body).toContain("IMPORT_FORBIDDEN");
+  });
 });
