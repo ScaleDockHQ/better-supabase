@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@9 managed
--- @bsb-hash sha256:9a6e018a7d0f4e325fbd2f52ace7d6c784c1c2166ae79459b4e5eb6876178352
+-- @bsb-hash sha256:670dcd4f2ff2e19fb0c888688faf6008e7e1008cb89014fe93cb26ef088dce09
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -437,7 +437,7 @@ declare
   v_row "better_supabase"."fiscal_retention_settings";
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
-    raise exception 'Only the service role sets fiscal retention' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+    raise exception 'Only the service role sets fiscal retention' using errcode = '42501', hint = 'LIFECYCLE_FISCAL_FORBIDDEN';
   end if;
   insert into "better_supabase"."fiscal_retention_settings" as x ("tenant_id", "extended")
   values (set_fiscal_retention.tenant, set_fiscal_retention.extended)
@@ -498,7 +498,7 @@ set search_path = ''
 as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
-    raise exception 'Only the service role stamps fiscal retention' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+    raise exception 'Only the service role stamps fiscal retention' using errcode = '42501', hint = 'LIFECYCLE_FISCAL_FORBIDDEN';
   end if;
   return "better_supabase"."fiscal_stamp"(stamp_fiscal_retention.tenant);
 end;
@@ -517,7 +517,7 @@ declare
   v_done jsonb := '{}'::jsonb;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
-    raise exception 'Only the service role archives fiscal rows' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+    raise exception 'Only the service role archives fiscal rows' using errcode = '42501', hint = 'LIFECYCLE_FISCAL_FORBIDDEN';
   end if;
   perform "better_supabase"."fiscal_stamp"(archive_fiscal_rows.tenant);
   return v_done;
@@ -539,7 +539,7 @@ declare
   v_last uuid;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
-    raise exception 'Only the service role reads the fiscal archive' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+    raise exception 'Only the service role reads the fiscal archive' using errcode = '42501', hint = 'LIFECYCLE_FISCAL_FORBIDDEN';
   end if;
   select coalesce(jsonb_agg(jsonb_build_object('id', p."id", 'table', p."table_name", 'key', p."row_key", 'data', p."row_data", 'retainUntil', p."retain_until", 'archivedAt', p."archived_at") order by p."id"), '[]'::jsonb), (array_agg(p."id" order by p."id" desc))[1]
   into v_rows, v_last
@@ -566,7 +566,7 @@ declare
   v_count bigint;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
-    raise exception 'Only the service role purges the fiscal archive' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+    raise exception 'Only the service role purges the fiscal archive' using errcode = '42501', hint = 'LIFECYCLE_FISCAL_FORBIDDEN';
   end if;
   with due as (
     select x."id" from "better_supabase"."fiscal_archive" x
@@ -2051,7 +2051,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@9 managed
--- @bsb-hash sha256:1420363c70dd3859a5c9957624392e27d58a117aaf459fda55b16a0e3fa9a21b
+-- @bsb-hash sha256:6ab954f06daa0016905f607620a5b90c736a5f05d3641b99f4e0fa16d115cacd
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2510,7 +2510,7 @@ declare
   v_row "better_supabase"."fiscal_retention_settings";
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
-    raise exception 'Only the service role sets fiscal retention' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+    raise exception 'Only the service role sets fiscal retention' using errcode = '42501', hint = 'LIFECYCLE_FISCAL_FORBIDDEN';
   end if;
   insert into "better_supabase"."fiscal_retention_settings" as x ("tenant_id", "extended")
   values (set_fiscal_retention.tenant, set_fiscal_retention.extended)
@@ -2671,7 +2671,7 @@ set search_path = ''
 as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
-    raise exception 'Only the service role stamps fiscal retention' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+    raise exception 'Only the service role stamps fiscal retention' using errcode = '42501', hint = 'LIFECYCLE_FISCAL_FORBIDDEN';
   end if;
   return "better_supabase"."fiscal_stamp"(stamp_fiscal_retention.tenant);
 end;
@@ -2691,7 +2691,7 @@ declare
   v_done jsonb := '{}'::jsonb;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
-    raise exception 'Only the service role archives fiscal rows' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+    raise exception 'Only the service role archives fiscal rows' using errcode = '42501', hint = 'LIFECYCLE_FISCAL_FORBIDDEN';
   end if;
   perform "better_supabase"."fiscal_stamp"(archive_fiscal_rows.tenant);
   insert into "better_supabase"."fiscal_archive" ("tenant_id", "table_name", "row_key", "row_data", "retain_until")
@@ -2785,7 +2785,7 @@ declare
   v_last uuid;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
-    raise exception 'Only the service role reads the fiscal archive' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+    raise exception 'Only the service role reads the fiscal archive' using errcode = '42501', hint = 'LIFECYCLE_FISCAL_FORBIDDEN';
   end if;
   select coalesce(jsonb_agg(jsonb_build_object('id', p."id", 'table', p."table_name", 'key', p."row_key", 'data', p."row_data", 'retainUntil', p."retain_until", 'archivedAt', p."archived_at") order by p."id"), '[]'::jsonb), (array_agg(p."id" order by p."id" desc))[1]
   into v_rows, v_last
@@ -2812,7 +2812,7 @@ declare
   v_count bigint;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
-    raise exception 'Only the service role purges the fiscal archive' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+    raise exception 'Only the service role purges the fiscal archive' using errcode = '42501', hint = 'LIFECYCLE_FISCAL_FORBIDDEN';
   end if;
   with due as (
     select x."id" from "better_supabase"."fiscal_archive" x
@@ -5546,7 +5546,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@9 managed
--- @bsb-hash sha256:154f4a21fd12d25b710b7b4cc89c066821fa25117425c371fddf3316e4c636c5
+-- @bsb-hash sha256:2953d4d0a5d526e0e59b910ac8bd4dc07f6c6bd7065e77de7e61dd7d333ac034
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5987,7 +5987,7 @@ declare
   v_row "app_private"."fiscal_retention_settings";
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
-    raise exception 'Only the service role sets fiscal retention' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+    raise exception 'Only the service role sets fiscal retention' using errcode = '42501', hint = 'LIFECYCLE_FISCAL_FORBIDDEN';
   end if;
   insert into "app_private"."fiscal_retention_settings" as x ("tenant_id", "extended")
   values (set_fiscal_retention.tenant, set_fiscal_retention.extended)
@@ -6048,7 +6048,7 @@ set search_path = ''
 as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
-    raise exception 'Only the service role stamps fiscal retention' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+    raise exception 'Only the service role stamps fiscal retention' using errcode = '42501', hint = 'LIFECYCLE_FISCAL_FORBIDDEN';
   end if;
   return "app_private"."fiscal_stamp"(stamp_fiscal_retention.tenant);
 end;
@@ -6067,7 +6067,7 @@ declare
   v_done jsonb := '{}'::jsonb;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
-    raise exception 'Only the service role archives fiscal rows' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+    raise exception 'Only the service role archives fiscal rows' using errcode = '42501', hint = 'LIFECYCLE_FISCAL_FORBIDDEN';
   end if;
   perform "app_private"."fiscal_stamp"(archive_fiscal_rows.tenant);
   return v_done;
@@ -6089,7 +6089,7 @@ declare
   v_last uuid;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
-    raise exception 'Only the service role reads the fiscal archive' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+    raise exception 'Only the service role reads the fiscal archive' using errcode = '42501', hint = 'LIFECYCLE_FISCAL_FORBIDDEN';
   end if;
   select coalesce(jsonb_agg(jsonb_build_object('id', p."id", 'table', p."table_name", 'key', p."row_key", 'data', p."row_data", 'retainUntil', p."retain_until", 'archivedAt', p."archived_at") order by p."id"), '[]'::jsonb), (array_agg(p."id" order by p."id" desc))[1]
   into v_rows, v_last
@@ -6116,7 +6116,7 @@ declare
   v_count bigint;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
-    raise exception 'Only the service role purges the fiscal archive' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+    raise exception 'Only the service role purges the fiscal archive' using errcode = '42501', hint = 'LIFECYCLE_FISCAL_FORBIDDEN';
   end if;
   with due as (
     select x."id" from "app_private"."fiscal_archive" x
@@ -7601,7 +7601,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@9 managed
--- @bsb-hash sha256:94047164a36ae939fd501b29178dc0a10d1038100542b82a3d02e1c8e73a372b
+-- @bsb-hash sha256:6e8b2a48dc124cab43eeb6287ae8c7d32bc44bbf05e5fc4bf653a1a41754bd30
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8037,7 +8037,7 @@ declare
   v_row "better_supabase"."fiscal_retention_settings";
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
-    raise exception 'Only the service role sets fiscal retention' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+    raise exception 'Only the service role sets fiscal retention' using errcode = '42501', hint = 'LIFECYCLE_FISCAL_FORBIDDEN';
   end if;
   insert into "better_supabase"."fiscal_retention_settings" as x ("tenant_id", "extended")
   values (set_fiscal_retention.tenant, set_fiscal_retention.extended)
@@ -8098,7 +8098,7 @@ set search_path = ''
 as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
-    raise exception 'Only the service role stamps fiscal retention' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+    raise exception 'Only the service role stamps fiscal retention' using errcode = '42501', hint = 'LIFECYCLE_FISCAL_FORBIDDEN';
   end if;
   return "better_supabase"."fiscal_stamp"(stamp_fiscal_retention.tenant);
 end;
@@ -8117,7 +8117,7 @@ declare
   v_done jsonb := '{}'::jsonb;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
-    raise exception 'Only the service role archives fiscal rows' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+    raise exception 'Only the service role archives fiscal rows' using errcode = '42501', hint = 'LIFECYCLE_FISCAL_FORBIDDEN';
   end if;
   perform "better_supabase"."fiscal_stamp"(archive_fiscal_rows.tenant);
   return v_done;
@@ -8139,7 +8139,7 @@ declare
   v_last uuid;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
-    raise exception 'Only the service role reads the fiscal archive' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+    raise exception 'Only the service role reads the fiscal archive' using errcode = '42501', hint = 'LIFECYCLE_FISCAL_FORBIDDEN';
   end if;
   select coalesce(jsonb_agg(jsonb_build_object('id', p."id", 'table', p."table_name", 'key', p."row_key", 'data', p."row_data", 'retainUntil', p."retain_until", 'archivedAt', p."archived_at") order by p."id"), '[]'::jsonb), (array_agg(p."id" order by p."id" desc))[1]
   into v_rows, v_last
@@ -8166,7 +8166,7 @@ declare
   v_count bigint;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
-    raise exception 'Only the service role purges the fiscal archive' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+    raise exception 'Only the service role purges the fiscal archive' using errcode = '42501', hint = 'LIFECYCLE_FISCAL_FORBIDDEN';
   end if;
   with due as (
     select x."id" from "better_supabase"."fiscal_archive" x
@@ -10130,7 +10130,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@9 managed
--- @bsb-hash sha256:7041ca03acf360a0fb7d32e6c95ca17c9391f3886211e784be0cf2f7a6a23299
+-- @bsb-hash sha256:50dd375f49d355c721f7048d553061739b0c2f356c8de1da777524c14653fc56
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10539,7 +10539,7 @@ declare
   v_row "better_supabase"."fiscal_retention_settings";
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
-    raise exception 'Only the service role sets fiscal retention' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+    raise exception 'Only the service role sets fiscal retention' using errcode = '42501', hint = 'LIFECYCLE_FISCAL_FORBIDDEN';
   end if;
   insert into "better_supabase"."fiscal_retention_settings" as x ("tenant_id", "extended")
   values (set_fiscal_retention.tenant, set_fiscal_retention.extended)
@@ -10600,7 +10600,7 @@ set search_path = ''
 as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
-    raise exception 'Only the service role stamps fiscal retention' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+    raise exception 'Only the service role stamps fiscal retention' using errcode = '42501', hint = 'LIFECYCLE_FISCAL_FORBIDDEN';
   end if;
   return "better_supabase"."fiscal_stamp"(stamp_fiscal_retention.tenant);
 end;
@@ -10619,7 +10619,7 @@ declare
   v_done jsonb := '{}'::jsonb;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
-    raise exception 'Only the service role archives fiscal rows' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+    raise exception 'Only the service role archives fiscal rows' using errcode = '42501', hint = 'LIFECYCLE_FISCAL_FORBIDDEN';
   end if;
   perform "better_supabase"."fiscal_stamp"(archive_fiscal_rows.tenant);
   return v_done;
@@ -10641,7 +10641,7 @@ declare
   v_last uuid;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
-    raise exception 'Only the service role reads the fiscal archive' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+    raise exception 'Only the service role reads the fiscal archive' using errcode = '42501', hint = 'LIFECYCLE_FISCAL_FORBIDDEN';
   end if;
   select coalesce(jsonb_agg(jsonb_build_object('id', p."id", 'table', p."table_name", 'key', p."row_key", 'data', p."row_data", 'retainUntil', p."retain_until", 'archivedAt', p."archived_at") order by p."id"), '[]'::jsonb), (array_agg(p."id" order by p."id" desc))[1]
   into v_rows, v_last
@@ -10668,7 +10668,7 @@ declare
   v_count bigint;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
-    raise exception 'Only the service role purges the fiscal archive' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+    raise exception 'Only the service role purges the fiscal archive' using errcode = '42501', hint = 'LIFECYCLE_FISCAL_FORBIDDEN';
   end if;
   with due as (
     select x."id" from "better_supabase"."fiscal_archive" x
@@ -12148,7 +12148,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@9 managed
--- @bsb-hash sha256:e6e20d19b31a21db2eeb7d58f0a0aaa3cebe5393e50e9e24ef2d6c71cfcdee3c
+-- @bsb-hash sha256:509c997a5c7fd5f5f3cc831419dc4ea91896ee66642fa2b1455b215142de84a0
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12584,7 +12584,7 @@ declare
   v_row "better_supabase"."fiscal_retention_settings";
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
-    raise exception 'Only the service role sets fiscal retention' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+    raise exception 'Only the service role sets fiscal retention' using errcode = '42501', hint = 'LIFECYCLE_FISCAL_FORBIDDEN';
   end if;
   insert into "better_supabase"."fiscal_retention_settings" as x ("org_id", "extended")
   values (set_fiscal_retention.tenant, set_fiscal_retention.extended)
@@ -12645,7 +12645,7 @@ set search_path = ''
 as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
-    raise exception 'Only the service role stamps fiscal retention' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+    raise exception 'Only the service role stamps fiscal retention' using errcode = '42501', hint = 'LIFECYCLE_FISCAL_FORBIDDEN';
   end if;
   return "better_supabase"."fiscal_stamp"(stamp_fiscal_retention.tenant);
 end;
@@ -12664,7 +12664,7 @@ declare
   v_done jsonb := '{}'::jsonb;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
-    raise exception 'Only the service role archives fiscal rows' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+    raise exception 'Only the service role archives fiscal rows' using errcode = '42501', hint = 'LIFECYCLE_FISCAL_FORBIDDEN';
   end if;
   perform "better_supabase"."fiscal_stamp"(archive_fiscal_rows.tenant);
   return v_done;
@@ -12686,7 +12686,7 @@ declare
   v_last uuid;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
-    raise exception 'Only the service role reads the fiscal archive' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+    raise exception 'Only the service role reads the fiscal archive' using errcode = '42501', hint = 'LIFECYCLE_FISCAL_FORBIDDEN';
   end if;
   select coalesce(jsonb_agg(jsonb_build_object('id', p."id", 'table', p."table_name", 'key', p."row_key", 'data', p."row_data", 'retainUntil', p."retain_until", 'archivedAt', p."archived_at") order by p."id"), '[]'::jsonb), (array_agg(p."id" order by p."id" desc))[1]
   into v_rows, v_last
@@ -12713,7 +12713,7 @@ declare
   v_count bigint;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
-    raise exception 'Only the service role purges the fiscal archive' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+    raise exception 'Only the service role purges the fiscal archive' using errcode = '42501', hint = 'LIFECYCLE_FISCAL_FORBIDDEN';
   end if;
   with due as (
     select x."id" from "better_supabase"."fiscal_archive" x

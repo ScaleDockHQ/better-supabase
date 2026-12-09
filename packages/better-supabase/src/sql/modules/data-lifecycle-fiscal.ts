@@ -343,7 +343,7 @@ declare
   v_row ${s};
 begin
   if not (${SERVICE_CALLER}) then
-    ${fail("FISCAL_RETENTION_FORBIDDEN", "Only the service role sets fiscal retention")}
+    ${fail("LIFECYCLE_FISCAL_FORBIDDEN", "Only the service role sets fiscal retention")}
   end if;
   insert into ${s} as x (${cs("tenant")}, ${cs("extended")})
   values (set_fiscal_retention.tenant, set_fiscal_retention.extended)
@@ -409,7 +409,7 @@ set search_path = ''
 as $$
 begin
   if not (${SERVICE_CALLER}) then
-    ${fail("FISCAL_RETENTION_FORBIDDEN", "Only the service role stamps fiscal retention")}
+    ${fail("LIFECYCLE_FISCAL_FORBIDDEN", "Only the service role stamps fiscal retention")}
   end if;
   return ${fn("fiscal_stamp")}(stamp_fiscal_retention.tenant);
 end;
@@ -433,7 +433,7 @@ declare${
   v_done jsonb := '{}'::jsonb;
 begin
   if not (${SERVICE_CALLER}) then
-    ${fail("FISCAL_RETENTION_FORBIDDEN", "Only the service role archives fiscal rows")}
+    ${fail("LIFECYCLE_FISCAL_FORBIDDEN", "Only the service role archives fiscal rows")}
   end if;
   perform ${fn("fiscal_stamp")}(archive_fiscal_rows.tenant);${archives.join("")}
   return v_done;
@@ -455,7 +455,7 @@ declare
   v_last uuid;
 begin
   if not (${SERVICE_CALLER}) then
-    ${fail("FISCAL_RETENTION_FORBIDDEN", "Only the service role reads the fiscal archive")}
+    ${fail("LIFECYCLE_FISCAL_FORBIDDEN", "Only the service role reads the fiscal archive")}
   end if;
   select coalesce(jsonb_agg(jsonb_build_object('id', p.${ca("id")}, 'table', p.${ca("table")}, 'key', p.${ca("rowKey")}, 'data', p.${ca("row")}, 'retainUntil', p.${ca("retainUntil")}, 'archivedAt', p.${ca("archivedAt")}) order by p.${ca("id")}), '[]'::jsonb), (array_agg(p.${ca("id")} order by p.${ca("id")} desc))[1]
   into v_rows, v_last
@@ -482,7 +482,7 @@ declare
   v_count bigint;
 begin
   if not (${SERVICE_CALLER}) then
-    ${fail("FISCAL_RETENTION_FORBIDDEN", "Only the service role purges the fiscal archive")}
+    ${fail("LIFECYCLE_FISCAL_FORBIDDEN", "Only the service role purges the fiscal archive")}
   end if;
   with due as (
     select x.${ca("id")} from ${a} x

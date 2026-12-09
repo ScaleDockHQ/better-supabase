@@ -2308,10 +2308,6 @@
     "message": "not allowed to set fields on this record"
   },
   {
-    "code": "FISCAL_RETENTION_FORBIDDEN",
-    "message": "Only the service role sets fiscal retention"
-  },
-  {
     "code": "FLAGS_FORBIDDEN",
     "message": "Not allowed to manage feature flags"
   },
@@ -3654,6 +3650,10 @@
   {
     "code": "LEGAL_HOLD_FORBIDDEN",
     "message": "Only the service role places legal holds"
+  },
+  {
+    "code": "LIFECYCLE_FISCAL_FORBIDDEN",
+    "message": "Only the service role sets fiscal retention"
   },
   {
     "code": "LIMS_METHOD_NOT_FOUND",
