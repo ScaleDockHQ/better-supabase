@@ -642,7 +642,7 @@ const [purge] = await purger.purgeDue().orThrow();
 ```
 
 The archive stays readable and exportable for the full period:
-`fiscal.archiveRows(organizationId)` pages it, `fiscal.exportArchive(...)`
+`fiscal.archiveRows({ organizationId })` pages it, `fiscal.exportArchive({ organizationId, storage })`
 writes the files again at any time, and `fiscal.purgeArchive()` deletes the rows
 whose `retain_until` has passed. Run it on a schedule. The data export job does
 not touch the `fiscal-archive/` files, so remove them yourself when the period

@@ -4,7 +4,7 @@ import type {
   BlockSqlTableSpec,
 } from "../context.ts";
 
-import { sqlString } from "../../core/template.ts";
+import { sqlIdent, sqlString } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { SERVICE_CALLER, fail, lockTable, revokeTable } from "../shared.ts";
 import { lifecycleJson } from "./data-lifecycle-app.ts";
@@ -44,9 +44,10 @@ export const FISCAL_TABLES: Readonly<Record<string, BlockSqlTableSpec>> = {
     lifecycle: { tenant: "tenant", export: false },
     app: {},
   },
-  // No lifecycle entry: the archive outlives the organization it came from.
+  // Not purged and not exported: the archive outlives its organization.
   fiscalArchive: {
     name: "fiscal_archive",
+    lifecycle: { tenant: "tenant", purge: false, export: false },
     columns: {
       id: "id",
       tenant: "tenant_id",
@@ -274,7 +275,7 @@ create table if not exists ${s} (
   ${cs("extended")} boolean not null default false,
   ${cs("updatedAt")} timestamptz not null default now()
 );
-${lockTable(s)}
+${ctx.owns("fiscalSettings") ? "" : `create unique index if not exists ${sqlIdent(`bsb_${ctx.tableName("fiscalSettings").name}_tenant_key`)} on ${s} (${cs("tenant")});\n`}${lockTable(s)}
 
 -- The date until which each held row must stay, by table and row key. An
 -- authorization layer compares retain_until with the clock before it lets a
@@ -289,7 +290,7 @@ create table if not exists ${r} (
   primary key (${cr("table")}, ${cr("rowKey")})
 );
 create index if not exists ${ctx.naming.rename("fiscal_retained_tenant_idx")} on ${r} (${cr("tenant")});
-${lockTable(r)}
+${ctx.owns("fiscalRetained") ? "" : `create unique index if not exists ${sqlIdent(`bsb_${ctx.tableName("fiscalRetained").name}_row_key`)} on ${r} (${cr("table")}, ${cr("rowKey")});\n`}${lockTable(r)}
 
 -- The held rows of a purged organization, kept as JSON until retain_until.
 -- Only the service role and platform staff read it.
@@ -305,7 +306,7 @@ create table if not exists ${a} (
 );
 create index if not exists ${ctx.naming.rename("fiscal_archive_tenant_idx")} on ${a} (${ca("tenant")}, ${ca("id")});
 create index if not exists ${ctx.naming.rename("fiscal_archive_retain_idx")} on ${a} (${ca("retainUntil")});
-alter table ${a} enable row level security;
+${ctx.owns("fiscalArchive") ? "" : `create unique index if not exists ${sqlIdent(`bsb_${ctx.tableName("fiscalArchive").name}_row_key`)} on ${a} (${ca("table")}, ${ca("rowKey")});\n`}alter table ${a} enable row level security;
 ${revokeTable(a)}
 grant select on ${a} to authenticated;
 grant all on ${a} to service_role;${staffRead}
@@ -316,7 +317,7 @@ create or replace function ${fn("fiscal_retain_until")}(tenant text, on_date dat
 returns date
 language sql
 stable
-security definer
+security invoker
 set search_path = ''
 as $$
   select (

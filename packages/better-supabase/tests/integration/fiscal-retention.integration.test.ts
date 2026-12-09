@@ -195,7 +195,7 @@ describe.skipIf(!live)("fiscal retention", () => {
       ).toBe(0);
 
       const fiscal = createFiscalRetention({ transport });
-      const page = await fiscal.archiveRows(org).orThrow();
+      const page = await fiscal.archiveRows({ organizationId: org }).orThrow();
       const invoice = page.rows.find((row) => row.key === issued.id);
 
       expect(invoice?.table).toBe("better_supabase.invoices");

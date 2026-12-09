@@ -110,7 +110,7 @@ describe("createFiscalRetention", () => {
     };
 
     const result = await createFiscalRetention({ transport })
-      .exportArchive("o1", { storage })
+      .exportArchive({ organizationId: "o1", storage })
       .orThrow();
 
     expect(result).toEqual({

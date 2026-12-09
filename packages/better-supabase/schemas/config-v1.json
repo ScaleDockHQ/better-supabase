@@ -6170,6 +6170,10 @@
                 "items": {
                   "type": "string"
                 }
+              },
+              "fiscalYearEnd": {
+                "type": "number",
+                "default": 12
               }
             }
           }

@@ -467,6 +467,7 @@ CREATE OR REPLACE FUNCTION better_supabase.data_lifecycle_tables()
     ('organization', 'better_supabase.data_subject_requests', '"better_supabase"."data_subject_requests"', 'tenant_id', true, '{}'::text[], false),
     ('organization', 'better_supabase.fiscal_retention_settings', '"better_supabase"."fiscal_retention_settings"', 'tenant_id', true, '{}'::text[], false),
     ('organization', 'better_supabase.fiscal_retained', '"better_supabase"."fiscal_retained"', 'tenant_id', true, '{}'::text[], false),
+    ('organization', 'better_supabase.fiscal_archive', '"better_supabase"."fiscal_archive"', 'tenant_id', false, '{}'::text[], false),
     ('organization', 'better_supabase.sso_domains', '"better_supabase"."sso_domains"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.sso_providers', '"better_supabase"."sso_providers"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.scim_users', '"better_supabase"."scim_users"', 'tenant_id', true, '{}'::text[], true),
@@ -1049,7 +1050,6 @@ CREATE OR REPLACE FUNCTION better_supabase.fiscal_retain_until (
   RETURNS date
   LANGUAGE sql
   STABLE
-  SECURITY DEFINER
   SET search_path TO ''
   AS $function$
   select (
@@ -1403,6 +1403,31 @@ CREATE INDEX fiscal_archive_retain_idx ON better_supabase.fiscal_archive USING b
 CREATE INDEX fiscal_archive_tenant_idx ON better_supabase.fiscal_archive USING btree (tenant_id, id);
 
 CREATE INDEX fiscal_retained_tenant_idx ON better_supabase.fiscal_retained USING btree (tenant_id);
+
+CREATE POLICY "bsb_tenant_scope_delete" ON "better_supabase"."fiscal_archive"
+  AS RESTRICTIVE
+  FOR DELETE
+  TO PUBLIC
+  USING ((tenant_id = ANY (ARRAY( SELECT better_supabase.member_organization_ids() AS member_organization_ids))));
+
+CREATE POLICY "bsb_tenant_scope_insert" ON "better_supabase"."fiscal_archive"
+  AS RESTRICTIVE
+  FOR INSERT
+  TO PUBLIC
+  WITH CHECK ((tenant_id = ANY (ARRAY( SELECT better_supabase.member_organization_ids() AS member_organization_ids))));
+
+CREATE POLICY "bsb_tenant_scope_select" ON "better_supabase"."fiscal_archive"
+  AS RESTRICTIVE
+  FOR SELECT
+  TO PUBLIC
+  USING ((tenant_id = ANY (ARRAY( SELECT better_supabase.member_organization_ids() AS member_organization_ids))));
+
+CREATE POLICY "bsb_tenant_scope_update" ON "better_supabase"."fiscal_archive"
+  AS RESTRICTIVE
+  FOR UPDATE
+  TO PUBLIC
+  USING ((tenant_id = ANY (ARRAY( SELECT better_supabase.member_organization_ids() AS member_organization_ids))))
+  WITH CHECK ((tenant_id = ANY (ARRAY( SELECT better_supabase.member_organization_ids() AS member_organization_ids))));
 
 REVOKE ALL ON FUNCTION "api"."archive_fiscal_rows"(text) FROM PUBLIC;
 

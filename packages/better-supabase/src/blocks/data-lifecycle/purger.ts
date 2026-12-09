@@ -444,7 +444,7 @@ export function createOrganizationPurger(
         const archived = await createFiscalRetention({
           transport: options.transport,
           ...(options.schema === undefined ? {} : { schema: options.schema }),
-        }).exportArchive(organizationId, options.fiscalArchive);
+        }).exportArchive({ organizationId, ...options.fiscalArchive });
 
         if (!archived.ok) {
           return archived;

@@ -102,22 +102,19 @@ export interface FiscalRetention {
     organizationId: string,
   ): AsyncResult<Readonly<Record<string, number>>>;
   /** A page of the archived rows of an organization. */
-  archiveRows(
-    organizationId: string,
-    page?: {
-      readonly table?: string;
-      readonly after?: string;
-      readonly pageSize?: number;
-    },
-  ): AsyncResult<FiscalArchivePage>;
+  archiveRows(input: {
+    readonly organizationId: string;
+    readonly table?: string;
+    readonly after?: string;
+    readonly pageSize?: number;
+  }): AsyncResult<FiscalArchivePage>;
   /**
    * Archives the organization's held rows, then writes them to Storage as one
    * NDJSON file per table. The organization purger does this before the purge;
    * call it again any time during the retention period.
    */
   exportArchive(
-    organizationId: string,
-    options: FiscalArchiveExportOptions,
+    input: { readonly organizationId: string } & FiscalArchiveExportOptions,
   ): AsyncResult<FiscalArchiveExport>;
   /** Deletes archived rows whose period is over; returns how many. */
   purgeArchive(limit?: number): AsyncResult<number>;
@@ -154,14 +151,11 @@ export function createFiscalRetention(
   applyTemporal(options);
   const call = blockCall(options.transport, options.schema, options.mappers);
 
-  const archiveRows: FiscalRetention["archiveRows"] = (
-    organizationId,
-    page = {},
-  ) =>
+  const archiveRows: FiscalRetention["archiveRows"] = (page) =>
     call(
       "list_fiscal_archive",
       {
-        tenant: organizationId,
+        tenant: page.organizationId,
         table_name: page.table,
         after: page.after,
         page_size: page.pageSize,
@@ -208,7 +202,7 @@ export function createFiscalRetention(
     archive: (organizationId) =>
       call("archive_fiscal_rows", { tenant: organizationId }, counts),
     archiveRows,
-    exportArchive: (organizationId, exportOptions) =>
+    exportArchive: ({ organizationId, ...exportOptions }) =>
       AsyncResult.from(async (): Promise<Result<FiscalArchiveExport>> => {
         const copied = await call(
           "archive_fiscal_rows",
@@ -227,10 +221,10 @@ export function createFiscalRetention(
         let rows = 0;
 
         do {
-          const page = await archiveRows(
+          const page = await archiveRows({
             organizationId,
-            after === undefined ? {} : { after },
-          );
+            ...(after === undefined ? {} : { after }),
+          });
 
           if (!page.ok) {
             return page;

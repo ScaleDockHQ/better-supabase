@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@9 managed
--- @bsb-hash sha256:670dcd4f2ff2e19fb0c888688faf6008e7e1008cb89014fe93cb26ef088dce09
+-- @bsb-hash sha256:670c443ab27278682a31d00b419eb2c10d9e5dddb5d8137ddde78b82dd964d92
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -410,7 +410,7 @@ create or replace function "better_supabase"."fiscal_retain_until"(tenant text, 
 returns date
 language sql
 stable
-security definer
+security invoker
 set search_path = ''
 as $$
   select (
@@ -1344,7 +1344,8 @@ as $$
     ('organization', 'better_supabase.retention_policies', '"better_supabase"."retention_policies"', 'tenant_id', true, '{}'::text[], false),
     ('organization', 'better_supabase.data_subject_requests', '"better_supabase"."data_subject_requests"', 'tenant_id', true, '{}'::text[], false),
     ('organization', 'better_supabase.fiscal_retention_settings', '"better_supabase"."fiscal_retention_settings"', 'tenant_id', true, '{}'::text[], false),
-    ('organization', 'better_supabase.fiscal_retained', '"better_supabase"."fiscal_retained"', 'tenant_id', true, '{}'::text[], false)
+    ('organization', 'better_supabase.fiscal_retained', '"better_supabase"."fiscal_retained"', 'tenant_id', true, '{}'::text[], false),
+    ('organization', 'better_supabase.fiscal_archive', '"better_supabase"."fiscal_archive"', 'tenant_id', false, '{}'::text[], false)
   ) as t(subject, name, tbl, col, purge, omit, exported)
 $$;
 
@@ -2030,6 +2031,23 @@ grant execute on function "better_supabase"."organization_deletions_of"(uuid[]) 
 grant execute on function "better_supabase"."due_organization_deletions"(integer) to service_role;
 grant execute on function "better_supabase"."purge_organization"(uuid) to service_role;
 
+-- Tenant isolation (ADR 0099): permissive policies combine with or, so one
+-- the app adds would widen the block's. These restrictive policies keep each
+-- table to the caller's organizations and what the block's policies grant.
+create policy bsb_tenant_scope_select on "better_supabase"."fiscal_archive" as restrictive
+  for select to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_insert on "better_supabase"."fiscal_archive" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."fiscal_archive" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."fiscal_archive" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block-data data-lifecycle
@@ -2051,7 +2069,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@9 managed
--- @bsb-hash sha256:6ab954f06daa0016905f607620a5b90c736a5f05d3641b99f4e0fa16d115cacd
+-- @bsb-hash sha256:d8387f851e31c6e4fac3494d184e96cf8d0da985211d911c2f3216ed4ba168c6
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2483,7 +2501,7 @@ create or replace function "better_supabase"."fiscal_retain_until"(tenant text, 
 returns date
 language sql
 stable
-security definer
+security invoker
 set search_path = ''
 as $$
   select (
@@ -3915,6 +3933,7 @@ as $$
     ('organization', 'better_supabase.data_subject_requests', '"better_supabase"."data_subject_requests"', 'tenant_id', true, '{}'::text[], false),
     ('organization', 'better_supabase.fiscal_retention_settings', '"better_supabase"."fiscal_retention_settings"', 'tenant_id', true, '{}'::text[], false),
     ('organization', 'better_supabase.fiscal_retained', '"better_supabase"."fiscal_retained"', 'tenant_id', true, '{}'::text[], false),
+    ('organization', 'better_supabase.fiscal_archive', '"better_supabase"."fiscal_archive"', 'tenant_id', false, '{}'::text[], false),
     ('organization', 'better_supabase.sso_domains', '"better_supabase"."sso_domains"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.sso_providers', '"better_supabase"."sso_providers"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.scim_users', '"better_supabase"."scim_users"', 'tenant_id', true, '{}'::text[], true),
@@ -5525,6 +5544,23 @@ grant execute on function "better_supabase"."organization_deletions_of"(uuid[]) 
 grant execute on function "better_supabase"."due_organization_deletions"(integer) to service_role;
 grant execute on function "better_supabase"."purge_organization"(uuid) to service_role;
 
+-- Tenant isolation (ADR 0099): permissive policies combine with or, so one
+-- the app adds would widen the block's. These restrictive policies keep each
+-- table to the caller's organizations and what the block's policies grant.
+create policy bsb_tenant_scope_select on "better_supabase"."fiscal_archive" as restrictive
+  for select to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_insert on "better_supabase"."fiscal_archive" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."fiscal_archive" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."fiscal_archive" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block-data data-lifecycle
@@ -5546,7 +5582,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@9 managed
--- @bsb-hash sha256:2953d4d0a5d526e0e59b910ac8bd4dc07f6c6bd7065e77de7e61dd7d333ac034
+-- @bsb-hash sha256:ddf11d890f54a890a9ce68bd924e47b6ad9edeb30b427c600609906ca85d9c82
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5960,7 +5996,7 @@ create or replace function "app_private"."fiscal_retain_until"(tenant text, on_d
 returns date
 language sql
 stable
-security definer
+security invoker
 set search_path = ''
 as $$
   select (
@@ -6894,7 +6930,8 @@ as $$
     ('organization', 'app_private.retention_policies', '"app_private"."retention_policies"', 'tenant_id', true, '{}'::text[], false),
     ('organization', 'app_private.data_subject_requests', '"app_private"."data_subject_requests"', 'tenant_id', true, '{}'::text[], false),
     ('organization', 'app_private.fiscal_retention_settings', '"app_private"."fiscal_retention_settings"', 'tenant_id', true, '{}'::text[], false),
-    ('organization', 'app_private.fiscal_retained', '"app_private"."fiscal_retained"', 'tenant_id', true, '{}'::text[], false)
+    ('organization', 'app_private.fiscal_retained', '"app_private"."fiscal_retained"', 'tenant_id', true, '{}'::text[], false),
+    ('organization', 'app_private.fiscal_archive', '"app_private"."fiscal_archive"', 'tenant_id', false, '{}'::text[], false)
   ) as t(subject, name, tbl, col, purge, omit, exported)
 $$;
 
@@ -7580,6 +7617,23 @@ grant execute on function "app_private"."organization_deletions_of"(uuid[]) to a
 grant execute on function "app_private"."due_organization_deletions"(integer) to service_role;
 grant execute on function "app_private"."purge_organization"(uuid) to service_role;
 
+-- Tenant isolation (ADR 0099): permissive policies combine with or, so one
+-- the app adds would widen the block's. These restrictive policies keep each
+-- table to the caller's organizations and what the block's policies grant.
+create policy bsb_tenant_scope_select on "app_private"."fiscal_archive" as restrictive
+  for select to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_insert on "app_private"."fiscal_archive" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "app_private"."fiscal_archive" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "app_private"."fiscal_archive" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block-data data-lifecycle
@@ -7601,7 +7655,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@9 managed
--- @bsb-hash sha256:6e8b2a48dc124cab43eeb6287ae8c7d32bc44bbf05e5fc4bf653a1a41754bd30
+-- @bsb-hash sha256:54fd50104539aaf6ab1274bcbd13f0bca85243f937d5d3914bc794484f6b2a55
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8010,7 +8064,7 @@ create or replace function "better_supabase"."fiscal_retain_until"(tenant text, 
 returns date
 language sql
 stable
-security definer
+security invoker
 set search_path = ''
 as $$
   select (
@@ -8944,7 +8998,8 @@ as $$
     ('organization', 'better_supabase.retention_policies', '"better_supabase"."retention_policies"', 'tenant_id', true, '{}'::text[], false),
     ('organization', 'better_supabase.data_subject_requests', '"better_supabase"."data_subject_requests"', 'tenant_id', true, '{}'::text[], false),
     ('organization', 'better_supabase.fiscal_retention_settings', '"better_supabase"."fiscal_retention_settings"', 'tenant_id', true, '{}'::text[], false),
-    ('organization', 'better_supabase.fiscal_retained', '"better_supabase"."fiscal_retained"', 'tenant_id', true, '{}'::text[], false)
+    ('organization', 'better_supabase.fiscal_retained', '"better_supabase"."fiscal_retained"', 'tenant_id', true, '{}'::text[], false),
+    ('organization', 'better_supabase.fiscal_archive', '"better_supabase"."fiscal_archive"', 'tenant_id', false, '{}'::text[], false)
   ) as t(subject, name, tbl, col, purge, omit, exported)
 $$;
 
@@ -9630,6 +9685,23 @@ grant execute on function "better_supabase"."organization_deletions_of"(uuid[]) 
 grant execute on function "better_supabase"."due_organization_deletions"(integer) to service_role;
 grant execute on function "better_supabase"."purge_organization"(uuid) to service_role;
 
+-- Tenant isolation (ADR 0099): permissive policies combine with or, so one
+-- the app adds would widen the block's. These restrictive policies keep each
+-- table to the caller's organizations and what the block's policies grant.
+create policy bsb_tenant_scope_select on "better_supabase"."fiscal_archive" as restrictive
+  for select to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_insert on "better_supabase"."fiscal_archive" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."fiscal_archive" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."fiscal_archive" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
 -- blocks.data-lifecycle.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -10130,7 +10202,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@9 managed
--- @bsb-hash sha256:50dd375f49d355c721f7048d553061739b0c2f356c8de1da777524c14653fc56
+-- @bsb-hash sha256:1bc65723f63b4966f07c968c0a6dd7692e450362f7c3148780cc42ebabb5d368
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10473,6 +10545,7 @@ grant execute on function "better_supabase"."list_legal_holds"(boolean) to servi
 alter table "better_supabase"."fiscal_retention_settings" add column if not exists "tenant_id" uuid;
 alter table "better_supabase"."fiscal_retention_settings" add column if not exists "extended" boolean not null default false;
 alter table "better_supabase"."fiscal_retention_settings" add column if not exists "updated_at" timestamptz not null default now();
+create unique index if not exists "bsb_fiscal_retention_settings_tenant_key" on "better_supabase"."fiscal_retention_settings" ("tenant_id");
 alter table "better_supabase"."fiscal_retention_settings" enable row level security;
 grant all on "better_supabase"."fiscal_retention_settings" to service_role;
 
@@ -10487,6 +10560,7 @@ alter table "better_supabase"."fiscal_retained" add column if not exists "row_ke
 alter table "better_supabase"."fiscal_retained" add column if not exists "retain_until" date;
 alter table "better_supabase"."fiscal_retained" add column if not exists "stamped_at" timestamptz not null default now();
 create index if not exists fiscal_retained_tenant_idx on "better_supabase"."fiscal_retained" ("tenant_id");
+create unique index if not exists "bsb_fiscal_retained_row_key" on "better_supabase"."fiscal_retained" ("table_name", "row_key");
 alter table "better_supabase"."fiscal_retained" enable row level security;
 grant all on "better_supabase"."fiscal_retained" to service_role;
 
@@ -10502,6 +10576,7 @@ alter table "better_supabase"."fiscal_archive" add column if not exists "retain_
 alter table "better_supabase"."fiscal_archive" add column if not exists "archived_at" timestamptz not null default now();
 create index if not exists fiscal_archive_tenant_idx on "better_supabase"."fiscal_archive" ("tenant_id", "id");
 create index if not exists fiscal_archive_retain_idx on "better_supabase"."fiscal_archive" ("retain_until");
+create unique index if not exists "bsb_fiscal_archive_row_key" on "better_supabase"."fiscal_archive" ("table_name", "row_key");
 alter table "better_supabase"."fiscal_archive" enable row level security;
 grant select on "better_supabase"."fiscal_archive" to authenticated;
 grant all on "better_supabase"."fiscal_archive" to service_role;
@@ -10512,7 +10587,7 @@ create or replace function "better_supabase"."fiscal_retain_until"(tenant text, 
 returns date
 language sql
 stable
-security definer
+security invoker
 set search_path = ''
 as $$
   select (
@@ -11443,7 +11518,8 @@ as $$
     ('organization', 'better_supabase.retention_policies', '"better_supabase"."retention_policies"', 'tenant_id', true, '{}'::text[], false),
     ('organization', 'better_supabase.data_subject_requests', '"better_supabase"."data_subject_requests"', 'tenant_id', true, '{}'::text[], false),
     ('organization', 'better_supabase.fiscal_retention_settings', '"better_supabase"."fiscal_retention_settings"', 'tenant_id', true, '{}'::text[], false),
-    ('organization', 'better_supabase.fiscal_retained', '"better_supabase"."fiscal_retained"', 'tenant_id', true, '{}'::text[], false)
+    ('organization', 'better_supabase.fiscal_retained', '"better_supabase"."fiscal_retained"', 'tenant_id', true, '{}'::text[], false),
+    ('organization', 'better_supabase.fiscal_archive', '"better_supabase"."fiscal_archive"', 'tenant_id', false, '{}'::text[], false)
   ) as t(subject, name, tbl, col, purge, omit, exported)
 $$;
 
@@ -12127,6 +12203,23 @@ grant execute on function "better_supabase"."organization_deletions_of"(uuid[]) 
 grant execute on function "better_supabase"."due_organization_deletions"(integer) to service_role;
 grant execute on function "better_supabase"."purge_organization"(uuid) to service_role;
 
+-- Tenant isolation (ADR 0099): permissive policies combine with or, so one
+-- the app adds would widen the block's. These restrictive policies keep each
+-- table to the caller's organizations and what the block's policies grant.
+create policy bsb_tenant_scope_select on "better_supabase"."fiscal_archive" as restrictive
+  for select to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_insert on "better_supabase"."fiscal_archive" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."fiscal_archive" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."fiscal_archive" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block-data data-lifecycle
@@ -12148,7 +12241,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@9 managed
--- @bsb-hash sha256:509c997a5c7fd5f5f3cc831419dc4ea91896ee66642fa2b1455b215142de84a0
+-- @bsb-hash sha256:8878970484e1e8a0326b575fdddd0044ec60d28186dae8a129c6b180e8bb5f0c
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12557,7 +12650,7 @@ create or replace function "better_supabase"."fiscal_retain_until"(tenant text, 
 returns date
 language sql
 stable
-security definer
+security invoker
 set search_path = ''
 as $$
   select (
@@ -13491,7 +13584,8 @@ as $$
     ('organization', 'better_supabase.retention_policies', '"better_supabase"."retention_policies"', 'org_id', true, '{}'::text[], false),
     ('organization', 'better_supabase.data_subject_requests', '"better_supabase"."data_subject_requests"', 'org_id', true, '{}'::text[], false),
     ('organization', 'better_supabase.fiscal_retention_settings', '"better_supabase"."fiscal_retention_settings"', 'org_id', true, '{}'::text[], false),
-    ('organization', 'better_supabase.fiscal_retained', '"better_supabase"."fiscal_retained"', 'org_id', true, '{}'::text[], false)
+    ('organization', 'better_supabase.fiscal_retained', '"better_supabase"."fiscal_retained"', 'org_id', true, '{}'::text[], false),
+    ('organization', 'better_supabase.fiscal_archive', '"better_supabase"."fiscal_archive"', 'org_id', false, '{}'::text[], false)
   ) as t(subject, name, tbl, col, purge, omit, exported)
 $$;
 
@@ -14176,6 +14270,23 @@ grant execute on function "better_supabase"."organization_deletion"(uuid) to aut
 grant execute on function "better_supabase"."organization_deletions_of"(uuid[]) to authenticated, service_role;
 grant execute on function "better_supabase"."due_organization_deletions"(integer) to service_role;
 grant execute on function "better_supabase"."purge_organization"(uuid) to service_role;
+
+-- Tenant isolation (ADR 0099): permissive policies combine with or, so one
+-- the app adds would widen the block's. These restrictive policies keep each
+-- table to the caller's organizations and what the block's policies grant.
+create policy bsb_tenant_scope_select on "better_supabase"."fiscal_archive" as restrictive
+  for select to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_insert on "better_supabase"."fiscal_archive" as restrictive
+  for insert to public
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."fiscal_archive" as restrictive
+  for update to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."fiscal_archive" as restrictive
+  for delete to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
