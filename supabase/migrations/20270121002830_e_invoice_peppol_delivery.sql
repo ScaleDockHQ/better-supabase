@@ -1,17 +1,30 @@
 SET local check_function_bodies = off;
 
+-- The message id and state checks are replaced below by wider ones: a ready
+-- delivery has no message id yet, and the log has three more states. Nothing
+-- the old checks allowed is refused.
+
 ALTER TABLE "better_supabase"."e_invoice_deliveries"
+  -- squawk-ignore ban-drop-constraint
   DROP CONSTRAINT "bsb_e_invoice_deliveries_message_id_check";
 
 ALTER TABLE "better_supabase"."e_invoice_deliveries"
+  -- squawk-ignore ban-drop-constraint
   DROP CONSTRAINT "bsb_e_invoice_deliveries_state_check";
 
+-- record_e_invoice_delivery gets a default on message_id and
+-- set_e_invoice_delivery_state a message_id argument; both are created again
+-- below with their grants, and a call with the old named arguments still works.
+-- squawk-ignore ban-drop-function
 DROP FUNCTION "api"."record_e_invoice_delivery"(uuid, text, text, text, text, text, uuid, text, text);
 
+-- squawk-ignore ban-drop-function
 DROP FUNCTION "api"."set_e_invoice_delivery_state"(uuid, text, text, uuid);
 
+-- squawk-ignore ban-drop-function
 DROP FUNCTION "better_supabase"."record_e_invoice_delivery"(uuid, text, text, text, text, text, uuid, text, text);
 
+-- squawk-ignore ban-drop-function
 DROP FUNCTION "better_supabase"."set_e_invoice_delivery_state"(uuid, text, text, uuid);
 
 ALTER TABLE "better_supabase"."e_invoice_deliveries"
@@ -29,7 +42,11 @@ ALTER TABLE "better_supabase"."e_invoice_endpoints"
 ALTER TABLE "better_supabase"."e_invoice_endpoints"
   ADD COLUMN "registration_reason" text;
 
+-- A ready delivery has no message id until its channel takes it; the
+-- message check added below keeps every other state's message id required.
+-- squawk places the finding on the ALTER COLUMN line.
 ALTER TABLE "better_supabase"."e_invoice_deliveries"
+  -- squawk-ignore ban-drop-not-null
   ALTER COLUMN "message_id" DROP NOT NULL;
 
 CREATE OR REPLACE FUNCTION api.find_e_invoice_delivery (
@@ -469,25 +486,34 @@ begin
 end;
 $function$;
 
+-- The e-invoice tables hold one row per document or participant id, so
+-- validating the checks at once is a short scan. squawk places the finding on
+-- the ADD CONSTRAINT line, so the ignore sits directly above that line.
 ALTER TABLE "better_supabase"."e_invoice_deliveries"
+  -- squawk-ignore constraint-missing-not-valid
   ADD CONSTRAINT "bsb_e_invoice_deliveries_message_check" CHECK (((message_id IS NOT NULL) OR (state = 'ready'::text)));
 
 ALTER TABLE "better_supabase"."e_invoice_deliveries"
+  -- squawk-ignore constraint-missing-not-valid
   ADD CONSTRAINT "bsb_e_invoice_deliveries_message_id_check" CHECK (((message_id IS NULL) OR ((length(message_id) >= 1) AND (length(message_id) <= 300))));
 
 ALTER TABLE "better_supabase"."e_invoice_deliveries"
+  -- squawk-ignore constraint-missing-not-valid
   ADD CONSTRAINT "bsb_e_invoice_deliveries_state_check"
     CHECK ((state = ANY (ARRAY['ready'::text, 'queued'::text, 'pending'::text, 'delivered'::text, 'approved'::text, 'rejected'::text, 'received'::text, 'unmatched'::text])));
 
 ALTER TABLE "better_supabase"."e_invoice_endpoints"
+  -- squawk-ignore constraint-missing-not-valid
   ADD CONSTRAINT "bsb_e_invoice_endpoints_registration_channel_check"
     CHECK (((registration_channel IS NULL) OR ((length(registration_channel) >= 1) AND (length(registration_channel) <= 100))));
 
 ALTER TABLE "better_supabase"."e_invoice_endpoints"
+  -- squawk-ignore constraint-missing-not-valid
   ADD CONSTRAINT "bsb_e_invoice_endpoints_registration_check"
     CHECK (((registration IS NULL) OR (registration = ANY (ARRAY['not_registered'::text, 'sender'::text, 'smp_registration'::text, 'receiver'::text, 'rejected'::text]))));
 
 ALTER TABLE "better_supabase"."e_invoice_endpoints"
+  -- squawk-ignore constraint-missing-not-valid
   ADD CONSTRAINT "bsb_e_invoice_endpoints_registration_reason_check" CHECK (((registration_reason IS NULL) OR (length(registration_reason) <= 2000)));
 
 CREATE INDEX e_invoice_deliveries_channel_message_idx ON better_supabase.e_invoice_deliveries USING btree (channel, message_id);
