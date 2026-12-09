@@ -537,8 +537,16 @@
     "message": "an asset with this tag already exists"
   },
   {
+    "code": "ASSIGNMENT_CAP_UNSUPPORTED",
+    "message": "this queues table has no cap columns"
+  },
+  {
     "code": "ASSIGNMENT_CONDITIONS_UNSUPPORTED",
     "message": "this queues table has no conditions column"
+  },
+  {
+    "code": "ASSIGNMENT_FIELD_UNSUPPORTED",
+    "message": "this queues table has no field column"
   },
   {
     "code": "ASSIGNMENT_FIELDS_MISSING",
@@ -549,8 +557,20 @@
     "message": "You need assignment.manage to change assignment queues"
   },
   {
+    "code": "ASSIGNMENT_HOURS_INVALID",
+    "message": "hours are { timeZone, start: HH:MM, end: HH:MM, days: ISO weekdays 1 to 7 }"
+  },
+  {
+    "code": "ASSIGNMENT_HOURS_UNSUPPORTED",
+    "message": "this queues table has no hours column"
+  },
+  {
     "code": "ASSIGNMENT_INVALID",
     "message": "queue must be an object"
+  },
+  {
+    "code": "ASSIGNMENT_LOAD_UNSUPPORTED",
+    "message": "this record type has no open items to count; list it under blocks.assignment.on"
   },
   {
     "code": "ASSIGNMENT_MEMBER_INVALID",
@@ -5558,12 +5578,32 @@
     "message": "only the service role manages signing keys"
   },
   {
+    "code": "SLA_CALENDAR_INVALID",
+    "message": "attrs must be an object"
+  },
+  {
+    "code": "SLA_CALENDAR_NOT_FOUND",
+    "message": "calendar not found"
+  },
+  {
+    "code": "SLA_CALENDAR_TAKEN",
+    "message": "another calendar in this organization has this name"
+  },
+  {
+    "code": "SLA_CRITERIA_UNSUPPORTED",
+    "message": "criteria need the automations block, which holds the rule fields"
+  },
+  {
     "code": "SLA_ESCALATION_INVALID",
     "message": "escalations are steps of at (1 to 500 percent), action (notify, reassign or page) and a target for reassign"
   },
   {
     "code": "SLA_EVENT_INVALID",
     "message": "event is responded, resolved, reopened, paused or resumed"
+  },
+  {
+    "code": "SLA_FIELDS_MISSING",
+    "message": "no rule fields for this record type; sync them first"
   },
   {
     "code": "SLA_FORBIDDEN",
@@ -5592,6 +5632,10 @@
   {
     "code": "SLA_SUBJECT_INVALID",
     "message": "unknown record"
+  },
+  {
+    "code": "SLA_TARGETS_INVALID",
+    "message": "targets are minutes per priority: firstResponseMinutes, nextResponseMinutes and resolutionMinutes"
   },
   {
     "code": "SSF_ENDPOINT_REQUIRED",

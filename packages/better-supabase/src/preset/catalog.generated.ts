@@ -4982,6 +4982,7 @@ export const PRESET_CATALOG: PresetCatalog = {
         "outbox",
         "notifications",
         "tasks",
+        "automations",
         "subjects"
       ],
       "manifest": "sla",
@@ -4998,6 +4999,11 @@ export const PRESET_CATALOG: PresetCatalog = {
             "singular": "sla_policy",
             "plural": "sla_policies",
             "primary": true
+          },
+          "sla_calendar": {
+            "table": "calendars",
+            "singular": "sla_calendar",
+            "plural": "sla_calendars"
           }
         },
         "tables": {
@@ -5015,7 +5021,21 @@ export const PRESET_CATALOG: PresetCatalog = {
               "warnPercent": "warn_at_percent",
               "businessHours": "business_hours",
               "escalations": "escalations",
+              "criteria": "criteria",
+              "targets": "targets",
+              "calendar": "calendar_id",
               "archivedAt": "archived_at",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          },
+          "calendars": {
+            "name": "sla_calendars",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "name": "name",
+              "holidays": "holidays",
               "createdAt": "created_at",
               "updatedAt": "updated_at"
             }
@@ -7762,7 +7782,9 @@ export const PRESET_CATALOG: PresetCatalog = {
       ],
       "integrates": [
         "outbox",
-        "data-lifecycle"
+        "data-lifecycle",
+        "leave",
+        "tasks"
       ],
       "manifest": "assignment",
       "scopes": [
@@ -7786,6 +7808,10 @@ export const PRESET_CATALOG: PresetCatalog = {
               "subjectType": "subject_type",
               "strategy": "strategy",
               "conditions": "conditions",
+              "field": "field",
+              "dailyCap": "daily_cap",
+              "weeklyCap": "weekly_cap",
+              "hours": "hours",
               "rank": "rank",
               "enabled": "enabled",
               "createdAt": "created_at",
@@ -34151,7 +34177,9 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "kind": "enum",
                 "values": [
                   "round_robin",
-                  "weighted"
+                  "weighted",
+                  "load",
+                  "field"
                 ],
                 "optional": true
               },
@@ -34159,6 +34187,28 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "kind": "json",
                 "optional": true,
                 "description": "The territory, a FilterQuery over the rule fields."
+              },
+              "field": {
+                "kind": "string",
+                "minLength": 1,
+                "maxLength": 63,
+                "optional": true,
+                "description": "The record field of a field queue, holding a user id."
+              },
+              "dailyCap": {
+                "kind": "integer",
+                "optional": true,
+                "minimum": 1
+              },
+              "weeklyCap": {
+                "kind": "integer",
+                "optional": true,
+                "minimum": 1
+              },
+              "hours": {
+                "kind": "json",
+                "optional": true,
+                "description": "Working hours: { timeZone, start, end, days }."
               },
               "rank": {
                 "kind": "integer",
@@ -34192,11 +34242,30 @@ export const PRESET_CATALOG: PresetCatalog = {
                   "type": "string",
                   "enum": [
                     "round_robin",
-                    "weighted"
+                    "weighted",
+                    "load",
+                    "field"
                   ]
                 },
                 "conditions": {
                   "description": "The territory, a FilterQuery over the rule fields."
+                },
+                "field": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 63,
+                  "description": "The record field of a field queue, holding a user id."
+                },
+                "dailyCap": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "weeklyCap": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "hours": {
+                  "description": "Working hours: { timeZone, start, end, days }."
                 },
                 "rank": {
                   "type": "integer"

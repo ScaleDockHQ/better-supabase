@@ -319,15 +319,15 @@ export interface BlockNameRegistry {
   };
   readonly "assignment": {
     readonly tables: {
-      readonly "queues": "id" | "tenant" | "name" | "subjectType" | "strategy" | "conditions" | "rank" | "enabled" | "createdAt" | "updatedAt";
+      readonly "queues": "id" | "tenant" | "name" | "subjectType" | "strategy" | "conditions" | "field" | "dailyCap" | "weeklyCap" | "hours" | "rank" | "enabled" | "createdAt" | "updatedAt";
       readonly "members": "queue" | "tenant" | "user" | "weight" | "active" | "credit" | "assignedCount" | "lastAssignedAt";
       readonly "log": "id" | "tenant" | "queue" | "subjectType" | "subjectId" | "user" | "assignedAt";
     };
-    readonly functions: "assign_subject" | "assignment_history" | "delete_assignment_queue" | "list_assignment_queues" | "set_assignment_members" | "upsert_assignment_queue";
+    readonly functions: "assign_subject" | "assignment_available" | "assignment_history" | "assignment_open_load" | "delete_assignment_queue" | "list_assignment_queues" | "set_assignment_members" | "upsert_assignment_queue";
     readonly actions: "read" | "manage" | "assign";
     readonly hooks: never;
     readonly entities: {
-      readonly "assignment_queue": "id" | "tenant_id" | "name" | "subject_type" | "strategy" | "conditions" | "rank" | "enabled" | "created_at" | "updated_at";
+      readonly "assignment_queue": "id" | "tenant_id" | "name" | "subject_type" | "strategy" | "conditions" | "field" | "daily_cap" | "weekly_cap" | "hours" | "rank" | "enabled" | "created_at" | "updated_at";
     };
     readonly primary: "assignment_queue";
   };
@@ -2337,15 +2337,17 @@ export interface BlockNameRegistry {
   };
   readonly "sla": {
     readonly tables: {
-      readonly "policies": "id" | "tenant" | "subjectType" | "name" | "priority" | "firstResponse" | "nextResponse" | "resolution" | "warnPercent" | "businessHours" | "escalations" | "archivedAt" | "createdAt" | "updatedAt";
+      readonly "policies": "id" | "tenant" | "subjectType" | "name" | "priority" | "firstResponse" | "nextResponse" | "resolution" | "warnPercent" | "businessHours" | "escalations" | "criteria" | "targets" | "calendar" | "archivedAt" | "createdAt" | "updatedAt";
+      readonly "calendars": "id" | "tenant" | "name" | "holidays" | "createdAt" | "updatedAt";
       readonly "escalations": "id" | "tenant" | "clock" | "atPercent" | "action" | "target" | "result" | "firedAt";
-      readonly "clocks": "id" | "tenant" | "subjectType" | "subjectId" | "policy" | "metric" | "startedAt" | "dueAt" | "pausedAt" | "pausedSeconds" | "warnedAt" | "breachedAt" | "metAt" | "createdAt";
+      readonly "clocks": "id" | "tenant" | "subjectType" | "subjectId" | "policy" | "metric" | "startedAt" | "dueAt" | "pausedAt" | "pausedSeconds" | "warnedAt" | "breachedAt" | "failedAt" | "priority" | "metAt" | "createdAt";
     };
-    readonly functions: "check_sla_clocks" | "record_sla_event" | "sla_clocks_of" | "sla_due_at" | "start_sla_clocks" | "upsert_sla_policy";
+    readonly functions: "check_sla_clocks" | "delete_sla_calendar" | "list_sla_calendars" | "record_sla_event" | "sla_clocks_of" | "sla_due_at" | "sla_holidays" | "start_sla_clocks" | "upsert_sla_calendar" | "upsert_sla_policy";
     readonly actions: "read" | "manage";
     readonly hooks: never;
     readonly entities: {
-      readonly "sla_policy": "id" | "tenant_id" | "subject_type" | "name" | "priority" | "first_response_minutes" | "next_response_minutes" | "resolution_minutes" | "warn_at_percent" | "business_hours" | "escalations" | "archived_at" | "created_at" | "updated_at";
+      readonly "sla_policy": "id" | "tenant_id" | "subject_type" | "name" | "priority" | "first_response_minutes" | "next_response_minutes" | "resolution_minutes" | "warn_at_percent" | "business_hours" | "escalations" | "criteria" | "targets" | "calendar_id" | "archived_at" | "created_at" | "updated_at";
+      readonly "sla_calendar": "id" | "tenant_id" | "name" | "holidays" | "created_at" | "updated_at";
     };
     readonly primary: "sla_policy";
   };

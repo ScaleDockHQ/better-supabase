@@ -18,13 +18,27 @@ export const assignmentQueueInputSchema: EntitySchema<AssignmentQueueInput> =
       },
       strategy: {
         kind: "enum",
-        values: ["round_robin", "weighted"],
+        values: ["round_robin", "weighted", "load", "field"],
         optional: true,
       },
       conditions: {
         kind: "json",
         optional: true,
         description: "The territory, a FilterQuery over the rule fields.",
+      },
+      field: {
+        kind: "string",
+        minLength: 1,
+        maxLength: 63,
+        optional: true,
+        description: "The record field of a field queue, holding a user id.",
+      },
+      dailyCap: { kind: "integer", optional: true, minimum: 1 },
+      weeklyCap: { kind: "integer", optional: true, minimum: 1 },
+      hours: {
+        kind: "json",
+        optional: true,
+        description: "Working hours: { timeZone, start, end, days }.",
       },
       rank: { kind: "integer", optional: true },
       enabled: { kind: "boolean", optional: true },

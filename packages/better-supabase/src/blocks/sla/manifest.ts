@@ -33,9 +33,13 @@ export const slaBlock: BlockOf<
   category: "work",
   entities: {
     sla_policy: { mutability: "editable", emits: { update: false } },
+    sla_calendar: {
+      mutability: "editable",
+      emits: { update: false, delete: false },
+    },
   },
   concerns: ["lifecycle"],
   description:
-    "Service levels on any registered record: first response, next response and resolution clocks from a policy per type and priority, business hours, pauses while the record waits, and warnings and breaches a job records.",
+    "Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.",
   recipes: ["sla-badges"],
 });

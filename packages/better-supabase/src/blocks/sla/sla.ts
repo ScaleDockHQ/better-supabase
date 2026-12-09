@@ -7,6 +7,7 @@ import type { BlockHooks } from "../../core/block-hooks.ts";
 import type { Logger } from "../../core/logger.ts";
 import type { AsyncResult } from "../../core/result.ts";
 import type { StandardSchemaV1 } from "../../core/standard.ts";
+import type { FilterQuery } from "../../list/filter-query.ts";
 import type { RecordRef } from "../../schema/types.ts";
 import type { BlockOptions } from "../shared.ts";
 
@@ -14,6 +15,7 @@ import { blockFields } from "../../core/block-fields.ts";
 import { withBlockHooks } from "../../core/block-hooks.ts";
 import { subjectRefOf } from "../../core/block-subjects.ts";
 import { requireTenant } from "../../core/block-tenant.ts";
+import { conditionsOf } from "../automations/automations.ts";
 import { compact } from "../sales-shared.ts";
 import {
   applyTemporal,
@@ -59,6 +61,27 @@ export interface SlaEscalationStep {
   readonly target?: string;
 }
 
+/** Minutes a policy sets for one priority, over its own minutes. */
+export interface SlaTarget {
+  readonly firstResponseMinutes?: number;
+  readonly nextResponseMinutes?: number;
+  readonly resolutionMinutes?: number;
+}
+
+/** A holiday: a calendar date that business-hours clocks skip. */
+export interface SlaHoliday {
+  /** `YYYY-MM-DD`, in the business hours' time zone. */
+  readonly on: string;
+  readonly name?: string;
+}
+
+/** A holiday calendar that policies refer to. */
+export interface SlaCalendar {
+  readonly id: string;
+  readonly name: string;
+  readonly holidays: readonly SlaHoliday[];
+}
+
 /** A policy. `F` types the extra columns the `fields` schema describes. */
 export interface SlaPolicy<F extends object = Record<never, never>> {
   readonly id: string;
@@ -75,6 +98,15 @@ export interface SlaPolicy<F extends object = Record<never, never>> {
   readonly businessHours: boolean;
   /** The escalation ladder, evaluated by `check()`. */
   readonly escalations: readonly SlaEscalationStep[];
+  /**
+   * The records the policy covers, a filter tree over the record type's rule
+   * fields (the `automations` block's). Undefined covers every record.
+   */
+  readonly criteria?: FilterQuery;
+  /** Minutes per priority, over the policy's own minutes. */
+  readonly targets?: Readonly<Record<string, SlaTarget>>;
+  /** The holiday calendar business-hours clocks skip. */
+  readonly calendarId?: string;
   /** The extra columns, keyed by database name. */
   readonly fields: ExtraFields<F>;
 }
@@ -92,6 +124,11 @@ export interface SlaClock {
   readonly warnedAt?: Temporal.Instant;
   readonly breachedAt?: Temporal.Instant;
   readonly metAt?: Temporal.Instant;
+  /**
+   * Whether the clock breached its due time. Once true it stays true, also
+   * after the record reaches its target stage.
+   */
+  readonly failed: boolean;
 }
 
 export interface SlaPolicyInput<F extends object = Record<never, never>> {
@@ -106,6 +143,12 @@ export interface SlaPolicyInput<F extends object = Record<never, never>> {
   readonly businessHours?: boolean;
   /** Replaces the ladder; `null` or `[]` clears it. */
   readonly escalations?: readonly SlaEscalationStep[] | null;
+  /** The records the policy covers; `null` covers every record. */
+  readonly criteria?: FilterQuery | null;
+  /** Minutes per priority; `null` clears them. */
+  readonly targets?: Readonly<Record<string, SlaTarget>> | null;
+  /** A holiday calendar of the organization; `null` clears it. */
+  readonly calendarId?: string | null;
   readonly archived?: boolean;
   /** The extra columns to set. */
   readonly fields?: Partial<F>;
@@ -114,6 +157,16 @@ export interface SlaPolicyInput<F extends object = Record<never, never>> {
 export interface Sla<F extends object = Record<never, never>> {
   /** Creates or updates a policy in the block's `tenant`. */
   savePolicy(policy: SlaPolicyInput<F>): AsyncResult<SlaPolicy<F>>;
+  /** Creates or updates a holiday calendar; `holidays` replaces its dates. */
+  saveCalendar(calendar: {
+    readonly id?: string;
+    readonly name?: string;
+    readonly holidays?: readonly SlaHoliday[];
+  }): AsyncResult<SlaCalendar>;
+  /** The organization's holiday calendars by name. */
+  calendars(): AsyncResult<SlaCalendar[]>;
+  /** Removes a calendar; its policies count every working day again. */
+  removeCalendar(id: string): AsyncResult<boolean>;
   /**
    * Starts a record's clocks, or recomputes them for a new priority. The tenant
    * comes from the record.
@@ -138,6 +191,8 @@ export interface Sla<F extends object = Record<never, never>> {
     start: Temporal.Instant;
     minutes: number;
     businessHours: boolean;
+    /** Dates (`YYYY-MM-DD`) business hours skip. */
+    holidays?: readonly string[];
   }): AsyncResult<Temporal.Instant>;
 }
 
@@ -173,6 +228,44 @@ function stepsOf(value: unknown): SlaEscalationStep[] {
   );
 }
 
+function targetsOf(
+  value: unknown,
+): Readonly<Record<string, SlaTarget>> | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+
+  return Object.fromEntries(
+    Object.entries(value).map(([priority, target]) => {
+      const row = recordOf(target, "sla target");
+
+      return [
+        priority,
+        compact<SlaTarget>({
+          firstResponseMinutes: minutes(row["firstResponseMinutes"]),
+          nextResponseMinutes: minutes(row["nextResponseMinutes"]),
+          resolutionMinutes: minutes(row["resolutionMinutes"]),
+        }),
+      ];
+    }),
+  );
+}
+
+function calendarOf(value: unknown): SlaCalendar {
+  const row = recordOf(value, "sla calendar");
+
+  return {
+    id: textOf(row["id"]),
+    name: textOf(row["name"]),
+    holidays: recordsOf(row["holidays"] ?? [], "sla holidays").map((item) =>
+      compact<SlaHoliday>({
+        on: textOf(item["on"]),
+        name: optionalText(item["name"]),
+      }),
+    ),
+  };
+}
+
 function policyOf(value: unknown): SlaPolicy {
   const row = recordOf(value, "sla policy");
 
@@ -187,6 +280,11 @@ function policyOf(value: unknown): SlaPolicy {
     warnAtPercent: minutes(row["warn_at_percent"]) ?? 80,
     businessHours: row["business_hours"] === true,
     escalations: stepsOf(row["escalations"]),
+    criteria: isRecord(row["criteria"])
+      ? conditionsOf(row["criteria"])
+      : undefined,
+    targets: targetsOf(row["targets"]),
+    calendarId: optionalText(row["calendar_id"]),
     fields: isRecord(row["fields"]) ? row["fields"] : {},
   });
 }
@@ -206,6 +304,7 @@ function clockOf(value: unknown): SlaClock {
     warnedAt: optionalInstant(row["warned_at"]),
     breachedAt: optionalInstant(row["breached_at"]),
     metAt: optionalInstant(row["met_at"]),
+    failed: row["failed"] === true,
   });
 }
 
@@ -252,6 +351,25 @@ export function createSla<S extends StandardSchemaV1 | undefined = undefined>(
           ),
       );
     },
+    saveCalendar: (calendar) => {
+      const { id, ...attrs } = calendar;
+
+      return tenant().andThen((organizationId) =>
+        call(
+          "upsert_sla_calendar",
+          { tenant: organizationId, calendar: id ?? null, attrs },
+          calendarOf,
+        ),
+      );
+    },
+    calendars: () =>
+      tenant().andThen((organizationId) =>
+        call("list_sla_calendars", { tenant: organizationId }, (value) =>
+          recordsOf(value, "sla calendars").map(calendarOf),
+        ),
+      ),
+    removeCalendar: (id) =>
+      call("delete_sla_calendar", { calendar: id }, (value) => value === true),
     start: ({ subject, priority }) =>
       call(
         "start_sla_clocks",
@@ -275,10 +393,15 @@ export function createSla<S extends StandardSchemaV1 | undefined = undefined>(
         clocks,
       ),
     check: () => call("check_sla_clocks", {}, (value) => Number(value ?? 0)),
-    dueAt: ({ start, minutes: total, businessHours }) =>
+    dueAt: ({ start, minutes: total, businessHours, holidays }) =>
       call(
         "sla_due_at",
-        { start: instantArg(start), minutes: total, business: businessHours },
+        {
+          start: instantArg(start),
+          minutes: total,
+          business: businessHours,
+          ...(holidays === undefined ? {} : { holidays }),
+        },
         (value) => requiredInstant(value, "sla_due_at"),
       ),
   };
