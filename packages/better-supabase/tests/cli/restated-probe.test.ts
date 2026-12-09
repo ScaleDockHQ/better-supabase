@@ -85,6 +85,8 @@ describe("probeRestated", () => {
 });
 
 describe("probeRestated on sameTenant elements", () => {
+  // The two copies can't both go: the probe keeps what it found removed while
+  // it tries the next entry, so it reports only what can be removed together.
   it("reports a repeated sameTenant element by its index", async () => {
     const entry = {
       table: "tasks",
@@ -104,10 +106,6 @@ describe("probeRestated on sameTenant elements", () => {
     expect(entries.map((each) => [each.path, each.reason])).toEqual([
       [
         "blocks.memberships.options.sameTenant[0]",
-        "equals the entry the block derives from the schema",
-      ],
-      [
-        "blocks.memberships.options.sameTenant[1]",
         "equals the entry the block derives from the schema",
       ],
     ]);
