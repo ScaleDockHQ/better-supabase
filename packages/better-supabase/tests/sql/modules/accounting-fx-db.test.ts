@@ -1,7 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, it, expect } from "vitest";
 
+import type { PgliteConnection } from "../../../src/lite/runtime.ts";
+
+import { getLite, migrateLite } from "../../../src/lite/runtime.ts";
 import { renderBlocks as render } from "../../../src/sql/render.ts";
-import { liteStack } from "../../../src/testing/lite.ts";
 
 const TENANT = "11111111-1111-4111-8111-111111111111";
 
@@ -24,32 +26,19 @@ returns boolean language sql stable as $$ select true $$;
 const SERVICE = `perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
   perform set_config('request.jwt.claim.role', 'service_role', true);`;
 
-/** Boots PGlite with accounting and invoices and runs `check` as a seed. */
+let connection: PgliteConnection | undefined;
+let scenario = 0;
+
+/**
+ * Runs `check` on the shared database, in an organization of its own, so the
+ * file boots PGlite once.
+ */
 async function run(check: string): Promise<void> {
-  const files = render(
-    [
-      "organizations",
-      "outbox",
-      "audit",
-      "subjects",
-      "ledger",
-      "tax",
-      "accounting",
-      "invoices",
-    ],
-    {},
-  );
+  scenario += 1;
 
-  const of = (kind: string) =>
-    files.filter((file) => file.kind === kind).map((file) => file.contents);
+  const tenant = `11111111-1111-4111-8111-${String(scenario).padStart(12, "0")}`;
 
-  await using stack = await liteStack({
-    driver: "pglite",
-    migrations: [ROLES, ...of("schema")],
-    seed: [...of("data"), ALLOW, check],
-  });
-
-  expect(stack.url).not.toBe("");
+  await connection?.driver.exec(check.replaceAll(TENANT, tenant));
 }
 
 // Sets v_receivable, v_bank and v_gain (debit less credit, all dates).
@@ -58,7 +47,7 @@ const BALANCES = `select coalesce(sum(l.debit - l.credit) filter (where r.role =
     coalesce(sum(l.debit - l.credit) filter (where r.role = 'fx_gain'), 0)
   into v_receivable, v_bank, v_gain
   from better_supabase.accounting_entry_lines l
-  join better_supabase.accounting_entries e on e.id = l.entry_id and e.status in ('posted', 'reversed')
+  join better_supabase.accounting_entries e on e.tenant_id = '${TENANT}' and e.id = l.entry_id and e.status in ('posted', 'reversed')
   join better_supabase.accounting_account_roles r on r.account_id = l.account_id;`;
 
 const SETUP = `
@@ -67,7 +56,55 @@ const SETUP = `
   perform better_supabase.open_fiscal_year('${TENANT}', 2026);
 `;
 
-describe("exchange differences on Postgres", { timeout: 120_000 }, () => {
+describe("exchange differences on Postgres", { timeout: 60_000 }, () => {
+  beforeAll(async () => {
+    const lite = await getLite();
+
+    if (!lite) {
+      throw new Error("@supabase/lite is a devDependency of these tests");
+    }
+
+    connection = await lite.createPgliteConnection();
+    await new lite.App({
+      connection,
+      auth: {
+        enabled: true,
+        jwt_secret: "x".repeat(32),
+        publishable_key: "sb_publishable_test",
+        secret_key: "sb_secret_test",
+      },
+    }).init();
+
+    const files = render(
+      [
+        "organizations",
+        "outbox",
+        "audit",
+        "subjects",
+        "ledger",
+        "tax",
+        "accounting",
+        "invoices",
+      ],
+      {},
+    );
+
+    await migrateLite(connection, [
+      ROLES,
+      ...files.filter((file) => file.kind === "schema").map((f) => f.contents),
+    ]);
+
+    for (const file of files.filter((each) => each.kind === "data")) {
+      await connection.driver.exec(file.contents);
+    }
+
+    await connection.driver.exec(ALLOW);
+  }, 120_000);
+
+  afterAll(async () => {
+    await connection?.close();
+  });
+
   it("stores a batch of rates and keeps one set by hand", async () => {
     await expect(
       run(`do $$
@@ -134,6 +171,7 @@ begin
   if v_receivable <> 4600 then raise exception 'receivable % (want 4600)', v_receivable; end if;
   if v_bank <> 4500 then raise exception 'bank % (want 4500)', v_bank; end if;
   select coalesce(sum(l.debit - l.credit), 0) into v_loss from better_supabase.accounting_entry_lines l
+    join better_supabase.accounting_entries e on e.tenant_id = '${TENANT}' and e.id = l.entry_id
     join better_supabase.accounting_account_roles r on r.account_id = l.account_id and r.role = 'fx_loss';
   if v_loss <> 100 then raise exception 'fx loss % (want a 100 debit)', v_loss; end if;
 end;
@@ -174,15 +212,15 @@ begin
   -- At the period end the receivable stands at the closing rate; after the
   -- reversal it is back at the rate it was booked at.
   select coalesce(sum(l.debit - l.credit), 0) into v_receivable from better_supabase.accounting_entry_lines l
-    join better_supabase.accounting_entries e on e.id = l.entry_id and e.status in ('posted', 'reversed') and e.entry_date <= '2026-03-31'
+    join better_supabase.accounting_entries e on e.tenant_id = '${TENANT}' and e.id = l.entry_id and e.status in ('posted', 'reversed') and e.entry_date <= '2026-03-31'
     join better_supabase.accounting_account_roles r on r.account_id = l.account_id and r.role = 'receivable';
   if v_receivable <> 9700 then raise exception 'receivable at period end % (want 9700)', v_receivable; end if;
   select coalesce(sum(l.debit - l.credit), 0) into v_receivable from better_supabase.accounting_entry_lines l
-    join better_supabase.accounting_entries e on e.id = l.entry_id and e.status in ('posted', 'reversed')
+    join better_supabase.accounting_entries e on e.tenant_id = '${TENANT}' and e.id = l.entry_id and e.status in ('posted', 'reversed')
     join better_supabase.accounting_account_roles r on r.account_id = l.account_id and r.role = 'receivable';
   if v_receivable <> 9200 then raise exception 'receivable after reversal % (want 9200)', v_receivable; end if;
   select coalesce(sum(l.debit - l.credit), 0) into v_gain from better_supabase.accounting_entry_lines l
-    join better_supabase.accounting_entries e on e.id = l.entry_id and e.status in ('posted', 'reversed') and e.entry_date <= '2026-03-31'
+    join better_supabase.accounting_entries e on e.tenant_id = '${TENANT}' and e.id = l.entry_id and e.status in ('posted', 'reversed') and e.entry_date <= '2026-03-31'
     join better_supabase.accounting_account_roles r on r.account_id = l.account_id and r.role = 'fx_gain';
   if v_gain <> -500 then raise exception 'unrealized gain % (want a 500 credit)', v_gain; end if;
   v_again := better_supabase.revalue_accounting_currencies('${TENANT}', '2026-03-31');
