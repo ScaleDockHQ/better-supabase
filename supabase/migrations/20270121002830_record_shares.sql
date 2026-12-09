@@ -1,5 +1,7 @@
 SET local check_function_bodies = off;
 
+-- list_share_links is recreated below with the same signature; its body now reads the subject's share action.
+-- squawk-ignore ban-drop-function
 DROP FUNCTION "better_supabase"."list_share_links"(text, text);
 
 CREATE TABLE "better_supabase"."record_shares" (
