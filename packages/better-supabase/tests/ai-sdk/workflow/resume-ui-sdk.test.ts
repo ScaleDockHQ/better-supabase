@@ -215,14 +215,144 @@ describe("a run's error through onError", () => {
     expect((errors[0] as Error).message).toBe("The answer failed. Try again.");
   });
 
-  it("passes the run's error message through without onError", async () => {
+  it("masks the run's error without onError", async () => {
     world(failing, 4);
 
     const chunks = await chunksIn(await resumeUIStreamResponse("wrun"));
 
     expect(chunks).toContainEqual({
       type: "error",
-      errorText: "connection to db-7 refused",
+      errorText: "An error occurred.",
     });
+    expect(JSON.stringify(chunks)).not.toContain("db-7");
+  });
+});
+
+describe("a tool's error and an invalid tool call", () => {
+  const failing = [
+    {
+      type: "tool-call",
+      toolCallId: "c1",
+      toolName: "lookup",
+      input: { q: "x" },
+    },
+    {
+      type: "tool-error",
+      toolCallId: "c1",
+      toolName: "lookup",
+      input: { q: "x" },
+      error: new Error("row 42 of tenant acme is locked"),
+    },
+    {
+      type: "tool-call",
+      toolCallId: "c2",
+      toolName: "lookup",
+      input: "{",
+      invalid: true,
+      error: new Error("input for tenant acme isn't JSON"),
+    },
+    FINISH,
+  ] as unknown as readonly ModelCallStreamPart[];
+
+  const errorTexts = (chunks: readonly UIMessageChunk[]): unknown[] =>
+    chunks
+      .filter((chunk) => "errorText" in chunk)
+      .map((chunk) => [chunk.type, (chunk as { errorText: string }).errorText]);
+
+  it("sends the text onError returns, calling it once per error", async () => {
+    world(failing, failing.length - 1);
+
+    const seen: unknown[] = [];
+
+    const chunks = await chunksIn(
+      await resumeUIStreamResponse("wrun", {
+        onError: (error) => {
+          seen.push(error);
+
+          return `failed ${seen.length}`;
+        },
+      }),
+    );
+
+    expect(seen.map((error) => (error as Error).message)).toEqual([
+      "row 42 of tenant acme is locked",
+      "input for tenant acme isn't JSON",
+    ]);
+    expect(errorTexts(chunks)).toEqual([
+      ["tool-output-error", "failed 1"],
+      ["tool-input-error", "failed 2"],
+    ]);
+    expect(JSON.stringify(chunks)).not.toContain("acme");
+  });
+
+  it("masks both without onError", async () => {
+    world(failing, failing.length - 1);
+
+    const chunks = await chunksIn(await resumeUIStreamResponse("wrun"));
+
+    expect(errorTexts(chunks)).toEqual([
+      ["tool-output-error", "An error occurred."],
+      ["tool-input-error", "An error occurred."],
+    ]);
+    expect(JSON.stringify(chunks)).not.toContain("acme");
+  });
+});
+
+describe("the tail header of a run that is still writing", () => {
+  // Three of the recorded parts are written; the run hasn't ended its stream.
+  const written = 3;
+
+  it("is the index of the newest chunk the live stream has sent", async () => {
+    world(TEXT, written - 1);
+
+    // What a client reading the live stream holds: `start`, `start-step`,
+    // then the chunks of the written parts.
+    const live = (await uninterrupted(TEXT.slice(0, written))).slice(0, -2);
+
+    const response = await resumeUIStreamResponse("wrun", {
+      startIndex: -1,
+      messageId: "m1",
+    });
+
+    expect(response.headers.get("x-workflow-stream-tail-index")).toBe(
+      String(live.length - 1),
+    );
+
+    // `-1` resumes from the newest chunk the client holds, not past it.
+    const full = await uninterrupted(TEXT);
+
+    expect(await chunksIn(response)).toEqual(full.slice(live.length - 1));
+  });
+});
+
+describe("resuming from the tail header while the run writes", () => {
+  it("neither repeats nor skips a chunk, at every point the run reached", async () => {
+    const full = await uninterrupted(TEXT);
+    const whole = await applied(full);
+
+    for (let written = 1; written < TEXT.length; written += 1) {
+      world(TEXT.slice(0, written), written - 1);
+
+      const opened = await resumeUIStreamResponse("wrun", { messageId: "m1" });
+      const tail = Number(opened.headers.get("x-workflow-stream-tail-index"));
+
+      // The client read up to the header's chunk while the run was writing.
+      const held = (await chunksIn(opened)).slice(0, tail + 1);
+
+      // The run finished; the client resumes after the chunk it holds.
+      world(TEXT, TEXT.length - 1);
+
+      const resumed = await chunksIn(
+        await resumeUIStreamResponse("wrun", {
+          startIndex: tail + 1,
+          messageId: "m1",
+        }),
+      );
+
+      expect([...held, ...resumed]).toEqual(full);
+      expect((await applied([...held, ...resumed])).message).toEqual(
+        whole.message,
+      );
+    }
   });
 });
