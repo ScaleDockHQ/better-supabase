@@ -1,6 +1,6 @@
 -- better-supabase module: ai-chat
 -- @bsb-block ai-chat@6 managed
--- @bsb-hash sha256:6f67889da4d10117236ad3b319afc52ccbe5502155a76dfbdd66913feb15f13d
+-- @bsb-hash sha256:7d758b76064122944b4f7b16667ca96fd41d471dc2ba86263489459d453e117c
 -- Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -773,7 +773,7 @@ as $$
 declare
   v_uid uuid := auth.uid();
   v_filters jsonb := coalesce(page_ai_chats.filters, '{}'::jsonb);
-  v_project text := nullif(coalesce(v_filters #>> '{projectId,0}', v_filters ->> 'projectId'), '');
+  v_project text := nullif(case when jsonb_typeof(v_filters -> 'projectId') = 'array' then v_filters #>> '{projectId,0}' else v_filters ->> 'projectId' end, '');
   v_query tsquery;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
   v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);

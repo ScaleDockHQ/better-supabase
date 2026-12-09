@@ -60,16 +60,17 @@ are not blocks and keep their top-level subpaths.
 
 ## Instances
 
-Each key in `blocks` is an instance. The key names the block by default; any
-other key installs a second instance of the block in its `block` setting, with
-its own tables and the same options as the first:
+Each entry in `blocks` is an instance: a block name, or an object whose
+`block` names the block. The instance takes the block's name by default; an
+entry with a `name` installs a second instance of the block, with its own
+tables and the same options as the first:
 
 ```ts
-blocks: {
-  pipelines: {},
-  "hiring-pipelines": { block: "pipelines", on: ["candidates"] },
-  tasks: { uses: { pipelines: "pipelines" } },
-}
+blocks: [
+  "pipelines",
+  { block: "pipelines", name: "hiring-pipelines", on: ["candidates"] },
+  { block: "tasks", uses: { pipelines: "pipelines" } },
+],
 ```
 
 `on` lists the record types an attachable block attaches to. `uses` picks the
@@ -82,7 +83,7 @@ together.
 
 A second instance renders its own SQL files, named after the instance
 (`900_better_supabase_031_hiring_pipelines.sql`). Its entity renames in
-`entities` name its tables and functions; any table, function, trigger or
+`names` name its tables and functions; any table, function, trigger or
 index name those renames leave unchanged gets the instance as a prefix, so
 `taggings` in a `labels` instance of `tags` becomes `labels_taggings`. A
 second instance has to rename its record entities, since two `pipelines`
@@ -91,9 +92,9 @@ tables can't share a schema. The instance writes its own row in
 and `doctor` and `upgrade` follow each instance's version on its own.
 
 On the TypeScript side, `blocks.generated.ts` has an entry for each instance
-and a renamed client for a second one (`ticketsBlock` for `tickets: { block:
-"tasks", entities: { task: "ticket" } }`), which calls the instance's
-functions. Pass it under the instance key:
+and a renamed client for a second one (`ticketsBlock` for `{ block: "tasks",
+name: "tickets", names: { task: "ticket" } }`), which calls the
+instance's functions. Pass it under the instance name:
 
 ```ts title="lib/blocks.ts"
 import { blockConfig, tasksBlock, ticketsBlock } from "./blocks.generated";
@@ -127,16 +128,17 @@ generic instance, so a `labels` instance of `tags` adds no second `tags.set`
 bulk action unless you point it at one:
 
 ```ts
-blocks: {
-  "bulk-actions": {},
-  rowActions: { block: "bulk-actions" },
-  tags: {},
-  labels: {
+blocks: [
+  "bulk-actions",
+  { block: "bulk-actions", name: "rowActions" },
+  "tags",
+  {
     block: "tags",
-    entities: { tag: "label" },
+    name: "labels",
+    names: { tag: "label" },
     uses: { "bulk-actions": "rowActions" },
   },
-}
+],
 ```
 
 Two blocks that give one generic instance the same subject or action name
@@ -151,11 +153,11 @@ and an object keyed by type adds the block's settings for each one on top of
 the registry entry:
 
 ```ts
-blocks: {
-  tags: { on: ["deal", "contact"] },
-  attachments: { on: { contract: { bucket: "contracts" } } },
-  "field-history": { on: { deal: { fields: ["amount", "stage_id"] } } },
-}
+blocks: [
+  { block: "tags", on: ["deal", "contact"] },
+  { block: "attachments", on: { contract: { bucket: "contracts" } } },
+  { block: "field-history", on: { deal: { fields: ["amount", "stage_id"] } } },
+],
 ```
 
 `field-history` tracks only the types and columns its `on` names. The
@@ -483,7 +485,7 @@ events to the [outbox](/docs/blocks/outbox) when the outbox is installed.
 | `access-requests` | `memberships`, `permissions`, `approvals` | `outbox`, `audit`, `subjects`, `notifications` |
 | `documents` | `memberships`, `permissions` | `outbox`, `audit`, `queue`, `versions` |
 | `catalog` | `memberships`, `permissions` | `outbox`, `state-machine`, `inventory`, `attachments`, `imports` |
-| `inventory` | `memberships`, `permissions`, `catalog`, `ledger` | `outbox`, `assets`, `accounting`, `contacts`, `approvals`, `inspections`, `templates`, `imports` |
+| `inventory` | `memberships`, `permissions`, `catalog`, `ledger` | `outbox`, `assets`, `accounting`, `contacts`, `approvals`, `inspections`, `templates`, `orders`, `imports` |
 | `drive` | `memberships`, `permissions`, `drive-files` | `outbox`, `audit`, `attachments`, `versions`, `trash`, `teams`, `share-links`, `settings`, `guests`, `imports`, `data-lifecycle`, `access-requests` |
 | `drive-files` | `attachments` | `drive`, `outbox`, `audit`, `versions`, `trash`, `teams`, `share-links`, `settings`, `guests`, `imports`, `data-lifecycle`, `tags`, `approvals`, `rate-limit`, `usage`, `numbering`, `state-machine`, `relations`, `acknowledgements`, `notifications` |
 | `orders` | `memberships`, `permissions`, `catalog` | `outbox`, `inventory`, `promotions`, `numbering`, `legal-entities`, `state-machine`, `invoices`, `quotes`, `contacts`, `templates`, `imports` |

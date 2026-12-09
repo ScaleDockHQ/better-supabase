@@ -165,7 +165,7 @@ async function main(): Promise<void> {
   if (process.argv.includes("--db")) {
     startDatabase(cwd);
   } else {
-    console.log("Run `node scripts/worktree-setup.ts --db` for a local stack.");
+    console.log("Run `pnpm worktree:setup --db` for a local stack.");
   }
 }
 

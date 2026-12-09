@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import type { DefaultRead } from "../../../src/sql/default-reads.ts";
 import type { BlockSqlFile, BlockSqlLayout } from "../../../src/sql/index.ts";
 
+import { collectDefaultReads } from "../../../src/sql/default-reads.ts";
 import {
   moduleRenderStats,
   renderBlocks,
@@ -354,5 +356,49 @@ describe("renderModuleCached", () => {
     const files = renderModuleCached("demo", {}, [], () => [file("fresh")]);
 
     expect(files[0]?.contents).toBe("fresh");
+  });
+});
+
+describe("default reads", () => {
+  const modules = ["organizations", "memberships"];
+
+  const layout = (claimFormat: string): BlockSqlLayout => ({
+    modules: { organizations: {}, memberships: { options: { claimFormat } } },
+  });
+
+  const claimFormat = (reads: readonly DefaultRead[]) =>
+    reads.filter(
+      (read) => read.path === "blocks.memberships.options.claimFormat",
+    );
+
+  it("reports the fallback of a served render as the render did", () => {
+    const rendered = measured(() => {
+      const { reads } = collectDefaultReads(
+        () => void renderBlocks(modules, layout("array")),
+      );
+
+      expect(claimFormat(reads)).not.toHaveLength(0);
+      expect(claimFormat(reads).every((read) => read.same)).toBe(true);
+    });
+
+    const { reads: first } = collectDefaultReads(
+      () => void renderBlocks(modules, layout("map")),
+    );
+
+    const served = measured(() => {
+      const { reads } = collectDefaultReads(
+        () => void renderBlocks(modules, layout("map")),
+      );
+
+      expect(reads).toEqual(first);
+    });
+
+    expect(rendered.misses).toBeGreaterThan(0);
+    expect(served.misses).toBe(0);
+    expect(claimFormat(first)).toContainEqual({
+      path: "blocks.memberships.options.claimFormat",
+      same: false,
+      fallback: '"array"',
+    });
   });
 });

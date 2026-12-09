@@ -81,22 +81,21 @@ const [priority] = await sets
 Give the block the table and column that hold an organization's brand, and add a `brands` map to the binding. An organization of that brand starts with its own items, and every other organization starts with `items`.
 
 ```ts
-blocks: {
-  "option-sets": {
+blocks: [
+  {
+    block: "option-sets",
     options: { brand: { table: "public.organizations", column: "brand" } },
     on: {
       ticket: {
         priority: {
           levels: { min: 0, max: 4 },
           items: [{ key: "low", label: "Low", level: 1 }],
-          brands: {
-            acme: [{ key: "now", label: "Right now", level: 4 }],
-          },
+          brands: { acme: [{ key: "now", label: "Right now", level: 4 }] },
         },
       },
     },
   },
-}
+],
 ```
 
 The brand is read when the set is first created. Changing the column later does not rename existing items.

@@ -1,6 +1,8 @@
+import type { DefaultRead } from "../default-reads.ts";
 import type { BlockSqlFile, BlockSqlLayout } from "../module-types.ts";
 import type { Read } from "./read-tracking.ts";
 
+import { collectDefaultReads, replayDefaultReads } from "../default-reads.ts";
 import { createReadTracker, readsHold } from "./read-tracking.ts";
 
 /**
@@ -11,6 +13,11 @@ import { createReadTracker, readsHold } from "./read-tracking.ts";
 export interface ModuleRenderEntry {
   readonly reads: readonly Read[];
   readonly files: readonly BlockSqlFile[];
+  /**
+   * The entries the render read through an accessor with a fallback, so a
+   * served entry tells `collectDefaultReads` what the render would have.
+   */
+  readonly defaults?: readonly DefaultRead[];
   /** What the render threw, in a store that `keepsErrors`. */
   readonly error?: Error;
 }
@@ -101,6 +108,19 @@ function isRead(value: unknown): value is Read {
   );
 }
 
+function isDefaultRead(value: unknown): value is DefaultRead {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "path" in value &&
+    typeof value.path === "string" &&
+    "same" in value &&
+    typeof value.same === "boolean" &&
+    "fallback" in value &&
+    typeof value.fallback === "string"
+  );
+}
+
 function isEntry(value: unknown): value is ModuleRenderEntry {
   return (
     typeof value === "object" &&
@@ -110,7 +130,9 @@ function isEntry(value: unknown): value is ModuleRenderEntry {
     value.reads.every(isRead) &&
     "files" in value &&
     Array.isArray(value.files) &&
-    value.files.every(isFile)
+    value.files.every(isFile) &&
+    (!("defaults" in value) ||
+      (Array.isArray(value.defaults) && value.defaults.every(isDefaultRead)))
   );
 }
 
@@ -150,18 +172,22 @@ export function renderModuleCached(
     }
 
     state.stats.served += held.files.length;
+    replayDefaultReads(held.defaults ?? []);
 
     return [...held.files];
   }
 
   const tracker = createReadTracker();
   let files: BlockSqlFile[];
+  let defaults: readonly DefaultRead[];
 
   try {
-    files = render(
-      tracker.wrap("layout", layout),
-      tracker.wrap("installed", installed),
-    );
+    ({ value: files, reads: defaults } = collectDefaultReads(() =>
+      render(
+        tracker.wrap("layout", layout),
+        tracker.wrap("installed", installed),
+      ),
+    ));
   } catch (error) {
     // A render may do something a proxy can't take (`structuredClone` throws on
     // one). Render the real input again: a genuine error is thrown from there.
@@ -184,6 +210,8 @@ export function renderModuleCached(
     }
   }
 
+  replayDefaultReads(defaults);
+
   if (tracker.uncacheable()) {
     state.stats.uncacheable += 1;
 
@@ -191,7 +219,7 @@ export function renderModuleCached(
   }
 
   state.stats.misses += 1;
-  store.set(key, { reads: tracker.reads(), files });
+  store.set(key, { reads: tracker.reads(), files, defaults });
 
   return files;
 }

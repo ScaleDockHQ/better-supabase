@@ -82,7 +82,13 @@ export const projectsBlock: BlockOf<
     initiative: {
       mutability: "editable",
       permissions: { read: "initiatives.read", manage: "initiatives.manage" },
-      emits: { create: true, update: true, archive: true, delete: true },
+      emits: {
+        create: true,
+        update: true,
+        archive: true,
+        restore: true,
+        delete: true,
+      },
     },
   },
   description:

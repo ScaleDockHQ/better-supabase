@@ -1,6 +1,6 @@
 -- better-supabase module: imports
 -- @bsb-block imports@4 managed
--- @bsb-hash sha256:82d9af103358e871fee90cebd7184bd3bccbe4588284e9042ffb83340536c4ad
+-- @bsb-hash sha256:8c71aa2cf93dfb5604c6e10a60472cd9fc70341f08ae1cad8420531f0b2aba4a
 -- Import runs and the external record map. import_upsert_batch writes items through the targets blocks and the app register, skips equal content, reports rows a user changed since the last import and marks missing keys on full runs. The dry run, parsing and mapping live in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -29,6 +29,7 @@ alter table "better_supabase"."import_runs" add column "plan" jsonb;
 alter table "better_supabase"."import_runs" add column "outcome" text;
 alter table "better_supabase"."import_runs" add column "lease_expires_at" timestamptz;
 alter table "better_supabase"."import_runs" add column "heartbeat_at" timestamptz;
+alter table "better_supabase"."import_runs" add column "staging_closed_at" timestamptz;
 alter table "better_supabase"."import_runs" add constraint "bsb_import_runs_status"
   check ("status" in ('pending', 'running', 'completed', 'failed', 'canceled'));
 alter table "better_supabase"."import_runs" enable row level security;
@@ -224,7 +225,7 @@ begin
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_run."tenant_id", 'imports.manage'), false)) then
     raise exception 'not allowed to read this import' using errcode = '42501', hint = 'IMPORT_FORBIDDEN';
   end if;
-  return jsonb_build_object('id', v_run."id", 'organizationId', v_run."tenant_id", 'source', v_run."source", 'status', v_run."status", 'outcome', v_run."outcome", 'plan', v_run."plan", 'mapping', v_run."mapping", 'counts', v_run."counts", 'errors', v_run."errors", 'dryRun', v_run."dry_run", 'full', v_run."full", 'inputChecksum', v_run."input_checksum", 'correlationId', v_run."correlation_id", 'mapperVersion', v_run."mapper_version", 'scopeAliases', v_run."scope_aliases", 'leaseUntil', v_run."lease_expires_at", 'heartbeatAt', v_run."heartbeat_at", 'createdBy', v_run."created_by", 'createdAt', v_run."created_at", 'startedAt', v_run."started_at", 'finishedAt', v_run."finished_at", 'issues', (
+  return jsonb_build_object('id', v_run."id", 'organizationId', v_run."tenant_id", 'source', v_run."source", 'status', v_run."status", 'outcome', v_run."outcome", 'plan', v_run."plan", 'mapping', v_run."mapping", 'counts', v_run."counts", 'errors', v_run."errors", 'dryRun', v_run."dry_run", 'full', v_run."full", 'inputChecksum', v_run."input_checksum", 'correlationId', v_run."correlation_id", 'mapperVersion', v_run."mapper_version", 'scopeAliases', v_run."scope_aliases", 'leaseUntil', v_run."lease_expires_at", 'heartbeatAt', v_run."heartbeat_at", 'stagingClosedAt', v_run."staging_closed_at", 'createdBy', v_run."created_by", 'createdAt', v_run."created_at", 'startedAt', v_run."started_at", 'finishedAt', v_run."finished_at", 'issues', (
     select jsonb_build_object(
       'conflict', count(*) filter (where i."kind" = 'conflict' and i."resolved_at" is null),
       'error', count(*) filter (where i."kind" = 'error' and i."resolved_at" is null),
@@ -327,7 +328,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', r."id", 'organizationId', r."tenant_id", 'source', r."source", 'status', r."status", 'outcome', r."outcome", 'plan', r."plan", 'mapping', r."mapping", 'counts', r."counts", 'errors', r."errors", 'dryRun', r."dry_run", 'full', r."full", 'inputChecksum', r."input_checksum", 'correlationId', r."correlation_id", 'mapperVersion', r."mapper_version", 'scopeAliases', r."scope_aliases", 'leaseUntil', r."lease_expires_at", 'heartbeatAt', r."heartbeat_at", 'createdBy', r."created_by", 'createdAt', r."created_at", 'startedAt', r."started_at", 'finishedAt', r."finished_at", 'issues', (
+    select row_number() over () as n, jsonb_build_object('id', r."id", 'organizationId', r."tenant_id", 'source', r."source", 'status', r."status", 'outcome', r."outcome", 'plan', r."plan", 'mapping', r."mapping", 'counts', r."counts", 'errors', r."errors", 'dryRun', r."dry_run", 'full', r."full", 'inputChecksum', r."input_checksum", 'correlationId', r."correlation_id", 'mapperVersion', r."mapper_version", 'scopeAliases', r."scope_aliases", 'leaseUntil', r."lease_expires_at", 'heartbeatAt', r."heartbeat_at", 'stagingClosedAt', r."staging_closed_at", 'createdBy', r."created_by", 'createdAt', r."created_at", 'startedAt', r."started_at", 'finishedAt', r."finished_at", 'issues', (
     select jsonb_build_object(
       'conflict', count(*) filter (where i."kind" = 'conflict' and i."resolved_at" is null),
       'error', count(*) filter (where i."kind" = 'error' and i."resolved_at" is null),
@@ -365,7 +366,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', r."id", 'organizationId', r."tenant_id", 'source', r."source", 'status', r."status", 'outcome', r."outcome", 'plan', r."plan", 'mapping', r."mapping", 'counts', r."counts", 'errors', r."errors", 'dryRun', r."dry_run", 'full', r."full", 'inputChecksum', r."input_checksum", 'correlationId', r."correlation_id", 'mapperVersion', r."mapper_version", 'scopeAliases', r."scope_aliases", 'leaseUntil', r."lease_expires_at", 'heartbeatAt', r."heartbeat_at", 'createdBy', r."created_by", 'createdAt', r."created_at", 'startedAt', r."started_at", 'finishedAt', r."finished_at", 'issues', (
+    select row_number() over () as n, jsonb_build_object('id', r."id", 'organizationId', r."tenant_id", 'source', r."source", 'status', r."status", 'outcome', r."outcome", 'plan', r."plan", 'mapping', r."mapping", 'counts', r."counts", 'errors', r."errors", 'dryRun', r."dry_run", 'full', r."full", 'inputChecksum', r."input_checksum", 'correlationId', r."correlation_id", 'mapperVersion', r."mapper_version", 'scopeAliases', r."scope_aliases", 'leaseUntil', r."lease_expires_at", 'heartbeatAt', r."heartbeat_at", 'stagingClosedAt', r."staging_closed_at", 'createdBy', r."created_by", 'createdAt', r."created_at", 'startedAt', r."started_at", 'finishedAt', r."finished_at", 'issues', (
     select jsonb_build_object(
       'conflict', count(*) filter (where i."kind" = 'conflict' and i."resolved_at" is null),
       'error', count(*) filter (where i."kind" = 'error' and i."resolved_at" is null),
@@ -403,7 +404,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', r."id", 'organizationId', r."tenant_id", 'source', r."source", 'status', r."status", 'outcome', r."outcome", 'plan', r."plan", 'mapping', r."mapping", 'counts', r."counts", 'errors', r."errors", 'dryRun', r."dry_run", 'full', r."full", 'inputChecksum', r."input_checksum", 'correlationId', r."correlation_id", 'mapperVersion', r."mapper_version", 'scopeAliases', r."scope_aliases", 'leaseUntil', r."lease_expires_at", 'heartbeatAt', r."heartbeat_at", 'createdBy', r."created_by", 'createdAt', r."created_at", 'startedAt', r."started_at", 'finishedAt', r."finished_at", 'issues', (
+    select row_number() over () as n, jsonb_build_object('id', r."id", 'organizationId', r."tenant_id", 'source', r."source", 'status', r."status", 'outcome', r."outcome", 'plan', r."plan", 'mapping', r."mapping", 'counts', r."counts", 'errors', r."errors", 'dryRun', r."dry_run", 'full', r."full", 'inputChecksum', r."input_checksum", 'correlationId', r."correlation_id", 'mapperVersion', r."mapper_version", 'scopeAliases', r."scope_aliases", 'leaseUntil', r."lease_expires_at", 'heartbeatAt', r."heartbeat_at", 'stagingClosedAt', r."staging_closed_at", 'createdBy', r."created_by", 'createdAt', r."created_at", 'startedAt', r."started_at", 'finishedAt', r."finished_at", 'issues', (
     select jsonb_build_object(
       'conflict', count(*) filter (where i."kind" = 'conflict' and i."resolved_at" is null),
       'error', count(*) filter (where i."kind" = 'error' and i."resolved_at" is null),
@@ -441,7 +442,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', r."id", 'organizationId', r."tenant_id", 'source', r."source", 'status', r."status", 'outcome', r."outcome", 'plan', r."plan", 'mapping', r."mapping", 'counts', r."counts", 'errors', r."errors", 'dryRun', r."dry_run", 'full', r."full", 'inputChecksum', r."input_checksum", 'correlationId', r."correlation_id", 'mapperVersion', r."mapper_version", 'scopeAliases', r."scope_aliases", 'leaseUntil', r."lease_expires_at", 'heartbeatAt', r."heartbeat_at", 'createdBy', r."created_by", 'createdAt', r."created_at", 'startedAt', r."started_at", 'finishedAt', r."finished_at", 'issues', (
+    select row_number() over () as n, jsonb_build_object('id', r."id", 'organizationId', r."tenant_id", 'source', r."source", 'status', r."status", 'outcome', r."outcome", 'plan', r."plan", 'mapping', r."mapping", 'counts', r."counts", 'errors', r."errors", 'dryRun', r."dry_run", 'full', r."full", 'inputChecksum', r."input_checksum", 'correlationId', r."correlation_id", 'mapperVersion', r."mapper_version", 'scopeAliases', r."scope_aliases", 'leaseUntil', r."lease_expires_at", 'heartbeatAt', r."heartbeat_at", 'stagingClosedAt', r."staging_closed_at", 'createdBy', r."created_by", 'createdAt', r."created_at", 'startedAt', r."started_at", 'finishedAt', r."finished_at", 'issues', (
     select jsonb_build_object(
       'conflict', count(*) filter (where i."kind" = 'conflict' and i."resolved_at" is null),
       'error', count(*) filter (where i."kind" = 'error' and i."resolved_at" is null),
@@ -1092,7 +1093,7 @@ declare
   v_i integer;
 begin
   select * into v_run from "better_supabase"."import_runs" r where r."id" = v_run_id;
-  if v_entity <> all (array['organization_profile', 'attachment', 'data_lifecycle_row', 'field_value', 'supplier_item', 'product_identifier', 'discount_group', 'discount_rule', 'party_discount_group', 'product', 'product_category', 'stock_count', 'stock_allocation', 'order', 'payment_term', 'document_delivery_preference', 'party', 'party_contact', 'contact_method', 'party_location', 'party_bank_account', 'quote', 'invoice', 'credit_note', 'open_item', 'invoice_allocation', 'meter_reading', 'due_check', 'asset', 'asset_identifier', 'accounting_account', 'accounting_journal', 'accounting_entry', 'accounting_opening_balance', 'tax_code', 'tax_rate', 'document_template', 'document_text_block', 'customer', 'customer_row', 'customer_note']::text[]) then
+  if v_entity <> all (array['organization_profile', 'attachment', 'data_lifecycle_row', 'field_value', 'supplier_item', 'product_identifier', 'discount_group', 'discount_rule', 'party_discount_group', 'product', 'product_category', 'stock_count', 'stock_allocation', 'stock_serial', 'order', 'payment_term', 'document_delivery_preference', 'party', 'party_contact', 'contact_method', 'party_location', 'party_bank_account', 'quote', 'invoice', 'credit_note', 'open_item', 'invoice_allocation', 'meter_reading', 'due_check', 'asset', 'asset_identifier', 'accounting_account', 'accounting_journal', 'accounting_entry', 'accounting_opening_balance', 'tax_code', 'tax_rate', 'document_template', 'document_text_block', 'customer', 'customer_row', 'customer_note']::text[]) then
     raise exception 'no import target for this entity' using errcode = '22023', hint = 'IMPORT_TARGET_UNKNOWN';
   end if;
   if jsonb_typeof(v_items) <> 'array' then
@@ -1229,6 +1230,9 @@ begin
       when 'stock_allocation' then
         v_subject_type := 'stock_allocation';
         v_out := "better_supabase"."import_stock_allocation"(v_run_id, v_call, v_subject_id);
+      when 'stock_serial' then
+        v_subject_type := 'stock_serial';
+        v_out := "better_supabase"."import_stock_serial"(v_run_id, v_call, v_subject_id);
       when 'order' then
         v_subject_type := 'order';
         v_out := "better_supabase"."import_order"(v_run_id, v_call, v_subject_id);
@@ -1482,6 +1486,8 @@ begin
           v_current := "better_supabase"."stock_count_updated_at"(v_rec."subject_id");
         when 'stock_allocation' then
           v_current := "better_supabase"."stock_allocation_updated_at"(v_rec."subject_id");
+        when 'stock_serial' then
+          v_current := "better_supabase"."stock_serial_updated_at"(v_rec."subject_id");
         when 'order' then
           v_current := "better_supabase"."order_updated_at"(v_rec."subject_id");
         when 'payment_term' then
@@ -1627,6 +1633,9 @@ begin
       when 'stock_allocation' then
         v_subject_type := 'stock_allocation';
         v_out := "better_supabase"."import_stock_allocation"(v_run_id, v_call, v_subject_id);
+      when 'stock_serial' then
+        v_subject_type := 'stock_serial';
+        v_out := "better_supabase"."import_stock_serial"(v_run_id, v_call, v_subject_id);
       when 'order' then
         v_subject_type := 'order';
         v_out := "better_supabase"."import_order"(v_run_id, v_call, v_subject_id);
@@ -1854,6 +1863,9 @@ begin
       when 'stock_allocation' then
         v_subject_type := 'stock_allocation';
         v_out := "better_supabase"."import_stock_allocation"(v_run_id, v_call, v_subject_id);
+      when 'stock_serial' then
+        v_subject_type := 'stock_serial';
+        v_out := "better_supabase"."import_stock_serial"(v_run_id, v_call, v_subject_id);
       when 'order' then
         v_subject_type := 'order';
         v_out := "better_supabase"."import_order"(v_run_id, v_call, v_subject_id);
@@ -2461,7 +2473,7 @@ language sql
 stable
 security invoker
 set search_path = ''
-as $$ select array['organization_profile', 'attachment', 'data_lifecycle_row', 'field_value', 'supplier_item', 'product_identifier', 'discount_group', 'discount_rule', 'party_discount_group', 'product', 'product_category', 'stock_count', 'stock_allocation', 'order', 'payment_term', 'document_delivery_preference', 'party', 'party_contact', 'contact_method', 'party_location', 'party_bank_account', 'quote', 'invoice', 'credit_note', 'open_item', 'invoice_allocation', 'meter_reading', 'due_check', 'asset', 'asset_identifier', 'accounting_account', 'accounting_journal', 'accounting_entry', 'accounting_opening_balance', 'tax_code', 'tax_rate', 'document_template', 'document_text_block', 'customer', 'customer_row', 'customer_note']::text[] $$;
+as $$ select array['organization_profile', 'attachment', 'data_lifecycle_row', 'field_value', 'supplier_item', 'product_identifier', 'discount_group', 'discount_rule', 'party_discount_group', 'product', 'product_category', 'stock_count', 'stock_allocation', 'stock_serial', 'order', 'payment_term', 'document_delivery_preference', 'party', 'party_contact', 'contact_method', 'party_location', 'party_bank_account', 'quote', 'invoice', 'credit_note', 'open_item', 'invoice_allocation', 'meter_reading', 'due_check', 'asset', 'asset_identifier', 'accounting_account', 'accounting_journal', 'accounting_entry', 'accounting_opening_balance', 'tax_code', 'tax_rate', 'document_template', 'document_text_block', 'customer', 'customer_row', 'customer_note']::text[] $$;
 revoke execute on function "better_supabase"."import_entities"() from public, anon, authenticated;
 grant execute on function "better_supabase"."import_entities"() to service_role;
 
@@ -2479,7 +2491,7 @@ begin
     raise exception 'only the service role can rebase import records' using errcode = '42501', hint = 'IMPORT_FORBIDDEN';
   end if;
   update "better_supabase"."import_records" x
-  set "subject_imported_updated_at" = coalesce((case x."entity" when 'organization_profile' then "better_supabase"."organization_profile_updated_at"(x."subject_id") when 'supplier_item' then "better_supabase"."supplier_item_updated_at"(x."subject_id") when 'product_identifier' then "better_supabase"."product_identifier_updated_at"(x."subject_id") when 'discount_group' then "better_supabase"."discount_group_updated_at"(x."subject_id") when 'discount_rule' then "better_supabase"."discount_rule_updated_at"(x."subject_id") when 'product' then "better_supabase"."product_updated_at"(x."subject_id") when 'product_category' then "better_supabase"."product_category_updated_at"(x."subject_id") when 'stock_count' then "better_supabase"."stock_count_updated_at"(x."subject_id") when 'stock_allocation' then "better_supabase"."stock_allocation_updated_at"(x."subject_id") when 'order' then "better_supabase"."order_updated_at"(x."subject_id") when 'payment_term' then "better_supabase"."payment_term_updated_at"(x."subject_id") when 'document_delivery_preference' then "better_supabase"."document_delivery_preference_updated_at"(x."subject_id") when 'party' then "better_supabase"."party_updated_at"(x."subject_id") when 'party_contact' then "better_supabase"."party_contact_updated_at"(x."subject_id") when 'contact_method' then "better_supabase"."contact_method_updated_at"(x."subject_id") when 'party_location' then "better_supabase"."party_location_updated_at"(x."subject_id") when 'party_bank_account' then "better_supabase"."party_bank_account_updated_at"(x."subject_id") when 'quote' then "better_supabase"."quote_updated_at"(x."subject_id") when 'invoice' then "better_supabase"."invoice_updated_at"(x."subject_id") when 'credit_note' then "better_supabase"."invoice_updated_at"(x."subject_id") when 'open_item' then "better_supabase"."invoice_updated_at"(x."subject_id") when 'invoice_allocation' then "better_supabase"."invoice_updated_at"(x."subject_id") when 'due_check' then "better_supabase"."due_check_updated_at"(x."subject_id") when 'asset' then "better_supabase"."asset_updated_at"(x."subject_id") when 'asset_identifier' then "better_supabase"."asset_identifier_updated_at"(x."subject_id") when 'tax_code' then "better_supabase"."tax_code_updated_at"(x."subject_id") when 'document_template' then "better_supabase"."document_template_updated_at"(x."subject_id") when 'document_text_block' then "better_supabase"."document_text_block_updated_at"(x."subject_id") when 'customer' then "public"."import_customer_updated_at"(x."subject_id") when 'customer_row' then "public"."import_customer_updated_at"(x."subject_id") else null end), x."subject_imported_updated_at"),
+  set "subject_imported_updated_at" = coalesce((case x."entity" when 'organization_profile' then "better_supabase"."organization_profile_updated_at"(x."subject_id") when 'supplier_item' then "better_supabase"."supplier_item_updated_at"(x."subject_id") when 'product_identifier' then "better_supabase"."product_identifier_updated_at"(x."subject_id") when 'discount_group' then "better_supabase"."discount_group_updated_at"(x."subject_id") when 'discount_rule' then "better_supabase"."discount_rule_updated_at"(x."subject_id") when 'product' then "better_supabase"."product_updated_at"(x."subject_id") when 'product_category' then "better_supabase"."product_category_updated_at"(x."subject_id") when 'stock_count' then "better_supabase"."stock_count_updated_at"(x."subject_id") when 'stock_allocation' then "better_supabase"."stock_allocation_updated_at"(x."subject_id") when 'stock_serial' then "better_supabase"."stock_serial_updated_at"(x."subject_id") when 'order' then "better_supabase"."order_updated_at"(x."subject_id") when 'payment_term' then "better_supabase"."payment_term_updated_at"(x."subject_id") when 'document_delivery_preference' then "better_supabase"."document_delivery_preference_updated_at"(x."subject_id") when 'party' then "better_supabase"."party_updated_at"(x."subject_id") when 'party_contact' then "better_supabase"."party_contact_updated_at"(x."subject_id") when 'contact_method' then "better_supabase"."contact_method_updated_at"(x."subject_id") when 'party_location' then "better_supabase"."party_location_updated_at"(x."subject_id") when 'party_bank_account' then "better_supabase"."party_bank_account_updated_at"(x."subject_id") when 'quote' then "better_supabase"."quote_updated_at"(x."subject_id") when 'invoice' then "better_supabase"."invoice_updated_at"(x."subject_id") when 'credit_note' then "better_supabase"."invoice_updated_at"(x."subject_id") when 'open_item' then "better_supabase"."invoice_updated_at"(x."subject_id") when 'invoice_allocation' then "better_supabase"."invoice_updated_at"(x."subject_id") when 'due_check' then "better_supabase"."due_check_updated_at"(x."subject_id") when 'asset' then "better_supabase"."asset_updated_at"(x."subject_id") when 'asset_identifier' then "better_supabase"."asset_identifier_updated_at"(x."subject_id") when 'tax_code' then "better_supabase"."tax_code_updated_at"(x."subject_id") when 'document_template' then "better_supabase"."document_template_updated_at"(x."subject_id") when 'document_text_block' then "better_supabase"."document_text_block_updated_at"(x."subject_id") when 'customer' then "public"."import_customer_updated_at"(x."subject_id") when 'customer_row' then "public"."import_customer_updated_at"(x."subject_id") else null end), x."subject_imported_updated_at"),
       "owned_hash" = coalesce((null), x."owned_hash")
   where x."tenant_id" = rebase_import_records.tenant
     and x."source" = rebase_import_records.source
@@ -2552,6 +2564,9 @@ begin
   select * into v_run from "better_supabase"."import_runs" r where r."id" = store_import_chunk.run;
   if not found then
     raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
+  end if;
+  if v_run."staging_closed_at" is not null then
+    raise exception 'the import''s staging is closed; no more chunks are taken' using errcode = 'PT409', hint = 'IMPORT_STAGING_CLOSED';
   end if;
   if store_import_chunk.chunk is null or store_import_chunk.chunk < 0 or jsonb_typeof(store_import_chunk.items) is distinct from 'array' then
     raise exception 'a chunk has a number from 0 and an array of items' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
@@ -2658,8 +2673,9 @@ grant execute on function "better_supabase"."complete_import_chunk"(uuid, text, 
 -- One worker step: claim the chunk, write it with import_upsert_batch and mark it
 -- done, in one transaction, so a failure leaves the chunk pending for the next try.
 -- A chunk that is done answers what its batch answered; one that is missing or
--- held by another worker answers { skipped: true }; one marked failed answers
--- { failed: true, message }.
+-- held by another worker, or of a run that is not running, answers { skipped: true };
+-- one marked failed answers { failed: true, message }. A chunk whose earlier wave
+-- is still open is queued again with a delay and answers { waiting: true }.
 create or replace function "better_supabase"."process_import_chunk"(run uuid, entity text, chunk integer)
 returns jsonb
 language plpgsql
@@ -2668,6 +2684,7 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 declare
+  v_run "better_supabase"."import_runs";
   v_done jsonb;
   v_claim jsonb;
   v_result jsonb;
@@ -2683,6 +2700,23 @@ begin
     and x."chunk" = process_import_chunk.chunk and x."status" = 'failed';
   if found then
     return coalesce(v_done, '{}'::jsonb) || jsonb_build_object('failed', true);
+  end if;
+  select * into v_run from "better_supabase"."import_runs" r where r."id" = process_import_chunk.run;
+  if not found or v_run."status" <> 'running' then
+    return jsonb_build_object('skipped', true);
+  end if;
+  if coalesce((v_run."plan" ->> 'unordered')::boolean, false) is distinct from true
+    and jsonb_typeof(v_run."plan" -> 'waves') = 'array'
+    and exists (
+      select 1 from jsonb_array_elements(v_run."plan" -> 'waves') with ordinality as w(wave, n)
+      where w.wave ? process_import_chunk.entity and exists (
+        select 1 from jsonb_array_elements(v_run."plan" -> 'waves') with ordinality as earlier(wave, n)
+        cross join lateral jsonb_array_elements_text(earlier.wave) dep(entity)
+        join "better_supabase"."import_chunks" c on c."run_id" = process_import_chunk.run
+          and c."entity" = dep.entity and c."status" <> 'done'
+        where earlier.n < w.n)) then
+    perform "better_supabase"."enqueue_job"(queue => 'imports', payload => jsonb_build_object('run', process_import_chunk.run, 'entity', process_import_chunk.entity, 'chunk', process_import_chunk.chunk), delay => 10, dedupe_key => process_import_chunk.run::text || ':' || process_import_chunk.entity || ':' || process_import_chunk.chunk::text || ':wait:' || extract(epoch from clock_timestamp())::text, dedupe_running => false);
+    return jsonb_build_object('waiting', true);
   end if;
   v_claim := "better_supabase"."claim_import_chunk"(process_import_chunk.run, process_import_chunk.entity, process_import_chunk.chunk);
   if v_claim is null then
@@ -2709,13 +2743,46 @@ as $$
     'pending', count(*) filter (where x."status" = 'pending'),
     'claimed', count(*) filter (where x."status" = 'claimed'),
     'done', count(*) filter (where x."status" = 'done'),
-    'failed', count(*) filter (where x."status" = 'failed')
+    'failed', count(*) filter (where x."status" = 'failed'),
+    'stagingClosed', exists (
+      select 1 from "better_supabase"."import_runs" r
+      where r."id" = import_chunk_progress.run and r."staging_closed_at" is not null)
   )
   from "better_supabase"."import_chunks" x
   where x."run_id" = import_chunk_progress.run
 $$;
 revoke execute on function "better_supabase"."import_chunk_progress"(uuid) from public, anon, authenticated;
 grant execute on function "better_supabase"."import_chunk_progress"(uuid) to service_role;
+
+-- Marks that every chunk of a run is stored: store_import_chunk refuses new
+-- ones with IMPORT_STAGING_CLOSED, and with chunks.requireClosedStaging
+-- finish_import_run waits for it. Closing again keeps the first time; a run
+-- that is not pending or running answers IMPORT_RUN_NOT_RUNNING.
+create or replace function "better_supabase"."close_import_staging"(run uuid)
+returns timestamptz
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_run "better_supabase"."import_runs";
+begin
+  select * into v_run from "better_supabase"."import_runs" r where r."id" = close_import_staging.run for update;
+  if not found then
+    raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
+  end if;
+  if v_run."status" not in ('pending', 'running') then
+    raise exception 'the import is not running' using errcode = 'PT409', hint = 'IMPORT_RUN_NOT_RUNNING';
+  end if;
+  update "better_supabase"."import_runs" r set "staging_closed_at" = coalesce(r."staging_closed_at", now())
+  where r."id" = close_import_staging.run
+  returning r."staging_closed_at" into v_run."staging_closed_at";
+  return v_run."staging_closed_at";
+end;
+$$;
+revoke execute on function "better_supabase"."close_import_staging"(uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."close_import_staging"(uuid) to service_role;
 
 -- Writes every pending chunk of a dry run in one transaction and rolls it back
 -- at the end, so a later entity resolves the rows an earlier one would create
@@ -3342,7 +3409,9 @@ set search_path = ''
 as $$
 declare
   v_canceled integer := 0;
+  v_failed integer := 0;
   v_cleared integer;
+  v_stale "better_supabase"."import_runs";
 begin
   update "better_supabase"."import_chunks" x set "items" = null
   where x."items" is not null
@@ -3352,7 +3421,7 @@ begin
           or (r."status" = 'failed' and r."finished_at" < now() - interval '7 days'))
       or (x."status" = 'failed' and x."done_at" < now() - interval '7 days'));
   get diagnostics v_cleared = row_count;
-  return jsonb_build_object('cleared', v_cleared, 'canceled', v_canceled);
+  return jsonb_build_object('cleared', v_cleared, 'canceled', v_canceled, 'failed', v_failed);
 end;
 $$;
 revoke execute on function "better_supabase"."import_chunk_maintenance"() from public, anon, authenticated;
@@ -3777,6 +3846,15 @@ set search_path = ''
 as $$ select "better_supabase"."import_chunk_progress"($1) $$;
 revoke execute on function "api"."import_chunk_progress"(uuid) from public, anon, authenticated;
 grant execute on function "api"."import_chunk_progress"(uuid) to service_role;
+
+create or replace function "api"."close_import_staging"(run uuid)
+returns timestamptz
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."close_import_staging"($1) $$;
+revoke execute on function "api"."close_import_staging"(uuid) from public, anon, authenticated;
+grant execute on function "api"."close_import_staging"(uuid) to service_role;
 
 create or replace function "api"."process_import_dry_run"(run uuid)
 returns jsonb

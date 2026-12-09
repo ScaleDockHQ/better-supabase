@@ -2646,6 +2646,9 @@
     "message": "the import has chunks that are not done"
   },
   {
+    "code": "IMPORT_COUNT_LOCATION_DEFAULTED"
+  },
+  {
     "code": "IMPORT_CREDIT_WITHOUT_ORIGINAL",
     "message": "a negative total has no original invoice, so it stays an invoice"
   },
@@ -2717,8 +2720,19 @@
     "message": "the import is not running"
   },
   {
+    "code": "IMPORT_RUN_STALE"
+  },
+  {
     "code": "IMPORT_SERIES_DECREASE",
     "message": "the reading is below the previous one and was stored with reason import"
+  },
+  {
+    "code": "IMPORT_STAGING_CLOSED",
+    "message": "the import"
+  },
+  {
+    "code": "IMPORT_STAGING_OPEN",
+    "message": "the import"
   },
   {
     "code": "IMPORT_STATUS_MISMATCH",
@@ -3099,8 +3113,16 @@
     "message": "a serial number is already in stock"
   },
   {
+    "code": "INVENTORY_SERIAL_MOVED",
+    "message": "the serial is in stock in another bin or lot; a stock movement or transfer moves it"
+  },
+  {
     "code": "INVENTORY_SERIAL_NOT_IN_STOCK",
     "message": "a serial number isn"
+  },
+  {
+    "code": "INVENTORY_SERIAL_TAKEN",
+    "message": "another serial row of this variant already has this serial number"
   },
   {
     "code": "INVENTORY_SERIALS_REQUIRED",
@@ -3408,7 +3430,7 @@
   },
   {
     "code": "INVOICE_PURCHASE_ORDER_UNSUPPORTED",
-    "message": "purchase orders need the inventory block"
+    "message": "purchase orders need the inventory block or the app"
   },
   {
     "code": "INVOICE_QUOTE_NOT_ACCEPTED",
@@ -4069,6 +4091,10 @@
   {
     "code": "OPTION_SET_FIELD_UNKNOWN",
     "message": "this field has no option set binding"
+  },
+  {
+    "code": "OPTION_SET_FORBIDDEN",
+    "message": "not allowed to manage option sets"
   },
   {
     "code": "OPTION_SET_ITEM_IN_USE",

@@ -163,9 +163,12 @@ while they can still change the subject row
 default, `"permission"`, checks the keys alone.
 
 ```ts
-blocks: {
-  attachments: { on: { expense: { table: "expenses", idType: "uuid", upload: "subject" } } },
-},
+blocks: [
+  {
+    block: "attachments",
+    on: { expense: { table: "expenses", idType: "uuid", upload: "subject" } },
+  },
+],
 ```
 
 A subject without a tenant, such as a user's own notes, takes `tenant: false`:

@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import type { AnyBlocksConfig } from "../../../src/config/blocks.ts";
+import type { LiteLayout } from "../../support/lite-layouts.ts";
 
 import { renderBlocks } from "../../../src/sql/render.ts";
-import { liteStack } from "../../../src/testing/lite.ts";
+import { liteLayouts } from "../../support/lite-layouts.ts";
 
 const TENANT = "11111111-1111-4111-8111-111111111111";
 const ALICE = "22222222-2222-4222-8222-222222222222";
@@ -98,16 +99,78 @@ const BLOCKS: AnyBlocksConfig = {
 
 const BOOT = { timeout: 180_000 };
 
-async function run(
-  check: string,
-  names: readonly string[] = ["employees", "expenses"],
-  modules: AnyBlocksConfig = BLOCKS,
-  setup: { readonly before?: string; readonly allow?: string } = {},
-): Promise<void> {
+type Setup = { readonly before?: string; readonly allow?: string };
+
+const NAMES: readonly string[] = ["employees", "expenses"];
+
+const WITH_APPROVALS: readonly string[] = [
+  "employees",
+  "approvals",
+  "expenses",
+];
+
+const WITH_LEDGER: readonly string[] = ["ledger", "expenses"];
+
+const STANDALONE: AnyBlocksConfig = {
+  expenses: {
+    tables: { reports: null, lines: null },
+    options: { owner: "employee", standaloneApprovals: true },
+  },
+};
+
+const COMPANY: AnyBlocksConfig = {
+  expenses: {
+    tables: { reports: null, lines: null },
+    options: { owner: "employee", companyExpenses: true },
+  },
+};
+
+const CHAIN: AnyBlocksConfig = {
+  expenses: {
+    tables: { reports: null, lines: null },
+    options: {
+      owner: "employee",
+      decider: "public.chain_decider",
+      invoicedCheck: "public.invoiced",
+    },
+  },
+};
+
+const CHAIN_SETUP: Setup = {
+  before: `
+create table public.invoice_links (expense_id uuid, cancelled boolean);
+create function public.invoiced(expense_id uuid) returns boolean language sql stable as $$
+  select exists (select 1 from public.invoice_links l where l.expense_id = invoiced.expense_id and not l.cancelled)
+$$;
+create function public.chain_decider(id uuid) returns boolean language sql stable as $$
+  select auth.uid() = '${DAVE}'::uuid
+$$;`,
+};
+
+const REPORTS: AnyBlocksConfig = {
+  expenses: {
+    columns: { reports: { approval: null } },
+    options: { approvals: false },
+  },
+};
+
+const REPORTS_SETUP: Setup = {
+  allow: `${ACCESS}
+grant insert, update, delete on better_supabase.expense_reports, better_supabase.expense_lines to authenticated;
+create policy reports_client_write on better_supabase.expense_reports for update to authenticated using (true);
+create policy reports_client_insert on better_supabase.expense_reports for insert to authenticated with check (true);
+create policy lines_client_write on better_supabase.expense_lines for all to authenticated using (true);
+`,
+};
+
+const layoutOf = (
+  names: readonly string[],
+  modules: AnyBlocksConfig,
+  setup: Setup,
+): LiteLayout => {
   const files = renderBlocks(names, { modules });
 
-  await using stack = await liteStack({
-    driver: "pglite",
+  return {
     migrations: [
       ROLES,
       setup.before ?? "",
@@ -120,12 +183,25 @@ async function run(
         .filter((file) => file.kind === "data")
         .map((file) => file.contents),
       setup.allow ?? ALLOW,
-      check,
     ],
-  });
+  };
+};
 
-  expect(stack.url).not.toBe("");
-}
+// One database per layout for the file; each check is rolled back.
+const db = liteLayouts([
+  layoutOf(NAMES, BLOCKS, {}),
+  layoutOf(WITH_APPROVALS, STANDALONE, {}),
+  layoutOf(NAMES, COMPANY, {}),
+  layoutOf(NAMES, CHAIN, CHAIN_SETUP),
+  layoutOf(WITH_LEDGER, REPORTS, REPORTS_SETUP),
+]);
+
+const run = (
+  check: string,
+  names: readonly string[] = NAMES,
+  modules: AnyBlocksConfig = BLOCKS,
+  setup: Setup = {},
+): Promise<void> => db.run(layoutOf(names, modules, setup), check);
 
 describe("expense decisions", BOOT, () => {
   it("walks every allowed transition, stamps the decider and refuses the rest", async () => {
@@ -386,13 +462,8 @@ begin
   end if;
 end;
 $$;`,
-        ["employees", "approvals", "expenses"],
-        {
-          expenses: {
-            tables: { reports: null, lines: null },
-            options: { owner: "employee", standaloneApprovals: true },
-          },
-        },
+        WITH_APPROVALS,
+        STANDALONE,
       ),
     ).resolves.toBeUndefined();
   });
@@ -416,13 +487,8 @@ begin
   end if;
 end;
 $$;`,
-        ["employees", "approvals", "expenses"],
-        {
-          expenses: {
-            tables: { reports: null, lines: null },
-            options: { owner: "employee", standaloneApprovals: true },
-          },
-        },
+        WITH_APPROVALS,
+        STANDALONE,
       ),
     ).resolves.toBeUndefined();
   });
@@ -500,13 +566,8 @@ begin
   end if;
 end;
 $$;`,
-        ["employees", "expenses"],
-        {
-          expenses: {
-            tables: { reports: null, lines: null },
-            options: { owner: "employee", companyExpenses: true },
-          },
-        },
+        NAMES,
+        COMPANY,
       ),
     ).resolves.toBeUndefined();
   });
@@ -550,27 +611,9 @@ begin
   end if;
 end;
 $$;`,
-        ["employees", "expenses"],
-        {
-          expenses: {
-            tables: { reports: null, lines: null },
-            options: {
-              owner: "employee",
-              decider: "public.chain_decider",
-              invoicedCheck: "public.invoiced",
-            },
-          },
-        },
-        {
-          before: `
-create table public.invoice_links (expense_id uuid, cancelled boolean);
-create function public.invoiced(expense_id uuid) returns boolean language sql stable as $$
-  select exists (select 1 from public.invoice_links l where l.expense_id = invoiced.expense_id and not l.cancelled)
-$$;
-create function public.chain_decider(id uuid) returns boolean language sql stable as $$
-  select auth.uid() = '${DAVE}'::uuid
-$$;`,
-        },
+        NAMES,
+        CHAIN,
+        CHAIN_SETUP,
       ),
     ).resolves.toBeUndefined();
   });
@@ -628,21 +671,9 @@ begin
   ${refused("delete from better_supabase.expense_lines where report_id = v_report", "PT409", "keeps its lines")}
 end;
 $$;`,
-        ["ledger", "expenses"],
-        {
-          expenses: {
-            columns: { reports: { approval: null } },
-            options: { approvals: false },
-          },
-        },
-        {
-          allow: `${ACCESS}
-grant insert, update, delete on better_supabase.expense_reports, better_supabase.expense_lines to authenticated;
-create policy reports_client_write on better_supabase.expense_reports for update to authenticated using (true);
-create policy reports_client_insert on better_supabase.expense_reports for insert to authenticated with check (true);
-create policy lines_client_write on better_supabase.expense_lines for all to authenticated using (true);
-`,
-        },
+        WITH_LEDGER,
+        REPORTS,
+        REPORTS_SETUP,
       ),
     ).resolves.toBeUndefined();
   });

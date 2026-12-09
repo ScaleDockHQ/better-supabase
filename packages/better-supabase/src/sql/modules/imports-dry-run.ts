@@ -145,15 +145,19 @@ export function dryRunIssues(ctx: BlockSqlContext): string {
 }
 
 /** What canceling a dry run removes: its chunks, its issues and its key map. */
-export function dryRunCleanup(ctx: BlockSqlContext): string {
+export function dryRunCleanup(
+  ctx: BlockSqlContext,
+  run = "v_run",
+  id = "cancel_import_run.id",
+): string {
   const chunks = ctx.table("chunks");
   const c = (column: string): string => ctx.col("chunks", column);
 
   return `
-  if v_run.${ctx.col("runs", "dryRun")} then
-    delete from ${chunks} x where x.${c("run")} = cancel_import_run.id;
-    delete from ${ISSUES(ctx)} i where i."run_id" = cancel_import_run.id;
-    delete from ${ctx.table("dryRunKeys")} d where d.${ctx.col("dryRunKeys", "run")} = cancel_import_run.id;
+  if ${run}.${ctx.col("runs", "dryRun")} then
+    delete from ${chunks} x where x.${c("run")} = ${id};
+    delete from ${ISSUES(ctx)} i where i."run_id" = ${id};
+    delete from ${ctx.table("dryRunKeys")} d where d.${ctx.col("dryRunKeys", "run")} = ${id};
   end if;`;
 }
 

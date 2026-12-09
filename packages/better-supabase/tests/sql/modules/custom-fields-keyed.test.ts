@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import type { AnyBlocksConfig } from "../../../src/config/blocks.ts";
+import type { LiteLayout } from "../../support/lite-layouts.ts";
 
 import { modulePermissionKeys } from "../../../src/sql/introspect.ts";
 import { renderBlocks } from "../../../src/sql/render.ts";
-import { liteStack } from "../../../src/testing/lite.ts";
+import { liteLayouts } from "../../support/lite-layouts.ts";
 
 const TENANT = "11111111-1111-4111-8111-111111111111";
 const OTHER = "99999999-9999-4999-8999-999999999999";
@@ -108,41 +109,100 @@ const AS_ALICE = `perform set_config('request.jwt.claims', '{"sub":"${ALICE}","r
   perform set_config('request.jwt.claim.sub', '${ALICE}', true);
   perform set_config('request.jwt.claim.role', 'authenticated', true);`;
 
-const BOOT = { timeout: 60_000 };
-
 const sqlOf = (modules: AnyBlocksConfig = BLOCKS) =>
   renderBlocks(["custom-fields"], {
     modules,
     ownTables: { "public.attributes": "app.sql" },
   });
 
-async function run(
-  check: string,
-  files = sqlOf(),
-  allow = ALLOW,
-): Promise<void> {
-  await using stack = await liteStack({
-    driver: "pglite",
-    migrations: [
-      ROLES,
-      APP,
-      ...files
-        .filter((file) => file.kind === "schema")
-        .map((file) => file.contents),
-    ],
-    seed: [
-      ...files
-        .filter((file) => file.kind === "data")
-        .map((file) => file.contents),
-      allow,
-      check,
-    ],
-  });
+const ENTRY = BLOCKS["custom-fields"]!;
 
-  expect(stack.url).not.toBe("");
-}
+const RANKED: AnyBlocksConfig = {
+  "custom-fields": {
+    ...ENTRY,
+    columns: { values: { ...ENTRY.columns!["values"], rank: "position" } },
+    options: { layout: "keyed", rankType: "integer" },
+  },
+};
 
-describe("custom-fields keyed layout over the app's table", BOOT, () => {
+const READ_SUBJECTS = {
+  product: {
+    table: "public.products",
+    idType: "uuid",
+    permissions: { read: "product.read" },
+  },
+  asset: { table: "public.assets", idType: "uuid" },
+};
+
+const READ_MODULES: AnyBlocksConfig = {
+  "custom-fields": {
+    ...ENTRY,
+    options: { layout: "keyed", readAccess: "record" },
+  },
+};
+
+const READ_FILES = renderBlocks(["subjects", "custom-fields"], {
+  modules: READ_MODULES,
+  subjects: READ_SUBJECTS,
+  ownTables: { "public.attributes": "app.sql" },
+});
+
+const READ_DENY = ALLOW.replace(
+  "returns boolean language sql stable as $$ select true $$;",
+  () =>
+    "returns boolean language sql stable as $$ select permission not in ('product.read', 'custom_fields.read') $$;",
+);
+
+const KEYED_FILES = sqlOf({
+  "custom-fields": {
+    ...ENTRY,
+    on: {
+      product: {
+        table: "public.products",
+        idType: "uuid",
+        column: "product_id",
+        keys: { manage: "products.fields", read: "products.read" },
+      },
+      asset: { table: "public.assets", idType: "uuid", column: "asset_id" },
+    },
+  },
+});
+
+const KEYED_DENY = ALLOW.replace(
+  "returns boolean language sql stable as $$ select true $$;",
+  () =>
+    "returns boolean language sql stable as $$ select permission not in ('products.fields', 'products.read') $$;",
+);
+
+const layoutOf = (files = sqlOf(), allow = ALLOW): LiteLayout => ({
+  migrations: [
+    ROLES,
+    APP,
+    ...files
+      .filter((file) => file.kind === "schema")
+      .map((file) => file.contents),
+  ],
+  seed: [
+    ...files
+      .filter((file) => file.kind === "data")
+      .map((file) => file.contents),
+    allow,
+  ],
+});
+
+const BASE_LAYOUT = layoutOf();
+const RANKED_LAYOUT = layoutOf(sqlOf(RANKED));
+const READ_LAYOUT = layoutOf(READ_FILES, READ_DENY);
+const KEYED_LAYOUT = layoutOf(KEYED_FILES, KEYED_DENY);
+
+// One database per layout for the file, booted in beforeAll; each check runs
+// in a transaction that is rolled back.
+const db = liteLayouts([BASE_LAYOUT, RANKED_LAYOUT, READ_LAYOUT, KEYED_LAYOUT]);
+
+const run = (check: string, layout = BASE_LAYOUT): Promise<void> =>
+  db.run(layout, check);
+
+describe("custom-fields keyed layout over the app's table", () => {
   it("writes typed values into per-record columns and reads them back as labels", async () => {
     await expect(
       run(`do $$
@@ -206,15 +266,13 @@ $$;`),
   });
 
   it("refuses null subject columns outside keyed layout or without a column per record", () => {
-    const entry = BLOCKS["custom-fields"]!;
-
     expect(() =>
-      sqlOf({ "custom-fields": { ...entry, options: { layout: "inline" } } }),
+      sqlOf({ "custom-fields": { ...ENTRY, options: { layout: "inline" } } }),
     ).toThrow(/can be null only with layout "keyed"/u);
     expect(() =>
       sqlOf({
         "custom-fields": {
-          ...entry,
+          ...ENTRY,
           on: { product: { table: "public.products", idType: "uuid" } },
         },
       }),
@@ -236,17 +294,7 @@ $$;`),
   });
 
   it("ranks by an integer column of the app's own type", async () => {
-    const entry = BLOCKS["custom-fields"]!;
-
-    const modules: AnyBlocksConfig = {
-      "custom-fields": {
-        ...entry,
-        columns: { values: { ...entry.columns!["values"], rank: "position" } },
-        options: { layout: "keyed", rankType: "integer" },
-      },
-    };
-
-    const sql = sqlOf(modules)
+    const sql = sqlOf(RANKED)
       .map((file) => file.contents)
       .join("\n");
 
@@ -286,7 +334,7 @@ begin
   end if;
 end;
 $$;`,
-        sqlOf(modules),
+        RANKED_LAYOUT,
       ),
     ).resolves.toBeUndefined();
   });
@@ -306,39 +354,11 @@ $$;`,
   });
 
   it("reads values by the record's own read check, else the tenant read key, with readAccess record", async () => {
-    const entry = BLOCKS["custom-fields"]!;
-
-    const subjects = {
-      product: {
-        table: "public.products",
-        idType: "uuid",
-        permissions: { read: "product.read" },
-      },
-      asset: { table: "public.assets", idType: "uuid" },
-    };
-
-    const modules: AnyBlocksConfig = {
-      "custom-fields": {
-        ...entry,
-        options: { layout: "keyed", readAccess: "record" },
-      },
-    };
-
-    const files = renderBlocks(["subjects", "custom-fields"], {
-      modules,
-      subjects,
-      ownTables: { "public.attributes": "app.sql" },
-    });
+    const files = READ_FILES;
 
     const sql = files.map((file) => file.contents).join("\n");
 
     expect(sql).toContain('can_subject"(get_field_values.subject_type');
-
-    const deny = ALLOW.replace(
-      "returns boolean language sql stable as $$ select true $$;",
-      () =>
-        "returns boolean language sql stable as $$ select permission not in ('product.read', 'custom_fields.read') $$;",
-    );
 
     await expect(
       run(
@@ -365,38 +385,16 @@ begin
   end if;
 end;
 $$;`,
-        files,
-        deny,
+        READ_LAYOUT,
       ),
     ).resolves.toBeUndefined();
   });
 
   it("checks a record type's own keys and the module's keys for the rest", async () => {
-    const entry = BLOCKS["custom-fields"]!;
-
-    const files = sqlOf({
-      "custom-fields": {
-        ...entry,
-        on: {
-          product: {
-            table: "public.products",
-            idType: "uuid",
-            column: "product_id",
-            keys: { manage: "products.fields", read: "products.read" },
-          },
-          asset: { table: "public.assets", idType: "uuid", column: "asset_id" },
-        },
-      },
-    });
+    const files = KEYED_FILES;
 
     expect(files.map((file) => file.contents).join("\n")).toContain(
       "case set_field_value.subject_type when 'product' then",
-    );
-
-    const deny = ALLOW.replace(
-      "returns boolean language sql stable as $$ select true $$;",
-      () =>
-        "returns boolean language sql stable as $$ select permission not in ('products.fields', 'products.read') $$;",
     );
 
     await expect(
@@ -438,14 +436,13 @@ begin
   end if;
 end;
 $$;`,
-        files,
-        deny,
+        KEYED_LAYOUT,
       ),
     ).resolves.toBeUndefined();
     expect(() =>
       sqlOf({
         "custom-fields": {
-          ...entry,
+          ...ENTRY,
           on: {
             product: {
               table: "public.products",

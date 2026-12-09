@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import type { AnyBlocksConfig } from "../../../src/config/blocks.ts";
+import type { LiteLayout } from "../../support/lite-layouts.ts";
 
 import { renderBlocks } from "../../../src/sql/render.ts";
-import { liteStack } from "../../../src/testing/lite.ts";
+import { liteLayouts } from "../../support/lite-layouts.ts";
 
 const TENANT = "11111111-1111-4111-8111-111111111111";
 const ALICE = "22222222-2222-4222-8222-222222222222";
@@ -67,11 +68,7 @@ const BOOT = { timeout: 90_000 };
 const render = (modules: AnyBlocksConfig, names: readonly string[] = NAMES) =>
   renderBlocks(names, { modules });
 
-async function run(
-  check: string,
-  blocks: AnyBlocksConfig = BLOCKS,
-  allow: string = ALLOW,
-): Promise<void> {
+const layoutOf = (blocks: AnyBlocksConfig, allow: string): LiteLayout => {
   const files = render(blocks).map((file) => ({
     ...file,
     contents: file.contents
@@ -85,8 +82,7 @@ async function run(
       ),
   }));
 
-  await using stack = await liteStack({
-    driver: "pglite",
+  return {
     migrations: [
       ROLES,
       ...files
@@ -98,12 +94,41 @@ async function run(
         .filter((file) => file.kind === "data")
         .map((file) => file.contents),
       allow,
-      check,
     ],
-  });
+  };
+};
 
-  expect(stack.url).not.toBe("");
-}
+const WRITER_BLOCKS: AnyBlocksConfig = {
+  ...BLOCKS,
+  "time-entries": {
+    options: {
+      owner: "employee",
+      policy: MANAGER,
+      overlap: "allow",
+      writer: "public.writes_time_for",
+    },
+  },
+};
+
+const WRITER_ALLOW = `${ALLOW}
+create or replace function better_supabase.can(scope text, scope_id uuid, permission text)
+returns boolean language sql stable as $$ select permission <> 'time_entries.manage' $$;
+create or replace function public.writes_time_for(tenant uuid, owner uuid)
+returns boolean language sql stable as $$
+  select case when owner = '${DANA_EMPLOYEE}' then auth.uid() = '${BOB}' end
+$$;`;
+
+// One database per layout for the file; each check is rolled back.
+const db = liteLayouts([
+  layoutOf(BLOCKS, ALLOW),
+  layoutOf(WRITER_BLOCKS, WRITER_ALLOW),
+]);
+
+const run = (
+  check: string,
+  blocks: AnyBlocksConfig = BLOCKS,
+  allow: string = ALLOW,
+): Promise<void> => db.run(layoutOf(blocks, allow), check);
 
 const sqlOf = (modules: AnyBlocksConfig, names: readonly string[]): string =>
   render(modules, names)
@@ -388,26 +413,6 @@ $$;`),
     });
 
     it("lets options.writer submit and change another employee's time without the manage permission", async () => {
-      const blocks: AnyBlocksConfig = {
-        ...BLOCKS,
-        "time-entries": {
-          options: {
-            owner: "employee",
-            policy: MANAGER,
-            overlap: "allow",
-            writer: "public.writes_time_for",
-          },
-        },
-      };
-
-      const allow = `${ALLOW}
-create or replace function better_supabase.can(scope text, scope_id uuid, permission text)
-returns boolean language sql stable as $$ select permission <> 'time_entries.manage' $$;
-create or replace function public.writes_time_for(tenant uuid, owner uuid)
-returns boolean language sql stable as $$
-  select case when owner = '${DANA_EMPLOYEE}' then auth.uid() = '${BOB}' end
-$$;`;
-
       await expect(
         run(
           `do $$
@@ -435,8 +440,8 @@ begin
   end;
 end;
 $$;`,
-          blocks,
-          allow,
+          WRITER_BLOCKS,
+          WRITER_ALLOW,
         ),
       ).resolves.toBeUndefined();
     });

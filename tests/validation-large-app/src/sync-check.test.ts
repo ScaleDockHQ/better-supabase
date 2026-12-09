@@ -237,6 +237,7 @@ describe.skipIf(!live)("doctor on the installed fixture", () => {
           "large_app.import_runs.lease_expires_at",
           "large_app.import_runs.outcome",
           "large_app.import_runs.plan",
+          "large_app.import_runs.staging_closed_at",
           "large_app.notification_recipients.snoozed_until",
         ],
         // Two foreign keys to one table whose first columns differ.
