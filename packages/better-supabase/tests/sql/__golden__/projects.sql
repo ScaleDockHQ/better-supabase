@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_186_projects.sql
 -- better-supabase module: projects
 -- @bsb-block projects@1 managed
--- @bsb-hash sha256:7cde45beeca7c72bb72f394deca450d503d4b5a46b7f74be2294d3b83183800f
+-- @bsb-hash sha256:03b987ffa3f338487ec427a32cb0d8859befdef8345e5ecb3d36178659090266
 -- Project updates with a health snapshot, and initiatives that group projects. Tasks owns the project, milestone and iteration rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -183,6 +183,9 @@ $$;
 revoke execute on function "better_supabase"."page_initiatives"(uuid) from public, anon;
 grant execute on function "better_supabase"."page_initiatives"(uuid) to authenticated, service_role;
 
+-- Archives an initiative (archived true) or restores it (false). Setting the
+-- flag records initiative.archived and clearing it initiative.restored; a call
+-- that leaves the flag as it was records nothing.
 create or replace function "better_supabase"."archive_initiative"(initiative uuid, archived boolean)
 returns boolean
 language plpgsql
@@ -191,10 +194,14 @@ set search_path = ''
 as $$
 declare
   v_row "better_supabase"."initiatives";
+  v_was boolean;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
+  select x."archived_at" is not null into v_was from "better_supabase"."initiatives" x
+  where x."id" = archive_initiative.initiative and coalesce(better_supabase.can('tenant', x."tenant_id", 'initiatives.manage'), false)
+  for update;
   update "better_supabase"."initiatives" x set
     "archived_at" = case when archive_initiative.archived then coalesce(x."archived_at", now()) end,
     "updated_at" = now()
@@ -203,7 +210,11 @@ begin
   if v_row."id" is null then
     return false;
   end if;
-  null;
+  if archive_initiative.archived and not v_was then
+    null;
+  elsif not archive_initiative.archived and v_was then
+    null;
+  end if;
   return true;
 end;
 $$;
@@ -277,7 +288,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_186_projects.sql
 -- better-supabase module: projects
 -- @bsb-block projects@1 managed
--- @bsb-hash sha256:73ae0f8b82601ec7381e6f898d89ce152a16156dc84e667388dd73b63eae8b55
+-- @bsb-hash sha256:31658df99251a6c6cc699efb8ca968c27dc4ee54c7086cab35943de313772387
 -- Project updates with a health snapshot, and initiatives that group projects. Tasks owns the project, milestone and iteration rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -464,6 +475,9 @@ $$;
 revoke execute on function "better_supabase"."page_initiatives"(uuid) from public, anon;
 grant execute on function "better_supabase"."page_initiatives"(uuid) to authenticated, service_role;
 
+-- Archives an initiative (archived true) or restores it (false). Setting the
+-- flag records initiative.archived and clearing it initiative.restored; a call
+-- that leaves the flag as it was records nothing.
 create or replace function "better_supabase"."archive_initiative"(initiative uuid, archived boolean)
 returns boolean
 language plpgsql
@@ -472,10 +486,14 @@ set search_path = ''
 as $$
 declare
   v_row "better_supabase"."initiatives";
+  v_was boolean;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
+  select x."archived_at" is not null into v_was from "better_supabase"."initiatives" x
+  where x."id" = archive_initiative.initiative and coalesce(better_supabase.can('tenant', x."tenant_id", 'initiatives.manage'), false)
+  for update;
   update "better_supabase"."initiatives" x set
     "archived_at" = case when archive_initiative.archived then coalesce(x."archived_at", now()) end,
     "updated_at" = now()
@@ -484,7 +502,11 @@ begin
   if v_row."id" is null then
     return false;
   end if;
-  perform "better_supabase".emit_event('initiative.archived', jsonb_build_object('organizationId', v_row."tenant_id", 'initiativeId', v_row."id", 'subjectType', 'initiative', 'subjectId', v_row."id"::text, 'name', v_row."name", 'actorId', auth.uid(), 'actorKind', null, 'actorName', null), 'initiatives/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/projects');
+  if archive_initiative.archived and not v_was then
+    perform "better_supabase".emit_event('initiative.archived', jsonb_build_object('organizationId', v_row."tenant_id", 'initiativeId', v_row."id", 'subjectType', 'initiative', 'subjectId', v_row."id"::text, 'name', v_row."name", 'actorId', auth.uid(), 'actorKind', null, 'actorName', null), 'initiatives/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/projects');
+  elsif not archive_initiative.archived and v_was then
+    perform "better_supabase".emit_event('initiative.restored', jsonb_build_object('organizationId', v_row."tenant_id", 'initiativeId', v_row."id", 'subjectType', 'initiative', 'subjectId', v_row."id"::text, 'name', v_row."name", 'actorId', auth.uid(), 'actorKind', null, 'actorName', null), 'initiatives/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/projects');
+  end if;
   return true;
 end;
 $$;
@@ -570,7 +592,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_186_projects.sql
 -- better-supabase module: projects
 -- @bsb-block projects@1 managed
--- @bsb-hash sha256:1060837f563fffa9efdc672961b9543d9b4a07559c1f7f2c7db08fdfd6fb5965
+-- @bsb-hash sha256:cb2b036496dc2d583fca78dc4892ee864d2b2e0002cb0cd500b0d3947fefcd19
 -- Project updates with a health snapshot, and initiatives that group projects. Tasks owns the project, milestone and iteration rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -757,6 +779,9 @@ $$;
 revoke execute on function "app_private"."page_initiatives"(uuid) from public, anon;
 grant execute on function "app_private"."page_initiatives"(uuid) to authenticated, service_role;
 
+-- Archives an initiative (archived true) or restores it (false). Setting the
+-- flag records initiative.archived and clearing it initiative.restored; a call
+-- that leaves the flag as it was records nothing.
 create or replace function "app_private"."archive_initiative"(initiative uuid, archived boolean)
 returns boolean
 language plpgsql
@@ -765,10 +790,14 @@ set search_path = ''
 as $$
 declare
   v_row "app_private"."initiatives";
+  v_was boolean;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
+  select x."archived_at" is not null into v_was from "app_private"."initiatives" x
+  where x."id" = archive_initiative.initiative and coalesce(better_supabase.can('tenant', x."tenant_id", 'initiatives.manage'), false)
+  for update;
   update "app_private"."initiatives" x set
     "archived_at" = case when archive_initiative.archived then coalesce(x."archived_at", now()) end,
     "updated_at" = now()
@@ -777,7 +806,11 @@ begin
   if v_row."id" is null then
     return false;
   end if;
-  null;
+  if archive_initiative.archived and not v_was then
+    null;
+  elsif not archive_initiative.archived and v_was then
+    null;
+  end if;
   return true;
 end;
 $$;
@@ -851,7 +884,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_186_projects.sql
 -- better-supabase module: projects
 -- @bsb-block projects@1 managed
--- @bsb-hash sha256:3ac0c7bec26010af47238e689814c48c5dd175ce3053a0144750a0da5076e2f4
+-- @bsb-hash sha256:97e13711687fd59af75ee0946d0ce977ebc0d96eb727d992ba5033a68a2b387b
 -- Project updates with a health snapshot, and initiatives that group projects. Tasks owns the project, milestone and iteration rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1033,6 +1066,9 @@ $$;
 revoke execute on function "better_supabase"."page_initiatives"(uuid) from public, anon;
 grant execute on function "better_supabase"."page_initiatives"(uuid) to authenticated, service_role;
 
+-- Archives an initiative (archived true) or restores it (false). Setting the
+-- flag records initiative.archived and clearing it initiative.restored; a call
+-- that leaves the flag as it was records nothing.
 create or replace function "better_supabase"."archive_initiative"(initiative uuid, archived boolean)
 returns boolean
 language plpgsql
@@ -1041,10 +1077,14 @@ set search_path = ''
 as $$
 declare
   v_row "better_supabase"."initiatives";
+  v_was boolean;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
+  select x."archived_at" is not null into v_was from "better_supabase"."initiatives" x
+  where x."id" = archive_initiative.initiative and coalesce(better_supabase.can('tenant', x."tenant_id", 'initiatives.manage'), false)
+  for update;
   update "better_supabase"."initiatives" x set
     "archived_at" = case when archive_initiative.archived then coalesce(x."archived_at", now()) end,
     "updated_at" = now()
@@ -1053,7 +1093,11 @@ begin
   if v_row."id" is null then
     return false;
   end if;
-  null;
+  if archive_initiative.archived and not v_was then
+    null;
+  elsif not archive_initiative.archived and v_was then
+    null;
+  end if;
   return true;
 end;
 $$;
@@ -1206,7 +1250,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_186_projects.sql
 -- better-supabase module: projects
 -- @bsb-block projects@1 managed
--- @bsb-hash sha256:133f6c669e1a569782495a481fa99118c5e08f282be9b28d3b90fe14f71dab0a
+-- @bsb-hash sha256:9bc2e23aa99e14f9e6b4c2bfc81d8b081bab014ad751c208e8d6274542c7029c
 -- Project updates with a health snapshot, and initiatives that group projects. Tasks owns the project, milestone and iteration rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1384,6 +1428,9 @@ $$;
 revoke execute on function "better_supabase"."page_initiatives"(uuid) from public, anon;
 grant execute on function "better_supabase"."page_initiatives"(uuid) to authenticated, service_role;
 
+-- Archives an initiative (archived true) or restores it (false). Setting the
+-- flag records initiative.archived and clearing it initiative.restored; a call
+-- that leaves the flag as it was records nothing.
 create or replace function "better_supabase"."archive_initiative"(initiative uuid, archived boolean)
 returns boolean
 language plpgsql
@@ -1392,10 +1439,14 @@ set search_path = ''
 as $$
 declare
   v_row "better_supabase"."initiatives";
+  v_was boolean;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
+  select x."archived_at" is not null into v_was from "better_supabase"."initiatives" x
+  where x."id" = archive_initiative.initiative and coalesce(better_supabase.can('tenant', x."tenant_id", 'initiatives.manage'), false)
+  for update;
   update "better_supabase"."initiatives" x set
     "archived_at" = case when archive_initiative.archived then coalesce(x."archived_at", now()) end,
     "updated_at" = now()
@@ -1404,7 +1455,11 @@ begin
   if v_row."id" is null then
     return false;
   end if;
-  null;
+  if archive_initiative.archived and not v_was then
+    null;
+  elsif not archive_initiative.archived and v_was then
+    null;
+  end if;
   return true;
 end;
 $$;
@@ -1478,7 +1533,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_186_projects.sql
 -- better-supabase module: projects
 -- @bsb-block projects@1 managed
--- @bsb-hash sha256:8595f689c1a1c5c8ae74d31e87eaa5534f2aef8bf90e50a78fe5e279d217dc72
+-- @bsb-hash sha256:645261b6d3af0427b2f3e8542c3b0695005c0a5397532f181ec9de111d3e0783
 -- Project updates with a health snapshot, and initiatives that group projects. Tasks owns the project, milestone and iteration rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1660,6 +1715,9 @@ $$;
 revoke execute on function "better_supabase"."page_initiatives"(uuid) from public, anon;
 grant execute on function "better_supabase"."page_initiatives"(uuid) to authenticated, service_role;
 
+-- Archives an initiative (archived true) or restores it (false). Setting the
+-- flag records initiative.archived and clearing it initiative.restored; a call
+-- that leaves the flag as it was records nothing.
 create or replace function "better_supabase"."archive_initiative"(initiative uuid, archived boolean)
 returns boolean
 language plpgsql
@@ -1668,10 +1726,14 @@ set search_path = ''
 as $$
 declare
   v_row "better_supabase"."initiatives";
+  v_was boolean;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
+  select x."archived_at" is not null into v_was from "better_supabase"."initiatives" x
+  where x."id" = archive_initiative.initiative and coalesce(better_supabase.can('tenant', x."org_id", 'initiatives.manage'), false)
+  for update;
   update "better_supabase"."initiatives" x set
     "archived_at" = case when archive_initiative.archived then coalesce(x."archived_at", now()) end,
     "updated_at" = now()
@@ -1680,7 +1742,11 @@ begin
   if v_row."id" is null then
     return false;
   end if;
-  null;
+  if archive_initiative.archived and not v_was then
+    null;
+  elsif not archive_initiative.archived and v_was then
+    null;
+  end if;
   return true;
 end;
 $$;

@@ -5537,6 +5537,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "initiative.archived",
         "initiative.created",
         "initiative.deleted",
+        "initiative.restored",
         "initiative.updated",
         "project_update.created"
       ],

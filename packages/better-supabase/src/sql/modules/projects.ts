@@ -38,6 +38,7 @@ const EVENTS: BlockSqlEvents<ProjectsEvents> = {
   "initiative.created": { subject: "initiatives", payload: [...INITIATIVE] },
   "initiative.updated": { subject: "initiatives", payload: [...INITIATIVE] },
   "initiative.archived": { subject: "initiatives", payload: [...INITIATIVE] },
+  "initiative.restored": { subject: "initiatives", payload: [...INITIATIVE] },
   "initiative.deleted": { subject: "initiatives", payload: [...INITIATIVE] },
 };
 
@@ -351,6 +352,9 @@ as $$
 $$;
 ${userGrant(`${ctx.fn("page_initiatives")}(${ctx.idType})`)}
 
+-- Archives an initiative (archived true) or restores it (false). Setting the
+-- flag records initiative.archived and clearing it initiative.restored; a call
+-- that leaves the flag as it was records nothing.
 create or replace function ${ctx.fn("archive_initiative")}(initiative uuid, archived boolean)
 returns boolean
 language plpgsql
@@ -359,7 +363,11 @@ set search_path = ''
 as $$
 declare
   v_row ${ctx.table("initiatives")};
+  v_was boolean;
 begin
+  select x.${i("archivedAt")} is not null into v_was from ${ctx.table("initiatives")} x
+  where x.${i("id")} = archive_initiative.initiative and ${can(`x.${i("tenant")}`)}
+  for update;
   update ${ctx.table("initiatives")} x set
     ${i("archivedAt")} = case when archive_initiative.archived then coalesce(x.${i("archivedAt")}, now()) end,
     ${i("updatedAt")} = now()
@@ -368,14 +376,25 @@ begin
   if v_row.${i("id")} is null then
     return false;
   end if;
-  ${ctx.record({
-    type: "initiative.archived",
-    payload: `jsonb_build_object('organizationId', v_row.${i("tenant")}, 'initiativeId', v_row.${i("id")}, 'subjectType', ${initiativeType}, 'subjectId', v_row.${i("id")}::text, 'name', v_row.${i("name")}${actor})`,
-    subject: `'initiatives/' || v_row.${i("id")}::text`,
-    tenant: `v_row.${i("tenant")}::text`,
-    row: "v_row",
-    audit: false,
-  })}
+  if archive_initiative.archived and not v_was then
+    ${ctx.record({
+      type: "initiative.archived",
+      payload: `jsonb_build_object('organizationId', v_row.${i("tenant")}, 'initiativeId', v_row.${i("id")}, 'subjectType', ${initiativeType}, 'subjectId', v_row.${i("id")}::text, 'name', v_row.${i("name")}${actor})`,
+      subject: `'initiatives/' || v_row.${i("id")}::text`,
+      tenant: `v_row.${i("tenant")}::text`,
+      row: "v_row",
+      audit: false,
+    })}
+  elsif not archive_initiative.archived and v_was then
+    ${ctx.record({
+      type: "initiative.restored",
+      payload: `jsonb_build_object('organizationId', v_row.${i("tenant")}, 'initiativeId', v_row.${i("id")}, 'subjectType', ${initiativeType}, 'subjectId', v_row.${i("id")}::text, 'name', v_row.${i("name")}${actor})`,
+      subject: `'initiatives/' || v_row.${i("id")}::text`,
+      tenant: `v_row.${i("tenant")}::text`,
+      row: "v_row",
+      audit: false,
+    })}
+  end if;
   return true;
 end;
 $$;

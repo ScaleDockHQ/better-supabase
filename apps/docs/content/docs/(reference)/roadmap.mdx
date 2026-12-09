@@ -59,10 +59,9 @@ improvements, investigations and work that waits on someone outside the code.
    handlers ship in a few blocks only (tasks, deals, ai-files and memory have
    `expectedVersion`; about 23 of 196 block folders take `idempotencyKey`).
    Decide the scope in an ADR before a rollout. Large.
-9. **Archive event gaps.** `archive_initiative` in the projects block records
-   `initiative.archived` when it clears the flag and has no restore event or
-   client method; shift templates, the medications catalog, compliance
-   policies and accounting accounts record no archive event; and
+9. **Archive event gaps.** Shift templates, the medications catalog,
+   compliance policies and accounting accounts record no archive event; the
+   projects block has no client method to archive or restore an initiative; and
    `blocks/name-registry.generated.ts` still lists dropped `delete_*` names.
    [ADR 1293](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/1293-archive-restore-and-purge.md) has the details. Small
    to medium.

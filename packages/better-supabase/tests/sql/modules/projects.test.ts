@@ -76,4 +76,28 @@ end;
 $$;`),
     ).resolves.toBeUndefined();
   });
+
+  it("records initiative.archived when the flag is set and initiative.restored when it clears", async () => {
+    await expect(
+      run(`do $$
+declare
+  v_id uuid;
+  v_events text[];
+begin
+  ${SERVICE}
+  v_id := (better_supabase.save_initiative('${TENANT}', null, '{"name": "Launch"}') ->> 'id')::uuid;
+  perform better_supabase.archive_initiative(v_id, true);
+  perform better_supabase.archive_initiative(v_id, true);
+  perform better_supabase.archive_initiative(v_id, false);
+  perform better_supabase.archive_initiative(v_id, false);
+  -- One transaction: every event has the same time, so compare them sorted.
+  select array_agg(e.type order by e.type) into v_events
+  from better_supabase.outbox_events e where e.type like 'initiative.%';
+  if v_events is distinct from array['initiative.archived', 'initiative.created', 'initiative.restored'] then
+    raise exception 'events %', v_events;
+  end if;
+end;
+$$;`),
+    ).resolves.toBeUndefined();
+  });
 });
