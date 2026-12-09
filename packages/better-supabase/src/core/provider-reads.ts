@@ -7,7 +7,7 @@ import type { Condition, Operation, SelectOp } from "../ir/types.ts";
 import type { TableMeta } from "../schema/types.ts";
 import type { Plugin } from "./plugin.ts";
 
-import { invalidRequest } from "../ir/build.ts";
+import { dbError, DbException } from "./errors.ts";
 import { definePlugin } from "./plugin.ts";
 
 /** The parts of a provider the plugin reads. */
@@ -25,6 +25,10 @@ const DEFAULT_ARGS = {
 
 /** The column rows carry the caller's per-field decisions in. */
 export const ROW_FIELDS_KEY = "fields";
+
+function invalidRequest(message: string, table: string): never {
+  throw new DbException(dbError("invalid_request", message, { table }));
+}
 
 /** `schema.table`, with `public` for a bare name. */
 function qualified(name: string): string {

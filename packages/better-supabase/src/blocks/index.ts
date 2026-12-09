@@ -246,6 +246,10 @@ export type {
   EntitySurface,
 } from "./entity-surface.ts";
 
+export { providerReads, ROW_FIELDS_KEY } from "../core/provider-reads.ts";
+
+export type { ProviderReadsSource } from "../core/provider-reads.ts";
+
 export { entityFlagHooks, entityPlanHooks } from "./entity-flags.ts";
 
 export type { EntityFlagCheck, EntityPlanCheck } from "./entity-flags.ts";
