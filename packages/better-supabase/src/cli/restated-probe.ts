@@ -6,6 +6,7 @@ import type {
 
 import { subjectsOf } from "../config/index.ts";
 import { renderBlocks, SQL_MODULES } from "../sql/index.ts";
+import { withHeldRenders } from "./cache/memo-backend.ts";
 import { withLayoutSession } from "./sql-layout.ts";
 import { layoutFor } from "./sql/providers.ts";
 
@@ -407,7 +408,9 @@ export async function probeRestated(
   config: ResolvedConfig,
   options: { readonly budgetMs?: number } = {},
 ): Promise<RestatedEntry[]> {
-  return withLayoutSession(() => probeWithin(config, options.budgetMs));
+  return withLayoutSession(() =>
+    withHeldRenders(() => probeWithin(config, options.budgetMs)),
+  );
 }
 
 async function probeWithin(

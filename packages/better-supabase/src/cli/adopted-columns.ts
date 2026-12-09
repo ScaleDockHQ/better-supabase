@@ -4,7 +4,7 @@ import type { BlockSqlContext, BlockSqlLayout } from "../sql/index.ts";
 import {
   isMemoized,
   memoized,
-  moduleBody,
+  moduleBodyCached,
   moduleContext,
   SQL_MODULES,
 } from "../sql/index.ts";
@@ -82,7 +82,7 @@ const configuredTexts = (
 ): string[] =>
   Object.keys(modules).map((name) =>
     rendered(() =>
-      moduleBody(name, {
+      moduleBodyCached(name, {
         modules,
         ...(ownTables === undefined ? {} : { ownTables }),
         ...(subjects === undefined ? {} : { subjects }),
