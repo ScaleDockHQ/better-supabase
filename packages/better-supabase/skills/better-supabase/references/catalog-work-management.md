@@ -157,9 +157,9 @@ Service levels on any registered record: first response, next response and resol
 - Client: `slaBlock` from `better-supabase/blocks/sla`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `subjects`
-- Works with: `outbox`, `notifications`, `tasks`, `subjects`
-- Entities: `sla_policy`
-- Tables: `sla_policies`
+- Works with: `outbox`, `notifications`, `tasks`, `automations`, `subjects`
+- Entities: `sla_policy`, `sla_calendar`
+- Tables: `sla_policies`, `sla_calendars`
 - Permission keys: `sla.read`, `sla.manage`
 - Events (`SlaEvents`): `sla.breached`, `sla.completed`, `sla.escalated`, `sla.warned`
 
@@ -233,7 +233,7 @@ Queues of members that pick an owner for new leads, deals or tickets: round robi
 - Client: `assignmentBlock` from `better-supabase/blocks/assignment`
 - Modes: `managed`
 - Requires: `memberships`, `permissions`, `automations`
-- Works with: `outbox`, `data-lifecycle`
+- Works with: `outbox`, `data-lifecycle`, `leave`, `tasks`
 - Entities: `assignment_queue`
 - Tables: `assignment_queues`
 - Permission keys: `assignment.read`, `assignment.manage`, `assignment.assign`
