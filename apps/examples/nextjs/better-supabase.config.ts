@@ -1,3 +1,4 @@
+/* oxlint-disable eslint/max-lines -- the pipeline field scope adds five lines past the limit. 1 finding. */
 import { driveSubject } from "better-supabase/blocks/drive";
 import { defineConfig } from "better-supabase/config";
 import { factories } from "better-supabase/generators/factories";
@@ -960,8 +961,15 @@ export default defineConfig({
     },
     { block: "saved-views", tables: { views: "shared_views" } },
     "sla",
-    // Encrypted definitions and sensitive values are audited when read.
-    { block: "custom-fields", options: { auditReads: true } },
+    // Encrypted definitions and sensitive values are audited when read. A field
+    // scoped to one pipeline applies only to that pipeline's deals.
+    {
+      block: "custom-fields",
+      options: {
+        auditReads: true,
+        scopes: { deal: { pipeline: "pipeline_id" } },
+      },
+    },
     // `work.setState` writes through a definer function: bulk rows run as the
     // caller, and the work items table is read-only for `authenticated`.
     {

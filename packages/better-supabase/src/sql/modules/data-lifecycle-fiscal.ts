@@ -212,7 +212,7 @@ export function fiscalEntries(ctx: BlockSqlContext): readonly FiscalEntry[] {
 }
 
 /**
- * Fiscal retention (ADR 1327): which rows the installed modules must keep, for
+ * Fiscal retention (ADR 1328): which rows the installed modules must keep, for
  * how long, and the archive an organization purge leaves behind.
  */
 export function fiscalSql(ctx: BlockSqlContext): string {

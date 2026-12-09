@@ -66,6 +66,18 @@ export function packsOn(ctx: BlockSqlContext): boolean {
   );
 }
 
+/**
+ * Whether definitions can be scoped to a parent record: the normalized layout
+ * and a definitions table that has both scope columns.
+ */
+export function scopesOn(ctx: BlockSqlContext): boolean {
+  return (
+    ctx.text("layout", "normalized") === "normalized" &&
+    ctx.has("definitions", "scopeType") &&
+    ctx.has("definitions", "scopeId")
+  );
+}
+
 /** The column the entity values add to `field_values`, as the block names it. */
 export const FIELD_VALUE_ENTITY_COLUMN = "legal_entity_id";
 
@@ -221,6 +233,12 @@ export interface FieldValueImportParts {
    * `value`.
    */
   readonly seal: (value: string) => string;
+  /**
+   * The statement that raises `IMPORT_ITEM_INVALID` when definition
+   * `v_definition` is scoped to another parent than record
+   * `v_type`/`v_subject`'s.
+   */
+  readonly scope: (definition: string, type: string, id: string) => string;
   /** The `field_value.set` record statement for `v_row`. */
   readonly record: string;
 }
@@ -347,6 +365,7 @@ begin
     ${fail("IMPORT_ITEM_INVALID", "the value doesn't match the field's format", "22023")}
   end if;
 
+  ${parts.scope("v_definition", "v_type", "v_subject")}
   select y.${v("id")} into v_row from ${values} y
   where y.${v("tenant")} = v_tenant and y.${v("subjectType")} = v_type and y.${v("subjectId")} = v_subject and y.${v("definition")} = v_definition${
     entityOn

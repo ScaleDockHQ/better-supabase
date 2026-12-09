@@ -585,7 +585,13 @@ export const DEALS: BlockSqlDefinition = {
   requires: ["memberships", "permissions", "subjects", "pipelines"],
   // The pipelines module binds the deals table, so the table comes first.
   before: "pipelines",
-  integrates: ["outbox", "notifications", "numbering", "activities"],
+  integrates: [
+    "outbox",
+    "notifications",
+    "numbering",
+    "activities",
+    "custom-fields",
+  ],
   target: "schema",
   modes: ["managed", "custom"],
   version: 1,

@@ -5,6 +5,7 @@ export {
   type FieldDefinition,
   type FieldEntityScope,
   type FieldPackInstall,
+  type FieldScope,
   type FieldDefinitionDetail,
   type FieldValue,
   type SetFieldInput,
@@ -27,3 +28,5 @@ export {
   type FieldPack,
   type FieldPackField,
 } from "./pack.ts";
+
+export { fieldValueItems, type FieldValueMapping } from "./import-mapping.ts";

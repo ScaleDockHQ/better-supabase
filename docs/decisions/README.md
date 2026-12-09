@@ -704,6 +704,7 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1327](1327-provider-entries-for-field-writes-logged-reads-and-plans.md)             | Add provider entries for field writes, logged reads and plans                                                                                                                              |
 | [1328](1328-keep-fiscal-rows-through-erasure-and-organization-deletion.md)           | Fiscal rows stay through erasure and organization deletion: a stored `retain_until`, anonymized personal columns and a fiscal archive                                                      |
 | [1329](1329-bank-feed-provider-port-and-consent-renewal.md)                          | A versioned bank feed provider port links accounts, renews consents and pages transactions; the dedupe also spans files and feeds                                                          |
+| [1330](1330-custom-fields-scope-filters-and-imports.md)                              | Custom fields scope to a parent, filter and sort lists, and map from import columns                                                                                                        |
 
 ## Archive
 

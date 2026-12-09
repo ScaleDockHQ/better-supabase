@@ -73,6 +73,14 @@ export interface FieldEntityScope {
   readonly legalEntity?: string;
 }
 
+/** A parent record a field is scoped to (ADR 1330). */
+export interface FieldScope {
+  /** The scope type the record type declares in `on.<type>.scopes`. */
+  readonly type: string;
+  /** The parent's id, such as a pipeline id. */
+  readonly id: string;
+}
+
 export interface FieldDefinition {
   readonly id: string;
 }
@@ -99,6 +107,12 @@ export interface FieldDefinitionDetail extends FieldDefinition {
   /** The field pack that installed the definition, if one did. */
   readonly pack?: string;
   readonly packVersion?: number;
+  /**
+   * The parent the field is scoped to, such as `{ type: "pipeline", id }`; the
+   * field applies only to records of that parent. Absent for a tenant-wide
+   * field.
+   */
+  readonly scope?: FieldScope;
   /**
    * When the field was archived; `page` leaves archived fields out unless the
    * `archived` filter is set.
@@ -172,6 +186,25 @@ export interface CustomFields {
    * Needs `custom_fields.manage`.
    */
   archiveDefinition(id: string): AsyncResult<FieldDefinition>;
+  /**
+   * Scopes a field to one parent record, such as one pipeline or one project,
+   * so it applies only to the records of that parent; `null` makes it
+   * tenant-wide again. The record type must declare the scope type in
+   * `blocks.custom-fields.on.<type>.scopes`, or this fails with
+   * `CUSTOM_FIELD_SCOPE_INVALID`. Setting a scoped field on a record of another
+   * parent fails with `CUSTOM_FIELD_SCOPE_MISMATCH`. Needs
+   * `custom_fields.manage` and the normalized layout.
+   */
+  scopeDefinition(input: {
+    id: string;
+    scope: FieldScope | null;
+  }): AsyncResult<FieldDefinition>;
+  /**
+   * The definitions that apply to `subject`: the tenant-wide fields of its type
+   * and the fields scoped to a parent it belongs to. Archived fields stay out.
+   * Needs `custom_fields.read` and the normalized layout.
+   */
+  definitionsFor(subject: RecordRef): AsyncResult<FieldDefinitionDetail[]>;
   /** Brings an archived field back. Needs `custom_fields.manage`. */
   restoreDefinition(id: string): AsyncResult<FieldDefinition>;
   /**
@@ -309,6 +342,8 @@ function definitionOf(row: Record<string, unknown>): FieldDefinitionDetail {
   const pack = optionalText(row["pack"]);
   const packVersion = row["packVersion"];
   const archivedAt = optionalText(row["archivedAt"]);
+  const scopeType = optionalText(row["scopeType"]);
+  const scopeId = optionalText(row["scopeId"]);
 
   return {
     id: textOf(row["id"]),
@@ -322,6 +357,9 @@ function definitionOf(row: Record<string, unknown>): FieldDefinitionDetail {
     ...(rank === undefined ? {} : { rank }),
     ...(pack === undefined ? {} : { pack }),
     ...(typeof packVersion === "number" ? { packVersion } : {}),
+    ...(scopeType === undefined || scopeId === undefined
+      ? {}
+      : { scope: { type: scopeType, id: scopeId } }),
     ...(archivedAt === undefined ? {} : { archivedAt }),
   };
 }
@@ -408,6 +446,31 @@ export function createCustomFields(options: CustomFieldsOptions): CustomFields {
         "archive_field_definition",
         { definition: id },
         idOf("archive_field_definition"),
+      ),
+    scopeDefinition: ({ id, scope }) =>
+      call(
+        "scope_field_definition",
+        {
+          definition: id,
+          scope_type: scope?.type ?? null,
+          scope_id: scope?.id ?? null,
+        },
+        idOf("scope_field_definition"),
+      ),
+    definitionsFor: (subject) =>
+      tenant().andThen((organizationId) =>
+        call(
+          "list_subject_field_definitions",
+          {
+            tenant: organizationId,
+            subject_type: subject.type,
+            subject_id: subject.id,
+          },
+          (value) =>
+            recordsOf(value, "list_subject_field_definitions").map(
+              definitionOf,
+            ),
+        ),
       ),
     restoreDefinition: (id) =>
       call(

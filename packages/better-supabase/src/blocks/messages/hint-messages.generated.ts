@@ -524,6 +524,8 @@ export const BLOCK_HINT_MESSAGES: Readonly<Record<BlockHint, string>> = {
   "CUSTOM_FIELD_PACK_CONFLICT": "The field already exists and doesn't belong to this pack.",
   "CUSTOM_FIELD_PACK_INVALID": "A field pack is an object with apiVersion 1.",
   "CUSTOM_FIELD_RANK_INVALID": "Not a rank key.",
+  "CUSTOM_FIELD_SCOPE_INVALID": "A scope needs both a scope type and a scope id.",
+  "CUSTOM_FIELD_SCOPE_MISMATCH": "The field is scoped to another parent than this record's.",
   "CUSTOM_FIELD_VALUE_INVALID": "The value doesn't match the field's format.",
   "CUSTOM_FIELD_VALUE_NOT_FOUND": "Field value not found.",
   "DAM_FORBIDDEN": "Not allowed to record renditions.",

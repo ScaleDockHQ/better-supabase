@@ -150,7 +150,7 @@
     "row-triggers": 1
   },
   "custom-fields": {
-    "security-definer-functions": 80
+    "security-definer-functions": 110
   },
   "dam": {
     "security-definer-functions": 48

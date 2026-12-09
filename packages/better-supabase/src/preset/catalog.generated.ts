@@ -2012,6 +2012,8 @@ export const PRESET_CATALOG: PresetCatalog = {
               "encrypted": "encrypted",
               "pack": "pack",
               "packVersion": "pack_version",
+              "scopeType": "scope_type",
+              "scopeId": "scope_id",
               "archivedAt": "archived_at"
             }
           }
@@ -4230,6 +4232,7 @@ export const PRESET_CATALOG: PresetCatalog = {
         "notifications",
         "numbering",
         "activities",
+        "custom-fields",
         "pipelines"
       ],
       "manifest": "deals",
