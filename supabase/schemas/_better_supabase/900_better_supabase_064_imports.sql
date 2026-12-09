@@ -1,6 +1,6 @@
 -- better-supabase module: imports
 -- @bsb-block imports@4 managed
--- @bsb-hash sha256:eeea6240d73ab9b289687e8f62971b2aea467357a5228545427996c271b30d81
+-- @bsb-hash sha256:ea02d098e25d267052e47e85cbffb9772cf6a49e0c7bf506edff523bf03dd01e
 -- Import runs and the external record map. import_upsert_batch writes items through the targets blocks and the app register, skips equal content, reports rows a user changed since the last import and marks missing keys on full runs. The dry run, parsing and mapping live in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1100,19 +1100,30 @@ begin
   end if;
 
   v_ref_map := coalesce((
-    select jsonb_object_agg(wanted.field || chr(31) || wanted.key, found."subject_id")
+    select jsonb_object_agg(hit.field || chr(31) || hit.scope || chr(31) || hit.key, hit.subject)
     from (
-      select ref.field, ref.entity, item.value -> 'refs' ->> ref.field as key
-      from jsonb_array_elements(v_items) item(value)
-      cross join (values ('supplier', 'supplier', 'supplier_item'), ('customer', 'customer', 'supplier_item'), ('tax', 'tax_code', 'product'), ('product', 'product', 'product_category'), ('category', 'category', 'product_category'), ('billTo', 'party', 'party'), ('company', 'party', 'party_contact'), ('person', 'party', 'party_contact'), ('party', 'party', 'contact_method'), ('party', 'party', 'party_location'), ('party', 'party', 'party_bank_account'), ('asset', 'asset', 'due_check'), ('asset', 'asset', 'asset_identifier'), ('customer', 'customer', 'customer_note')) as ref(field, entity, target)
-      where ref.target = v_entity
-    ) wanted
-    join "better_supabase"."import_records" found
-      on found."tenant_id" = v_run."tenant_id"
-      and found."source" = v_run."source"
-      and found."entity" = wanted.entity
-      and found."external_key" = wanted.key
-    where wanted.key is not null
+      select distinct on (wanted.field, wanted.scope, wanted.key)
+        wanted.field, wanted.scope, wanted.key, found."subject_id" as subject
+      from (
+        select distinct ref.field, ref.entity, coalesce(item.value ->> 'scope', '') as scope, item.value -> 'refs' ->> ref.field as key
+        from jsonb_array_elements(v_items) item(value)
+        cross join (values ('supplier', 'supplier', 'supplier_item'), ('customer', 'customer', 'supplier_item'), ('tax', 'tax_code', 'product'), ('product', 'product', 'product_category'), ('category', 'category', 'product_category'), ('billTo', 'party', 'party'), ('company', 'party', 'party_contact'), ('person', 'party', 'party_contact'), ('party', 'party', 'contact_method'), ('party', 'party', 'party_location'), ('party', 'party', 'party_bank_account'), ('asset', 'asset', 'due_check'), ('asset', 'asset', 'asset_identifier'), ('customer', 'customer', 'customer_note')) as ref(field, entity, target)
+        where ref.target = v_entity
+      ) wanted
+      join "better_supabase"."import_records" found
+        on found."tenant_id" = v_run."tenant_id"
+        and found."source" = v_run."source"
+        and found."entity" = wanted.entity
+        and found."external_key" = wanted.key
+        and found."role" = 'primary'
+        and (found."scope" = wanted.scope or found."scope" in (
+          select a."of" from jsonb_to_recordset(v_run."scope_aliases") as a(scope text, "of" text, entities jsonb)
+          where a.scope = wanted.scope
+            and (a.entities is null or jsonb_typeof(a.entities) <> 'array' or jsonb_array_length(a.entities) = 0 or a.entities ? wanted.entity)
+        ))
+      where wanted.key is not null
+      order by wanted.field, wanted.scope, wanted.key, (found."scope" = wanted.scope) desc
+    ) hit
   ), '{}'::jsonb);
   v_known := coalesce((
     select jsonb_object_agg(k."scope" || chr(31) || k."external_key", to_jsonb(k))
@@ -1545,11 +1556,11 @@ begin
         v_subject_id := case when v_found then v_rec."subject_id" else null end;
         v_call := v_item || jsonb_build_object('tenant', v_run."tenant_id", 'scope', v_scope);
         v_resolved := coalesce((
-    select jsonb_object_agg(ref.field, v_ref_map ->> (ref.field || chr(31) || (v_item -> 'refs' ->> ref.field)))
+    select jsonb_object_agg(ref.field, v_ref_map ->> (ref.field || chr(31) || v_scope || chr(31) || (v_item -> 'refs' ->> ref.field)))
     from (values ('supplier', 'supplier', 'supplier_item'), ('customer', 'customer', 'supplier_item'), ('tax', 'tax_code', 'product'), ('product', 'product', 'product_category'), ('category', 'category', 'product_category'), ('billTo', 'party', 'party'), ('company', 'party', 'party_contact'), ('person', 'party', 'party_contact'), ('party', 'party', 'contact_method'), ('party', 'party', 'party_location'), ('party', 'party', 'party_bank_account'), ('asset', 'asset', 'due_check'), ('asset', 'asset', 'asset_identifier'), ('customer', 'customer', 'customer_note')) as ref(field, entity, target)
     where ref.target = v_entity
       and v_item -> 'refs' ->> ref.field is not null
-      and v_ref_map ? (ref.field || chr(31) || (v_item -> 'refs' ->> ref.field))
+      and v_ref_map ? (ref.field || chr(31) || v_scope || chr(31) || (v_item -> 'refs' ->> ref.field))
   ), '{}'::jsonb);
   v_warnings := v_warnings || coalesce((
     select jsonb_agg(jsonb_build_object(
@@ -1561,7 +1572,7 @@ begin
     from (values ('supplier', 'supplier', 'supplier_item'), ('customer', 'customer', 'supplier_item'), ('tax', 'tax_code', 'product'), ('product', 'product', 'product_category'), ('category', 'category', 'product_category'), ('billTo', 'party', 'party'), ('company', 'party', 'party_contact'), ('person', 'party', 'party_contact'), ('party', 'party', 'contact_method'), ('party', 'party', 'party_location'), ('party', 'party', 'party_bank_account'), ('asset', 'asset', 'due_check'), ('asset', 'asset', 'asset_identifier'), ('customer', 'customer', 'customer_note')) as ref(field, entity, target)
     where ref.target = v_entity
       and v_item -> 'refs' ->> ref.field is not null
-      and not (v_ref_map ? (ref.field || chr(31) || (v_item -> 'refs' ->> ref.field)))
+      and not (v_ref_map ? (ref.field || chr(31) || v_scope || chr(31) || (v_item -> 'refs' ->> ref.field)))
   ), '[]'::jsonb);
   v_call := v_call || jsonb_build_object('resolved', v_resolved);
         if v_entity = any (array['product', 'stock_count', 'stock_allocation', 'party', 'customer']::text[]) then

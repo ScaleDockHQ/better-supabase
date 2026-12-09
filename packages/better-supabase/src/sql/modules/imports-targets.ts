@@ -396,6 +396,13 @@ export function refResolveSql(
   entityColumn: string,
   keyColumn: string,
   subjectColumn: string,
+  scope: {
+    /** The record map's scope and role columns. */
+    readonly scopeColumn: string;
+    readonly roleColumn: string;
+    /** The run's `scopeAliases` column, as `v_run.<column>`. */
+    readonly aliases: string;
+  },
 ): { readonly map: string; readonly attach: string } {
   const pairs = targets.flatMap((target) =>
     Object.entries(target.refs ?? {}).map(
@@ -410,28 +417,46 @@ export function refResolveSql(
 
   const values = pairs.join(", ");
 
+  const { scopeColumn, roleColumn, aliases } = scope;
+
+  // Keyed by field, the item's scope and the key. A ref finds the primary
+  // record of the item's own scope first, then of a scope the run's
+  // scopeAliases lets that scope read, as import_resolve does.
   const map = `coalesce((
-    select jsonb_object_agg(wanted.field || chr(31) || wanted.key, found.${subjectColumn})
+    select jsonb_object_agg(hit.field || chr(31) || hit.scope || chr(31) || hit.key, hit.subject)
     from (
-      select ref.field, ref.entity, item.value -> 'refs' ->> ref.field as key
-      from jsonb_array_elements(v_items) item(value)
-      cross join (values ${values}) as ref(field, entity, target)
-      where ref.target = v_entity
-    ) wanted
-    join ${records} found
-      on found.${tenant} = v_run.${tenant}
-      and found.${source} = v_run.${source}
-      and found.${entityColumn} = wanted.entity
-      and found.${keyColumn} = wanted.key
-    where wanted.key is not null
+      select distinct on (wanted.field, wanted.scope, wanted.key)
+        wanted.field, wanted.scope, wanted.key, found.${subjectColumn} as subject
+      from (
+        select distinct ref.field, ref.entity, coalesce(item.value ->> 'scope', '') as scope, item.value -> 'refs' ->> ref.field as key
+        from jsonb_array_elements(v_items) item(value)
+        cross join (values ${values}) as ref(field, entity, target)
+        where ref.target = v_entity
+      ) wanted
+      join ${records} found
+        on found.${tenant} = v_run.${tenant}
+        and found.${source} = v_run.${source}
+        and found.${entityColumn} = wanted.entity
+        and found.${keyColumn} = wanted.key
+        and found.${roleColumn} = 'primary'
+        and (found.${scopeColumn} = wanted.scope or found.${scopeColumn} in (
+          select a."of" from jsonb_to_recordset(${aliases}) as a(scope text, "of" text, entities jsonb)
+          where a.scope = wanted.scope
+            and (a.entities is null or jsonb_typeof(a.entities) <> 'array' or jsonb_array_length(a.entities) = 0 or a.entities ? wanted.entity)
+        ))
+      where wanted.key is not null
+      order by wanted.field, wanted.scope, wanted.key, (found.${scopeColumn} = wanted.scope) desc
+    ) hit
   ), '{}'::jsonb)`;
 
+  const at = `ref.field || chr(31) || v_scope || chr(31) || (v_item -> 'refs' ->> ref.field)`;
+
   const attach = `v_resolved := coalesce((
-    select jsonb_object_agg(ref.field, v_ref_map ->> (ref.field || chr(31) || (v_item -> 'refs' ->> ref.field)))
+    select jsonb_object_agg(ref.field, v_ref_map ->> (${at}))
     from (values ${values}) as ref(field, entity, target)
     where ref.target = v_entity
       and v_item -> 'refs' ->> ref.field is not null
-      and v_ref_map ? (ref.field || chr(31) || (v_item -> 'refs' ->> ref.field))
+      and v_ref_map ? (${at})
   ), '{}'::jsonb);
   v_warnings := v_warnings || coalesce((
     select jsonb_agg(jsonb_build_object(
@@ -443,7 +468,7 @@ export function refResolveSql(
     from (values ${values}) as ref(field, entity, target)
     where ref.target = v_entity
       and v_item -> 'refs' ->> ref.field is not null
-      and not (v_ref_map ? (ref.field || chr(31) || (v_item -> 'refs' ->> ref.field)))
+      and not (v_ref_map ? (${at}))
   ), '[]'::jsonb);
   v_call := v_call || jsonb_build_object('resolved', v_resolved);`;
 

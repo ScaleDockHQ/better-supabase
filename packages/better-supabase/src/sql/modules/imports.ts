@@ -297,6 +297,11 @@ ${writeArms}
     x("entity"),
     x("externalKey"),
     x("subjectId"),
+    {
+      scopeColumn: x("scope"),
+      roleColumn: x("role"),
+      aliases: `v_run.${r("scopeAliases")}`,
+    },
   );
 
   const prefetch = recordPrefetch(ctx, records);

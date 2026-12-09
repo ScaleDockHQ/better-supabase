@@ -211,6 +211,10 @@ docs cite them. The ledger below says what each number decided.
   `recordGuard`: outside the run's organization the answer is
   `IMPORT_NOT_FOUND`, as for a missing run; a member without `imports.manage`
   gets `IMPORT_FORBIDDEN`.
+- The batch resolves `refs` with the item's scope and the primary role, as
+  `import_resolve` does: the record of the item's own scope first, then of a
+  scope the run's `scopeAliases` allows. It matched any scope and role before,
+  so a key that exists in two scopes linked to either.
 - The `open_item` target builds its one balance line itself, so
   `invoices.options.openItemLine` (`{ description?, fields? }`, the shape of
   `depositLine`) sets the line's description and the columns the app adds to
