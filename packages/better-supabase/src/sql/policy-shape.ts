@@ -177,26 +177,30 @@ function keyColumns(sql: string): [string, string][] {
   return found;
 }
 
+const NO_INDEXES = {};
+
+/** The last `indexLeads` call, which every schema file of one render repeats. */
+let lastLeads:
+  | {
+      readonly ownIndexes: object;
+      readonly indexSql: string;
+      readonly leads: ReadonlySet<string>;
+    }
+  | undefined;
+
 /**
- * `sql` with each `col = any(array(select fn()))` on an app table written back
- * as `col in (select fn())` when no index leads with `col`: neither one in
- * `ownIndexes` nor one `indexSql` (by default `sql`) creates. Without that
- * index the array form compares every row with each element and is slower than
- * the hashed `in` (ADR 1301, doctor BS247). Tables the blocks create always
- * have the index.
+ * `table:column` for each index that leads with the column: the app's own
+ * indexes and those `indexSql` creates or backs with a key. `renderBlocks`
+ * passes every file the same text, so the last answer is kept.
  */
-export function withoutUnindexedArrays(
-  sql: string,
-  appTables: Iterable<string>,
+function indexLeads(
   ownIndexes: Readonly<
     Record<string, readonly { readonly columns: readonly string[] }[]>
-  > = {},
-  indexSql: string = sql,
-): string {
-  const apps = new Set([...appTables].map(tableKey));
-
-  if (apps.size === 0) {
-    return sql;
+  >,
+  indexSql: string,
+): ReadonlySet<string> {
+  if (lastLeads?.ownIndexes === ownIndexes && lastLeads.indexSql === indexSql) {
+    return lastLeads.leads;
   }
 
   const leads = new Set<string>();
@@ -218,6 +222,35 @@ export function withoutUnindexedArrays(
   for (const [table, column] of keyColumns(indexSql)) {
     leads.add(`${tableKey(table)}:${unquoted(column).toLowerCase()}`);
   }
+
+  lastLeads = { ownIndexes, indexSql, leads };
+
+  return leads;
+}
+
+/**
+ * `sql` with each `col = any(array(select fn()))` on an app table written back
+ * as `col in (select fn())` when no index leads with `col`: neither one in
+ * `ownIndexes` nor one `indexSql` (by default `sql`) creates. Without that
+ * index the array form compares every row with each element and is slower than
+ * the hashed `in` (ADR 1301, doctor BS247). Tables the blocks create always
+ * have the index.
+ */
+export function withoutUnindexedArrays(
+  sql: string,
+  appTables: Iterable<string>,
+  ownIndexes: Readonly<
+    Record<string, readonly { readonly columns: readonly string[] }[]>
+  > = NO_INDEXES,
+  indexSql: string = sql,
+): string {
+  const apps = new Set([...appTables].map(tableKey));
+
+  if (apps.size === 0) {
+    return sql;
+  }
+
+  const leads = indexLeads(ownIndexes, indexSql);
 
   return sql.replaceAll(POLICY, (statement, target: string) => {
     const table = tableKey(target);

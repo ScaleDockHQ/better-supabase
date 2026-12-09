@@ -10696,6 +10696,7 @@
       "migrationOptionUses",
       "MODULE_ID_TYPES",
       "moduleBody",
+      "moduleBodyCached",
       "moduleContext",
       "moduleDataDir",
       "moduleDeprecations",

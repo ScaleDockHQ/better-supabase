@@ -876,7 +876,7 @@
       "packages/better-supabase/tests/cli/prompts.test.ts": 9760,
       "packages/better-supabase/tests/cli/provider-row-contract.test.ts": 1892,
       "packages/better-supabase/tests/cli/restated-links.test.ts": 6993,
-      "packages/better-supabase/tests/cli/restated-probe.test.ts": 9365,
+      "packages/better-supabase/tests/cli/restated-probe.test.ts": 14934,
       "packages/better-supabase/tests/cli/rows/plan.test.ts": 340,
       "packages/better-supabase/tests/cli/schema-reader/canonical.test.ts": 248,
       "packages/better-supabase/tests/cli/schema-reader/corpus.test.ts": 68352,
