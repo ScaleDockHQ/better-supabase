@@ -9,6 +9,7 @@ import {
   listDeclare,
   searchPattern,
 } from "../list-template.ts";
+import { recordGuard } from "../record-guard.ts";
 import { fail, pageSize, SERVICE_CALLER, userGrant } from "../shared.ts";
 import {
   bookValueJson,
@@ -162,6 +163,12 @@ export function assetsFunctions(ctx: BlockSqlContext): string {
 
   const invalid = (code: string, message: string): string =>
     fail(code, message, "22023");
+
+  const targetMissing = fail(
+    "ASSETS_LINK_TARGET_NOT_FOUND",
+    "the record to link doesn't exist",
+    "P0002",
+  );
 
   const locationMissing = fail(
     "ASSETS_LOCATION_NOT_FOUND",
@@ -998,11 +1005,9 @@ begin
     ${invalid("ASSETS_LINK_UNSUPPORTED", "target_type must be booking_resource or task")}
   end case;
   if v_tenant is null then
-    ${fail("ASSETS_LINK_TARGET_NOT_FOUND", "the record to link doesn't exist", "P0002")}
+    ${targetMissing}
   end if;
-  if not ${allowed("v_tenant", manage)} then
-    ${forbidden("not allowed to manage assets")}
-  end if;
+  ${recordGuard({ scope: ctx.scope, tenant: "v_tenant", read, write: manage, missing: targetMissing, forbidden: forbidden("not allowed to manage assets"), service: SERVICE_CALLER })}
   if set_asset_link.asset_id is not null and not exists (
     select 1 from ${assets} y where y.${s("id")} = set_asset_link.asset_id and y.${s("tenant")} = v_tenant
   ) then

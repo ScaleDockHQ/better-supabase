@@ -8,6 +8,7 @@ import {
   uniqueViolationOn,
   withColumnDefault,
 } from "../column-defaults.ts";
+import { AUTH_ROLE_SERVICE, recordGuard } from "../record-guard.ts";
 import {
   columnsObject,
   extraFieldsArg,
@@ -151,14 +152,38 @@ function variantInUse(ctx: BlockSqlContext): string | undefined {
   return value.split(".").map(sqlIdent).join(".");
 }
 
+/**
+ * Refuses a caller without `key` in `tenant`. With `missing`, the guard after a
+ * lookup by id: a caller who can't read the catalog of the record's
+ * organization gets `missing`, what the function runs for an id that doesn't
+ * exist, before the `key` check.
+ */
 export function guard(
   names: Names,
   tenant: string,
   key: string = names.manage,
+  missing?: string,
 ): string {
-  return `if not (auth.role() = 'service_role' or ${names.scope.can(tenant, key)}) then
-    ${fail("CATALOG_FORBIDDEN", "not allowed to manage the catalog")}
+  const forbidden = fail(
+    "CATALOG_FORBIDDEN",
+    "not allowed to manage the catalog",
+  );
+
+  if (missing === undefined) {
+    return `if not (${AUTH_ROLE_SERVICE} or ${names.scope.can(tenant, key)}) then
+    ${forbidden}
   end if;`;
+  }
+
+  return recordGuard({
+    scope: names.scope,
+    tenant,
+    read: names.read,
+    write: key,
+    missing,
+    forbidden,
+    service: AUTH_ROLE_SERVICE,
+  });
 }
 
 /** A `bigint` from a `text` amount of minor units, or `null` when it isn't one. */
@@ -366,7 +391,7 @@ begin
   if v_tenant is null then
     ${fail("CATALOG_PRODUCT_NOT_FOUND", "product not found", "P0002")}
   end if;
-  ${guard(names, "v_tenant", names.update)}
+  ${guard(names, "v_tenant", names.update, fail("CATALOG_PRODUCT_NOT_FOUND", "product not found", "P0002"))}
   if v_to is null or v_to not in ('draft', 'active', 'archived') then
     ${fail("CATALOG_STATUS_INVALID", "the status must be draft, active or archived", "22023")}
   end if;
@@ -467,7 +492,7 @@ begin
   if v_tenant is null then
     return false;
   end if;
-  ${guard(names, "v_tenant", names.purge)}${historyCheck(`select v.${ctx.col("variants", "id")} from ${ctx.table("variants")} v where v.${ctx.col("variants", "product")} = purge_product.product`, "CATALOG_PRODUCT_IN_USE")}
+  ${guard(names, "v_tenant", names.purge, "return false;")}${historyCheck(`select v.${ctx.col("variants", "id")} from ${ctx.table("variants")} v where v.${ctx.col("variants", "product")} = purge_product.product`, "CATALOG_PRODUCT_IN_USE")}
   delete from ${products} x where x.${p("id")} = purge_product.product;
   ${ctx.record({
     type: "product.purged",
@@ -591,7 +616,7 @@ begin
   if v_tenant is null then
     ${fail("CATALOG_PRODUCT_NOT_FOUND", "product not found", "P0002")}
   end if;
-  ${guard(names, "v_tenant", names.update)}
+  ${guard(names, "v_tenant", names.update, fail("CATALOG_PRODUCT_NOT_FOUND", "product not found", "P0002"))}
   if coalesce(cardinality(upsert_product_option.option_values), 0) = 0 then
     ${fail("CATALOG_OPTION_EMPTY", "an option needs at least one value", "22023")}
   end if;
@@ -659,7 +684,7 @@ begin
   if v_tenant is null then
     ${fail("CATALOG_PRODUCT_NOT_FOUND", "product not found", "P0002")}
   end if;
-  ${guard(names, "v_tenant", names.update)}
+  ${guard(names, "v_tenant", names.update, fail("CATALOG_PRODUCT_NOT_FOUND", "product not found", "P0002"))}
   if coalesce(cardinality(reorder_product_options.options), 0) <> (select count(*) from ${options} x where x.${o("product")} = reorder_product_options.product)
     or (select count(distinct y) from unnest(reorder_product_options.options) y) <> cardinality(reorder_product_options.options)
     or exists (select 1 from unnest(reorder_product_options.options) y where not exists (select 1 from ${options} x where x.${o("id")} = y and x.${o("product")} = reorder_product_options.product)) then
@@ -688,7 +713,7 @@ begin
   if v_tenant is null then
     return false;
   end if;
-  ${guard(names, "v_tenant", names.update)}
+  ${guard(names, "v_tenant", names.update, "return false;")}
   begin
     delete from ${options} x where x.${o("id")} = delete_product_option.option;
   exception when foreign_key_violation then
@@ -776,7 +801,7 @@ begin
   if v_tenant is null then
     ${fail("CATALOG_PRODUCT_NOT_FOUND", "product not found", "P0002")}
   end if;
-  ${guard(names, "v_tenant", names.update)}
+  ${guard(names, "v_tenant", names.update, fail("CATALOG_PRODUCT_NOT_FOUND", "product not found", "P0002"))}
   if jsonb_typeof(set_product_options.options) is distinct from 'array'
     or exists (
       select 1 from jsonb_array_elements(set_product_options.options) e
