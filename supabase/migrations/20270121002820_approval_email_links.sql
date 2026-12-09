@@ -989,3 +989,37 @@ as $$
   ) as t(subject, name, tbl, col, purge, omit, exported)
 $$;
 
+
+create or replace function "api"."confirm_approval_link"(token text, comment text default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."confirm_approval_link"($1, $2) $$;
+
+revoke execute on function "api"."confirm_approval_link"(text, text) from public, anon;
+
+grant execute on function "api"."confirm_approval_link"(text, text) to authenticated, service_role;
+
+create or replace function "api"."issue_approval_link"(request_id uuid, approver uuid, decision text default 'approved', expires_in text default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."issue_approval_link"($1, $2, $3, $4) $$;
+
+revoke execute on function "api"."issue_approval_link"(uuid, uuid, text, text) from public, anon, authenticated;
+
+grant execute on function "api"."issue_approval_link"(uuid, uuid, text, text) to service_role;
+
+create or replace function "api"."open_approval_link"(token text)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."open_approval_link"($1) $$;
+
+revoke execute on function "api"."open_approval_link"(text) from public, anon;
+
+grant execute on function "api"."open_approval_link"(text) to authenticated, service_role;
