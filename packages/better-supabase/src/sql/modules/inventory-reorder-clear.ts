@@ -5,7 +5,7 @@ import { fail, serviceGrant, userGrant } from "../shared.ts";
 import {
   columns,
   getLocation,
-  guard,
+  recordAccess,
   variantCheck,
 } from "./inventory-stock.ts";
 
@@ -31,22 +31,6 @@ const keepsSupplier = (
   ctx.hasTable(table) &&
   ctx.has(table, "reorderSupplierType") &&
   ctx.has(table, "reorderSupplierId");
-
-/**
- * Raises `code` unless the caller may read the inventory of `tenant`, with the
- * same message and SQLSTATE as for a record that doesn't exist, so a caller
- * can't tell another organization's record from a missing one.
- */
-function unlessReadable(
-  names: InventoryNames,
-  tenant: string,
-  code: string,
-  message: string,
-): string {
-  return `if not (auth.role() = 'service_role' or ${names.scope.can(tenant, names.read)}) then
-    ${fail(code, message, "P0002")}
-  end if;`;
-}
 
 /** The contract of the functions `reorderClearFunctions` renders. */
 export function reorderClearContract(
@@ -98,8 +82,7 @@ declare
   v_active boolean;
 begin
   ${getLocation(ctx, "clear_level_reorder.location")}
-  ${unlessReadable(names, "v_tenant", "INVENTORY_LOCATION_NOT_FOUND", "location not found")}
-  ${guard(names.scope, names.manage, "v_tenant")}
+  ${recordAccess(names, names.manage, "v_tenant", fail("INVENTORY_LOCATION_NOT_FOUND", "location not found", "P0002"))}
   ${variantCheck(ctx, "clear_level_reorder.variant", "v_tenant")}
   update ${ctx.table("levels")} x
   set ${levelColumns.map((column) => `${lv(column)} = null`).join(", ")}, ${lv("updatedAt")} = now()
@@ -140,8 +123,7 @@ begin
   if v_tenant is null then
     ${fail("INVENTORY_VARIANT_NOT_FOUND", "variant not found", "P0002")}
   end if;
-  ${unlessReadable(names, "v_tenant", "INVENTORY_VARIANT_NOT_FOUND", "variant not found")}
-  ${guard(names.scope, names.manage, "v_tenant")}
+  ${recordAccess(names, names.manage, "v_tenant", fail("INVENTORY_VARIANT_NOT_FOUND", "variant not found", "P0002"))}
   delete from ${ctx.table("variantReorder")} x where x.${r("variant")} = clear_variant_reorder.variant;
   return found;
 end;
