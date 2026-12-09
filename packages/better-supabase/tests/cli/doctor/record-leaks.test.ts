@@ -416,6 +416,16 @@ $$;`;
     }
   });
 
+  it("reads a drop inside a do block", async () => {
+    expect(
+      await findings({
+        "supabase/migrations/20270102000000_cleanup.sql":
+          'do $$ begin drop function if exists "api"."edit_note"(uuid, text); exception when dependent_objects_still_exist then null; end $$;',
+        "supabase/migrations/20270101000000_notes.sql": overload(""),
+      }),
+    ).toEqual([]);
+  });
+
   it("judges the last of two definitions of an overload in one migration", async () => {
     const guarded = overload("").replace(
       "if v_org is null then",

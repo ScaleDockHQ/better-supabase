@@ -130,7 +130,13 @@ function masked(text: string): string {
       const stop = end === -1 ? text.length : end + tag[0].length;
       const inner = text.slice(index + tag[0].length, end === -1 ? stop : end);
 
-      out += `${tag[0]}${inner.replaceAll(/[^\n]/g, " ")}${end === -1 ? "" : tag[0]}`;
+      // A `do` block's body runs as SQL, so its own strings are masked and
+      // its statements stay readable.
+      const statements = /\bdo\s*$/i.test(
+        text.slice(Math.max(0, index - 16), index),
+      );
+
+      out += `${tag[0]}${statements ? masked(inner) : inner.replaceAll(/[^\n]/g, " ")}${end === -1 ? "" : tag[0]}`;
       index = stop;
     } else if (char === "-" && next === "-") {
       const end = text.indexOf("\n", index);
