@@ -44,9 +44,11 @@ select is(
 
 -- Approved leave today takes the first agent out.
 reset role;
+insert into better_supabase.leave_types (id, tenant_id, key, name, unit)
+values ('00000000-0000-4000-8000-0000000d8001', '00000000-0000-4000-8000-000000000001', 'strategies-test', 'Strategies test leave', 'days');
 insert into better_supabase.leave_requests (id, tenant_id, user_id, type_id, starts_on, ends_on, amount, approved_at)
 values ('00000000-0000-4000-8000-0000000d9001', '00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-0000000000a1',
-  '00000000-0000-4000-8000-0000000e1001', current_date - 1, current_date + 1, 3, now());
+  '00000000-0000-4000-8000-0000000d8001', current_date - 1, current_date + 1, 3, now());
 select set_config(
   'request.jwt.claims',
   '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}',
