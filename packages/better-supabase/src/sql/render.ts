@@ -1,3 +1,4 @@
+import type { AnyBlocksConfig } from "../config/blocks.ts";
 import type { BlockSqlContractFunction, BlockSqlIdType } from "./context.ts";
 import type { BlockSqlFile, BlockSqlLayout, BlockSql } from "./module-types.ts";
 
@@ -5,6 +6,7 @@ import { CONFIG_DEFAULTS } from "../config/defaults.ts";
 import { instancePrefix } from "../config/instances.ts";
 import { apiWrappers } from "./api-schema.ts";
 import { clientFunctions } from "./client-functions.ts";
+import { checkOptions } from "./context.ts";
 import { eventTriggersOf } from "./event-triggers.ts";
 import {
   applyIndexSkips,
@@ -55,20 +57,100 @@ import {
   checkMigrationOptions,
   checkModules,
   resolveBlocks,
+  SQL_MODULES,
 } from "./registry.ts";
 import { rowAuditData } from "./row-audit.ts";
 import { rowRealtimeData } from "./row-realtime.ts";
 import { deprecationWrappers } from "./upgrade.ts";
 import { assertViewColumns } from "./view-columns.ts";
 
+const NO_TABLES = {};
+
+/** The blocks and own tables `checkBlocks` passed, by identity. */
+const checkedBlocks = new WeakMap<object, WeakSet<object>>();
+
+/** `checkModules` and `checkMigrationOptions`, once per blocks and own tables. */
+function checkBlocks(layout: BlockSqlLayout): void {
+  const { modules, ownTables } = layout;
+
+  if (modules === undefined) {
+    checkMigrationOptions(modules, ownTables);
+
+    return;
+  }
+
+  const tables = ownTables ?? NO_TABLES;
+
+  if (checkedBlocks.get(modules)?.has(tables) === true) {
+    return;
+  }
+
+  checkModules(modules);
+  checkMigrationOptions(modules, ownTables);
+  checkBlockOptions(modules);
+
+  const passed = checkedBlocks.get(modules) ?? new WeakSet();
+  passed.add(tables);
+  checkedBlocks.set(modules, passed);
+}
+
+/**
+ * Every block's options, which each module context checks untracked: a cached
+ * render then does not depend on them, so they are checked here before any
+ * render.
+ */
+function checkBlockOptions(modules: AnyBlocksConfig): void {
+  for (const [name, entry] of Object.entries(modules)) {
+    const names = SQL_MODULES[name]?.names;
+
+    if (names !== undefined && entry?.options !== undefined) {
+      checkOptions(`blocks.${name}`, name, names, entry.options);
+    }
+  }
+}
+
+/** `checkBlockOptions` for the instances named other than their block. */
+function checkInstanceOptions(layout: BlockSqlLayout): void {
+  for (const instance of Object.values(layout.instances ?? {})) {
+    const names = SQL_MODULES[instance.block]?.names;
+
+    if (
+      instance.name !== instance.block &&
+      names !== undefined &&
+      instance.config.options !== undefined
+    ) {
+      checkOptions(
+        `blocks.${instance.name}`,
+        instance.block,
+        names,
+        instance.config.options,
+      );
+    }
+  }
+}
+
+/** The checks every render of `layout` runs first, over all its blocks. */
+function checkLayout(layout: BlockSqlLayout): void {
+  checkBlocks(layout);
+  checkInstanceOptions(layout);
+  assertViewColumns(viewColumnsOf(layout).missing);
+}
+
 /** A module's SQL for `layout`, without header; `undefined` in custom mode. */
 export function moduleBody(
   name: string,
   layout: BlockSqlLayout = {},
 ): string | undefined {
-  checkModules(layout.modules);
-  checkMigrationOptions(layout.modules, layout.ownTables);
-  assertViewColumns(viewColumnsOf(layout).missing);
+  checkLayout(layout);
+
+  return checkedModuleBody(name, layout);
+}
+
+/** `moduleBody` for a layout `checkLayout` passed. */
+function checkedModuleBody(
+  name: string,
+  layout: BlockSqlLayout,
+): string | undefined {
   const modules = resolveBlocks([name], layout);
   const module = modules.find((entry) => entry.name === name)!;
 
@@ -128,12 +210,17 @@ export function moduleBodyCached(
   name: string,
   layout: BlockSqlLayout = {},
 ): string | undefined {
+  // The checks read every block's options. Inside the tracked render they would
+  // tie each body to all of them, so a change to one block rendered every body
+  // again.
+  checkLayout(layout);
+
   const [file] = renderModuleCached(
     `body\u0000${name}`,
     layout,
     [],
     (tracked) => {
-      const body = moduleBody(name, tracked);
+      const body = checkedModuleBody(name, tracked);
 
       return body === undefined
         ? []
@@ -156,9 +243,7 @@ export function renderBlocks(
   names: readonly string[],
   layout: BlockSqlLayout = {},
 ): BlockSqlFile[] {
-  checkModules(layout.modules);
-  checkMigrationOptions(layout.modules, layout.ownTables);
-  assertViewColumns(viewColumnsOf(layout).missing);
+  checkLayout(layout);
   const modules = resolveBlocks(names, layout);
   checkTenantName(modules, layout);
   const installed = modules.map((module) => module.name);
