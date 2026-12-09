@@ -511,6 +511,63 @@ $$;`;
     ).toHaveLength(1);
   });
 
+  it("reads a project migration named like the library's as the project's", async () => {
+    // It replaces a guarded function with a leaking one: the newest
+    // definition is the project's, so it is reported.
+    const guarded = leaky("edit_note").replace(
+      "if v_org is null then",
+      "if v_org is null or not public.has_permission(v_org, 'notes.read') then",
+    );
+
+    expect(
+      await findings({
+        "supabase/migrations/20270102000000_better_supabase_upgrade.sql":
+          leaky("edit_note"),
+        "supabase/migrations/20270101000000_notes.sql": guarded,
+      }),
+    ).toMatchObject([
+      {
+        location: {
+          file: "supabase/migrations/20270102000000_better_supabase_upgrade.sql",
+        },
+      },
+    ]);
+
+    // A library migration, by its marker or its older header, is not.
+    for (const header of [
+      "-- @bsb-migration block_upgrade 1.2.3",
+      "-- better-supabase upgrade: steps that run before the schema diff.",
+    ]) {
+      expect(
+        await findings({
+          "supabase/migrations/20270102000000_steps.sql": `${header}\n${leaky("edit_note")}`,
+          "supabase/migrations/20270101000000_notes.sql": guarded,
+        }),
+      ).toEqual([]);
+    }
+  });
+
+  it("takes a declarative project's functions from its schema files, not its migrations", async () => {
+    // The migration repeats an older body; the schema file holds the guarded one.
+    const guarded = leaky("edit_note").replace(
+      "if v_org is null then",
+      "if v_org is null or not public.has_permission(v_org, 'notes.read') then",
+    );
+
+    expect(
+      await findings({
+        "supabase/schemas/notes.sql": guarded,
+        "supabase/migrations/20270101000000_notes.sql": leaky("edit_note"),
+      }),
+    ).toEqual([]);
+    expect(
+      await findings({
+        "supabase/schemas/notes.sql": leaky("edit_note"),
+        "supabase/migrations/20270101000000_notes.sql": guarded,
+      }),
+    ).toMatchObject([{ location: { file: "supabase/schemas/notes.sql" } }]);
+  });
+
   it("judges each function by its last definition in the migration history", async () => {
     // A cleanup migration that drops several functions in one statement.
     const dropped = await findings({

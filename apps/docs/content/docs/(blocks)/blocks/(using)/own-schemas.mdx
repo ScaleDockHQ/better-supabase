@@ -18,7 +18,10 @@ yours:
 
 - every table created by a file in `supabase/schemas`, or by a migration,
   that better-supabase didn't write (block files carry a `-- @bsb-block`
-  line, and module migrations end in `_better_supabase_<name>.sql`);
+  line, and the migrations it writes start with a `-- @bsb-migration` line,
+  described in [The library's migrations](/docs/blocks/sql#the-librarys-migrations)).
+  When the project has files in `supabase/schemas`, those files decide which
+  tables are yours, and migrations count only in a project without them;
 - every table in the saved schema snapshot (`database.source.snapshot`, see
   [`gen --save-snapshot`](/docs/cli/gen)) that no block file or module
   migration created. This covers tables that exist in the database but in
