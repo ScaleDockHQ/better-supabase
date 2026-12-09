@@ -246,9 +246,9 @@ export type {
   EntitySurface,
 } from "./entity-surface.ts";
 
-export { entityFlagHooks } from "./entity-flags.ts";
+export { entityFlagHooks, entityPlanHooks } from "./entity-flags.ts";
 
-export type { EntityFlagCheck } from "./entity-flags.ts";
+export type { EntityFlagCheck, EntityPlanCheck } from "./entity-flags.ts";
 
 export { webhookEventCatalog } from "./event-catalog.ts";
 

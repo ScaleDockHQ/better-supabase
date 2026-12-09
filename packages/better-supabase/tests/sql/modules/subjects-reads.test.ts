@@ -7,6 +7,7 @@ import {
   auditedSubjects,
   registeredSubjects,
 } from "../../../src/sql/subject-registry.ts";
+import { moduleProvider } from "../../fixtures/authorization-provider.ts";
 
 const SUBJECTS: SubjectsConfig = {
   patient: {
@@ -38,6 +39,31 @@ const sqlOf = (
     .join("\n");
 
 const READ_CALL = `perform "better_supabase"."record_subject_read"(`;
+
+const DEFINES = `create or replace function "better_supabase"."record_subject_read"(`;
+
+describe("read logging with a provider that logs reads", () => {
+  const withProvider = (
+    readLogged: readonly string[],
+  ): ReturnType<typeof renderBlocks> =>
+    renderBlocks(["audit", "subjects"], {
+      subjects: SUBJECTS,
+      accessProvider: { ...moduleProvider, readLogged },
+    });
+
+  it("logs a type once more only when the provider does not log its table", () => {
+    const own = sqlOf(withProvider([]));
+
+    expect(own).toContain(DEFINES);
+
+    const logged = sqlOf(withProvider(["patients"]));
+
+    expect(logged).not.toContain(DEFINES);
+    expect(logged).not.toContain("subject_access_log(");
+    expect(sqlOf(withProvider(["public.patients"]))).not.toContain(DEFINES);
+    expect(sqlOf(withProvider(["public.other"]))).toContain(DEFINES);
+  });
+});
 
 describe("read logging", () => {
   it("writes record_subject_read and subject_access_log for opted-in types", () => {

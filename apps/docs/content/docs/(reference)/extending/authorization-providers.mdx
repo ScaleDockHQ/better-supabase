@@ -167,6 +167,17 @@ interface AuthorizationProvider {
   delegation?: { scopes?: Record<string, string[]> };
   wildcards?: "all" | "prefix" | "none";
   operations?: Record<string, AuthorizationOperation>;
+  fieldWrites?: Record<string, { columns?: string[]; hint?: string }>;
+  fieldViews?: Record<string, { view: string; fieldsColumn?: string }>;
+  readLogged?: Record<
+    string,
+    {
+      function: string;
+      permission: string;
+      args?: { permission?: string; ids?: string; purpose?: string };
+      purposeHint?: string;
+    }
+  >;
   problems?: string[];
 }
 ```
@@ -250,6 +261,7 @@ puts the result into a policy or a module function:
 | `approverFor`          | none                                                                       | `{kind}`, `{id}`, `{requester}`, `{tenant}`                                                                                                                               | a set of user ids that may decide the request `{id}` of `{kind}` (`'leave'`, `'expense'`, `'time-entry'`). `{requester}` is the requester's user id and `{tenant}` the request's tenant, so a provider can answer from the manager chain without looking the request up. Leave, expenses and time entries read it when the block sets no `decider`; a template that names none of the four placeholders is not read |
 | `managedUsers`         | `{tenant}` (optional)                                                      | the user ids the caller manages in `{tenant}`. Leave, expenses and time entries count them as the caller's reports when they read or list requests                        |
 | `canIn`                | `{permission}`, `{tenant}`, `{scope}`                                      | `boolean`: the caller holds `{permission}` in `{tenant}`; the `@bsb access` tag puts it into its policies                                                                 |
+| `tenantsWithPlan`      | `{plan}`, `{scope}`                                                        | a set of the tenant ids on the plan `{plan}` (a text literal), used as `select t.id from <template> as t(id)`; see [Plans in policies](#plans-in-policies)                |
 
 The permission templates also accept `{sessionKind}`. When the caller does
 not pass it, the placeholder is `better_supabase.support_session_kind()`.
@@ -1077,6 +1089,10 @@ over the provider's.
 | `operations[name].approval`                                                                          | the approval floor of an operation named `<subjectType>:<action>`                                                                                       | 0.82    |
 | `suspension.user` as a column name                                                                   | `userKey` matches that column when the provider's user is the one in use                                                                                | 0.58    |
 | `functions.canIn`                                                                                    | the permission check the `@bsb access` tag renders into its policies; the tag falls back to `tenant_ids_with`                                           | 0.58    |
+| `fieldWrites`                                                                                        | tables whose writes the provider guards per column, so blocks skip their own column guards                                                              | 0.106   |
+| `fieldViews`                                                                                         | the masked read view of a table and the column that carries each row's `fields`, read by `providerReads()`                                              | 0.106   |
+| `readLogged`                                                                                         | the logged read function of a table, which `providerReads()` calls with `rpc()` and the request's purpose                                               | 0.106   |
+| `functions.tenantsWithPlan`                                                                          | the tenants on a plan, rendered by `@bsb access plan=` and answered by `createBlocks({ plans })`                                                        | 0.106   |
 | `seed.tenant` (`AuthzSubjectSeed`)                                                                   | the tenant a seeded subject belongs to, so `accessOf` and `testAuthorizer` keep it out of other tenants                                                 | 0.58    |
 | `tables`                                                                                             | `share: "tenant"` or `"row"` per table, with the permissions its reads check, for shared cache entries                                                  | 0.85    |
 | `context.enforcement` on the authorizer's request                                                    | `rls` or `definer`, so the adapter can skip its live version read for a write RLS checks again ([Enforcement](/docs/extending/authorizers#enforcement)) | 0.85    |
@@ -1139,6 +1155,127 @@ qualify; split it into a tenant function you share and a per-user read you
 keep with `share: "user"`. Run
 `better-supabase config functions --shareable 'public.*_payload'` to see which
 of your functions pass before you list them.
+
+### Field writes, masked views and logged reads
+
+Three optional entries let a provider that enforces fields, or that logs reads,
+tell better-supabase what it already does in the database. Each is keyed by
+table name (`orders` or `public.orders`).
+
+`fieldWrites` lists the tables whose writes the provider guards per column. The
+provider refuses a write to a column the caller may not write with `42501` and
+the hint `field-not-writable` (`hint` changes it). `columns` names the guarded
+columns; leave it out when every column but the key is guarded. A block that
+would guard the same columns itself skips its own check for such a table, and
+reads the entry through `ctx.fieldWrites(table)` in its SQL module:
+
+```ts
+fieldWrites: {
+  "public.orders": { columns: ["status", "total"] },
+},
+```
+
+`fieldViews` names the masked read view of a table. The `providerReads()`
+plugin, exported from `better-supabase`, reads such a table through its view.
+When the entry names a `fieldsColumn`, a `jsonb` column of the view, each row
+comes back with the caller's decisions as `fields`, a `RowFields` map from a
+column to `{ read, write }`. A column the map leaves out is neither readable
+nor writable. A generated form hides or disables an input from it:
+
+```ts
+fieldViews: {
+  "public.orders": { view: "public.orders_visible", fieldsColumn: "_fields" },
+},
+```
+
+```ts
+import { providerReads } from "better-supabase";
+import { authorizationProvider } from "./authorization";
+
+const db = createSupabase(schema)
+  .use(providerReads(authorizationProvider()))
+  .connect(client, context);
+
+const { data } = await db.orders.list({ limit: 20 });
+data?.[0]?.fields?.total; // { read: true, write: false }
+```
+
+Writes stay on the table: the provider's trigger refuses a column the caller may
+not write, and the repository returns that error as `forbidden`.
+
+`readLogged` names a table the provider does not expose through a plain select
+policy. A `security definer` function reads it, checks the grant, refuses a
+purpose it does not list (`42501`, hint `purpose`), writes one audit row for
+each record it returns and returns the rows. `providerReads()` sends the
+table's reads through that function with `rpc()`, a POST, because a GET is
+read-only and could not insert the audit rows. The call carries the permission
+key, the primary keys and the purpose of the request context:
+
+```ts
+readLogged: {
+  "public.records": {
+    function: "authz.read_records",
+    permission: "records.read",
+    // args: { permission: "p_permission", ids: "p_ids", purpose: "p_purpose" }
+  },
+},
+```
+
+```ts
+const scoped = db.$with({ purpose: "treatment" });
+const record = await scoped.records.get({ where: { id } });
+```
+
+`purpose` is a key of the request context; take it from your own check, never
+straight from client input. A read through a logged table has to name primary
+keys (`get`, or `list` with `where: { id }`), because the function logs every
+row it returns. A count or an open query is refused with `invalid_request`
+instead of logging rows the caller never asked for. A table in both
+`fieldViews` and `readLogged` is a conformance failure: the logged read goes
+through its function, so the view is never read.
+
+The `subjects` block keeps its own read log for a record type with
+`auditReads` (event `subject.accessed`). When the provider lists that record
+type's table in `readLogged`, the block writes no second entry: `auditReads` is
+off for it, and `record_subject_read` and `subject_access_log` are not rendered
+unless another type still logs.
+
+### Plans in policies
+
+`functions.tenantsWithPlan` is the set of tenants on a plan. A provider that
+compiles plan-limited grants answers with the same set its policies use, so the
+gate is written once:
+
+```ts
+functions: {
+  tenantsWithPlan: "authz.tenants_with_plan({plan})",
+},
+```
+
+An `@bsb access` tag with `plan=<name>` renders it next to the permission
+check:
+
+```sql
+-- @bsb access read=orders.read plan=pro
+organization_id = any(array(select authz.tenant_ids_with('orders.read')))
+  and organization_id = any(array(select t.id from authz.tenants_with_plan('pro') as t(id)))
+```
+
+The tag is refused when the provider has no `tenantsWithPlan`. An entity
+surface can declare `plan: "pro"`, and `createBlocks({ plans })` then returns
+`not_found` from each method in the entity's `methods` while the tenant is not
+on the plan, the way `flag` and `flags` do (ADR 0922). `plans` is a function
+from the plan name to a boolean; answer it with the same set:
+
+```ts
+const blocks = createBlocks(set, {
+  plans: async (plan) => (await tenantPlans(context.tenant)).includes(plan),
+});
+```
+
+These entries are optional. A provider without them keeps every behavior and
+every rendered file it had. Adding optional members does not change
+`apiVersion`; a change that breaks the existing contract would.
 
 ### permissionFilters
 

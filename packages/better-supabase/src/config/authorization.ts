@@ -212,6 +212,17 @@ export interface AuthorizationFunctions {
    * `idsWith` already answers (ADRs 0637 and 1301).
    */
   readonly canIn?: string;
+  /**
+   * The ids of the tenants on the plan `{plan}` (a text literal, such as
+   * `'pro'`), as a set of the tenant id type: it is used as `select t.id from
+   * <template> as t(id)`. A provider that compiles plan-limited grants answers
+   * with the same set its policies use. `@bsb access` tags with `plan=<name>`
+   * and entities that declare a `plan` render `tenant = any(array(select t.id
+   * from <template> as t(id)))`, so a block's policies and its hidden methods
+   * use one gate. Without it a `plan=` tag is refused and `plan` gates
+   * nothing.
+   */
+  readonly tenantsWithPlan?: string;
 }
 
 /** One scope the provider decides permissions in, such as `organization`. */
@@ -596,6 +607,77 @@ export interface AuthorizationPermissionFilter {
   readonly tenantArgument?: number;
 }
 
+/**
+ * One entry of `AuthorizationProvider.fieldWrites`: the provider refuses a
+ * write to a column the caller may not write, in the database. A block that
+ * would guard the same columns itself skips its own check for such a table.
+ */
+export interface AuthorizationFieldWrite {
+  /**
+   * The columns the provider guards, as the table spells them. Without it the
+   * provider guards every column but the key.
+   */
+  readonly columns?: readonly string[];
+  /**
+   * The `hint` of the `42501` error the provider raises, which repositories map
+   * to `forbidden`. Default `field-not-writable`.
+   */
+  readonly hint?: string;
+}
+
+/**
+ * One entry of `AuthorizationProvider.fieldViews`: the masked read view of a
+ * table, and the column of it that carries the caller's per-field decisions.
+ */
+export interface AuthorizationFieldView {
+  /** `schema.view`: the view reads of the table go through. */
+  readonly view: string;
+  /**
+   * The `jsonb` column of the view that holds the caller's decisions for the
+   * row, as `{ "<column>": { "read": boolean, "write": boolean } }` keyed by
+   * database column name. Rows then carry it as `fields` (`RowFields`). Without
+   * it rows carry no `fields`. Default: none.
+   */
+  readonly fieldsColumn?: string;
+}
+
+/**
+ * The caller's decisions for the fields of one row, as the provider's `pick`
+ * returns them: which columns the caller may read and which they may write. A
+ * column the map does not list is neither readable nor writable. Present on a
+ * row as `fields` only when the provider's `fieldViews` entry names a
+ * `fieldsColumn`; generated UIs hide or disable inputs with it.
+ */
+export type RowFields = Readonly<
+  Record<string, { readonly read: boolean; readonly write: boolean }>
+>;
+
+/**
+ * One entry of `AuthorizationProvider.readLogged`: reads of the table go
+ * through a `security definer` function that checks the grant, requires a
+ * purpose and writes one audit row per returned record.
+ */
+export interface AuthorizationReadLogged<Key extends string = string> {
+  /** `schema.name` of the function. It is called with `rpc()` (POST). */
+  readonly function: string;
+  /** The permission key the function checks. */
+  readonly permission: Key;
+  /**
+   * The argument names. Defaults: `p_permission`, `p_ids`, `p_purpose`. `ids`
+   * is a `text[]` of primary key values.
+   */
+  readonly args?: {
+    readonly permission?: string;
+    readonly ids?: string;
+    readonly purpose?: string;
+  };
+  /**
+   * The `hint` of the `42501` error for a purpose the function refuses. Default
+   * `purpose`.
+   */
+  readonly purposeHint?: string;
+}
+
 /** One entry of `AuthorizationProvider.tenantIdSets`. */
 export interface AuthorizationTenantIdSet {
   /** The SQL argument types, as `requires` writes them (`text`). */
@@ -750,6 +832,26 @@ export interface AuthorizationProvider<Key extends string = string> {
    * `permissionFilters` instead.
    */
   readonly tenantIdSets?: Readonly<Record<string, AuthorizationTenantIdSet>>;
+  /**
+   * Tables whose writes the provider guards per field, by table name (`orders`
+   * or `public.orders`). Blocks skip their own duplicate column guards for such
+   * a table (`ctx.fieldWrites(table)`).
+   */
+  readonly fieldWrites?: Readonly<Record<string, AuthorizationFieldWrite>>;
+  /**
+   * The masked read views, by table name. The `providerReads` plugin reads such
+   * a table through its view and puts the caller's decisions on each row as
+   * `fields`.
+   */
+  readonly fieldViews?: Readonly<Record<string, AuthorizationFieldView>>;
+  /**
+   * Logged resources, by table name. The provider writes no plain select policy
+   * for them; the `providerReads` plugin sends their reads through the entry's
+   * function with `rpc()`, with the purpose of the request context. A
+   * `subjects` record type on the same table does not also log the read
+   * (`auditReads` has no effect there).
+   */
+  readonly readLogged?: Readonly<Record<string, AuthorizationReadLogged<Key>>>;
   /** What the provider found wrong while building this, for doctor. */
   readonly problems?: readonly string[];
 }

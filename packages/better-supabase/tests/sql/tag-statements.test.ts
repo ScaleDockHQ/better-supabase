@@ -74,6 +74,39 @@ describe("rendered tags", () => {
     expect(sql).not.toContain("better_supabase.actor_may_write");
   });
 
+  it("gates an access tag on the plan with the provider's tenantsWithPlan", () => {
+    const tag = { ...ACCESS, args: { ...ACCESS.args, plan: "pro" } };
+
+    const options = {
+      tenantsWithPlan: "authz.tenants_with_plan({plan})",
+      scope: "organization",
+    };
+
+    const sql = renderTagBlock("access", "public", "scale_items", tag, options);
+
+    expect(sql).toContain(
+      `("tenant_id" = any(array(select better_supabase.tenant_ids_with('items.read'))) and "tenant_id" = any(array(select t.id from authz.tenants_with_plan('pro') as t(id))))`,
+    );
+
+    const withCanIn = renderTagBlock("access", "public", "scale_items", tag, {
+      ...options,
+      canIn: "authz.can_in({permission}, {tenant})",
+    });
+
+    expect(withCanIn).toContain(
+      `(authz.can_in('items.read', "tenant_id") and "tenant_id" = any(array(select t.id from authz.tenants_with_plan('pro') as t(id))))`,
+    );
+  });
+
+  it("refuses plan= without the provider's tenantsWithPlan", () => {
+    expect(() =>
+      renderTagBlock("access", "public", "scale_items", {
+        ...ACCESS,
+        args: { ...ACCESS.args, plan: "pro" },
+      }),
+    ).toThrow("functions.tenantsWithPlan");
+  });
+
   it("refuses an access tag without an operation", () => {
     expect(() =>
       renderTagBlock("access", "public", "scale_items", {

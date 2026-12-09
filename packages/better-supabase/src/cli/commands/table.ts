@@ -139,6 +139,7 @@ async function runTable(
     enabled,
     {
       canIn: config.authorization?.functions.canIn,
+      tenantsWithPlan: config.authorization?.functions.tenantsWithPlan,
       actorMayWrite: config.authorization?.functions.actorMayWrite,
       scope: config.authorization?.tenantScope,
       tenantColumn: config.sql.tenantColumn,

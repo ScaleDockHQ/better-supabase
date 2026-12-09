@@ -331,6 +331,16 @@ describe("authorization library contract", () => {
       tenantIdSets: {
         "app_auth.tenant_ids_with": { args: "text", idType: "uuid" },
       },
+      fieldWrites: { orders: { columns: ["status"] } },
+      fieldViews: {
+        orders: { view: "public.orders_visible", fieldsColumn: "_fields" },
+      },
+      readLogged: {
+        records: {
+          function: "app_auth.read_records",
+          permission: "records.read",
+        },
+      },
     };
 
     expectTypeOf(older.apiVersion).toEqualTypeOf<1>();

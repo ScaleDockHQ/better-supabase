@@ -278,6 +278,13 @@ export interface EntitySurface {
    */
   readonly flag?: string;
   /**
+   * The plan the tenant must be on for the entity (the provider's
+   * `tenantsWithPlan`). With `createBlocks({ plans })`, each method in
+   * `methods` returns `not_found` while the tenant is not on it, and `@bsb
+   * access plan=` policies on the entity's table use the same set.
+   */
+  readonly plan?: string;
+  /**
    * The client methods that belong to the entity, by name. `flag` gates exactly
    * these; an entity with a `flag` and no `methods` gates nothing and fails the
    * conformance test.

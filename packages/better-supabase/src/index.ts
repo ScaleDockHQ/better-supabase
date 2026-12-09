@@ -97,6 +97,10 @@ export type { ErrorMessages } from "./core/error-messages.ts";
 
 export { definePlugin, PLUGIN_API_VERSION } from "./core/plugin.ts";
 
+export { providerReads, ROW_FIELDS_KEY } from "./core/provider-reads.ts";
+
+export type { ProviderReadsSource } from "./core/provider-reads.ts";
+
 export { validation } from "./core/validation.ts";
 
 export type { TableValidators, ValidationOptions } from "./core/validation.ts";

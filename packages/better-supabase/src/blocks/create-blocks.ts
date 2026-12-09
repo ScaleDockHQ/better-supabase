@@ -22,7 +22,7 @@ import type { EventSink } from "../events/cloud-event.ts";
 import type { StorageApi } from "../storage/storage-api.ts";
 import type { GeneratedBlock, GeneratedBlocks } from "./block-config.ts";
 import type { AnyBlock, ClientOf } from "./define-block.ts";
-import type { EntityFlagCheck } from "./entity-flags.ts";
+import type { EntityFlagCheck, EntityPlanCheck } from "./entity-flags.ts";
 import type { BlockPorts, PortName } from "./ports.ts";
 
 import { onBlockEvent } from "../core/block-event-listener.ts";
@@ -39,7 +39,7 @@ import { instanceProperty } from "../core/instance-property.ts";
 import { AsyncResult } from "../core/result.ts";
 import { forwardBlockEvents } from "../events/cloud-event.ts";
 import { generatedOptions } from "./block-config.ts";
-import { entityFlagHooks } from "./entity-flags.ts";
+import { entityFlagHooks, entityPlanHooks } from "./entity-flags.ts";
 import { mergeHooks, meteringHooks } from "./metering.ts";
 
 /** The CloudEvents `source` of block events that `createBlocks` forwards. */
@@ -99,6 +99,13 @@ export interface CreateBlocksOptions extends Omit<BlockContext, "schema"> {
    * Without it, `flag` gates nothing.
    */
   readonly flags?: EntityFlagCheck;
+  /**
+   * Whether the active tenant is on a plan. With it, a method of an entity that
+   * declares a `plan` and its `methods` returns `not_found` while the tenant is
+   * not on the plan, the same gate a provider's `tenantsWithPlan` gives the
+   * policies. Without it, `plan` gates nothing.
+   */
+  readonly plans?: EntityPlanCheck;
 }
 
 /** The part of a `Db` that `createBlockClient` reads. */
@@ -614,6 +621,7 @@ function blockBuilder(
   const {
     audit: _audit,
     flags,
+    plans,
     metering,
     hooks,
     config,
@@ -836,6 +844,13 @@ function blockBuilder(
 
     for (const [method, hook] of Object.entries(flagged)) {
       declared[method] = hook;
+    }
+
+    const planned =
+      plans === undefined ? {} : entityPlanHooks(block.entities ?? {}, plans);
+
+    for (const [method, hook] of Object.entries(planned)) {
+      declared[method] = mergeHooks(declared[method], hook);
     }
 
     const usage = meterOf(key, block);

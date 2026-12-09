@@ -620,8 +620,88 @@ export function testAuthorizationProvider(
         }
       },
     ],
+    (provider.fieldWrites ?? provider.fieldViews ?? provider.readLogged) && [
+      "declares its field writes, masked views and logged reads consistently",
+      () => {
+        fieldEntryChecks(provider);
+      },
+    ],
     ...versionChecks(provider, options.postgres),
   ]);
+}
+
+const TABLE_NAME = /^(?:[a-z_][a-z0-9_$]*\.)?[a-z_][a-z0-9_$]*$/;
+
+/** The checks for `fieldWrites`, `fieldViews` and `readLogged`. */
+function fieldEntryChecks(provider: AuthorizationProvider): void {
+  const listed = new Set(
+    (provider.permissions ?? []).map((entry) => entry.key),
+  );
+
+  const qualified = (name: string): string =>
+    name.includes(".") ? name : `public.${name}`;
+
+  for (const [field, entries] of [
+    ["fieldWrites", provider.fieldWrites],
+    ["fieldViews", provider.fieldViews],
+    ["readLogged", provider.readLogged],
+  ] as const) {
+    for (const table of Object.keys(entries ?? {})) {
+      expect(
+        TABLE_NAME.test(table),
+        `${field} key "${table}" is not a table or schema.table name`,
+      );
+    }
+  }
+
+  for (const [table, entry] of Object.entries(provider.fieldWrites ?? {})) {
+    expect(
+      entry.columns === undefined || entry.columns.length > 0,
+      `fieldWrites.${table} lists no columns: leave columns out to guard every column`,
+    );
+    expect(
+      entry.hint === undefined || entry.hint !== "",
+      `fieldWrites.${table}.hint is empty`,
+    );
+  }
+
+  for (const [table, entry] of Object.entries(provider.fieldViews ?? {})) {
+    expect(
+      QUALIFIED.test(entry.view) && !entry.view.includes("{"),
+      `fieldViews.${table}.view "${entry.view}" is not schema.view`,
+    );
+    expect(
+      qualified(entry.view) !== qualified(table),
+      `fieldViews.${table}.view is the table itself: a masked read needs a view`,
+    );
+    expect(
+      entry.fieldsColumn === undefined || IDENTIFIER.test(entry.fieldsColumn),
+      `fieldViews.${table}.fieldsColumn "${entry.fieldsColumn}" is not a column`,
+    );
+  }
+
+  for (const [table, entry] of Object.entries(provider.readLogged ?? {})) {
+    expect(
+      QUALIFIED.test(entry.function) && !entry.function.includes("{"),
+      `readLogged.${table}.function "${entry.function}" is not schema.function`,
+    );
+    expect(
+      listed.size === 0 || listed.has(entry.permission),
+      `readLogged.${table} names "${entry.permission}", which permissions doesn't list`,
+    );
+
+    for (const [role, name] of Object.entries(entry.args ?? {})) {
+      expect(
+        IDENTIFIER.test(name),
+        `readLogged.${table}.args.${role} "${name}" is not an argument name`,
+      );
+    }
+
+    expect(
+      provider.fieldViews?.[table] === undefined,
+      `readLogged.${table} is also in fieldViews: a logged read goes through its function, so the view would never be read`,
+    );
+  }
 }
 
 const AUTHZ_TOPIC_PREFIX = authzUserTopic("");

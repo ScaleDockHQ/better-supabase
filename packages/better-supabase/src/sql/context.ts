@@ -1,4 +1,7 @@
-import type { AuthorizationApproval } from "../config/authorization.ts";
+import type {
+  AuthorizationApproval,
+  AuthorizationFieldWrite,
+} from "../config/authorization.ts";
 /* oxlint-disable eslint/max-lines -- the former permission key check adds two lines past the limit. 1 finding. */
 import type {
   BlockMode,
@@ -26,6 +29,7 @@ import { optionSchemaOf } from "../blocks/options-registry.ts";
 import { resolveBlock } from "../config/blocks.ts";
 import { checkFormerPermissionKeys } from "../config/former-permission-keys.ts";
 import { instancePrefix } from "../config/instances.ts";
+import { fillTemplate } from "../core/access-sql.ts";
 import { DEFAULT_CLAIMS } from "../core/claims.ts";
 import { composeNames } from "../core/entity-naming.ts";
 import { sqlIdent, sqlString } from "../core/template.ts";
@@ -523,6 +527,19 @@ export interface BlockSqlContext extends BlockSqlValueMethods {
   exposed(table: string): boolean;
   /** The wildcard grants the authorization provider honours (ADR 0372). */
   readonly wildcards: "all" | "prefix" | "none";
+  /**
+   * The provider's `fieldWrites` entry for the table (`orders` or
+   * `public.orders`), or `undefined`. A block that guards the same columns
+   * itself skips its own check when this answers: the provider already refuses
+   * the write in the database.
+   */
+  fieldWrites(table: string): AuthorizationFieldWrite | undefined;
+  /**
+   * A set expression of the tenant ids on plan `plan` (an unquoted plan name),
+   * from the provider's `functions.tenantsWithPlan`, as `select t.id from ...
+   * as t(id)`; `undefined` without the template.
+   */
+  planTenants(plan: string): string | undefined;
   /** A trigger name with the module's prefix, quoted. */
   trigger(name: string): string;
   /** Whether `module` is installed alongside this one. */
@@ -763,6 +780,14 @@ export interface BlockSqlContextSource {
   readonly exposed?: readonly string[];
   /** The wildcard grants the provider honours (ADR 0372); unset is `all`. */
   readonly permissionWildcards?: "all" | "prefix" | "none";
+  /** The provider's `fieldWrites`, by table name. */
+  readonly providerFieldWrites?: Readonly<
+    Record<string, AuthorizationFieldWrite>
+  >;
+  /** The provider's `functions.tenantsWithPlan` template. */
+  readonly providerTenantsWithPlan?: string;
+  /** The provider's tenant scope, for `{scope}` in its templates. */
+  readonly providerScope?: string;
   /** `layout.ownViews`: the entries of `ownTables` that are views. */
   readonly ownViews?: Readonly<Record<string, OwnView>>;
   /**
@@ -1669,6 +1694,20 @@ export function createModuleContext(
     permissionKey,
     namedKey,
     wildcards: source.permissionWildcards ?? "all",
+    fieldWrites(table) {
+      const key = table.includes(".") ? table : `public.${table}`;
+
+      return Object.entries(source.providerFieldWrites ?? {}).find(
+        ([name]) => (name.includes(".") ? name : `public.${name}`) === key,
+      )?.[1];
+    },
+    planTenants(plan) {
+      const template = source.providerTenantsWithPlan;
+
+      return template === undefined
+        ? undefined
+        : `select t.id from ${fillTemplate("authorization.functions.tenantsWithPlan", template, { plan: sqlString(plan), scope: source.providerScope ?? "organization" })} as t(id)`;
+    },
     rerunnable: source.rerunnable === true,
     exposed(table) {
       const parts = owned.tableName(table);
