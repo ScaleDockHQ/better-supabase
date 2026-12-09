@@ -399,6 +399,76 @@ the delegate is a member through the provider's `memberIdsFor` when the
 provider sets it. See
 [Authorization providers](/docs/extending/authorization-providers#out-of-office-covers).
 
+## Approve from an email link
+
+An approver can open a request from an email, but a link never decides by itself. It opens the request in a signed-in session and proposes the decision named in the link, and the approver confirms it. The service role issues the link from the job that sends the email:
+
+```ts title="src/jobs/approval-email.ts"
+const link = await db.approvals.issueLink({
+  id: request.id,
+  approverId: approver.id,
+  decision: "approved", // or "rejected" for a reject link
+});
+
+if (link.ok) {
+  await sendEmail(approver.email, {
+    approve: `https://app.example.com/approvals/link/${link.data.token}`,
+  });
+}
+```
+
+The token is random and single-use, and only its sha256 is stored, as for [share links](/docs/blocks/share-links). It is bound to the approver, the request and the request as it was when the link was sent (its status, step, policy, payload, reason, expiry, fingerprint and number of decisions), and expires after `expiresIn` (default 3 days, never later than the request's own expiry). A request with items is decided in the app, so it takes no link.
+
+The page behind the link calls `openLink` once the user is signed in, shows the request and the proposed decision, and calls `confirmLink` when the user confirms. After sign-in the app returns to the same page, so a phone user who opens the link signed out lands on the request:
+
+```ts title="src/app/approvals/link/[token]/page.tsx"
+const opened = await db.approvals.openLink(token);
+
+if (!opened.ok) {
+  return renderRefusal(opened.error.hint); // see the table below
+}
+
+const { request, link } = opened.data;
+// Show request and link.decision. If link.stepUp.required, ask for a
+// fresh sign-in (and a second factor when link.stepUp.mfa) first.
+
+const done = await db.approvals.confirmLink({ token, comment });
+```
+
+`openLink` decides nothing. `confirmLink` uses the link and then decides through `decide_approval`, so the approver check, the steps, the events and the notifications are the ones of the in-app decision. If that decision fails, the link stays unused.
+
+| Hint                            | When                                                                 |
+| ------------------------------- | -------------------------------------------------------------------- |
+| `APPROVAL_LINK_SIGNIN_REQUIRED` | no signed-in session                                                 |
+| `APPROVAL_LINK_NOT_FOUND`       | the token is not one the module issued                               |
+| `APPROVAL_LINK_FORBIDDEN`       | the signed-in user is not the approver the link was issued to        |
+| `APPROVAL_LINK_USED`            | the link was used before                                             |
+| `APPROVAL_LINK_EXPIRED`         | the link expired                                                     |
+| `APPROVAL_LINK_STALE`           | the request changed after the link was sent, or is no longer pending |
+| `APPROVAL_STEP_UP_REQUIRED`     | the amount needs a recent sign-in or a second factor (see below)     |
+
+A rejection is a terminal status outside the step chain: a reject link ends the request whatever step it is on, and once any link decides, the request changes and every other link for it is stale.
+
+### Step-up above an amount
+
+Set `emailLinks.stepUp` per `<subject type>.<action>` kind to ask for more than a session at a given amount. The amount is read from the request's `payload` at `amountKey`; a request without a numeric amount counts as above the threshold.
+
+```ts title="better-supabase.config.ts"
+approvals: {
+  options: {
+    emailLinks: {
+      expiresIn: "3 days",
+      stepUp: {
+        "invoice.pay": { amountKey: "amount", threshold: 1000, within: "10 minutes" },
+        "invoice.wire": { amountKey: "amount", threshold: 0, mfa: true },
+      },
+    },
+  },
+},
+```
+
+At or above `threshold`, `confirmLink` needs a sign-in within `within` (default `10 minutes`, from the newest `amr` timestamp of the access token, else `iat`), and with `mfa: true` a second factor as well: `better_supabase.mfa_satisfied()` when the [mfa](/docs/blocks/mfa) block is installed, `aal2` otherwise. The refusal is `APPROVAL_STEP_UP_REQUIRED`; your app maps it to its own re-authentication and retries the confirm. `link.stepUp` from `openLink` tells the page up front. The module depends on no authorization library.
+
 ## Resume a workflow when a request is decided
 
 A request's id is a random uuid, so it works as the token a paused workflow

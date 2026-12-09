@@ -9048,6 +9048,8 @@
       "ApprovalDecideOptions",
       "ApprovalDecision",
       "ApprovalGuarded",
+      "ApprovalLink",
+      "ApprovalLinkPreview",
       "ApprovalListOptions",
       "ApprovalMode",
       "ApprovalOutcomeEventData",
