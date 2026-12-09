@@ -48,5 +48,6 @@ not read custom fields at all.
 - A sort evaluates one probe of the values table per row. It reads the same
   rows the page already scans; a keyset order over millions of deals wants an
   indexed sort column, which this does not add.
+- The five new functions are `security definer`, because the field tables have no permissive policy. The `security-definer-functions` baseline of `custom-fields` rises from 80 to 110 (it counts every layout's render).
 - `search`, `saved-views`, `document-templates`, generated Standard Schemas and
   OpenAPI, and `dependsOn` rules are not built here.
