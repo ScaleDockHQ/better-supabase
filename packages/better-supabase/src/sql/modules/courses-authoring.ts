@@ -148,6 +148,12 @@ export function courseAuthoringFunctions(ctx: BlockSqlContext): string {
     ${q.forbidden("not allowed to manage courses")}
   end if;`;
 
+  const certificateMissing = fail(
+    "COURSE_CERTIFICATE_NOT_FOUND",
+    "course certificate not found",
+    "P0002",
+  );
+
   const rankOf = (json: string, fallback: string): string =>
     `coalesce(nullif(${json} ->> 'rank', ''), ${fallback})`;
 
@@ -347,8 +353,9 @@ declare
 begin
   select * into v_row from ${q.courses} x where x.${c("id")} = archive_course.course_id for update;
   if v_row.${c("id")} is null then
-    ${fail("COURSE_NOT_FOUND", "course not found", "P0002")}
+    ${q.courseMissing}
   end if;
+  ${q.hide(`v_row.${c("tenant")}`, q.visible("v_row"), q.courseMissing)}
   ${manageCourse("v_row")}
   if v_row.${c("status")} <> 'archived' then
     update ${q.courses} x set ${c("status")} = ${ctx.cast("courses", "status", "'archived'")}${touched("courses")}
@@ -374,8 +381,9 @@ declare
 begin
   select * into v_row from ${q.courses} x where x.${c("id")} = restore_course.course_id for update;
   if v_row.${c("id")} is null then
-    ${fail("COURSE_NOT_FOUND", "course not found", "P0002")}
+    ${q.courseMissing}
   end if;
+  ${q.hide(`v_row.${c("tenant")}`, q.visible("v_row"), q.courseMissing)}
   ${manageCourse("v_row")}
   if v_row.${c("status")} = 'archived' then
     update ${q.courses} x set ${c("status")} = ${ctx.cast("courses", "status", "'draft'")}${touched("courses")}
@@ -404,6 +412,7 @@ begin
   if v_row.${c("id")} is null then
     return false;
   end if;
+  ${q.hide(`v_row.${c("tenant")}`, q.visible("v_row"), "return false;")}
   if not ${q.allowed(`v_row.${c("tenant")}`, purgeKey)} then
     ${q.forbidden("not allowed to purge courses")}
   end if;
@@ -462,6 +471,7 @@ begin
   if v_course.${c("id")} is null then
     ${q.courseMissing}
   end if;
+  ${q.hide(`v_course.${c("tenant")}`, q.visible("v_course"), q.courseMissing)}
   ${manageCourse("v_course")}
   if upsert_course_module.module is null or jsonb_typeof(upsert_course_module.module) <> 'object' then
     ${q.invalid("module must be an object")}
@@ -513,6 +523,7 @@ begin
     return false;
   end if;
   select * into v_course from ${q.courses} x where x.${c("id")} = v_row.${m("course")};
+  ${q.hide(`v_course.${c("tenant")}`, q.visible("v_course"), "return false;")}
   ${manageCourse("v_course")}
   delete from ${q.modules} x where x.${m("id")} = v_row.${m("id")};
   perform ${fn("course_sync")}(v_course.${c("id")});
@@ -544,6 +555,7 @@ begin
   if v_course.${c("id")} is null then
     ${q.courseMissing}
   end if;
+  ${q.hide(`v_course.${c("tenant")}`, q.visible("v_course"), q.courseMissing)}
   ${manageCourse("v_course")}
   if upsert_course_lesson.lesson is null or jsonb_typeof(upsert_course_lesson.lesson) <> 'object' then
     ${q.invalid("lesson must be an object")}
@@ -632,6 +644,7 @@ begin
     return false;
   end if;
   select * into v_course from ${q.courses} x where x.${c("id")} = v_row.${l("course")};
+  ${q.hide(`v_course.${c("tenant")}`, q.visible("v_course"), "return false;")}
   ${manageCourse("v_course")}
   delete from ${q.lessons} x where x.${l("id")} = v_row.${l("id")};
   perform ${fn("course_sync")}(v_course.${c("id")});
@@ -652,8 +665,9 @@ declare
 begin
   select * into v_row from ${q.certificates} x where x.${q.k("id")} = revoke_course_certificate.certificate_id for update;
   if v_row.${q.k("id")} is null then
-    ${fail("COURSE_CERTIFICATE_NOT_FOUND", "course certificate not found", "P0002")}
+    ${certificateMissing}
   end if;
+  ${q.hide(`v_row.${q.k("tenant")}`, `(coalesce(v_row.${q.k("user")} = auth.uid(), false) or ${q.allowed(`v_row.${q.k("tenant")}`, q.enroll)} or ${q.allowed(`v_row.${q.k("tenant")}`, q.manage)})`, certificateMissing)}
   if not ${q.allowed(`v_row.${q.k("tenant")}`, q.manage)} then
     ${q.forbidden("not allowed to manage courses")}
   end if;

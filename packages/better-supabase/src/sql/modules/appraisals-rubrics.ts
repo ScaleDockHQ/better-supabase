@@ -171,6 +171,7 @@ begin
   if not found then
     ${q.cycleMissing}
   end if;
+  ${q.hide(`v_cycle.${y("tenant")}`, q.allowed(`v_cycle.${y("tenant")}`, q.read), q.cycleMissing)}
   if not ${q.allowed(`v_cycle.${y("tenant")}`, q.manage)} then
     ${q.forbidden("not allowed to manage review cycles")}
   end if;
