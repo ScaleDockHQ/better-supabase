@@ -12,6 +12,35 @@ export type InventorySqlOptions = {
   /** Purchase orders can be template rows. ADR 0244. */
   readonly templates?: boolean;
   /**
+   * Where reorder settings live. `location` (the default) keeps them on each
+   * stock level. `variant` also keeps one setting per variant across all its
+   * locations (`stock_reorder_settings`), set with a null location.
+   */
+  readonly reorder?: "location" | "variant";
+  /**
+   * `false` leaves out the purchase order functions (save, place, receive,
+   * cancel, requisitions and drop ship into an order) for an app that writes
+   * its own purchase orders. The mapped tables stay readable, so the invoices
+   * block's three-way match and the purchase order document still work.
+   */
+  readonly purchaseOrderFunctions?: boolean;
+  /**
+   * `true` lets one purchase order carry a variant on several lines: the
+   * block's own lines table drops its unique key on order and variant, and
+   * saving an order accepts a repeated variant.
+   */
+  readonly repeatPurchaseVariants?: boolean;
+  /**
+   * The location an imported stock count without a location goes to when the
+   * organization has no active location: `import_stock_count` creates it, or
+   * reactivates the archived one with this code. Inventory's own locations
+   * table only. Unset, such a count fails as before.
+   */
+  readonly defaultCountLocation?: {
+    readonly code: string;
+    readonly name: string;
+  };
+  /**
    * Also render `release_allocation_unchecked` and
    * `transfer_allocation_unchecked`: the same logic without the reserve
    * permission check, executable by the service role only, for the app's own
@@ -43,6 +72,13 @@ export const inventorySqlOptions: BlockOptionsSchema<InventorySqlOptions> =
   blockOptions<InventorySqlOptions>({
     receiptInspection: option.string(),
     templates: option.boolean({ default: false }),
+    reorder: option.string({ default: "location" }),
+    purchaseOrderFunctions: option.boolean({ default: true }),
+    repeatPurchaseVariants: option.boolean({ default: false }),
+    defaultCountLocation: option.unknown<{
+      readonly code: string;
+      readonly name: string;
+    }>(),
     uncheckedAllocations: option.boolean({ default: false }),
     releasedAllocations: option.string({ default: "keep" }),
     transferBackorders: option.boolean({ default: true }),

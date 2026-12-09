@@ -126,6 +126,33 @@ describe("purchase bills in invoices", () => {
     expect(match).toContain('sum(y."received")');
   });
 
+  it("matches on options.matchVariantColumn of the app's invoice lines", () => {
+    const layout = (column: unknown, lines = true): BlockSqlLayout => ({
+      modules: {
+        invoices: {
+          options: { matchVariantColumn: column },
+          ...(lines ? { tables: { lines: "public.bill_lines" } } : {}),
+        },
+      },
+      ...(lines ? { ownTables: { "public.bill_lines": "app.sql" } } : {}),
+    });
+
+    const sql = sqlOf(names, "invoices", layout("variant_id"));
+
+    const match = sql.slice(
+      sql.indexOf('function "better_supabase"."invoice_match_result"('),
+    );
+
+    expect(match).toContain('(il."variant_id")::text as variant');
+    expect(match).toContain('and il."variant_id" is not null');
+    expect(() => sqlOf(names, "invoices", layout("variant_id", false))).toThrow(
+      /matchVariantColumn needs blocks\.invoices\.tables\.lines/u,
+    );
+    expect(() => sqlOf(names, "invoices", layout("Variant; drop"))).toThrow(
+      /matchVariantColumn must be a lowercase column name/u,
+    );
+  });
+
   it("validates options.matchTolerance", () => {
     const layout = (matchTolerance: unknown): BlockSqlLayout => ({
       modules: { invoices: { options: { matchTolerance } } },

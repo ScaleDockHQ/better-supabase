@@ -67,6 +67,22 @@ export interface ImportChunks {
     final?: boolean;
   }): AsyncResult<boolean>;
   progress(runId: string): AsyncResult<ImportChunkProgress>;
+  /**
+   * Writes every pending chunk of a dry run in one transaction, in wave order,
+   * and rolls it back at the end, so a later entity resolves the rows an
+   * earlier one would create. Store all chunks first. It keeps the key map,
+   * issues and counts and marks the chunks done (or failed); then call
+   * `finishRun`. Fails with `IMPORT_NOT_DRY_RUN` for a real run.
+   */
+  processDryRun(runId: string): AsyncResult<ImportDryRunOutcome>;
+}
+
+/** What `chunks.processDryRun` wrote. */
+export interface ImportDryRunOutcome {
+  /** Chunks written and kept as done. */
+  readonly processed: number;
+  /** Chunks that failed; the run reports their messages. */
+  readonly failed: number;
 }
 
 /** The payload `enqueue_import_chunks` puts on the `imports` queue. */

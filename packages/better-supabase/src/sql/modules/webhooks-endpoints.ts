@@ -1,7 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 import type { HookNames } from "./webhooks-sql.ts";
 
-import { fail } from "../shared.ts";
+import { fail, SERVICE_CALLER } from "../shared.ts";
 import { grants, guard, touched } from "./webhooks-sql.ts";
 
 const VARIABLES = "#variable_conflict use_column";
@@ -19,6 +19,7 @@ const FIELDS: readonly (readonly [string, Kind])[] = [
   ["signing", "text"],
   ["format", "text"],
   ["credentialRef", "object-or-null"],
+  ["recordTables", "texts"],
 ];
 
 /** The columns an endpoint reads back as, in this order. */
@@ -34,6 +35,7 @@ const READ = [
   "signing",
   "format",
   "credentialRef",
+  "recordTables",
   "failingSince",
   "disabledAt",
   "disabledReason",
@@ -115,7 +117,7 @@ function valueOf(kind: Kind, fields: string, key: string): string {
 }
 
 /** Raises unless every key of `fields` is a writable field with a valid value. */
-function checkFields(n: HookNames, fields: string): string {
+function checkFields(n: HookNames, fields: string, extra = ""): string {
   const cases = writable(n)
     .map(
       ([logical, kind]) =>
@@ -125,7 +127,7 @@ function checkFields(n: HookNames, fields: string): string {
 
   return `if jsonb_typeof(coalesce(${fields}, '{}')) <> 'object' or exists (
     select 1 from jsonb_each(coalesce(${fields}, '{}')) e
-    where case e.key ${cases} else true end
+    where case e.key ${cases}${extra} else true end
   ) then
     ${fail("WEBHOOK_ENDPOINT_INVALID", "A webhook endpoint field is unknown or has the wrong type", "22023")}
   end if;`;
@@ -178,6 +180,7 @@ const OPTIONAL = [
   "signing",
   "format",
   "credentialRef",
+  "recordTables",
 ] as const;
 
 function create(ctx: BlockSqlContext, n: HookNames): string {
@@ -213,6 +216,19 @@ function create(ctx: BlockSqlContext, n: HookNames): string {
     ${applyFields(n, fields, "v_id", optional)}
   end if;`;
 
+  // The service role has no auth.uid() for the column default, so it may name
+  // the creator; a user is always recorded as themselves.
+  const createdBy = n.createdByField
+    ? ` when 'createdBy' then jsonb_typeof(e.value) <> 'string' or (e.value #>> '{}') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' or not (${SERVICE_CALLER})`
+    : "";
+
+  if (n.createdByField) {
+    columns.push([
+      d("createdBy"),
+      `coalesce((${fields} ->> 'createdBy')::uuid, auth.uid())`,
+    ]);
+  }
+
   return `
 -- Adds an endpoint to tenant, from fields such as {"url", "eventTypes",
 -- "name"}; returns it. A field it leaves out gets the column default.
@@ -228,8 +244,8 @@ declare
   v_id uuid;
   v_endpoint jsonb;
 begin
-  ${guard(n, "v_tenant", "manage")}
-  ${checkFields(n, fields)}
+  ${guard(n, "v_tenant", "create")}
+  ${checkFields(n, fields, createdBy)}
   ${checkUrl(n, `${fields} ->> 'url'`)}
   insert into ${n.table("endpoints")} (${columns.map(([column]) => column).join(", ")})
   values (${columns.map(([, value]) => value).join(", ")})
@@ -275,7 +291,7 @@ declare
   v_endpoint jsonb;
 begin
   ${findEndpoint(n, "update_webhook_endpoint.endpoint")}
-  ${guard(n, "v_tenant", "manage")}
+  ${guard(n, "v_tenant", "update")}
   ${checkFields(n, fields)}
   if ${fields} ? 'url' then
     ${checkUrl(n, `${fields} ->> 'url'`)}
@@ -338,7 +354,7 @@ declare
   v_tenant ${ctx.idType};
 begin
   ${findEndpoint(n, "delete_webhook_endpoint.endpoint")}
-  ${guard(n, "v_tenant", "manage")}
+  ${guard(n, "v_tenant", "delete")}
   delete from ${n.table("endpoints")} d
   where d.${n.col("endpoints", "id")} = delete_webhook_endpoint.endpoint;
   return true;

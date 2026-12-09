@@ -56,6 +56,9 @@ function endpointOf(value: unknown, defaultFormat: string): WebhookEndpoint {
     signing: value["signing"] === "v1a" ? "v1a" : "v1",
     format: textOrNull(value["format"]) ?? defaultFormat,
     credentialRef: credentialRefOf(value["credentialRef"]),
+    recordTables: Array.isArray(value["recordTables"])
+      ? value["recordTables"].map(String)
+      : null,
     failingSince: instantOrNull(value["failingSince"]),
     disabledAt: instantOrNull(value["disabledAt"]),
     disabledReason: textOrNull(value["disabledReason"]),
@@ -66,7 +69,9 @@ function endpointOf(value: unknown, defaultFormat: string): WebhookEndpoint {
 }
 
 /** The `fields` argument: only the keys the input sets. */
-function fieldsOf(input: WebhookEndpointFields): Record<string, unknown> {
+function fieldsOf(
+  input: WebhookEndpointFields & { readonly createdBy?: string },
+): Record<string, unknown> {
   const fields: Record<string, unknown> = {};
 
   for (const key of [
@@ -79,6 +84,8 @@ function fieldsOf(input: WebhookEndpointFields): Record<string, unknown> {
     "signing",
     "format",
     "credentialRef",
+    "recordTables",
+    "createdBy",
   ] as const) {
     if (input[key] !== undefined) {
       fields[key] = input[key];

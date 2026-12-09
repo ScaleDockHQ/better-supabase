@@ -86,6 +86,19 @@ export type InventoryOverviewResult = {
     readonly supplierId: string | null;
     readonly suggestedQuantity: string | null;
   }[];
+  readonly lowVariantCount: number;
+  readonly lowVariants: readonly {
+    readonly variantId: string;
+    readonly onHand: string;
+    readonly available: string;
+    readonly incoming: string;
+    readonly reorderPoint: string;
+    readonly reorderQuantity: string | null;
+    readonly maxLevel: string | null;
+    readonly supplierType: string | null;
+    readonly supplierId: string | null;
+    readonly suggestedQuantity: string | null;
+  }[];
   readonly expiring: readonly {
     readonly lotId: string;
     readonly code: string;
@@ -195,7 +208,7 @@ export const reads = {
     reconciliationBoard: blockRead<BankingReconciliationBoardArgs, BankingReconciliationBoardResult>("bank_reconciliation_board", { accountId: "account_id", limit: "line_limit" }, ["accounts", "transactions", "matches"], "better_supabase"),
   },
   inventory: {
-    overview: blockRead<InventoryOverviewArgs, InventoryOverviewResult>("inventory_overview", { organizationId: "tenant", limit: "row_limit", expiryDays: "expiry_days" }, ["levels", "lots", "buckets"], "better_supabase"),
+    overview: blockRead<InventoryOverviewArgs, InventoryOverviewResult>("inventory_overview", { organizationId: "tenant", limit: "row_limit", expiryDays: "expiry_days" }, ["levels", "lots", "buckets", "variantReorder"], "better_supabase"),
   },
   notifications: {
     inbox: blockRead<NotificationsInboxArgs, NotificationsInboxResult>("notification_page", { tenant: "tenant", status: "status", maxItems: "max_items" }, ["notification_recipients", "notification_events"], "better_supabase"),

@@ -52,10 +52,19 @@ import {
   requisitionFunctions,
 } from "./inventory-procurement.ts";
 import {
+  orderHas,
+  purchaseOrderWrites,
+  repeatVariants,
+} from "./inventory-purchase-lines.ts";
+import {
   purchaseOrderFunctions,
   transferFunctions,
 } from "./inventory-purchasing.ts";
 import { INVENTORY_READS, inventoryReads } from "./inventory-reads.ts";
+import {
+  VARIANT_REORDER_TABLE,
+  variantReorderTable,
+} from "./inventory-reorder.ts";
 import {
   columns,
   locationFunctions,
@@ -212,6 +221,10 @@ const NAMES: BlockSqlNames = {
   options: [
     "receiptInspection",
     "templates",
+    "reorder",
+    "purchaseOrderFunctions",
+    "repeatPurchaseVariants",
+    "defaultCountLocation",
     "uncheckedAllocations",
     "releasedAllocations",
     "transferBackorders",
@@ -341,6 +354,12 @@ const NAMES: BlockSqlNames = {
         sourceTemplate: "source_template_id",
       },
       optional: [
+        "location",
+        "supplierType",
+        "supplierId",
+        "expectedAt",
+        "note",
+        "placedAt",
         "exchangeRate",
         "number",
         "shipTo",
@@ -391,6 +410,8 @@ const NAMES: BlockSqlNames = {
     ...TRACKING_TABLES,
     ...ALLOCATION_TABLES,
     ...COUNT_TABLES,
+    // Last: omitted unless reorder is "variant", so lookups by name reach the others first.
+    variantReorder: VARIANT_REORDER_TABLE,
   },
 };
 
@@ -458,6 +479,12 @@ function tables(ctx: BlockSqlContext, names: InventoryNames): string {
   const pl = columns(ctx, "purchaseOrderLines");
   const pt = columns(ctx, "purchaseOrderTaxLines");
 
+  // A purchase order column an app's table may lack, with its comma.
+  const orderColumn = (column: string, type: string): string =>
+    orderHas(ctx, column) ? `\n  ${po(column)} ${type},` : "";
+
+  const supplier = orderHas(ctx, "supplierType") && orderHas(ctx, "supplierId");
+
   // Where a drop-ship order goes and the document it came from.
   const shipping = [
     ctx.has("purchaseOrders", "shipTo")
@@ -488,7 +515,7 @@ create index if not exists stock_levels_location_idx on ${t("levels")} (${lv("lo
 create index if not exists stock_levels_tenant_idx on ${t("levels")} (${lv("tenant")}, ${lv("variant")});
 ${lockTable(t("levels"), { read: true })}
 ${read("levels")}
-
+${variantReorderTable(ctx, read, variants, QUANTITY)}
 create table if not exists ${t("reservations")} (
   ${r("id")} uuid primary key default gen_random_uuid(),
   ${r("tenant")} ${ctx.idType} not null,
@@ -548,21 +575,13 @@ ${read("transferLines")}
       ? `
 create table if not exists ${t("purchaseOrders")} (
   ${po("id")} uuid primary key default gen_random_uuid(),
-  ${po("tenant")} ${ctx.idType} not null,${purchaseTemplates(ctx) ? `\n  ${templateColumnSql(ctx.colName("purchaseOrders", "template"), ctx.of("templates").table("templates"), true)},${ctx.has("purchaseOrders", "sourceTemplate") ? `\n  ${sourceTemplateColumnSql(ctx.colName("purchaseOrders", "sourceTemplate"), ctx.of("templates").table("templates"))},` : ""}` : ""}
-  ${po("location")} uuid not null references ${location},
-  ${po("supplierType")} text,
-  ${po("supplierId")} text,
+  ${po("tenant")} ${ctx.idType} not null,${purchaseTemplates(ctx) ? `\n  ${templateColumnSql(ctx.colName("purchaseOrders", "template"), ctx.of("templates").table("templates"), true)},${ctx.has("purchaseOrders", "sourceTemplate") ? `\n  ${sourceTemplateColumnSql(ctx.colName("purchaseOrders", "sourceTemplate"), ctx.of("templates").table("templates"))},` : ""}` : ""}${orderColumn("location", `uuid not null references ${location}`)}${supplier ? `\n  ${po("supplierType")} text,\n  ${po("supplierId")} text,` : ""}
   ${po("status")} text not null default 'draft' check (${po("status")} in ('draft', 'ordered', 'partially_received', 'received', 'cancelled')),
-  ${po("currency")} char(3) not null check (${po("currency")} ~ '^[A-Z]{3}$'),${ctx.has("purchaseOrders", "exchangeRate") ? `\n  ${po("exchangeRate")} numeric check (${po("exchangeRate")} is null or ${po("exchangeRate")} > 0),` : ""}${ctx.has("purchaseOrders", "number") ? `\n  ${po("number")} text,` : ""}
-  ${po("expectedAt")} timestamptz,
-  ${po("note")} text,
+  ${po("currency")} char(3) not null check (${po("currency")} ~ '^[A-Z]{3}$'),${ctx.has("purchaseOrders", "exchangeRate") ? `\n  ${po("exchangeRate")} numeric check (${po("exchangeRate")} is null or ${po("exchangeRate")} > 0),` : ""}${ctx.has("purchaseOrders", "number") ? `\n  ${po("number")} text,` : ""}${orderColumn("expectedAt", "timestamptz")}${orderColumn("note", "text")}
   ${po("createdAt")} timestamptz not null default now(),
-  ${po("updatedAt")} timestamptz not null default now(),
-  ${po("placedAt")} timestamptz,${shipping}
-  check ((${po("supplierType")} is null) = (${po("supplierId")} is null)),
+  ${po("updatedAt")} timestamptz not null default now(),${orderColumn("placedAt", "timestamptz")}${shipping}${supplier ? `\n  check ((${po("supplierType")} is null) = (${po("supplierId")} is null)),` : ""}
   unique (${po("id")}, ${po("tenant")})
-);
-create index if not exists ${ctx.naming.rename("purchase_orders_location_idx")} on ${t("purchaseOrders")} (${po("location")});
+);${orderHas(ctx, "location") ? `\ncreate index if not exists ${ctx.naming.rename("purchase_orders_location_idx")} on ${t("purchaseOrders")} (${po("location")});` : ""}
 create index if not exists ${ctx.naming.rename("purchase_orders_status_idx")} on ${t("purchaseOrders")} (${po("tenant")}, ${po("status")});${ctx.has("purchaseOrders", "number") ? `\ncreate unique index if not exists ${ctx.naming.rename("purchase_orders_number_idx")} on ${t("purchaseOrders")} (${po("tenant")}, ${po("number")}) where ${po("number")} is not null;` : ""}
 ${lockTable(t("purchaseOrders"), { read: true })}
 ${read("purchaseOrders")}
@@ -574,9 +593,15 @@ create table if not exists ${t("purchaseOrderLines")} (
   ${pl("variant")} uuid not null references ${variants},
   ${pl("quantity")} ${QUANTITY} not null check (${pl("quantity")} > 0),
   ${pl("received")} ${QUANTITY} not null default 0 check (${pl("received")} between 0 and ${pl("quantity")}${ctx.has("purchaseOrderLines", "quantityCanceled") ? ` - ${pl("quantityCanceled")}` : ""}),${ctx.has("purchaseOrderLines", "quantityCanceled") ? `\n  ${pl("quantityCanceled")} ${QUANTITY} not null default 0 check (${pl("quantityCanceled")} between 0 and ${pl("quantity")}),` : ""}${ctx.has("purchaseOrderLines", "taxCode") ? `\n  ${pl("taxCode")} text,` : ""}${ctx.has("purchaseOrderLines", "taxRateBps") ? `\n  ${pl("taxRateBps")} integer check (${pl("taxRateBps")} between 0 and 100000),` : ""}
-  ${pl("unitCost")} bigint not null check (${pl("unitCost")} >= 0),
-  unique (${pl("order")}, ${pl("variant")})
+  ${pl("unitCost")} bigint not null check (${pl("unitCost")} >= 0)${
+    repeatVariants(ctx)
+      ? `
 );
+create index if not exists ${ctx.naming.rename("purchase_order_lines_order_idx")} on ${t("purchaseOrderLines")} (${pl("order")});`
+      : `,
+  unique (${pl("order")}, ${pl("variant")})
+);`
+  }
 create index if not exists ${ctx.naming.rename("purchase_order_lines_variant_idx")} on ${t("purchaseOrderLines")} (${pl("variant")});
 ${lockTable(t("purchaseOrderLines"), { read: true })}
 ${read("purchaseOrderLines")}${
@@ -607,6 +632,18 @@ ${read("purchaseOrderTaxLines")}`
 function build(ctx: BlockSqlContext): string {
   if (ctx.mode === "custom") {
     return "";
+  }
+
+  const reorder = ctx.option("reorder");
+
+  if (
+    reorder !== undefined &&
+    reorder !== "location" &&
+    reorder !== "variant"
+  ) {
+    throw new TypeError(
+      'blocks.inventory.options.reorder must be "location" or "variant"',
+    );
   }
 
   const names: InventoryNames = {
@@ -688,8 +725,7 @@ const UNCHECKED_ALLOCATION_CONTRACT: readonly BlockSqlContractFunction[] = [
 function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
   const transfers = ctx.hasTable("transfers") && ctx.hasTable("transferLines");
 
-  const orders =
-    ctx.hasTable("purchaseOrders") && ctx.hasTable("purchaseOrderLines");
+  const orders = purchaseOrderWrites(ctx);
 
   return [
     ...addressContract(ctx),

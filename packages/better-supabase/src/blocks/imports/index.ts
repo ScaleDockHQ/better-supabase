@@ -56,6 +56,7 @@ export {
   type ImportChunkJob,
   type ImportChunkOutcome,
   type ImportChunkProgress,
+  type ImportDryRunOutcome,
   type ImportChunks,
   type ImportWorkerQueue,
 } from "./chunks.ts";

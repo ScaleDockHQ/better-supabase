@@ -1,6 +1,6 @@
 import type { BlockSqlContext } from "../context.ts";
 
-import { lockTable } from "../shared.ts";
+import { conflict, fail, lockTable, serviceGrant } from "../shared.ts";
 import { ISSUES } from "./imports-issues.ts";
 
 /**
@@ -199,4 +199,144 @@ export function recordPrefetch(
       end if;
       v_seen := v_seen || v_slot;`,
   };
+}
+
+/**
+ * `process_import_dry_run(run)`: writes every pending stored chunk of a dry run
+ * in wave order inside one subtransaction, each chunk in its own savepoint, and
+ * rolls the whole subtransaction back at the end. A later entity sees the rows
+ * an earlier entity wrote, so its foreign keys and refs resolve as they would
+ * in the real run. After the rollback it keeps what each chunk found: the key
+ * map, the issues, the counts and the chunk's result.
+ */
+export function dryRunProcess(
+  ctx: BlockSqlContext,
+  runs: string,
+  mergeCounts: string,
+): string {
+  const chunks = ctx.table("chunks");
+  const c = (column: string): string => ctx.col("chunks", column);
+  const r = (column: string): string => ctx.col("runs", column);
+  const fn = (name: string): string => ctx.fn(name);
+
+  return `
+-- Writes every pending chunk of a dry run in one transaction and rolls it back
+-- at the end, so a later entity resolves the rows an earlier one would create
+-- (ADR 1294). Store all chunks first; the call is as long as the whole import.
+-- It locks the run and its chunks for the whole call, so a second call waits
+-- and a queue worker's process_import_chunk skips them; don't also enqueue the
+-- chunks of a dry run.
+create or replace function ${fn("process_import_dry_run")}(run uuid)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_run_id uuid := process_import_dry_run.run;
+  v_run ${runs};
+  v_entity text;
+  v_chunk record;
+  v_result jsonb;
+  v_keys jsonb;
+  v_row jsonb;
+  v_entry jsonb;
+  v_found jsonb := '[]'::jsonb;
+  v_message text;
+  v_hint text;
+  v_processed integer := 0;
+  v_failed integer := 0;
+  v_previous text := coalesce(current_setting('better_supabase.import_dry_run_hold', true), '');
+begin
+  select * into v_run from ${runs} r where r.${r("id")} = v_run_id for update;
+  if not found then
+    ${fail("IMPORT_NOT_FOUND", "import not found", "P0002")}
+  end if;
+  if not v_run.${r("dryRun")} then
+    ${fail("IMPORT_NOT_DRY_RUN", "only a dry run writes its chunks in one rolled-back transaction", "22023")}
+  end if;
+  if v_run.${r("status")} <> 'running' then
+    ${conflict("IMPORT_RUN_NOT_RUNNING", "the import is not running")}
+  end if;
+
+  -- A chunk a worker claimed within the default lease is still being written
+  -- in another transaction, so its rows would be missing here.
+  if exists (
+    select 1 from ${chunks} x
+    where x.${c("run")} = v_run_id and x.${c("status")} = 'claimed'
+      and x.${c("claimedAt")} >= now() - interval '300 seconds'
+  ) then
+    ${conflict("IMPORT_DRY_RUN_BUSY", "a worker holds a chunk of this dry run; process a dry run with process_import_dry_run only")}
+  end if;
+  -- Locked outside the rolled-back block, so the locks outlive its rollback.
+  perform 1 from ${chunks} x
+  where x.${c("run")} = v_run_id and x.${c("status")} in ('pending', 'claimed') and x.${c("items")} is not null
+  for update;
+
+  perform set_config('better_supabase.import_dry_run_hold', v_run_id::text, true);
+  begin
+    for v_chunk in
+      select x.${c("entity")} as entity, x.${c("chunk")} as chunk
+      from ${chunks} x
+      left join lateral (
+        select w.n from jsonb_array_elements(case when jsonb_typeof(v_run.${r("plan")} -> 'waves') = 'array' then v_run.${r("plan")} -> 'waves' else '[]'::jsonb end) with ordinality as w(wave, n)
+        where w.wave ? x.${c("entity")}
+        limit 1
+      ) wave on true
+      left join lateral (
+        select min(o.${c("createdAt")}) as first_at from ${chunks} o
+        where o.${c("run")} = v_run_id and o.${c("entity")} = x.${c("entity")}
+      ) staged on true
+      where x.${c("run")} = v_run_id and x.${c("status")} = 'pending' and x.${c("items")} is not null
+      order by wave.n nulls last, staged.first_at, x.${c("entity")}, x.${c("chunk")}
+    loop
+      begin
+        v_result := ${fn("process_import_chunk")}(v_run_id, v_chunk.entity, v_chunk.chunk);
+        v_found := v_found || jsonb_build_array(jsonb_build_object('entity', v_chunk.entity, 'chunk', v_chunk.chunk, 'result', v_result));
+      exception when others then
+        get stacked diagnostics v_message = message_text, v_hint = pg_exception_hint;
+        -- A chunk whose earlier wave failed stays pending.
+        if v_hint is distinct from 'IMPORT_DEPENDENCY_OPEN' then
+          v_found := v_found || jsonb_build_array(jsonb_build_object('entity', v_chunk.entity, 'chunk', v_chunk.chunk, 'failed', true, 'message', v_message));
+        end if;
+      end;
+    end loop;
+    raise exception 'dry run' using errcode = 'BSDRY';
+  exception when sqlstate 'BSDRY' then
+    null;
+  end;
+  perform set_config('better_supabase.import_dry_run_hold', v_previous, true);
+
+  for v_entry in select e.value from jsonb_array_elements(v_found) e loop
+    v_entity := v_entry ->> 'entity';
+    if coalesce((v_entry ->> 'failed')::boolean, false) then
+      perform ${fn("fail_import_chunk")}(v_run_id, v_entity, (v_entry ->> 'chunk')::integer, v_entry ->> 'message');
+      v_failed := v_failed + 1;
+      continue;
+    end if;
+    v_result := v_entry -> 'result';
+    if coalesce((v_result ->> 'skipped')::boolean, false) then
+      continue;
+    end if;
+    v_keys := coalesce(v_result -> 'keys', '[]'::jsonb);
+    v_result := v_result - 'keys';
+    update ${chunks} x set ${c("status")} = 'done', ${c("doneAt")} = now(), ${c("result")} = v_result, ${c("items")} = null, ${c("claimedAt")} = null
+    where x.${c("run")} = v_run_id and x.${c("entity")} = v_entity and x.${c("chunk")} = (v_entry ->> 'chunk')::integer
+      and x.${c("status")} in ('pending', 'claimed');
+    if not found then
+      continue;
+    end if;
+    ${dryRunKeep(ctx)}
+${dryRunIssues(ctx)}
+    ${mergeCounts}
+    v_processed := v_processed + 1;
+  end loop;
+
+  return jsonb_build_object('processed', v_processed, 'failed', v_failed,
+    'counts', (select r.${r("counts")} from ${runs} r where r.${r("id")} = v_run_id));
+end;
+$$;
+${serviceGrant(`${fn("process_import_dry_run")}(uuid)`)}
+`;
 }

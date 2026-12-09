@@ -6758,7 +6758,13 @@
               "audit": {
                 "type": "string"
               },
-              "chunks": {}
+              "chunks": {},
+              "clientHash": {
+                "type": "boolean"
+              },
+              "pulls": {
+                "type": "string"
+              }
             }
           }
         }
@@ -6879,6 +6885,19 @@
                 "type": "boolean",
                 "default": false
               },
+              "reorder": {
+                "type": "string",
+                "default": "location"
+              },
+              "purchaseOrderFunctions": {
+                "type": "boolean",
+                "default": true
+              },
+              "repeatPurchaseVariants": {
+                "type": "boolean",
+                "default": false
+              },
+              "defaultCountLocation": {},
               "uncheckedAllocations": {
                 "type": "boolean",
                 "default": false
@@ -7032,6 +7051,9 @@
                 "default": "BCN-"
               },
               "matchTolerance": {},
+              "matchVariantColumn": {
+                "type": "string"
+              },
               "discountMatrix": {
                 "type": "boolean",
                 "default": false
@@ -9110,6 +9132,13 @@
               "disableAfter": {
                 "type": "string",
                 "default": "5 days"
+              },
+              "endpointFields": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": []
               },
               "eventIdType": {},
               "partitioned": {

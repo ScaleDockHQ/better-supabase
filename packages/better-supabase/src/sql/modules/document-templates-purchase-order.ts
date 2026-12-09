@@ -14,6 +14,7 @@ import {
   terms,
   totals,
 } from "./document-templates-parts.ts";
+import { orderHas } from "./inventory-purchase-lines.ts";
 
 /**
  * Inventory's context when it has purchase orders with their lines, and the
@@ -45,6 +46,12 @@ export function purchaseOrderFunction(
     stock.col("purchaseOrderLines", logical);
 
   const cv = (logical: string): string => catalog.col("variants", logical);
+
+  // The supplier id when the order names a supplier of `type`.
+  const supplierOf = (type: string): string =>
+    orderHas(stock, "supplierType") && orderHas(stock, "supplierId")
+      ? `case when v_row.${o("supplierType")} = '${type}' then v_row.${o("supplierId")} end`
+      : "null::text";
 
   // The ship-to address of a drop-ship order; an empty address otherwise.
   const shipTo = declared(stock, "purchaseOrders", "shipTo")
@@ -105,7 +112,9 @@ begin
       number: `'PO-' || upper(substr(replace(v_row.${o("id")}::text, '-', ''), 1, 8))`,
       status: `v_row.${o("status")}::text`,
       date: isoInstant(
-        `coalesce(v_row.${o("placedAt")}, v_row.${o("createdAt")})`,
+        orderHas(stock, "placedAt")
+          ? `coalesce(v_row.${o("placedAt")}, v_row.${o("createdAt")})`
+          : `v_row.${o("createdAt")}`,
       ),
       currency: `trim(v_row.${o("currency")})`,
       note: declared(stock, "purchaseOrders", "note")
@@ -113,7 +122,7 @@ begin
         : "null::text",
     }),
     entity: `${fn("document_entity")}(tenant, null::uuid)`,
-    buyer: `${fn("document_party")}(tenant, case when v_row.${o("supplierType")} = 'company' then v_row.${o("supplierId")} end, case when v_row.${o("supplierType")} = 'person' then v_row.${o("supplierId")} end, null::jsonb, null::text, null::jsonb)`,
+    buyer: `${fn("document_party")}(tenant, ${supplierOf("company")}, ${supplierOf("person")}, null::jsonb, null::text, null::jsonb)`,
     lines: "v_lines",
     taxLines: "'[]'::jsonb",
     totals: totals({ subtotal: "v_subtotal::text", total: "v_subtotal::text" }),

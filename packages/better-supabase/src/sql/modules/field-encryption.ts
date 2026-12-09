@@ -16,6 +16,7 @@ import {
   serviceGrant,
   userGrant,
 } from "../shared.ts";
+import { sealedRevealSql } from "./field-encryption-reveal.ts";
 import { encryptedAppTables, sealedColumns } from "./field-encryption-sites.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 
@@ -442,6 +443,12 @@ ${serviceGrant(`${fn("drop_field_key")}(text)`)}
 ${rotation(ctx, apps)}${sealedColumns(ctx)
     .filter((site) => site.trigger)
     .map((site) => `\n\n${sealTrigger(ctx, site)}`)
+    .join("")}${sealedColumns(ctx)
+    .flatMap((site) =>
+      site.reveal === undefined
+        ? []
+        : [`\n\n${sealedRevealSql(ctx, site, site.reveal)}`],
+    )
     .join("")}`;
 }
 

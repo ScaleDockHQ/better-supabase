@@ -991,7 +991,14 @@ export default defineConfig({
       },
     },
     { block: "catalog", names: { product: { url: "/shop" } } },
-    "inventory",
+    // An imported stock count without a location goes to MAIN when the
+    // organization has no active location yet.
+    {
+      block: "inventory",
+      options: {
+        defaultCountLocation: { code: "MAIN", name: "Main warehouse" },
+      },
+    },
     // Requests for quotation to suppliers; an award creates the purchase order.
     { block: "rfqs", names: { rfq: { url: "/rfqs" } } },
     // Till sessions, cash drawers and end-of-day counts that post to accounting.
@@ -1204,11 +1211,22 @@ export default defineConfig({
             write: "public.import_customer",
             updatedAt: "public.import_customer_updated_at",
           },
+          // A note whose foreign key points at a customer of the same run, so
+          // the pgTAP tests can show a dry run resolving an earlier entity.
+          customer_note: {
+            subjectType: "note",
+            write: "public.import_customer_note",
+            refs: { customer: "customer" },
+          },
         },
         // An import run fires no event unless listed, and audits one entry
         // per entity instead of one per row (ADR 0141).
         events: { "customer.imported": "tag", "customer.synced": "emit" },
         audit: "summary",
+        // Items may carry the source's own hash, and API sources keep a
+        // pull cursor per organization.
+        clientHash: true,
+        pulls: "cursor",
       },
     },
     // Brand starters reach the organizations whose `brand` matches.
@@ -1217,7 +1235,12 @@ export default defineConfig({
       options: { brand: { table: "public.organizations", column: "brand" } },
     },
     { block: "documents", names: { document: { url: "/documents/{id}" } } },
-    "webhooks",
+    // Endpoints keep the record tables they listen to, for the app's own
+    // record triggers, and a service-role caller may name their creator.
+    {
+      block: "webhooks",
+      options: { endpointFields: ["recordTables", "createdBy"] },
+    },
     "outbox",
     "service-accounts",
     "signing-keys",

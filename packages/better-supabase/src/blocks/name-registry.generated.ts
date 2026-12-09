@@ -1195,12 +1195,13 @@ export interface BlockNameRegistry {
       readonly "runs": "id" | "tenant" | "source" | "status" | "mapping" | "counts" | "errors" | "diff" | "dryRun" | "full" | "inputChecksum" | "correlationId" | "mapperVersion" | "scopeAliases" | "plan" | "outcome" | "leaseUntil" | "heartbeatAt" | "createdBy" | "createdAt" | "startedAt" | "finishedAt";
       readonly "records": "id" | "tenant" | "source" | "scope" | "entity" | "externalKey" | "role" | "subjectType" | "subjectId" | "contentHash" | "firstRun" | "lastRun" | "subjectUpdatedAt" | "sourceUpdatedAt" | "ownedHash" | "missingSince";
       readonly "chunks": "run" | "tenant" | "entity" | "chunk" | "items" | "status" | "result" | "claimedAt" | "doneAt" | "createdAt";
+      readonly "pulls": "tenant" | "source" | "status" | "cursor" | "run" | "claim" | "leaseSeconds" | "leaseUntil" | "lastSuccessAt" | "lastError" | "lastErrorAt" | "failures" | "nextDueAt" | "createdAt" | "updatedAt";
       readonly "refs": "id" | "tenant" | "kind" | "key" | "payload" | "createdAt";
       readonly "issues": "id" | "run" | "tenant" | "source" | "entity" | "key" | "kind" | "code" | "message" | "createdAt" | "resolvedAt";
       readonly "dryRunKeys": "run" | "tenant" | "entity" | "scope" | "externalKey" | "action" | "subjectType" | "subjectId" | "createdAt";
       readonly "sources": "id" | "labelKey" | "descriptionKey" | "fileTypes" | "entities" | "docsLink";
     };
-    readonly functions: "begin_import_session" | "cancel_import_run" | "claim_import_chunk" | "complete_import_chunk" | "enqueue_import_chunks" | "export_import_hashes" | "fail_import_chunk" | "finish_import" | "finish_import_run" | "get_import_run" | "heartbeat_import_run" | "import_apply_batch" | "import_chunk_maintenance" | "import_chunk_progress" | "import_clear_issues" | "import_ensure_ref" | "import_entities" | "import_integrity" | "import_note_issue" | "import_note_warnings" | "import_resolve" | "import_upsert_batch" | "list_import_conflicts" | "list_import_diff" | "list_import_issues" | "list_import_runs" | "list_import_source_runs" | "list_import_sources" | "mark_import_running" | "process_import_chunk" | "reapply_import_records" | "rebase_import_records" | "register_import_source" | "resolve_import_conflict" | "start_import" | "start_import_run" | "store_import_chunk";
+    readonly functions: "begin_import_session" | "cancel_import_run" | "claim_import_chunk" | "complete_import_chunk" | "enqueue_import_chunks" | "export_import_hashes" | "fail_import_chunk" | "finish_import" | "finish_import_run" | "get_import_run" | "heartbeat_import_run" | "import_apply_batch" | "import_chunk_maintenance" | "import_chunk_progress" | "import_clear_issues" | "import_ensure_ref" | "import_entities" | "import_integrity" | "import_note_issue" | "import_note_warnings" | "import_resolve" | "import_upsert_batch" | "list_import_conflicts" | "list_import_diff" | "list_import_issues" | "list_import_runs" | "list_import_source_runs" | "list_import_sources" | "mark_import_running" | "process_import_chunk" | "process_import_dry_run" | "reapply_import_records" | "rebase_import_records" | "register_import_source" | "resolve_import_conflict" | "start_import" | "start_import_run" | "store_import_chunk";
     readonly actions: "manage";
     readonly hooks: never;
     readonly entities: {};
@@ -1303,6 +1304,7 @@ export interface BlockNameRegistry {
       readonly "allocations": "id" | "tenant" | "variant" | "location" | "documentType" | "documentId" | "line" | "quantity" | "allocated" | "fulfilled" | "backordered" | "status" | "createdAt" | "updatedAt";
       readonly "counts": "id" | "tenant" | "location" | "status" | "note" | "openedBy" | "postedBy" | "openedAt" | "postedAt" | "updatedAt";
       readonly "countLines": "id" | "tenant" | "count" | "variant" | "bin" | "lot" | "serial" | "expected" | "counted" | "variance" | "movement" | "updatedAt";
+      readonly "variantReorder": "tenant" | "variant" | "reorderPoint" | "reorderQuantity" | "maxLevel" | "reorderSupplierType" | "reorderSupplierId" | "updatedAt";
     };
     readonly functions: "adjust_stock" | "allocate_stock" | "cancel_purchase_order" | "cancel_purchase_order_quantity" | "cancel_stock_count" | "cancel_transfer" | "commit_reservation" | "count_expected" | "count_stock" | "create_transfer" | "decide_purchase_requisition" | "delete_location" | "expire_lots" | "expire_reservations" | "expiring_lots" | "fill_backorders" | "fulfill_allocation" | "get_inventory_level" | "get_inventory_lot" | "get_inventory_movement" | "get_purchase_requisition" | "import_stock_allocation" | "import_stock_allocation_batch" | "import_stock_count" | "import_stock_count_batch" | "inventory_levels" | "inventory_overview" | "inventory_status_counts" | "list_allocations" | "list_inventory_movements" | "move_stock" | "open_stock_count" | "page_inventory_levels" | "page_inventory_lots" | "page_inventory_movements" | "page_stock_bins" | "page_stock_locations" | "page_stock_variants" | "pick_serials" | "place_purchase_order" | "post_stock_count" | "purchase_order_from_requisitions" | "purchase_order_tax_lines" | "purchase_requisition_decided" | "receive_purchase_order" | "receive_transfer" | "record_count_line" | "release_allocation" | "release_allocations" | "release_reservation" | "request_purchase" | "reserve_stock" | "restore_allocation" | "set_location_active" | "set_location_address" | "set_reorder_maximum" | "set_reorder_point" | "set_reorder_quantity" | "set_reorder_supplier" | "set_stock_item" | "ship_transfer" | "stock_allocation_updated_at" | "stock_count_updated_at" | "stock_detail" | "stock_lot_for" | "stock_valuation" | "take_allocation" | "transfer_allocation" | "upsert_bin" | "upsert_location" | "upsert_lot" | "upsert_purchase_order";
     readonly actions: "manage" | "read" | "reserve" | "purchase";
@@ -2657,15 +2659,15 @@ export interface BlockNameRegistry {
   };
   readonly "webhooks": {
     readonly tables: {
-      readonly "endpoints": "id" | "tenant" | "name" | "url" | "enabled" | "eventTypes" | "permissions" | "batch" | "signing" | "format" | "credentialRef" | "failingSince" | "disabledAt" | "disabledReason" | "createdBy" | "createdAt" | "updatedAt";
+      readonly "endpoints": "id" | "tenant" | "name" | "url" | "enabled" | "eventTypes" | "permissions" | "batch" | "signing" | "format" | "credentialRef" | "failingSince" | "disabledAt" | "disabledReason" | "createdBy" | "createdAt" | "updatedAt" | "recordTables";
       readonly "secrets": "id" | "endpoint" | "tenant" | "secret" | "vaultId" | "expiresAt" | "createdAt";
       readonly "deliveries": "id" | "tenant" | "endpoint" | "event" | "run" | "type" | "subject" | "payload" | "status" | "attempt" | "availableAt" | "leasedUntil" | "responseStatus" | "responseBody" | "durationMs" | "lastError" | "processedAt" | "createdAt" | "updatedAt";
     };
     readonly functions: "claim_webhook_deliveries" | "complete_webhook_delivery" | "create_webhook_endpoint" | "delete_webhook_endpoint" | "dispatch_webhook" | "drop_webhook_vault_secret" | "get_webhook_delivery" | "list_webhook_endpoints" | "publish_webhook_event" | "publish_webhook_events" | "purge_webhook_deliveries" | "redeliver_webhook" | "reset_webhook_endpoint" | "rotate_webhook_secret" | "update_webhook_endpoint" | "webhook_deliveries_has_work" | "webhook_secrets";
-    readonly actions: "manage" | "read";
+    readonly actions: "manage" | "read" | "create" | "update" | "delete";
     readonly hooks: "after_webhook_delivery";
     readonly entities: {
-      readonly "webhook_endpoint": "id" | "tenant_id" | "name" | "url" | "enabled" | "event_types" | "permissions" | "batch" | "signing" | "format" | "credential_ref" | "first_failed_at" | "disabled_at" | "disabled_reason" | "created_by" | "created_at" | "updated_at";
+      readonly "webhook_endpoint": "id" | "tenant_id" | "name" | "url" | "enabled" | "event_types" | "permissions" | "batch" | "signing" | "format" | "credential_ref" | "first_failed_at" | "disabled_at" | "disabled_reason" | "created_by" | "created_at" | "updated_at" | "record_tables";
     };
     readonly primary: "webhook_endpoint";
   };
@@ -2707,7 +2709,7 @@ export interface BlockNameRegistry {
       readonly "semaphores": "key" | "holder" | "acquiredAt" | "expiresAt";
       readonly "startRequests": "id" | "key" | "workflow" | "input" | "tenant" | "actor" | "concurrency" | "status" | "notBefore" | "claimedUntil" | "runId" | "createdAt" | "startedAt" | "subjectType" | "subjectId";
     };
-    readonly functions: "acquire_workflow_semaphore" | "advance_workflow_schedule" | "claim_due_workflow_schedules" | "claim_workflow_run_dispatch" | "claim_workflow_start_requests" | "create_workflow_schedule" | "delete_workflow_schedule" | "mark_workflow_start_request" | "pause_workflow_schedule" | "purge_workflow_runs" | "record_workflow_run" | "release_workflow_semaphore" | "request_workflow_cancel" | "request_workflow_start" | "set_workflow_run_engine" | "workflow_admission_active" | "workflow_run_get" | "workflow_runs_changed" | "workflow_runs_list" | "workflow_schedules_list";
+    readonly functions: "acquire_workflow_semaphore" | "advance_workflow_schedule" | "claim_due_workflow_schedules" | "claim_workflow_run_dispatch" | "claim_workflow_start_requests" | "create_workflow_schedule" | "delete_workflow_schedule" | "mark_workflow_start_request" | "pause_workflow_schedule" | "purge_workflow_runs" | "record_workflow_run" | "release_workflow_semaphore" | "renew_workflow_run_dispatch" | "request_workflow_cancel" | "request_workflow_start" | "set_workflow_run_engine" | "workflow_admission_active" | "workflow_run_get" | "workflow_runs_changed" | "workflow_runs_list" | "workflow_schedules_list";
     readonly actions: "read" | "run" | "manage";
     readonly hooks: "before_workflow_schedule_create" | "after_workflow_schedule_create" | "before_workflow_start_request" | "after_workflow_start_request";
     readonly entities: {};

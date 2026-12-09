@@ -7,6 +7,8 @@ import { receiptSql } from "./inventory-procurement.ts";
 import {
   linesCheck,
   linesVariantCheck,
+  purchaseOrderWrites,
+  repeatVariants,
   UNIT_COST,
 } from "./inventory-purchase-lines.ts";
 import { columns, guard, locationsOf, moveStock } from "./inventory-stock.ts";
@@ -204,7 +206,7 @@ export function purchaseOrderFunctions(
   ctx: BlockSqlContext,
   names: InventoryNames,
 ): string {
-  if (!ctx.hasTable("purchaseOrders") || !ctx.hasTable("purchaseOrderLines")) {
+  if (!purchaseOrderWrites(ctx)) {
     return "";
   }
 
@@ -347,7 +349,7 @@ ${
 }  if upsert_purchase_order.currency is null or ${currencyUnits}(upsert_purchase_order.currency) is null then
     ${fail("INVENTORY_CURRENCY_INVALID", "the currency must be an ISO 4217 code", "22023")}
   end if;
-  ${linesCheck("upsert_purchase_order.lines", "variantId", `\n        or coalesce(e ->> 'unitCost', '') !~ ${UNIT_COST}${taxLines ? `\n        or (e ? 'taxRateBps' and coalesce(e ->> 'taxRateBps', '') !~ '^[0-9]{1,6}$')\n        or (e ? 'taxRateBps' and coalesce(e ->> 'taxRateBps', '0') ~ '^[0-9]{1,6}$' and (e ->> 'taxRateBps')::integer > 100000)` : ""}`)}
+  ${linesCheck("upsert_purchase_order.lines", "variantId", `\n        or coalesce(e ->> 'unitCost', '') !~ ${UNIT_COST}${taxLines ? `\n        or (e ? 'taxRateBps' and coalesce(e ->> 'taxRateBps', '') !~ '^[0-9]{1,6}$')\n        or (e ? 'taxRateBps' and coalesce(e ->> 'taxRateBps', '0') ~ '^[0-9]{1,6}$' and (e ->> 'taxRateBps')::integer > 100000)` : ""}`, repeatVariants(ctx))}
   ${linesVariantCheck(ctx, "upsert_purchase_order.lines", "upsert_purchase_order.tenant")}
   if v_id is null then
     insert into ${orders} (${po("tenant")}, ${po("location")}, ${po("supplierType")}, ${po("supplierId")}, ${po("currency")}, ${po("expectedAt")}, ${po("note")}${numbered ? `, ${po("number")}` : ""})
@@ -409,8 +411,9 @@ begin
       : ""
   }
   insert into ${levels} as x (${lv("tenant")}, ${lv("variant")}, ${lv("location")}, ${lv("incoming")})
-  select v_row.tenant, y.${pl("variant")}, v_row.location, y.${pl("quantity")}
+  select v_row.tenant, y.${pl("variant")}, v_row.location, sum(y.${pl("quantity")})
   from ${lines} y where y.${pl("order")} = place_purchase_order.purchase_order
+  group by y.${pl("variant")}
   on conflict (${lv("variant")}, ${lv("location")}) do update
     set ${lv("incoming")} = x.${lv("incoming")} + excluded.${lv("incoming")}, ${lv("updatedAt")} = now();
   update ${orders} x set ${po("status")} = ${ctx.value("purchaseOrders", "status", "ordered")}, ${po("placedAt")} = now(),${numbered ? ` ${po("number")} = v_number,` : ""} ${po("updatedAt")} = now()
@@ -546,10 +549,10 @@ begin
     ${statusError}
   end if;
   if v_row.status <> 'draft' then
-    update ${levels} x set ${lv("incoming")} = greatest(x.${lv("incoming")} - (y.${pl("quantity")}${canceled("y")} - y.${pl("received")}), 0), ${lv("updatedAt")} = now()
-    from ${lines} y
-    where y.${pl("order")} = cancel_purchase_order.purchase_order
-      and x.${lv("variant")} = y.${pl("variant")} and x.${lv("location")} = v_row.location;
+    update ${levels} x set ${lv("incoming")} = greatest(x.${lv("incoming")} - y.owed, 0), ${lv("updatedAt")} = now()
+    from (select z.${pl("variant")} as variant, sum(z.${pl("quantity")}${canceled("z")} - z.${pl("received")}) as owed
+      from ${lines} z where z.${pl("order")} = cancel_purchase_order.purchase_order group by z.${pl("variant")}) y
+    where x.${lv("variant")} = y.variant and x.${lv("location")} = v_row.location;
   end if;
   update ${orders} x set ${po("status")} = ${ctx.value("purchaseOrders", "status", "cancelled")}, ${po("updatedAt")} = now()
   where x.${po("id")} = cancel_purchase_order.purchase_order;

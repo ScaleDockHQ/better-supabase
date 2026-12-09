@@ -206,7 +206,8 @@ const customers = result.data;
 - Jobs and webhooks run as a user so RLS applies: `bsb.forContext(job.context)` for a job enqueued with `{ context: db.$context }`, `bsb.actingAs(userId, { tenant_id })` for a webhook or script. `bsb.admin()` bypasses RLS: use it only for work no user owns, never for a user's request.
 - The queue and the scheduler are separate: `createQueue({ sql })` is Supabase Queues with Supabase Cron. Pass `scheduler: vercelScheduler(Schedules, { bridge })` and serve `vercelScheduleBridgeRoute` on the bridge topic for Vercel Schedules, or `sqlScheduler(sql, { mode: "drain" })` with `blocks.queue.options.httpTick` for Supabase Cron on Vercel Queues. Call the drain from `schedules` in `vercel.json`, not `crons`.
 - PostgREST has no multi-request transactions. Put multi-step writes in a database function (`db.$rpc()`) or use `postgres.transaction()` on the server.
-- `$rpc` types each `returns table` column and scalar result `| null`, because Postgres can't declare them not null. Don't cast them: add `@notNull(a, b)` to the function's comment (or `gen.functions.<name>.notNull` in the config), type the column with a `not null` domain, or return `setof` a table. `gen` prints a notice for each function still nullable. Arguments accept `null` too; that only widens the input.
+- `$rpc` types each `returns table` column and scalar result `| null`, because Postgres can't declare them not null. Don't cast them: add `@notNull(a, b)` to the function's comment (or `gen.functions.<name>.notNull` in the config), type the column with a `not null` domain, or return `setof` a table. `gen` prints a notice for each function still nullable. Arguments accept `null` too.
+- A result failing `$rpc`'s `returns` schema is a `validation` error with `source: "returns"`: a server fault (500).
 
 ## Time values
 

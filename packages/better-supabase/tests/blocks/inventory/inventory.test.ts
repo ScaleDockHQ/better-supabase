@@ -38,6 +38,18 @@ describe("inventory block", () => {
           suggestedQuantity: "15.000000",
         },
       ],
+      lowVariantCount: 1,
+      lowVariants: [
+        {
+          variantId: "v2",
+          onHand: "3.000000",
+          available: "3.000000",
+          incoming: "0",
+          reorderPoint: "10.000000",
+          reorderQuantity: "20.000000",
+          suggestedQuantity: "20.000000",
+        },
+      ],
       expiring: [],
     });
 
@@ -57,6 +69,30 @@ describe("inventory block", () => {
       maxLevel: "16.000000",
       suggestedQuantity: "15.000000",
     });
+    expect(overview.lowVariantCount).toBe(1);
+    expect(overview.lowVariants[0]).toMatchObject({
+      variantId: "v2",
+      available: "3.000000",
+      reorderPoint: "10.000000",
+      maxLevel: null,
+      suggestedQuantity: "20.000000",
+    });
+  });
+
+  it("sets a variant-wide reorder point with a null location", async () => {
+    const { calls, transport } = recorder(true);
+
+    const saved = await createInventory({ transport })
+      .setReorderPoint({ variantId: "v1", locationId: null, reorderPoint: 12 })
+      .orThrow();
+
+    expect(saved).toBe(true);
+    expect(calls).toEqual([
+      {
+        fn: "set_reorder_point",
+        args: { variant: "v1", location: null, reorder_point: 12 },
+      },
+    ]);
   });
 
   it("saves locations and adjusts stock", async () => {

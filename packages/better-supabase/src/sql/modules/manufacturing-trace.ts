@@ -1,6 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 
 import { fail, userGrant } from "../shared.ts";
+import { purchaseOrderWrites } from "./inventory-purchase-lines.ts";
 import { locationsOf } from "./inventory-stock.ts";
 import { manufacturingSql } from "./manufacturing-sql.ts";
 import { BOM_MAX_DEPTH, PURCHASE_SUGGESTIONS } from "./manufacturing-values.ts";
@@ -40,9 +41,7 @@ export function traceFunctions(ctx: BlockSqlContext): string {
   const la = (column: string): string => ledger.col("accounts", column);
   const lots = inventory.table("lots");
 
-  const purchasing =
-    inventory.hasTable("purchaseOrders") &&
-    inventory.hasTable("purchaseOrderLines");
+  const purchasing = purchaseOrderWrites(inventory);
 
   const requisitions = purchaseSuggestions(ctx) === "requisition";
 

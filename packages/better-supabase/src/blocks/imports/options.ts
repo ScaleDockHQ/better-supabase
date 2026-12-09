@@ -36,6 +36,23 @@ export type ImportsSqlOptions = {
     readonly keepFailedItems?: string;
     readonly staleAfter?: string;
   };
+  /**
+   * `true` stores an item's own `hash` (a string up to 256 characters) as its
+   * content hash instead of hashing `data`, so a source that already hashes its
+   * rows skips the unchanged ones and `importHashes` answers with its values.
+   * An item without `hash` is hashed as before. The stored hashes were the
+   * server's until then, so the first run that sends `hash` counts every hashed
+   * item as updated once. Default `false`.
+   */
+  readonly clientHash?: boolean;
+  /**
+   * `"cursor"` adds `import_pulls`: one row per tenant and API source with its
+   * cursor, claim, last success, last error and next due time, and
+   * `claim_import_pull`, `advance_import_pull` (stores a chunk and moves the
+   * cursor in one transaction), `complete_import_pull`, `fail_import_pull`,
+   * `due_import_pulls` and `import_hashes`. Unset adds nothing.
+   */
+  readonly pulls?: "cursor";
 };
 
 export const importsSqlOptions: BlockOptionsSchema<ImportsSqlOptions> =
@@ -52,4 +69,6 @@ export const importsSqlOptions: BlockOptionsSchema<ImportsSqlOptions> =
       readonly keepFailedItems?: string;
       readonly staleAfter?: string;
     }>(),
+    clientHash: option.boolean(),
+    pulls: option.string<"cursor">(),
   });

@@ -10,6 +10,7 @@ import {
 } from "../list-template.ts";
 import { fail, SERVICE_CALLER, userGrant } from "../shared.ts";
 import { reorderJson } from "./inventory-reads.ts";
+import { variantReorderJoin, variantReorderJson } from "./inventory-reorder.ts";
 import { columns, locationsOf } from "./inventory-stock.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 
@@ -315,9 +316,11 @@ export function inventoryPages(ctx: BlockSqlContext): string {
     sorts: { sku: variantSort("sku"), title: variantSort("title") },
     facets: {},
     rowJson: `jsonb_build_object('id', x.${vr("id")}, 'productId', x.${vr("product")}, 'sku', x.${vr("sku")}, 'title', x.${vr("title")}) || (
-      select jsonb_build_object('onHand', coalesce(sum(s.${lv("onHand")}), 0)::text, 'allocated', coalesce(sum(s.${lv("reserved")}), 0)::text,
-        'available', coalesce(sum(s.${lv("available")}), 0)::text, 'incoming', coalesce(sum(s.${lv("incoming")}), 0)::text)
-      from ${ctx.table("levels")} s where s.${lv("tenant")} = x.${vr("tenant")} and s.${lv("variant")} = x.${vr("id")})`,
+      select jsonb_build_object('onHand', t.on_hand::text, 'allocated', t.allocated::text,
+        'available', t.available::text, 'incoming', t.incoming::text, ${variantReorderJson(ctx)})
+      from (select coalesce(sum(s.${lv("onHand")}), 0) as on_hand, coalesce(sum(s.${lv("reserved")}), 0) as allocated,
+        coalesce(sum(s.${lv("available")}), 0) as available, coalesce(sum(s.${lv("incoming")}), 0) as incoming
+        from ${ctx.table("levels")} s where s.${lv("tenant")} = x.${vr("tenant")} and s.${lv("variant")} = x.${vr("id")}) t${variantReorderJoin(ctx, `x.${vr("id")}`)})`,
     defaultLimit: 50,
     maxLimit: 200,
     invalid: (message: string) => fail("INVENTORY_INVALID", message, "22023"),
@@ -370,7 +373,7 @@ ${userGrant(`${fn(name)}(${ctx.idType}, jsonb)`)}
         : ""
     }${page(
       "page_stock_variants",
-      "A keyset page of the catalog variants stock is kept for, by SKU, with its stock summed over the locations",
+      "A keyset page of the catalog variants stock is kept for, by SKU, with its stock summed over the locations and its variant-wide reorder setting",
       "productId (a value or a list); search (the SKU or title); sort (sku, title)",
       variantPage,
     )}`;
