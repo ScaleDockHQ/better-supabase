@@ -9,6 +9,8 @@ export const OPTIONAL_MODULE_PERMISSIONS: Readonly<
     deletePlatform: "platform",
     updateRolePlatform: "platform",
     removeMemberPlatform: "platform",
+    insertMember: "tenant",
+    insertMemberPlatform: "platform",
   },
   audit: { reveal: "tenant", revealPlatform: "platform" },
   banking: {

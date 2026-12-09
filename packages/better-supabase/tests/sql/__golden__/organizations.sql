@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_021_organizations.sql
 -- better-supabase module: organizations
 -- @bsb-block organizations@1 managed
--- @bsb-hash sha256:f9e236dc313a2dc16bc4cb59933e71f91505fd5b353c3ff96962ab0ece5ffabd
+-- @bsb-hash sha256:14c939f803262f606168934a16e1ae31b05b65101174736df63bd57ce5c3f1b8
 -- create_organization(attrs) with slug rules and an after-create hook, a deferred owner check, an assignment ceiling, and member functions (role change, remove, leave, transfer ownership) on the access contract.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -215,7 +215,8 @@ create constraint trigger "bsb_organization_owner" after update of "role", "orga
   deferrable initially deferred
   for each row execute function "better_supabase"."ensure_organization_owner"();
 
--- No client grants a role above their own permissions (can_assign), demotes
+-- No client inserts a membership, moves one to another user or tenant, grants
+-- a role above their own permissions (can_assign), demotes
 -- someone above them, or changes their own role. Only writes made as anon or
 -- authenticated are checked: the service role, direct admin connections and
 -- security definer functions (the module's own and the app's, which check
@@ -252,20 +253,29 @@ begin
   if not (current_user in ('anon', 'authenticated')) then
     return new;
   end if;
-  if tg_op = 'UPDATE' and new."role" is not distinct from old."role" and new."disabled_at" is not distinct from old."disabled_at" then
+  if tg_op = 'INSERT' then
+    raise exception 'Add members through an invitation or the organization functions' using errcode = '42501', hint = 'ORGANIZATION_MEMBER_INSERT';
+  end if;
+  if new."user_id" is distinct from old."user_id" or new."organization_id" is distinct from old."organization_id" then
+    raise exception 'A membership keeps its user and organization' using errcode = '42501', hint = 'ORGANIZATION_MEMBER_IDENTITY';
+  end if;
+  if new."role" is not distinct from old."role" and new."disabled_at" is not distinct from old."disabled_at" then
     return new;
   end if;
   perform "better_supabase"."guard_membership_role"(
     new."organization_id", new."user_id", new."role"::text,
-    case when tg_op = 'UPDATE' then old."organization_id" end,
-    case when tg_op = 'UPDATE' then old."role"::text end
+    old."organization_id", old."role"::text
   );
   return new;
 end;
 $$;
 create trigger "bsb_organization_role_guard" before insert or update on "better_supabase"."memberships"
   for each row execute function "better_supabase"."guard_membership"();
+comment on trigger "bsb_organization_role_guard" on "better_supabase"."memberships" is 'better-supabase:guards("organization_id", "user_id", "role", "disabled_at")';
 revoke execute on function "better_supabase"."guard_membership"() from public, anon, authenticated;
+-- The identity checks run in the trigger above; the separate trigger is only
+-- for assignmentGuard "external".
+
 
 -- Errors carry a code in the hint: ORGANIZATION_FORBIDDEN, ORGANIZATION_DISABLED, ORGANIZATION_NOT_MEMBER,
 -- ORGANIZATION_SELF, ORGANIZATION_SELF_ROLE, ORGANIZATION_ROLE_CEILING, ORGANIZATION_ROLE_UNKNOWN, ORGANIZATION_OWNER_REQUIRED,
@@ -1156,7 +1166,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_021_organizations.sql
 -- better-supabase module: organizations
 -- @bsb-block organizations@1 managed
--- @bsb-hash sha256:258df9e7ef5cddc85f1f480510e9586b87b1f58df0643be5ad025bfdc225067a
+-- @bsb-hash sha256:04a1713b5d5e7384e6e34af7b9dfe09f98a326007d242a3e7decfc9966f90076
 -- create_organization(attrs) with slug rules and an after-create hook, a deferred owner check, an assignment ceiling, and member functions (role change, remove, leave, transfer ownership) on the access contract.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1396,7 +1406,8 @@ create constraint trigger "bsb_organization_owner" after update of "role", "orga
   deferrable initially deferred
   for each row execute function "better_supabase"."ensure_organization_owner"();
 
--- No client grants a role above their own permissions (can_assign), demotes
+-- No client inserts a membership, moves one to another user or tenant, grants
+-- a role above their own permissions (can_assign), demotes
 -- someone above them, or changes their own role. Only writes made as anon or
 -- authenticated are checked: the service role, direct admin connections and
 -- security definer functions (the module's own and the app's, which check
@@ -1433,20 +1444,29 @@ begin
   if not (current_user in ('anon', 'authenticated')) then
     return new;
   end if;
-  if tg_op = 'UPDATE' and new."role" is not distinct from old."role" and new."disabled_at" is not distinct from old."disabled_at" then
+  if tg_op = 'INSERT' then
+    raise exception 'Add members through an invitation or the organization functions' using errcode = '42501', hint = 'ORGANIZATION_MEMBER_INSERT';
+  end if;
+  if new."user_id" is distinct from old."user_id" or new."organization_id" is distinct from old."organization_id" then
+    raise exception 'A membership keeps its user and organization' using errcode = '42501', hint = 'ORGANIZATION_MEMBER_IDENTITY';
+  end if;
+  if new."role" is not distinct from old."role" and new."disabled_at" is not distinct from old."disabled_at" then
     return new;
   end if;
   perform "better_supabase"."guard_membership_role"(
     new."organization_id", new."user_id", new."role"::text,
-    case when tg_op = 'UPDATE' then old."organization_id" end,
-    case when tg_op = 'UPDATE' then old."role"::text end
+    old."organization_id", old."role"::text
   );
   return new;
 end;
 $$;
 create trigger "bsb_organization_role_guard" before insert or update on "better_supabase"."memberships"
   for each row execute function "better_supabase"."guard_membership"();
+comment on trigger "bsb_organization_role_guard" on "better_supabase"."memberships" is 'better-supabase:guards("organization_id", "user_id", "role", "disabled_at")';
 revoke execute on function "better_supabase"."guard_membership"() from public, anon, authenticated;
+-- The identity checks run in the trigger above; the separate trigger is only
+-- for assignmentGuard "external".
+
 
 -- Errors carry a code in the hint: ORGANIZATION_FORBIDDEN, ORGANIZATION_DISABLED, ORGANIZATION_NOT_MEMBER,
 -- ORGANIZATION_SELF, ORGANIZATION_SELF_ROLE, ORGANIZATION_ROLE_CEILING, ORGANIZATION_ROLE_UNKNOWN, ORGANIZATION_OWNER_REQUIRED,
@@ -2651,7 +2671,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_021_organizations.sql
 -- better-supabase module: organizations
 -- @bsb-block organizations@1 managed
--- @bsb-hash sha256:f1d9493aeb148998d07cb63756b8c5056e27c20610b7696497fb42a6e8428a4b
+-- @bsb-hash sha256:9a575882106aab6fc083a3633716747e57165a834aa181791bc8388db2f272d3
 -- create_organization(attrs) with slug rules and an after-create hook, a deferred owner check, an assignment ceiling, and member functions (role change, remove, leave, transfer ownership) on the access contract.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2871,7 +2891,8 @@ create constraint trigger "bsb_organization_owner" after update of "role", "orga
   deferrable initially deferred
   for each row execute function "app_private"."ensure_organization_owner"();
 
--- No client grants a role above their own permissions (can_assign), demotes
+-- No client inserts a membership, moves one to another user or tenant, grants
+-- a role above their own permissions (can_assign), demotes
 -- someone above them, or changes their own role. Only writes made as anon or
 -- authenticated are checked: the service role, direct admin connections and
 -- security definer functions (the module's own and the app's, which check
@@ -2908,20 +2929,29 @@ begin
   if not (current_user in ('anon', 'authenticated')) then
     return new;
   end if;
-  if tg_op = 'UPDATE' and new."role" is not distinct from old."role" and new."disabled_at" is not distinct from old."disabled_at" then
+  if tg_op = 'INSERT' then
+    raise exception 'Add members through an invitation or the organization functions' using errcode = '42501', hint = 'ORGANIZATION_MEMBER_INSERT';
+  end if;
+  if new."user_id" is distinct from old."user_id" or new."organization_id" is distinct from old."organization_id" then
+    raise exception 'A membership keeps its user and organization' using errcode = '42501', hint = 'ORGANIZATION_MEMBER_IDENTITY';
+  end if;
+  if new."role" is not distinct from old."role" and new."disabled_at" is not distinct from old."disabled_at" then
     return new;
   end if;
   perform "app_private"."guard_membership_role"(
     new."organization_id", new."user_id", new."role"::text,
-    case when tg_op = 'UPDATE' then old."organization_id" end,
-    case when tg_op = 'UPDATE' then old."role"::text end
+    old."organization_id", old."role"::text
   );
   return new;
 end;
 $$;
 create trigger "bsb_organization_role_guard" before insert or update on "better_supabase"."memberships"
   for each row execute function "app_private"."guard_membership"();
+comment on trigger "bsb_organization_role_guard" on "better_supabase"."memberships" is 'better-supabase:guards("organization_id", "user_id", "role", "disabled_at")';
 revoke execute on function "app_private"."guard_membership"() from public, anon, authenticated;
+-- The identity checks run in the trigger above; the separate trigger is only
+-- for assignmentGuard "external".
+
 
 -- Errors carry a code in the hint: ORGANIZATION_FORBIDDEN, ORGANIZATION_DISABLED, ORGANIZATION_NOT_MEMBER,
 -- ORGANIZATION_SELF, ORGANIZATION_SELF_ROLE, ORGANIZATION_ROLE_CEILING, ORGANIZATION_ROLE_UNKNOWN, ORGANIZATION_OWNER_REQUIRED,
@@ -3812,7 +3842,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_021_organizations.sql
 -- better-supabase module: organizations
 -- @bsb-block organizations@1 managed
--- @bsb-hash sha256:ee70e2972df344f823593f53bb3c8c891c304ef5539c807fb6638c93765f8038
+-- @bsb-hash sha256:348d82ef4c75cba8650a3dff44c6371070b40370eca51d91054404359976d3f2
 -- create_organization(attrs) with slug rules and an after-create hook, a deferred owner check, an assignment ceiling, and member functions (role change, remove, leave, transfer ownership) on the access contract.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4026,7 +4056,8 @@ create constraint trigger "bsb_organization_owner" after update of "role", "orga
   deferrable initially deferred
   for each row execute function "better_supabase"."ensure_organization_owner"();
 
--- No client grants a role above their own permissions (can_assign), demotes
+-- No client inserts a membership, moves one to another user or tenant, grants
+-- a role above their own permissions (can_assign), demotes
 -- someone above them, or changes their own role. Only writes made as anon or
 -- authenticated are checked: the service role, direct admin connections and
 -- security definer functions (the module's own and the app's, which check
@@ -4063,20 +4094,29 @@ begin
   if not (current_user in ('anon', 'authenticated')) then
     return new;
   end if;
-  if tg_op = 'UPDATE' and new."role" is not distinct from old."role" and new."disabled_at" is not distinct from old."disabled_at" then
+  if tg_op = 'INSERT' then
+    raise exception 'Add members through an invitation or the organization functions' using errcode = '42501', hint = 'ORGANIZATION_MEMBER_INSERT';
+  end if;
+  if new."user_id" is distinct from old."user_id" or new."organization_id" is distinct from old."organization_id" then
+    raise exception 'A membership keeps its user and organization' using errcode = '42501', hint = 'ORGANIZATION_MEMBER_IDENTITY';
+  end if;
+  if new."role" is not distinct from old."role" and new."disabled_at" is not distinct from old."disabled_at" then
     return new;
   end if;
   perform "better_supabase"."guard_membership_role"(
     new."organization_id", new."user_id", new."role"::text,
-    case when tg_op = 'UPDATE' then old."organization_id" end,
-    case when tg_op = 'UPDATE' then old."role"::text end
+    old."organization_id", old."role"::text
   );
   return new;
 end;
 $$;
 create trigger "bsb_organization_role_guard" before insert or update on "better_supabase"."memberships"
   for each row execute function "better_supabase"."guard_membership"();
+comment on trigger "bsb_organization_role_guard" on "better_supabase"."memberships" is 'better-supabase:guards("organization_id", "user_id", "role", "disabled_at")';
 revoke execute on function "better_supabase"."guard_membership"() from public, anon, authenticated;
+-- The identity checks run in the trigger above; the separate trigger is only
+-- for assignmentGuard "external".
+
 
 -- Errors carry a code in the hint: ORGANIZATION_FORBIDDEN, ORGANIZATION_DISABLED, ORGANIZATION_NOT_MEMBER,
 -- ORGANIZATION_SELF, ORGANIZATION_SELF_ROLE, ORGANIZATION_ROLE_CEILING, ORGANIZATION_ROLE_UNKNOWN, ORGANIZATION_OWNER_REQUIRED,
@@ -5167,7 +5207,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_021_organizations.sql
 -- better-supabase module: organizations
 -- @bsb-block organizations@1 managed
--- @bsb-hash sha256:ae88a6b92d29fda1329ab9eb86fa2d48f4603e5ea80d112a16c5ed40d9d9dcb9
+-- @bsb-hash sha256:595387b59d9d15c07cc80550020388b7d8ff97ae5faa164693bcaa47d13a957b
 -- create_organization(attrs) with slug rules and an after-create hook, a deferred owner check, an assignment ceiling, and member functions (role change, remove, leave, transfer ownership) on the access contract.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5376,7 +5416,8 @@ create constraint trigger "bsb_organization_owner" after update of "role", "orga
   deferrable initially deferred
   for each row execute function "better_supabase"."ensure_organization_owner"();
 
--- No client grants a role above their own permissions (can_assign), demotes
+-- No client inserts a membership, moves one to another user or tenant, grants
+-- a role above their own permissions (can_assign), demotes
 -- someone above them, or changes their own role. Only writes made as anon or
 -- authenticated are checked: the service role, direct admin connections and
 -- security definer functions (the module's own and the app's, which check
@@ -5413,20 +5454,29 @@ begin
   if not (current_user in ('anon', 'authenticated')) then
     return new;
   end if;
-  if tg_op = 'UPDATE' and new."role" is not distinct from old."role" and new."disabled_at" is not distinct from old."disabled_at" then
+  if tg_op = 'INSERT' then
+    raise exception 'Add members through an invitation or the organization functions' using errcode = '42501', hint = 'ORGANIZATION_MEMBER_INSERT';
+  end if;
+  if new."user_id" is distinct from old."user_id" or new."organization_id" is distinct from old."organization_id" then
+    raise exception 'A membership keeps its user and organization' using errcode = '42501', hint = 'ORGANIZATION_MEMBER_IDENTITY';
+  end if;
+  if new."role" is not distinct from old."role" and new."disabled_at" is not distinct from old."disabled_at" then
     return new;
   end if;
   perform "better_supabase"."guard_membership_role"(
     new."organization_id", new."user_id", new."role"::text,
-    case when tg_op = 'UPDATE' then old."organization_id" end,
-    case when tg_op = 'UPDATE' then old."role"::text end
+    old."organization_id", old."role"::text
   );
   return new;
 end;
 $$;
 create trigger "bsb_organization_role_guard" before insert or update on "better_supabase"."memberships"
   for each row execute function "better_supabase"."guard_membership"();
+comment on trigger "bsb_organization_role_guard" on "better_supabase"."memberships" is 'better-supabase:guards("organization_id", "user_id", "role", "disabled_at")';
 revoke execute on function "better_supabase"."guard_membership"() from public, anon, authenticated;
+-- The identity checks run in the trigger above; the separate trigger is only
+-- for assignmentGuard "external".
+
 
 -- Errors carry a code in the hint: ORGANIZATION_FORBIDDEN, ORGANIZATION_DISABLED, ORGANIZATION_NOT_MEMBER,
 -- ORGANIZATION_SELF, ORGANIZATION_SELF_ROLE, ORGANIZATION_ROLE_CEILING, ORGANIZATION_ROLE_UNKNOWN, ORGANIZATION_OWNER_REQUIRED,
@@ -6312,7 +6362,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_021_organizations.sql
 -- better-supabase module: organizations
 -- @bsb-block organizations@1 managed
--- @bsb-hash sha256:890764ad824e7a6566dab2e531bf579befdaf81ebccce8c7e703b17659cc21cb
+-- @bsb-hash sha256:362130516e24d95b706b70b600ca21fe353af7035a01fae66d09163fc25efd26
 -- create_organization(attrs) with slug rules and an after-create hook, a deferred owner check, an assignment ceiling, and member functions (role change, remove, leave, transfer ownership) on the access contract.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6526,7 +6576,8 @@ create constraint trigger "bsb_organization_owner" after update of "role", "org_
   deferrable initially deferred
   for each row execute function "better_supabase"."ensure_organization_owner"();
 
--- No client grants a role above their own permissions (can_assign), demotes
+-- No client inserts a membership, moves one to another user or tenant, grants
+-- a role above their own permissions (can_assign), demotes
 -- someone above them, or changes their own role. Only writes made as anon or
 -- authenticated are checked: the service role, direct admin connections and
 -- security definer functions (the module's own and the app's, which check
@@ -6563,20 +6614,29 @@ begin
   if not (current_user in ('anon', 'authenticated')) then
     return new;
   end if;
-  if tg_op = 'UPDATE' and new."role" is not distinct from old."role" and new."disabled_at" is not distinct from old."disabled_at" then
+  if tg_op = 'INSERT' then
+    raise exception 'Add members through an invitation or the organization functions' using errcode = '42501', hint = 'ORGANIZATION_MEMBER_INSERT';
+  end if;
+  if new."user_id" is distinct from old."user_id" or new."org_id" is distinct from old."org_id" then
+    raise exception 'A membership keeps its user and organization' using errcode = '42501', hint = 'ORGANIZATION_MEMBER_IDENTITY';
+  end if;
+  if new."role" is not distinct from old."role" and new."disabled_at" is not distinct from old."disabled_at" then
     return new;
   end if;
   perform "better_supabase"."guard_membership_role"(
     new."org_id", new."user_id", new."role"::text,
-    case when tg_op = 'UPDATE' then old."org_id" end,
-    case when tg_op = 'UPDATE' then old."role"::text end
+    old."org_id", old."role"::text
   );
   return new;
 end;
 $$;
 create trigger "bsb_organization_role_guard" before insert or update on "better_supabase"."memberships"
   for each row execute function "better_supabase"."guard_membership"();
+comment on trigger "bsb_organization_role_guard" on "better_supabase"."memberships" is 'better-supabase:guards("org_id", "user_id", "role", "disabled_at")';
 revoke execute on function "better_supabase"."guard_membership"() from public, anon, authenticated;
+-- The identity checks run in the trigger above; the separate trigger is only
+-- for assignmentGuard "external".
+
 
 -- Errors carry a code in the hint: ORGANIZATION_FORBIDDEN, ORGANIZATION_DISABLED, ORGANIZATION_NOT_MEMBER,
 -- ORGANIZATION_SELF, ORGANIZATION_SELF_ROLE, ORGANIZATION_ROLE_CEILING, ORGANIZATION_ROLE_UNKNOWN, ORGANIZATION_OWNER_REQUIRED,

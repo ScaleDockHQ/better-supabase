@@ -24,6 +24,10 @@ import { manyRoles, membershipRolesTable } from "./membership-roles.ts";
 import { activeTenantSource, roleNameOf } from "./memberships.ts";
 import { deleteMode, organizationDeletion } from "./organizations-deletion.ts";
 import { ORGANIZATION_EVENTS } from "./organizations-events.ts";
+import {
+  membershipIdentityGuard,
+  membershipRoleGuard,
+} from "./organizations-guards.ts";
 import { memberRolesSql } from "./organizations-member-roles.ts";
 import {
   ORGANIZATION_READS,
@@ -103,7 +107,6 @@ const NAMES: BlockSqlNames = {
 };
 
 /** The roles client writes run as; the guard checks only their writes. */
-const CLIENT_WRITE = "current_user in ('anon', 'authenticated')";
 
 const DEFAULT_SLUG_PATTERN = "^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$";
 
@@ -548,7 +551,10 @@ ${keys.join("\n")}
 `;
 }
 
-/** The deferred owner check and the role guard on the memberships table. */
+/**
+ * The deferred owner check, the identity checks and the role guard on the
+ * memberships table.
+ */
 function guards(ctx: BlockSqlContext, n: OrganizationNames): string {
   const disabledAt = membershipDisabledAt(ctx);
 
@@ -597,7 +603,7 @@ create constraint trigger ${ctx.trigger("organization_owner")} after update of $
       );
     }
 
-    return `${invariant}
+    return `${invariant}${membershipIdentityGuard(ctx, n)}
 -- blocks.organizations.options.assignmentGuard is "external": another
 -- trigger on ${n.m} (such as an authorization provider's assignment rules) checks role
 -- changes, so the module's guard is removed. Its functions still check
@@ -608,60 +614,7 @@ drop function if exists ${ctx.fn("guard_membership_role")}(${ctx.idType}, uuid, 
 `;
   }
 
-  const ceiling = `
--- No client grants a role above their own permissions (can_assign), demotes
--- someone above them, or changes their own role. Only writes made as anon or
--- authenticated are checked: the service role, direct admin connections and
--- security definer functions (the module's own and the app's, which check
--- their own ceilings) pass.
--- The checks, as the module's owner, so the client needs no rights on the
--- roles tables. It only raises, so a direct call reveals nothing.
-create or replace function ${ctx.fn("guard_membership_role")}(target_tenant ${ctx.idType}, target_member uuid, target_role text, previous_tenant ${ctx.idType}, previous_role text)
-returns void
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
-begin
-  if target_member = auth.uid() then
-    ${fail("ORGANIZATION_SELF_ROLE", "You cannot change your own role")}
-  end if;
-  if not better_supabase.can_assign(target_tenant, ${assignableRole(ctx, "target_role")})
-    or (previous_tenant is not null and not better_supabase.can_assign(previous_tenant, ${assignableRole(ctx, "previous_role")})) then
-    ${fail("ORGANIZATION_ROLE_CEILING", "That role is above your own")}
-  end if;
-end;
-$$;
-revoke execute on function ${ctx.fn("guard_membership_role")}(${ctx.idType}, uuid, text, ${ctx.idType}, text) from public, anon;
-grant execute on function ${ctx.fn("guard_membership_role")}(${ctx.idType}, uuid, text, ${ctx.idType}, text) to authenticated, service_role;
-
--- Security invoker, so current_user is the role that wrote the row.
-create or replace function ${ctx.fn("guard_membership")}()
-returns trigger
-language plpgsql
-set search_path = ''
-as $$
-begin
-  if not (${CLIENT_WRITE}) then
-    return new;
-  end if;
-  if tg_op = 'UPDATE' and new.${n.role} is not distinct from old.${n.role}${disabledAt === undefined ? "" : ` and new.${disabledAt} is not distinct from old.${disabledAt}`} then
-    return new;
-  end if;
-  perform ${ctx.fn("guard_membership_role")}(
-    new.${n.tenant}, new.${n.user}, new.${n.role}::text,
-    case when tg_op = 'UPDATE' then old.${n.tenant} end,
-    case when tg_op = 'UPDATE' then old.${n.role}::text end
-  );
-  return new;
-end;
-$$;
-drop trigger if exists ${ctx.trigger("organization_role_guard")} on ${n.m};
-create trigger ${ctx.trigger("organization_role_guard")} before insert or update on ${n.m}
-  for each row execute function ${ctx.fn("guard_membership")}();
-revoke execute on function ${ctx.fn("guard_membership")}() from public, anon, authenticated;
-`;
+  const ceiling = membershipRoleGuard(ctx, n, disabledAt);
 
   return `${invariant}${ceiling}`;
 }
