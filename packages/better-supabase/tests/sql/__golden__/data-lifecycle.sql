@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@9 managed
--- @bsb-hash sha256:215af88427c62ac7c80293182837a67c80e8d7097715b41317d5ab2105f20f3d
+-- @bsb-hash sha256:9a6e018a7d0f4e325fbd2f52ace7d6c784c1c2166ae79459b4e5eb6876178352
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -356,6 +356,249 @@ grant execute on function "better_supabase"."list_retention_policies"(text) to s
 grant execute on function "better_supabase"."place_legal_hold"(text, uuid, text) to service_role;
 grant execute on function "better_supabase"."release_legal_hold"(uuid) to service_role;
 grant execute on function "better_supabase"."list_legal_holds"(boolean) to service_role;
+-- Fiscal retention: how long each organization keeps its invoices, entries
+-- and payments, counted from the end of their fiscal year. extended is the
+-- 10-year flag (real estate, OSS supplies); the default is 7 years.
+create table "better_supabase"."fiscal_retention_settings" (
+  "tenant_id" uuid primary key,
+  "extended" boolean not null default false,
+  "updated_at" timestamptz not null default now()
+);
+alter table "better_supabase"."fiscal_retention_settings" enable row level security;
+revoke all on "better_supabase"."fiscal_retention_settings" from public, anon, authenticated;
+grant all on "better_supabase"."fiscal_retention_settings" to service_role;
+
+-- The date until which each held row must stay, by table and row key. An
+-- authorization layer compares retain_until with the clock before it lets a
+-- caller delete the row. stamp_fiscal_retention keeps it current and only ever
+-- extends it.
+create table "better_supabase"."fiscal_retained" (
+  "tenant_id" uuid not null,
+  "table_name" text not null,
+  "row_key" text not null,
+  "retain_until" date not null,
+  "stamped_at" timestamptz not null default now(),
+  primary key ("table_name", "row_key")
+);
+create index fiscal_retained_tenant_idx on "better_supabase"."fiscal_retained" ("tenant_id");
+alter table "better_supabase"."fiscal_retained" enable row level security;
+revoke all on "better_supabase"."fiscal_retained" from public, anon, authenticated;
+grant all on "better_supabase"."fiscal_retained" to service_role;
+
+-- The held rows of a purged organization, kept as JSON until retain_until.
+-- Only the service role and platform staff read it.
+create table "better_supabase"."fiscal_archive" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "table_name" text not null,
+  "row_key" text not null,
+  "row_data" jsonb not null,
+  "retain_until" date not null,
+  "archived_at" timestamptz not null default now(),
+  unique ("table_name", "row_key")
+);
+create index fiscal_archive_tenant_idx on "better_supabase"."fiscal_archive" ("tenant_id", "id");
+create index fiscal_archive_retain_idx on "better_supabase"."fiscal_archive" ("retain_until");
+alter table "better_supabase"."fiscal_archive" enable row level security;
+revoke all on "better_supabase"."fiscal_archive" from public, anon, authenticated;
+grant select on "better_supabase"."fiscal_archive" to authenticated;
+grant all on "better_supabase"."fiscal_archive" to service_role;
+
+-- The last day a row dated on_date must be kept: the end of its fiscal year
+-- (the month fiscalYearEnd closes it) plus the organization's retention years.
+create or replace function "better_supabase"."fiscal_retain_until"(tenant text, on_date date)
+returns date
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select (
+    make_date(
+      extract(year from fiscal_retain_until.on_date)::integer
+        + case when extract(month from fiscal_retain_until.on_date) > 12 then 1 else 0 end,
+      12, 1
+    ) + interval '1 month - 1 day'
+    + make_interval(years => case when exists (
+      select 1 from "better_supabase"."fiscal_retention_settings" x where x."tenant_id"::text = fiscal_retain_until.tenant and x."extended"
+    ) then 10 else 7 end)
+  )::date
+$$;
+
+-- Sets the 10-year flag for an organization (service role). Restamping extends
+-- the rows already held; it never shortens a period.
+create or replace function "better_supabase"."set_fiscal_retention"(tenant uuid, extended boolean)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."fiscal_retention_settings";
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role sets fiscal retention' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+  end if;
+  insert into "better_supabase"."fiscal_retention_settings" as x ("tenant_id", "extended")
+  values (set_fiscal_retention.tenant, set_fiscal_retention.extended)
+  on conflict ("tenant_id") do update set "extended" = excluded."extended", "updated_at" = now()
+  returning * into v_row;
+  perform "better_supabase"."fiscal_stamp"(set_fiscal_retention.tenant::text);
+  return to_jsonb(v_row);
+end;
+$$;
+
+-- An organization's fiscal retention: the flag, the years, the rows held and
+-- archived, and the last day any of them must be kept.
+create or replace function "better_supabase"."get_fiscal_retention"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select jsonb_build_object(
+    'extended', coalesce((select x."extended" from "better_supabase"."fiscal_retention_settings" x where x."tenant_id" = get_fiscal_retention.tenant), false),
+    'years', case when coalesce((select x."extended" from "better_supabase"."fiscal_retention_settings" x where x."tenant_id" = get_fiscal_retention.tenant), false) then 10 else 7 end,
+    'held', (select count(*) from "better_supabase"."fiscal_retained" k where k."tenant_id" = get_fiscal_retention.tenant),
+    'archived', (select count(*) from "better_supabase"."fiscal_archive" k where k."tenant_id" = get_fiscal_retention.tenant),
+    'retainUntil', (select max(m) from (
+      select max(k."retain_until") as m from "better_supabase"."fiscal_retained" k where k."tenant_id" = get_fiscal_retention.tenant
+      union all
+      select max(k."retain_until") from "better_supabase"."fiscal_archive" k where k."tenant_id" = get_fiscal_retention.tenant
+    ) u)
+  )
+$$;
+
+-- Stamps retain_until on every held row of the tenant (every tenant when null),
+-- in every table the modules declare. No caller check: only erase_data_subject
+-- and the service-role functions below run it.
+create or replace function "better_supabase"."fiscal_stamp"(tenant text default null)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_done jsonb := '{}'::jsonb;
+begin
+  return v_done;
+end;
+$$;
+
+-- Stamps retain_until on every held row of the tenant (every tenant when null),
+-- in every table the modules declare (service role). Run it after rows are
+-- issued or posted; deleting an organization and erasing a person stamp first.
+-- Returns { table: rows stamped }.
+create or replace function "better_supabase"."stamp_fiscal_retention"(tenant text default null)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role stamps fiscal retention' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+  end if;
+  return "better_supabase"."fiscal_stamp"(stamp_fiscal_retention.tenant);
+end;
+$$;
+
+-- Copies the held rows of a tenant to the archive, stamping them first
+-- (service role). purge_organization calls it before it deletes anything, and
+-- the purger calls it before the archive export. Returns { table: rows copied }.
+create or replace function "better_supabase"."archive_fiscal_rows"(tenant text)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_done jsonb := '{}'::jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role archives fiscal rows' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+  end if;
+  perform "better_supabase"."fiscal_stamp"(archive_fiscal_rows.tenant);
+  return v_done;
+end;
+$$;
+
+-- A page of the archived rows of a tenant, after the row id `after` (service
+-- role): { rows: [{ id, table, key, data, retainUntil, archivedAt }], after }.
+create or replace function "better_supabase"."list_fiscal_archive"(tenant text, table_name text default null, after uuid default null, page_size integer default 1000)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+declare
+  v_size integer := greatest(1, least(coalesce(page_size, 1000), 10000));
+  v_rows jsonb;
+  v_last uuid;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role reads the fiscal archive' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+  end if;
+  select coalesce(jsonb_agg(jsonb_build_object('id', p."id", 'table', p."table_name", 'key', p."row_key", 'data', p."row_data", 'retainUntil', p."retain_until", 'archivedAt', p."archived_at") order by p."id"), '[]'::jsonb), (array_agg(p."id" order by p."id" desc))[1]
+  into v_rows, v_last
+  from (
+    select * from "better_supabase"."fiscal_archive" x
+    where x."tenant_id"::text = list_fiscal_archive.tenant
+      and (list_fiscal_archive.table_name is null or x."table_name" = list_fiscal_archive.table_name)
+      and (list_fiscal_archive.after is null or x."id" > list_fiscal_archive.after)
+    order by x."id"
+    limit v_size
+  ) p;
+  return jsonb_build_object('rows', v_rows, 'after', case when jsonb_array_length(v_rows) < v_size then null else v_last end);
+end;
+$$;
+
+-- Deletes archived rows whose period is over (service role); returns how many.
+create or replace function "better_supabase"."purge_fiscal_archive"(max_rows integer default 1000)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_count bigint;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role purges the fiscal archive' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+  end if;
+  with due as (
+    select x."id" from "better_supabase"."fiscal_archive" x
+    where x."retain_until" < current_date
+    order by x."retain_until"
+    limit greatest(1, least(coalesce(max_rows, 1000), 10000))
+    for update skip locked
+  ), gone as (
+    delete from "better_supabase"."fiscal_archive" x using due where x."id" = due."id" returning 1
+  )
+  select count(*) into v_count from gone;
+  return jsonb_build_object('deleted', v_count);
+end;
+$$;
+
+revoke execute on function "better_supabase"."fiscal_retain_until"(text, date) from public, anon, authenticated;
+revoke execute on function "better_supabase"."set_fiscal_retention"(uuid, boolean) from public, anon, authenticated;
+revoke execute on function "better_supabase"."get_fiscal_retention"(uuid) from public, anon, authenticated;
+revoke execute on function "better_supabase"."fiscal_stamp"(text) from public, anon, authenticated;
+revoke execute on function "better_supabase"."stamp_fiscal_retention"(text) from public, anon, authenticated;
+revoke execute on function "better_supabase"."archive_fiscal_rows"(text) from public, anon, authenticated;
+revoke execute on function "better_supabase"."list_fiscal_archive"(text, text, uuid, integer) from public, anon, authenticated;
+revoke execute on function "better_supabase"."purge_fiscal_archive"(integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."fiscal_retain_until"(text, date) to service_role;
+grant execute on function "better_supabase"."set_fiscal_retention"(uuid, boolean) to service_role;
+grant execute on function "better_supabase"."get_fiscal_retention"(uuid) to service_role;
+grant execute on function "better_supabase"."fiscal_stamp"(text) to service_role;
+grant execute on function "better_supabase"."stamp_fiscal_retention"(text) to service_role;
+grant execute on function "better_supabase"."archive_fiscal_rows"(text) to service_role;
+grant execute on function "better_supabase"."list_fiscal_archive"(text, text, uuid, integer) to service_role;
+grant execute on function "better_supabase"."purge_fiscal_archive"(integer) to service_role;
+
 
 -- One row per data subject request (GDPR Arts. 15 to 20). due_at is 30 days
 -- after receipt; extended_at records the single extension of two months.
@@ -1099,7 +1342,9 @@ as $$
     ('organization', 'better_supabase.memberships', '"better_supabase"."memberships"', 'organization_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.permission_overrides', '"better_supabase"."permission_overrides"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.retention_policies', '"better_supabase"."retention_policies"', 'tenant_id', true, '{}'::text[], false),
-    ('organization', 'better_supabase.data_subject_requests', '"better_supabase"."data_subject_requests"', 'tenant_id', true, '{}'::text[], false)
+    ('organization', 'better_supabase.data_subject_requests', '"better_supabase"."data_subject_requests"', 'tenant_id', true, '{}'::text[], false),
+    ('organization', 'better_supabase.fiscal_retention_settings', '"better_supabase"."fiscal_retention_settings"', 'tenant_id', true, '{}'::text[], false),
+    ('organization', 'better_supabase.fiscal_retained', '"better_supabase"."fiscal_retained"', 'tenant_id', true, '{}'::text[], false)
   ) as t(subject, name, tbl, col, purge, omit, exported)
 $$;
 
@@ -1646,6 +1891,8 @@ begin
   ) then
     raise exception 'A legal hold covers this organization, so it can''t be purged' using errcode = 'P0001', hint = 'ORGANIZATION_LEGAL_HOLD';
   end if;
+  -- Held fiscal rows move to the archive before anything is deleted.
+  perform "better_supabase"."archive_fiscal_rows"(purge_organization.tenant::text);
   declare
     v_hook regprocedure := to_regprocedure('"public"."on_organization_purge"(uuid)');
   begin
@@ -1804,7 +2051,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@9 managed
--- @bsb-hash sha256:0ffc6c635d74e8f1f21f525dcc795498de0b672d8ad7fd181c1c0dd8393f1101
+-- @bsb-hash sha256:1420363c70dd3859a5c9957624392e27d58a117aaf459fda55b16a0e3fa9a21b
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2182,6 +2429,422 @@ grant execute on function "better_supabase"."list_retention_policies"(text) to s
 grant execute on function "better_supabase"."place_legal_hold"(text, uuid, text) to service_role;
 grant execute on function "better_supabase"."release_legal_hold"(uuid) to service_role;
 grant execute on function "better_supabase"."list_legal_holds"(boolean) to service_role;
+-- Fiscal retention: how long each organization keeps its invoices, entries
+-- and payments, counted from the end of their fiscal year. extended is the
+-- 10-year flag (real estate, OSS supplies); the default is 7 years.
+create table "better_supabase"."fiscal_retention_settings" (
+  "tenant_id" uuid primary key,
+  "extended" boolean not null default false,
+  "updated_at" timestamptz not null default now()
+);
+alter table "better_supabase"."fiscal_retention_settings" enable row level security;
+revoke all on "better_supabase"."fiscal_retention_settings" from public, anon, authenticated;
+grant all on "better_supabase"."fiscal_retention_settings" to service_role;
+
+-- The date until which each held row must stay, by table and row key. An
+-- authorization layer compares retain_until with the clock before it lets a
+-- caller delete the row. stamp_fiscal_retention keeps it current and only ever
+-- extends it.
+create table "better_supabase"."fiscal_retained" (
+  "tenant_id" uuid not null,
+  "table_name" text not null,
+  "row_key" text not null,
+  "retain_until" date not null,
+  "stamped_at" timestamptz not null default now(),
+  primary key ("table_name", "row_key")
+);
+create index fiscal_retained_tenant_idx on "better_supabase"."fiscal_retained" ("tenant_id");
+alter table "better_supabase"."fiscal_retained" enable row level security;
+revoke all on "better_supabase"."fiscal_retained" from public, anon, authenticated;
+grant all on "better_supabase"."fiscal_retained" to service_role;
+
+-- The held rows of a purged organization, kept as JSON until retain_until.
+-- Only the service role and platform staff read it.
+create table "better_supabase"."fiscal_archive" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "table_name" text not null,
+  "row_key" text not null,
+  "row_data" jsonb not null,
+  "retain_until" date not null,
+  "archived_at" timestamptz not null default now(),
+  unique ("table_name", "row_key")
+);
+create index fiscal_archive_tenant_idx on "better_supabase"."fiscal_archive" ("tenant_id", "id");
+create index fiscal_archive_retain_idx on "better_supabase"."fiscal_archive" ("retain_until");
+alter table "better_supabase"."fiscal_archive" enable row level security;
+revoke all on "better_supabase"."fiscal_archive" from public, anon, authenticated;
+grant select on "better_supabase"."fiscal_archive" to authenticated;
+grant all on "better_supabase"."fiscal_archive" to service_role;
+
+-- The last day a row dated on_date must be kept: the end of its fiscal year
+-- (the month fiscalYearEnd closes it) plus the organization's retention years.
+create or replace function "better_supabase"."fiscal_retain_until"(tenant text, on_date date)
+returns date
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select (
+    make_date(
+      extract(year from fiscal_retain_until.on_date)::integer
+        + case when extract(month from fiscal_retain_until.on_date) > 12 then 1 else 0 end,
+      12, 1
+    ) + interval '1 month - 1 day'
+    + make_interval(years => case when exists (
+      select 1 from "better_supabase"."fiscal_retention_settings" x where x."tenant_id"::text = fiscal_retain_until.tenant and x."extended"
+    ) then 10 else 7 end)
+  )::date
+$$;
+
+-- Sets the 10-year flag for an organization (service role). Restamping extends
+-- the rows already held; it never shortens a period.
+create or replace function "better_supabase"."set_fiscal_retention"(tenant uuid, extended boolean)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."fiscal_retention_settings";
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role sets fiscal retention' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+  end if;
+  insert into "better_supabase"."fiscal_retention_settings" as x ("tenant_id", "extended")
+  values (set_fiscal_retention.tenant, set_fiscal_retention.extended)
+  on conflict ("tenant_id") do update set "extended" = excluded."extended", "updated_at" = now()
+  returning * into v_row;
+  perform "better_supabase"."fiscal_stamp"(set_fiscal_retention.tenant::text);
+  return to_jsonb(v_row);
+end;
+$$;
+
+-- An organization's fiscal retention: the flag, the years, the rows held and
+-- archived, and the last day any of them must be kept.
+create or replace function "better_supabase"."get_fiscal_retention"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select jsonb_build_object(
+    'extended', coalesce((select x."extended" from "better_supabase"."fiscal_retention_settings" x where x."tenant_id" = get_fiscal_retention.tenant), false),
+    'years', case when coalesce((select x."extended" from "better_supabase"."fiscal_retention_settings" x where x."tenant_id" = get_fiscal_retention.tenant), false) then 10 else 7 end,
+    'held', (select count(*) from "better_supabase"."fiscal_retained" k where k."tenant_id" = get_fiscal_retention.tenant),
+    'archived', (select count(*) from "better_supabase"."fiscal_archive" k where k."tenant_id" = get_fiscal_retention.tenant),
+    'retainUntil', (select max(m) from (
+      select max(k."retain_until") as m from "better_supabase"."fiscal_retained" k where k."tenant_id" = get_fiscal_retention.tenant
+      union all
+      select max(k."retain_until") from "better_supabase"."fiscal_archive" k where k."tenant_id" = get_fiscal_retention.tenant
+    ) u)
+  )
+$$;
+
+-- Stamps retain_until on every held row of the tenant (every tenant when null),
+-- in every table the modules declare. No caller check: only erase_data_subject
+-- and the service-role functions below run it.
+create or replace function "better_supabase"."fiscal_stamp"(tenant text default null)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_count bigint;
+  v_done jsonb := '{}'::jsonb;
+begin
+  insert into "better_supabase"."fiscal_retained" as r ("tenant_id", "table_name", "row_key", "retain_until")
+  select x."tenant_id"::text::uuid, 'better_supabase.ledger_transactions', x."id"::text, "better_supabase"."fiscal_retain_until"(x."tenant_id"::text, x."effective_at"::date)
+  from "better_supabase"."ledger_transactions" x 
+  where (fiscal_stamp.tenant is null or x."tenant_id"::text = fiscal_stamp.tenant)
+    and x."effective_at" is not null and x."kind"::text like 'invoice.%'
+  on conflict ("table_name", "row_key") do update set
+    "retain_until" = greatest(r."retain_until", excluded."retain_until"),
+    "stamped_at" = now()
+  where r."retain_until" is distinct from greatest(r."retain_until", excluded."retain_until");
+  get diagnostics v_count = row_count;
+  v_done := v_done || jsonb_build_object('better_supabase.ledger_transactions', v_count);
+  insert into "better_supabase"."fiscal_retained" as r ("tenant_id", "table_name", "row_key", "retain_until")
+  select x."tenant_id"::text::uuid, 'better_supabase.ledger_entries', x."id"::text, "better_supabase"."fiscal_retain_until"(x."tenant_id"::text, p."effective_at"::date)
+  from "better_supabase"."ledger_entries" x join "better_supabase"."ledger_transactions" p on p."id" = x."transaction_id"
+  where (fiscal_stamp.tenant is null or x."tenant_id"::text = fiscal_stamp.tenant)
+    and p."effective_at" is not null and p."kind"::text like 'invoice.%'
+  on conflict ("table_name", "row_key") do update set
+    "retain_until" = greatest(r."retain_until", excluded."retain_until"),
+    "stamped_at" = now()
+  where r."retain_until" is distinct from greatest(r."retain_until", excluded."retain_until");
+  get diagnostics v_count = row_count;
+  v_done := v_done || jsonb_build_object('better_supabase.ledger_entries', v_count);
+  insert into "better_supabase"."fiscal_retained" as r ("tenant_id", "table_name", "row_key", "retain_until")
+  select x."tenant_id"::text::uuid, 'better_supabase.invoices', x."id"::text, "better_supabase"."fiscal_retain_until"(x."tenant_id"::text, x."issued_on"::date)
+  from "better_supabase"."invoices" x 
+  where (fiscal_stamp.tenant is null or x."tenant_id"::text = fiscal_stamp.tenant)
+    and x."issued_on" is not null
+  on conflict ("table_name", "row_key") do update set
+    "retain_until" = greatest(r."retain_until", excluded."retain_until"),
+    "stamped_at" = now()
+  where r."retain_until" is distinct from greatest(r."retain_until", excluded."retain_until");
+  get diagnostics v_count = row_count;
+  v_done := v_done || jsonb_build_object('better_supabase.invoices', v_count);
+  insert into "better_supabase"."fiscal_retained" as r ("tenant_id", "table_name", "row_key", "retain_until")
+  select x."tenant_id"::text::uuid, 'better_supabase.invoice_lines', x."id"::text, "better_supabase"."fiscal_retain_until"(x."tenant_id"::text, p."issued_on"::date)
+  from "better_supabase"."invoice_lines" x join "better_supabase"."invoices" p on p."id" = x."parent_id"
+  where (fiscal_stamp.tenant is null or x."tenant_id"::text = fiscal_stamp.tenant)
+    and p."issued_on" is not null
+  on conflict ("table_name", "row_key") do update set
+    "retain_until" = greatest(r."retain_until", excluded."retain_until"),
+    "stamped_at" = now()
+  where r."retain_until" is distinct from greatest(r."retain_until", excluded."retain_until");
+  get diagnostics v_count = row_count;
+  v_done := v_done || jsonb_build_object('better_supabase.invoice_lines', v_count);
+  insert into "better_supabase"."fiscal_retained" as r ("tenant_id", "table_name", "row_key", "retain_until")
+  select x."tenant_id"::text::uuid, 'better_supabase.invoice_charges', x."id"::text, "better_supabase"."fiscal_retain_until"(x."tenant_id"::text, p."issued_on"::date)
+  from "better_supabase"."invoice_charges" x join "better_supabase"."invoices" p on p."id" = x."invoice_id"
+  where (fiscal_stamp.tenant is null or x."tenant_id"::text = fiscal_stamp.tenant)
+    and p."issued_on" is not null
+  on conflict ("table_name", "row_key") do update set
+    "retain_until" = greatest(r."retain_until", excluded."retain_until"),
+    "stamped_at" = now()
+  where r."retain_until" is distinct from greatest(r."retain_until", excluded."retain_until");
+  get diagnostics v_count = row_count;
+  v_done := v_done || jsonb_build_object('better_supabase.invoice_charges', v_count);
+  insert into "better_supabase"."fiscal_retained" as r ("tenant_id", "table_name", "row_key", "retain_until")
+  select x."tenant_id"::text::uuid, 'better_supabase.invoice_allocations', x."id"::text, "better_supabase"."fiscal_retain_until"(x."tenant_id"::text, p."issued_on"::date)
+  from "better_supabase"."invoice_allocations" x join "better_supabase"."invoices" p on p."id" = x."invoice_id"
+  where (fiscal_stamp.tenant is null or x."tenant_id"::text = fiscal_stamp.tenant)
+    and p."issued_on" is not null
+  on conflict ("table_name", "row_key") do update set
+    "retain_until" = greatest(r."retain_until", excluded."retain_until"),
+    "stamped_at" = now()
+  where r."retain_until" is distinct from greatest(r."retain_until", excluded."retain_until");
+  get diagnostics v_count = row_count;
+  v_done := v_done || jsonb_build_object('better_supabase.invoice_allocations', v_count);
+  insert into "better_supabase"."fiscal_retained" as r ("tenant_id", "table_name", "row_key", "retain_until")
+  select x."tenant_id"::text::uuid, 'better_supabase.e_invoice_deliveries', x."id"::text, "better_supabase"."fiscal_retain_until"(x."tenant_id"::text, p."issued_on"::date)
+  from "better_supabase"."e_invoice_deliveries" x join "better_supabase"."invoices" p on p."id" = x."invoice_id"
+  where (fiscal_stamp.tenant is null or x."tenant_id"::text = fiscal_stamp.tenant)
+    and p."issued_on" is not null
+  on conflict ("table_name", "row_key") do update set
+    "retain_until" = greatest(r."retain_until", excluded."retain_until"),
+    "stamped_at" = now()
+  where r."retain_until" is distinct from greatest(r."retain_until", excluded."retain_until");
+  get diagnostics v_count = row_count;
+  v_done := v_done || jsonb_build_object('better_supabase.e_invoice_deliveries', v_count);
+  insert into "better_supabase"."fiscal_retained" as r ("tenant_id", "table_name", "row_key", "retain_until")
+  select x."tenant_id"::text::uuid, 'better_supabase.accounting_entries', x."id"::text, "better_supabase"."fiscal_retain_until"(x."tenant_id"::text, x."entry_date"::date)
+  from "better_supabase"."accounting_entries" x 
+  where (fiscal_stamp.tenant is null or x."tenant_id"::text = fiscal_stamp.tenant)
+    and x."posted_at" is not null
+  on conflict ("table_name", "row_key") do update set
+    "retain_until" = greatest(r."retain_until", excluded."retain_until"),
+    "stamped_at" = now()
+  where r."retain_until" is distinct from greatest(r."retain_until", excluded."retain_until");
+  get diagnostics v_count = row_count;
+  v_done := v_done || jsonb_build_object('better_supabase.accounting_entries', v_count);
+  insert into "better_supabase"."fiscal_retained" as r ("tenant_id", "table_name", "row_key", "retain_until")
+  select x."tenant_id"::text::uuid, 'better_supabase.accounting_entry_lines', x."id"::text, "better_supabase"."fiscal_retain_until"(x."tenant_id"::text, p."entry_date"::date)
+  from "better_supabase"."accounting_entry_lines" x join "better_supabase"."accounting_entries" p on p."id" = x."entry_id"
+  where (fiscal_stamp.tenant is null or x."tenant_id"::text = fiscal_stamp.tenant)
+    and p."posted_at" is not null
+  on conflict ("table_name", "row_key") do update set
+    "retain_until" = greatest(r."retain_until", excluded."retain_until"),
+    "stamped_at" = now()
+  where r."retain_until" is distinct from greatest(r."retain_until", excluded."retain_until");
+  get diagnostics v_count = row_count;
+  v_done := v_done || jsonb_build_object('better_supabase.accounting_entry_lines', v_count);
+  return v_done;
+end;
+$$;
+
+-- Stamps retain_until on every held row of the tenant (every tenant when null),
+-- in every table the modules declare (service role). Run it after rows are
+-- issued or posted; deleting an organization and erasing a person stamp first.
+-- Returns { table: rows stamped }.
+create or replace function "better_supabase"."stamp_fiscal_retention"(tenant text default null)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role stamps fiscal retention' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+  end if;
+  return "better_supabase"."fiscal_stamp"(stamp_fiscal_retention.tenant);
+end;
+$$;
+
+-- Copies the held rows of a tenant to the archive, stamping them first
+-- (service role). purge_organization calls it before it deletes anything, and
+-- the purger calls it before the archive export. Returns { table: rows copied }.
+create or replace function "better_supabase"."archive_fiscal_rows"(tenant text)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_count bigint;
+  v_done jsonb := '{}'::jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role archives fiscal rows' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+  end if;
+  perform "better_supabase"."fiscal_stamp"(archive_fiscal_rows.tenant);
+  insert into "better_supabase"."fiscal_archive" ("tenant_id", "table_name", "row_key", "row_data", "retain_until")
+  select x."tenant_id"::text::uuid, 'better_supabase.ledger_transactions', x."id"::text, to_jsonb(x.*), k."retain_until"
+  from "better_supabase"."ledger_transactions" x 
+  join "better_supabase"."fiscal_retained" k on k."table_name" = 'better_supabase.ledger_transactions' and k."row_key" = x."id"::text
+  where x."tenant_id"::text = archive_fiscal_rows.tenant and x."effective_at" is not null and x."kind"::text like 'invoice.%'
+  on conflict ("table_name", "row_key") do nothing;
+  get diagnostics v_count = row_count;
+  v_done := v_done || jsonb_build_object('better_supabase.ledger_transactions', v_count);
+  insert into "better_supabase"."fiscal_archive" ("tenant_id", "table_name", "row_key", "row_data", "retain_until")
+  select x."tenant_id"::text::uuid, 'better_supabase.ledger_entries', x."id"::text, to_jsonb(x.*), k."retain_until"
+  from "better_supabase"."ledger_entries" x join "better_supabase"."ledger_transactions" p on p."id" = x."transaction_id"
+  join "better_supabase"."fiscal_retained" k on k."table_name" = 'better_supabase.ledger_entries' and k."row_key" = x."id"::text
+  where x."tenant_id"::text = archive_fiscal_rows.tenant and p."effective_at" is not null and p."kind"::text like 'invoice.%'
+  on conflict ("table_name", "row_key") do nothing;
+  get diagnostics v_count = row_count;
+  v_done := v_done || jsonb_build_object('better_supabase.ledger_entries', v_count);
+  insert into "better_supabase"."fiscal_archive" ("tenant_id", "table_name", "row_key", "row_data", "retain_until")
+  select x."tenant_id"::text::uuid, 'better_supabase.invoices', x."id"::text, to_jsonb(x.*), k."retain_until"
+  from "better_supabase"."invoices" x 
+  join "better_supabase"."fiscal_retained" k on k."table_name" = 'better_supabase.invoices' and k."row_key" = x."id"::text
+  where x."tenant_id"::text = archive_fiscal_rows.tenant and x."issued_on" is not null
+  on conflict ("table_name", "row_key") do nothing;
+  get diagnostics v_count = row_count;
+  v_done := v_done || jsonb_build_object('better_supabase.invoices', v_count);
+  insert into "better_supabase"."fiscal_archive" ("tenant_id", "table_name", "row_key", "row_data", "retain_until")
+  select x."tenant_id"::text::uuid, 'better_supabase.invoice_lines', x."id"::text, to_jsonb(x.*), k."retain_until"
+  from "better_supabase"."invoice_lines" x join "better_supabase"."invoices" p on p."id" = x."parent_id"
+  join "better_supabase"."fiscal_retained" k on k."table_name" = 'better_supabase.invoice_lines' and k."row_key" = x."id"::text
+  where x."tenant_id"::text = archive_fiscal_rows.tenant and p."issued_on" is not null
+  on conflict ("table_name", "row_key") do nothing;
+  get diagnostics v_count = row_count;
+  v_done := v_done || jsonb_build_object('better_supabase.invoice_lines', v_count);
+  insert into "better_supabase"."fiscal_archive" ("tenant_id", "table_name", "row_key", "row_data", "retain_until")
+  select x."tenant_id"::text::uuid, 'better_supabase.invoice_charges', x."id"::text, to_jsonb(x.*), k."retain_until"
+  from "better_supabase"."invoice_charges" x join "better_supabase"."invoices" p on p."id" = x."invoice_id"
+  join "better_supabase"."fiscal_retained" k on k."table_name" = 'better_supabase.invoice_charges' and k."row_key" = x."id"::text
+  where x."tenant_id"::text = archive_fiscal_rows.tenant and p."issued_on" is not null
+  on conflict ("table_name", "row_key") do nothing;
+  get diagnostics v_count = row_count;
+  v_done := v_done || jsonb_build_object('better_supabase.invoice_charges', v_count);
+  insert into "better_supabase"."fiscal_archive" ("tenant_id", "table_name", "row_key", "row_data", "retain_until")
+  select x."tenant_id"::text::uuid, 'better_supabase.invoice_allocations', x."id"::text, to_jsonb(x.*), k."retain_until"
+  from "better_supabase"."invoice_allocations" x join "better_supabase"."invoices" p on p."id" = x."invoice_id"
+  join "better_supabase"."fiscal_retained" k on k."table_name" = 'better_supabase.invoice_allocations' and k."row_key" = x."id"::text
+  where x."tenant_id"::text = archive_fiscal_rows.tenant and p."issued_on" is not null
+  on conflict ("table_name", "row_key") do nothing;
+  get diagnostics v_count = row_count;
+  v_done := v_done || jsonb_build_object('better_supabase.invoice_allocations', v_count);
+  insert into "better_supabase"."fiscal_archive" ("tenant_id", "table_name", "row_key", "row_data", "retain_until")
+  select x."tenant_id"::text::uuid, 'better_supabase.e_invoice_deliveries', x."id"::text, to_jsonb(x.*), k."retain_until"
+  from "better_supabase"."e_invoice_deliveries" x join "better_supabase"."invoices" p on p."id" = x."invoice_id"
+  join "better_supabase"."fiscal_retained" k on k."table_name" = 'better_supabase.e_invoice_deliveries' and k."row_key" = x."id"::text
+  where x."tenant_id"::text = archive_fiscal_rows.tenant and p."issued_on" is not null
+  on conflict ("table_name", "row_key") do nothing;
+  get diagnostics v_count = row_count;
+  v_done := v_done || jsonb_build_object('better_supabase.e_invoice_deliveries', v_count);
+  insert into "better_supabase"."fiscal_archive" ("tenant_id", "table_name", "row_key", "row_data", "retain_until")
+  select x."tenant_id"::text::uuid, 'better_supabase.accounting_entries', x."id"::text, to_jsonb(x.*), k."retain_until"
+  from "better_supabase"."accounting_entries" x 
+  join "better_supabase"."fiscal_retained" k on k."table_name" = 'better_supabase.accounting_entries' and k."row_key" = x."id"::text
+  where x."tenant_id"::text = archive_fiscal_rows.tenant and x."posted_at" is not null
+  on conflict ("table_name", "row_key") do nothing;
+  get diagnostics v_count = row_count;
+  v_done := v_done || jsonb_build_object('better_supabase.accounting_entries', v_count);
+  insert into "better_supabase"."fiscal_archive" ("tenant_id", "table_name", "row_key", "row_data", "retain_until")
+  select x."tenant_id"::text::uuid, 'better_supabase.accounting_entry_lines', x."id"::text, to_jsonb(x.*), k."retain_until"
+  from "better_supabase"."accounting_entry_lines" x join "better_supabase"."accounting_entries" p on p."id" = x."entry_id"
+  join "better_supabase"."fiscal_retained" k on k."table_name" = 'better_supabase.accounting_entry_lines' and k."row_key" = x."id"::text
+  where x."tenant_id"::text = archive_fiscal_rows.tenant and p."posted_at" is not null
+  on conflict ("table_name", "row_key") do nothing;
+  get diagnostics v_count = row_count;
+  v_done := v_done || jsonb_build_object('better_supabase.accounting_entry_lines', v_count);
+  return v_done;
+end;
+$$;
+
+-- A page of the archived rows of a tenant, after the row id `after` (service
+-- role): { rows: [{ id, table, key, data, retainUntil, archivedAt }], after }.
+create or replace function "better_supabase"."list_fiscal_archive"(tenant text, table_name text default null, after uuid default null, page_size integer default 1000)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+declare
+  v_size integer := greatest(1, least(coalesce(page_size, 1000), 10000));
+  v_rows jsonb;
+  v_last uuid;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role reads the fiscal archive' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+  end if;
+  select coalesce(jsonb_agg(jsonb_build_object('id', p."id", 'table', p."table_name", 'key', p."row_key", 'data', p."row_data", 'retainUntil', p."retain_until", 'archivedAt', p."archived_at") order by p."id"), '[]'::jsonb), (array_agg(p."id" order by p."id" desc))[1]
+  into v_rows, v_last
+  from (
+    select * from "better_supabase"."fiscal_archive" x
+    where x."tenant_id"::text = list_fiscal_archive.tenant
+      and (list_fiscal_archive.table_name is null or x."table_name" = list_fiscal_archive.table_name)
+      and (list_fiscal_archive.after is null or x."id" > list_fiscal_archive.after)
+    order by x."id"
+    limit v_size
+  ) p;
+  return jsonb_build_object('rows', v_rows, 'after', case when jsonb_array_length(v_rows) < v_size then null else v_last end);
+end;
+$$;
+
+-- Deletes archived rows whose period is over (service role); returns how many.
+create or replace function "better_supabase"."purge_fiscal_archive"(max_rows integer default 1000)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_count bigint;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role purges the fiscal archive' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+  end if;
+  with due as (
+    select x."id" from "better_supabase"."fiscal_archive" x
+    where x."retain_until" < current_date
+    order by x."retain_until"
+    limit greatest(1, least(coalesce(max_rows, 1000), 10000))
+    for update skip locked
+  ), gone as (
+    delete from "better_supabase"."fiscal_archive" x using due where x."id" = due."id" returning 1
+  )
+  select count(*) into v_count from gone;
+  return jsonb_build_object('deleted', v_count);
+end;
+$$;
+
+revoke execute on function "better_supabase"."fiscal_retain_until"(text, date) from public, anon, authenticated;
+revoke execute on function "better_supabase"."set_fiscal_retention"(uuid, boolean) from public, anon, authenticated;
+revoke execute on function "better_supabase"."get_fiscal_retention"(uuid) from public, anon, authenticated;
+revoke execute on function "better_supabase"."fiscal_stamp"(text) from public, anon, authenticated;
+revoke execute on function "better_supabase"."stamp_fiscal_retention"(text) from public, anon, authenticated;
+revoke execute on function "better_supabase"."archive_fiscal_rows"(text) from public, anon, authenticated;
+revoke execute on function "better_supabase"."list_fiscal_archive"(text, text, uuid, integer) from public, anon, authenticated;
+revoke execute on function "better_supabase"."purge_fiscal_archive"(integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."fiscal_retain_until"(text, date) to service_role;
+grant execute on function "better_supabase"."set_fiscal_retention"(uuid, boolean) to service_role;
+grant execute on function "better_supabase"."get_fiscal_retention"(uuid) to service_role;
+grant execute on function "better_supabase"."fiscal_stamp"(text) to service_role;
+grant execute on function "better_supabase"."stamp_fiscal_retention"(text) to service_role;
+grant execute on function "better_supabase"."archive_fiscal_rows"(text) to service_role;
+grant execute on function "better_supabase"."list_fiscal_archive"(text, text, uuid, integer) to service_role;
+grant execute on function "better_supabase"."purge_fiscal_archive"(integer) to service_role;
+
 
 -- One row per data subject request (GDPR Arts. 15 to 20). due_at is 30 days
 -- after receipt; extended_at records the single extension of two months.
@@ -2831,6 +3494,16 @@ begin
     with gone as (delete from "better_supabase"."consent_signals" x where x."tenant_id"::text = v_row."tenant_id"::text and x."subject_type" = v_row."subject_type" and x."subject_id" = v_row."subject_id" returning 1) select count(*) into v_count from gone;
       v_removed := v_removed || jsonb_build_object('better_supabase.consent_signals', v_count);
   end if;
+  perform "better_supabase"."fiscal_stamp"(v_row."tenant_id"::text);
+  if "better_supabase"."is_held"('fiscal', v_row."tenant_id"::text) then
+    select count(*) into v_count from "better_supabase"."invoices" x where x."tenant_id"::text = v_row."tenant_id"::text and ((x."company_type" = v_row."subject_type" and x."company_id"::text = v_row."subject_id"::text) or (x."contact_type" = v_row."subject_type" and x."contact_id"::text = v_row."subject_id"::text));
+    v_held := v_held || jsonb_build_object('better_supabase.invoices', v_count);
+  else
+    with blank as (update "better_supabase"."invoices" x set "buyer" = null, "note" = null where x."tenant_id"::text = v_row."tenant_id"::text and ((x."company_type" = v_row."subject_type" and x."company_id"::text = v_row."subject_id"::text) or (x."contact_type" = v_row."subject_type" and x."contact_id"::text = v_row."subject_id"::text)) and x."issued_on" is not null returning 1) select count(*) into v_count from blank;
+      v_blanked := v_blanked || jsonb_build_object('better_supabase.invoices', v_count);
+    with gone as (delete from "better_supabase"."invoices" x where x."tenant_id"::text = v_row."tenant_id"::text and ((x."company_type" = v_row."subject_type" and x."company_id"::text = v_row."subject_id"::text) or (x."contact_type" = v_row."subject_type" and x."contact_id"::text = v_row."subject_id"::text)) and not (x."issued_on" is not null) returning 1) select count(*) into v_count from gone;
+    v_removed := v_removed || jsonb_build_object('better_supabase.invoices', v_count);
+  end if;
   return jsonb_build_object('removed', v_removed, 'blanked', v_blanked, 'kept', v_kept, 'held', v_held);
 end;
 $$;
@@ -3240,6 +3913,8 @@ as $$
     ('organization', 'better_supabase.attachment_versions', '"better_supabase"."attachment_versions"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.retention_policies', '"better_supabase"."retention_policies"', 'tenant_id', true, '{}'::text[], false),
     ('organization', 'better_supabase.data_subject_requests', '"better_supabase"."data_subject_requests"', 'tenant_id', true, '{}'::text[], false),
+    ('organization', 'better_supabase.fiscal_retention_settings', '"better_supabase"."fiscal_retention_settings"', 'tenant_id', true, '{}'::text[], false),
+    ('organization', 'better_supabase.fiscal_retained', '"better_supabase"."fiscal_retained"', 'tenant_id', true, '{}'::text[], false),
     ('organization', 'better_supabase.sso_domains', '"better_supabase"."sso_domains"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.sso_providers', '"better_supabase"."sso_providers"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.scim_users', '"better_supabase"."scim_users"', 'tenant_id', true, '{}'::text[], true),
@@ -4697,6 +5372,8 @@ begin
   ) then
     raise exception 'A legal hold covers this organization, so it can''t be purged' using errcode = 'P0001', hint = 'ORGANIZATION_LEGAL_HOLD';
   end if;
+  -- Held fiscal rows move to the archive before anything is deleted.
+  perform "better_supabase"."archive_fiscal_rows"(purge_organization.tenant::text);
   declare
     v_hook regprocedure := to_regprocedure('"public"."on_organization_purge"(uuid)');
   begin
@@ -4869,7 +5546,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@9 managed
--- @bsb-hash sha256:eef6705c9c3b65c921b7e4e1274fe5c22540ce86cabd4631f9cfcc1aca84de80
+-- @bsb-hash sha256:154f4a21fd12d25b710b7b4cc89c066821fa25117425c371fddf3316e4c636c5
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5229,6 +5906,249 @@ grant execute on function "app_private"."list_retention_policies"(text) to servi
 grant execute on function "app_private"."place_legal_hold"(text, uuid, text) to service_role;
 grant execute on function "app_private"."release_legal_hold"(uuid) to service_role;
 grant execute on function "app_private"."list_legal_holds"(boolean) to service_role;
+-- Fiscal retention: how long each organization keeps its invoices, entries
+-- and payments, counted from the end of their fiscal year. extended is the
+-- 10-year flag (real estate, OSS supplies); the default is 7 years.
+create table "app_private"."fiscal_retention_settings" (
+  "tenant_id" uuid primary key,
+  "extended" boolean not null default false,
+  "updated_at" timestamptz not null default now()
+);
+alter table "app_private"."fiscal_retention_settings" enable row level security;
+revoke all on "app_private"."fiscal_retention_settings" from public, anon, authenticated;
+grant all on "app_private"."fiscal_retention_settings" to service_role;
+
+-- The date until which each held row must stay, by table and row key. An
+-- authorization layer compares retain_until with the clock before it lets a
+-- caller delete the row. stamp_fiscal_retention keeps it current and only ever
+-- extends it.
+create table "app_private"."fiscal_retained" (
+  "tenant_id" uuid not null,
+  "table_name" text not null,
+  "row_key" text not null,
+  "retain_until" date not null,
+  "stamped_at" timestamptz not null default now(),
+  primary key ("table_name", "row_key")
+);
+create index fiscal_retained_tenant_idx on "app_private"."fiscal_retained" ("tenant_id");
+alter table "app_private"."fiscal_retained" enable row level security;
+revoke all on "app_private"."fiscal_retained" from public, anon, authenticated;
+grant all on "app_private"."fiscal_retained" to service_role;
+
+-- The held rows of a purged organization, kept as JSON until retain_until.
+-- Only the service role and platform staff read it.
+create table "app_private"."fiscal_archive" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "table_name" text not null,
+  "row_key" text not null,
+  "row_data" jsonb not null,
+  "retain_until" date not null,
+  "archived_at" timestamptz not null default now(),
+  unique ("table_name", "row_key")
+);
+create index fiscal_archive_tenant_idx on "app_private"."fiscal_archive" ("tenant_id", "id");
+create index fiscal_archive_retain_idx on "app_private"."fiscal_archive" ("retain_until");
+alter table "app_private"."fiscal_archive" enable row level security;
+revoke all on "app_private"."fiscal_archive" from public, anon, authenticated;
+grant select on "app_private"."fiscal_archive" to authenticated;
+grant all on "app_private"."fiscal_archive" to service_role;
+
+-- The last day a row dated on_date must be kept: the end of its fiscal year
+-- (the month fiscalYearEnd closes it) plus the organization's retention years.
+create or replace function "app_private"."fiscal_retain_until"(tenant text, on_date date)
+returns date
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select (
+    make_date(
+      extract(year from fiscal_retain_until.on_date)::integer
+        + case when extract(month from fiscal_retain_until.on_date) > 12 then 1 else 0 end,
+      12, 1
+    ) + interval '1 month - 1 day'
+    + make_interval(years => case when exists (
+      select 1 from "app_private"."fiscal_retention_settings" x where x."tenant_id"::text = fiscal_retain_until.tenant and x."extended"
+    ) then 10 else 7 end)
+  )::date
+$$;
+
+-- Sets the 10-year flag for an organization (service role). Restamping extends
+-- the rows already held; it never shortens a period.
+create or replace function "app_private"."set_fiscal_retention"(tenant uuid, extended boolean)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_row "app_private"."fiscal_retention_settings";
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role sets fiscal retention' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+  end if;
+  insert into "app_private"."fiscal_retention_settings" as x ("tenant_id", "extended")
+  values (set_fiscal_retention.tenant, set_fiscal_retention.extended)
+  on conflict ("tenant_id") do update set "extended" = excluded."extended", "updated_at" = now()
+  returning * into v_row;
+  perform "app_private"."fiscal_stamp"(set_fiscal_retention.tenant::text);
+  return to_jsonb(v_row);
+end;
+$$;
+
+-- An organization's fiscal retention: the flag, the years, the rows held and
+-- archived, and the last day any of them must be kept.
+create or replace function "app_private"."get_fiscal_retention"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select jsonb_build_object(
+    'extended', coalesce((select x."extended" from "app_private"."fiscal_retention_settings" x where x."tenant_id" = get_fiscal_retention.tenant), false),
+    'years', case when coalesce((select x."extended" from "app_private"."fiscal_retention_settings" x where x."tenant_id" = get_fiscal_retention.tenant), false) then 10 else 7 end,
+    'held', (select count(*) from "app_private"."fiscal_retained" k where k."tenant_id" = get_fiscal_retention.tenant),
+    'archived', (select count(*) from "app_private"."fiscal_archive" k where k."tenant_id" = get_fiscal_retention.tenant),
+    'retainUntil', (select max(m) from (
+      select max(k."retain_until") as m from "app_private"."fiscal_retained" k where k."tenant_id" = get_fiscal_retention.tenant
+      union all
+      select max(k."retain_until") from "app_private"."fiscal_archive" k where k."tenant_id" = get_fiscal_retention.tenant
+    ) u)
+  )
+$$;
+
+-- Stamps retain_until on every held row of the tenant (every tenant when null),
+-- in every table the modules declare. No caller check: only erase_data_subject
+-- and the service-role functions below run it.
+create or replace function "app_private"."fiscal_stamp"(tenant text default null)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_done jsonb := '{}'::jsonb;
+begin
+  return v_done;
+end;
+$$;
+
+-- Stamps retain_until on every held row of the tenant (every tenant when null),
+-- in every table the modules declare (service role). Run it after rows are
+-- issued or posted; deleting an organization and erasing a person stamp first.
+-- Returns { table: rows stamped }.
+create or replace function "app_private"."stamp_fiscal_retention"(tenant text default null)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role stamps fiscal retention' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+  end if;
+  return "app_private"."fiscal_stamp"(stamp_fiscal_retention.tenant);
+end;
+$$;
+
+-- Copies the held rows of a tenant to the archive, stamping them first
+-- (service role). purge_organization calls it before it deletes anything, and
+-- the purger calls it before the archive export. Returns { table: rows copied }.
+create or replace function "app_private"."archive_fiscal_rows"(tenant text)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_done jsonb := '{}'::jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role archives fiscal rows' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+  end if;
+  perform "app_private"."fiscal_stamp"(archive_fiscal_rows.tenant);
+  return v_done;
+end;
+$$;
+
+-- A page of the archived rows of a tenant, after the row id `after` (service
+-- role): { rows: [{ id, table, key, data, retainUntil, archivedAt }], after }.
+create or replace function "app_private"."list_fiscal_archive"(tenant text, table_name text default null, after uuid default null, page_size integer default 1000)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+declare
+  v_size integer := greatest(1, least(coalesce(page_size, 1000), 10000));
+  v_rows jsonb;
+  v_last uuid;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role reads the fiscal archive' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+  end if;
+  select coalesce(jsonb_agg(jsonb_build_object('id', p."id", 'table', p."table_name", 'key', p."row_key", 'data', p."row_data", 'retainUntil', p."retain_until", 'archivedAt', p."archived_at") order by p."id"), '[]'::jsonb), (array_agg(p."id" order by p."id" desc))[1]
+  into v_rows, v_last
+  from (
+    select * from "app_private"."fiscal_archive" x
+    where x."tenant_id"::text = list_fiscal_archive.tenant
+      and (list_fiscal_archive.table_name is null or x."table_name" = list_fiscal_archive.table_name)
+      and (list_fiscal_archive.after is null or x."id" > list_fiscal_archive.after)
+    order by x."id"
+    limit v_size
+  ) p;
+  return jsonb_build_object('rows', v_rows, 'after', case when jsonb_array_length(v_rows) < v_size then null else v_last end);
+end;
+$$;
+
+-- Deletes archived rows whose period is over (service role); returns how many.
+create or replace function "app_private"."purge_fiscal_archive"(max_rows integer default 1000)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_count bigint;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role purges the fiscal archive' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+  end if;
+  with due as (
+    select x."id" from "app_private"."fiscal_archive" x
+    where x."retain_until" < current_date
+    order by x."retain_until"
+    limit greatest(1, least(coalesce(max_rows, 1000), 10000))
+    for update skip locked
+  ), gone as (
+    delete from "app_private"."fiscal_archive" x using due where x."id" = due."id" returning 1
+  )
+  select count(*) into v_count from gone;
+  return jsonb_build_object('deleted', v_count);
+end;
+$$;
+
+revoke execute on function "app_private"."fiscal_retain_until"(text, date) from public, anon, authenticated;
+revoke execute on function "app_private"."set_fiscal_retention"(uuid, boolean) from public, anon, authenticated;
+revoke execute on function "app_private"."get_fiscal_retention"(uuid) from public, anon, authenticated;
+revoke execute on function "app_private"."fiscal_stamp"(text) from public, anon, authenticated;
+revoke execute on function "app_private"."stamp_fiscal_retention"(text) from public, anon, authenticated;
+revoke execute on function "app_private"."archive_fiscal_rows"(text) from public, anon, authenticated;
+revoke execute on function "app_private"."list_fiscal_archive"(text, text, uuid, integer) from public, anon, authenticated;
+revoke execute on function "app_private"."purge_fiscal_archive"(integer) from public, anon, authenticated;
+grant execute on function "app_private"."fiscal_retain_until"(text, date) to service_role;
+grant execute on function "app_private"."set_fiscal_retention"(uuid, boolean) to service_role;
+grant execute on function "app_private"."get_fiscal_retention"(uuid) to service_role;
+grant execute on function "app_private"."fiscal_stamp"(text) to service_role;
+grant execute on function "app_private"."stamp_fiscal_retention"(text) to service_role;
+grant execute on function "app_private"."archive_fiscal_rows"(text) to service_role;
+grant execute on function "app_private"."list_fiscal_archive"(text, text, uuid, integer) to service_role;
+grant execute on function "app_private"."purge_fiscal_archive"(integer) to service_role;
+
 
 -- One row per data subject request (GDPR Arts. 15 to 20). due_at is 30 days
 -- after receipt; extended_at records the single extension of two months.
@@ -5972,7 +6892,9 @@ as $$
     ('organization', 'better_supabase.memberships', '"better_supabase"."memberships"', 'organization_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.permission_overrides', '"better_supabase"."permission_overrides"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'app_private.retention_policies', '"app_private"."retention_policies"', 'tenant_id', true, '{}'::text[], false),
-    ('organization', 'app_private.data_subject_requests', '"app_private"."data_subject_requests"', 'tenant_id', true, '{}'::text[], false)
+    ('organization', 'app_private.data_subject_requests', '"app_private"."data_subject_requests"', 'tenant_id', true, '{}'::text[], false),
+    ('organization', 'app_private.fiscal_retention_settings', '"app_private"."fiscal_retention_settings"', 'tenant_id', true, '{}'::text[], false),
+    ('organization', 'app_private.fiscal_retained', '"app_private"."fiscal_retained"', 'tenant_id', true, '{}'::text[], false)
   ) as t(subject, name, tbl, col, purge, omit, exported)
 $$;
 
@@ -6519,6 +7441,8 @@ begin
   ) then
     raise exception 'A legal hold covers this organization, so it can''t be purged' using errcode = 'P0001', hint = 'ORGANIZATION_LEGAL_HOLD';
   end if;
+  -- Held fiscal rows move to the archive before anything is deleted.
+  perform "app_private"."archive_fiscal_rows"(purge_organization.tenant::text);
   declare
     v_hook regprocedure := to_regprocedure('"public"."on_organization_purge"(uuid)');
   begin
@@ -6677,7 +7601,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@9 managed
--- @bsb-hash sha256:aa672d81de516e0140454efb90aff19473b492d13d050443b49df0047878b1a6
+-- @bsb-hash sha256:94047164a36ae939fd501b29178dc0a10d1038100542b82a3d02e1c8e73a372b
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7032,6 +7956,249 @@ grant execute on function "better_supabase"."list_retention_policies"(text) to s
 grant execute on function "better_supabase"."place_legal_hold"(text, uuid, text) to service_role;
 grant execute on function "better_supabase"."release_legal_hold"(uuid) to service_role;
 grant execute on function "better_supabase"."list_legal_holds"(boolean) to service_role;
+-- Fiscal retention: how long each organization keeps its invoices, entries
+-- and payments, counted from the end of their fiscal year. extended is the
+-- 10-year flag (real estate, OSS supplies); the default is 7 years.
+create table "better_supabase"."fiscal_retention_settings" (
+  "tenant_id" uuid primary key,
+  "extended" boolean not null default false,
+  "updated_at" timestamptz not null default now()
+);
+alter table "better_supabase"."fiscal_retention_settings" enable row level security;
+revoke all on "better_supabase"."fiscal_retention_settings" from public, anon, authenticated;
+grant all on "better_supabase"."fiscal_retention_settings" to service_role;
+
+-- The date until which each held row must stay, by table and row key. An
+-- authorization layer compares retain_until with the clock before it lets a
+-- caller delete the row. stamp_fiscal_retention keeps it current and only ever
+-- extends it.
+create table "better_supabase"."fiscal_retained" (
+  "tenant_id" uuid not null,
+  "table_name" text not null,
+  "row_key" text not null,
+  "retain_until" date not null,
+  "stamped_at" timestamptz not null default now(),
+  primary key ("table_name", "row_key")
+);
+create index fiscal_retained_tenant_idx on "better_supabase"."fiscal_retained" ("tenant_id");
+alter table "better_supabase"."fiscal_retained" enable row level security;
+revoke all on "better_supabase"."fiscal_retained" from public, anon, authenticated;
+grant all on "better_supabase"."fiscal_retained" to service_role;
+
+-- The held rows of a purged organization, kept as JSON until retain_until.
+-- Only the service role and platform staff read it.
+create table "better_supabase"."fiscal_archive" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "table_name" text not null,
+  "row_key" text not null,
+  "row_data" jsonb not null,
+  "retain_until" date not null,
+  "archived_at" timestamptz not null default now(),
+  unique ("table_name", "row_key")
+);
+create index fiscal_archive_tenant_idx on "better_supabase"."fiscal_archive" ("tenant_id", "id");
+create index fiscal_archive_retain_idx on "better_supabase"."fiscal_archive" ("retain_until");
+alter table "better_supabase"."fiscal_archive" enable row level security;
+revoke all on "better_supabase"."fiscal_archive" from public, anon, authenticated;
+grant select on "better_supabase"."fiscal_archive" to authenticated;
+grant all on "better_supabase"."fiscal_archive" to service_role;
+
+-- The last day a row dated on_date must be kept: the end of its fiscal year
+-- (the month fiscalYearEnd closes it) plus the organization's retention years.
+create or replace function "better_supabase"."fiscal_retain_until"(tenant text, on_date date)
+returns date
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select (
+    make_date(
+      extract(year from fiscal_retain_until.on_date)::integer
+        + case when extract(month from fiscal_retain_until.on_date) > 12 then 1 else 0 end,
+      12, 1
+    ) + interval '1 month - 1 day'
+    + make_interval(years => case when exists (
+      select 1 from "better_supabase"."fiscal_retention_settings" x where x."tenant_id"::text = fiscal_retain_until.tenant and x."extended"
+    ) then 10 else 7 end)
+  )::date
+$$;
+
+-- Sets the 10-year flag for an organization (service role). Restamping extends
+-- the rows already held; it never shortens a period.
+create or replace function "better_supabase"."set_fiscal_retention"(tenant uuid, extended boolean)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."fiscal_retention_settings";
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role sets fiscal retention' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+  end if;
+  insert into "better_supabase"."fiscal_retention_settings" as x ("tenant_id", "extended")
+  values (set_fiscal_retention.tenant, set_fiscal_retention.extended)
+  on conflict ("tenant_id") do update set "extended" = excluded."extended", "updated_at" = now()
+  returning * into v_row;
+  perform "better_supabase"."fiscal_stamp"(set_fiscal_retention.tenant::text);
+  return to_jsonb(v_row);
+end;
+$$;
+
+-- An organization's fiscal retention: the flag, the years, the rows held and
+-- archived, and the last day any of them must be kept.
+create or replace function "better_supabase"."get_fiscal_retention"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select jsonb_build_object(
+    'extended', coalesce((select x."extended" from "better_supabase"."fiscal_retention_settings" x where x."tenant_id" = get_fiscal_retention.tenant), false),
+    'years', case when coalesce((select x."extended" from "better_supabase"."fiscal_retention_settings" x where x."tenant_id" = get_fiscal_retention.tenant), false) then 10 else 7 end,
+    'held', (select count(*) from "better_supabase"."fiscal_retained" k where k."tenant_id" = get_fiscal_retention.tenant),
+    'archived', (select count(*) from "better_supabase"."fiscal_archive" k where k."tenant_id" = get_fiscal_retention.tenant),
+    'retainUntil', (select max(m) from (
+      select max(k."retain_until") as m from "better_supabase"."fiscal_retained" k where k."tenant_id" = get_fiscal_retention.tenant
+      union all
+      select max(k."retain_until") from "better_supabase"."fiscal_archive" k where k."tenant_id" = get_fiscal_retention.tenant
+    ) u)
+  )
+$$;
+
+-- Stamps retain_until on every held row of the tenant (every tenant when null),
+-- in every table the modules declare. No caller check: only erase_data_subject
+-- and the service-role functions below run it.
+create or replace function "better_supabase"."fiscal_stamp"(tenant text default null)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_done jsonb := '{}'::jsonb;
+begin
+  return v_done;
+end;
+$$;
+
+-- Stamps retain_until on every held row of the tenant (every tenant when null),
+-- in every table the modules declare (service role). Run it after rows are
+-- issued or posted; deleting an organization and erasing a person stamp first.
+-- Returns { table: rows stamped }.
+create or replace function "better_supabase"."stamp_fiscal_retention"(tenant text default null)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role stamps fiscal retention' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+  end if;
+  return "better_supabase"."fiscal_stamp"(stamp_fiscal_retention.tenant);
+end;
+$$;
+
+-- Copies the held rows of a tenant to the archive, stamping them first
+-- (service role). purge_organization calls it before it deletes anything, and
+-- the purger calls it before the archive export. Returns { table: rows copied }.
+create or replace function "better_supabase"."archive_fiscal_rows"(tenant text)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_done jsonb := '{}'::jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role archives fiscal rows' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+  end if;
+  perform "better_supabase"."fiscal_stamp"(archive_fiscal_rows.tenant);
+  return v_done;
+end;
+$$;
+
+-- A page of the archived rows of a tenant, after the row id `after` (service
+-- role): { rows: [{ id, table, key, data, retainUntil, archivedAt }], after }.
+create or replace function "better_supabase"."list_fiscal_archive"(tenant text, table_name text default null, after uuid default null, page_size integer default 1000)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+declare
+  v_size integer := greatest(1, least(coalesce(page_size, 1000), 10000));
+  v_rows jsonb;
+  v_last uuid;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role reads the fiscal archive' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+  end if;
+  select coalesce(jsonb_agg(jsonb_build_object('id', p."id", 'table', p."table_name", 'key', p."row_key", 'data', p."row_data", 'retainUntil', p."retain_until", 'archivedAt', p."archived_at") order by p."id"), '[]'::jsonb), (array_agg(p."id" order by p."id" desc))[1]
+  into v_rows, v_last
+  from (
+    select * from "better_supabase"."fiscal_archive" x
+    where x."tenant_id"::text = list_fiscal_archive.tenant
+      and (list_fiscal_archive.table_name is null or x."table_name" = list_fiscal_archive.table_name)
+      and (list_fiscal_archive.after is null or x."id" > list_fiscal_archive.after)
+    order by x."id"
+    limit v_size
+  ) p;
+  return jsonb_build_object('rows', v_rows, 'after', case when jsonb_array_length(v_rows) < v_size then null else v_last end);
+end;
+$$;
+
+-- Deletes archived rows whose period is over (service role); returns how many.
+create or replace function "better_supabase"."purge_fiscal_archive"(max_rows integer default 1000)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_count bigint;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role purges the fiscal archive' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+  end if;
+  with due as (
+    select x."id" from "better_supabase"."fiscal_archive" x
+    where x."retain_until" < current_date
+    order by x."retain_until"
+    limit greatest(1, least(coalesce(max_rows, 1000), 10000))
+    for update skip locked
+  ), gone as (
+    delete from "better_supabase"."fiscal_archive" x using due where x."id" = due."id" returning 1
+  )
+  select count(*) into v_count from gone;
+  return jsonb_build_object('deleted', v_count);
+end;
+$$;
+
+revoke execute on function "better_supabase"."fiscal_retain_until"(text, date) from public, anon, authenticated;
+revoke execute on function "better_supabase"."set_fiscal_retention"(uuid, boolean) from public, anon, authenticated;
+revoke execute on function "better_supabase"."get_fiscal_retention"(uuid) from public, anon, authenticated;
+revoke execute on function "better_supabase"."fiscal_stamp"(text) from public, anon, authenticated;
+revoke execute on function "better_supabase"."stamp_fiscal_retention"(text) from public, anon, authenticated;
+revoke execute on function "better_supabase"."archive_fiscal_rows"(text) from public, anon, authenticated;
+revoke execute on function "better_supabase"."list_fiscal_archive"(text, text, uuid, integer) from public, anon, authenticated;
+revoke execute on function "better_supabase"."purge_fiscal_archive"(integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."fiscal_retain_until"(text, date) to service_role;
+grant execute on function "better_supabase"."set_fiscal_retention"(uuid, boolean) to service_role;
+grant execute on function "better_supabase"."get_fiscal_retention"(uuid) to service_role;
+grant execute on function "better_supabase"."fiscal_stamp"(text) to service_role;
+grant execute on function "better_supabase"."stamp_fiscal_retention"(text) to service_role;
+grant execute on function "better_supabase"."archive_fiscal_rows"(text) to service_role;
+grant execute on function "better_supabase"."list_fiscal_archive"(text, text, uuid, integer) to service_role;
+grant execute on function "better_supabase"."purge_fiscal_archive"(integer) to service_role;
+
 
 -- One row per data subject request (GDPR Arts. 15 to 20). due_at is 30 days
 -- after receipt; extended_at records the single extension of two months.
@@ -7775,7 +8942,9 @@ as $$
     ('organization', 'better_supabase.memberships', '"better_supabase"."memberships"', 'organization_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.permission_overrides', '"better_supabase"."permission_overrides"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.retention_policies', '"better_supabase"."retention_policies"', 'tenant_id', true, '{}'::text[], false),
-    ('organization', 'better_supabase.data_subject_requests', '"better_supabase"."data_subject_requests"', 'tenant_id', true, '{}'::text[], false)
+    ('organization', 'better_supabase.data_subject_requests', '"better_supabase"."data_subject_requests"', 'tenant_id', true, '{}'::text[], false),
+    ('organization', 'better_supabase.fiscal_retention_settings', '"better_supabase"."fiscal_retention_settings"', 'tenant_id', true, '{}'::text[], false),
+    ('organization', 'better_supabase.fiscal_retained', '"better_supabase"."fiscal_retained"', 'tenant_id', true, '{}'::text[], false)
   ) as t(subject, name, tbl, col, purge, omit, exported)
 $$;
 
@@ -8322,6 +9491,8 @@ begin
   ) then
     raise exception 'A legal hold covers this organization, so it can''t be purged' using errcode = 'P0001', hint = 'ORGANIZATION_LEGAL_HOLD';
   end if;
+  -- Held fiscal rows move to the archive before anything is deleted.
+  perform "better_supabase"."archive_fiscal_rows"(purge_organization.tenant::text);
   declare
     v_hook regprocedure := to_regprocedure('"public"."on_organization_purge"(uuid)');
   begin
@@ -8579,6 +9750,72 @@ set search_path = ''
 as $$ select "better_supabase"."list_legal_holds"($1) $$;
 revoke execute on function "api"."list_legal_holds"(boolean) from public, anon, authenticated;
 grant execute on function "api"."list_legal_holds"(boolean) to service_role;
+
+create or replace function "api"."fiscal_retain_until"(tenant text, on_date date)
+returns date
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."fiscal_retain_until"($1, $2) $$;
+revoke execute on function "api"."fiscal_retain_until"(text, date) from public, anon, authenticated;
+grant execute on function "api"."fiscal_retain_until"(text, date) to service_role;
+
+create or replace function "api"."set_fiscal_retention"(tenant uuid, extended boolean)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."set_fiscal_retention"($1, $2) $$;
+revoke execute on function "api"."set_fiscal_retention"(uuid, boolean) from public, anon, authenticated;
+grant execute on function "api"."set_fiscal_retention"(uuid, boolean) to service_role;
+
+create or replace function "api"."get_fiscal_retention"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."get_fiscal_retention"($1) $$;
+revoke execute on function "api"."get_fiscal_retention"(uuid) from public, anon, authenticated;
+grant execute on function "api"."get_fiscal_retention"(uuid) to service_role;
+
+create or replace function "api"."stamp_fiscal_retention"(tenant text default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."stamp_fiscal_retention"($1) $$;
+revoke execute on function "api"."stamp_fiscal_retention"(text) from public, anon, authenticated;
+grant execute on function "api"."stamp_fiscal_retention"(text) to service_role;
+
+create or replace function "api"."archive_fiscal_rows"(tenant text)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."archive_fiscal_rows"($1) $$;
+revoke execute on function "api"."archive_fiscal_rows"(text) from public, anon, authenticated;
+grant execute on function "api"."archive_fiscal_rows"(text) to service_role;
+
+create or replace function "api"."list_fiscal_archive"(tenant text, table_name text default null, after uuid default null, page_size integer default 1000)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."list_fiscal_archive"($1, $2, $3, $4) $$;
+revoke execute on function "api"."list_fiscal_archive"(text, text, uuid, integer) from public, anon, authenticated;
+grant execute on function "api"."list_fiscal_archive"(text, text, uuid, integer) to service_role;
+
+create or replace function "api"."purge_fiscal_archive"(max_rows integer default 1000)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."purge_fiscal_archive"($1) $$;
+revoke execute on function "api"."purge_fiscal_archive"(integer) from public, anon, authenticated;
+grant execute on function "api"."purge_fiscal_archive"(integer) to service_role;
 
 create or replace function "api"."page_data_subject_requests"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -8893,7 +10130,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@9 managed
--- @bsb-hash sha256:f920232655a2102eff62e6165514d30f5d852ff2a6e1178c314161d275d2dd06
+-- @bsb-hash sha256:7041ca03acf360a0fb7d32e6c95ca17c9391f3886211e784be0cf2f7a6a23299
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9229,6 +10466,241 @@ grant execute on function "better_supabase"."list_retention_policies"(text) to s
 grant execute on function "better_supabase"."place_legal_hold"(text, uuid, text) to service_role;
 grant execute on function "better_supabase"."release_legal_hold"(uuid) to service_role;
 grant execute on function "better_supabase"."list_legal_holds"(boolean) to service_role;
+-- Fiscal retention: how long each organization keeps its invoices, entries
+-- and payments, counted from the end of their fiscal year. extended is the
+-- 10-year flag (real estate, OSS supplies); the default is 7 years.
+-- better_supabase.fiscal_retention_settings is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."fiscal_retention_settings" add column if not exists "tenant_id" uuid;
+alter table "better_supabase"."fiscal_retention_settings" add column if not exists "extended" boolean not null default false;
+alter table "better_supabase"."fiscal_retention_settings" add column if not exists "updated_at" timestamptz not null default now();
+alter table "better_supabase"."fiscal_retention_settings" enable row level security;
+grant all on "better_supabase"."fiscal_retention_settings" to service_role;
+
+-- The date until which each held row must stay, by table and row key. An
+-- authorization layer compares retain_until with the clock before it lets a
+-- caller delete the row. stamp_fiscal_retention keeps it current and only ever
+-- extends it.
+-- better_supabase.fiscal_retained is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."fiscal_retained" add column if not exists "tenant_id" uuid;
+alter table "better_supabase"."fiscal_retained" add column if not exists "table_name" text;
+alter table "better_supabase"."fiscal_retained" add column if not exists "row_key" text;
+alter table "better_supabase"."fiscal_retained" add column if not exists "retain_until" date;
+alter table "better_supabase"."fiscal_retained" add column if not exists "stamped_at" timestamptz not null default now();
+create index if not exists fiscal_retained_tenant_idx on "better_supabase"."fiscal_retained" ("tenant_id");
+alter table "better_supabase"."fiscal_retained" enable row level security;
+grant all on "better_supabase"."fiscal_retained" to service_role;
+
+-- The held rows of a purged organization, kept as JSON until retain_until.
+-- Only the service role and platform staff read it.
+-- better_supabase.fiscal_archive is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."fiscal_archive" add column if not exists "id" uuid default gen_random_uuid();
+alter table "better_supabase"."fiscal_archive" add column if not exists "tenant_id" uuid;
+alter table "better_supabase"."fiscal_archive" add column if not exists "table_name" text;
+alter table "better_supabase"."fiscal_archive" add column if not exists "row_key" text;
+alter table "better_supabase"."fiscal_archive" add column if not exists "row_data" jsonb;
+alter table "better_supabase"."fiscal_archive" add column if not exists "retain_until" date;
+alter table "better_supabase"."fiscal_archive" add column if not exists "archived_at" timestamptz not null default now();
+create index if not exists fiscal_archive_tenant_idx on "better_supabase"."fiscal_archive" ("tenant_id", "id");
+create index if not exists fiscal_archive_retain_idx on "better_supabase"."fiscal_archive" ("retain_until");
+alter table "better_supabase"."fiscal_archive" enable row level security;
+grant select on "better_supabase"."fiscal_archive" to authenticated;
+grant all on "better_supabase"."fiscal_archive" to service_role;
+
+-- The last day a row dated on_date must be kept: the end of its fiscal year
+-- (the month fiscalYearEnd closes it) plus the organization's retention years.
+create or replace function "better_supabase"."fiscal_retain_until"(tenant text, on_date date)
+returns date
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select (
+    make_date(
+      extract(year from fiscal_retain_until.on_date)::integer
+        + case when extract(month from fiscal_retain_until.on_date) > 12 then 1 else 0 end,
+      12, 1
+    ) + interval '1 month - 1 day'
+    + make_interval(years => case when exists (
+      select 1 from "better_supabase"."fiscal_retention_settings" x where x."tenant_id"::text = fiscal_retain_until.tenant and x."extended"
+    ) then 10 else 7 end)
+  )::date
+$$;
+
+-- Sets the 10-year flag for an organization (service role). Restamping extends
+-- the rows already held; it never shortens a period.
+create or replace function "better_supabase"."set_fiscal_retention"(tenant uuid, extended boolean)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."fiscal_retention_settings";
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role sets fiscal retention' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+  end if;
+  insert into "better_supabase"."fiscal_retention_settings" as x ("tenant_id", "extended")
+  values (set_fiscal_retention.tenant, set_fiscal_retention.extended)
+  on conflict ("tenant_id") do update set "extended" = excluded."extended", "updated_at" = now()
+  returning * into v_row;
+  perform "better_supabase"."fiscal_stamp"(set_fiscal_retention.tenant::text);
+  return jsonb_build_object('tenant_id', v_row."tenant_id", 'extended', v_row."extended", 'updated_at', v_row."updated_at");
+end;
+$$;
+
+-- An organization's fiscal retention: the flag, the years, the rows held and
+-- archived, and the last day any of them must be kept.
+create or replace function "better_supabase"."get_fiscal_retention"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select jsonb_build_object(
+    'extended', coalesce((select x."extended" from "better_supabase"."fiscal_retention_settings" x where x."tenant_id" = get_fiscal_retention.tenant), false),
+    'years', case when coalesce((select x."extended" from "better_supabase"."fiscal_retention_settings" x where x."tenant_id" = get_fiscal_retention.tenant), false) then 10 else 7 end,
+    'held', (select count(*) from "better_supabase"."fiscal_retained" k where k."tenant_id" = get_fiscal_retention.tenant),
+    'archived', (select count(*) from "better_supabase"."fiscal_archive" k where k."tenant_id" = get_fiscal_retention.tenant),
+    'retainUntil', (select max(m) from (
+      select max(k."retain_until") as m from "better_supabase"."fiscal_retained" k where k."tenant_id" = get_fiscal_retention.tenant
+      union all
+      select max(k."retain_until") from "better_supabase"."fiscal_archive" k where k."tenant_id" = get_fiscal_retention.tenant
+    ) u)
+  )
+$$;
+
+-- Stamps retain_until on every held row of the tenant (every tenant when null),
+-- in every table the modules declare. No caller check: only erase_data_subject
+-- and the service-role functions below run it.
+create or replace function "better_supabase"."fiscal_stamp"(tenant text default null)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_done jsonb := '{}'::jsonb;
+begin
+  return v_done;
+end;
+$$;
+
+-- Stamps retain_until on every held row of the tenant (every tenant when null),
+-- in every table the modules declare (service role). Run it after rows are
+-- issued or posted; deleting an organization and erasing a person stamp first.
+-- Returns { table: rows stamped }.
+create or replace function "better_supabase"."stamp_fiscal_retention"(tenant text default null)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role stamps fiscal retention' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+  end if;
+  return "better_supabase"."fiscal_stamp"(stamp_fiscal_retention.tenant);
+end;
+$$;
+
+-- Copies the held rows of a tenant to the archive, stamping them first
+-- (service role). purge_organization calls it before it deletes anything, and
+-- the purger calls it before the archive export. Returns { table: rows copied }.
+create or replace function "better_supabase"."archive_fiscal_rows"(tenant text)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_done jsonb := '{}'::jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role archives fiscal rows' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+  end if;
+  perform "better_supabase"."fiscal_stamp"(archive_fiscal_rows.tenant);
+  return v_done;
+end;
+$$;
+
+-- A page of the archived rows of a tenant, after the row id `after` (service
+-- role): { rows: [{ id, table, key, data, retainUntil, archivedAt }], after }.
+create or replace function "better_supabase"."list_fiscal_archive"(tenant text, table_name text default null, after uuid default null, page_size integer default 1000)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+declare
+  v_size integer := greatest(1, least(coalesce(page_size, 1000), 10000));
+  v_rows jsonb;
+  v_last uuid;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role reads the fiscal archive' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+  end if;
+  select coalesce(jsonb_agg(jsonb_build_object('id', p."id", 'table', p."table_name", 'key', p."row_key", 'data', p."row_data", 'retainUntil', p."retain_until", 'archivedAt', p."archived_at") order by p."id"), '[]'::jsonb), (array_agg(p."id" order by p."id" desc))[1]
+  into v_rows, v_last
+  from (
+    select * from "better_supabase"."fiscal_archive" x
+    where x."tenant_id"::text = list_fiscal_archive.tenant
+      and (list_fiscal_archive.table_name is null or x."table_name" = list_fiscal_archive.table_name)
+      and (list_fiscal_archive.after is null or x."id" > list_fiscal_archive.after)
+    order by x."id"
+    limit v_size
+  ) p;
+  return jsonb_build_object('rows', v_rows, 'after', case when jsonb_array_length(v_rows) < v_size then null else v_last end);
+end;
+$$;
+
+-- Deletes archived rows whose period is over (service role); returns how many.
+create or replace function "better_supabase"."purge_fiscal_archive"(max_rows integer default 1000)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_count bigint;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role purges the fiscal archive' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+  end if;
+  with due as (
+    select x."id" from "better_supabase"."fiscal_archive" x
+    where x."retain_until" < current_date
+    order by x."retain_until"
+    limit greatest(1, least(coalesce(max_rows, 1000), 10000))
+    for update skip locked
+  ), gone as (
+    delete from "better_supabase"."fiscal_archive" x using due where x."id" = due."id" returning 1
+  )
+  select count(*) into v_count from gone;
+  return jsonb_build_object('deleted', v_count);
+end;
+$$;
+
+revoke execute on function "better_supabase"."fiscal_retain_until"(text, date) from public, anon, authenticated;
+revoke execute on function "better_supabase"."set_fiscal_retention"(uuid, boolean) from public, anon, authenticated;
+revoke execute on function "better_supabase"."get_fiscal_retention"(uuid) from public, anon, authenticated;
+revoke execute on function "better_supabase"."fiscal_stamp"(text) from public, anon, authenticated;
+revoke execute on function "better_supabase"."stamp_fiscal_retention"(text) from public, anon, authenticated;
+revoke execute on function "better_supabase"."archive_fiscal_rows"(text) from public, anon, authenticated;
+revoke execute on function "better_supabase"."list_fiscal_archive"(text, text, uuid, integer) from public, anon, authenticated;
+revoke execute on function "better_supabase"."purge_fiscal_archive"(integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."fiscal_retain_until"(text, date) to service_role;
+grant execute on function "better_supabase"."set_fiscal_retention"(uuid, boolean) to service_role;
+grant execute on function "better_supabase"."get_fiscal_retention"(uuid) to service_role;
+grant execute on function "better_supabase"."fiscal_stamp"(text) to service_role;
+grant execute on function "better_supabase"."stamp_fiscal_retention"(text) to service_role;
+grant execute on function "better_supabase"."archive_fiscal_rows"(text) to service_role;
+grant execute on function "better_supabase"."list_fiscal_archive"(text, text, uuid, integer) to service_role;
+grant execute on function "better_supabase"."purge_fiscal_archive"(integer) to service_role;
+
 
 -- One row per data subject request (GDPR Arts. 15 to 20). due_at is 30 days
 -- after receipt; extended_at records the single extension of two months.
@@ -9969,7 +11441,9 @@ as $$
     ('organization', 'better_supabase.memberships', '"better_supabase"."memberships"', 'organization_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.permission_overrides', '"better_supabase"."permission_overrides"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.retention_policies', '"better_supabase"."retention_policies"', 'tenant_id', true, '{}'::text[], false),
-    ('organization', 'better_supabase.data_subject_requests', '"better_supabase"."data_subject_requests"', 'tenant_id', true, '{}'::text[], false)
+    ('organization', 'better_supabase.data_subject_requests', '"better_supabase"."data_subject_requests"', 'tenant_id', true, '{}'::text[], false),
+    ('organization', 'better_supabase.fiscal_retention_settings', '"better_supabase"."fiscal_retention_settings"', 'tenant_id', true, '{}'::text[], false),
+    ('organization', 'better_supabase.fiscal_retained', '"better_supabase"."fiscal_retained"', 'tenant_id', true, '{}'::text[], false)
   ) as t(subject, name, tbl, col, purge, omit, exported)
 $$;
 
@@ -10514,6 +11988,8 @@ begin
   ) then
     raise exception 'A legal hold covers this organization, so it can''t be purged' using errcode = 'P0001', hint = 'ORGANIZATION_LEGAL_HOLD';
   end if;
+  -- Held fiscal rows move to the archive before anything is deleted.
+  perform "better_supabase"."archive_fiscal_rows"(purge_organization.tenant::text);
   declare
     v_hook regprocedure := to_regprocedure('"public"."on_organization_purge"(uuid)');
   begin
@@ -10672,7 +12148,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@9 managed
--- @bsb-hash sha256:469fea5fabd1d254ed65042ce84efe9171c79a27fc3432837bb9fd4fb5d54c39
+-- @bsb-hash sha256:e6e20d19b31a21db2eeb7d58f0a0aaa3cebe5393e50e9e24ef2d6c71cfcdee3c
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11027,6 +12503,249 @@ grant execute on function "better_supabase"."list_retention_policies"(text) to s
 grant execute on function "better_supabase"."place_legal_hold"(text, uuid, text) to service_role;
 grant execute on function "better_supabase"."release_legal_hold"(uuid) to service_role;
 grant execute on function "better_supabase"."list_legal_holds"(boolean) to service_role;
+-- Fiscal retention: how long each organization keeps its invoices, entries
+-- and payments, counted from the end of their fiscal year. extended is the
+-- 10-year flag (real estate, OSS supplies); the default is 7 years.
+create table "better_supabase"."fiscal_retention_settings" (
+  "org_id" uuid primary key,
+  "extended" boolean not null default false,
+  "updated_at" timestamptz not null default now()
+);
+alter table "better_supabase"."fiscal_retention_settings" enable row level security;
+revoke all on "better_supabase"."fiscal_retention_settings" from public, anon, authenticated;
+grant all on "better_supabase"."fiscal_retention_settings" to service_role;
+
+-- The date until which each held row must stay, by table and row key. An
+-- authorization layer compares retain_until with the clock before it lets a
+-- caller delete the row. stamp_fiscal_retention keeps it current and only ever
+-- extends it.
+create table "better_supabase"."fiscal_retained" (
+  "org_id" uuid not null,
+  "table_name" text not null,
+  "row_key" text not null,
+  "retain_until" date not null,
+  "stamped_at" timestamptz not null default now(),
+  primary key ("table_name", "row_key")
+);
+create index fiscal_retained_tenant_idx on "better_supabase"."fiscal_retained" ("org_id");
+alter table "better_supabase"."fiscal_retained" enable row level security;
+revoke all on "better_supabase"."fiscal_retained" from public, anon, authenticated;
+grant all on "better_supabase"."fiscal_retained" to service_role;
+
+-- The held rows of a purged organization, kept as JSON until retain_until.
+-- Only the service role and platform staff read it.
+create table "better_supabase"."fiscal_archive" (
+  "id" uuid primary key default gen_random_uuid(),
+  "org_id" uuid not null,
+  "table_name" text not null,
+  "row_key" text not null,
+  "row_data" jsonb not null,
+  "retain_until" date not null,
+  "archived_at" timestamptz not null default now(),
+  unique ("table_name", "row_key")
+);
+create index fiscal_archive_tenant_idx on "better_supabase"."fiscal_archive" ("org_id", "id");
+create index fiscal_archive_retain_idx on "better_supabase"."fiscal_archive" ("retain_until");
+alter table "better_supabase"."fiscal_archive" enable row level security;
+revoke all on "better_supabase"."fiscal_archive" from public, anon, authenticated;
+grant select on "better_supabase"."fiscal_archive" to authenticated;
+grant all on "better_supabase"."fiscal_archive" to service_role;
+
+-- The last day a row dated on_date must be kept: the end of its fiscal year
+-- (the month fiscalYearEnd closes it) plus the organization's retention years.
+create or replace function "better_supabase"."fiscal_retain_until"(tenant text, on_date date)
+returns date
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select (
+    make_date(
+      extract(year from fiscal_retain_until.on_date)::integer
+        + case when extract(month from fiscal_retain_until.on_date) > 12 then 1 else 0 end,
+      12, 1
+    ) + interval '1 month - 1 day'
+    + make_interval(years => case when exists (
+      select 1 from "better_supabase"."fiscal_retention_settings" x where x."org_id"::text = fiscal_retain_until.tenant and x."extended"
+    ) then 10 else 7 end)
+  )::date
+$$;
+
+-- Sets the 10-year flag for an organization (service role). Restamping extends
+-- the rows already held; it never shortens a period.
+create or replace function "better_supabase"."set_fiscal_retention"(tenant uuid, extended boolean)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."fiscal_retention_settings";
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role sets fiscal retention' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+  end if;
+  insert into "better_supabase"."fiscal_retention_settings" as x ("org_id", "extended")
+  values (set_fiscal_retention.tenant, set_fiscal_retention.extended)
+  on conflict ("org_id") do update set "extended" = excluded."extended", "updated_at" = now()
+  returning * into v_row;
+  perform "better_supabase"."fiscal_stamp"(set_fiscal_retention.tenant::text);
+  return to_jsonb(v_row);
+end;
+$$;
+
+-- An organization's fiscal retention: the flag, the years, the rows held and
+-- archived, and the last day any of them must be kept.
+create or replace function "better_supabase"."get_fiscal_retention"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select jsonb_build_object(
+    'extended', coalesce((select x."extended" from "better_supabase"."fiscal_retention_settings" x where x."org_id" = get_fiscal_retention.tenant), false),
+    'years', case when coalesce((select x."extended" from "better_supabase"."fiscal_retention_settings" x where x."org_id" = get_fiscal_retention.tenant), false) then 10 else 7 end,
+    'held', (select count(*) from "better_supabase"."fiscal_retained" k where k."org_id" = get_fiscal_retention.tenant),
+    'archived', (select count(*) from "better_supabase"."fiscal_archive" k where k."org_id" = get_fiscal_retention.tenant),
+    'retainUntil', (select max(m) from (
+      select max(k."retain_until") as m from "better_supabase"."fiscal_retained" k where k."org_id" = get_fiscal_retention.tenant
+      union all
+      select max(k."retain_until") from "better_supabase"."fiscal_archive" k where k."org_id" = get_fiscal_retention.tenant
+    ) u)
+  )
+$$;
+
+-- Stamps retain_until on every held row of the tenant (every tenant when null),
+-- in every table the modules declare. No caller check: only erase_data_subject
+-- and the service-role functions below run it.
+create or replace function "better_supabase"."fiscal_stamp"(tenant text default null)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_done jsonb := '{}'::jsonb;
+begin
+  return v_done;
+end;
+$$;
+
+-- Stamps retain_until on every held row of the tenant (every tenant when null),
+-- in every table the modules declare (service role). Run it after rows are
+-- issued or posted; deleting an organization and erasing a person stamp first.
+-- Returns { table: rows stamped }.
+create or replace function "better_supabase"."stamp_fiscal_retention"(tenant text default null)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role stamps fiscal retention' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+  end if;
+  return "better_supabase"."fiscal_stamp"(stamp_fiscal_retention.tenant);
+end;
+$$;
+
+-- Copies the held rows of a tenant to the archive, stamping them first
+-- (service role). purge_organization calls it before it deletes anything, and
+-- the purger calls it before the archive export. Returns { table: rows copied }.
+create or replace function "better_supabase"."archive_fiscal_rows"(tenant text)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_done jsonb := '{}'::jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role archives fiscal rows' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+  end if;
+  perform "better_supabase"."fiscal_stamp"(archive_fiscal_rows.tenant);
+  return v_done;
+end;
+$$;
+
+-- A page of the archived rows of a tenant, after the row id `after` (service
+-- role): { rows: [{ id, table, key, data, retainUntil, archivedAt }], after }.
+create or replace function "better_supabase"."list_fiscal_archive"(tenant text, table_name text default null, after uuid default null, page_size integer default 1000)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+declare
+  v_size integer := greatest(1, least(coalesce(page_size, 1000), 10000));
+  v_rows jsonb;
+  v_last uuid;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role reads the fiscal archive' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+  end if;
+  select coalesce(jsonb_agg(jsonb_build_object('id', p."id", 'table', p."table_name", 'key', p."row_key", 'data', p."row_data", 'retainUntil', p."retain_until", 'archivedAt', p."archived_at") order by p."id"), '[]'::jsonb), (array_agg(p."id" order by p."id" desc))[1]
+  into v_rows, v_last
+  from (
+    select * from "better_supabase"."fiscal_archive" x
+    where x."org_id"::text = list_fiscal_archive.tenant
+      and (list_fiscal_archive.table_name is null or x."table_name" = list_fiscal_archive.table_name)
+      and (list_fiscal_archive.after is null or x."id" > list_fiscal_archive.after)
+    order by x."id"
+    limit v_size
+  ) p;
+  return jsonb_build_object('rows', v_rows, 'after', case when jsonb_array_length(v_rows) < v_size then null else v_last end);
+end;
+$$;
+
+-- Deletes archived rows whose period is over (service role); returns how many.
+create or replace function "better_supabase"."purge_fiscal_archive"(max_rows integer default 1000)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_count bigint;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role purges the fiscal archive' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+  end if;
+  with due as (
+    select x."id" from "better_supabase"."fiscal_archive" x
+    where x."retain_until" < current_date
+    order by x."retain_until"
+    limit greatest(1, least(coalesce(max_rows, 1000), 10000))
+    for update skip locked
+  ), gone as (
+    delete from "better_supabase"."fiscal_archive" x using due where x."id" = due."id" returning 1
+  )
+  select count(*) into v_count from gone;
+  return jsonb_build_object('deleted', v_count);
+end;
+$$;
+
+revoke execute on function "better_supabase"."fiscal_retain_until"(text, date) from public, anon, authenticated;
+revoke execute on function "better_supabase"."set_fiscal_retention"(uuid, boolean) from public, anon, authenticated;
+revoke execute on function "better_supabase"."get_fiscal_retention"(uuid) from public, anon, authenticated;
+revoke execute on function "better_supabase"."fiscal_stamp"(text) from public, anon, authenticated;
+revoke execute on function "better_supabase"."stamp_fiscal_retention"(text) from public, anon, authenticated;
+revoke execute on function "better_supabase"."archive_fiscal_rows"(text) from public, anon, authenticated;
+revoke execute on function "better_supabase"."list_fiscal_archive"(text, text, uuid, integer) from public, anon, authenticated;
+revoke execute on function "better_supabase"."purge_fiscal_archive"(integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."fiscal_retain_until"(text, date) to service_role;
+grant execute on function "better_supabase"."set_fiscal_retention"(uuid, boolean) to service_role;
+grant execute on function "better_supabase"."get_fiscal_retention"(uuid) to service_role;
+grant execute on function "better_supabase"."fiscal_stamp"(text) to service_role;
+grant execute on function "better_supabase"."stamp_fiscal_retention"(text) to service_role;
+grant execute on function "better_supabase"."archive_fiscal_rows"(text) to service_role;
+grant execute on function "better_supabase"."list_fiscal_archive"(text, text, uuid, integer) to service_role;
+grant execute on function "better_supabase"."purge_fiscal_archive"(integer) to service_role;
+
 
 -- One row per data subject request (GDPR Arts. 15 to 20). due_at is 30 days
 -- after receipt; extended_at records the single extension of two months.
@@ -11770,7 +13489,9 @@ as $$
     ('organization', 'better_supabase.memberships', '"better_supabase"."memberships"', 'org_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.permission_overrides', '"better_supabase"."permission_overrides"', 'org_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.retention_policies', '"better_supabase"."retention_policies"', 'org_id', true, '{}'::text[], false),
-    ('organization', 'better_supabase.data_subject_requests', '"better_supabase"."data_subject_requests"', 'org_id', true, '{}'::text[], false)
+    ('organization', 'better_supabase.data_subject_requests', '"better_supabase"."data_subject_requests"', 'org_id', true, '{}'::text[], false),
+    ('organization', 'better_supabase.fiscal_retention_settings', '"better_supabase"."fiscal_retention_settings"', 'org_id', true, '{}'::text[], false),
+    ('organization', 'better_supabase.fiscal_retained', '"better_supabase"."fiscal_retained"', 'org_id', true, '{}'::text[], false)
   ) as t(subject, name, tbl, col, purge, omit, exported)
 $$;
 
@@ -12317,6 +14038,8 @@ begin
   ) then
     raise exception 'A legal hold covers this organization, so it can''t be purged' using errcode = 'P0001', hint = 'ORGANIZATION_LEGAL_HOLD';
   end if;
+  -- Held fiscal rows move to the archive before anything is deleted.
+  perform "better_supabase"."archive_fiscal_rows"(purge_organization.tenant::text);
   declare
     v_hook regprocedure := to_regprocedure('"public"."on_organization_purge"(uuid)');
   begin

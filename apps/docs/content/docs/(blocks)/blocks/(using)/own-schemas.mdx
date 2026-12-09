@@ -333,6 +333,9 @@ may be your own enum or domain.
   - `better_supabase.retention_policies`: `id`, `tenant_id`, `kind`, `keep`; typed: `kind`
   - `better_supabase.legal_holds`: `id`, `tenant_id`, `kind`, `reason`, `placed_at`, `released_at`; typed: `kind`
   - `better_supabase.data_subject_requests`: `id`, `tenant_id`, `kind`, `requester`, `subject_type`, `subject_id`, `details`, `status`, `received_at`, `received_by`, `due_at`, `extended_at`, `extension_reason`, `verified_at`, `verified_by`, `verification_method`, `export_id`, `resolution`, `closed_at`, `closed_by`
+  - `better_supabase.fiscal_retention_settings`: `tenant_id`, `extended`, `updated_at`
+  - `better_supabase.fiscal_retained`: `tenant_id`, `table_name`, `row_key`, `retain_until`, `stamped_at`
+  - `better_supabase.fiscal_archive`: `id`, `tenant_id`, `table_name`, `row_key`, `row_data`, `retain_until`, `archived_at`
 - `deadlines`
   - `better_supabase.deadline_rule_sets`: `id`, `jurisdiction`, `kind`, `title`, `created_at`
   - `better_supabase.deadline_rule_versions`: `id`, `rule_set_id`, `version`, `status`, `rules`, `groups`, `counting`, `meta`, `content_hash`, `effective_from`, `approved_by`, `approved_at`, `approval_id`, `created_at`

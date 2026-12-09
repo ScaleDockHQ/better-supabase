@@ -74,7 +74,11 @@ export const ALLOCATIONS_TABLE: BlockSqlTableSpec = {
   name: "invoice_allocations",
   app: {},
   optionalTable: true,
-  lifecycle: { tenant: "tenant", export: true },
+  lifecycle: {
+    tenant: "tenant",
+    export: true,
+    fiscal: { parent: { table: "invoices", column: "invoice" } },
+  },
   columns: {
     id: "id",
     tenant: "tenant_id",

@@ -9,6 +9,10 @@ import type { StorageBucketApi } from "../../storage/storage-api.ts";
 import type { JobHandler } from "../queue/types.ts";
 import type { BlockTemporalOptions } from "../shared.ts";
 import type { LifecycleBucket, LifecycleStorage } from "./data-lifecycle.ts";
+import type {
+  FiscalArchiveExport,
+  FiscalArchiveExportOptions,
+} from "./fiscal.ts";
 
 import { dbError, DbException } from "../../core/errors.ts";
 import { AsyncResult, err, ok } from "../../core/result.ts";
@@ -24,6 +28,7 @@ import {
   textOf,
 } from "../shared.ts";
 import { deletionOf, stored } from "./data-lifecycle.ts";
+import { createFiscalRetention } from "./fiscal.ts";
 
 export interface OrganizationPurgerOptions extends BlockTemporalOptions {
   /**
@@ -59,6 +64,13 @@ export interface OrganizationPurgerOptions extends BlockTemporalOptions {
    * after the due purges. Default false.
    */
   readonly anonymize?: boolean;
+  /**
+   * Where to write the archive export of the organization's held fiscal rows
+   * (invoices, entries, payments) before the purge deletes them. Without it the
+   * purge still keeps the rows in the fiscal archive table, but writes no file.
+   * The export runs first, so a failed upload stops the purge.
+   */
+  readonly fiscalArchive?: FiscalArchiveExportOptions;
   readonly schema?: string;
 }
 
@@ -126,6 +138,8 @@ export interface OrganizationPurge {
   readonly deleted: Readonly<Record<string, number>>;
   /** Objects removed per bucket. */
   readonly removed: Readonly<Record<string, number>>;
+  /** The archive export of the held fiscal rows, when `fiscalArchive` is set. */
+  readonly fiscalArchive?: FiscalArchiveExport;
   readonly credentials: {
     /** Refs revoked through `credentials`. */
     readonly revoked: number;
@@ -424,6 +438,21 @@ export function createOrganizationPurger(
         }
       }
 
+      let fiscalArchive: FiscalArchiveExport | undefined;
+
+      if (options.fiscalArchive) {
+        const archived = await createFiscalRetention({
+          transport: options.transport,
+          ...(options.schema === undefined ? {} : { schema: options.schema }),
+        }).exportArchive(organizationId, options.fiscalArchive);
+
+        if (!archived.ok) {
+          return archived;
+        }
+
+        fiscalArchive = archived.data;
+      }
+
       return call("purge_organization", { tenant: organizationId }, (value) => {
         const row = recordOf(value, "purge_organization");
         const deleted = isRecord(row["deleted"]) ? row["deleted"] : {};
@@ -437,6 +466,7 @@ export function createOrganizationPurger(
             ]),
           ),
           removed,
+          ...(fiscalArchive === undefined ? {} : { fiscalArchive }),
           credentials: credentials.data,
         };
       });

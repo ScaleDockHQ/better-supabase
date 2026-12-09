@@ -1,6 +1,6 @@
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@9 managed
--- @bsb-hash sha256:bfc55a33521f95141219075d76b65579c880eb413d0ddef9d71e29bf247d69d0
+-- @bsb-hash sha256:fbf770457ffe28416c457766e91ecfa2cddbb67b26c9bb5d4e32f45dfc51d25b
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -371,6 +371,249 @@ grant execute on function "better_supabase"."list_retention_policies"(text) to s
 grant execute on function "better_supabase"."place_legal_hold"(text, uuid, text) to service_role;
 grant execute on function "better_supabase"."release_legal_hold"(uuid) to service_role;
 grant execute on function "better_supabase"."list_legal_holds"(boolean) to service_role;
+-- Fiscal retention: how long each organization keeps its invoices, entries
+-- and payments, counted from the end of their fiscal year. extended is the
+-- 10-year flag (real estate, OSS supplies); the default is 7 years.
+create table "better_supabase"."fiscal_retention_settings" (
+  "tenant_id" uuid primary key,
+  "extended" boolean not null default false,
+  "updated_at" timestamptz not null default now()
+);
+alter table "better_supabase"."fiscal_retention_settings" enable row level security;
+revoke all on "better_supabase"."fiscal_retention_settings" from public, anon, authenticated;
+grant all on "better_supabase"."fiscal_retention_settings" to service_role;
+
+-- The date until which each held row must stay, by table and row key. An
+-- authorization layer compares retain_until with the clock before it lets a
+-- caller delete the row. stamp_fiscal_retention keeps it current and only ever
+-- extends it.
+create table "better_supabase"."fiscal_retained" (
+  "tenant_id" uuid not null,
+  "table_name" text not null,
+  "row_key" text not null,
+  "retain_until" date not null,
+  "stamped_at" timestamptz not null default now(),
+  primary key ("table_name", "row_key")
+);
+create index fiscal_retained_tenant_idx on "better_supabase"."fiscal_retained" ("tenant_id");
+alter table "better_supabase"."fiscal_retained" enable row level security;
+revoke all on "better_supabase"."fiscal_retained" from public, anon, authenticated;
+grant all on "better_supabase"."fiscal_retained" to service_role;
+
+-- The held rows of a purged organization, kept as JSON until retain_until.
+-- Only the service role and platform staff read it.
+create table "better_supabase"."fiscal_archive" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "table_name" text not null,
+  "row_key" text not null,
+  "row_data" jsonb not null,
+  "retain_until" date not null,
+  "archived_at" timestamptz not null default now(),
+  unique ("table_name", "row_key")
+);
+create index fiscal_archive_tenant_idx on "better_supabase"."fiscal_archive" ("tenant_id", "id");
+create index fiscal_archive_retain_idx on "better_supabase"."fiscal_archive" ("retain_until");
+alter table "better_supabase"."fiscal_archive" enable row level security;
+revoke all on "better_supabase"."fiscal_archive" from public, anon, authenticated;
+grant select on "better_supabase"."fiscal_archive" to authenticated;
+grant all on "better_supabase"."fiscal_archive" to service_role;
+
+-- The last day a row dated on_date must be kept: the end of its fiscal year
+-- (the month fiscalYearEnd closes it) plus the organization's retention years.
+create or replace function "better_supabase"."fiscal_retain_until"(tenant text, on_date date)
+returns date
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select (
+    make_date(
+      extract(year from fiscal_retain_until.on_date)::integer
+        + case when extract(month from fiscal_retain_until.on_date) > 12 then 1 else 0 end,
+      12, 1
+    ) + interval '1 month - 1 day'
+    + make_interval(years => case when exists (
+      select 1 from "better_supabase"."fiscal_retention_settings" x where x."tenant_id"::text = fiscal_retain_until.tenant and x."extended"
+    ) then 10 else 7 end)
+  )::date
+$$;
+
+-- Sets the 10-year flag for an organization (service role). Restamping extends
+-- the rows already held; it never shortens a period.
+create or replace function "better_supabase"."set_fiscal_retention"(tenant uuid, extended boolean)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."fiscal_retention_settings";
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role sets fiscal retention' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+  end if;
+  insert into "better_supabase"."fiscal_retention_settings" as x ("tenant_id", "extended")
+  values (set_fiscal_retention.tenant, set_fiscal_retention.extended)
+  on conflict ("tenant_id") do update set "extended" = excluded."extended", "updated_at" = now()
+  returning * into v_row;
+  perform "better_supabase"."fiscal_stamp"(set_fiscal_retention.tenant::text);
+  return to_jsonb(v_row);
+end;
+$$;
+
+-- An organization's fiscal retention: the flag, the years, the rows held and
+-- archived, and the last day any of them must be kept.
+create or replace function "better_supabase"."get_fiscal_retention"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select jsonb_build_object(
+    'extended', coalesce((select x."extended" from "better_supabase"."fiscal_retention_settings" x where x."tenant_id" = get_fiscal_retention.tenant), false),
+    'years', case when coalesce((select x."extended" from "better_supabase"."fiscal_retention_settings" x where x."tenant_id" = get_fiscal_retention.tenant), false) then 10 else 7 end,
+    'held', (select count(*) from "better_supabase"."fiscal_retained" k where k."tenant_id" = get_fiscal_retention.tenant),
+    'archived', (select count(*) from "better_supabase"."fiscal_archive" k where k."tenant_id" = get_fiscal_retention.tenant),
+    'retainUntil', (select max(m) from (
+      select max(k."retain_until") as m from "better_supabase"."fiscal_retained" k where k."tenant_id" = get_fiscal_retention.tenant
+      union all
+      select max(k."retain_until") from "better_supabase"."fiscal_archive" k where k."tenant_id" = get_fiscal_retention.tenant
+    ) u)
+  )
+$$;
+
+-- Stamps retain_until on every held row of the tenant (every tenant when null),
+-- in every table the modules declare. No caller check: only erase_data_subject
+-- and the service-role functions below run it.
+create or replace function "better_supabase"."fiscal_stamp"(tenant text default null)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_done jsonb := '{}'::jsonb;
+begin
+  return v_done;
+end;
+$$;
+
+-- Stamps retain_until on every held row of the tenant (every tenant when null),
+-- in every table the modules declare (service role). Run it after rows are
+-- issued or posted; deleting an organization and erasing a person stamp first.
+-- Returns { table: rows stamped }.
+create or replace function "better_supabase"."stamp_fiscal_retention"(tenant text default null)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role stamps fiscal retention' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+  end if;
+  return "better_supabase"."fiscal_stamp"(stamp_fiscal_retention.tenant);
+end;
+$$;
+
+-- Copies the held rows of a tenant to the archive, stamping them first
+-- (service role). purge_organization calls it before it deletes anything, and
+-- the purger calls it before the archive export. Returns { table: rows copied }.
+create or replace function "better_supabase"."archive_fiscal_rows"(tenant text)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_done jsonb := '{}'::jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role archives fiscal rows' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+  end if;
+  perform "better_supabase"."fiscal_stamp"(archive_fiscal_rows.tenant);
+  return v_done;
+end;
+$$;
+
+-- A page of the archived rows of a tenant, after the row id `after` (service
+-- role): { rows: [{ id, table, key, data, retainUntil, archivedAt }], after }.
+create or replace function "better_supabase"."list_fiscal_archive"(tenant text, table_name text default null, after uuid default null, page_size integer default 1000)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+declare
+  v_size integer := greatest(1, least(coalesce(page_size, 1000), 10000));
+  v_rows jsonb;
+  v_last uuid;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role reads the fiscal archive' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+  end if;
+  select coalesce(jsonb_agg(jsonb_build_object('id', p."id", 'table', p."table_name", 'key', p."row_key", 'data', p."row_data", 'retainUntil', p."retain_until", 'archivedAt', p."archived_at") order by p."id"), '[]'::jsonb), (array_agg(p."id" order by p."id" desc))[1]
+  into v_rows, v_last
+  from (
+    select * from "better_supabase"."fiscal_archive" x
+    where x."tenant_id"::text = list_fiscal_archive.tenant
+      and (list_fiscal_archive.table_name is null or x."table_name" = list_fiscal_archive.table_name)
+      and (list_fiscal_archive.after is null or x."id" > list_fiscal_archive.after)
+    order by x."id"
+    limit v_size
+  ) p;
+  return jsonb_build_object('rows', v_rows, 'after', case when jsonb_array_length(v_rows) < v_size then null else v_last end);
+end;
+$$;
+
+-- Deletes archived rows whose period is over (service role); returns how many.
+create or replace function "better_supabase"."purge_fiscal_archive"(max_rows integer default 1000)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_count bigint;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role purges the fiscal archive' using errcode = '42501', hint = 'FISCAL_RETENTION_FORBIDDEN';
+  end if;
+  with due as (
+    select x."id" from "better_supabase"."fiscal_archive" x
+    where x."retain_until" < current_date
+    order by x."retain_until"
+    limit greatest(1, least(coalesce(max_rows, 1000), 10000))
+    for update skip locked
+  ), gone as (
+    delete from "better_supabase"."fiscal_archive" x using due where x."id" = due."id" returning 1
+  )
+  select count(*) into v_count from gone;
+  return jsonb_build_object('deleted', v_count);
+end;
+$$;
+
+revoke execute on function "better_supabase"."fiscal_retain_until"(text, date) from public, anon, authenticated;
+revoke execute on function "better_supabase"."set_fiscal_retention"(uuid, boolean) from public, anon, authenticated;
+revoke execute on function "better_supabase"."get_fiscal_retention"(uuid) from public, anon, authenticated;
+revoke execute on function "better_supabase"."fiscal_stamp"(text) from public, anon, authenticated;
+revoke execute on function "better_supabase"."stamp_fiscal_retention"(text) from public, anon, authenticated;
+revoke execute on function "better_supabase"."archive_fiscal_rows"(text) from public, anon, authenticated;
+revoke execute on function "better_supabase"."list_fiscal_archive"(text, text, uuid, integer) from public, anon, authenticated;
+revoke execute on function "better_supabase"."purge_fiscal_archive"(integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."fiscal_retain_until"(text, date) to service_role;
+grant execute on function "better_supabase"."set_fiscal_retention"(uuid, boolean) to service_role;
+grant execute on function "better_supabase"."get_fiscal_retention"(uuid) to service_role;
+grant execute on function "better_supabase"."fiscal_stamp"(text) to service_role;
+grant execute on function "better_supabase"."stamp_fiscal_retention"(text) to service_role;
+grant execute on function "better_supabase"."archive_fiscal_rows"(text) to service_role;
+grant execute on function "better_supabase"."list_fiscal_archive"(text, text, uuid, integer) to service_role;
+grant execute on function "better_supabase"."purge_fiscal_archive"(integer) to service_role;
+
 
 -- One row per data subject request (GDPR Arts. 15 to 20). due_at is 30 days
 -- after receipt; extended_at records the single extension of two months.
@@ -1230,6 +1473,8 @@ as $$
     ('organization', 'better_supabase.attachment_versions', '"better_supabase"."attachment_versions"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.retention_policies', '"better_supabase"."retention_policies"', 'tenant_id', true, '{}'::text[], false),
     ('organization', 'better_supabase.data_subject_requests', '"better_supabase"."data_subject_requests"', 'tenant_id', true, '{}'::text[], false),
+    ('organization', 'better_supabase.fiscal_retention_settings', '"better_supabase"."fiscal_retention_settings"', 'tenant_id', true, '{}'::text[], false),
+    ('organization', 'better_supabase.fiscal_retained', '"better_supabase"."fiscal_retained"', 'tenant_id', true, '{}'::text[], false),
     ('organization', 'large_app.organization_number_sequences', '"large_app"."organization_number_sequences"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'large_app.teams', '"large_app"."teams"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'large_app.team_members', '"large_app"."team_members"', 'tenant_id', true, '{}'::text[], true),
@@ -1263,7 +1508,7 @@ as $$
   where c.relkind in ('r', 'p')
     and n.nspname in ('large_app')
     and not c.relispartition
-    and n.nspname || '.' || c.relname not in ('large_app.audit_logs', 'large_app.organization_users', 'better_supabase.platform_roles', 'large_app.profiles', 'large_app.notification_recipients', 'large_app.notification_subscriptions', 'large_app.notification_preferences', 'better_supabase.notification_digests', 'better_supabase.notification_suppressions', 'better_supabase.user_settings', 'large_app.file_node', 'better_supabase.drive_drives', 'better_supabase.drive_connections', 'better_supabase.attachments', 'better_supabase.attachment_versions', 'large_app.teams', 'large_app.team_members', 'large_app.status_history', 'large_app.share_links', 'large_app.reminders', 'large_app.import_runs', 'better_supabase.subject_members', 'better_supabase.conversations', 'better_supabase.conversation_members', 'better_supabase.messages', 'better_supabase.message_edits', 'better_supabase.thread_reads', 'large_app.organization_invitations', 'better_supabase.permission_overrides', 'better_supabase.support_sessions', 'better_supabase.support_requests', 'large_app.workflow_events', 'large_app.notification_events', 'large_app.notification_deliveries', 'better_supabase.notification_delivery_events', 'large_app.webhook_destinations', 'large_app.webhook_destination_secrets', 'large_app.webhook_deliveries', 'large_app.inbound_webhooks', 'better_supabase.api_keys', 'better_supabase.organization_settings', 'large_app.file_node_grant', 'better_supabase.drive_drive_grants', 'better_supabase.drive_node_texts', 'better_supabase.comment_tasks', 'better_supabase.attachment_document_types', 'better_supabase.retention_policies', 'better_supabase.data_subject_requests', 'large_app.organization_number_sequences', 'large_app.organization_tags', 'better_supabase.status_stages', 'better_supabase.subject_lifecycles', 'large_app.field_definitions', 'large_app.field_values', 'large_app.recurrence_rules', 'better_supabase.import_records', 'better_supabase.import_chunks', 'better_supabase.import_dry_run_keys', 'better_supabase.message_record_mentions', 'better_supabase.thread_summaries')
+    and n.nspname || '.' || c.relname not in ('large_app.audit_logs', 'large_app.organization_users', 'better_supabase.platform_roles', 'large_app.profiles', 'large_app.notification_recipients', 'large_app.notification_subscriptions', 'large_app.notification_preferences', 'better_supabase.notification_digests', 'better_supabase.notification_suppressions', 'better_supabase.user_settings', 'large_app.file_node', 'better_supabase.drive_drives', 'better_supabase.drive_connections', 'better_supabase.attachments', 'better_supabase.attachment_versions', 'large_app.teams', 'large_app.team_members', 'large_app.status_history', 'large_app.share_links', 'large_app.reminders', 'large_app.import_runs', 'better_supabase.subject_members', 'better_supabase.conversations', 'better_supabase.conversation_members', 'better_supabase.messages', 'better_supabase.message_edits', 'better_supabase.thread_reads', 'large_app.organization_invitations', 'better_supabase.permission_overrides', 'better_supabase.support_sessions', 'better_supabase.support_requests', 'large_app.workflow_events', 'large_app.notification_events', 'large_app.notification_deliveries', 'better_supabase.notification_delivery_events', 'large_app.webhook_destinations', 'large_app.webhook_destination_secrets', 'large_app.webhook_deliveries', 'large_app.inbound_webhooks', 'better_supabase.api_keys', 'better_supabase.organization_settings', 'large_app.file_node_grant', 'better_supabase.drive_drive_grants', 'better_supabase.drive_node_texts', 'better_supabase.comment_tasks', 'better_supabase.attachment_document_types', 'better_supabase.retention_policies', 'better_supabase.data_subject_requests', 'better_supabase.fiscal_retention_settings', 'better_supabase.fiscal_retained', 'large_app.organization_number_sequences', 'large_app.organization_tags', 'better_supabase.status_stages', 'better_supabase.subject_lifecycles', 'large_app.field_definitions', 'large_app.field_values', 'large_app.recurrence_rules', 'better_supabase.import_records', 'better_supabase.import_chunks', 'better_supabase.import_dry_run_keys', 'better_supabase.message_record_mentions', 'better_supabase.thread_summaries')
     and not (n.nspname || '.' || c.relname like 'large\_app.audit\_%')
     and not (n.nspname || '.' || c.relname like 'large\_app.roles')
     and not (n.nspname || '.' || c.relname like 'large\_app.user\_roles')
@@ -1275,7 +1520,7 @@ as $$
   where c.relkind in ('r', 'p')
     and n.nspname in ('large_app')
     and not c.relispartition
-    and n.nspname || '.' || c.relname not in ('large_app.audit_logs', 'large_app.organization_users', 'better_supabase.platform_roles', 'large_app.profiles', 'large_app.notification_recipients', 'large_app.notification_subscriptions', 'large_app.notification_preferences', 'better_supabase.notification_digests', 'better_supabase.notification_suppressions', 'better_supabase.user_settings', 'large_app.file_node', 'better_supabase.drive_drives', 'better_supabase.drive_connections', 'better_supabase.attachments', 'better_supabase.attachment_versions', 'large_app.teams', 'large_app.team_members', 'large_app.status_history', 'large_app.share_links', 'large_app.reminders', 'large_app.import_runs', 'better_supabase.subject_members', 'better_supabase.conversations', 'better_supabase.conversation_members', 'better_supabase.messages', 'better_supabase.message_edits', 'better_supabase.thread_reads', 'large_app.organization_invitations', 'better_supabase.permission_overrides', 'better_supabase.support_sessions', 'better_supabase.support_requests', 'large_app.workflow_events', 'large_app.notification_events', 'large_app.notification_deliveries', 'better_supabase.notification_delivery_events', 'large_app.webhook_destinations', 'large_app.webhook_destination_secrets', 'large_app.webhook_deliveries', 'large_app.inbound_webhooks', 'better_supabase.api_keys', 'better_supabase.organization_settings', 'large_app.file_node_grant', 'better_supabase.drive_drive_grants', 'better_supabase.drive_node_texts', 'better_supabase.comment_tasks', 'better_supabase.attachment_document_types', 'better_supabase.retention_policies', 'better_supabase.data_subject_requests', 'large_app.organization_number_sequences', 'large_app.organization_tags', 'better_supabase.status_stages', 'better_supabase.subject_lifecycles', 'large_app.field_definitions', 'large_app.field_values', 'large_app.recurrence_rules', 'better_supabase.import_records', 'better_supabase.import_chunks', 'better_supabase.import_dry_run_keys', 'better_supabase.message_record_mentions', 'better_supabase.thread_summaries')
+    and n.nspname || '.' || c.relname not in ('large_app.audit_logs', 'large_app.organization_users', 'better_supabase.platform_roles', 'large_app.profiles', 'large_app.notification_recipients', 'large_app.notification_subscriptions', 'large_app.notification_preferences', 'better_supabase.notification_digests', 'better_supabase.notification_suppressions', 'better_supabase.user_settings', 'large_app.file_node', 'better_supabase.drive_drives', 'better_supabase.drive_connections', 'better_supabase.attachments', 'better_supabase.attachment_versions', 'large_app.teams', 'large_app.team_members', 'large_app.status_history', 'large_app.share_links', 'large_app.reminders', 'large_app.import_runs', 'better_supabase.subject_members', 'better_supabase.conversations', 'better_supabase.conversation_members', 'better_supabase.messages', 'better_supabase.message_edits', 'better_supabase.thread_reads', 'large_app.organization_invitations', 'better_supabase.permission_overrides', 'better_supabase.support_sessions', 'better_supabase.support_requests', 'large_app.workflow_events', 'large_app.notification_events', 'large_app.notification_deliveries', 'better_supabase.notification_delivery_events', 'large_app.webhook_destinations', 'large_app.webhook_destination_secrets', 'large_app.webhook_deliveries', 'large_app.inbound_webhooks', 'better_supabase.api_keys', 'better_supabase.organization_settings', 'large_app.file_node_grant', 'better_supabase.drive_drive_grants', 'better_supabase.drive_node_texts', 'better_supabase.comment_tasks', 'better_supabase.attachment_document_types', 'better_supabase.retention_policies', 'better_supabase.data_subject_requests', 'better_supabase.fiscal_retention_settings', 'better_supabase.fiscal_retained', 'large_app.organization_number_sequences', 'large_app.organization_tags', 'better_supabase.status_stages', 'better_supabase.subject_lifecycles', 'large_app.field_definitions', 'large_app.field_values', 'large_app.recurrence_rules', 'better_supabase.import_records', 'better_supabase.import_chunks', 'better_supabase.import_dry_run_keys', 'better_supabase.message_record_mentions', 'better_supabase.thread_summaries')
     and not (n.nspname || '.' || c.relname like 'large\_app.audit\_%')
     and not (n.nspname || '.' || c.relname like 'large\_app.roles')
     and not (n.nspname || '.' || c.relname like 'large\_app.user\_roles')
@@ -2005,6 +2250,8 @@ begin
   ) then
     raise exception 'A legal hold covers this organization, so it can''t be purged' using errcode = 'P0001', hint = 'ORGANIZATION_LEGAL_HOLD';
   end if;
+  -- Held fiscal rows move to the archive before anything is deleted.
+  perform "better_supabase"."archive_fiscal_rows"(purge_organization.tenant::text);
   declare
     v_hook regprocedure := to_regprocedure('"public"."on_organization_purge"(uuid)');
   begin

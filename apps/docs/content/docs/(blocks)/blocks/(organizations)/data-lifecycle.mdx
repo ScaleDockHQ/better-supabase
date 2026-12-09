@@ -561,6 +561,108 @@ billing, revokes credentials or removes files. Placing and releasing a hold emit
 `legal_hold.placed` and `legal_hold.released`. When `data-lifecycle` isn't
 installed, each purge keeps its plain `older_than` and nothing is held.
 
+## Fiscal retention
+
+Tax law makes an organization keep its invoices, ledger entries and payments for
+years, even after it asks to be deleted or a customer asks to be erased. In the
+Netherlands the period is 7 years, 10 for real estate and supplies under the OSS
+scheme, counted from the end of the fiscal year the document belongs to.
+`data-lifecycle` keeps such rows with fiscal retention: the modules declare which
+of their tables hold them, and the purge and the erasure leave them alone.
+
+The shipped tables that take part are `invoices` (credit notes are invoices of
+kind `credit_note`), `invoice_lines`, `invoice_charges`, `invoice_allocations`,
+`e_invoice_deliveries`, the accounting entries and their lines, and the
+`ledger_transactions` of kind `invoice.%` (payments, refunds and reversals) with
+their entries. A row is held once it is final: an invoice has an issue date, an
+accounting entry is posted. Drafts are not held.
+
+Each held row gets a `retain_until` date in `fiscal_retained`, keyed by table and
+row key: the last day of the fiscal year, plus 7 years, or 10 for an
+organization flagged `extended`. An authorization layer compares it with the
+clock before it lets a caller delete the row; `better-supabase` itself never
+depends on one. The fiscal year ends in December unless
+`blocks.data-lifecycle.options.fiscalYearEnd` names another month.
+
+```ts title="lib/fiscal.ts"
+import {
+  createFiscalRetention,
+  sqlTransport,
+} from "better-supabase/blocks/data-lifecycle";
+
+const fiscal = createFiscalRetention({
+  transport: sqlTransport(postgres.admin),
+});
+
+// The 10-year case: real estate or OSS supplies.
+await fiscal.setOrganization({ organizationId, extended: true }).orThrow();
+
+// Run on a schedule: stamps rows issued or posted since the last run.
+await fiscal.stamp().orThrow();
+
+const status = await fiscal.organization(organizationId).orThrow();
+// { extended: true, years: 10, held: 412, archived: 0, retainUntil: "2036-12-31" }
+```
+
+`stamp` only ever extends a `retain_until`, so lowering the flag never shortens
+a period. A row issued after the last run has no stamp until the next one, but
+deleting an organization and erasing a person stamp first, so those two paths
+never miss a row.
+
+### Erasure
+
+`executeErasure` blanks the personal columns of a person's held rows instead of
+deleting them: an invoice keeps its numbers, lines and dates, and its `note` and
+`buyer` become null. The person is found by the invoice's `company` or `contact`
+record. The person's unheld rows, such as draft invoices, are deleted. The result
+lists the first group under `blanked` and the second under `removed`, by table.
+An active legal hold on the `fiscal` retention kind leaves all of them untouched
+and lists them under `held`.
+
+### Deleting an organization
+
+Before `purge_organization` deletes anything it copies the held rows to
+`fiscal_archive` as JSON, with their `retain_until`, and then deletes everything
+else. The archive has no foreign key to the organization, so the organization row
+can go. Only the service role and platform staff holding the
+`deletePlatform` permission read it.
+
+Pass `fiscalArchive` to the purger to write the archive export first. It writes
+one NDJSON file per table to Storage, and a failed upload stops the purge:
+
+```ts title="jobs/purge-organizations.ts"
+const purger = createOrganizationPurger({
+  transport: sqlTransport(postgres.admin),
+  storage: supabase.storage,
+  fiscalArchive: { storage: supabase.storage, bucket: "data-exports" },
+});
+
+const [purge] = await purger.purgeDue().orThrow();
+// purge.fiscalArchive.files: ["fiscal-archive/<org>/better_supabase.invoices.ndjson", ...]
+```
+
+The archive stays readable and exportable for the full period:
+`fiscal.archiveRows(organizationId)` pages it, `fiscal.exportArchive(...)`
+writes the files again at any time, and `fiscal.purgeArchive()` deletes the rows
+whose `retain_until` has passed. Run it on a schedule. The data export job does
+not touch the `fiscal-archive/` files, so remove them yourself when the period
+ends.
+
+### Declaring your own tables
+
+A module declares a table with `lifecycle.fiscal` in its `NAMES` entry: the
+logical `from` date column, an optional `when` column that must be set (default
+`from`), `subjects` (the type and id columns that name a person), `personal`
+columns an erasure sets to null, `only` for a `like` filter on a column, or
+`parent` for a child table that follows its parent row. Run `better-supabase
+upgrade` and apply the migration it generates to add the tables and functions.
+Tables of your own app are not declared yet; stamp and archive them through your
+own jobs.
+
+The fiscal year is one month for every organization, and the archive lives in
+the `better_supabase` schema beside the other lifecycle tables. The retention
+period is not legal advice: confirm it with your accountant.
+
 ## Data subject requests
 
 A request under [GDPR](https://eur-lex.europa.eu/eli/reg/2016/679/oj) Articles

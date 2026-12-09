@@ -32,6 +32,11 @@ import {
 } from "./data-lifecycle-entries.ts";
 import { DATA_LIFECYCLE_EVENTS } from "./data-lifecycle-events.ts";
 import {
+  FISCAL_CONTRACT,
+  FISCAL_TABLES,
+  fiscalSql,
+} from "./data-lifecycle-fiscal.ts";
+import {
   RESTORE_CONTRACT,
   restoreSql,
   restoreTargets,
@@ -63,6 +68,7 @@ const NAMES: BlockSqlNames = {
     "anonymize",
     "omitPattern",
     "restoreExclude",
+    "fiscalYearEnd",
   ],
   hooks: ["on_organization_purge"],
   tables: {
@@ -110,6 +116,7 @@ const NAMES: BlockSqlNames = {
     },
     ...RETENTION_TABLES,
     ...DSAR_TABLES,
+    ...FISCAL_TABLES,
   },
 };
 
@@ -346,6 +353,7 @@ create index if not exists ${ctx.naming.rename("organization_deletions_due_idx")
 ${requested("requestedBy") ? `create index if not exists ${ctx.naming.rename("organization_deletions_requested_by_idx")} on ${d} (${cd("requestedBy")}) where ${cd("requestedBy")} is not null;\n` : ""}${ctx.owns("deletions") ? "" : `create unique index if not exists ${sqlIdent(`bsb_${ctx.tableName("deletions").name}_tenant_key`)} on ${d} (${cd("tenant")});\n`}${lockTable(d)}
 
 ${retentionSql(ctx)}
+${fiscalSql(ctx)}
 ${dsarSql(ctx)}
 
 ${restoreSql(ctx)}
@@ -706,6 +714,8 @@ begin
     ${fail("ORGANIZATION_DELETION_NOT_DUE", "No due deletion for this organization", "P0002")}
   end if;
   ${refuseHeldTenant(ctx, "purge_organization.tenant")}
+  -- Held fiscal rows move to the archive before anything is deleted.
+  perform ${fn("archive_fiscal_rows")}(purge_organization.tenant::text);
   ${ctx.hook("on_organization_purge", [[id, "purge_organization.tenant"]])}
   -- Tables go in reverse order; a table whose rows another table still
   -- references (a restricting foreign key) waits for a later pass.
@@ -867,12 +877,13 @@ function contract(): readonly BlockSqlContractFunction[] {
     { name: "anonymize_due", args: ["integer"], returns: "jsonb" },
     ...RESTORE_CONTRACT,
     ...RETENTION_CONTRACT,
+    ...FISCAL_CONTRACT,
     ...DSAR_CONTRACT,
   ];
 }
 
 export const DATA_LIFECYCLE: BlockSqlDefinition = {
-  internal: ["data_export_object_allowed"],
+  internal: ["data_export_object_allowed", "fiscal_stamp"],
   name: "data-lifecycle",
   scopes: ["tenant"],
   title: "Data lifecycle",

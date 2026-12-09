@@ -83,7 +83,11 @@ export const E_DELIVERIES_TABLE: BlockSqlTableSpec = {
   name: "e_invoice_deliveries",
   app: {},
   optionalTable: true,
-  lifecycle: { tenant: "tenant", export: true },
+  lifecycle: {
+    tenant: "tenant",
+    export: true,
+    fiscal: { parent: { table: "invoices", column: "invoice" } },
+  },
   columns: {
     id: "id",
     tenant: "tenant_id",

@@ -2308,6 +2308,10 @@
     "message": "not allowed to set fields on this record"
   },
   {
+    "code": "FISCAL_RETENTION_FORBIDDEN",
+    "message": "Only the service role sets fiscal retention"
+  },
+  {
     "code": "FLAGS_FORBIDDEN",
     "message": "Not allowed to manage feature flags"
   },

@@ -2,6 +2,7 @@ import type { BlockSqlContext } from "../context.ts";
 
 import { sqlString } from "../../core/template.ts";
 import { SERVICE_CALLER, fail, conflict } from "../shared.ts";
+import { FISCAL_KIND, fiscalEntries } from "./data-lifecycle-fiscal.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
 /** One module table an erasure reaches. */
@@ -123,6 +124,41 @@ export function eraseSql(ctx: BlockSqlContext): string {
   end if;`;
   });
 
+  // A table with fiscal retention (ADR 1326): its held rows keep their place
+  // and lose their personal columns; its other rows of the person are deleted.
+  const fiscal = fiscalEntries(ctx)
+    .filter((entry) => entry.subjects.length > 0 && entry.parent === "")
+    .map((entry) => {
+      const who = `(${entry.subjects
+        .map(
+          (pair) =>
+            `(x.${pair.type} = v_row.${c("subjectType")} and x.${pair.id}::text = v_row.${c("subjectId")}::text)`,
+        )
+        .join(" or ")})`;
+
+      const where = `x.${entry.tenant}::text = v_row.${c("tenant")}::text and ${who}`;
+      const key = sqlString(entry.name);
+      const held = entry.held;
+
+      const blank =
+        entry.personal.length > 0
+          ? `with blank as (update ${entry.table} x set ${entry.personal.map((column) => `${column} = null`).join(", ")} where ${where} and ${held} returning 1) select count(*) into v_count from blank;
+      v_blanked := v_blanked || jsonb_build_object(${key}, v_count);`
+          : `select count(*) into v_count from ${entry.table} x where ${where} and ${held};
+      v_kept := v_kept || jsonb_build_object(${key}, v_count);`;
+
+      return `
+  perform ${fn("fiscal_stamp")}(v_row.${c("tenant")}::text);
+  if ${fn("is_held")}(${sqlString(FISCAL_KIND)}, v_row.${c("tenant")}::text) then
+    select count(*) into v_count from ${entry.table} x where ${where};
+    v_held := v_held || jsonb_build_object(${key}, v_count);
+  else
+    ${blank}
+    with gone as (delete from ${entry.table} x where ${where} and not (${held}) returning 1) select count(*) into v_count from gone;
+    v_removed := v_removed || jsonb_build_object(${key}, v_count);
+  end if;`;
+    });
+
   return `
 -- Erases the data of the request's person across the modules' tables that
 -- declare a lifecycle erase mode (ADR 0903). delete removes the rows, anonymize
@@ -163,7 +199,7 @@ begin
   if v_row.${c("subjectType")} is null then
     ${fail("DSAR_INVALID", "an erasure request names the record to erase", "22023")}
   end if;
-${steps.join("\n")}
+${steps.join("\n")}${fiscal.join("")}
   return jsonb_build_object('removed', v_removed, 'blanked', v_blanked, 'kept', v_kept, 'held', v_held);
 end;
 $$;

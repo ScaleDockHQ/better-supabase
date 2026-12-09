@@ -252,7 +252,10 @@ const NAMES: BlockSqlNames = {
       name: "accounting_entries",
       app: {},
       optional: ["memoKey", "memoParams"],
-      lifecycle: tenantTable,
+      lifecycle: {
+        ...tenantTable,
+        fiscal: { from: "entryDate", when: "postedAt" },
+      },
       columns: {
         id: "id",
         tenant: "tenant_id",
@@ -280,7 +283,10 @@ const NAMES: BlockSqlNames = {
     lines: {
       name: "accounting_entry_lines",
       app: {},
-      lifecycle: tenantTable,
+      lifecycle: {
+        ...tenantTable,
+        fiscal: { parent: { table: "entries", column: "entry" } },
+      },
       columns: {
         id: "id",
         tenant: "tenant_id",
