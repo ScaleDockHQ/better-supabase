@@ -397,11 +397,52 @@ function filtersAccess(lookup: string): boolean {
     } else if (match[0] === ")") {
       depth -= 1;
     } else if (depth === 0) {
-      return asksAccess(statement.slice(match.index + match[0].length));
+      const clause = statement.slice(match.index + match[0].length);
+
+      return asksAccess(clause) || ownsRow(clause);
     }
   }
 
   return false;
+}
+
+/**
+ * True when a `where` clause keeps only the caller's own rows, as in `x.user_id
+ * = auth.uid()`. A comparison inside a subquery that reads a table doesn't
+ * count: it filters that table's rows, not the looked-up one.
+ */
+function ownsRow(clause: string): boolean {
+  let outer = "";
+  let depth = 0;
+  let start = 0;
+
+  for (let index = 0; index < clause.length; index += 1) {
+    const char = clause[index];
+
+    if (char === "(") {
+      if (depth === 0) {
+        outer += clause.slice(start, index);
+        start = index;
+      }
+
+      depth += 1;
+    } else if (char === ")" && depth > 0) {
+      depth -= 1;
+
+      if (depth === 0) {
+        const group = clause.slice(start, index + 1);
+
+        outer += /^\(\s*select\b[\s\S]*\bfrom\b/i.test(group) ? "()" : group;
+        start = index + 1;
+      }
+    }
+  }
+
+  outer += clause.slice(start);
+
+  const uid = String.raw`\(?\s*(?:select\s+)?auth\.uid\s*\(\s*\)\s*\)?`;
+
+  return new RegExp(String.raw`=\s*${uid}|${uid}\s*=`, "i").test(outer);
 }
 
 /** The raises and returns that open an `if` or `elsif` branch, in order. */
@@ -518,18 +559,17 @@ function leakOf(fn: ParsedFunction): RecordLeak | undefined {
       }
 
       if (isNotFound(event) && asksMissing(event.condition)) {
-        missing = event;
-        // The arguments the lookup reads are the record's id, not an
-        // organization the caller names.
         const lookup = plain.slice(previous, event.at);
 
-        if (filtersAccess(lookup)) {
-          // The lookup only finds a record the caller may use, so a foreign
-          // one answers as missing.
-          return undefined;
+        if (!filtersAccess(lookup)) {
+          missing = event;
+          // The arguments the lookup reads are the record's id, not an
+          // organization the caller names.
+          lookupArgs = recordIds(lookup, fn);
         }
 
-        lookupArgs = recordIds(lookup, fn);
+        // Otherwise the lookup only finds a record the caller may use, so a
+        // foreign one answers as missing; a later lookup may still leak.
       }
 
       previous = event.at;

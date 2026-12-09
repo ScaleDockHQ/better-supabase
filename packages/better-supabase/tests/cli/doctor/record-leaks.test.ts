@@ -182,6 +182,49 @@ $$;`;
     expect(recordLeaks(nested)).toHaveLength(1);
   });
 
+  it("skips a lookup that keeps only the caller's own row", () => {
+    const lookup =
+      "select n.organization_id into v_org from public.notes n where n.id = edit_note.note;";
+
+    const own = leaky("edit_note").replace(
+      lookup,
+      "select n.organization_id into v_org from public.notes n where n.id = edit_note.note and n.author_id = (select auth.uid());",
+    );
+
+    const flipped = leaky("edit_note").replace(
+      lookup,
+      "select n.organization_id into v_org from public.notes n where n.id = edit_note.note and auth.uid() = n.author_id;",
+    );
+
+    // An ownership test inside a subquery filters that table, not the note.
+    const nested = leaky("edit_note").replace(
+      lookup,
+      "select n.organization_id into v_org from public.notes n where n.id = edit_note.note and n.id in (select t.note_id from public.tags t where t.owner_id = auth.uid());",
+    );
+
+    expect(own).toContain("n.author_id = (select auth.uid())");
+    expect(flipped).toContain("auth.uid() = n.author_id");
+    expect(nested).toContain("t.owner_id = auth.uid()");
+    expect(recordLeaks(own)).toEqual([]);
+    expect(recordLeaks(flipped)).toEqual([]);
+    expect(recordLeaks(nested)).toHaveLength(1);
+  });
+
+  it("still reports a second record read by id after the caller's own row", () => {
+    // The caller's own draft is filtered, but the note it targets is not.
+    const second = leaky("edit_note")
+      .replace(
+        "  select n.organization_id into v_org from public.notes n where n.id = edit_note.note;",
+        "  select d.id into v_draft from public.drafts d where d.id = edit_note.note and d.user_id = auth.uid();\n  if v_draft is null then\n    raise exception 'draft not found' using errcode = 'P0002', hint = 'DRAFT_NOT_FOUND';\n  end if;\n  select n.organization_id into v_org from public.notes n where n.id = edit_note.body::uuid;",
+      )
+      .replace("  v_org uuid;", "  v_org uuid;\n  v_draft uuid;");
+
+    expect(second).toContain("d.user_id = auth.uid()");
+    expect(recordLeaks(second)).toMatchObject([
+      { missing: "P0002 NOTE_NOT_FOUND", foreign: "42501 NOTE_FORBIDDEN" },
+    ]);
+  });
+
   it("skips a function authenticated may not run, from the SQL or the database", async () => {
     const revoked = leaky("edit_note").replace(
       "grant execute on function public.edit_note(uuid, text) to authenticated;",
