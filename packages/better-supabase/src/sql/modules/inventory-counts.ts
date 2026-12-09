@@ -9,7 +9,13 @@ import {
   batchRest,
   castOrNull,
 } from "./imports-batch-targets.ts";
-import { columns, guard, locationsOf, moveStock } from "./inventory-stock.ts";
+import {
+  columns,
+  guard,
+  locationsOf,
+  moveStock,
+  recordGuard,
+} from "./inventory-stock.ts";
 import { QUANTITY } from "./inventory-tracking.ts";
 
 /** The states of a stock count document. */
@@ -279,7 +285,7 @@ begin
   if not found then
     ${fail("INVENTORY_COUNT_NOT_FOUND", "stock count not found", "P0002")}
   end if;
-  ${guard(names.scope, names.manage, "v_count.tenant")}
+  ${recordGuard(names, names.manage, "v_count.tenant", fail("INVENTORY_COUNT_NOT_FOUND", "stock count not found", "P0002"))}
   if v_count.status <> 'open' then
     ${fail("INVENTORY_COUNT_CLOSED", "a posted or cancelled count takes no more lines", "22023")}
   end if;
@@ -344,7 +350,7 @@ begin
   if not found then
     ${fail("INVENTORY_COUNT_NOT_FOUND", "stock count not found", "P0002")}
   end if;
-  ${guard(names.scope, names.manage, "v_count.tenant")}
+  ${recordGuard(names, names.manage, "v_count.tenant", fail("INVENTORY_COUNT_NOT_FOUND", "stock count not found", "P0002"))}
   if v_count.status = 'posted' then
     return jsonb_build_object('posted', false, 'movements', (select count(*) from ${lines} y where y.${n("count")} = post_stock_count.count and y.${n("movement")} is not null), 'variance', null);
   end if;
@@ -397,7 +403,7 @@ begin
   if v_tenant is null then
     ${fail("INVENTORY_COUNT_NOT_FOUND", "stock count not found", "P0002")}
   end if;
-  ${guard(names.scope, names.manage, "v_tenant")}
+  ${recordGuard(names, names.manage, "v_tenant", fail("INVENTORY_COUNT_NOT_FOUND", "stock count not found", "P0002"))}
   if v_status = 'cancelled' then
     return false;
   end if;

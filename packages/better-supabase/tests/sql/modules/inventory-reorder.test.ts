@@ -187,7 +187,9 @@ begin
     begin
       perform better_supabase.set_reorder_point(v_variant, null, 10);
     exception when others then
-      v_refused := sqlstate = '42501';
+      -- The reader gets FORBIDDEN; the other tenant's caller gets the answer of
+      -- a variant that doesn't exist.
+      v_refused := sqlstate = case when v_user like '%b1' then '42501' else 'P0002' end;
     end;
     if not v_refused then
       raise exception 'caller % set the variant-wide point', v_user;

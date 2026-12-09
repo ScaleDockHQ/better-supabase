@@ -7,6 +7,7 @@ import {
   guard,
   locationsOf,
   moveStock,
+  recordGuard,
   stockHistory,
 } from "./inventory-stock.ts";
 
@@ -281,7 +282,7 @@ declare
   v_old ${items}%rowtype;
 begin
   ${getVariant(ctx, "set_stock_item.variant")}
-  ${guard(names.scope, names.manage, "v_tenant")}
+  ${recordGuard(names, names.manage, "v_tenant", fail("INVENTORY_VARIANT_NOT_FOUND", "variant not found", "P0002"))}
   select * into v_old from ${items} x where x.${i("variant")} = set_stock_item.variant for update;
   v_row.${i("variant")} := set_stock_item.variant;
   v_row.${i("tenant")} := v_tenant;
@@ -345,7 +346,7 @@ begin
   if v_tenant is null then
     ${fail("INVENTORY_LOCATION_NOT_FOUND", "location not found", "P0002")}
   end if;
-  ${guard(names.scope, names.manage, "v_tenant")}
+  ${recordGuard(names, names.manage, "v_tenant", fail("INVENTORY_LOCATION_NOT_FOUND", "location not found", "P0002"))}
   if upsert_bin.code is null or upsert_bin.code !~ '^[A-Za-z0-9][A-Za-z0-9_.-]{0,39}$' then
     ${fail("INVENTORY_BIN_CODE_INVALID", "the code must be 1 to 40 letters, digits, dots, dashes or underscores", "22023")}
   end if;
@@ -416,7 +417,7 @@ declare
   v_id uuid;
 begin
   ${getVariant(ctx, "upsert_lot.variant")}
-  ${guard(names.scope, names.manage, "v_tenant")}
+  ${recordGuard(names, names.manage, "v_tenant", fail("INVENTORY_VARIANT_NOT_FOUND", "variant not found", "P0002"))}
   v_id := ${fn("stock_lot_for")}(v_tenant, upsert_lot.variant, upsert_lot.code, upsert_lot.expires_on);
   return (select jsonb_build_object('id', x.${lt("id")}, 'code', x.${lt("code")}, 'expiresOn', x.${lt("expiresOn")})
     from ${lots} x where x.${lt("id")} = v_id);
@@ -572,9 +573,7 @@ declare
   v_item record;
 begin
   ${getVariant(ctx, "stock_valuation.variant")}
-  if not (auth.role() = 'service_role' or ${names.scope.can("v_tenant", names.read)}) then
-    ${fail("INVENTORY_FORBIDDEN", "not allowed to read this inventory")}
-  end if;
+  ${recordGuard(names, names.read, "v_tenant", fail("INVENTORY_VARIANT_NOT_FOUND", "variant not found", "P0002"))}
   select x.${i("costing")} as costing, x.${i("currency")} as currency, x.${i("averageCost")} as average_cost
   into v_item from ${items} x where x.${i("variant")} = stock_valuation.variant;
   return jsonb_build_object('variantId', stock_valuation.variant, 'costing', coalesce(v_item.costing, 'none'),

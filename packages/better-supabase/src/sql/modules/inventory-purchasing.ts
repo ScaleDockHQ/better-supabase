@@ -11,7 +11,13 @@ import {
   repeatVariants,
   UNIT_COST,
 } from "./inventory-purchase-lines.ts";
-import { columns, guard, locationsOf, moveStock } from "./inventory-stock.ts";
+import {
+  columns,
+  guard,
+  locationsOf,
+  moveStock,
+  recordGuard,
+} from "./inventory-stock.ts";
 import { supplierBlockedSql } from "./procurement-sql.ts";
 
 export function transferFunctions(
@@ -37,7 +43,7 @@ export function transferFunctions(
   if not found then
     ${fail("INVENTORY_TRANSFER_NOT_FOUND", "transfer not found", "P0002")}
   end if;
-  ${guard(names.scope, names.manage, "v_row.tenant")}`;
+  ${recordGuard(names, names.manage, "v_row.tenant", fail("INVENTORY_TRANSFER_NOT_FOUND", "transfer not found", "P0002"))}`;
 
   const s = columns(ctx, "serials");
 
@@ -234,7 +240,7 @@ export function purchaseOrderFunctions(
   if not found then
     ${fail("INVENTORY_PURCHASE_ORDER_NOT_FOUND", "purchase order not found", "P0002")}
   end if;
-  ${guard(names.scope, names.purchase, "v_row.tenant")}`;
+  ${recordGuard(names, names.purchase, "v_row.tenant", fail("INVENTORY_PURCHASE_ORDER_NOT_FOUND", "purchase order not found", "P0002"))}`;
 
   const event = (type: string, name: string, status: string): string =>
     ctx.record({

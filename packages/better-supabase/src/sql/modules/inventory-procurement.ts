@@ -16,7 +16,7 @@ import {
   purchaseOrderWrites,
   UNIT_COST,
 } from "./inventory-purchase-lines.ts";
-import { columns, guard, locationsOf } from "./inventory-stock.ts";
+import { columns, guard, locationsOf, recordGuard } from "./inventory-stock.ts";
 import { QUANTITY } from "./inventory-tracking.ts";
 import { linked } from "./manufacturing-sql.ts";
 import { asService } from "./orders-shared.ts";
@@ -474,7 +474,7 @@ begin
   if not found then
     ${fail("INVENTORY_REQUISITION_NOT_FOUND", "purchase requisition not found", "P0002")}
   end if;
-  ${guard(names.scope, names.purchase, `v_row.${rq("tenant")}`)}
+  ${recordGuard(names, names.purchase, `v_row.${rq("tenant")}`, fail("INVENTORY_REQUISITION_NOT_FOUND", "purchase requisition not found", "P0002"))}
   if v_row.${rq("status")} <> 'pending' then
     ${fail("INVENTORY_REQUISITION_STATUS", "only a pending requisition is decided", "55000")}
   end if;${
@@ -519,12 +519,19 @@ begin
     <> (select count(distinct r) from unnest(purchase_order_from_requisitions.requisitions) r) then
     ${fail("INVENTORY_REQUISITION_NOT_FOUND", "purchase requisition not found", "P0002")}
   end if;
+  -- Another organization's requisition answers as one that doesn't exist, before
+  -- the mixed check could tell the two apart.
+  if auth.role() <> 'service_role' and exists (select 1 from ${t("requisitions")} x
+      where x.${rq("id")} = any (purchase_order_from_requisitions.requisitions)
+        and not ${names.scope.can(`x.${rq("tenant")}`, names.read)}) then
+    ${fail("INVENTORY_REQUISITION_NOT_FOUND", "purchase requisition not found", "P0002")}
+  end if;
   if (select count(distinct x.${rq("tenant")}) + count(distinct x.${rq("location")}) from ${t("requisitions")} x where x.${rq("id")} = any (purchase_order_from_requisitions.requisitions)) <> 2 then
     ${fail("INVENTORY_REQUISITION_MIXED", "requisitions on one purchase order share an organization and a location", "22023")}
   end if;
   select x.${rq("tenant")}, x.${rq("location")} into v_tenant, v_location
   from ${t("requisitions")} x where x.${rq("id")} = purchase_order_from_requisitions.requisitions[1];
-  ${guard(names.scope, names.purchase, "v_tenant")}
+  ${recordGuard(names, names.purchase, "v_tenant", fail("INVENTORY_REQUISITION_NOT_FOUND", "purchase requisition not found", "P0002"))}
   if exists (select 1 from ${t("requisitions")} x where x.${rq("id")} = any (purchase_order_from_requisitions.requisitions) and x.${rq("status")} <> 'approved') then
     ${fail("INVENTORY_REQUISITION_STATUS", "only approved requisitions become a purchase order", "55000")}
   end if;
@@ -567,7 +574,7 @@ begin
   if not found then
     ${fail("INVENTORY_REQUISITION_NOT_FOUND", "purchase requisition not found", "P0002")}
   end if;
-  ${guard(names.scope, names.read, `v_row.${rq("tenant")}`)}
+  ${recordGuard(names, names.read, `v_row.${rq("tenant")}`, fail("INVENTORY_REQUISITION_NOT_FOUND", "purchase requisition not found", "P0002"))}
   return ${json("v_row")};
 end;
 $$;

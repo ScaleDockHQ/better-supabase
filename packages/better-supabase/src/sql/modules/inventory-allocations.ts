@@ -13,6 +13,7 @@ import {
   guard,
   locationsOf,
   moveStock,
+  recordGuard,
   strict,
 } from "./inventory-stock.ts";
 import { QUANTITY } from "./inventory-tracking.ts";
@@ -139,7 +140,7 @@ export function allocationFunctions(
   if not found then
     ${fail("INVENTORY_ALLOCATION_NOT_FOUND", "allocation not found", "P0002")}
   end if;
-  ${guard(names.scope, names.reserve, "v_row.tenant")}`;
+  ${recordGuard(names, names.reserve, "v_row.tenant", fail("INVENTORY_ALLOCATION_NOT_FOUND", "allocation not found", "P0002"))}`;
 
   const reserve = (variant: string, location: string, delta: string): string =>
     `update ${levels} x set ${lv("reserved")} = greatest(x.${lv("reserved")} + ${delta}, 0), ${lv("updatedAt")} = now()
