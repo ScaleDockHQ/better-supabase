@@ -1,5 +1,7 @@
 import type { DoctorContext, Finding, Rule } from "./rules.ts";
 
+import { INCOMPLETE_CHECK, incompleteFinding } from "./incomplete.ts";
+
 /**
  * BS250: a rule that throws. `runRules` reports it in the rule's place and goes
  * on with the other rules, so one broken check never ends the run.
@@ -14,9 +16,13 @@ export const RULE_FAILURE: Rule = {
   check: () => [],
 };
 
+/** The rules about doctor's own run: BS250 and BS252. */
+export const DOCTOR_RULES: readonly Rule[] = [RULE_FAILURE, INCOMPLETE_CHECK];
+
 /**
  * Runs one rule and fills in its code, severity, title and help, or returns the
- * BS250 finding when the rule throws.
+ * BS250 finding when the rule throws. A finding with `incomplete` set becomes a
+ * BS252 finding.
  */
 export async function checkRule(
   rule: Rule,
@@ -25,13 +31,22 @@ export async function checkRule(
   docsUrl: string,
 ): Promise<Finding[]> {
   try {
-    return (await rule.check(context)).map((input) => ({
-      code: rule.code,
-      severity: rule.severity,
-      title: rule.title,
-      help,
-      ...input,
-    }));
+    return (await rule.check(context)).map((input) =>
+      input.incomplete === undefined
+        ? {
+            code: rule.code,
+            severity: rule.severity,
+            title: rule.title,
+            help,
+            ...input,
+          }
+        : incompleteFinding(
+            rule,
+            { ...input, incomplete: input.incomplete },
+            context,
+            docsUrl,
+          ),
+    );
   } catch (error) {
     return [ruleFailure(rule, error, docsUrl)];
   }

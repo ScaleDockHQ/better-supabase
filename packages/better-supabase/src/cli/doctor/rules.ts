@@ -80,7 +80,7 @@ import { REALTIME_RULES } from "./realtime.ts";
 import { receiverIsNotClient } from "./receiver-types.ts";
 import { appliesTo, RLS_RULES } from "./rls.ts";
 import { ROUND_TRIP_RULES } from "./round-trips.ts";
-import { checkRule, RULE_FAILURE } from "./rule-failure.ts";
+import { checkRule, DOCTOR_RULES } from "./rule-failure.ts";
 import { SCALE_RULES } from "./scale-rules.ts";
 import { SCHEMA_DESIGN_RULES } from "./schema-design.ts";
 import { SCHEMA_READ_RULES } from "./schema-read.ts";
@@ -141,6 +141,8 @@ export interface Finding {
   readonly help: string;
   /** SQL that `doctor --yes` runs against the database to resolve it. */
   readonly fix?: string;
+  /** Set on a BS252 finding: the check that stopped early, and how far it got. */
+  readonly incomplete?: import("./incomplete.ts").IncompleteCheck;
 }
 
 /** Rules fill in code, severity, title and help; advisor findings override them. */
@@ -1135,7 +1137,7 @@ export const RULES: readonly Rule[] = [
   ...DECLARATIVE_SAFETY_RULES,
   ...PGDELTA_TRAP_RULES,
   ...SCHEMA_READ_RULES,
-  RULE_FAILURE,
+  ...DOCTOR_RULES,
   KEY_CHANGE_RULE,
   ...LITE_RULES,
   ...DEPENDENCY_RULES,

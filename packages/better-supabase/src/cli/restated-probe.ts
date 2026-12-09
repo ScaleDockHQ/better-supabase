@@ -19,7 +19,7 @@ interface Candidate {
   readonly keys: readonly (string | number)[];
 }
 
-/** The most renders a probe spends before it gives up and reports what it has. */
+/** The most trial renders a probe spends by default before it stops. */
 const MAX_RENDERS = 400;
 
 /** An option nested deeper than this is data (steps, effects), not a default. */
@@ -396,68 +396,83 @@ const reasonOf = (candidate: Candidate): string => {
   }
 };
 
+/** When a probe stops: after `budgetMs`, and after `maxRenders` trials (400). */
+export interface ProbeLimits {
+  readonly budgetMs?: number;
+  readonly maxRenders?: number;
+}
+
+/** What a probe found, and how far it got. */
+export interface RestatedProbe {
+  readonly entries: RestatedEntry[];
+  /** The candidate entries it decided. */
+  readonly checked: number;
+  /** The candidate entries the config has. */
+  readonly total: number;
+  /** Why it stopped before deciding every candidate, if it did. */
+  readonly stopped?: "time" | "renders";
+}
+
 /**
- * The `permissions` and `options` entries of the installed blocks that equal
- * their default: a render without the entry gives the same files. It removes
- * the whole set, and splits the set until each survivor is a single entry, so a
- * clean config costs one render. It stops after a fixed number of renders and
- * reports what it found. `budgetMs` also stops it after that much time, so
- * doctor stays fast on a large project.
+ * The block and record type entries that equal their default: a render without
+ * the entry gives the same files. Each candidate is tried once, removed
+ * together with the entries already found, so what it reports can all go at
+ * once. A trial renders again only the modules whose cached render read the
+ * entries it removes; the rest come from the held renders. It stops after a
+ * fixed number of renders, or after `budgetMs`, and says so in `stopped`.
  */
+export async function probeRestatedReport(
+  config: ResolvedConfig,
+  options: ProbeLimits = {},
+): Promise<RestatedProbe> {
+  return withLayoutSession(() =>
+    withHeldRenders(() => probeWithin(config, options)),
+  );
+}
+
+/** The entries of `probeRestatedReport`, for callers that need only those. */
 export async function probeRestated(
   config: ResolvedConfig,
-  options: { readonly budgetMs?: number } = {},
+  options: ProbeLimits = {},
 ): Promise<RestatedEntry[]> {
-  return withLayoutSession(() =>
-    withHeldRenders(() => probeWithin(config, options.budgetMs)),
-  );
+  return (await probeRestatedReport(config, options)).entries;
 }
 
 async function probeWithin(
   config: ResolvedConfig,
-  budgetMs: number | undefined,
-): Promise<RestatedEntry[]> {
+  { budgetMs, maxRenders = MAX_RENDERS }: ProbeLimits,
+): Promise<RestatedProbe> {
   const deadline = budgetMs === undefined ? undefined : Date.now() + budgetMs;
+  const candidates = candidatesOf(config);
   const base = await renderOf(config);
   const found: Candidate[] = [];
-  let renders = 0;
+  let checked = 0;
+  let stopped: RestatedProbe["stopped"];
 
-  const unchanged = async (group: readonly Candidate[]): Promise<boolean> => {
-    renders += 1;
+  for (const candidate of candidates) {
+    if (checked >= maxRenders) {
+      stopped = "renders";
+      break;
+    }
+
+    if (deadline !== undefined && Date.now() > deadline) {
+      stopped = "time";
+      break;
+    }
+
+    checked += 1;
 
     // A removal the render refuses (a column without its table) is not restated.
     try {
-      return sameRender(base, await renderOf(patched(config, group)));
+      if (
+        sameRender(base, await renderOf(patched(config, [...found, candidate])))
+      ) {
+        found.push(candidate);
+      }
     } catch {
-      return false;
+      // Not restated.
     }
-  };
-
-  const search = async (group: readonly Candidate[]): Promise<void> => {
-    if (
-      group.length === 0 ||
-      renders >= MAX_RENDERS ||
-      (deadline !== undefined && Date.now() > deadline)
-    ) {
-      return;
-    }
-
-    if (await unchanged(group)) {
-      found.push(...group);
-
-      return;
-    }
-
-    if (group.length === 1) {
-      return;
-    }
-
-    const half = Math.ceil(group.length / 2);
-    await search(group.slice(0, half));
-    await search(group.slice(half));
-  };
-
-  await search(candidatesOf(config));
+  }
 
   const entries = found.map((candidate) => ({
     kind: kindOf(candidate),
@@ -466,13 +481,18 @@ async function probeWithin(
     value: undefined,
   }));
 
-  // An element of an array that goes whole is not reported again.
-  return entries.filter(
-    (entry) =>
-      !entries.some(
-        (other) => other !== entry && entry.path.startsWith(`${other.path}[`),
-      ),
-  );
+  return {
+    // An element of an array that goes whole is not reported again.
+    entries: entries.filter(
+      (entry) =>
+        !entries.some(
+          (other) => other !== entry && entry.path.startsWith(`${other.path}[`),
+        ),
+    ),
+    checked,
+    total: candidates.length,
+    ...(stopped === undefined ? {} : { stopped }),
+  };
 }
 
 /**

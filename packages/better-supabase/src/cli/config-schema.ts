@@ -1114,6 +1114,7 @@ const FLAT = {
       file: v.optional(v.string()),
       sources: v.optional(strings),
       policyHelperLimit: v.optional(v.number()),
+      probeBudgetMs: v.optional(v.pipe(v.number(), v.minValue(0))),
       policies: v.optional(v.strictObject({ max: v.optional(v.number()) })),
       parallelReads: v.optional(v.number()),
       sealTriggers: v.optional(strings),

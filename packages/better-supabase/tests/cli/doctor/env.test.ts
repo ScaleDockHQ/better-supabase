@@ -68,8 +68,23 @@ describe("BS503", () => {
     expect(JSON.stringify(findings)).not.toContain("sb_publishable_");
   });
 
-  it("warns that exported inline keys override the running stack's JWKS URL", async () => {
-    const bin = await fakeSupabase(`echo '${JSON.stringify(STATUS)}'`);
+  it("says it skipped the inline keys when the stack's key set can't be read", async () => {
+    // A port that was just free: the fetch fails at once.
+    const closed = createServer();
+
+    await new Promise<void>((done) => {
+      closed.listen(0, "127.0.0.1", done);
+    });
+
+    const { port } = closed.address() as AddressInfo;
+    await new Promise<void>((done) => {
+      closed.close(() => {
+        done();
+      });
+    });
+
+    const status = { ...STATUS, API_URL: `http://127.0.0.1:${port}` };
+    const bin = await fakeSupabase(`echo '${JSON.stringify(status)}'`);
     const jwks = JSON.stringify({ keys: [{ kty: "EC", kid: "hosted" }] });
 
     const stackEnv = await getStackEnvCheck(
@@ -77,12 +92,16 @@ describe("BS503", () => {
       parseEnv({ SUPABASE_BIN: bin, SUPABASE_JWKS: jwks }),
     );
 
-    const findings = await check(stackEnv);
-
-    expect(findings.map((finding) => finding.target)).toEqual([
-      "SUPABASE_JWKS",
+    expect(await check(stackEnv)).toEqual([
+      {
+        target: "SUPABASE_JWKS",
+        message: expect.stringContaining(
+          "BS503 could not compare SUPABASE_JWKS with the running stack's keys",
+        ),
+        incomplete: { check: "BS503", reason: "unreachable" },
+      },
     ]);
-    expect(JSON.stringify(findings)).not.toContain("hosted");
+    expect(JSON.stringify(await check(stackEnv))).not.toContain("hosted");
   });
 
   it("accepts exported inline keys the running stack serves", async () => {

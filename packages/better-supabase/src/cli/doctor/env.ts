@@ -53,6 +53,14 @@ export type StackEnvCheck =
        * the shell exports no `SUPABASE_JWKS` or the endpoint can't be read.
        */
       readonly stackKeyIds?: readonly string[];
+      /**
+       * Why the stack's JWKS URL could not be read when the shell exports
+       * `SUPABASE_JWKS`: it took longer than 5 s, or it failed.
+       */
+      readonly stackKeysUnread?: {
+        readonly url: string;
+        readonly reason: "timeout" | "unreachable";
+      };
     }
   | { readonly skipped: string };
 
@@ -100,22 +108,23 @@ function keyIds(document: unknown): string[] | undefined {
   return ids.every((id) => id !== undefined) ? ids : undefined;
 }
 
-/** The key ids the stack serves, or `undefined` when it can't be read. */
+/** The key ids the stack serves, or why they can't be read. */
 async function fetchStackKeyIds(
   url: string,
   signal?: AbortSignal,
-): Promise<string[] | undefined> {
+): Promise<string[] | "timeout" | "unreachable"> {
+  const timeout = AbortSignal.timeout(JWKS_TIMEOUT_MS);
+
   try {
     const response = await fetch(url, {
-      signal: AbortSignal.any([
-        AbortSignal.timeout(JWKS_TIMEOUT_MS),
-        ...(signal ? [signal] : []),
-      ]),
+      signal: AbortSignal.any([timeout, ...(signal ? [signal] : [])]),
     });
 
-    return response.ok ? keyIds(await response.json()) : undefined;
+    return (
+      (response.ok ? keyIds(await response.json()) : undefined) ?? "unreachable"
+    );
   } catch {
-    return undefined;
+    return timeout.aborted ? "timeout" : "unreachable";
   }
 }
 
@@ -167,10 +176,15 @@ export async function getStackEnvCheck(
     const inline = shell["SUPABASE_JWKS"];
     const jwksUrl = values["SUPABASE_JWKS_URL"];
 
-    const stackKeyIds =
-      inline && jwksUrl ? await fetchStackKeyIds(jwksUrl, signal) : undefined;
+    if (!inline || !jwksUrl) {
+      return { shell, values };
+    }
 
-    return stackKeyIds ? { shell, values, stackKeyIds } : { shell, values };
+    const stackKeys = await fetchStackKeyIds(jwksUrl, signal);
+
+    return typeof stackKeys === "string"
+      ? { shell, values, stackKeysUnread: { url: jwksUrl, reason: stackKeys } }
+      : { shell, values, stackKeyIds: stackKeys };
   } catch (cause) {
     return { skipped: errorText(cause) };
   }
@@ -267,16 +281,33 @@ export const ENV_RULES: readonly Rule[] = [
         stackEnv.stackKeyIds !== undefined &&
         inlineIds.every((id) => stackEnv.stackKeyIds?.includes(id));
 
-      return inlineKeys === undefined || inlineKeys === "" || servedByStack
-        ? stale
-        : [
-            ...stale,
-            {
-              target: "SUPABASE_JWKS",
-              message:
-                "SUPABASE_JWKS is exported, so tokens verify against those keys instead of the running stack's SUPABASE_JWKS_URL. Unset it while you work against the local stack.",
-            },
-          ];
+      const unread = stackEnv.stackKeysUnread;
+
+      if (inlineKeys === undefined || inlineKeys === "" || servedByStack) {
+        return stale;
+      }
+
+      // Without the stack's keys doctor can't tell whether the inline keys are
+      // the stack's own, so it says it skipped the comparison.
+      if (unread !== undefined) {
+        return [
+          ...stale,
+          {
+            target: "SUPABASE_JWKS",
+            message: `BS503 could not compare SUPABASE_JWKS with the running stack's keys: ${unread.url} ${unread.reason === "timeout" ? `did not answer within ${String(JWKS_TIMEOUT_MS / 1000)} s` : "could not be read"}. Run doctor again while the stack answers, or pass --ignore BS503 to skip the check.`,
+            incomplete: { check: "BS503", reason: unread.reason },
+          },
+        ];
+      }
+
+      return [
+        ...stale,
+        {
+          target: "SUPABASE_JWKS",
+          message:
+            "SUPABASE_JWKS is exported, so tokens verify against those keys instead of the running stack's SUPABASE_JWKS_URL. Unset it while you work against the local stack.",
+        },
+      ];
     },
   },
   {

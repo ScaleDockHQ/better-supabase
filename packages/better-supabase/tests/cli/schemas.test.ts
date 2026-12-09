@@ -425,8 +425,29 @@ describe("shipped JSON Schemas", () => {
 
     expect(findings.length).toBeGreaterThan(2);
 
+    // A check that did not finish carries its `incomplete` object (BS252).
+    const partial = await runRules(context, [
+      {
+        code: "BS427",
+        severity: "warning",
+        title: "Partial",
+        description: "Stops early.",
+        check: () => [
+          {
+            message: "checked 3 of 5",
+            incomplete: {
+              check: "BS427",
+              reason: "time-limit",
+              checked: 3,
+              total: 5,
+            },
+          },
+        ],
+      },
+    ]);
+
     const report = JSON.parse(
-      formatReport(findings, {
+      formatReport([...findings, ...partial], {
         format: "json",
         rules: RULES,
         version: "0.0.0",
@@ -435,6 +456,7 @@ describe("shipped JSON Schemas", () => {
     ) as unknown;
 
     expect(await errorsFor("doctor-report-v1.json", report)).toEqual([]);
+    expect(report).toMatchObject({ summary: { incomplete: 1 } });
   });
 
   it("describe the config actions and policies listings", async () => {

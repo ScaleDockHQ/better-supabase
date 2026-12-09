@@ -38,6 +38,7 @@ import { getStackEnvCheck } from "../doctor/env.ts";
 import { formatReport, jsonReport } from "../doctor/format.ts";
 import { gitIgnored } from "../doctor/git-ignored.ts";
 import { hookGrantBlock, hookGrantProblems } from "../doctor/hooks.ts";
+import { INCOMPLETE_CHECK } from "../doctor/incomplete.ts";
 import {
   ENV_FILES,
   getGitignores,
@@ -790,6 +791,12 @@ export async function runDoctor(
   try {
     ran = await runRules(context, rules);
     phase("run the rules");
+
+    // A check that did not finish is reported under BS252 whichever check it
+    // was, so --ignore BS252 drops it here.
+    if (ignore.has(INCOMPLETE_CHECK.code)) {
+      ran = ran.filter((finding) => finding.code !== INCOMPLETE_CHECK.code);
+    }
 
     const schemaRule =
       rules.find((rule) => rule.code === "BS635") ??
