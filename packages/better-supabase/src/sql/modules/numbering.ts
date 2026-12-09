@@ -53,6 +53,7 @@ const NAMES: BlockSqlNames = {
     },
     rules: {
       name: "number_rules",
+      app: {},
       lifecycle: { tenant: "tenant", export: true },
       columns: {
         id: "id",

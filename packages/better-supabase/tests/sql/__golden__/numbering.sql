@@ -2595,7 +2595,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_057_numbering.sql
 -- better-supabase module: numbering
 -- @bsb-block numbering@1 managed
--- @bsb-hash sha256:a15c03866dc7a80aeaa28c2edfaf746c0b37d6af5e0db92604909d397d43a47a
+-- @bsb-hash sha256:c21f9082ab157abfe0b4239eec26fe75d02507469df713f04374f22f44ee5be2
 -- Gapless numbers per tenant, entity and period. next_number locks the row in the caller's transaction, and a trigger fills the document column so a separate round trip cannot open a gap.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2618,25 +2618,20 @@ create unique index if not exists number_sequences_series_key on "better_supabas
 -- Numbering rules: per tenant and entity, the first enabled rule by priority
 -- whose scope (legal entity) and conditions match the row picks the pattern.
 -- Every rule keeps its own gapless counters, per legal entity and period.
-create table "better_supabase"."number_rules" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "entity" text not null,
-  "priority" integer not null constraint bsb_number_rules_priority_check check ("priority" >= 0 and "priority" <= 1000000),
-  "name" text not null default '',
-  -- The legal entity (its id as text; '' is the default entity). Null matches every entity.
-  "scope" text,
-  -- Column values the row must hold, as a jsonb object: {"currency": "EUR"}.
-  "conditions" jsonb not null default '{}'::jsonb constraint bsb_number_rules_conditions_check check (jsonb_typeof("conditions") = 'object'),
-  "format" text not null,
-  "period" text not null default 'format' constraint bsb_number_rules_period_check check ("period" in ('none', 'year', 'month', 'format')),
-  "enabled" boolean not null default true,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
-  unique ("tenant_id", "entity", "priority")
-);
+-- better_supabase.number_rules is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."number_rules" add column if not exists "id" uuid default gen_random_uuid();
+alter table "better_supabase"."number_rules" add column if not exists "tenant_id" uuid;
+alter table "better_supabase"."number_rules" add column if not exists "entity" text;
+alter table "better_supabase"."number_rules" add column if not exists "priority" integer constraint bsb_number_rules_priority_check check ("priority" >= 0 and "priority" <= 1000000);
+alter table "better_supabase"."number_rules" add column if not exists "name" text not null default '';
+alter table "better_supabase"."number_rules" add column if not exists "scope" text;
+alter table "better_supabase"."number_rules" add column if not exists "conditions" jsonb not null default '{}'::jsonb constraint bsb_number_rules_conditions_check check (jsonb_typeof("conditions") = 'object');
+alter table "better_supabase"."number_rules" add column if not exists "format" text;
+alter table "better_supabase"."number_rules" add column if not exists "period" text not null default 'format' constraint bsb_number_rules_period_check check ("period" in ('none', 'year', 'month', 'format'));
+alter table "better_supabase"."number_rules" add column if not exists "enabled" boolean not null default true;
+alter table "better_supabase"."number_rules" add column if not exists "created_at" timestamptz not null default now();
+alter table "better_supabase"."number_rules" add column if not exists "updated_at" timestamptz not null default now();
 alter table "better_supabase"."number_rules" enable row level security;
-revoke all on "better_supabase"."number_rules" from public, anon, authenticated;
 grant all on "better_supabase"."number_rules" to service_role;
 create or replace function better_supabase.format_assigned_number(template text, n bigint, at timestamptz)
 returns text
@@ -2901,7 +2896,7 @@ begin
   into v_rule
   from "better_supabase"."number_rules" r
   where r."tenant_id" = p_tenant
-    and r."entity" = p_entity
+    and r."entity" = better_supabase.as_column_type(p_entity, (null::"better_supabase"."number_rules")."entity")
     and r."enabled"
     and (r."scope" is null or r."scope" = coalesce(p_scope, ''))
     and p_row @> r."conditions"
@@ -3022,7 +3017,7 @@ begin
     raise exception 'a rule needs a priority from 0 to 1000000, a period of none, year, month or format, and object conditions' using errcode = '22023', hint = 'NUMBER_RULE_INVALID';
   end if;
   insert into "better_supabase"."number_rules" ("tenant_id", "entity", "priority", "name", "scope", "conditions", "format", "period", "enabled")
-  values (p_tenant, p_entity, p_priority, coalesce(p_name, ''), p_scope, coalesce(p_conditions, '{}'::jsonb), v_format, coalesce(p_period, 'format'), coalesce(p_enabled, true))
+  values (p_tenant, better_supabase.as_column_type(p_entity, (null::"better_supabase"."number_rules")."entity"), p_priority, coalesce(p_name, ''), p_scope, coalesce(p_conditions, '{}'::jsonb), v_format, coalesce(p_period, 'format'), coalesce(p_enabled, true))
   on conflict ("tenant_id", "entity", "priority")
   do update set
     "name" = excluded."name",
@@ -3053,7 +3048,7 @@ begin
   end if;
   delete from "better_supabase"."number_rules" r
   where r."tenant_id" = p_tenant
-    and r."entity" = p_entity
+    and r."entity" = better_supabase.as_column_type(p_entity, (null::"better_supabase"."number_rules")."entity")
     and r."priority" = p_priority;
   return found;
 end;
