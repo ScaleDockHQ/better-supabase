@@ -137,10 +137,7 @@ locations instead of a second copy:
 
 ```ts
 // better-supabase.config.ts
-blocks: {
-  assets: {},
-  inventory: { tables: { locations: null } },
-},
+blocks: ["assets", { block: "inventory", tables: { locations: null } }],
 ```
 
 Levels, movements, reservations, transfers, purchase orders, checkout in

@@ -211,15 +211,19 @@ With the [approvals](/docs/blocks/approvals) block installed, `options.hold.appr
 
 ```ts
 // better-supabase.config.ts
-blocks: {
-  tasks: { options: { hold: { stage: "blocked", approval: { onReject: "cancel" } } } },
-}
+blocks: [
+  {
+    block: "tasks",
+    options: { hold: { stage: "blocked", approval: { onReject: "cancel" } } },
+  },
+],
 ```
 
 ```ts
 // better-supabase.config.ts: a spend hold keeps the task on hold when it is rejected
-blocks: {
-  tasks: {
+blocks: [
+  {
+    block: "tasks",
     options: {
       claims: { agents: ["oauth-client", "api-key"] },
       hold: {
@@ -231,7 +235,7 @@ blocks: {
       },
     },
   },
-}
+],
 ```
 
 ### Outcomes

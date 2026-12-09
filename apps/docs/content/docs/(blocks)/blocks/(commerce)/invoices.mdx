@@ -260,21 +260,36 @@ By default the block recounts an invoice's totals from its lines, rounding each 
 The company, contact and origin are a type and an id column each. Over your own table, map the type column to `null` and the id to your foreign key column, and the party has one fixed type: `options.company` for the company, `options.contact` for the contact and `quote` for the origin. The block writes the id cast to the column's type, refuses another type (`INVOICE_COMPANY_UNSUPPORTED`, `INVOICE_CONTACT_UNSUPPORTED`, `INVOICE_ORIGIN_UNSUPPORTED`), checks the record like a typed pair, and reads back `company_type`, `contact_type` and `origin_type`:
 
 ```ts
-blocks: {
-  invoices: {
-    tables: { invoices: "public.invoices", lines: "public.invoice_lines", charges: "public.invoice_charges" },
+blocks: [
+  {
+    block: "invoices",
+    tables: {
+      invoices: "public.invoices",
+      lines: "public.invoice_lines",
+      charges: "public.invoice_charges",
+    },
     columns: {
       invoices: {
-        companyType: null, companyId: "customer_id",
-        contactType: null, contactId: "customer_contact_id",
-        originType: null, originId: "source_quote_id",
-        subtotal: "subtotal_excl_cents", taxTotal: "vat_total_cents", total: "total_incl_cents",
-        listTotal: null, discountTotal: null,
+        companyType: null,
+        companyId: "customer_id",
+        contactType: null,
+        contactId: "customer_contact_id",
+        originType: null,
+        originId: "source_quote_id",
+        subtotal: "subtotal_excl_cents",
+        taxTotal: "vat_total_cents",
+        total: "total_incl_cents",
+        listTotal: null,
+        discountTotal: null,
       },
     },
-    options: { company: "customer", contact: "customer_contact", totals: "app" },
+    options: {
+      company: "customer",
+      contact: "customer_contact",
+      totals: "app",
+    },
   },
-}
+],
 ```
 
 The `customer` and `customer_contact` types are subjects in `config.recordTypes`.
@@ -331,13 +346,20 @@ With `discountBps` (and `discountAmount`, when the quote has it), the final invo
 A deposit invoice is told from the final one by `depositBps` or `depositAmount`. `options.depositKind` marks it by the kind column instead: one of the values the `invoice` kind maps to, which `fromQuote` writes on a deposit invoice and finds the deposits to deduct by, with the link to the quote. The block treats it as an invoice everywhere else.
 
 ```ts
-blocks: {
-  invoices: {
-    columns: { invoices: { depositBps: null, discountBps: "discount_bps", discountAmount: "discount_amount_cents" } },
+blocks: [
+  {
+    block: "invoices",
+    columns: {
+      invoices: {
+        depositBps: null,
+        discountBps: "discount_bps",
+        discountAmount: "discount_amount_cents",
+      },
+    },
     options: { totals: "app", depositKind: "deposit" },
     values: { invoices: { kind: { invoice: ["invoice", "deposit"] } } },
   },
-}
+],
 ```
 
 ```ts
@@ -353,11 +375,9 @@ An invoice with `pricesIncludeTax: true` counts tax out of its unit amounts inst
 Map `columns.lines.fixedTax` to a column of your invoice lines table that holds a line's tax as it stands, in minor units, such as an integer `fixed_vat_cents`; on the block's own table, map it to `fixed_tax` and the block adds it as `bigint`. Unmapped, nothing changes. A line with the column set keeps that tax instead of counting it from its rate, and the document discount leaves it out: the block's totals, `set_invoice_lines`, a credit note's copy and, with the [tax](/docs/blocks/tax) block, the invoice's tax lines on issue all read it, and with `totals: "app"` your app's totals read it the same way.
 
 ```ts
-blocks: {
-  invoices: {
-    columns: { lines: { fixedTax: "fixed_vat_cents" } },
-  },
-}
+blocks: [
+  { block: "invoices", columns: { lines: { fixedTax: "fixed_vat_cents" } } },
+],
 ```
 
 With the column, `fromQuote` uses it for deposits:

@@ -324,14 +324,15 @@ itself still gets `null`, so a user can never turn the mode on.
 Two options decide what the mode does:
 
 ```ts
-blocks: {
-  imports: {
+blocks: [
+  {
+    block: "imports",
     options: {
       events: { default: "skip", "customer.imported": "tag" },
       audit: "summary",
     },
   },
-}
+],
 ```
 
 `events` maps an outbox event type (or `default`) to `skip`, `tag` or `emit`.
