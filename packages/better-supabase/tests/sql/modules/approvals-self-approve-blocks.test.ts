@@ -512,7 +512,7 @@ $$;`,
             "time-entries": {
               options: {
                 owner,
-                selfApproveWhenTopOfChain: true,
+                selfDecideWhenTopOfChain: true,
                 overlap: "allow",
               },
             },
@@ -601,7 +601,7 @@ $$;`,
           ["employees", "time-entries"],
           {
             "time-entries": {
-              options: { selfApproveWhenTopOfChain: true, overlap: "allow" },
+              options: { selfDecideWhenTopOfChain: true, overlap: "allow" },
             },
           },
           `do $$
@@ -621,6 +621,39 @@ $$;`,
       ).resolves.toBeUndefined();
     });
   });
+
+  it.each(["user", "employee"] as const)(
+    "keeps the week of an approver without a manager for another approver under selfApproveWhenTopOfChain (owner %s)",
+    async (owner) => {
+      await expect(
+        run(
+          ["employees", "time-entries"],
+          {
+            "time-entries": {
+              options: {
+                owner,
+                selfApproveWhenTopOfChain: true,
+                overlap: "allow",
+              },
+            },
+          },
+          `do $$
+declare
+  v_sheet jsonb;
+begin
+  ${as(CAROL)}
+  perform better_supabase.log_time('${TENANT}', '2099-03-02T09:00:00Z', '2099-03-02T10:00:00Z');
+  v_sheet := better_supabase.submit_timesheet('${TENANT}', '2099-03-02');
+  if v_sheet ->> 'status' <> 'submitted' then
+    raise exception 'the week of an approver others can decide is %', v_sheet;
+  end if;
+end;
+$$;`,
+          TOP,
+        ),
+      ).resolves.toBeUndefined();
+    },
+  );
 
   it("refuses self approval when a policy step doesn't name the approve key", () => {
     expect(() =>
