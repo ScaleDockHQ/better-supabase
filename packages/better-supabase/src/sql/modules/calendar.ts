@@ -149,6 +149,22 @@ function build(ctx: BlockSqlContext): string {
       ? eventAccessCall(ctx, event, "write")
       : allowed(tenant, write);
 
+  // What the calendars and events select policies let the caller read; a
+  // caller who can't gets the not-found answer of an id that doesn't exist.
+  const seesCalendar = (calendar: string, tenant: string) =>
+    features.access ? accessCall(ctx, calendar, "read") : allowed(tenant, read);
+
+  const seesEvent = (event: string, tenant: string) =>
+    features.access
+      ? eventAccessCall(ctx, event, "read")
+      : allowed(tenant, read);
+
+  const calendarMissing = fail(
+    "CALENDAR_NOT_FOUND",
+    "calendar not found",
+    "P0002",
+  );
+
   const { actionCheck, readOnlyCheck } = eventGuards(ctx, allowed);
 
   const saveChecks = `${actionCheck("create", "v_tenant")}${readOnlyCheck("v_master")}`;
@@ -331,7 +347,7 @@ ${renderPolicy(makePolicy({ table: events, name: `${ctx.tableName("events").name
 ${attendeesTable()}${alarmsTable(ctx)}${defaultAlarmsTable(ctx)}${workingHoursTable(ctx)}${grantsTable(ctx)}${recurrenceTables(ctx)}`
     : "";
 
-  const attendeeFunctions = attendeesSql(ctx, writesEvent);
+  const attendeeFunctions = attendeesSql(ctx, writesEvent, seesEvent);
 
   const attrs = features.access || features.details;
 
@@ -446,8 +462,8 @@ declare
   v_name text;
 begin
   select ${k("tenant")} into v_tenant from ${calendars} where ${k("id")} = update_calendar.calendar_id;
-  if not found then
-    ${fail("CALENDAR_NOT_FOUND", "calendar not found", "P0002")}
+  if not found or not ${seesCalendar("update_calendar.calendar_id", "v_tenant")} then
+    ${calendarMissing}
   end if;
   if not ${features.access ? accessCall(ctx, "update_calendar.calendar_id", "manage") : allowed("v_tenant", manage)} then
     ${fail("CALENDAR_FORBIDDEN", "not allowed to manage calendars")}
@@ -537,8 +553,8 @@ declare
   v_tenant ${ctx.idType};
 begin
   select ${k("tenant")} into v_tenant from ${calendars} where ${k("id")} = delete_calendar.calendar_id;
-  if not found then
-    ${fail("CALENDAR_NOT_FOUND", "calendar not found", "P0002")}
+  if not found or not ${seesCalendar("delete_calendar.calendar_id", "v_tenant")} then
+    ${calendarMissing}
   end if;
   if not ${features.access ? accessCall(ctx, "delete_calendar.calendar_id", "manage") : allowed("v_tenant", manage)} then
     ${fail("CALENDAR_FORBIDDEN", "not allowed to manage calendars")}
@@ -574,8 +590,8 @@ declare
   v_exdates timestamptz[];${features.rdates ? "\n  v_rdates timestamptz[];" : ""}
 begin
   select ${k("tenant")}, ${k("tz")} into v_tenant, v_tz from ${calendars} where ${k("id")} = upsert_calendar_event.calendar_id;
-  if not found then
-    ${fail("CALENDAR_NOT_FOUND", "calendar not found", "P0002")}
+  if not found or not ${seesCalendar("upsert_calendar_event.calendar_id", "v_tenant")} then
+    ${calendarMissing}
   end if;
   if not ${writesCalendar("upsert_calendar_event.calendar_id", "v_tenant")} then
     ${fail("CALENDAR_FORBIDDEN", "not allowed to change this calendar")}
@@ -585,6 +601,9 @@ begin
   end if;${
     features.access
       ? `
+  if v_id is not null and not ${eventAccessCall(ctx, "v_id", "read")} then
+    ${fail("CALENDAR_EVENT_NOT_FOUND", "event not found", "P0002")}
+  end if;
   if v_id is not null and not ${eventAccessCall(ctx, "v_id", "write")} then
     ${fail("CALENDAR_FORBIDDEN", "not allowed to change this event")}
   end if;${visibilityCheck("visibility", "('public', 'private')", "CALENDAR_EVENT_INVALID")}`
@@ -676,7 +695,7 @@ declare
   v_calendar uuid;
 begin
   select ${e("tenant")}, ${e("calendar")} into v_tenant, v_calendar from ${events} where ${e("id")} = v_id;
-  if not found then
+  if not found or not ${seesEvent("v_id", "v_tenant")} then
     ${fail("CALENDAR_EVENT_NOT_FOUND", "event not found", "P0002")}
   end if;
   if not ${writesEvent("v_id", "v_tenant")} then
@@ -705,7 +724,7 @@ declare
 begin
   select ${e("tenant")}, ${e("calendar")} into v_tenant, v_calendar from ${events}
     where ${e("id")} = v_id and ${recurrence.recurring("")} for update;
-  if not found then
+  if not found or not ${seesEvent("v_id", "v_tenant")} then
     ${fail("CALENDAR_EVENT_NOT_FOUND", "recurring event not found", "P0002")}
   end if;
   if not ${writesEvent("v_id", "v_tenant")} then
@@ -754,7 +773,7 @@ begin
   select ${e("tenant")}, ${e("calendar")}, ${e("uid")}, ${e("startsAt")}, ${recurrence.exdates("")}${features.rdates ? `, ${recurrence.rdates("")}` : ""}
     into v_tenant, v_calendar, v_uid, v_starts, v_exdates${features.rdates ? ", v_rdates" : ""}
   from ${events} where ${e("id")} = v_id and ${recurrence.recurring("")} for update;
-  if not found then
+  if not found or not ${seesEvent("v_id", "v_tenant")} then
     ${fail("CALENDAR_EVENT_NOT_FOUND", "recurring event not found", "P0002")}
   end if;
   if not ${writesEvent("v_id", "v_tenant")} then

@@ -84,6 +84,7 @@ const SUBJECT_EVENTS = [
   "initiative.created",
   "initiative.updated",
   "initiative.archived",
+  "initiative.restored",
   "initiative.deleted",
   "task.unblocked",
   "task.claimed",

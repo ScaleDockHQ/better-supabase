@@ -103,7 +103,7 @@ const suppliers = await db.contacts
 
 `saveCompany` and `savePerson` also take the commercial terms: `customerTermsId` and `supplierTermsId` (a [payment term](#payment-terms)), `creditLimit`, an amount in minor units with its currency (`PARTY_TERMS_INVALID` otherwise), and `creditBlock`. `null` clears any of them. A returned record carries `roles`, `customerTermsId`, `supplierTermsId`, `creditLimit`, `creditBlock`, `language` and `supplierStatus`. `companyPage` and `personPage` filter on `role` and `supplierStatus`.
 
-`creditBlock` is `none`, `soft` or `hard`, and a party without one counts as `hard`. Over the credit limit, `hard` makes `issue` on a sales invoice and `place` on an order fail with `INVOICE_CREDIT_LIMIT_EXCEEDED` or `ORDER_CREDIT_LIMIT_EXCEEDED`, `soft` lets the call through and returns the overage in the result's `warnings`, and `none` skips the check. A caller with `orders.override_credit` and the service role skip it too.
+`creditBlock` is `none`, `soft` or `hard`, and a party without one counts as `hard`. Over the credit limit, `hard` makes `issue` on a sales invoice and `place`, `fromLines`, `fromQuote` and `confirmDraft` on an order fail with `INVOICE_CREDIT_LIMIT_EXCEEDED` or `ORDER_CREDIT_LIMIT_EXCEEDED`, `soft` lets the call through and returns the overage in the result's `warnings`, and `none` skips the check. A caller with `orders.override_credit` and the service role skip it too.
 
 ## Payment terms
 

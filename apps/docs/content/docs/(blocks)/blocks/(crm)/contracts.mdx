@@ -116,9 +116,7 @@ example from a [job](/docs/blocks/queue): an active contract past its end date
 renews by `renewalMonths` when `autoRenew` is on, and expires otherwise.
 
 ```ts
-export default defineBlocksConfig({
-  blocks: { contracts: { options: { reminderDays: 21 } } },
-});
+blocks: [{ block: "contracts", options: { reminderDays: 21 } }],
 ```
 
 ## Obligations

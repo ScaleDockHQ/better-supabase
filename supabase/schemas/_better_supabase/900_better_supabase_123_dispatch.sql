@@ -1,6 +1,6 @@
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
--- @bsb-hash sha256:d2f736bee004040f3b190eb83808c046ce77d67c1d75f6d2bb2fcbd25d55a9b1
+-- @bsb-hash sha256:af530b9b979dbb077b8b03e1d631c8980b6b86537778e07462c594bb9df62c0e
 -- Field service work orders at asset locations: a schedule board of technicians' slots, a status lifecycle from scheduled to done, day routes with ordered stops, and the parts each job used, linked to assets or inventory when those blocks are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -658,8 +658,8 @@ begin
     raise exception 'technicianId and assetId must be uuids' using errcode = '22023', hint = 'DISPATCH_INVALID';
   end if;
   begin
-    v_from := nullif(coalesce(v_filters #>> '{from,0}', v_filters ->> 'from'), '')::timestamptz;
-    v_until := nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), '')::timestamptz;
+    v_from := nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '')::timestamptz;
+    v_until := nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '')::timestamptz;
   exception when others then
     raise exception 'from and until must be timestamps' using errcode = '22023', hint = 'DISPATCH_INVALID';
   end;

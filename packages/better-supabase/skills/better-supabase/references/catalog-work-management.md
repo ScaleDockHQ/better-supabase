@@ -404,4 +404,4 @@ Tasks, time, billing, comments, files, tags, timeline, relations and saved views
 - Entities: `project_update`, `initiative`
 - Tables: `project_updates`, `initiatives`
 - Permission keys: `initiatives.read`, `initiatives.manage`
-- Events: `initiative.archived`, `initiative.created`, `initiative.deleted`, `initiative.updated`, `project_update.created`
+- Events: `initiative.archived`, `initiative.created`, `initiative.deleted`, `initiative.restored`, `initiative.updated`, `project_update.created`

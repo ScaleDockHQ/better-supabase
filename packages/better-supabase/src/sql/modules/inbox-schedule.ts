@@ -1,7 +1,7 @@
 import type { InboxSql } from "./inbox-names.ts";
 
 import { serviceGrant, fail } from "../shared.ts";
-import { forbidden, missing } from "./inbox-names.ts";
+import { conversationHidden, forbidden, missing } from "./inbox-names.ts";
 
 /**
  * Snooze wake-ups and scheduled replies: staff schedule a reply for later, a
@@ -144,6 +144,7 @@ begin
   if not found then
     ${missing("conversation", "CONVERSATION_NOT_FOUND")}
   end if;
+  ${conversationHidden(q)}
   if (select auth.uid()) is null or not ${q.command(`v_conv.${cv("tenant")}`, "reply", "reply")} then
     ${forbidden("not allowed to reply in this conversation")}
   end if;

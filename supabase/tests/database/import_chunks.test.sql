@@ -18,7 +18,7 @@ select is(
   true, 'a chunk is stored');
 select better_supabase.store_import_chunk(current_setting('bsb.run')::uuid, 'customer', 1,
   (select jsonb_agg(jsonb_build_object('key', 'c1-' || g, 'scope', '', 'data', jsonb_build_object('name', 'Chunk b' || g, 'kvk', 'c1' || g), 'refs', '{}'::jsonb)) from generate_series(1, 10) g));
-select is(better_supabase.import_chunk_progress(current_setting('bsb.run')::uuid), '{"pending": 2, "claimed": 0, "done": 0, "failed": 0}'::jsonb, 'two chunks wait');
+select is(better_supabase.import_chunk_progress(current_setting('bsb.run')::uuid), '{"pending": 2, "claimed": 0, "done": 0, "failed": 0, "stagingClosed": false}'::jsonb, 'two chunks wait');
 
 select is(better_supabase.store_import_chunk(current_setting('bsb.run')::uuid, 'customer', 1, '[]'::jsonb), true, 'a pending chunk is replaced');
 select is((select jsonb_array_length(items) from better_supabase.import_chunks where chunk = 1 and run_id = current_setting('bsb.run')::uuid), 0, 'with the new items');
@@ -38,13 +38,14 @@ select is(
   '[1, "done"]'::jsonb, 'and marks it done');
 select is((better_supabase.process_import_chunk(current_setting('bsb.run')::uuid, 'customer', 1) ->> 'done')::boolean, true, 'processing a done chunk is a no-op');
 
--- A failure leaves the chunk pending: the run is canceled, so the batch refuses.
+-- A chunk of a canceled run is skipped and stays pending, so its queue job
+-- ends without retrying against a run that will not finish.
 select better_supabase.complete_import_chunk(current_setting('bsb.run')::uuid, 'customer', 0, '{}'::jsonb);
 select better_supabase.store_import_chunk(current_setting('bsb.run')::uuid, 'customer', 2, '[]'::jsonb);
 select better_supabase.cancel_import_run(current_setting('bsb.run')::uuid);
-select throws_ok(
-  format($$select better_supabase.process_import_chunk(%L::uuid, 'customer', 2)$$, current_setting('bsb.run')),
-  'PT409', null, 'a canceled run refuses the chunk');
+select is(
+  better_supabase.process_import_chunk(current_setting('bsb.run')::uuid, 'customer', 2),
+  '{"skipped": true}'::jsonb, 'a canceled run skips the chunk');
 select is((select status from better_supabase.import_chunks where run_id = current_setting('bsb.run')::uuid and chunk = 2), 'pending', 'the failed chunk stays pending');
 
 -- A worker that gives up marks the chunk failed; a queue sees it and stops retrying.

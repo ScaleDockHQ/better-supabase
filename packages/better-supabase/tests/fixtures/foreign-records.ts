@@ -254,13 +254,22 @@ export function foreignRecordTests(suite: ForeignRecordsSuite): void {
 
     const rendered = renderBlocks(suite.blocks, suite.layout);
 
+    // PGlite has no btree_gist, pg_jsonschema or pgmq, so their extensions, and
+    // the gist exclusions and indexes over uuid columns that need btree_gist,
+    // are left out. The checks under test don't depend on them.
     const schema = rendered
       .filter((file) => file.kind === "schema")
       .map((file) =>
-        file.contents.replaceAll(
-          /^create extension[^;]*(?:btree_gist|pg_jsonschema)[^;]*;$/gimu,
-          "",
-        ),
+        file.contents
+          .replaceAll(
+            /^create extension[^;]*(?:btree_gist|pg_jsonschema|pgmq)[^;]*;$/gimu,
+            "",
+          )
+          .replaceAll(
+            /,\s*constraint \S+ exclude using gist \([^;]*?\)\s*where \([^)]*\)/gu,
+            "",
+          )
+          .replaceAll(/^create index[^;]*using gist[^;]*;$/gimu, ""),
       );
 
     await migrateLite(connection, [
@@ -268,13 +277,12 @@ export function foreignRecordTests(suite: ForeignRecordsSuite): void {
       ...schema,
     ]);
 
-    // PGlite has no pg_jsonschema; a suite that needs its validator stubs it
-    // in `prelude`.
+    // A suite that needs pg_jsonschema's validator stubs it in `prelude`.
     const data = rendered
       .filter((file) => file.kind === "data")
       .map((file) =>
         file.contents.replaceAll(
-          /^create extension[^;]*pg_jsonschema[^;]*;$/gimu,
+          /^create extension[^;]*(?:btree_gist|pg_jsonschema|pgmq)[^;]*;$/gimu,
           "",
         ),
       );

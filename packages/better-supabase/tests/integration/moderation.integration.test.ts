@@ -254,10 +254,12 @@ describe.skipIf(!live)("moderation", () => {
         await s.hint("better_supabase.ban_user($1, $2)", [tenant, owner.id]),
       ).toBe("MODERATION_INVALID");
 
+      // A member without the read key can't see the queue's items, so the
+      // item answers as missing.
       await s.as(first);
       expect(
         await s.hint("better_supabase.moderate($1, 'hide')", [queued!.id]),
-      ).toBe("MODERATION_FORBIDDEN");
+      ).toBe("MODERATION_ITEM_NOT_FOUND");
       expect(
         await s.hint("better_supabase.ban_user($1, $2)", [tenant, second.id]),
       ).toBe("MODERATION_FORBIDDEN");

@@ -3053,6 +3053,7 @@ export const PRESET_CATALOG: PresetCatalog = {
         "approvals",
         "inspections",
         "templates",
+        "orders",
         "imports"
       ],
       "manifest": "inventory",
@@ -32323,7 +32324,13 @@ export const PRESET_CATALOG: PresetCatalog = {
         "types": [
           "import.completed",
           "import.failed",
-          "import.entity_completed"
+          "import.entity_completed",
+          "import_mapping.created",
+          "import_mapping.updated",
+          "import_mapping.deleted",
+          "import_pull.failed",
+          "import_pull.recovered",
+          "import_pull.deleted"
         ]
       },
       "entityLists": {

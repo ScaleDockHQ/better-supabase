@@ -3,6 +3,7 @@ import type { BlockSqlContext } from "../context.ts";
 import { sqlString } from "../../core/template.ts";
 import { fail, pageSize, SERVICE_CALLER } from "../shared.ts";
 import { moderatedMessageType } from "./messaging-moderation.ts";
+import { moderationHide } from "./moderation-dsa.ts";
 import { asText } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
@@ -476,6 +477,7 @@ begin
   if not found then
     ${itemMissing}
   end if;
+  ${moderationHide(ctx, "v_tenant", itemMissing)}
   if not ${allowed("v_tenant", manage)} then
     ${forbidden("not allowed to moderate content")}
   end if;
@@ -632,6 +634,7 @@ begin
   if v_row.${b("id")} is null then
     ${fail("MODERATION_BAN_NOT_FOUND", "ban not found", "P0002")}
   end if;
+  ${moderationHide(ctx, `v_row.${b("tenant")}`, fail("MODERATION_BAN_NOT_FOUND", "ban not found", "P0002"), `v_row.${b("user")} = auth.uid()`)}
   if not ${allowed(`v_row.${b("tenant")}`, ban)} then
     ${forbidden("not allowed to lift bans")}
   end if;

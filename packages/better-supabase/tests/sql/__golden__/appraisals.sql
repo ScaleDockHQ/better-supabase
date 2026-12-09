@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_166_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block appraisals@1 managed
--- @bsb-hash sha256:826e0dde8fedd96fd6fd3cedce2b30ea0ca398365b1dbd9d97babb9abae48c25
+-- @bsb-hash sha256:06c8123e47ab07da84d074834b016813b2f41f533c116ca36cef342c10eab882
 -- Performance appraisals: review cycles that can follow an enrollment program and carry a rubric of weighted competencies, one appraisal per person with self, peer and manager reviews, anonymous peer reviewers, goals, calibration sessions that keep their reason, and sign-off through approvals.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11,42 +11,6 @@
 -- when the cycle has a rubric, peer reviewers hidden when it says so),
 -- calibration sessions that keep their reason, and sign-off through approvals. Cycles follow an enrollment
 -- program when you name one.
-
-
--- Whether the caller must not learn who wrote a review: a peer review in a
--- cycle that hides peer reviewers, unless the caller wrote it. Read policies use
--- it, so it is granted to signed-in users.
-create or replace function "better_supabase"."appraisal_review_hidden"(review_id uuid)
-returns boolean
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
-#variable_conflict use_variable
-declare
-  v_review "better_supabase"."appraisal_reviews";
-  v_row "better_supabase"."appraisals";
-  v_mode text;
-begin
-  select * into v_review from "better_supabase"."appraisal_reviews" x where x."id" = appraisal_review_hidden.review_id;
-  if not found then
-    return true;
-  end if;
-  if v_review."kind" <> 'peer' or v_review."reviewer_id" is not distinct from auth.uid() or coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
-    return false;
-  end if;
-  select * into v_row from "better_supabase"."appraisals" x where x."id" = v_review."appraisal_id";
-  select x."anonymity" into v_mode from "better_supabase"."appraisal_cycles" x where x."id" = v_row."cycle_id";
-  return case v_mode
-    when 'none' then false
-    when 'subject' then coalesce(v_row."appraisee_id" = auth.uid(), false)
-    else true
-  end;
-end;
-$$;
-revoke execute on function "better_supabase"."appraisal_review_hidden"(uuid) from public, anon;
-grant execute on function "better_supabase"."appraisal_review_hidden"(uuid) to authenticated, service_role;
 
 create table "better_supabase"."appraisal_cycles" (
   "id" uuid primary key default gen_random_uuid(),
@@ -137,6 +101,42 @@ alter table "better_supabase"."appraisal_reviews" enable row level security;
 revoke all on "better_supabase"."appraisal_reviews" from public, anon, authenticated;
 grant select on "better_supabase"."appraisal_reviews" to authenticated;
 grant all on "better_supabase"."appraisal_reviews" to service_role;
+
+-- Whether the caller must not learn who wrote a review: a peer review in a
+-- cycle that hides peer reviewers, unless the caller wrote it. Read policies use
+-- it, so it is granted to signed-in users.
+create or replace function "better_supabase"."appraisal_review_hidden"(review_id uuid)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_review "better_supabase"."appraisal_reviews";
+  v_row "better_supabase"."appraisals";
+  v_mode text;
+begin
+  select * into v_review from "better_supabase"."appraisal_reviews" x where x."id" = appraisal_review_hidden.review_id;
+  if not found then
+    return true;
+  end if;
+  if v_review."kind" <> 'peer' or v_review."reviewer_id" is not distinct from auth.uid() or coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    return false;
+  end if;
+  select * into v_row from "better_supabase"."appraisals" x where x."id" = v_review."appraisal_id";
+  select x."anonymity" into v_mode from "better_supabase"."appraisal_cycles" x where x."id" = v_row."cycle_id";
+  return case v_mode
+    when 'none' then false
+    when 'subject' then coalesce(v_row."appraisee_id" = auth.uid(), false)
+    else true
+  end;
+end;
+$$;
+revoke execute on function "better_supabase"."appraisal_review_hidden"(uuid) from public, anon;
+grant execute on function "better_supabase"."appraisal_review_hidden"(uuid) to authenticated, service_role;
+
 create policy bsb_appraisal_reviews_read on "better_supabase"."appraisal_reviews"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))) and not "better_supabase"."appraisal_review_hidden"("id"));
@@ -336,6 +336,9 @@ begin
   if not found then
     raise exception 'no such review cycle' using errcode = 'P0002', hint = 'APPRAISALS_CYCLE_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_cycle."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_cycle."tenant_id", 'appraisals.read'), false)))) then
+    raise exception 'no such review cycle' using errcode = 'P0002', hint = 'APPRAISALS_CYCLE_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_cycle."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_cycle."tenant_id", 'appraisals.manage'), false))) then
     raise exception 'not allowed to manage review cycles' using errcode = '42501', hint = 'APPRAISALS_FORBIDDEN';
   end if;
@@ -523,6 +526,9 @@ begin
   if not found then
     raise exception 'no such review cycle' using errcode = 'P0002', hint = 'APPRAISALS_CYCLE_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_cycle."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_cycle."tenant_id", 'appraisals.read'), false)))) then
+    raise exception 'no such review cycle' using errcode = 'P0002', hint = 'APPRAISALS_CYCLE_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_cycle."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_cycle."tenant_id", 'appraisals.manage'), false))) then
     raise exception 'not allowed to manage review cycles' using errcode = '42501', hint = 'APPRAISALS_FORBIDDEN';
   end if;
@@ -601,6 +607,9 @@ begin
   end if;
   select * into v_cycle from "better_supabase"."appraisal_cycles" x where x."id" = close_appraisal_cycle.cycle_id for update;
   if not found then
+    raise exception 'no such review cycle' using errcode = 'P0002', hint = 'APPRAISALS_CYCLE_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_cycle."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_cycle."tenant_id", 'appraisals.read'), false)))) then
     raise exception 'no such review cycle' using errcode = 'P0002', hint = 'APPRAISALS_CYCLE_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_cycle."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_cycle."tenant_id", 'appraisals.manage'), false))) then
@@ -682,6 +691,9 @@ begin
   end if;
   select * into v_review from "better_supabase"."appraisal_reviews" x where x."id" = submit_appraisal_review.review_id for update;
   if not found then
+    raise exception 'no such review' using errcode = 'P0002', hint = 'APPRAISALS_REVIEW_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_review."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_review."tenant_id", 'appraisals.read'), false))) and not "better_supabase"."appraisal_review_hidden"(v_review."id")) or v_review."reviewer_id" = auth.uid(), false)) then
     raise exception 'no such review' using errcode = 'P0002', hint = 'APPRAISALS_REVIEW_NOT_FOUND';
   end if;
   select * into v_row from "better_supabase"."appraisals" x where x."id" = v_review."appraisal_id" for update;
@@ -802,6 +814,10 @@ begin
   if not found then
     raise exception 'no such appraisal' using errcode = 'P0002', hint = 'APPRAISALS_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'appraisals.read'), false))) or (v_row."appraisee_id" = auth.uid()
+    or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = v_row."id" and z."reviewer_id" = auth.uid())), false)) then
+    raise exception 'no such appraisal' using errcode = 'P0002', hint = 'APPRAISALS_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'appraisals.manage'), false))) then
     raise exception 'not allowed to calibrate appraisals' using errcode = '42501', hint = 'APPRAISALS_FORBIDDEN';
   end if;
@@ -854,6 +870,10 @@ begin
   end if;
   select * into v_row from "better_supabase"."appraisals" x where x."id" = calibrate_appraisal_competencies.appraisal_id for update;
   if not found then
+    raise exception 'no such appraisal' using errcode = 'P0002', hint = 'APPRAISALS_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'appraisals.read'), false))) or (v_row."appraisee_id" = auth.uid()
+    or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = v_row."id" and z."reviewer_id" = auth.uid())), false)) then
     raise exception 'no such appraisal' using errcode = 'P0002', hint = 'APPRAISALS_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'appraisals.manage'), false))) then
@@ -913,6 +933,10 @@ begin
   end if;
   select * into v_row from "better_supabase"."appraisals" x where x."id" = set_appraisal_goals.appraisal_id for update;
   if not found then
+    raise exception 'no such appraisal' using errcode = 'P0002', hint = 'APPRAISALS_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'appraisals.read'), false))) or (v_row."appraisee_id" = auth.uid()
+    or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = v_row."id" and z."reviewer_id" = auth.uid())), false)) then
     raise exception 'no such appraisal' using errcode = 'P0002', hint = 'APPRAISALS_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'appraisals.manage'), false))) then
@@ -1001,7 +1025,7 @@ begin
         and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
-        and ((v_all and not coalesce(nullif(coalesce(v_filters #>> '{mine,0}', v_filters ->> 'mine'), '') = 'true', false)) or (x."appraisee_id" = auth.uid()
+        and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
       limit v_total_cap + 1
     )
@@ -1020,7 +1044,7 @@ begin
         and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
-        and ((v_all and not coalesce(nullif(coalesce(v_filters #>> '{mine,0}', v_filters ->> 'mine'), '') = 'true', false)) or (x."appraisee_id" = auth.uid()
+        and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
       limit v_total_cap + 1
     ) c;
@@ -1048,7 +1072,7 @@ begin
         and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
-        and ((v_all and not coalesce(nullif(coalesce(v_filters #>> '{mine,0}', v_filters ->> 'mine'), '') = 'true', false)) or (x."appraisee_id" = auth.uid()
+        and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -1071,7 +1095,7 @@ begin
         and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
-        and ((v_all and not coalesce(nullif(coalesce(v_filters #>> '{mine,0}', v_filters ->> 'mine'), '') = 'true', false)) or (x."appraisee_id" = auth.uid()
+        and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
@@ -1094,7 +1118,7 @@ begin
         and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
-        and ((v_all and not coalesce(nullif(coalesce(v_filters #>> '{mine,0}', v_filters ->> 'mine'), '') = 'true', false)) or (x."appraisee_id" = auth.uid()
+        and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -1117,7 +1141,7 @@ begin
         and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
-        and ((v_all and not coalesce(nullif(coalesce(v_filters #>> '{mine,0}', v_filters ->> 'mine'), '') = 'true', false)) or (x."appraisee_id" = auth.uid()
+        and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
@@ -1140,7 +1164,7 @@ begin
         and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
-        and ((v_all and not coalesce(nullif(coalesce(v_filters #>> '{mine,0}', v_filters ->> 'mine'), '') = 'true', false)) or (x."appraisee_id" = auth.uid()
+        and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
         and (v_after is null or (coalesce(x."calibrated_rating"::numeric, x."rating", -1), x."id") > ((v_after ->> 0)::numeric, (v_after ->> 1)::uuid))
       order by coalesce(x."calibrated_rating"::numeric, x."rating", -1) asc, x."id" asc
@@ -1163,7 +1187,7 @@ begin
         and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
-        and ((v_all and not coalesce(nullif(coalesce(v_filters #>> '{mine,0}', v_filters ->> 'mine'), '') = 'true', false)) or (x."appraisee_id" = auth.uid()
+        and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
         and (v_after is null or (coalesce(x."calibrated_rating"::numeric, x."rating", -1) <= (v_after ->> 0)::numeric and ((coalesce(x."calibrated_rating"::numeric, x."rating", -1) < (v_after ->> 0)::numeric) or (coalesce(x."calibrated_rating"::numeric, x."rating", -1) = (v_after ->> 0)::numeric and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."calibrated_rating"::numeric, x."rating", -1) desc, x."id" asc
@@ -1181,7 +1205,7 @@ begin
         and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
-        and ((v_all and not coalesce(nullif(coalesce(v_filters #>> '{mine,0}', v_filters ->> 'mine'), '') = 'true', false)) or (x."appraisee_id" = auth.uid()
+        and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
       limit v_total_cap + 1
     ) c;
@@ -1216,6 +1240,10 @@ begin
   end if;
   select * into v_row from "better_supabase"."appraisals" x where x."id" = sign_off_appraisal.appraisal_id for update;
   if not found then
+    raise exception 'no such appraisal' using errcode = 'P0002', hint = 'APPRAISALS_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'appraisals.read'), false))) or (v_row."appraisee_id" = auth.uid()
+    or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = v_row."id" and z."reviewer_id" = auth.uid())), false)) then
     raise exception 'no such appraisal' using errcode = 'P0002', hint = 'APPRAISALS_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'appraisals.manage'), false))) then
@@ -1370,7 +1398,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_166_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block appraisals@1 managed
--- @bsb-hash sha256:b61c0eec552d7451073638b1b4ff9141822c08d49ea0f1fab386f2d880aacb0a
+-- @bsb-hash sha256:8e0c7c21ac8615d73069633e67f25bac65634e112849f74b43fae6437fe24db1
 -- Performance appraisals: review cycles that can follow an enrollment program and carry a rubric of weighted competencies, one appraisal per person with self, peer and manager reviews, anonymous peer reviewers, goals, calibration sessions that keep their reason, and sign-off through approvals.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1380,42 +1408,6 @@ on conflict (name) do update
 -- when the cycle has a rubric, peer reviewers hidden when it says so),
 -- calibration sessions that keep their reason, and sign-off through approvals. Cycles follow an enrollment
 -- program when you name one.
-
-
--- Whether the caller must not learn who wrote a review: a peer review in a
--- cycle that hides peer reviewers, unless the caller wrote it. Read policies use
--- it, so it is granted to signed-in users.
-create or replace function "better_supabase"."appraisal_review_hidden"(review_id uuid)
-returns boolean
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
-#variable_conflict use_variable
-declare
-  v_review "better_supabase"."appraisal_reviews";
-  v_row "better_supabase"."appraisals";
-  v_mode text;
-begin
-  select * into v_review from "better_supabase"."appraisal_reviews" x where x."id" = appraisal_review_hidden.review_id;
-  if not found then
-    return true;
-  end if;
-  if v_review."kind" <> 'peer' or v_review."reviewer_id" is not distinct from auth.uid() or coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
-    return false;
-  end if;
-  select * into v_row from "better_supabase"."appraisals" x where x."id" = v_review."appraisal_id";
-  select x."anonymity" into v_mode from "better_supabase"."appraisal_cycles" x where x."id" = v_row."cycle_id";
-  return case v_mode
-    when 'none' then false
-    when 'subject' then coalesce(v_row."appraisee_id" = auth.uid(), false)
-    else true
-  end;
-end;
-$$;
-revoke execute on function "better_supabase"."appraisal_review_hidden"(uuid) from public, anon;
-grant execute on function "better_supabase"."appraisal_review_hidden"(uuid) to authenticated, service_role;
 
 create table "better_supabase"."appraisal_cycles" (
   "id" uuid primary key default gen_random_uuid(),
@@ -1506,6 +1498,42 @@ alter table "better_supabase"."appraisal_reviews" enable row level security;
 revoke all on "better_supabase"."appraisal_reviews" from public, anon, authenticated;
 grant select on "better_supabase"."appraisal_reviews" to authenticated;
 grant all on "better_supabase"."appraisal_reviews" to service_role;
+
+-- Whether the caller must not learn who wrote a review: a peer review in a
+-- cycle that hides peer reviewers, unless the caller wrote it. Read policies use
+-- it, so it is granted to signed-in users.
+create or replace function "better_supabase"."appraisal_review_hidden"(review_id uuid)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_review "better_supabase"."appraisal_reviews";
+  v_row "better_supabase"."appraisals";
+  v_mode text;
+begin
+  select * into v_review from "better_supabase"."appraisal_reviews" x where x."id" = appraisal_review_hidden.review_id;
+  if not found then
+    return true;
+  end if;
+  if v_review."kind" <> 'peer' or v_review."reviewer_id" is not distinct from auth.uid() or coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    return false;
+  end if;
+  select * into v_row from "better_supabase"."appraisals" x where x."id" = v_review."appraisal_id";
+  select x."anonymity" into v_mode from "better_supabase"."appraisal_cycles" x where x."id" = v_row."cycle_id";
+  return case v_mode
+    when 'none' then false
+    when 'subject' then coalesce(v_row."appraisee_id" = auth.uid(), false)
+    else true
+  end;
+end;
+$$;
+revoke execute on function "better_supabase"."appraisal_review_hidden"(uuid) from public, anon;
+grant execute on function "better_supabase"."appraisal_review_hidden"(uuid) to authenticated, service_role;
+
 create policy bsb_appraisal_reviews_read on "better_supabase"."appraisal_reviews"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))) and not "better_supabase"."appraisal_review_hidden"("id"));
@@ -1731,6 +1759,9 @@ begin
   if not found then
     raise exception 'no such review cycle' using errcode = 'P0002', hint = 'APPRAISALS_CYCLE_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_cycle."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_cycle."tenant_id", 'appraisals.read'), false)))) then
+    raise exception 'no such review cycle' using errcode = 'P0002', hint = 'APPRAISALS_CYCLE_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_cycle."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_cycle."tenant_id", 'appraisals.manage'), false))) then
     raise exception 'not allowed to manage review cycles' using errcode = '42501', hint = 'APPRAISALS_FORBIDDEN';
   end if;
@@ -1933,6 +1964,9 @@ begin
   if not found then
     raise exception 'no such review cycle' using errcode = 'P0002', hint = 'APPRAISALS_CYCLE_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_cycle."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_cycle."tenant_id", 'appraisals.read'), false)))) then
+    raise exception 'no such review cycle' using errcode = 'P0002', hint = 'APPRAISALS_CYCLE_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_cycle."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_cycle."tenant_id", 'appraisals.manage'), false))) then
     raise exception 'not allowed to manage review cycles' using errcode = '42501', hint = 'APPRAISALS_FORBIDDEN';
   end if;
@@ -2040,6 +2074,9 @@ begin
   if not found then
     raise exception 'no such review cycle' using errcode = 'P0002', hint = 'APPRAISALS_CYCLE_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_cycle."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_cycle."tenant_id", 'appraisals.read'), false)))) then
+    raise exception 'no such review cycle' using errcode = 'P0002', hint = 'APPRAISALS_CYCLE_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_cycle."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_cycle."tenant_id", 'appraisals.manage'), false))) then
     raise exception 'not allowed to manage review cycles' using errcode = '42501', hint = 'APPRAISALS_FORBIDDEN';
   end if;
@@ -2129,6 +2166,9 @@ begin
   end if;
   select * into v_review from "better_supabase"."appraisal_reviews" x where x."id" = submit_appraisal_review.review_id for update;
   if not found then
+    raise exception 'no such review' using errcode = 'P0002', hint = 'APPRAISALS_REVIEW_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_review."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_review."tenant_id", 'appraisals.read'), false))) and not "better_supabase"."appraisal_review_hidden"(v_review."id")) or v_review."reviewer_id" = auth.uid(), false)) then
     raise exception 'no such review' using errcode = 'P0002', hint = 'APPRAISALS_REVIEW_NOT_FOUND';
   end if;
   select * into v_row from "better_supabase"."appraisals" x where x."id" = v_review."appraisal_id" for update;
@@ -2263,6 +2303,10 @@ begin
   if not found then
     raise exception 'no such appraisal' using errcode = 'P0002', hint = 'APPRAISALS_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'appraisals.read'), false))) or (v_row."appraisee_id" = auth.uid()
+    or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = v_row."id" and z."reviewer_id" = auth.uid())), false)) then
+    raise exception 'no such appraisal' using errcode = 'P0002', hint = 'APPRAISALS_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'appraisals.manage'), false))) then
     raise exception 'not allowed to calibrate appraisals' using errcode = '42501', hint = 'APPRAISALS_FORBIDDEN';
   end if;
@@ -2324,6 +2368,10 @@ begin
   end if;
   select * into v_row from "better_supabase"."appraisals" x where x."id" = calibrate_appraisal_competencies.appraisal_id for update;
   if not found then
+    raise exception 'no such appraisal' using errcode = 'P0002', hint = 'APPRAISALS_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'appraisals.read'), false))) or (v_row."appraisee_id" = auth.uid()
+    or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = v_row."id" and z."reviewer_id" = auth.uid())), false)) then
     raise exception 'no such appraisal' using errcode = 'P0002', hint = 'APPRAISALS_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'appraisals.manage'), false))) then
@@ -2392,6 +2440,10 @@ begin
   end if;
   select * into v_row from "better_supabase"."appraisals" x where x."id" = set_appraisal_goals.appraisal_id for update;
   if not found then
+    raise exception 'no such appraisal' using errcode = 'P0002', hint = 'APPRAISALS_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'appraisals.read'), false))) or (v_row."appraisee_id" = auth.uid()
+    or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = v_row."id" and z."reviewer_id" = auth.uid())), false)) then
     raise exception 'no such appraisal' using errcode = 'P0002', hint = 'APPRAISALS_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'appraisals.manage'), false))) then
@@ -2480,7 +2532,7 @@ begin
         and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
-        and ((v_all and not coalesce(nullif(coalesce(v_filters #>> '{mine,0}', v_filters ->> 'mine'), '') = 'true', false)) or (x."appraisee_id" = auth.uid()
+        and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
       limit v_total_cap + 1
     )
@@ -2499,7 +2551,7 @@ begin
         and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
-        and ((v_all and not coalesce(nullif(coalesce(v_filters #>> '{mine,0}', v_filters ->> 'mine'), '') = 'true', false)) or (x."appraisee_id" = auth.uid()
+        and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
       limit v_total_cap + 1
     ) c;
@@ -2527,7 +2579,7 @@ begin
         and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
-        and ((v_all and not coalesce(nullif(coalesce(v_filters #>> '{mine,0}', v_filters ->> 'mine'), '') = 'true', false)) or (x."appraisee_id" = auth.uid()
+        and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -2550,7 +2602,7 @@ begin
         and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
-        and ((v_all and not coalesce(nullif(coalesce(v_filters #>> '{mine,0}', v_filters ->> 'mine'), '') = 'true', false)) or (x."appraisee_id" = auth.uid()
+        and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
@@ -2573,7 +2625,7 @@ begin
         and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
-        and ((v_all and not coalesce(nullif(coalesce(v_filters #>> '{mine,0}', v_filters ->> 'mine'), '') = 'true', false)) or (x."appraisee_id" = auth.uid()
+        and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -2596,7 +2648,7 @@ begin
         and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
-        and ((v_all and not coalesce(nullif(coalesce(v_filters #>> '{mine,0}', v_filters ->> 'mine'), '') = 'true', false)) or (x."appraisee_id" = auth.uid()
+        and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
@@ -2619,7 +2671,7 @@ begin
         and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
-        and ((v_all and not coalesce(nullif(coalesce(v_filters #>> '{mine,0}', v_filters ->> 'mine'), '') = 'true', false)) or (x."appraisee_id" = auth.uid()
+        and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
         and (v_after is null or (coalesce(x."calibrated_rating"::numeric, x."rating", -1), x."id") > ((v_after ->> 0)::numeric, (v_after ->> 1)::uuid))
       order by coalesce(x."calibrated_rating"::numeric, x."rating", -1) asc, x."id" asc
@@ -2642,7 +2694,7 @@ begin
         and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
-        and ((v_all and not coalesce(nullif(coalesce(v_filters #>> '{mine,0}', v_filters ->> 'mine'), '') = 'true', false)) or (x."appraisee_id" = auth.uid()
+        and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
         and (v_after is null or (coalesce(x."calibrated_rating"::numeric, x."rating", -1) <= (v_after ->> 0)::numeric and ((coalesce(x."calibrated_rating"::numeric, x."rating", -1) < (v_after ->> 0)::numeric) or (coalesce(x."calibrated_rating"::numeric, x."rating", -1) = (v_after ->> 0)::numeric and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."calibrated_rating"::numeric, x."rating", -1) desc, x."id" asc
@@ -2660,7 +2712,7 @@ begin
         and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
-        and ((v_all and not coalesce(nullif(coalesce(v_filters #>> '{mine,0}', v_filters ->> 'mine'), '') = 'true', false)) or (x."appraisee_id" = auth.uid()
+        and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
       limit v_total_cap + 1
     ) c;
@@ -2748,6 +2800,10 @@ begin
   end if;
   select * into v_row from "better_supabase"."appraisals" x where x."id" = sign_off_appraisal.appraisal_id for update;
   if not found then
+    raise exception 'no such appraisal' using errcode = 'P0002', hint = 'APPRAISALS_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'appraisals.read'), false))) or (v_row."appraisee_id" = auth.uid()
+    or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = v_row."id" and z."reviewer_id" = auth.uid())), false)) then
     raise exception 'no such appraisal' using errcode = 'P0002', hint = 'APPRAISALS_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'appraisals.manage'), false))) then
@@ -2917,7 +2973,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_166_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block appraisals@1 managed
--- @bsb-hash sha256:78ef0f33687543c797165b864e8d9721d739e03d740ec6360766eb1ef5683b6a
+-- @bsb-hash sha256:e46473df834e94c9b404bcd8ee2f36d44d35ab3458ac3021804276f94281d817
 -- Performance appraisals: review cycles that can follow an enrollment program and carry a rubric of weighted competencies, one appraisal per person with self, peer and manager reviews, anonymous peer reviewers, goals, calibration sessions that keep their reason, and sign-off through approvals.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2932,42 +2988,6 @@ alter default privileges for role postgres in schema "app_private" revoke all on
 -- when the cycle has a rubric, peer reviewers hidden when it says so),
 -- calibration sessions that keep their reason, and sign-off through approvals. Cycles follow an enrollment
 -- program when you name one.
-
-
--- Whether the caller must not learn who wrote a review: a peer review in a
--- cycle that hides peer reviewers, unless the caller wrote it. Read policies use
--- it, so it is granted to signed-in users.
-create or replace function "app_private"."appraisal_review_hidden"(review_id uuid)
-returns boolean
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
-#variable_conflict use_variable
-declare
-  v_review "app_private"."appraisal_reviews";
-  v_row "app_private"."appraisals";
-  v_mode text;
-begin
-  select * into v_review from "app_private"."appraisal_reviews" x where x."id" = appraisal_review_hidden.review_id;
-  if not found then
-    return true;
-  end if;
-  if v_review."kind" <> 'peer' or v_review."reviewer_id" is not distinct from auth.uid() or coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
-    return false;
-  end if;
-  select * into v_row from "app_private"."appraisals" x where x."id" = v_review."appraisal_id";
-  select x."anonymity" into v_mode from "app_private"."appraisal_cycles" x where x."id" = v_row."cycle_id";
-  return case v_mode
-    when 'none' then false
-    when 'subject' then coalesce(v_row."appraisee_id" = auth.uid(), false)
-    else true
-  end;
-end;
-$$;
-revoke execute on function "app_private"."appraisal_review_hidden"(uuid) from public, anon;
-grant execute on function "app_private"."appraisal_review_hidden"(uuid) to authenticated, service_role;
 
 create table "app_private"."appraisal_cycles" (
   "id" uuid primary key default gen_random_uuid(),
@@ -3058,6 +3078,42 @@ alter table "app_private"."appraisal_reviews" enable row level security;
 revoke all on "app_private"."appraisal_reviews" from public, anon, authenticated;
 grant select on "app_private"."appraisal_reviews" to authenticated;
 grant all on "app_private"."appraisal_reviews" to service_role;
+
+-- Whether the caller must not learn who wrote a review: a peer review in a
+-- cycle that hides peer reviewers, unless the caller wrote it. Read policies use
+-- it, so it is granted to signed-in users.
+create or replace function "app_private"."appraisal_review_hidden"(review_id uuid)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_review "app_private"."appraisal_reviews";
+  v_row "app_private"."appraisals";
+  v_mode text;
+begin
+  select * into v_review from "app_private"."appraisal_reviews" x where x."id" = appraisal_review_hidden.review_id;
+  if not found then
+    return true;
+  end if;
+  if v_review."kind" <> 'peer' or v_review."reviewer_id" is not distinct from auth.uid() or coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    return false;
+  end if;
+  select * into v_row from "app_private"."appraisals" x where x."id" = v_review."appraisal_id";
+  select x."anonymity" into v_mode from "app_private"."appraisal_cycles" x where x."id" = v_row."cycle_id";
+  return case v_mode
+    when 'none' then false
+    when 'subject' then coalesce(v_row."appraisee_id" = auth.uid(), false)
+    else true
+  end;
+end;
+$$;
+revoke execute on function "app_private"."appraisal_review_hidden"(uuid) from public, anon;
+grant execute on function "app_private"."appraisal_review_hidden"(uuid) to authenticated, service_role;
+
 create policy bsb_appraisal_reviews_read on "app_private"."appraisal_reviews"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))) and not "app_private"."appraisal_review_hidden"("id"));
@@ -3257,6 +3313,9 @@ begin
   if not found then
     raise exception 'no such review cycle' using errcode = 'P0002', hint = 'APPRAISALS_CYCLE_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_cycle."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_cycle."tenant_id", 'appraisals.read'), false)))) then
+    raise exception 'no such review cycle' using errcode = 'P0002', hint = 'APPRAISALS_CYCLE_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_cycle."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_cycle."tenant_id", 'appraisals.manage'), false))) then
     raise exception 'not allowed to manage review cycles' using errcode = '42501', hint = 'APPRAISALS_FORBIDDEN';
   end if;
@@ -3444,6 +3503,9 @@ begin
   if not found then
     raise exception 'no such review cycle' using errcode = 'P0002', hint = 'APPRAISALS_CYCLE_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_cycle."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_cycle."tenant_id", 'appraisals.read'), false)))) then
+    raise exception 'no such review cycle' using errcode = 'P0002', hint = 'APPRAISALS_CYCLE_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_cycle."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_cycle."tenant_id", 'appraisals.manage'), false))) then
     raise exception 'not allowed to manage review cycles' using errcode = '42501', hint = 'APPRAISALS_FORBIDDEN';
   end if;
@@ -3522,6 +3584,9 @@ begin
   end if;
   select * into v_cycle from "app_private"."appraisal_cycles" x where x."id" = close_appraisal_cycle.cycle_id for update;
   if not found then
+    raise exception 'no such review cycle' using errcode = 'P0002', hint = 'APPRAISALS_CYCLE_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_cycle."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_cycle."tenant_id", 'appraisals.read'), false)))) then
     raise exception 'no such review cycle' using errcode = 'P0002', hint = 'APPRAISALS_CYCLE_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_cycle."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_cycle."tenant_id", 'appraisals.manage'), false))) then
@@ -3603,6 +3668,9 @@ begin
   end if;
   select * into v_review from "app_private"."appraisal_reviews" x where x."id" = submit_appraisal_review.review_id for update;
   if not found then
+    raise exception 'no such review' using errcode = 'P0002', hint = 'APPRAISALS_REVIEW_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_review."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_review."tenant_id", 'appraisals.read'), false))) and not "app_private"."appraisal_review_hidden"(v_review."id")) or v_review."reviewer_id" = auth.uid(), false)) then
     raise exception 'no such review' using errcode = 'P0002', hint = 'APPRAISALS_REVIEW_NOT_FOUND';
   end if;
   select * into v_row from "app_private"."appraisals" x where x."id" = v_review."appraisal_id" for update;
@@ -3723,6 +3791,10 @@ begin
   if not found then
     raise exception 'no such appraisal' using errcode = 'P0002', hint = 'APPRAISALS_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'appraisals.read'), false))) or (v_row."appraisee_id" = auth.uid()
+    or exists (select 1 from "app_private"."appraisal_reviews" z where z."appraisal_id" = v_row."id" and z."reviewer_id" = auth.uid())), false)) then
+    raise exception 'no such appraisal' using errcode = 'P0002', hint = 'APPRAISALS_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'appraisals.manage'), false))) then
     raise exception 'not allowed to calibrate appraisals' using errcode = '42501', hint = 'APPRAISALS_FORBIDDEN';
   end if;
@@ -3775,6 +3847,10 @@ begin
   end if;
   select * into v_row from "app_private"."appraisals" x where x."id" = calibrate_appraisal_competencies.appraisal_id for update;
   if not found then
+    raise exception 'no such appraisal' using errcode = 'P0002', hint = 'APPRAISALS_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'appraisals.read'), false))) or (v_row."appraisee_id" = auth.uid()
+    or exists (select 1 from "app_private"."appraisal_reviews" z where z."appraisal_id" = v_row."id" and z."reviewer_id" = auth.uid())), false)) then
     raise exception 'no such appraisal' using errcode = 'P0002', hint = 'APPRAISALS_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'appraisals.manage'), false))) then
@@ -3834,6 +3910,10 @@ begin
   end if;
   select * into v_row from "app_private"."appraisals" x where x."id" = set_appraisal_goals.appraisal_id for update;
   if not found then
+    raise exception 'no such appraisal' using errcode = 'P0002', hint = 'APPRAISALS_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'appraisals.read'), false))) or (v_row."appraisee_id" = auth.uid()
+    or exists (select 1 from "app_private"."appraisal_reviews" z where z."appraisal_id" = v_row."id" and z."reviewer_id" = auth.uid())), false)) then
     raise exception 'no such appraisal' using errcode = 'P0002', hint = 'APPRAISALS_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'appraisals.manage'), false))) then
@@ -3922,7 +4002,7 @@ begin
         and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
-        and ((v_all and not coalesce(nullif(coalesce(v_filters #>> '{mine,0}', v_filters ->> 'mine'), '') = 'true', false)) or (x."appraisee_id" = auth.uid()
+        and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "app_private"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
       limit v_total_cap + 1
     )
@@ -3941,7 +4021,7 @@ begin
         and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
-        and ((v_all and not coalesce(nullif(coalesce(v_filters #>> '{mine,0}', v_filters ->> 'mine'), '') = 'true', false)) or (x."appraisee_id" = auth.uid()
+        and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "app_private"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
       limit v_total_cap + 1
     ) c;
@@ -3969,7 +4049,7 @@ begin
         and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
-        and ((v_all and not coalesce(nullif(coalesce(v_filters #>> '{mine,0}', v_filters ->> 'mine'), '') = 'true', false)) or (x."appraisee_id" = auth.uid()
+        and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "app_private"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -3992,7 +4072,7 @@ begin
         and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
-        and ((v_all and not coalesce(nullif(coalesce(v_filters #>> '{mine,0}', v_filters ->> 'mine'), '') = 'true', false)) or (x."appraisee_id" = auth.uid()
+        and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "app_private"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
@@ -4015,7 +4095,7 @@ begin
         and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
-        and ((v_all and not coalesce(nullif(coalesce(v_filters #>> '{mine,0}', v_filters ->> 'mine'), '') = 'true', false)) or (x."appraisee_id" = auth.uid()
+        and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "app_private"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -4038,7 +4118,7 @@ begin
         and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
-        and ((v_all and not coalesce(nullif(coalesce(v_filters #>> '{mine,0}', v_filters ->> 'mine'), '') = 'true', false)) or (x."appraisee_id" = auth.uid()
+        and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "app_private"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
@@ -4061,7 +4141,7 @@ begin
         and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
-        and ((v_all and not coalesce(nullif(coalesce(v_filters #>> '{mine,0}', v_filters ->> 'mine'), '') = 'true', false)) or (x."appraisee_id" = auth.uid()
+        and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "app_private"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
         and (v_after is null or (coalesce(x."calibrated_rating"::numeric, x."rating", -1), x."id") > ((v_after ->> 0)::numeric, (v_after ->> 1)::uuid))
       order by coalesce(x."calibrated_rating"::numeric, x."rating", -1) asc, x."id" asc
@@ -4084,7 +4164,7 @@ begin
         and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
-        and ((v_all and not coalesce(nullif(coalesce(v_filters #>> '{mine,0}', v_filters ->> 'mine'), '') = 'true', false)) or (x."appraisee_id" = auth.uid()
+        and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "app_private"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
         and (v_after is null or (coalesce(x."calibrated_rating"::numeric, x."rating", -1) <= (v_after ->> 0)::numeric and ((coalesce(x."calibrated_rating"::numeric, x."rating", -1) < (v_after ->> 0)::numeric) or (coalesce(x."calibrated_rating"::numeric, x."rating", -1) = (v_after ->> 0)::numeric and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."calibrated_rating"::numeric, x."rating", -1) desc, x."id" asc
@@ -4102,7 +4182,7 @@ begin
         and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
-        and ((v_all and not coalesce(nullif(coalesce(v_filters #>> '{mine,0}', v_filters ->> 'mine'), '') = 'true', false)) or (x."appraisee_id" = auth.uid()
+        and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "app_private"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
       limit v_total_cap + 1
     ) c;
@@ -4137,6 +4217,10 @@ begin
   end if;
   select * into v_row from "app_private"."appraisals" x where x."id" = sign_off_appraisal.appraisal_id for update;
   if not found then
+    raise exception 'no such appraisal' using errcode = 'P0002', hint = 'APPRAISALS_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'appraisals.read'), false))) or (v_row."appraisee_id" = auth.uid()
+    or exists (select 1 from "app_private"."appraisal_reviews" z where z."appraisal_id" = v_row."id" and z."reviewer_id" = auth.uid())), false)) then
     raise exception 'no such appraisal' using errcode = 'P0002', hint = 'APPRAISALS_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'appraisals.manage'), false))) then
@@ -4291,7 +4375,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_166_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block appraisals@1 managed
--- @bsb-hash sha256:334574bfa9a5296c348c07f0ff355ac5367de95842f30d238a5f5b50170f9fac
+-- @bsb-hash sha256:8ca985fc6a1de88507af4b6987f8617198e02e7be328b4cefba2e05344be96df
 -- Performance appraisals: review cycles that can follow an enrollment program and carry a rubric of weighted competencies, one appraisal per person with self, peer and manager reviews, anonymous peer reviewers, goals, calibration sessions that keep their reason, and sign-off through approvals.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4301,42 +4385,6 @@ on conflict (name) do update
 -- when the cycle has a rubric, peer reviewers hidden when it says so),
 -- calibration sessions that keep their reason, and sign-off through approvals. Cycles follow an enrollment
 -- program when you name one.
-
-
--- Whether the caller must not learn who wrote a review: a peer review in a
--- cycle that hides peer reviewers, unless the caller wrote it. Read policies use
--- it, so it is granted to signed-in users.
-create or replace function "better_supabase"."appraisal_review_hidden"(review_id uuid)
-returns boolean
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
-#variable_conflict use_variable
-declare
-  v_review "better_supabase"."appraisal_reviews";
-  v_row "better_supabase"."appraisals";
-  v_mode text;
-begin
-  select * into v_review from "better_supabase"."appraisal_reviews" x where x."id" = appraisal_review_hidden.review_id;
-  if not found then
-    return true;
-  end if;
-  if v_review."kind" <> 'peer' or v_review."reviewer_id" is not distinct from auth.uid() or coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
-    return false;
-  end if;
-  select * into v_row from "better_supabase"."appraisals" x where x."id" = v_review."appraisal_id";
-  select x."anonymity" into v_mode from "better_supabase"."appraisal_cycles" x where x."id" = v_row."cycle_id";
-  return case v_mode
-    when 'none' then false
-    when 'subject' then coalesce(v_row."appraisee_id" = auth.uid(), false)
-    else true
-  end;
-end;
-$$;
-revoke execute on function "better_supabase"."appraisal_review_hidden"(uuid) from public, anon;
-grant execute on function "better_supabase"."appraisal_review_hidden"(uuid) to authenticated, service_role;
 
 create table "better_supabase"."appraisal_cycles" (
   "id" uuid primary key default gen_random_uuid(),
@@ -4427,6 +4475,42 @@ alter table "better_supabase"."appraisal_reviews" enable row level security;
 revoke all on "better_supabase"."appraisal_reviews" from public, anon, authenticated;
 grant select on "better_supabase"."appraisal_reviews" to authenticated;
 grant all on "better_supabase"."appraisal_reviews" to service_role;
+
+-- Whether the caller must not learn who wrote a review: a peer review in a
+-- cycle that hides peer reviewers, unless the caller wrote it. Read policies use
+-- it, so it is granted to signed-in users.
+create or replace function "better_supabase"."appraisal_review_hidden"(review_id uuid)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_review "better_supabase"."appraisal_reviews";
+  v_row "better_supabase"."appraisals";
+  v_mode text;
+begin
+  select * into v_review from "better_supabase"."appraisal_reviews" x where x."id" = appraisal_review_hidden.review_id;
+  if not found then
+    return true;
+  end if;
+  if v_review."kind" <> 'peer' or v_review."reviewer_id" is not distinct from auth.uid() or coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    return false;
+  end if;
+  select * into v_row from "better_supabase"."appraisals" x where x."id" = v_review."appraisal_id";
+  select x."anonymity" into v_mode from "better_supabase"."appraisal_cycles" x where x."id" = v_row."cycle_id";
+  return case v_mode
+    when 'none' then false
+    when 'subject' then coalesce(v_row."appraisee_id" = auth.uid(), false)
+    else true
+  end;
+end;
+$$;
+revoke execute on function "better_supabase"."appraisal_review_hidden"(uuid) from public, anon;
+grant execute on function "better_supabase"."appraisal_review_hidden"(uuid) to authenticated, service_role;
+
 create policy bsb_appraisal_reviews_read on "better_supabase"."appraisal_reviews"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))) and not "better_supabase"."appraisal_review_hidden"("id"));
@@ -4626,6 +4710,9 @@ begin
   if not found then
     raise exception 'no such review cycle' using errcode = 'P0002', hint = 'APPRAISALS_CYCLE_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_cycle."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_cycle."tenant_id", 'appraisals.read'), false)))) then
+    raise exception 'no such review cycle' using errcode = 'P0002', hint = 'APPRAISALS_CYCLE_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_cycle."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_cycle."tenant_id", 'appraisals.manage'), false))) then
     raise exception 'not allowed to manage review cycles' using errcode = '42501', hint = 'APPRAISALS_FORBIDDEN';
   end if;
@@ -4813,6 +4900,9 @@ begin
   if not found then
     raise exception 'no such review cycle' using errcode = 'P0002', hint = 'APPRAISALS_CYCLE_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_cycle."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_cycle."tenant_id", 'appraisals.read'), false)))) then
+    raise exception 'no such review cycle' using errcode = 'P0002', hint = 'APPRAISALS_CYCLE_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_cycle."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_cycle."tenant_id", 'appraisals.manage'), false))) then
     raise exception 'not allowed to manage review cycles' using errcode = '42501', hint = 'APPRAISALS_FORBIDDEN';
   end if;
@@ -4891,6 +4981,9 @@ begin
   end if;
   select * into v_cycle from "better_supabase"."appraisal_cycles" x where x."id" = close_appraisal_cycle.cycle_id for update;
   if not found then
+    raise exception 'no such review cycle' using errcode = 'P0002', hint = 'APPRAISALS_CYCLE_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_cycle."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_cycle."tenant_id", 'appraisals.read'), false)))) then
     raise exception 'no such review cycle' using errcode = 'P0002', hint = 'APPRAISALS_CYCLE_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_cycle."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_cycle."tenant_id", 'appraisals.manage'), false))) then
@@ -4972,6 +5065,9 @@ begin
   end if;
   select * into v_review from "better_supabase"."appraisal_reviews" x where x."id" = submit_appraisal_review.review_id for update;
   if not found then
+    raise exception 'no such review' using errcode = 'P0002', hint = 'APPRAISALS_REVIEW_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_review."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_review."tenant_id", 'appraisals.read'), false))) and not "better_supabase"."appraisal_review_hidden"(v_review."id")) or v_review."reviewer_id" = auth.uid(), false)) then
     raise exception 'no such review' using errcode = 'P0002', hint = 'APPRAISALS_REVIEW_NOT_FOUND';
   end if;
   select * into v_row from "better_supabase"."appraisals" x where x."id" = v_review."appraisal_id" for update;
@@ -5092,6 +5188,10 @@ begin
   if not found then
     raise exception 'no such appraisal' using errcode = 'P0002', hint = 'APPRAISALS_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'appraisals.read'), false))) or (v_row."appraisee_id" = auth.uid()
+    or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = v_row."id" and z."reviewer_id" = auth.uid())), false)) then
+    raise exception 'no such appraisal' using errcode = 'P0002', hint = 'APPRAISALS_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'appraisals.manage'), false))) then
     raise exception 'not allowed to calibrate appraisals' using errcode = '42501', hint = 'APPRAISALS_FORBIDDEN';
   end if;
@@ -5144,6 +5244,10 @@ begin
   end if;
   select * into v_row from "better_supabase"."appraisals" x where x."id" = calibrate_appraisal_competencies.appraisal_id for update;
   if not found then
+    raise exception 'no such appraisal' using errcode = 'P0002', hint = 'APPRAISALS_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'appraisals.read'), false))) or (v_row."appraisee_id" = auth.uid()
+    or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = v_row."id" and z."reviewer_id" = auth.uid())), false)) then
     raise exception 'no such appraisal' using errcode = 'P0002', hint = 'APPRAISALS_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'appraisals.manage'), false))) then
@@ -5203,6 +5307,10 @@ begin
   end if;
   select * into v_row from "better_supabase"."appraisals" x where x."id" = set_appraisal_goals.appraisal_id for update;
   if not found then
+    raise exception 'no such appraisal' using errcode = 'P0002', hint = 'APPRAISALS_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'appraisals.read'), false))) or (v_row."appraisee_id" = auth.uid()
+    or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = v_row."id" and z."reviewer_id" = auth.uid())), false)) then
     raise exception 'no such appraisal' using errcode = 'P0002', hint = 'APPRAISALS_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'appraisals.manage'), false))) then
@@ -5291,7 +5399,7 @@ begin
         and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
-        and ((v_all and not coalesce(nullif(coalesce(v_filters #>> '{mine,0}', v_filters ->> 'mine'), '') = 'true', false)) or (x."appraisee_id" = auth.uid()
+        and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
       limit v_total_cap + 1
     )
@@ -5310,7 +5418,7 @@ begin
         and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
-        and ((v_all and not coalesce(nullif(coalesce(v_filters #>> '{mine,0}', v_filters ->> 'mine'), '') = 'true', false)) or (x."appraisee_id" = auth.uid()
+        and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
       limit v_total_cap + 1
     ) c;
@@ -5338,7 +5446,7 @@ begin
         and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
-        and ((v_all and not coalesce(nullif(coalesce(v_filters #>> '{mine,0}', v_filters ->> 'mine'), '') = 'true', false)) or (x."appraisee_id" = auth.uid()
+        and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -5361,7 +5469,7 @@ begin
         and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
-        and ((v_all and not coalesce(nullif(coalesce(v_filters #>> '{mine,0}', v_filters ->> 'mine'), '') = 'true', false)) or (x."appraisee_id" = auth.uid()
+        and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
@@ -5384,7 +5492,7 @@ begin
         and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
-        and ((v_all and not coalesce(nullif(coalesce(v_filters #>> '{mine,0}', v_filters ->> 'mine'), '') = 'true', false)) or (x."appraisee_id" = auth.uid()
+        and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -5407,7 +5515,7 @@ begin
         and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
-        and ((v_all and not coalesce(nullif(coalesce(v_filters #>> '{mine,0}', v_filters ->> 'mine'), '') = 'true', false)) or (x."appraisee_id" = auth.uid()
+        and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
@@ -5430,7 +5538,7 @@ begin
         and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
-        and ((v_all and not coalesce(nullif(coalesce(v_filters #>> '{mine,0}', v_filters ->> 'mine'), '') = 'true', false)) or (x."appraisee_id" = auth.uid()
+        and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
         and (v_after is null or (coalesce(x."calibrated_rating"::numeric, x."rating", -1), x."id") > ((v_after ->> 0)::numeric, (v_after ->> 1)::uuid))
       order by coalesce(x."calibrated_rating"::numeric, x."rating", -1) asc, x."id" asc
@@ -5453,7 +5561,7 @@ begin
         and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
-        and ((v_all and not coalesce(nullif(coalesce(v_filters #>> '{mine,0}', v_filters ->> 'mine'), '') = 'true', false)) or (x."appraisee_id" = auth.uid()
+        and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
         and (v_after is null or (coalesce(x."calibrated_rating"::numeric, x."rating", -1) <= (v_after ->> 0)::numeric and ((coalesce(x."calibrated_rating"::numeric, x."rating", -1) < (v_after ->> 0)::numeric) or (coalesce(x."calibrated_rating"::numeric, x."rating", -1) = (v_after ->> 0)::numeric and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."calibrated_rating"::numeric, x."rating", -1) desc, x."id" asc
@@ -5471,7 +5579,7 @@ begin
         and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
-        and ((v_all and not coalesce(nullif(coalesce(v_filters #>> '{mine,0}', v_filters ->> 'mine'), '') = 'true', false)) or (x."appraisee_id" = auth.uid()
+        and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
       limit v_total_cap + 1
     ) c;
@@ -5506,6 +5614,10 @@ begin
   end if;
   select * into v_row from "better_supabase"."appraisals" x where x."id" = sign_off_appraisal.appraisal_id for update;
   if not found then
+    raise exception 'no such appraisal' using errcode = 'P0002', hint = 'APPRAISALS_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'appraisals.read'), false))) or (v_row."appraisee_id" = auth.uid()
+    or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = v_row."id" and z."reviewer_id" = auth.uid())), false)) then
     raise exception 'no such appraisal' using errcode = 'P0002', hint = 'APPRAISALS_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'appraisals.manage'), false))) then
@@ -5785,7 +5897,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_166_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block appraisals@1 managed
--- @bsb-hash sha256:2be553442b22dc670a09e58b561cf916d35a24b749d9ba3454734ca074f3014e
+-- @bsb-hash sha256:187758da278f9e12cf23e33ee088613c4a04a890fbfb7fd511f31b746cd11840
 -- Performance appraisals: review cycles that can follow an enrollment program and carry a rubric of weighted competencies, one appraisal per person with self, peer and manager reviews, anonymous peer reviewers, goals, calibration sessions that keep their reason, and sign-off through approvals.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5795,42 +5907,6 @@ on conflict (name) do update
 -- when the cycle has a rubric, peer reviewers hidden when it says so),
 -- calibration sessions that keep their reason, and sign-off through approvals. Cycles follow an enrollment
 -- program when you name one.
-
-
--- Whether the caller must not learn who wrote a review: a peer review in a
--- cycle that hides peer reviewers, unless the caller wrote it. Read policies use
--- it, so it is granted to signed-in users.
-create or replace function "better_supabase"."appraisal_review_hidden"(review_id uuid)
-returns boolean
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
-#variable_conflict use_variable
-declare
-  v_review "better_supabase"."appraisal_reviews";
-  v_row "better_supabase"."appraisals";
-  v_mode text;
-begin
-  select * into v_review from "better_supabase"."appraisal_reviews" x where x."id" = appraisal_review_hidden.review_id;
-  if not found then
-    return true;
-  end if;
-  if v_review."kind" <> 'peer' or v_review."reviewer_id" is not distinct from auth.uid() or coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
-    return false;
-  end if;
-  select * into v_row from "better_supabase"."appraisals" x where x."id" = v_review."appraisal_id";
-  select x."anonymity" into v_mode from "better_supabase"."appraisal_cycles" x where x."id" = v_row."cycle_id";
-  return case v_mode
-    when 'none' then false
-    when 'subject' then coalesce(v_row."appraisee_id" = auth.uid(), false)
-    else true
-  end;
-end;
-$$;
-revoke execute on function "better_supabase"."appraisal_review_hidden"(uuid) from public, anon;
-grant execute on function "better_supabase"."appraisal_review_hidden"(uuid) to authenticated, service_role;
 
 -- better_supabase.appraisal_cycles is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."appraisal_cycles" add column if not exists "id" uuid default gen_random_uuid();
@@ -5897,6 +5973,42 @@ create index if not exists "appraisal_reviews_reviewer_idx" on "better_supabase"
 alter table "better_supabase"."appraisal_reviews" enable row level security;
 grant select on "better_supabase"."appraisal_reviews" to authenticated;
 grant all on "better_supabase"."appraisal_reviews" to service_role;
+
+-- Whether the caller must not learn who wrote a review: a peer review in a
+-- cycle that hides peer reviewers, unless the caller wrote it. Read policies use
+-- it, so it is granted to signed-in users.
+create or replace function "better_supabase"."appraisal_review_hidden"(review_id uuid)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_review "better_supabase"."appraisal_reviews";
+  v_row "better_supabase"."appraisals";
+  v_mode text;
+begin
+  select * into v_review from "better_supabase"."appraisal_reviews" x where x."id" = appraisal_review_hidden.review_id;
+  if not found then
+    return true;
+  end if;
+  if v_review."kind" <> 'peer' or v_review."reviewer_id" is not distinct from auth.uid() or coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    return false;
+  end if;
+  select * into v_row from "better_supabase"."appraisals" x where x."id" = v_review."appraisal_id";
+  select x."anonymity" into v_mode from "better_supabase"."appraisal_cycles" x where x."id" = v_row."cycle_id";
+  return case v_mode
+    when 'none' then false
+    when 'subject' then coalesce(v_row."appraisee_id" = auth.uid(), false)
+    else true
+  end;
+end;
+$$;
+revoke execute on function "better_supabase"."appraisal_review_hidden"(uuid) from public, anon;
+grant execute on function "better_supabase"."appraisal_review_hidden"(uuid) to authenticated, service_role;
+
 create policy bsb_appraisal_reviews_read on "better_supabase"."appraisal_reviews"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))) and not "better_supabase"."appraisal_review_hidden"("id"));
@@ -6076,6 +6188,9 @@ declare
 begin
   select * into v_cycle from "better_supabase"."appraisal_cycles" x where x."id" = set_appraisal_competencies.cycle_id for update;
   if not found then
+    raise exception 'no such review cycle' using errcode = 'P0002', hint = 'APPRAISALS_CYCLE_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_cycle."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_cycle."tenant_id", 'appraisals.read'), false)))) then
     raise exception 'no such review cycle' using errcode = 'P0002', hint = 'APPRAISALS_CYCLE_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_cycle."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_cycle."tenant_id", 'appraisals.manage'), false))) then
@@ -6265,6 +6380,9 @@ begin
   if not found then
     raise exception 'no such review cycle' using errcode = 'P0002', hint = 'APPRAISALS_CYCLE_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_cycle."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_cycle."tenant_id", 'appraisals.read'), false)))) then
+    raise exception 'no such review cycle' using errcode = 'P0002', hint = 'APPRAISALS_CYCLE_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_cycle."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_cycle."tenant_id", 'appraisals.manage'), false))) then
     raise exception 'not allowed to manage review cycles' using errcode = '42501', hint = 'APPRAISALS_FORBIDDEN';
   end if;
@@ -6343,6 +6461,9 @@ begin
   end if;
   select * into v_cycle from "better_supabase"."appraisal_cycles" x where x."id" = close_appraisal_cycle.cycle_id for update;
   if not found then
+    raise exception 'no such review cycle' using errcode = 'P0002', hint = 'APPRAISALS_CYCLE_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_cycle."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_cycle."tenant_id", 'appraisals.read'), false)))) then
     raise exception 'no such review cycle' using errcode = 'P0002', hint = 'APPRAISALS_CYCLE_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_cycle."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_cycle."tenant_id", 'appraisals.manage'), false))) then
@@ -6424,6 +6545,9 @@ begin
   end if;
   select * into v_review from "better_supabase"."appraisal_reviews" x where x."id" = submit_appraisal_review.review_id for update;
   if not found then
+    raise exception 'no such review' using errcode = 'P0002', hint = 'APPRAISALS_REVIEW_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_review."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_review."tenant_id", 'appraisals.read'), false))) and not "better_supabase"."appraisal_review_hidden"(v_review."id")) or v_review."reviewer_id" = auth.uid(), false)) then
     raise exception 'no such review' using errcode = 'P0002', hint = 'APPRAISALS_REVIEW_NOT_FOUND';
   end if;
   select * into v_row from "better_supabase"."appraisals" x where x."id" = v_review."appraisal_id" for update;
@@ -6544,6 +6668,10 @@ begin
   if not found then
     raise exception 'no such appraisal' using errcode = 'P0002', hint = 'APPRAISALS_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'appraisals.read'), false))) or (v_row."appraisee_id" = auth.uid()
+    or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = v_row."id" and z."reviewer_id" = auth.uid())), false)) then
+    raise exception 'no such appraisal' using errcode = 'P0002', hint = 'APPRAISALS_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'appraisals.manage'), false))) then
     raise exception 'not allowed to calibrate appraisals' using errcode = '42501', hint = 'APPRAISALS_FORBIDDEN';
   end if;
@@ -6596,6 +6724,10 @@ begin
   end if;
   select * into v_row from "better_supabase"."appraisals" x where x."id" = calibrate_appraisal_competencies.appraisal_id for update;
   if not found then
+    raise exception 'no such appraisal' using errcode = 'P0002', hint = 'APPRAISALS_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'appraisals.read'), false))) or (v_row."appraisee_id" = auth.uid()
+    or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = v_row."id" and z."reviewer_id" = auth.uid())), false)) then
     raise exception 'no such appraisal' using errcode = 'P0002', hint = 'APPRAISALS_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'appraisals.manage'), false))) then
@@ -6655,6 +6787,10 @@ begin
   end if;
   select * into v_row from "better_supabase"."appraisals" x where x."id" = set_appraisal_goals.appraisal_id for update;
   if not found then
+    raise exception 'no such appraisal' using errcode = 'P0002', hint = 'APPRAISALS_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'appraisals.read'), false))) or (v_row."appraisee_id" = auth.uid()
+    or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = v_row."id" and z."reviewer_id" = auth.uid())), false)) then
     raise exception 'no such appraisal' using errcode = 'P0002', hint = 'APPRAISALS_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'appraisals.manage'), false))) then
@@ -6743,7 +6879,7 @@ begin
         and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
-        and ((v_all and not coalesce(nullif(coalesce(v_filters #>> '{mine,0}', v_filters ->> 'mine'), '') = 'true', false)) or (x."appraisee_id" = auth.uid()
+        and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
       limit v_total_cap + 1
     )
@@ -6762,7 +6898,7 @@ begin
         and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
-        and ((v_all and not coalesce(nullif(coalesce(v_filters #>> '{mine,0}', v_filters ->> 'mine'), '') = 'true', false)) or (x."appraisee_id" = auth.uid()
+        and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
       limit v_total_cap + 1
     ) c;
@@ -6790,7 +6926,7 @@ begin
         and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
-        and ((v_all and not coalesce(nullif(coalesce(v_filters #>> '{mine,0}', v_filters ->> 'mine'), '') = 'true', false)) or (x."appraisee_id" = auth.uid()
+        and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -6813,7 +6949,7 @@ begin
         and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
-        and ((v_all and not coalesce(nullif(coalesce(v_filters #>> '{mine,0}', v_filters ->> 'mine'), '') = 'true', false)) or (x."appraisee_id" = auth.uid()
+        and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
@@ -6836,7 +6972,7 @@ begin
         and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
-        and ((v_all and not coalesce(nullif(coalesce(v_filters #>> '{mine,0}', v_filters ->> 'mine'), '') = 'true', false)) or (x."appraisee_id" = auth.uid()
+        and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -6859,7 +6995,7 @@ begin
         and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
-        and ((v_all and not coalesce(nullif(coalesce(v_filters #>> '{mine,0}', v_filters ->> 'mine'), '') = 'true', false)) or (x."appraisee_id" = auth.uid()
+        and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
@@ -6882,7 +7018,7 @@ begin
         and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
-        and ((v_all and not coalesce(nullif(coalesce(v_filters #>> '{mine,0}', v_filters ->> 'mine'), '') = 'true', false)) or (x."appraisee_id" = auth.uid()
+        and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
         and (v_after is null or (coalesce(x."calibrated_rating"::numeric, x."rating", -1), x."id") > ((v_after ->> 0)::numeric, (v_after ->> 1)::uuid))
       order by coalesce(x."calibrated_rating"::numeric, x."rating", -1) asc, x."id" asc
@@ -6905,7 +7041,7 @@ begin
         and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
-        and ((v_all and not coalesce(nullif(coalesce(v_filters #>> '{mine,0}', v_filters ->> 'mine'), '') = 'true', false)) or (x."appraisee_id" = auth.uid()
+        and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
         and (v_after is null or (coalesce(x."calibrated_rating"::numeric, x."rating", -1) <= (v_after ->> 0)::numeric and ((coalesce(x."calibrated_rating"::numeric, x."rating", -1) < (v_after ->> 0)::numeric) or (coalesce(x."calibrated_rating"::numeric, x."rating", -1) = (v_after ->> 0)::numeric and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."calibrated_rating"::numeric, x."rating", -1) desc, x."id" asc
@@ -6923,7 +7059,7 @@ begin
         and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
-        and ((v_all and not coalesce(nullif(coalesce(v_filters #>> '{mine,0}', v_filters ->> 'mine'), '') = 'true', false)) or (x."appraisee_id" = auth.uid()
+        and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
       limit v_total_cap + 1
     ) c;
@@ -6958,6 +7094,10 @@ begin
   end if;
   select * into v_row from "better_supabase"."appraisals" x where x."id" = sign_off_appraisal.appraisal_id for update;
   if not found then
+    raise exception 'no such appraisal' using errcode = 'P0002', hint = 'APPRAISALS_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'appraisals.read'), false))) or (v_row."appraisee_id" = auth.uid()
+    or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = v_row."id" and z."reviewer_id" = auth.uid())), false)) then
     raise exception 'no such appraisal' using errcode = 'P0002', hint = 'APPRAISALS_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'appraisals.manage'), false))) then
@@ -7112,7 +7252,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_166_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block appraisals@1 managed
--- @bsb-hash sha256:44fe3372c3bcedc9c510ad863f89da272919d0237b26f7ac93db5927c5772b4f
+-- @bsb-hash sha256:7f55aec7b4c97d7ba570f3bffaa4bea54e5c8d942a41c01c392dc28ef6498aa0
 -- Performance appraisals: review cycles that can follow an enrollment program and carry a rubric of weighted competencies, one appraisal per person with self, peer and manager reviews, anonymous peer reviewers, goals, calibration sessions that keep their reason, and sign-off through approvals.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7122,42 +7262,6 @@ on conflict (name) do update
 -- when the cycle has a rubric, peer reviewers hidden when it says so),
 -- calibration sessions that keep their reason, and sign-off through approvals. Cycles follow an enrollment
 -- program when you name one.
-
-
--- Whether the caller must not learn who wrote a review: a peer review in a
--- cycle that hides peer reviewers, unless the caller wrote it. Read policies use
--- it, so it is granted to signed-in users.
-create or replace function "better_supabase"."appraisal_review_hidden"(review_id uuid)
-returns boolean
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
-#variable_conflict use_variable
-declare
-  v_review "better_supabase"."appraisal_reviews";
-  v_row "better_supabase"."appraisals";
-  v_mode text;
-begin
-  select * into v_review from "better_supabase"."appraisal_reviews" x where x."id" = appraisal_review_hidden.review_id;
-  if not found then
-    return true;
-  end if;
-  if v_review."kind" <> 'peer' or v_review."reviewer_id" is not distinct from auth.uid() or coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
-    return false;
-  end if;
-  select * into v_row from "better_supabase"."appraisals" x where x."id" = v_review."appraisal_id";
-  select x."anonymity" into v_mode from "better_supabase"."appraisal_cycles" x where x."id" = v_row."cycle_id";
-  return case v_mode
-    when 'none' then false
-    when 'subject' then coalesce(v_row."appraisee_id" = auth.uid(), false)
-    else true
-  end;
-end;
-$$;
-revoke execute on function "better_supabase"."appraisal_review_hidden"(uuid) from public, anon;
-grant execute on function "better_supabase"."appraisal_review_hidden"(uuid) to authenticated, service_role;
 
 create table "better_supabase"."appraisal_cycles" (
   "id" uuid primary key default gen_random_uuid(),
@@ -7248,6 +7352,42 @@ alter table "better_supabase"."appraisal_reviews" enable row level security;
 revoke all on "better_supabase"."appraisal_reviews" from public, anon, authenticated;
 grant select on "better_supabase"."appraisal_reviews" to authenticated;
 grant all on "better_supabase"."appraisal_reviews" to service_role;
+
+-- Whether the caller must not learn who wrote a review: a peer review in a
+-- cycle that hides peer reviewers, unless the caller wrote it. Read policies use
+-- it, so it is granted to signed-in users.
+create or replace function "better_supabase"."appraisal_review_hidden"(review_id uuid)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_review "better_supabase"."appraisal_reviews";
+  v_row "better_supabase"."appraisals";
+  v_mode text;
+begin
+  select * into v_review from "better_supabase"."appraisal_reviews" x where x."id" = appraisal_review_hidden.review_id;
+  if not found then
+    return true;
+  end if;
+  if v_review."kind" <> 'peer' or v_review."reviewer_id" is not distinct from auth.uid() or coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    return false;
+  end if;
+  select * into v_row from "better_supabase"."appraisals" x where x."id" = v_review."appraisal_id";
+  select x."anonymity" into v_mode from "better_supabase"."appraisal_cycles" x where x."id" = v_row."cycle_id";
+  return case v_mode
+    when 'none' then false
+    when 'subject' then coalesce(v_row."appraisee_id" = auth.uid(), false)
+    else true
+  end;
+end;
+$$;
+revoke execute on function "better_supabase"."appraisal_review_hidden"(uuid) from public, anon;
+grant execute on function "better_supabase"."appraisal_review_hidden"(uuid) to authenticated, service_role;
+
 create policy bsb_appraisal_reviews_read on "better_supabase"."appraisal_reviews"
   for select to authenticated
   using ("org_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))) and not "better_supabase"."appraisal_review_hidden"("id"));
@@ -7447,6 +7587,9 @@ begin
   if not found then
     raise exception 'no such review cycle' using errcode = 'P0002', hint = 'APPRAISALS_CYCLE_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_cycle."org_id" is not null and coalesce(better_supabase.can('tenant', v_cycle."org_id", 'appraisals.read'), false)))) then
+    raise exception 'no such review cycle' using errcode = 'P0002', hint = 'APPRAISALS_CYCLE_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_cycle."org_id" is not null and coalesce(better_supabase.can('tenant', v_cycle."org_id", 'appraisals.manage'), false))) then
     raise exception 'not allowed to manage review cycles' using errcode = '42501', hint = 'APPRAISALS_FORBIDDEN';
   end if;
@@ -7634,6 +7777,9 @@ begin
   if not found then
     raise exception 'no such review cycle' using errcode = 'P0002', hint = 'APPRAISALS_CYCLE_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_cycle."org_id" is not null and coalesce(better_supabase.can('tenant', v_cycle."org_id", 'appraisals.read'), false)))) then
+    raise exception 'no such review cycle' using errcode = 'P0002', hint = 'APPRAISALS_CYCLE_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_cycle."org_id" is not null and coalesce(better_supabase.can('tenant', v_cycle."org_id", 'appraisals.manage'), false))) then
     raise exception 'not allowed to manage review cycles' using errcode = '42501', hint = 'APPRAISALS_FORBIDDEN';
   end if;
@@ -7712,6 +7858,9 @@ begin
   end if;
   select * into v_cycle from "better_supabase"."appraisal_cycles" x where x."id" = close_appraisal_cycle.cycle_id for update;
   if not found then
+    raise exception 'no such review cycle' using errcode = 'P0002', hint = 'APPRAISALS_CYCLE_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_cycle."org_id" is not null and coalesce(better_supabase.can('tenant', v_cycle."org_id", 'appraisals.read'), false)))) then
     raise exception 'no such review cycle' using errcode = 'P0002', hint = 'APPRAISALS_CYCLE_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_cycle."org_id" is not null and coalesce(better_supabase.can('tenant', v_cycle."org_id", 'appraisals.manage'), false))) then
@@ -7793,6 +7942,9 @@ begin
   end if;
   select * into v_review from "better_supabase"."appraisal_reviews" x where x."id" = submit_appraisal_review.review_id for update;
   if not found then
+    raise exception 'no such review' using errcode = 'P0002', hint = 'APPRAISALS_REVIEW_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_review."org_id" is not null and coalesce(better_supabase.can('tenant', v_review."org_id", 'appraisals.read'), false))) and not "better_supabase"."appraisal_review_hidden"(v_review."id")) or v_review."reviewer_id" = auth.uid(), false)) then
     raise exception 'no such review' using errcode = 'P0002', hint = 'APPRAISALS_REVIEW_NOT_FOUND';
   end if;
   select * into v_row from "better_supabase"."appraisals" x where x."id" = v_review."appraisal_id" for update;
@@ -7913,6 +8065,10 @@ begin
   if not found then
     raise exception 'no such appraisal' using errcode = 'P0002', hint = 'APPRAISALS_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."org_id" is not null and coalesce(better_supabase.can('tenant', v_row."org_id", 'appraisals.read'), false))) or (v_row."appraisee_id" = auth.uid()
+    or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = v_row."id" and z."reviewer_id" = auth.uid())), false)) then
+    raise exception 'no such appraisal' using errcode = 'P0002', hint = 'APPRAISALS_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."org_id" is not null and coalesce(better_supabase.can('tenant', v_row."org_id", 'appraisals.manage'), false))) then
     raise exception 'not allowed to calibrate appraisals' using errcode = '42501', hint = 'APPRAISALS_FORBIDDEN';
   end if;
@@ -7965,6 +8121,10 @@ begin
   end if;
   select * into v_row from "better_supabase"."appraisals" x where x."id" = calibrate_appraisal_competencies.appraisal_id for update;
   if not found then
+    raise exception 'no such appraisal' using errcode = 'P0002', hint = 'APPRAISALS_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."org_id" is not null and coalesce(better_supabase.can('tenant', v_row."org_id", 'appraisals.read'), false))) or (v_row."appraisee_id" = auth.uid()
+    or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = v_row."id" and z."reviewer_id" = auth.uid())), false)) then
     raise exception 'no such appraisal' using errcode = 'P0002', hint = 'APPRAISALS_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."org_id" is not null and coalesce(better_supabase.can('tenant', v_row."org_id", 'appraisals.manage'), false))) then
@@ -8024,6 +8184,10 @@ begin
   end if;
   select * into v_row from "better_supabase"."appraisals" x where x."id" = set_appraisal_goals.appraisal_id for update;
   if not found then
+    raise exception 'no such appraisal' using errcode = 'P0002', hint = 'APPRAISALS_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."org_id" is not null and coalesce(better_supabase.can('tenant', v_row."org_id", 'appraisals.read'), false))) or (v_row."appraisee_id" = auth.uid()
+    or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = v_row."id" and z."reviewer_id" = auth.uid())), false)) then
     raise exception 'no such appraisal' using errcode = 'P0002', hint = 'APPRAISALS_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."org_id" is not null and coalesce(better_supabase.can('tenant', v_row."org_id", 'appraisals.manage'), false))) then
@@ -8112,7 +8276,7 @@ begin
         and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
-        and ((v_all and not coalesce(nullif(coalesce(v_filters #>> '{mine,0}', v_filters ->> 'mine'), '') = 'true', false)) or (x."appraisee_id" = auth.uid()
+        and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
       limit v_total_cap + 1
     )
@@ -8131,7 +8295,7 @@ begin
         and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
-        and ((v_all and not coalesce(nullif(coalesce(v_filters #>> '{mine,0}', v_filters ->> 'mine'), '') = 'true', false)) or (x."appraisee_id" = auth.uid()
+        and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
       limit v_total_cap + 1
     ) c;
@@ -8159,7 +8323,7 @@ begin
         and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
-        and ((v_all and not coalesce(nullif(coalesce(v_filters #>> '{mine,0}', v_filters ->> 'mine'), '') = 'true', false)) or (x."appraisee_id" = auth.uid()
+        and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -8182,7 +8346,7 @@ begin
         and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
-        and ((v_all and not coalesce(nullif(coalesce(v_filters #>> '{mine,0}', v_filters ->> 'mine'), '') = 'true', false)) or (x."appraisee_id" = auth.uid()
+        and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
@@ -8205,7 +8369,7 @@ begin
         and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
-        and ((v_all and not coalesce(nullif(coalesce(v_filters #>> '{mine,0}', v_filters ->> 'mine'), '') = 'true', false)) or (x."appraisee_id" = auth.uid()
+        and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -8228,7 +8392,7 @@ begin
         and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
-        and ((v_all and not coalesce(nullif(coalesce(v_filters #>> '{mine,0}', v_filters ->> 'mine'), '') = 'true', false)) or (x."appraisee_id" = auth.uid()
+        and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
@@ -8251,7 +8415,7 @@ begin
         and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
-        and ((v_all and not coalesce(nullif(coalesce(v_filters #>> '{mine,0}', v_filters ->> 'mine'), '') = 'true', false)) or (x."appraisee_id" = auth.uid()
+        and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
         and (v_after is null or (coalesce(x."calibrated_rating"::numeric, x."rating", -1), x."id") > ((v_after ->> 0)::numeric, (v_after ->> 1)::uuid))
       order by coalesce(x."calibrated_rating"::numeric, x."rating", -1) asc, x."id" asc
@@ -8274,7 +8438,7 @@ begin
         and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
-        and ((v_all and not coalesce(nullif(coalesce(v_filters #>> '{mine,0}', v_filters ->> 'mine'), '') = 'true', false)) or (x."appraisee_id" = auth.uid()
+        and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
         and (v_after is null or (coalesce(x."calibrated_rating"::numeric, x."rating", -1) <= (v_after ->> 0)::numeric and ((coalesce(x."calibrated_rating"::numeric, x."rating", -1) < (v_after ->> 0)::numeric) or (coalesce(x."calibrated_rating"::numeric, x."rating", -1) = (v_after ->> 0)::numeric and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."calibrated_rating"::numeric, x."rating", -1) desc, x."id" asc
@@ -8292,7 +8456,7 @@ begin
         and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
-        and ((v_all and not coalesce(nullif(coalesce(v_filters #>> '{mine,0}', v_filters ->> 'mine'), '') = 'true', false)) or (x."appraisee_id" = auth.uid()
+        and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
       limit v_total_cap + 1
     ) c;
@@ -8327,6 +8491,10 @@ begin
   end if;
   select * into v_row from "better_supabase"."appraisals" x where x."id" = sign_off_appraisal.appraisal_id for update;
   if not found then
+    raise exception 'no such appraisal' using errcode = 'P0002', hint = 'APPRAISALS_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."org_id" is not null and coalesce(better_supabase.can('tenant', v_row."org_id", 'appraisals.read'), false))) or (v_row."appraisee_id" = auth.uid()
+    or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = v_row."id" and z."reviewer_id" = auth.uid())), false)) then
     raise exception 'no such appraisal' using errcode = 'P0002', hint = 'APPRAISALS_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."org_id" is not null and coalesce(better_supabase.can('tenant', v_row."org_id", 'appraisals.manage'), false))) then

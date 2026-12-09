@@ -9,6 +9,7 @@ import {
   writeExtraColumns,
 } from "../shared.ts";
 import { moduleOperations } from "./permissions-model.ts";
+import { hideShiftRecord } from "./shifts-guard.ts";
 import {
   assignmentRecord,
   notifyShift,
@@ -277,6 +278,7 @@ begin
   if not found then
     ${templateNotFound}
   end if;
+  ${hideShiftRecord(ctx, "template", "v_row", templateNotFound)}
   if not ${allowed(`v_row.${t("tenant")}`, write)} then
     ${forbidden("not allowed to plan shifts")}
   end if;
@@ -303,6 +305,7 @@ begin
   if not found then
     ${templateNotFound}
   end if;
+  ${hideShiftRecord(ctx, "template", "v_row", templateNotFound)}
   if not ${allowed(`v_row.${t("tenant")}`, write)} then
     ${forbidden("not allowed to plan shifts")}
   end if;
@@ -468,6 +471,7 @@ begin
   if not found then
     ${shiftNotFound}
   end if;
+  ${hideShiftRecord(ctx, "shift", "v_row", shiftNotFound)}
   if not ${allowed(`v_row.${s("tenant")}`, manage)} then
     ${forbidden("not allowed to cancel shifts")}
   end if;

@@ -115,9 +115,9 @@ select throws_ok(
 );
 select throws_ok(
   format($$select api.react_to_inbox_message(%L, '👍')$$, (select id from ids where name = 'note')),
-  '42501',
+  'P0002',
   null,
-  'the contact cannot react to a note'
+  'the contact cannot react to a note, which answers as missing'
 );
 
 -- The inbound handler.

@@ -515,7 +515,7 @@ begin
     ${fail("CALENDAR_GRANT_INVALID", "a grant needs a user and the role viewer or editor", "22023")}
   end if;
   select ${k("tenant")} into v_tenant from ${calendars} where ${k("id")} = set_calendar_grant.calendar_id;
-  if not found then
+  if not found or not ${accessCall(ctx, "set_calendar_grant.calendar_id", "read")} then
     ${fail("CALENDAR_NOT_FOUND", "calendar not found", "P0002")}
   end if;
   if not ${accessCall(ctx, "set_calendar_grant.calendar_id", "manage")} then

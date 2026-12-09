@@ -31,6 +31,41 @@ describe("import chunk maintenance", () => {
     expect(sql).toContain("'stale'");
   });
 
+  it("fails a stale run with onStale: 'fail' and requires closed staging when asked", () => {
+    const sql = imports({
+      chunks: {
+        staleAfter: "30 minutes",
+        onStale: "fail",
+        requireClosedStaging: true,
+      },
+    });
+
+    expect(sql).toContain("IMPORT_RUN_STALE");
+
+    // One more import.failed than with onStale: "cancel": the stale run's.
+    const failedEvents = (onStale: string): number =>
+      renderBlocks(["outbox", "imports"], {
+        modules: {
+          imports: { options: { chunks: { staleAfter: "1 hour", onStale } } },
+        },
+      })
+        .filter((file) => file.module === "imports")
+        .map((file) => file.contents)
+        .join("\n")
+        .match(/'import\.failed'/gu)?.length ?? 0;
+
+    expect(failedEvents("fail")).toBe(failedEvents("cancel") + 1);
+    expect(sql).toContain("IMPORT_STAGING_OPEN");
+    expect(imports()).not.toContain("IMPORT_STAGING_OPEN");
+  });
+
+  it("refuses an onStale or requireClosedStaging it does not know", () => {
+    expect(() => imports({ chunks: { onStale: "drop" } })).toThrow(/onStale/u);
+    expect(() => imports({ chunks: { requireClosedStaging: "yes" } })).toThrow(
+      /requireClosedStaging/u,
+    );
+  });
+
   it("refuses an interval it cannot render", () => {
     expect(() => imports({ chunks: { keepFailedItems: "1 week" } })).toThrow(
       /keepFailedItems/u,

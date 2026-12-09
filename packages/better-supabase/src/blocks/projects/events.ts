@@ -33,6 +33,7 @@ export type ProjectsEvents = {
   readonly "initiative.created": InitiativeEventData;
   readonly "initiative.updated": InitiativeEventData;
   readonly "initiative.archived": InitiativeEventData;
+  readonly "initiative.restored": InitiativeEventData;
   readonly "initiative.deleted": InitiativeEventData;
 };
 
@@ -42,5 +43,6 @@ export const projectsEvents: Events<ProjectsEvents> = defineEvents({
   "initiative.created": event<InitiativeEventData>(),
   "initiative.updated": event<InitiativeEventData>(),
   "initiative.archived": event<InitiativeEventData>(),
+  "initiative.restored": event<InitiativeEventData>(),
   "initiative.deleted": event<InitiativeEventData>(),
 });
