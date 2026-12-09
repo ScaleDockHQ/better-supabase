@@ -630643,6 +630643,18 @@
       },
       {
         "schema": "better_supabase",
+        "name": "transfer_ownership_for",
+        "signature": "organization uuid, new_owner uuid, reason text, former_role text",
+        "language": "plpgsql",
+        "volatility": "volatile",
+        "securityDefiner": true,
+        "settings": {
+          "search_path": "\"\""
+        },
+        "execute": []
+      },
+      {
+        "schema": "better_supabase",
         "name": "transition_contract",
         "signature": "contract_id uuid, action text, reason text",
         "language": "plpgsql",
