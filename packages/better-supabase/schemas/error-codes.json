@@ -747,12 +747,32 @@
     "message": "only a cancelled booking or one that has ended is archived"
   },
   {
+    "code": "BOOKING_APPROVAL_REQUIRED",
+    "message": "the booking waits for approval"
+  },
+  {
+    "code": "BOOKING_CANCEL_TOO_LATE",
+    "message": "the booking can no longer be cancelled"
+  },
+  {
+    "code": "BOOKING_CHARGE_NOT_FOUND",
+    "message": "charge not found"
+  },
+  {
+    "code": "BOOKING_CHARGE_SETTLED",
+    "message": "the charge is already settled"
+  },
+  {
     "code": "BOOKING_CUSTOMER_INVALID",
     "message": "a guest booking needs a name and an email"
   },
   {
+    "code": "BOOKING_DEPOSIT_DUE",
+    "message": "the booking waits for its deposit"
+  },
+  {
     "code": "BOOKING_FORBIDDEN",
-    "message": "not allowed to change this booking"
+    "message": "not allowed to manage bookings"
   },
   {
     "code": "BOOKING_HOLD_EXPIRED",
@@ -765,6 +785,30 @@
   {
     "code": "BOOKING_NOT_FOUND",
     "message": "booking not found"
+  },
+  {
+    "code": "BOOKING_NOT_STARTED",
+    "message": "only a confirmed booking that has started can be a no-show"
+  },
+  {
+    "code": "BOOKING_OFFER_EXPIRED",
+    "message": "the entry has no open offer"
+  },
+  {
+    "code": "BOOKING_OFFER_INVALID",
+    "message": "unknown or used offer"
+  },
+  {
+    "code": "BOOKING_OFFER_UNCLAIMED",
+    "message": "claim the waitlist offer to confirm it"
+  },
+  {
+    "code": "BOOKING_PARTY_INVALID",
+    "message": "the party is larger than the service allows"
+  },
+  {
+    "code": "BOOKING_PARTY_UNMOVABLE",
+    "message": "a booking for more than one seat can"
   },
   {
     "code": "BOOKING_RANGE_INVALID",
@@ -794,16 +838,28 @@
     "message": "service not found"
   },
   {
+    "code": "BOOKING_SLOT_OPEN",
+    "message": "the slot is open: book it instead"
+  },
+  {
     "code": "BOOKING_SLOT_UNAVAILABLE",
     "message": "that time is not an open slot"
   },
   {
     "code": "BOOKING_STATUS_INVALID",
-    "message": "a cancelled booking can"
+    "message": "settle a charge as paid or waived"
   },
   {
     "code": "BOOKING_TZ_INVALID",
     "message": "tz must be an IANA time zone"
+  },
+  {
+    "code": "BOOKING_WAITLIST_CLOSED",
+    "message": "the waitlist is closed for that slot"
+  },
+  {
+    "code": "BOOKING_WAITLIST_ENTRY_NOT_FOUND",
+    "message": "waitlist entry not found"
   },
   {
     "code": "BS429"

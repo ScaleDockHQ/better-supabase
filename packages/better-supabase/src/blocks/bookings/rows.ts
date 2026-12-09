@@ -8,6 +8,7 @@ import {
   requiredInstant,
   textOf,
 } from "../shared.ts";
+import { awaitingOf } from "./capacity.ts";
 
 const STATUSES: readonly BookingStatus[] = ["hold", "confirmed", "cancelled"];
 
@@ -27,11 +28,14 @@ export function bookingOf(value: unknown): Booking {
     return found === undefined ? {} : { [key]: found };
   };
 
+  const awaiting = awaitingOf(row["awaiting"]);
+
   return {
     id: textOf(row["id"]),
     resourceId: textOf(row["resourceId"]),
     serviceId: textOf(row["serviceId"]),
     seat: Number(row["seat"] ?? 1),
+    partySize: Number(row["partySize"] ?? 1),
     startsAt: requiredInstant(row["startsAt"], "startsAt"),
     endsAt: requiredInstant(row["endsAt"], "endsAt"),
     status: oneOf(row["status"], STATUSES, "hold"),
@@ -45,5 +49,7 @@ export function bookingOf(value: unknown): Booking {
     ...instant("archivedAt"),
     ...text("cancelReason"),
     ...text("seriesId"),
+    ...(awaiting === undefined ? {} : { awaiting }),
+    ...instant("noShowAt"),
   };
 }

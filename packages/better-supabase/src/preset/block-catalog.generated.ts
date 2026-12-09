@@ -1824,7 +1824,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "name": "bookings",
       "title": "Bookings",
       "category": "Scheduling",
-      "description": "Bookable resources with weekly hours and exceptions, services with durations and buffers, and bookings that a gist exclusion constraint (btree_gist) keeps from overlapping per seat. Holds expire; recurring series book every occurrence; a share link opens public booking; confirmed bookings mirror into the calendar and reminders.",
+      "description": "Bookable resources with weekly hours and exceptions, services with durations and buffers, and bookings that a gist exclusion constraint (btree_gist) keeps from overlapping per seat. Parties take several seats and combine linked resources; a policy per service sets confirmation, deposits, a cancel window and fees; a waitlist offers freed slots. Holds expire; recurring series book every occurrence; a share link opens public booking; confirmed bookings mirror into the calendar and reminders.",
       "requires": [
         "memberships",
         "permissions",
@@ -1845,10 +1845,19 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "events": [
         "booking.archived",
         "booking.cancelled",
+        "booking.charge_added",
+        "booking.charge_paid",
+        "booking.charge_waived",
         "booking.confirmed",
         "booking.expired",
+        "booking.no_show_recorded",
         "booking.reserved",
-        "booking.restored"
+        "booking.restored",
+        "booking_waitlist_entry.claimed",
+        "booking_waitlist_entry.created",
+        "booking_waitlist_entry.expired",
+        "booking_waitlist_entry.offered",
+        "booking_waitlist_entry.withdrawn"
       ],
       "subpath": "better-supabase/blocks/bookings",
       "react": {

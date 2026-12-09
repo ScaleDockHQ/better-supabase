@@ -2563,7 +2563,10 @@ export const PRESET_CATALOG: PresetCatalog = {
               "cancelledAt": "cancelled_at",
               "cancelReason": "cancel_reason",
               "archivedAt": "archived_at",
-              "series": "series_id"
+              "series": "series_id",
+              "partySize": "party_size",
+              "awaiting": "awaiting",
+              "noShowAt": "no_show_at"
             }
           }
         },
@@ -15164,7 +15167,16 @@ export const PRESET_CATALOG: PresetCatalog = {
           "booking.expired",
           "booking.rescheduled",
           "booking.archived",
-          "booking.restored"
+          "booking.restored",
+          "booking.no_show_recorded",
+          "booking.charge_added",
+          "booking.charge_paid",
+          "booking.charge_waived",
+          "booking_waitlist_entry.created",
+          "booking_waitlist_entry.offered",
+          "booking_waitlist_entry.claimed",
+          "booking_waitlist_entry.expired",
+          "booking_waitlist_entry.withdrawn"
         ]
       },
       "entityLists": {

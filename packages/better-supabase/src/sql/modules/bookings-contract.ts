@@ -1,6 +1,7 @@
 import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
 
 import { archiveContract } from "./bookings-archive.ts";
+import { capacityContract } from "./bookings-capacity.ts";
 import { recurringOn } from "./bookings-public.ts";
 import { seriesContract } from "./bookings-series.ts";
 
@@ -32,12 +33,12 @@ export function contract(
     },
     {
       name: "available_slots",
-      args: ["uuid", "timestamptz", "timestamptz", "text", "uuid"],
+      args: ["uuid", "timestamptz", "timestamptz", "text", "uuid", "integer"],
       returns: "jsonb",
     },
     {
       name: "hold_booking",
-      args: ["uuid", "uuid", "timestamptz", "jsonb", "boolean"],
+      args: ["uuid", "uuid", "timestamptz", "jsonb", "boolean", "integer"],
       returns: "jsonb",
     },
     { name: "confirm_booking", args: ["uuid"], returns: "jsonb" },
@@ -80,12 +81,12 @@ export function contract(
           { name: "public_booking_service", args: ["text"], returns: "jsonb" },
           {
             name: "public_available_slots",
-            args: ["text", "timestamptz", "timestamptz", "text"],
+            args: ["text", "timestamptz", "timestamptz", "text", "integer"],
             returns: "jsonb",
           },
           {
             name: "public_hold_booking",
-            args: ["text", "uuid", "timestamptz", "jsonb"],
+            args: ["text", "uuid", "timestamptz", "jsonb", "integer"],
             returns: "jsonb",
           },
           {
@@ -95,6 +96,7 @@ export function contract(
           },
         ]
       : []),
+    ...capacityContract(ctx),
     ...(recurringOn(ctx) ? seriesContract() : []),
   ];
 }

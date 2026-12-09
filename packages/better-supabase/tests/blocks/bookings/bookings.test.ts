@@ -174,6 +174,7 @@ describe("bookings client", () => {
       range_end: "2030-03-05T00:00:00Z",
       tz: "Europe/Amsterdam",
       resource: null,
+      party: 1,
     });
   });
 
@@ -204,6 +205,7 @@ describe("bookings client", () => {
       starts_at: "2030-03-04T08:00:00Z",
       customer: { name: "Bo" },
       confirm: false,
+      party: 1,
     });
     expect((await bookings.confirm("b1").orThrow()).status).toBe("confirmed");
     expect(
@@ -342,6 +344,191 @@ describe("bookings client", () => {
     ]);
     expect(calls[3]?.args["to_status"]).toBe("confirmed");
     expect(calls[4]?.args["to_status"]).toBe("cancelled");
+  });
+
+  it("books a party and reads the combined slot", async () => {
+    const { calls, bookings } = recorder({
+      available_slots: [{ ...SLOT, seats: 4, combinedResourceIds: ["r2"] }],
+      hold_booking: {
+        ...BOOKING,
+        partySize: 4,
+        awaiting: "deposit",
+        accessToken: "t",
+      },
+      set_booking_resource_links: 1,
+    });
+
+    expect(
+      await bookings
+        .linkResources({ resourceId: "r1", linkedResourceIds: ["r2"] })
+        .orThrow(),
+    ).toBe(1);
+
+    const [slot] = await bookings
+      .availableSlots({ serviceId: "s1", range, partySize: 4 })
+      .orThrow();
+
+    expect(slot?.combinedResourceIds).toEqual(["r2"]);
+
+    const held = await bookings
+      .hold({
+        serviceId: "s1",
+        resourceId: "r1",
+        startsAt: at(SLOT.startsAt),
+        partySize: 4,
+      })
+      .orThrow();
+
+    expect(held).toMatchObject({ partySize: 4, awaiting: "deposit" });
+    expect(calls.map((call) => call.args["party"])).toEqual([undefined, 4, 4]);
+    expect(calls[0]?.args["linked"]).toEqual(["r2"]);
+  });
+
+  it("saves a policy with durations as strings and reads it back", async () => {
+    const policy = {
+      serviceId: "s1",
+      confirmation: "manual",
+      autoConfirmPercent: 100,
+      depositAmount: 1500,
+      currency: "EUR",
+      unpaidHoldFor: "02:00:00",
+      cancelWindow: "1 day",
+      lateCancel: "refuse",
+      lateCancelFee: 0,
+      noShowFee: 500,
+      waitlist: true,
+      offerFor: "02:00:00",
+      waitlistLock: "01:00:00",
+    };
+
+    const { calls, bookings } = recorder({ save_booking_policy: policy });
+
+    const saved = await bookings
+      .savePolicy({
+        serviceId: "s1",
+        policy: {
+          depositAmount: 1500,
+          currency: "EUR",
+          unpaidHoldFor: Temporal.Duration.from({ hours: 2 }),
+          lateCancel: "refuse",
+        },
+      })
+      .orThrow();
+
+    expect(calls[0]?.args).toEqual({
+      service: "s1",
+      policy: {
+        depositAmount: 1500,
+        currency: "EUR",
+        unpaidHoldFor: "PT2H",
+        lateCancel: "refuse",
+      },
+    });
+    expect(saved).toMatchObject({
+      confirmation: "manual",
+      depositAmount: 1500,
+      lateCancel: "refuse",
+      waitlist: true,
+    });
+    expect(saved.unpaidHoldFor.hours).toBe(2);
+  });
+
+  it("lists and settles charges", async () => {
+    const charge = {
+      id: "c1",
+      bookingId: "b1",
+      kind: "deposit",
+      amount: 1500,
+      currency: "EUR",
+      status: "paid",
+      reference: "pi_1",
+      createdAt: "2030-03-04T07:00:00+00:00",
+      settledAt: "2030-03-04T07:05:00+00:00",
+    };
+
+    const { calls, bookings } = recorder({
+      list_booking_charges: [{ ...charge, status: "due", settledAt: null }],
+      settle_booking_charge: charge,
+      mark_booking_no_show: {
+        ...BOOKING,
+        status: "confirmed",
+        noShowAt: "2030-03-04T08:20:00+00:00",
+      },
+    });
+
+    const [due] = await bookings.charges("b1").orThrow();
+
+    expect(due).toMatchObject({ kind: "deposit", status: "due", amount: 1500 });
+    expect(due?.settledAt).toBeUndefined();
+
+    expect(
+      await bookings
+        .settleCharge({ chargeId: "c1", status: "paid", reference: "pi_1" })
+        .orThrow(),
+    ).toMatchObject({ status: "paid", reference: "pi_1" });
+    expect(calls[1]?.args).toEqual({
+      charge: "c1",
+      to_status: "paid",
+      reference: "pi_1",
+    });
+
+    const missed = await bookings.markNoShow("b1").orThrow();
+
+    expect(missed.noShowAt?.toString()).toBe("2030-03-04T08:20:00Z");
+  });
+
+  it("joins the waitlist and claims an offer with its token", async () => {
+    const entry = {
+      id: "w1",
+      serviceId: "s1",
+      resourceId: null,
+      startsAt: "2030-03-04T08:00:00+00:00",
+      partySize: 2,
+      customerName: "Bo",
+      customerEmail: "bo@example.test",
+      customerUserId: null,
+      status: "waiting",
+      offerExpiresAt: null,
+      bookingId: null,
+      createdAt: "2030-03-04T07:00:00+00:00",
+    };
+
+    const { calls, bookings } = recorder({
+      join_booking_waitlist: entry,
+      list_booking_waitlist: [{ ...entry, status: "offered", bookingId: "b1" }],
+      issue_booking_waitlist_token: "a".repeat(48),
+      claim_booking_waitlist_offer: {
+        ...BOOKING,
+        status: "confirmed",
+        holdExpiresAt: null,
+        accessToken: "t2",
+      },
+    });
+
+    const joined = await bookings.waitlist
+      .join({ serviceId: "s1", startsAt: at(SLOT.startsAt), partySize: 2 })
+      .orThrow();
+
+    expect(joined).toMatchObject({ status: "waiting", partySize: 2 });
+    expect(joined.resourceId).toBeUndefined();
+
+    const [offered] = await bookings.waitlist
+      .list({ serviceId: "s1" })
+      .orThrow();
+
+    expect(offered).toMatchObject({ status: "offered", bookingId: "b1" });
+
+    const token = await bookings.waitlist.issueToken("w1").orThrow();
+    const claimed = await bookings.waitlist.claim(token).orThrow();
+
+    expect(claimed).toMatchObject({ status: "confirmed", accessToken: "t2" });
+    expect(calls.map((call) => call.fn)).toEqual([
+      "join_booking_waitlist",
+      "list_booking_waitlist",
+      "issue_booking_waitlist_token",
+      "claim_booking_waitlist_offer",
+    ]);
+    expect(calls[0]?.args).toMatchObject({ party: 2, resource: null });
   });
 
   it("returns database errors as results", async () => {

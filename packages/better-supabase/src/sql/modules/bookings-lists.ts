@@ -22,7 +22,8 @@ as $$
     'id', rs.${r("id")}, 'name', rs.${r("name")}, 'kind', rs.${r("kind")},
     'capacity', rs.${r("capacity")}, 'tz', rs.${r("tz")}, 'active', rs.${r("active")},
     'calendarId', ${ctx.has("resources", "calendar") ? `rs.${r("calendar")}` : "null"},
-    'hostUserId', ${ctx.has("resources", "host") ? `rs.${r("host")}` : "null"}
+    'hostUserId', ${ctx.has("resources", "host") ? `rs.${r("host")}` : "null"},
+    'linkedResourceIds', coalesce((select jsonb_agg(lk.${p.lk("linked")} order by lk.${p.lk("linked")}) from ${p.links} lk where lk.${p.lk("resource")} = rs.${r("id")}), '[]'::jsonb)
   ) order by rs.${r("name")}, rs.${r("id")}), '[]'::jsonb)
   from ${p.resources} rs
   where rs.${r("tenant")} = list_booking_resources.tenant
@@ -45,6 +46,8 @@ as $$
     'bufferBefore', sv.${s("bufferBefore")}::text,
     'bufferAfter', sv.${s("bufferAfter")}::text,
     'resourceKinds', to_jsonb(sv.${s("resourceKinds")}),
+    'horizon', sv.${s("horizon")}::text,
+    'maxParty', sv.${s("maxParty")},
     'active', sv.${s("active")}
   ) order by sv.${s("name")}, sv.${s("id")}), '[]'::jsonb)
   from ${p.services} sv
