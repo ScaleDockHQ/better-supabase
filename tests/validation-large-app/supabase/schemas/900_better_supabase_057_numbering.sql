@@ -1,6 +1,6 @@
 -- better-supabase module: numbering
 -- @bsb-block numbering@1 managed
--- @bsb-hash sha256:6a938fce0e5954f920882118dabfce1a93be9433935faad89efd9fb291f1cabb
+-- @bsb-hash sha256:5e3e0087693ac55ecf5847c2852d7ab76f5521dd5f099fc07669ec3bf529cab7
 -- Gapless numbers per tenant, entity and period. next_number locks the row in the caller's transaction, and a trigger fills the document column so a separate round trip cannot open a gap.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -294,7 +294,7 @@ create or replace function "better_supabase"."number_rule_for"(p_tenant uuid, p_
 returns table (rule_id uuid, rule_format text, rule_series text, rule_period text)
 language plpgsql
 stable
-security definer
+security invoker
 set search_path = ''
 as $$
 declare
@@ -347,7 +347,7 @@ grant execute on function "better_supabase"."number_rule_for"(uuid, text, text, 
 create or replace function "better_supabase"."next_rule_number"(p_tenant uuid, p_entity text, p_series text, p_period text)
 returns bigint
 language plpgsql
-security definer
+security invoker
 set search_path = ''
 as $$
 declare
@@ -411,7 +411,7 @@ create or replace function "better_supabase"."put_number_rule"(
 )
 returns uuid
 language plpgsql
-security definer
+security invoker
 set search_path = ''
 as $$
 declare
@@ -460,7 +460,7 @@ grant execute on function "better_supabase"."put_number_rule"(uuid, text, intege
 create or replace function "better_supabase"."delete_number_rule"(p_tenant uuid, p_entity text, p_priority integer)
 returns boolean
 language plpgsql
-security definer
+security invoker
 set search_path = ''
 as $$
 begin

@@ -83,7 +83,7 @@ create or replace function ${match}(p_tenant ${ctx.idType}, p_entity text, p_sco
 returns table (rule_id uuid, rule_format text, rule_series text, rule_period text)
 language plpgsql
 stable
-security definer
+security invoker
 set search_path = ''
 as $$
 declare
@@ -135,7 +135,7 @@ ${serviceGrant(`${match}(${ctx.idType}, text, text, timestamptz, jsonb)`)}
 create or replace function ${next}(p_tenant ${ctx.idType}, p_entity text, p_series text, p_period text)
 returns bigint
 language plpgsql
-security definer
+security invoker
 set search_path = ''
 as $$
 declare
@@ -194,7 +194,7 @@ create or replace function ${put}(
 )
 returns uuid
 language plpgsql
-security definer
+security invoker
 set search_path = ''
 as $$
 declare
@@ -242,7 +242,7 @@ ${serviceGrant(`${put}(${ctx.idType}, text, integer, text, text, jsonb, text, te
 create or replace function ${del}(p_tenant ${ctx.idType}, p_entity text, p_priority integer)
 returns boolean
 language plpgsql
-security definer
+security invoker
 set search_path = ''
 as $$
 begin

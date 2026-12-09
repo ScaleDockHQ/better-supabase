@@ -208251,7 +208251,7 @@
         "name": "delete_number_rule",
         "language": "plpgsql",
         "definition": "\nbegin\n  if not (better_supabase.actor_may_write()) then\n    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';\n  end if;\n  delete from \"better_supabase\".\"number_rules\" r\n  where r.\"tenant_id\" = p_tenant\n    and r.\"entity\" = p_entity\n    and r.\"priority\" = p_priority;\n  return found;\nend;\n",
-        "complete_statement": "CREATE OR REPLACE FUNCTION better_supabase.delete_number_rule(p_tenant uuid, p_entity text, p_priority integer)\n RETURNS boolean\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO ''\nAS $function$\nbegin\n  if not (better_supabase.actor_may_write()) then\n    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';\n  end if;\n  delete from \"better_supabase\".\"number_rules\" r\n  where r.\"tenant_id\" = p_tenant\n    and r.\"entity\" = p_entity\n    and r.\"priority\" = p_priority;\n  return found;\nend;\n$function$\n",
+        "complete_statement": "CREATE OR REPLACE FUNCTION better_supabase.delete_number_rule(p_tenant uuid, p_entity text, p_priority integer)\n RETURNS boolean\n LANGUAGE plpgsql\n SET search_path TO ''\nAS $function$\nbegin\n  if not (better_supabase.actor_may_write()) then\n    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';\n  end if;\n  delete from \"better_supabase\".\"number_rules\" r\n  where r.\"tenant_id\" = p_tenant\n    and r.\"entity\" = p_entity\n    and r.\"priority\" = p_priority;\n  return found;\nend;\n$function$\n",
         "args": [
           {
             "mode": "in",
@@ -208280,7 +208280,7 @@
         "is_set_returning_function": false,
         "prorows": null,
         "behavior": "VOLATILE",
-        "security_definer": true,
+        "security_definer": false,
         "config_params": {
           "search_path": "\"\""
         }
@@ -249682,7 +249682,7 @@
         "name": "next_rule_number",
         "language": "plpgsql",
         "definition": "\ndeclare\n  v_n bigint;\nbegin\n  if not (better_supabase.actor_may_write()) then\n    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';\n  end if;\n  declare\n    v_hook regprocedure := to_regprocedure('\"public\".\"before_number_assign\"(uuid, text, text)');\n  begin\n    if v_hook is not null then\n      execute format('select %s($1::uuid, $2::text, $3::text)', v_hook::oid::regproc)\n        using p_tenant, p_entity, p_period;\n    end if;\n  end;\n  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_tenant::text || ':' || p_entity || ':' || p_series || ':' || p_period, 0));\n  insert into \"better_supabase\".\"number_sequences\" (\"tenant_id\", \"entity\", \"scope\", \"period\", \"last_number\")\n  values (p_tenant, p_entity, p_series, p_period, 1)\n  on conflict (\"tenant_id\", \"entity\", \"scope\", \"period\")\n  do update set \"last_number\" = \"better_supabase\".\"number_sequences\".\"last_number\" + 1, \"updated_at\" = now()\n  returning \"last_number\" into v_n;\n  perform \"better_supabase\".emit_event('number.assigned', jsonb_build_object('organizationId', p_tenant, 'entity', p_entity, 'period', p_period, 'number', v_n), 'number-sequences/' || p_entity, (p_tenant)::text, null, 'better-supabase/numbering');\n  perform better_supabase.audit_event(\n    event_type => 'number.assigned',\n    category => 'data',\n    target_type => 'number_sequence',\n    record_id => p_entity,\n    summary => 'assigned ' || v_n::text,\n    tenant => (p_tenant)::uuid,\n    metadata => jsonb_build_object('organizationId', p_tenant, 'entity', p_entity, 'period', p_period, 'number', v_n)\n  );\n  declare\n    v_hook regprocedure := to_regprocedure('\"public\".\"after_number_assign\"(uuid, text, bigint)');\n  begin\n    if v_hook is not null then\n      execute format('select %s($1::uuid, $2::text, $3::bigint)', v_hook::oid::regproc)\n        using p_tenant, p_entity, v_n;\n    end if;\n  end;\n  return v_n;\nend;\n",
-        "complete_statement": "CREATE OR REPLACE FUNCTION better_supabase.next_rule_number(p_tenant uuid, p_entity text, p_series text, p_period text)\n RETURNS bigint\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO ''\nAS $function$\ndeclare\n  v_n bigint;\nbegin\n  if not (better_supabase.actor_may_write()) then\n    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';\n  end if;\n  declare\n    v_hook regprocedure := to_regprocedure('\"public\".\"before_number_assign\"(uuid, text, text)');\n  begin\n    if v_hook is not null then\n      execute format('select %s($1::uuid, $2::text, $3::text)', v_hook::oid::regproc)\n        using p_tenant, p_entity, p_period;\n    end if;\n  end;\n  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_tenant::text || ':' || p_entity || ':' || p_series || ':' || p_period, 0));\n  insert into \"better_supabase\".\"number_sequences\" (\"tenant_id\", \"entity\", \"scope\", \"period\", \"last_number\")\n  values (p_tenant, p_entity, p_series, p_period, 1)\n  on conflict (\"tenant_id\", \"entity\", \"scope\", \"period\")\n  do update set \"last_number\" = \"better_supabase\".\"number_sequences\".\"last_number\" + 1, \"updated_at\" = now()\n  returning \"last_number\" into v_n;\n  perform \"better_supabase\".emit_event('number.assigned', jsonb_build_object('organizationId', p_tenant, 'entity', p_entity, 'period', p_period, 'number', v_n), 'number-sequences/' || p_entity, (p_tenant)::text, null, 'better-supabase/numbering');\n  perform better_supabase.audit_event(\n    event_type => 'number.assigned',\n    category => 'data',\n    target_type => 'number_sequence',\n    record_id => p_entity,\n    summary => 'assigned ' || v_n::text,\n    tenant => (p_tenant)::uuid,\n    metadata => jsonb_build_object('organizationId', p_tenant, 'entity', p_entity, 'period', p_period, 'number', v_n)\n  );\n  declare\n    v_hook regprocedure := to_regprocedure('\"public\".\"after_number_assign\"(uuid, text, bigint)');\n  begin\n    if v_hook is not null then\n      execute format('select %s($1::uuid, $2::text, $3::bigint)', v_hook::oid::regproc)\n        using p_tenant, p_entity, v_n;\n    end if;\n  end;\n  return v_n;\nend;\n$function$\n",
+        "complete_statement": "CREATE OR REPLACE FUNCTION better_supabase.next_rule_number(p_tenant uuid, p_entity text, p_series text, p_period text)\n RETURNS bigint\n LANGUAGE plpgsql\n SET search_path TO ''\nAS $function$\ndeclare\n  v_n bigint;\nbegin\n  if not (better_supabase.actor_may_write()) then\n    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';\n  end if;\n  declare\n    v_hook regprocedure := to_regprocedure('\"public\".\"before_number_assign\"(uuid, text, text)');\n  begin\n    if v_hook is not null then\n      execute format('select %s($1::uuid, $2::text, $3::text)', v_hook::oid::regproc)\n        using p_tenant, p_entity, p_period;\n    end if;\n  end;\n  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_tenant::text || ':' || p_entity || ':' || p_series || ':' || p_period, 0));\n  insert into \"better_supabase\".\"number_sequences\" (\"tenant_id\", \"entity\", \"scope\", \"period\", \"last_number\")\n  values (p_tenant, p_entity, p_series, p_period, 1)\n  on conflict (\"tenant_id\", \"entity\", \"scope\", \"period\")\n  do update set \"last_number\" = \"better_supabase\".\"number_sequences\".\"last_number\" + 1, \"updated_at\" = now()\n  returning \"last_number\" into v_n;\n  perform \"better_supabase\".emit_event('number.assigned', jsonb_build_object('organizationId', p_tenant, 'entity', p_entity, 'period', p_period, 'number', v_n), 'number-sequences/' || p_entity, (p_tenant)::text, null, 'better-supabase/numbering');\n  perform better_supabase.audit_event(\n    event_type => 'number.assigned',\n    category => 'data',\n    target_type => 'number_sequence',\n    record_id => p_entity,\n    summary => 'assigned ' || v_n::text,\n    tenant => (p_tenant)::uuid,\n    metadata => jsonb_build_object('organizationId', p_tenant, 'entity', p_entity, 'period', p_period, 'number', v_n)\n  );\n  declare\n    v_hook regprocedure := to_regprocedure('\"public\".\"after_number_assign\"(uuid, text, bigint)');\n  begin\n    if v_hook is not null then\n      execute format('select %s($1::uuid, $2::text, $3::bigint)', v_hook::oid::regproc)\n        using p_tenant, p_entity, v_n;\n    end if;\n  end;\n  return v_n;\nend;\n$function$\n",
         "args": [
           {
             "mode": "in",
@@ -249717,7 +249717,7 @@
         "is_set_returning_function": false,
         "prorows": null,
         "behavior": "VOLATILE",
-        "security_definer": true,
+        "security_definer": false,
         "config_params": {
           "search_path": "\"\""
         }
@@ -250565,7 +250565,7 @@
         "name": "number_rule_for",
         "language": "plpgsql",
         "definition": "\ndeclare\n  v_rule record;\n  v_format text;\n  v_key text;\n  v_value text;\n  v_values text := '';\nbegin\n  select r.\"id\" as id, r.\"format\" as format, r.\"period\" as period\n  into v_rule\n  from \"better_supabase\".\"number_rules\" r\n  where r.\"tenant_id\" = p_tenant\n    and r.\"entity\" = p_entity\n    and r.\"enabled\"\n    and (r.\"scope\" is null or r.\"scope\" = coalesce(p_scope, ''))\n    and p_row @> r.\"conditions\"\n  order by r.\"priority\", r.\"id\"\n  limit 1;\n  if not found then\n    return;\n  end if;\n  v_format := v_rule.format;\n  for v_key in select (regexp_matches(v_rule.format, '\\{field:([a-z_][a-z0-9_]*)\\}', 'g'))[1] loop\n    v_value := p_row ->> v_key;\n    if v_value is null or v_value = '' or v_value ~ '[{}]' then\n      raise exception 'a field the number pattern uses is empty or holds a brace' using errcode = '22023', hint = 'NUMBER_RULE_FIELD_INVALID';\n    end if;\n    v_format := replace(v_format, '{field:' || v_key || '}', v_value);\n    v_values := v_values || chr(31) || v_value;\n  end loop;\n  return query select\n    v_rule.id,\n    v_format,\n    'rule:' || v_rule.id::text || ':' || coalesce(p_scope, '') || v_values,\n    case v_rule.period\n      when 'none' then ''\n      when 'year' then to_char(p_at at time zone 'utc', 'YYYY')\n      when 'month' then to_char(p_at at time zone 'utc', 'YYYY-MM')\n      else better_supabase.number_format_period(v_rule.format, p_at)\n    end;\nend;\n",
-        "complete_statement": "CREATE OR REPLACE FUNCTION better_supabase.number_rule_for(p_tenant uuid, p_entity text, p_scope text, p_at timestamp with time zone, p_row jsonb)\n RETURNS TABLE(rule_id uuid, rule_format text, rule_series text, rule_period text)\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO ''\nAS $function$\ndeclare\n  v_rule record;\n  v_format text;\n  v_key text;\n  v_value text;\n  v_values text := '';\nbegin\n  select r.\"id\" as id, r.\"format\" as format, r.\"period\" as period\n  into v_rule\n  from \"better_supabase\".\"number_rules\" r\n  where r.\"tenant_id\" = p_tenant\n    and r.\"entity\" = p_entity\n    and r.\"enabled\"\n    and (r.\"scope\" is null or r.\"scope\" = coalesce(p_scope, ''))\n    and p_row @> r.\"conditions\"\n  order by r.\"priority\", r.\"id\"\n  limit 1;\n  if not found then\n    return;\n  end if;\n  v_format := v_rule.format;\n  for v_key in select (regexp_matches(v_rule.format, '\\{field:([a-z_][a-z0-9_]*)\\}', 'g'))[1] loop\n    v_value := p_row ->> v_key;\n    if v_value is null or v_value = '' or v_value ~ '[{}]' then\n      raise exception 'a field the number pattern uses is empty or holds a brace' using errcode = '22023', hint = 'NUMBER_RULE_FIELD_INVALID';\n    end if;\n    v_format := replace(v_format, '{field:' || v_key || '}', v_value);\n    v_values := v_values || chr(31) || v_value;\n  end loop;\n  return query select\n    v_rule.id,\n    v_format,\n    'rule:' || v_rule.id::text || ':' || coalesce(p_scope, '') || v_values,\n    case v_rule.period\n      when 'none' then ''\n      when 'year' then to_char(p_at at time zone 'utc', 'YYYY')\n      when 'month' then to_char(p_at at time zone 'utc', 'YYYY-MM')\n      else better_supabase.number_format_period(v_rule.format, p_at)\n    end;\nend;\n$function$\n",
+        "complete_statement": "CREATE OR REPLACE FUNCTION better_supabase.number_rule_for(p_tenant uuid, p_entity text, p_scope text, p_at timestamp with time zone, p_row jsonb)\n RETURNS TABLE(rule_id uuid, rule_format text, rule_series text, rule_period text)\n LANGUAGE plpgsql\n STABLE\n SET search_path TO ''\nAS $function$\ndeclare\n  v_rule record;\n  v_format text;\n  v_key text;\n  v_value text;\n  v_values text := '';\nbegin\n  select r.\"id\" as id, r.\"format\" as format, r.\"period\" as period\n  into v_rule\n  from \"better_supabase\".\"number_rules\" r\n  where r.\"tenant_id\" = p_tenant\n    and r.\"entity\" = p_entity\n    and r.\"enabled\"\n    and (r.\"scope\" is null or r.\"scope\" = coalesce(p_scope, ''))\n    and p_row @> r.\"conditions\"\n  order by r.\"priority\", r.\"id\"\n  limit 1;\n  if not found then\n    return;\n  end if;\n  v_format := v_rule.format;\n  for v_key in select (regexp_matches(v_rule.format, '\\{field:([a-z_][a-z0-9_]*)\\}', 'g'))[1] loop\n    v_value := p_row ->> v_key;\n    if v_value is null or v_value = '' or v_value ~ '[{}]' then\n      raise exception 'a field the number pattern uses is empty or holds a brace' using errcode = '22023', hint = 'NUMBER_RULE_FIELD_INVALID';\n    end if;\n    v_format := replace(v_format, '{field:' || v_key || '}', v_value);\n    v_values := v_values || chr(31) || v_value;\n  end loop;\n  return query select\n    v_rule.id,\n    v_format,\n    'rule:' || v_rule.id::text || ':' || coalesce(p_scope, '') || v_values,\n    case v_rule.period\n      when 'none' then ''\n      when 'year' then to_char(p_at at time zone 'utc', 'YYYY')\n      when 'month' then to_char(p_at at time zone 'utc', 'YYYY-MM')\n      else better_supabase.number_format_period(v_rule.format, p_at)\n    end;\nend;\n$function$\n",
         "args": [
           {
             "mode": "in",
@@ -250634,7 +250634,7 @@
         "is_set_returning_function": true,
         "prorows": 1000,
         "behavior": "STABLE",
-        "security_definer": true,
+        "security_definer": false,
         "config_params": {
           "search_path": "\"\""
         }
@@ -263152,7 +263152,7 @@
         "name": "put_number_rule",
         "language": "plpgsql",
         "definition": "\ndeclare\n  v_format text := coalesce(p_format, '');\n  v_id uuid;\nbegin\n  if not (better_supabase.actor_may_write()) then\n    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';\n  end if;\n  if not (false) then\n    raise exception 'this sequence does not take rules' using errcode = '22023', hint = 'NUMBER_ENTITY_UNKNOWN';\n  end if;\n  v_format := replace(replace(replace(replace(v_format, '{YYYY}', '{yyyy}'), '{YY}', '{yy}'), '{MM}', '{mm}'), '{DD}', '{dd}');\n  while v_format ~ '#' loop\n    v_format := regexp_replace(v_format, '#+', '{n:' || length((regexp_match(v_format, '#+'))[1]) || '}');\n  end loop;\n  if length(v_format) not between 1 and 80\n    or (select count(*) from regexp_matches(v_format, '\\{n(:[0-9]+)?\\}', 'g')) <> 1 then\n    raise exception 'a rule pattern is 1 to 80 characters with exactly one counter, such as INV-{YYYY}-#####' using errcode = '22023', hint = 'NUMBER_RULE_INVALID';\n  end if;\n  if p_priority is null or p_priority not between 0 and 1000000\n    or coalesce(p_period, 'format') not in ('none', 'year', 'month', 'format')\n    or jsonb_typeof(coalesce(p_conditions, '{}'::jsonb)) <> 'object' then\n    raise exception 'a rule needs a priority from 0 to 1000000, a period of none, year, month or format, and object conditions' using errcode = '22023', hint = 'NUMBER_RULE_INVALID';\n  end if;\n  insert into \"better_supabase\".\"number_rules\" (\"tenant_id\", \"entity\", \"priority\", \"name\", \"scope\", \"conditions\", \"format\", \"period\", \"enabled\")\n  values (p_tenant, p_entity, p_priority, coalesce(p_name, ''), p_scope, coalesce(p_conditions, '{}'::jsonb), v_format, coalesce(p_period, 'format'), coalesce(p_enabled, true))\n  on conflict (\"tenant_id\", \"entity\", \"priority\")\n  do update set\n    \"name\" = excluded.\"name\",\n    \"scope\" = excluded.\"scope\",\n    \"conditions\" = excluded.\"conditions\",\n    \"format\" = excluded.\"format\",\n    \"period\" = excluded.\"period\",\n    \"enabled\" = excluded.\"enabled\",\n    \"updated_at\" = now()\n  returning \"id\" into v_id;\n  return v_id;\nend;\n",
-        "complete_statement": "CREATE OR REPLACE FUNCTION better_supabase.put_number_rule(p_tenant uuid, p_entity text, p_priority integer, p_format text, p_scope text DEFAULT NULL::text, p_conditions jsonb DEFAULT '{}'::jsonb, p_period text DEFAULT 'format'::text, p_name text DEFAULT ''::text, p_enabled boolean DEFAULT true)\n RETURNS uuid\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO ''\nAS $function$\ndeclare\n  v_format text := coalesce(p_format, '');\n  v_id uuid;\nbegin\n  if not (better_supabase.actor_may_write()) then\n    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';\n  end if;\n  if not (false) then\n    raise exception 'this sequence does not take rules' using errcode = '22023', hint = 'NUMBER_ENTITY_UNKNOWN';\n  end if;\n  v_format := replace(replace(replace(replace(v_format, '{YYYY}', '{yyyy}'), '{YY}', '{yy}'), '{MM}', '{mm}'), '{DD}', '{dd}');\n  while v_format ~ '#' loop\n    v_format := regexp_replace(v_format, '#+', '{n:' || length((regexp_match(v_format, '#+'))[1]) || '}');\n  end loop;\n  if length(v_format) not between 1 and 80\n    or (select count(*) from regexp_matches(v_format, '\\{n(:[0-9]+)?\\}', 'g')) <> 1 then\n    raise exception 'a rule pattern is 1 to 80 characters with exactly one counter, such as INV-{YYYY}-#####' using errcode = '22023', hint = 'NUMBER_RULE_INVALID';\n  end if;\n  if p_priority is null or p_priority not between 0 and 1000000\n    or coalesce(p_period, 'format') not in ('none', 'year', 'month', 'format')\n    or jsonb_typeof(coalesce(p_conditions, '{}'::jsonb)) <> 'object' then\n    raise exception 'a rule needs a priority from 0 to 1000000, a period of none, year, month or format, and object conditions' using errcode = '22023', hint = 'NUMBER_RULE_INVALID';\n  end if;\n  insert into \"better_supabase\".\"number_rules\" (\"tenant_id\", \"entity\", \"priority\", \"name\", \"scope\", \"conditions\", \"format\", \"period\", \"enabled\")\n  values (p_tenant, p_entity, p_priority, coalesce(p_name, ''), p_scope, coalesce(p_conditions, '{}'::jsonb), v_format, coalesce(p_period, 'format'), coalesce(p_enabled, true))\n  on conflict (\"tenant_id\", \"entity\", \"priority\")\n  do update set\n    \"name\" = excluded.\"name\",\n    \"scope\" = excluded.\"scope\",\n    \"conditions\" = excluded.\"conditions\",\n    \"format\" = excluded.\"format\",\n    \"period\" = excluded.\"period\",\n    \"enabled\" = excluded.\"enabled\",\n    \"updated_at\" = now()\n  returning \"id\" into v_id;\n  return v_id;\nend;\n$function$\n",
+        "complete_statement": "CREATE OR REPLACE FUNCTION better_supabase.put_number_rule(p_tenant uuid, p_entity text, p_priority integer, p_format text, p_scope text DEFAULT NULL::text, p_conditions jsonb DEFAULT '{}'::jsonb, p_period text DEFAULT 'format'::text, p_name text DEFAULT ''::text, p_enabled boolean DEFAULT true)\n RETURNS uuid\n LANGUAGE plpgsql\n SET search_path TO ''\nAS $function$\ndeclare\n  v_format text := coalesce(p_format, '');\n  v_id uuid;\nbegin\n  if not (better_supabase.actor_may_write()) then\n    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';\n  end if;\n  if not (false) then\n    raise exception 'this sequence does not take rules' using errcode = '22023', hint = 'NUMBER_ENTITY_UNKNOWN';\n  end if;\n  v_format := replace(replace(replace(replace(v_format, '{YYYY}', '{yyyy}'), '{YY}', '{yy}'), '{MM}', '{mm}'), '{DD}', '{dd}');\n  while v_format ~ '#' loop\n    v_format := regexp_replace(v_format, '#+', '{n:' || length((regexp_match(v_format, '#+'))[1]) || '}');\n  end loop;\n  if length(v_format) not between 1 and 80\n    or (select count(*) from regexp_matches(v_format, '\\{n(:[0-9]+)?\\}', 'g')) <> 1 then\n    raise exception 'a rule pattern is 1 to 80 characters with exactly one counter, such as INV-{YYYY}-#####' using errcode = '22023', hint = 'NUMBER_RULE_INVALID';\n  end if;\n  if p_priority is null or p_priority not between 0 and 1000000\n    or coalesce(p_period, 'format') not in ('none', 'year', 'month', 'format')\n    or jsonb_typeof(coalesce(p_conditions, '{}'::jsonb)) <> 'object' then\n    raise exception 'a rule needs a priority from 0 to 1000000, a period of none, year, month or format, and object conditions' using errcode = '22023', hint = 'NUMBER_RULE_INVALID';\n  end if;\n  insert into \"better_supabase\".\"number_rules\" (\"tenant_id\", \"entity\", \"priority\", \"name\", \"scope\", \"conditions\", \"format\", \"period\", \"enabled\")\n  values (p_tenant, p_entity, p_priority, coalesce(p_name, ''), p_scope, coalesce(p_conditions, '{}'::jsonb), v_format, coalesce(p_period, 'format'), coalesce(p_enabled, true))\n  on conflict (\"tenant_id\", \"entity\", \"priority\")\n  do update set\n    \"name\" = excluded.\"name\",\n    \"scope\" = excluded.\"scope\",\n    \"conditions\" = excluded.\"conditions\",\n    \"format\" = excluded.\"format\",\n    \"period\" = excluded.\"period\",\n    \"enabled\" = excluded.\"enabled\",\n    \"updated_at\" = now()\n  returning \"id\" into v_id;\n  return v_id;\nend;\n$function$\n",
         "args": [
           {
             "mode": "in",
@@ -263217,7 +263217,7 @@
         "is_set_returning_function": false,
         "prorows": null,
         "behavior": "VOLATILE",
-        "security_definer": true,
+        "security_definer": false,
         "config_params": {
           "search_path": "\"\""
         }
@@ -607895,18 +607895,6 @@
       },
       {
         "schema": "better_supabase",
-        "name": "delete_number_rule",
-        "signature": "p_tenant uuid, p_entity text, p_priority integer",
-        "language": "plpgsql",
-        "volatility": "volatile",
-        "securityDefiner": true,
-        "settings": {
-          "search_path": "\"\""
-        },
-        "execute": []
-      },
-      {
-        "schema": "better_supabase",
         "name": "delete_organization",
         "signature": "organization uuid",
         "language": "plpgsql",
@@ -619451,18 +619439,6 @@
       },
       {
         "schema": "better_supabase",
-        "name": "next_rule_number",
-        "signature": "p_tenant uuid, p_entity text, p_series text, p_period text",
-        "language": "plpgsql",
-        "volatility": "volatile",
-        "securityDefiner": true,
-        "settings": {
-          "search_path": "\"\""
-        },
-        "execute": []
-      },
-      {
-        "schema": "better_supabase",
         "name": "note_signing_key_exp",
         "signature": "kid text, exp timestamp with time zone",
         "language": "plpgsql",
@@ -619663,18 +619639,6 @@
         "schema": "better_supabase",
         "name": "number_period",
         "signature": "p_tenant uuid, p_entity text",
-        "language": "plpgsql",
-        "volatility": "stable",
-        "securityDefiner": true,
-        "settings": {
-          "search_path": "\"\""
-        },
-        "execute": []
-      },
-      {
-        "schema": "better_supabase",
-        "name": "number_rule_for",
-        "signature": "p_tenant uuid, p_entity text, p_scope text, p_at timestamp with time zone, p_row jsonb",
         "language": "plpgsql",
         "volatility": "stable",
         "securityDefiner": true,
@@ -623063,18 +623027,6 @@
         "signature": "users uuid[]",
         "language": "plpgsql",
         "volatility": "stable",
-        "securityDefiner": true,
-        "settings": {
-          "search_path": "\"\""
-        },
-        "execute": []
-      },
-      {
-        "schema": "better_supabase",
-        "name": "put_number_rule",
-        "signature": "p_tenant uuid, p_entity text, p_priority integer, p_format text, p_scope text, p_conditions jsonb, p_period text, p_name text, p_enabled boolean",
-        "language": "plpgsql",
-        "volatility": "volatile",
         "securityDefiner": true,
         "settings": {
           "search_path": "\"\""

@@ -32,7 +32,7 @@ create or replace function "better_supabase"."number_rule_for"(p_tenant uuid, p_
 returns table (rule_id uuid, rule_format text, rule_series text, rule_period text)
 language plpgsql
 stable
-security definer
+security invoker
 set search_path = ''
 as $$
 declare
@@ -85,7 +85,7 @@ grant execute on function "better_supabase"."number_rule_for"(uuid, text, text, 
 create or replace function "better_supabase"."next_rule_number"(p_tenant uuid, p_entity text, p_series text, p_period text)
 returns bigint
 language plpgsql
-security definer
+security invoker
 set search_path = ''
 as $$
 declare
@@ -149,7 +149,7 @@ create or replace function "better_supabase"."put_number_rule"(
 )
 returns uuid
 language plpgsql
-security definer
+security invoker
 set search_path = ''
 as $$
 declare
@@ -198,7 +198,7 @@ grant execute on function "better_supabase"."put_number_rule"(uuid, text, intege
 create or replace function "better_supabase"."delete_number_rule"(p_tenant uuid, p_entity text, p_priority integer)
 returns boolean
 language plpgsql
-security definer
+security invoker
 set search_path = ''
 as $$
 begin
@@ -214,7 +214,6 @@ end;
 $$;
 revoke execute on function "better_supabase"."delete_number_rule"(uuid, text, integer) from public, anon, authenticated;
 grant execute on function "better_supabase"."delete_number_rule"(uuid, text, integer) to service_role;
-
 
 create or replace function "better_supabase"."data_lifecycle_tables"()
 returns table (subject text, name text, tbl text, col text, purge boolean, omit text[], exported boolean)
