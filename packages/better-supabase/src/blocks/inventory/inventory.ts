@@ -312,6 +312,16 @@ export interface Inventory<F extends object = Record<never, never>>
     locationId: string | null;
     supplier: { type: string; id: string } | null;
   }): AsyncResult<boolean>;
+  /**
+   * Clears a reorder setting in one call. With a location it sets the level's
+   * reorder point, quantity, maximum and supplier to `null` and keeps the
+   * level; with `locationId: null` it deletes the variant-wide setting
+   * (`options.reorder: "variant"`). Resolves to `false` when there was none.
+   */
+  clearReorder(input: {
+    variantId: string;
+    locationId: string | null;
+  }): AsyncResult<boolean>;
   /** Holds stock until it is committed, released or expires. */
   reserve(input: {
     variantId: string;
@@ -581,6 +591,14 @@ export function createInventory<
         supplier_type: supplier?.type ?? null,
         supplier_id: supplier?.id ?? null,
       }),
+    clearReorder: ({ variantId, locationId }) =>
+      locationId === null
+        ? call("clear_variant_reorder", { variant: variantId }, isTrue)
+        : call(
+            "clear_level_reorder",
+            { variant: variantId, location: locationId },
+            isTrue,
+          ),
     reserve: ({ variantId, locationId, input }) =>
       call(
         "reserve_stock",

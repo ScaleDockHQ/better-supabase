@@ -264,6 +264,71 @@ the supplier columns to `null`. The block adds a unique index on its variant
 column, since the setters upsert one row per variant; a table that already
 holds two rows for one variant fails that migration until they are merged.
 
+### Clearing a reorder setting
+
+`clearReorder({ variantId, locationId })` clears a setting in one call, with
+`inventory.manage` like the setters. With a location
+(`clear_level_reorder(variant, location)`) it sets the level's reorder point,
+quantity, maximum and supplier to `null` and keeps the level and its stock;
+with `locationId: null` (`clear_variant_reorder(variant)`) it deletes the
+variant-wide row. It resolves to `false` when there was nothing to clear. Like
+the setters, it records no event. A location or variant of an organization
+whose inventory the caller can't read fails as one that doesn't exist
+(`INVENTORY_LOCATION_NOT_FOUND`, `INVENTORY_VARIANT_NOT_FOUND`).
+
+### The reorder supplier
+
+The supplier is a type and id pair, so no foreign key can hold it. When the
+type is one of `config.recordTypes` with a tenant column, `setReorderSupplier`
+checks that the record exists in the level's organization and fails with
+`INVENTORY_SUPPLIER_NOT_FOUND` otherwise, also for an id that isn't of the
+record's key type. A type outside `config.recordTypes` is stored as given.
+The check applies to new calls only: a reference that already names a deleted
+or another organization's record stays as it is on upgrade.
+
+Deleting the supplier record leaves the reference behind.
+`clear_reorder_supplier(supplier_type, supplier_id, tenant?)` clears it from
+every level and variant-wide setting, in organization `tenant` when given, and
+answers how many it cleared. Only the service role may execute it, and it has
+no wrapper in the API schema or method on the client. Call it from an after
+delete trigger on the supplier table. Make the trigger function security
+definer, so it runs the call whatever role the deleting session has, and pass
+the deleted row's organization so the clear stays inside it:
+
+```sql title="supabase/schemas/suppliers.sql"
+create function public.clear_deleted_supplier() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform better_supabase.clear_reorder_supplier('supplier', old.id::text, old.organization_id);
+  return old;
+end;
+$$;
+
+create trigger suppliers_clear_reorder after delete on public.suppliers
+for each row execute function public.clear_deleted_supplier();
+```
+
+### Reorder checks
+
+`reorderChecks: true` refuses settings that make no sense: a reorder point
+needs a reorder quantity or a maximum, and a maximum is at least the reorder
+point. The setters fail with `INVENTORY_REORDER_INVALID` (SQLSTATE `22023`),
+so set the quantity or maximum before the point, and clear the point before
+both. The option is off by default because the setters write one number per
+call and a point set before its quantity has always been accepted.
+
+```ts title="better-supabase.config.ts"
+blocks: [{ block: "inventory", options: { reorderChecks: true } }],
+```
+
+The block also adds the checks to `stock_levels` and `stock_reorder_settings`
+as `bsb_<table>_reorder_shape` and `bsb_<table>_reorder_max`, not valid, so
+the migration never fails over existing rows. The data step validates each
+check once no row breaks it. Otherwise it raises a warning with the number of
+rows that break the check and, as its hint, a query that lists them. While a
+row still breaks one, every write of that row fails, a stock movement on the
+level included, so fix those rows and the next migration validates the check.
+
 A catalog variant or product with stock history can't be deleted
 (`CATALOG_VARIANT_IN_USE`, `CATALOG_PRODUCT_IN_USE`); archive it instead.
 

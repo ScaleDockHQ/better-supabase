@@ -9,7 +9,13 @@ import {
   writeExtraColumns,
 } from "../shared.ts";
 import { variantTracked } from "./catalog-tracking.ts";
-import { variantReorderBranch, variantThreshold } from "./inventory-reorder.ts";
+import {
+  reorderSettingCheck,
+  reorderUpsert,
+  supplierCheck,
+  variantReorderBranch,
+  variantThreshold,
+} from "./inventory-reorder.ts";
 
 export interface InventoryNames {
   /** The block's scope checks. */
@@ -166,7 +172,7 @@ export function strict(ctx: BlockSqlContext, variant: string): string {
  * Raises unless the variant is in the tenant, so a level never joins a variant
  * and a location from two organizations.
  */
-function variantCheck(
+export function variantCheck(
   ctx: BlockSqlContext,
   variant: string,
   tenant: string,
@@ -213,7 +219,7 @@ export function threshold(
 }
 
 /** Loads a location's tenant into `v_tenant`, raising when it doesn't exist. */
-function getLocation(ctx: BlockSqlContext, location: string): string {
+export function getLocation(ctx: BlockSqlContext, location: string): string {
   const loc = locationsOf(ctx);
   const l = loc.col;
 
@@ -373,6 +379,30 @@ export function stockFunctions(
       set,
     );
 
+  const levelUpsert = (
+    name: string,
+    set: readonly (readonly [string, string])[],
+    upsert: string,
+  ): string =>
+    reorderUpsert(
+      ctx,
+      "levels",
+      `x.${lv("variant")} = ${name}.variant and x.${lv("location")} = ${name}.location`,
+      set,
+      upsert,
+    );
+
+  const levelSettingCheck = (
+    name: string,
+    set: readonly (readonly [string, string])[],
+  ): string =>
+    reorderSettingCheck(
+      ctx,
+      "levels",
+      `x.${lv("variant")} = ${name}.variant and x.${lv("location")} = ${name}.location`,
+      set,
+    );
+
   const pointCheck = `if set_reorder_point.reorder_point < 0 then
     ${fail("INVENTORY_QUANTITY_INVALID", "the reorder point must be zero or more", "22023")}
   end if;`;
@@ -498,11 +528,15 @@ begin
   ${variant("set_reorder_point", pointCheck, [["reorderPoint", "set_reorder_point.reorder_point"]])}${getLocation(ctx, "set_reorder_point.location")}
   ${guard(names.scope, names.manage, "v_tenant")}
   ${variantCheck(ctx, "set_reorder_point.variant", "v_tenant")}
-  ${pointCheck}
-  insert into ${levels} as x (${lv("tenant")}, ${lv("variant")}, ${lv("location")}, ${lv("reorderPoint")})
+  ${pointCheck}${levelSettingCheck("set_reorder_point", [["reorderPoint", "set_reorder_point.reorder_point"]])}
+  ${levelUpsert(
+    "set_reorder_point",
+    [["reorderPoint", "set_reorder_point.reorder_point"]],
+    `insert into ${levels} as x (${lv("tenant")}, ${lv("variant")}, ${lv("location")}, ${lv("reorderPoint")})
   values (v_tenant, set_reorder_point.variant, set_reorder_point.location, set_reorder_point.reorder_point)
   on conflict (${lv("variant")}, ${lv("location")}) do update
-    set ${lv("reorderPoint")} = excluded.${lv("reorderPoint")}, ${lv("updatedAt")} = now();
+    set ${lv("reorderPoint")} = excluded.${lv("reorderPoint")}, ${lv("updatedAt")} = now();`,
+  )}
   return true;
 end;
 $$;
@@ -521,11 +555,15 @@ begin
   ${variant("set_reorder_quantity", quantityCheck, [["reorderQuantity", "set_reorder_quantity.reorder_quantity"]])}${getLocation(ctx, "set_reorder_quantity.location")}
   ${guard(names.scope, names.manage, "v_tenant")}
   ${variantCheck(ctx, "set_reorder_quantity.variant", "v_tenant")}
-  ${quantityCheck}
-  insert into ${levels} as x (${lv("tenant")}, ${lv("variant")}, ${lv("location")}, ${lv("reorderQuantity")})
+  ${quantityCheck}${levelSettingCheck("set_reorder_quantity", [["reorderQuantity", "set_reorder_quantity.reorder_quantity"]])}
+  ${levelUpsert(
+    "set_reorder_quantity",
+    [["reorderQuantity", "set_reorder_quantity.reorder_quantity"]],
+    `insert into ${levels} as x (${lv("tenant")}, ${lv("variant")}, ${lv("location")}, ${lv("reorderQuantity")})
   values (v_tenant, set_reorder_quantity.variant, set_reorder_quantity.location, set_reorder_quantity.reorder_quantity)
   on conflict (${lv("variant")}, ${lv("location")}) do update
-    set ${lv("reorderQuantity")} = excluded.${lv("reorderQuantity")}, ${lv("updatedAt")} = now();
+    set ${lv("reorderQuantity")} = excluded.${lv("reorderQuantity")}, ${lv("updatedAt")} = now();`,
+  )}
   return true;
 end;
 $$;
@@ -562,11 +600,17 @@ begin
   ${variantReorderBranch(ctx, (tenant) => guard(names.scope, names.manage, tenant), name, check, set)}${getLocation(ctx, `${name}.location`)}
   ${guard(names.scope, names.manage, "v_tenant")}
   ${variantCheck(ctx, `${name}.variant`, "v_tenant")}
-  ${check}
-  insert into ${levels} as x (${lv("tenant")}, ${lv("variant")}, ${lv("location")}, ${set.map(([column]) => lv(column)).join(", ")})
+  ${check}${reorderSettingCheck(ctx, "levels", `x.${lv("variant")} = ${name}.variant and x.${lv("location")} = ${name}.location`, set)}
+  ${reorderUpsert(
+    ctx,
+    "levels",
+    `x.${lv("variant")} = ${name}.variant and x.${lv("location")} = ${name}.location`,
+    set,
+    `insert into ${levels} as x (${lv("tenant")}, ${lv("variant")}, ${lv("location")}, ${set.map(([column]) => lv(column)).join(", ")})
   values (v_tenant, ${name}.variant, ${name}.location, ${set.map(([, value]) => value).join(", ")})
   on conflict (${lv("variant")}, ${lv("location")}) do update
-    set ${set.map(([column]) => `${lv(column)} = excluded.${lv(column)}`).join(", ")}, ${lv("updatedAt")} = now();
+    set ${set.map(([column]) => `${lv(column)} = excluded.${lv(column)}`).join(", ")}, ${lv("updatedAt")} = now();`,
+  )}
   return true;
 end;
 $$;
@@ -592,13 +636,14 @@ ${userGrant(`${fn(name)}(uuid, uuid, ${types})`)}
     ctx.has("levels", "reorderSupplierId")
       ? `
 -- Sets the supplier a level is reordered from, as a type and id of the app's.
+-- A type in config.recordTypes must name a record of the level's organization.
 -- Both null clear it.${setter(
           "set_reorder_supplier",
           "supplier_type text, supplier_id text",
           "text, text",
           `if (set_reorder_supplier.supplier_type is null) <> (set_reorder_supplier.supplier_id is null) then
     ${fail("INVENTORY_SUPPLIER_INVALID", "supplier_type and supplier_id go together", "22023")}
-  end if;`,
+  end if;${supplierCheck(ctx, "set_reorder_supplier.supplier_type", "set_reorder_supplier.supplier_id", "v_tenant")}`,
           [
             ["reorderSupplierType", "set_reorder_supplier.supplier_type"],
             ["reorderSupplierId", "set_reorder_supplier.supplier_id"],

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:a0f8e6c7ef2c68e5abfc842bdedc2de3878eaebd16c095d7e7584674e1c7baea
+-- @bsb-hash sha256:a4c4d576857ec03ff1d92ceaa2d9a87d003b7a31f47abc2b75b09302d2a8812a
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2104,6 +2104,7 @@ revoke execute on function "better_supabase"."set_reorder_maximum"(uuid, uuid, n
 grant execute on function "better_supabase"."set_reorder_maximum"(uuid, uuid, numeric) to authenticated, service_role;
 
 -- Sets the supplier a level is reordered from, as a type and id of the app's.
+-- A type in config.recordTypes must name a record of the level's organization.
 -- Both null clear it.
 create or replace function "better_supabase"."set_reorder_supplier"(variant uuid, location uuid, supplier_type text, supplier_id text)
 returns boolean
@@ -2140,6 +2141,73 @@ end;
 $$;
 revoke execute on function "better_supabase"."set_reorder_supplier"(uuid, uuid, text, text) from public, anon;
 grant execute on function "better_supabase"."set_reorder_supplier"(uuid, uuid, text, text) to authenticated, service_role;
+
+-- Clears the reorder setting of a level: its reorder point, quantity, maximum
+-- and supplier become null. The level and its stock stay. False when the
+-- variant has no level at the location. Another organization's location or
+-- variant fails as one that doesn't exist.
+create or replace function "better_supabase"."clear_level_reorder"(variant uuid, location uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant uuid;
+  v_active boolean;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select x."tenant_id", x."active" into v_tenant, v_active from "better_supabase"."inventory_locations" x where x."id" = clear_level_reorder.location;
+  if v_tenant is null then
+    raise exception 'location not found' using errcode = 'P0002', hint = 'INVENTORY_LOCATION_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'inventory.read'), false)) then
+    raise exception 'location not found' using errcode = 'P0002', hint = 'INVENTORY_LOCATION_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'inventory.manage'), false)) then
+    raise exception 'not allowed to change this inventory' using errcode = '42501', hint = 'INVENTORY_FORBIDDEN';
+  end if;
+  if not exists (select 1 from "better_supabase"."product_variants" cv where cv."id" = clear_level_reorder.variant and cv."tenant_id" = v_tenant) then
+    raise exception 'variant not found in this organization' using errcode = 'P0002', hint = 'INVENTORY_VARIANT_NOT_FOUND';
+  end if;
+  update "better_supabase"."stock_levels" x
+  set "reorder_point" = null, "reorder_quantity" = null, "max_level" = null, "reorder_supplier_type" = null, "reorder_supplier_id" = null, "updated_at" = now()
+  where x."variant_id" = clear_level_reorder.variant and x."location_id" = clear_level_reorder.location;
+  return found;
+end;
+$$;
+revoke execute on function "better_supabase"."clear_level_reorder"(uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."clear_level_reorder"(uuid, uuid) to authenticated, service_role;
+
+-- Clears every reorder setting that names supplier supplier_type/supplier_id,
+-- in organization tenant when given, and answers how many it changed. For the
+-- service role only: call it from a security definer after delete trigger on
+-- the supplier table, passing the deleted row's organization.
+create or replace function "better_supabase"."clear_reorder_supplier"(supplier_type text, supplier_id text, tenant uuid default null)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_rows integer;
+  v_cleared integer := 0;
+begin
+  if clear_reorder_supplier.supplier_type is null or clear_reorder_supplier.supplier_id is null then
+    raise exception 'supplier_type and supplier_id go together' using errcode = '22023', hint = 'INVENTORY_SUPPLIER_INVALID';
+  end if;
+  update "better_supabase"."stock_levels" x set "reorder_supplier_type" = null, "reorder_supplier_id" = null, "updated_at" = now()
+  where x."reorder_supplier_type" = clear_reorder_supplier.supplier_type and x."reorder_supplier_id" = clear_reorder_supplier.supplier_id
+    and (clear_reorder_supplier.tenant is null or x."tenant_id" = clear_reorder_supplier.tenant);
+  get diagnostics v_rows = row_count;
+  v_cleared := v_cleared + v_rows;
+  return v_cleared;
+end;
+$$;
+revoke execute on function "better_supabase"."clear_reorder_supplier"(text, text, uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."clear_reorder_supplier"(text, text, uuid) to service_role;
 
 -- What the books say is at a position now: a serial number counts 1 when it is
 -- in stock at the location; a bin or lot is that bucket; neither is the level's
@@ -5838,7 +5906,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:2ee86475ec29fcd396136efdf7e3103723d936f80ea4acb86e917de5649bd984
+-- @bsb-hash sha256:62851c23d79e6f36ec759f9dd6f5c7a8d59f78bf757357c5f9ebafe8cbfc63bb
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7951,6 +8019,7 @@ revoke execute on function "better_supabase"."set_reorder_maximum"(uuid, uuid, n
 grant execute on function "better_supabase"."set_reorder_maximum"(uuid, uuid, numeric) to authenticated, service_role;
 
 -- Sets the supplier a level is reordered from, as a type and id of the app's.
+-- A type in config.recordTypes must name a record of the level's organization.
 -- Both null clear it.
 create or replace function "better_supabase"."set_reorder_supplier"(variant uuid, location uuid, supplier_type text, supplier_id text)
 returns boolean
@@ -7987,6 +8056,73 @@ end;
 $$;
 revoke execute on function "better_supabase"."set_reorder_supplier"(uuid, uuid, text, text) from public, anon;
 grant execute on function "better_supabase"."set_reorder_supplier"(uuid, uuid, text, text) to authenticated, service_role;
+
+-- Clears the reorder setting of a level: its reorder point, quantity, maximum
+-- and supplier become null. The level and its stock stay. False when the
+-- variant has no level at the location. Another organization's location or
+-- variant fails as one that doesn't exist.
+create or replace function "better_supabase"."clear_level_reorder"(variant uuid, location uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant uuid;
+  v_active boolean;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select x."tenant_id", x."active" into v_tenant, v_active from "better_supabase"."inventory_locations" x where x."id" = clear_level_reorder.location;
+  if v_tenant is null then
+    raise exception 'location not found' using errcode = 'P0002', hint = 'INVENTORY_LOCATION_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'inventory.read'), false)) then
+    raise exception 'location not found' using errcode = 'P0002', hint = 'INVENTORY_LOCATION_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'inventory.manage'), false)) then
+    raise exception 'not allowed to change this inventory' using errcode = '42501', hint = 'INVENTORY_FORBIDDEN';
+  end if;
+  if not exists (select 1 from "better_supabase"."product_variants" cv where cv."id" = clear_level_reorder.variant and cv."tenant_id" = v_tenant) then
+    raise exception 'variant not found in this organization' using errcode = 'P0002', hint = 'INVENTORY_VARIANT_NOT_FOUND';
+  end if;
+  update "better_supabase"."stock_levels" x
+  set "reorder_point" = null, "reorder_quantity" = null, "max_level" = null, "reorder_supplier_type" = null, "reorder_supplier_id" = null, "updated_at" = now()
+  where x."variant_id" = clear_level_reorder.variant and x."location_id" = clear_level_reorder.location;
+  return found;
+end;
+$$;
+revoke execute on function "better_supabase"."clear_level_reorder"(uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."clear_level_reorder"(uuid, uuid) to authenticated, service_role;
+
+-- Clears every reorder setting that names supplier supplier_type/supplier_id,
+-- in organization tenant when given, and answers how many it changed. For the
+-- service role only: call it from a security definer after delete trigger on
+-- the supplier table, passing the deleted row's organization.
+create or replace function "better_supabase"."clear_reorder_supplier"(supplier_type text, supplier_id text, tenant uuid default null)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_rows integer;
+  v_cleared integer := 0;
+begin
+  if clear_reorder_supplier.supplier_type is null or clear_reorder_supplier.supplier_id is null then
+    raise exception 'supplier_type and supplier_id go together' using errcode = '22023', hint = 'INVENTORY_SUPPLIER_INVALID';
+  end if;
+  update "better_supabase"."stock_levels" x set "reorder_supplier_type" = null, "reorder_supplier_id" = null, "updated_at" = now()
+  where x."reorder_supplier_type" = clear_reorder_supplier.supplier_type and x."reorder_supplier_id" = clear_reorder_supplier.supplier_id
+    and (clear_reorder_supplier.tenant is null or x."tenant_id" = clear_reorder_supplier.tenant);
+  get diagnostics v_rows = row_count;
+  v_cleared := v_cleared + v_rows;
+  return v_cleared;
+end;
+$$;
+revoke execute on function "better_supabase"."clear_reorder_supplier"(text, text, uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."clear_reorder_supplier"(text, text, uuid) to service_role;
 
 -- What the books say is at a position now: a serial number counts 1 when it is
 -- in stock at the location; a bin or lot is that bucket; neither is the level's
@@ -11742,7 +11878,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:50f4a446f63fd32e697efb352ccfe06526a95b36ad6d76efef19c5d863d55fa9
+-- @bsb-hash sha256:d314bd74c1ae1f03d66b8c090451d7b9897a6452845030b559524200edc01e44
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -13850,6 +13986,7 @@ revoke execute on function "app_private"."set_reorder_maximum"(uuid, uuid, numer
 grant execute on function "app_private"."set_reorder_maximum"(uuid, uuid, numeric) to authenticated, service_role;
 
 -- Sets the supplier a level is reordered from, as a type and id of the app's.
+-- A type in config.recordTypes must name a record of the level's organization.
 -- Both null clear it.
 create or replace function "app_private"."set_reorder_supplier"(variant uuid, location uuid, supplier_type text, supplier_id text)
 returns boolean
@@ -13886,6 +14023,73 @@ end;
 $$;
 revoke execute on function "app_private"."set_reorder_supplier"(uuid, uuid, text, text) from public, anon;
 grant execute on function "app_private"."set_reorder_supplier"(uuid, uuid, text, text) to authenticated, service_role;
+
+-- Clears the reorder setting of a level: its reorder point, quantity, maximum
+-- and supplier become null. The level and its stock stay. False when the
+-- variant has no level at the location. Another organization's location or
+-- variant fails as one that doesn't exist.
+create or replace function "app_private"."clear_level_reorder"(variant uuid, location uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant uuid;
+  v_active boolean;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select x."tenant_id", x."active" into v_tenant, v_active from "app_private"."inventory_locations" x where x."id" = clear_level_reorder.location;
+  if v_tenant is null then
+    raise exception 'location not found' using errcode = 'P0002', hint = 'INVENTORY_LOCATION_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'inventory.read'), false)) then
+    raise exception 'location not found' using errcode = 'P0002', hint = 'INVENTORY_LOCATION_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'inventory.manage'), false)) then
+    raise exception 'not allowed to change this inventory' using errcode = '42501', hint = 'INVENTORY_FORBIDDEN';
+  end if;
+  if not exists (select 1 from "better_supabase"."product_variants" cv where cv."id" = clear_level_reorder.variant and cv."tenant_id" = v_tenant) then
+    raise exception 'variant not found in this organization' using errcode = 'P0002', hint = 'INVENTORY_VARIANT_NOT_FOUND';
+  end if;
+  update "app_private"."stock_levels" x
+  set "reorder_point" = null, "reorder_quantity" = null, "max_level" = null, "reorder_supplier_type" = null, "reorder_supplier_id" = null, "updated_at" = now()
+  where x."variant_id" = clear_level_reorder.variant and x."location_id" = clear_level_reorder.location;
+  return found;
+end;
+$$;
+revoke execute on function "app_private"."clear_level_reorder"(uuid, uuid) from public, anon;
+grant execute on function "app_private"."clear_level_reorder"(uuid, uuid) to authenticated, service_role;
+
+-- Clears every reorder setting that names supplier supplier_type/supplier_id,
+-- in organization tenant when given, and answers how many it changed. For the
+-- service role only: call it from a security definer after delete trigger on
+-- the supplier table, passing the deleted row's organization.
+create or replace function "app_private"."clear_reorder_supplier"(supplier_type text, supplier_id text, tenant uuid default null)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_rows integer;
+  v_cleared integer := 0;
+begin
+  if clear_reorder_supplier.supplier_type is null or clear_reorder_supplier.supplier_id is null then
+    raise exception 'supplier_type and supplier_id go together' using errcode = '22023', hint = 'INVENTORY_SUPPLIER_INVALID';
+  end if;
+  update "app_private"."stock_levels" x set "reorder_supplier_type" = null, "reorder_supplier_id" = null, "updated_at" = now()
+  where x."reorder_supplier_type" = clear_reorder_supplier.supplier_type and x."reorder_supplier_id" = clear_reorder_supplier.supplier_id
+    and (clear_reorder_supplier.tenant is null or x."tenant_id" = clear_reorder_supplier.tenant);
+  get diagnostics v_rows = row_count;
+  v_cleared := v_cleared + v_rows;
+  return v_cleared;
+end;
+$$;
+revoke execute on function "app_private"."clear_reorder_supplier"(text, text, uuid) from public, anon, authenticated;
+grant execute on function "app_private"."clear_reorder_supplier"(text, text, uuid) to service_role;
 
 -- What the books say is at a position now: a serial number counts 1 when it is
 -- in stock at the location; a bin or lot is that bucket; neither is the level's
@@ -17584,7 +17788,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:3e7526efbc951aa63edb08f69768bf50df9a730a9d68f32ebf7bb8f209e49ed3
+-- @bsb-hash sha256:b97d9a713dc616339cc0582cdb701a51489c232b051203cd0badf6dcf37c87de
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -19687,6 +19891,7 @@ revoke execute on function "better_supabase"."set_reorder_maximum"(uuid, uuid, n
 grant execute on function "better_supabase"."set_reorder_maximum"(uuid, uuid, numeric) to authenticated, service_role;
 
 -- Sets the supplier a level is reordered from, as a type and id of the app's.
+-- A type in config.recordTypes must name a record of the level's organization.
 -- Both null clear it.
 create or replace function "better_supabase"."set_reorder_supplier"(variant uuid, location uuid, supplier_type text, supplier_id text)
 returns boolean
@@ -19723,6 +19928,73 @@ end;
 $$;
 revoke execute on function "better_supabase"."set_reorder_supplier"(uuid, uuid, text, text) from public, anon;
 grant execute on function "better_supabase"."set_reorder_supplier"(uuid, uuid, text, text) to authenticated, service_role;
+
+-- Clears the reorder setting of a level: its reorder point, quantity, maximum
+-- and supplier become null. The level and its stock stay. False when the
+-- variant has no level at the location. Another organization's location or
+-- variant fails as one that doesn't exist.
+create or replace function "better_supabase"."clear_level_reorder"(variant uuid, location uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant uuid;
+  v_active boolean;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select x."tenant_id", x."active" into v_tenant, v_active from "better_supabase"."inventory_locations" x where x."id" = clear_level_reorder.location;
+  if v_tenant is null then
+    raise exception 'location not found' using errcode = 'P0002', hint = 'INVENTORY_LOCATION_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'inventory.read'), false)) then
+    raise exception 'location not found' using errcode = 'P0002', hint = 'INVENTORY_LOCATION_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'inventory.manage'), false)) then
+    raise exception 'not allowed to change this inventory' using errcode = '42501', hint = 'INVENTORY_FORBIDDEN';
+  end if;
+  if not exists (select 1 from "better_supabase"."product_variants" cv where cv."id" = clear_level_reorder.variant and cv."tenant_id" = v_tenant) then
+    raise exception 'variant not found in this organization' using errcode = 'P0002', hint = 'INVENTORY_VARIANT_NOT_FOUND';
+  end if;
+  update "better_supabase"."stock_levels" x
+  set "reorder_point" = null, "reorder_quantity" = null, "max_level" = null, "reorder_supplier_type" = null, "reorder_supplier_id" = null, "updated_at" = now()
+  where x."variant_id" = clear_level_reorder.variant and x."location_id" = clear_level_reorder.location;
+  return found;
+end;
+$$;
+revoke execute on function "better_supabase"."clear_level_reorder"(uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."clear_level_reorder"(uuid, uuid) to authenticated, service_role;
+
+-- Clears every reorder setting that names supplier supplier_type/supplier_id,
+-- in organization tenant when given, and answers how many it changed. For the
+-- service role only: call it from a security definer after delete trigger on
+-- the supplier table, passing the deleted row's organization.
+create or replace function "better_supabase"."clear_reorder_supplier"(supplier_type text, supplier_id text, tenant uuid default null)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_rows integer;
+  v_cleared integer := 0;
+begin
+  if clear_reorder_supplier.supplier_type is null or clear_reorder_supplier.supplier_id is null then
+    raise exception 'supplier_type and supplier_id go together' using errcode = '22023', hint = 'INVENTORY_SUPPLIER_INVALID';
+  end if;
+  update "better_supabase"."stock_levels" x set "reorder_supplier_type" = null, "reorder_supplier_id" = null, "updated_at" = now()
+  where x."reorder_supplier_type" = clear_reorder_supplier.supplier_type and x."reorder_supplier_id" = clear_reorder_supplier.supplier_id
+    and (clear_reorder_supplier.tenant is null or x."tenant_id" = clear_reorder_supplier.tenant);
+  get diagnostics v_rows = row_count;
+  v_cleared := v_cleared + v_rows;
+  return v_cleared;
+end;
+$$;
+revoke execute on function "better_supabase"."clear_reorder_supplier"(text, text, uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."clear_reorder_supplier"(text, text, uuid) to service_role;
 
 -- What the books say is at a position now: a serial number counts 1 when it is
 -- in stock at the location; a bin or lot is that bucket; neither is the level's
@@ -23408,6 +23680,9 @@ create index "stock_count_lines_tenant_idx" on "better_supabase"."stock_count_li
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
 
+-- Helpers for the module's policies and triggers have no entry point.
+
+
 create or replace function "api"."set_stock_item"(variant uuid, unit text, scale smallint, tracking text, tracks_expiry boolean, costing text, currency text)
 returns jsonb
 language sql
@@ -23665,6 +23940,15 @@ set search_path = ''
 as $$ select "better_supabase"."set_reorder_supplier"($1, $2, $3, $4) $$;
 revoke execute on function "api"."set_reorder_supplier"(uuid, uuid, text, text) from public, anon;
 grant execute on function "api"."set_reorder_supplier"(uuid, uuid, text, text) to authenticated, service_role;
+
+create or replace function "api"."clear_level_reorder"(variant uuid, location uuid)
+returns boolean
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."clear_level_reorder"($1, $2) $$;
+revoke execute on function "api"."clear_level_reorder"(uuid, uuid) from public, anon;
+grant execute on function "api"."clear_level_reorder"(uuid, uuid) to authenticated, service_role;
 
 create or replace function "api"."open_stock_count"(tenant uuid, location uuid, attrs jsonb default null)
 returns jsonb
@@ -24041,7 +24325,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:cf097c072732d02a33d6059798d42a827bbc2b965e259dec9ac1b56eab2941e9
+-- @bsb-hash sha256:554e678cd36cc1b2c9a854f726af8d86f5a6da1716c0192338e5d7398ddefeda
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -26081,6 +26365,7 @@ revoke execute on function "better_supabase"."set_reorder_maximum"(uuid, uuid, n
 grant execute on function "better_supabase"."set_reorder_maximum"(uuid, uuid, numeric) to authenticated, service_role;
 
 -- Sets the supplier a level is reordered from, as a type and id of the app's.
+-- A type in config.recordTypes must name a record of the level's organization.
 -- Both null clear it.
 create or replace function "better_supabase"."set_reorder_supplier"(variant uuid, location uuid, supplier_type text, supplier_id text)
 returns boolean
@@ -26117,6 +26402,73 @@ end;
 $$;
 revoke execute on function "better_supabase"."set_reorder_supplier"(uuid, uuid, text, text) from public, anon;
 grant execute on function "better_supabase"."set_reorder_supplier"(uuid, uuid, text, text) to authenticated, service_role;
+
+-- Clears the reorder setting of a level: its reorder point, quantity, maximum
+-- and supplier become null. The level and its stock stay. False when the
+-- variant has no level at the location. Another organization's location or
+-- variant fails as one that doesn't exist.
+create or replace function "better_supabase"."clear_level_reorder"(variant uuid, location uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant uuid;
+  v_active boolean;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select x."tenant_id", x."active" into v_tenant, v_active from "better_supabase"."inventory_locations" x where x."id" = clear_level_reorder.location;
+  if v_tenant is null then
+    raise exception 'location not found' using errcode = 'P0002', hint = 'INVENTORY_LOCATION_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'inventory.read'), false)) then
+    raise exception 'location not found' using errcode = 'P0002', hint = 'INVENTORY_LOCATION_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'inventory.manage'), false)) then
+    raise exception 'not allowed to change this inventory' using errcode = '42501', hint = 'INVENTORY_FORBIDDEN';
+  end if;
+  if not exists (select 1 from "better_supabase"."product_variants" cv where cv."id" = clear_level_reorder.variant and cv."tenant_id" = v_tenant) then
+    raise exception 'variant not found in this organization' using errcode = 'P0002', hint = 'INVENTORY_VARIANT_NOT_FOUND';
+  end if;
+  update "better_supabase"."stock_levels" x
+  set "reorder_point" = null, "reorder_quantity" = null, "max_level" = null, "reorder_supplier_type" = null, "reorder_supplier_id" = null, "updated_at" = now()
+  where x."variant_id" = clear_level_reorder.variant and x."location_id" = clear_level_reorder.location;
+  return found;
+end;
+$$;
+revoke execute on function "better_supabase"."clear_level_reorder"(uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."clear_level_reorder"(uuid, uuid) to authenticated, service_role;
+
+-- Clears every reorder setting that names supplier supplier_type/supplier_id,
+-- in organization tenant when given, and answers how many it changed. For the
+-- service role only: call it from a security definer after delete trigger on
+-- the supplier table, passing the deleted row's organization.
+create or replace function "better_supabase"."clear_reorder_supplier"(supplier_type text, supplier_id text, tenant uuid default null)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_rows integer;
+  v_cleared integer := 0;
+begin
+  if clear_reorder_supplier.supplier_type is null or clear_reorder_supplier.supplier_id is null then
+    raise exception 'supplier_type and supplier_id go together' using errcode = '22023', hint = 'INVENTORY_SUPPLIER_INVALID';
+  end if;
+  update "better_supabase"."stock_levels" x set "reorder_supplier_type" = null, "reorder_supplier_id" = null, "updated_at" = now()
+  where x."reorder_supplier_type" = clear_reorder_supplier.supplier_type and x."reorder_supplier_id" = clear_reorder_supplier.supplier_id
+    and (clear_reorder_supplier.tenant is null or x."tenant_id" = clear_reorder_supplier.tenant);
+  get diagnostics v_rows = row_count;
+  v_cleared := v_cleared + v_rows;
+  return v_cleared;
+end;
+$$;
+revoke execute on function "better_supabase"."clear_reorder_supplier"(text, text, uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."clear_reorder_supplier"(text, text, uuid) to service_role;
 
 -- What the books say is at a position now: a serial number counts 1 when it is
 -- in stock at the location; a bin or lot is that bucket; neither is the level's
@@ -29815,7 +30167,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:509605d153ac72b312488532f9177220f3119060f9b05b454e3142ec408e72bf
+-- @bsb-hash sha256:1b1929d1f84d01e99cf36a295a474d3d699b743017dde77fbdae97cf9eff8aa1
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -31918,6 +32270,7 @@ revoke execute on function "better_supabase"."set_reorder_maximum"(uuid, uuid, n
 grant execute on function "better_supabase"."set_reorder_maximum"(uuid, uuid, numeric) to authenticated, service_role;
 
 -- Sets the supplier a level is reordered from, as a type and id of the app's.
+-- A type in config.recordTypes must name a record of the level's organization.
 -- Both null clear it.
 create or replace function "better_supabase"."set_reorder_supplier"(variant uuid, location uuid, supplier_type text, supplier_id text)
 returns boolean
@@ -31954,6 +32307,73 @@ end;
 $$;
 revoke execute on function "better_supabase"."set_reorder_supplier"(uuid, uuid, text, text) from public, anon;
 grant execute on function "better_supabase"."set_reorder_supplier"(uuid, uuid, text, text) to authenticated, service_role;
+
+-- Clears the reorder setting of a level: its reorder point, quantity, maximum
+-- and supplier become null. The level and its stock stay. False when the
+-- variant has no level at the location. Another organization's location or
+-- variant fails as one that doesn't exist.
+create or replace function "better_supabase"."clear_level_reorder"(variant uuid, location uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant uuid;
+  v_active boolean;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select x."org_id", x."active" into v_tenant, v_active from "better_supabase"."inventory_locations" x where x."id" = clear_level_reorder.location;
+  if v_tenant is null then
+    raise exception 'location not found' using errcode = 'P0002', hint = 'INVENTORY_LOCATION_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'inventory.read'), false)) then
+    raise exception 'location not found' using errcode = 'P0002', hint = 'INVENTORY_LOCATION_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'inventory.manage'), false)) then
+    raise exception 'not allowed to change this inventory' using errcode = '42501', hint = 'INVENTORY_FORBIDDEN';
+  end if;
+  if not exists (select 1 from "better_supabase"."product_variants" cv where cv."id" = clear_level_reorder.variant and cv."org_id" = v_tenant) then
+    raise exception 'variant not found in this organization' using errcode = 'P0002', hint = 'INVENTORY_VARIANT_NOT_FOUND';
+  end if;
+  update "better_supabase"."stock_levels" x
+  set "reorder_point" = null, "reorder_quantity" = null, "max_level" = null, "reorder_supplier_type" = null, "reorder_supplier_id" = null, "updated_at" = now()
+  where x."variant_id" = clear_level_reorder.variant and x."location_id" = clear_level_reorder.location;
+  return found;
+end;
+$$;
+revoke execute on function "better_supabase"."clear_level_reorder"(uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."clear_level_reorder"(uuid, uuid) to authenticated, service_role;
+
+-- Clears every reorder setting that names supplier supplier_type/supplier_id,
+-- in organization tenant when given, and answers how many it changed. For the
+-- service role only: call it from a security definer after delete trigger on
+-- the supplier table, passing the deleted row's organization.
+create or replace function "better_supabase"."clear_reorder_supplier"(supplier_type text, supplier_id text, tenant uuid default null)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_rows integer;
+  v_cleared integer := 0;
+begin
+  if clear_reorder_supplier.supplier_type is null or clear_reorder_supplier.supplier_id is null then
+    raise exception 'supplier_type and supplier_id go together' using errcode = '22023', hint = 'INVENTORY_SUPPLIER_INVALID';
+  end if;
+  update "better_supabase"."stock_levels" x set "reorder_supplier_type" = null, "reorder_supplier_id" = null, "updated_at" = now()
+  where x."reorder_supplier_type" = clear_reorder_supplier.supplier_type and x."reorder_supplier_id" = clear_reorder_supplier.supplier_id
+    and (clear_reorder_supplier.tenant is null or x."org_id" = clear_reorder_supplier.tenant);
+  get diagnostics v_rows = row_count;
+  v_cleared := v_cleared + v_rows;
+  return v_cleared;
+end;
+$$;
+revoke execute on function "better_supabase"."clear_reorder_supplier"(text, text, uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."clear_reorder_supplier"(text, text, uuid) to service_role;
 
 -- What the books say is at a position now: a serial number counts 1 when it is
 -- in stock at the location; a bin or lot is that bucket; neither is the level's

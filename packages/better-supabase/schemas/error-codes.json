@@ -3051,6 +3051,10 @@
     "message": "unknown stock movement reason"
   },
   {
+    "code": "INVENTORY_REORDER_INVALID",
+    "message": "a reorder point needs a reorder quantity or a maximum"
+  },
+  {
     "code": "INVENTORY_REQUISITION_APPROVAL_PENDING",
     "message": "this requisition is decided through its approval request"
   },
@@ -3101,6 +3105,10 @@
   {
     "code": "INVENTORY_SUPPLIER_INVALID",
     "message": "supplier_type and supplier_id go together"
+  },
+  {
+    "code": "INVENTORY_SUPPLIER_NOT_FOUND",
+    "message": "supplier not found in this organization"
   },
   {
     "code": "INVENTORY_TRANSFER_NOT_FOUND",
