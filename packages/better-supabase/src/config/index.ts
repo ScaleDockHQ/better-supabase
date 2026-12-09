@@ -201,6 +201,7 @@ export type {
   AuthorizationRoleSource,
   AuthorizationScope,
   AuthorizationTableShare,
+  AuthorizationTenantIdSet,
   SharesConfig,
   AuthorizationTokenHook,
   AuthorizationVersions,
