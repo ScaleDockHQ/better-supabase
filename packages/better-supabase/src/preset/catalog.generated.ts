@@ -15096,6 +15096,24 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "Booking"
         },
         {
+          "name": "BookingAwaiting"
+        },
+        {
+          "name": "BookingCharge"
+        },
+        {
+          "name": "BookingChargeEventData"
+        },
+        {
+          "name": "BookingChargeKind"
+        },
+        {
+          "name": "BookingChargeStatus"
+        },
+        {
+          "name": "BookingConfirmation"
+        },
+        {
           "name": "BookingCustomer"
         },
         {
@@ -15111,10 +15129,22 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "BookingExpirePayload"
         },
         {
+          "name": "BookingLateCancel"
+        },
+        {
+          "name": "BookingPolicy"
+        },
+        {
+          "name": "BookingPolicyInput"
+        },
+        {
           "name": "BookingRange"
         },
         {
           "name": "BookingRecurrence"
+        },
+        {
+          "name": "BookingResource"
         },
         {
           "name": "BookingResourceInput"
@@ -15133,6 +15163,9 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "BookingSeriesStatus"
         },
         {
+          "name": "BookingService"
+        },
+        {
           "name": "BookingServiceInput"
         },
         {
@@ -15146,6 +15179,15 @@ export const PRESET_CATALOG: PresetCatalog = {
         },
         {
           "name": "BookingStatus"
+        },
+        {
+          "name": "BookingWaitlistEntry"
+        },
+        {
+          "name": "BookingWaitlistEventData"
+        },
+        {
+          "name": "BookingWaitlistStatus"
         },
         {
           "name": "BookingWeekday"
