@@ -1338,6 +1338,16 @@ or run `bucket.apply(client)` to set the bucket through the Storage API.
 the database, so types and metadata are wrong. Run `better-supabase gen`. This
 is the same check as `gen --check`.
 
+A stale module whose Insert type still requires a column a repository extension
+fills (`timestamps`, `actor` or `softDelete`) gets one more finding per column,
+at the column's line. The extension refuses a value for that column unless the
+call passes `{ override: true }`, so the type sends every caller into a runtime
+`invalid_request`. Modules from earlier releases have this on insertable views,
+which have no column defaults, on actor columns without a default and under
+`stamp: "trigger"`. After `gen`, drop
+the value from the calls that pass it, or pass `{ override: true }` where the
+value is meant.
+
 ### BS304
 
 **Warning: SQL module files are out of date.** A module in `blocks` differs from

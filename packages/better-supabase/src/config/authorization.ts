@@ -292,8 +292,17 @@ export interface AuthorizationApproval {
 /**
  * The permission keys a provider maps to the actions of a block instance, a
  * record type, a bucket or a realtime topic. Each map is keyed by the instance,
- * type, bucket or topic, then by action. The config's own `permissions` entry
- * wins, then these, then the key the block derives.
+ * type, bucket or topic, then by action. A key resolves most specific first:
+ *
+ * 1. The key the app writes in its own config, on the record type
+ *    (`recordTypes.<type>.permissions`) or on the block
+ *    (`blocks.<name>.permissions`);
+ * 2. `recordTypes.<type>.<action>` here;
+ * 3. `blocks.<name>.<action>` here;
+ * 4. The key the block derives.
+ *
+ * For a record type a block registers, (2) beats (3): a provider can key one of
+ * the block's record types apart from the block action.
  */
 export interface AuthorizationActionKeys<Key extends string = string> {
   readonly blocks?: Readonly<Record<string, Readonly<Record<string, Key>>>>;

@@ -375,30 +375,10 @@ function prepareCatalog(
   };
 }
 
-/**
- * The columns the `updated-at` extension stamps on insert, which an insert may
- * leave out. Under `stamp: "trigger"` only the table's own default fills them.
- */
-function clientStampedColumns(
-  config: Pick<ResolvedConfig, "blocks" | "extensions">,
-): ReadonlySet<string> {
-  const timestamps = config.extensions.timestamps;
-
-  if (
-    timestamps === undefined ||
-    config.blocks["updated-at"]?.options?.["stamp"] === "trigger"
-  ) {
-    return new Set();
-  }
-
-  return new Set([timestamps.createdAt, timestamps.updatedAt]);
-}
-
 function draftTables(ctx: ModelContext): DraftTable[] {
   const { config, included, enumsByName, tsType, jsonTypeFor, optionsOf } = ctx;
   const storagePaths = storagePathsOf(config);
   const numbered = numberedColumnsOf(config);
-  const stamped = clientStampedColumns(config);
 
   const tables = included.map((table) => {
     const casing = optionsOf(table)?.casing ?? config.casing;
@@ -508,7 +488,6 @@ function draftTables(ctx: ModelContext): DraftTable[] {
       const filled =
         column.hasDefault ||
         insertOptional.has(column.name) ||
-        (table.insertable && stamped.has(column.name)) ||
         (numberedColumns?.has(column.name) ?? false) ||
         (narrowed &&
           fillers.some(
@@ -659,10 +638,10 @@ function toTableModels(
   }
 
   const tableModels: TableModel[] = tables.map(
-    ({ table, casing, columns, byDb }) => {
+    ({ table, casing, columns: drafted, byDb }) => {
       const id = `${table.schema}.${table.name}`;
       const renames = optionsOf(table)?.relations ?? {};
-      const columnNames = new Set(columns.map((column) => column.app));
+      const columnNames = new Set(drafted.map((column) => column.app));
 
       const list = dedupeRelations(
         relations.get(id) ?? [],
@@ -750,6 +729,7 @@ function toTableModels(
         }
       }
 
+      const columns = fillerOptional(drafted, flags);
       const key = keyOf.get(id) ?? table.name;
       const columnMeta: Record<string, ColumnMeta> = {};
 
@@ -881,6 +861,35 @@ function toTableModels(
   );
 
   return tableModels;
+}
+
+/**
+ * The columns a repository extension fills (`timestamps`, `actor`,
+ * `softDelete`) are optional on Insert for tables and views alike. The
+ * extension refuses a value for them unless the call passes `{ override: true
+ * }`, so a required column would be one no call could set. The installed blocks
+ * decide this, not the column's default: a view reports none, and under `stamp:
+ * "trigger"` the trigger fills the column instead of the client.
+ */
+function fillerOptional(
+  columns: readonly ColumnModel[],
+  flags: {
+    readonly softDelete?: string;
+    readonly timestamps?: Readonly<Record<string, string>>;
+    readonly actor?: Readonly<Record<string, string>>;
+  },
+): readonly ColumnModel[] {
+  const filled = new Set([
+    ...Object.values(flags.timestamps ?? {}),
+    ...Object.values(flags.actor ?? {}),
+    ...(flags.softDelete === undefined ? [] : [flags.softDelete]),
+  ]);
+
+  return columns.map((column) =>
+    filled.has(column.app) && column.insertable && !column.optional
+      ? { ...column, filled: true, optional: true }
+      : column,
+  );
 }
 
 function buildEnums(ctx: ModelContext): EnumModel[] {

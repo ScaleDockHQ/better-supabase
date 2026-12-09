@@ -70,6 +70,30 @@ blocks: [
 values you pass without `{ override: true }`. The default, `client`, stamps
 the rows as above.
 
+## Insert types on tables and views
+
+`gen` reads which columns the extension fills from the installed block, not
+from the column metadata. `createdAt` and `updatedAt` are optional on the
+generated Insert type of every table and every insertable view that has them,
+under both `stamp` modes, with or without a column default. A view has no
+column defaults in the catalog, so a rule based on defaults would require a
+column the extension refuses. Passing a value works the same on a table and on a view: it is
+refused with `invalid_request` unless the call passes `{ override: true }`,
+which `create`, `upsert` and `update` all accept.
+
+<Callout title="Upgrading">
+  The refusal is not new: the extension has always refused these values
+  without `{ override: true }`. Earlier releases still required the columns on
+  the Insert type of an insertable view, of an actor column without a default,
+  and of a table without defaults under `stamp: "trigger"`, so every call the
+  type accepted failed at runtime. Before you regenerate, `better-supabase
+  doctor` lists each model whose committed Insert type requires such a column
+  under BS303. Run `better-supabase gen`, then search for `create`, `upsert`
+  and `update` calls on those repositories that pass the column, and drop the
+  value or pass `{ override: true }` where the value is meant. An
+  `insertOptional` entry for such a column is no longer needed.
+</Callout>
+
 A schema you write by hand installs the extension with `.use()`. On a
 generated schema the same call replaces the installed one:
 
