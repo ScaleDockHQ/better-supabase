@@ -85,6 +85,39 @@ const myProvider: PayrollExportFormat = {
 
 A format with another `apiVersion` fails before it renders. `csvPayrollFormat` is the reference: a header and one row per line, with `;` as the delimiter and a `.` decimal by default. A cell that starts with `=`, `+`, `-` or `@` gets a leading apostrophe so a spreadsheet doesn't run it.
 
+### Nmbrs and Loket
+
+`nmbrsPayrollFormat` and `loketPayrollFormat` write the file import of the two payroll products most small Dutch companies use. Both use the file route, which needs no credentials: you download the CSV and import it in the provider's own screen (Nmbrs: Import/Export at company level, the variable wage components tab; Loket: Werkgever, Collectieve mutaties, Importeren, Variabele gegevens). Neither provider knows your employee ids or codes, so you map them:
+
+```ts
+import {
+  loketPayrollFormat,
+  nmbrsPayrollFormat,
+} from "better-supabase/blocks/payroll-export";
+
+const format = nmbrsPayrollFormat({
+  employeeNumber: (line) => numbers.get(line.employeeId ?? ""),
+  workedCode: "H2100",
+  leaveCodes: { vacation: "V100", unpaid: "V900" },
+});
+
+const { file } = await db["payroll-export"]
+  .exportRun({ runId: run.id, format })
+  .orThrow();
+```
+
+| Line                     | Provider code           | Quantity                        |
+| ------------------------ | ----------------------- | ------------------------------- |
+| `worked` (time entries)  | `workedCode`            | hours                           |
+| `scheduled` (shifts)     | `scheduledCode`         | hours                           |
+| `leave` (approved leave) | `leaveCodes[line.code]` | days or hours of the leave type |
+
+A line without an employee number, or a leave type without a code, fails `exportRun` with an `invalid_input` error that names the line, so nothing is left out silently. The Nmbrs file has the columns `EmployeeNumber;ComponentCode;Value;Description;Year;Period` and the Loket file `Werknemernummer;Code;Aantal;Begindatum;Einddatum;Omschrijving` (dates as `dd-mm-yyyy`, decimal comma). `delimiter` and `decimal` can be changed.
+
+**Expenses are not exported.** A run does not collect [expenses](/docs/blocks/expenses), so reimbursements have no line kind yet and neither format writes them; import them in the provider as a variable wage component.
+
+**Assumptions.** Nmbrs publishes the import as an Excel template and Loket as a template you download from your own account; neither prints a column specification we could pin. The column names, their order and the period fields above are therefore assumptions, pinned as `SPEC_PINS.nmbrsImport` and `SPEC_PINS.loketImport` by the date they were written. Compare one run with your template in the provider's sandbox before the first real payroll, and change the columns by wrapping the format if your template differs.
+
 ## Errors
 
 | Hint code                 | Meaning                                                                    |

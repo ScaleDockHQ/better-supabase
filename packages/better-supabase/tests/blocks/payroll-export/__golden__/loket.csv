@@ -1,0 +1,5 @@
+Werknemernummer;Code;Aantal;Begindatum;Einddatum;Omschrijving
+1001;H2100;152,50;01-10-2026;31-10-2026;worked hours
+1001;V100;2,00;01-10-2026;31-10-2026;leave vacation days
+1002;V900;8,00;01-10-2026;31-10-2026;leave unpaid (unpaid) hours
+1002;H2200;0,50;01-10-2026;31-10-2026;scheduled hours
