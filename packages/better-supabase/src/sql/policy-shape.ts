@@ -37,88 +37,27 @@ const ARRAY_MEMBERSHIP = new RegExp(
 /** Words that can stand before `in` and are not a column. */
 const NOT_A_COLUMN = new Set(["not", "and", "or", "when", "then", "else"]);
 
-const NOT_WORD = /\bnot\b/gi;
-
-/** Where the group that opens at `open` closes, or the end of `text`. */
-function groupEnd(text: string, open: number): number {
-  let depth = 0;
-
-  for (let at = open; at < text.length; at += 1) {
-    const char = text[at];
-
-    if (char === "'") {
-      at = text.indexOf("'", at + 1);
-
-      if (at === -1) {
-        return text.length;
-      }
-    } else if (char === "(") {
-      depth += 1;
-    } else if (char === ")") {
-      depth -= 1;
-
-      if (depth === 0) {
-        return at;
-      }
-    }
-  }
-
-  return text.length;
-}
-
 /**
- * Where the operand of a `not` that ends at `from` stops: its parenthesized
- * group, or, for a bare operand, the next `and`, `or` or closing parenthesis at
- * its own depth (`not` binds looser than `in`).
- */
-function notScope(text: string, from: number): number {
-  const rest = text.slice(from);
-  const lead = rest.length - rest.trimStart().length;
-
-  if (rest[lead] === "(") {
-    return groupEnd(text, from + lead);
-  }
-
-  let depth = 0;
-
-  for (let at = from; at < text.length; at += 1) {
-    const char = text[at];
-
-    if (char === "(") {
-      depth += 1;
-    } else if (char === ")") {
-      if (depth === 0) {
-        return at;
-      }
-
-      depth -= 1;
-    } else if (
-      depth === 0 &&
-      /^(?:and|or)\b/i.test(text.slice(at)) &&
-      /\W/.test(text[at - 1] ?? " ")
-    ) {
-      return at;
-    }
-  }
-
-  return text.length;
-}
-
-/**
- * Whether the test at `index` sits under a `not`, as Postgres stores `col not
- * in (...)`: `(NOT (col IN (...)))`. A negated test reads every row in either
- * form, and the array rewrite would not help it.
+ * Whether the test at `index` sits under a `not`: right after one (`not col in
+ * (...)`), or inside a group that opens right after one, as Postgres stores
+ * `col not in (...)`: `(NOT (col IN (...)))`. No index narrows a negated set
+ * test in either form.
  */
 function negated(text: string, index: number): boolean {
-  for (const match of text.slice(0, index).matchAll(NOT_WORD)) {
-    const after = match.index + match[0].length;
+  const before = text.slice(0, index);
+  let depth = 0;
 
-    if (index < notScope(text, after)) {
+  for (let at = index - 1; at >= 0; at -= 1) {
+    if (before[at] === ")") {
+      depth += 1;
+    } else if (before[at] === "(" && depth > 0) {
+      depth -= 1;
+    } else if (before[at] === "(" && /\bnot\s*$/i.test(before.slice(0, at))) {
       return true;
     }
   }
 
-  return false;
+  return /\bnot\s+$/i.test(before);
 }
 
 /** One `col in (select fn(...))` found in a policy expression. */

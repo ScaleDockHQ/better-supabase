@@ -930,6 +930,7 @@ create policy "notes read" on public.tags for select using (false);`);
       `((deleted_at IS NOT NULL) OR (organization_id IN ( ${CALL})))`,
       `((NOT archived) AND (organization_id IN ( ${CALL})))`,
       `((NOT (archived)) OR (organization_id IN ( ${CALL})))`,
+      `(NOT (archived) AND (organization_id IN ( ${CALL})))`,
     ])("still reports the positive form: %s", async (using) => {
       expect(await run(withUsing(using), "BS246")).toMatchObject([
         {
