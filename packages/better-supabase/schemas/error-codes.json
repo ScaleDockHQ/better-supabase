@@ -2047,11 +2047,19 @@
   },
   {
     "code": "E_INVOICE_DELIVERY_STATE",
-    "message": "a pending delivery becomes delivered or rejected, an unmatched one received or unmatched"
+    "message": "the delivery can"
   },
   {
     "code": "E_INVOICE_ENDPOINT_INVALID",
     "message": "party_kind is organization, legal_entity or company, and party_id is a non-empty text of at most 150 characters"
+  },
+  {
+    "code": "E_INVOICE_ENDPOINT_MISSING",
+    "message": "set the party"
+  },
+  {
+    "code": "E_INVOICE_REGISTRATION_INVALID",
+    "message": "a registration names its channel and is not_registered, sender, smp_registration, receiver or rejected"
   },
   {
     "code": "E_PRESCRIBING_NOT_FOUND",

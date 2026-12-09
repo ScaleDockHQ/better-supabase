@@ -700,6 +700,8 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1323](1323-memberships-keep-their-user-and-organization.md)                         | Memberships keep their user and organization: clients never move one, insert one only with a named insert key, and the guarding trigger carries a guards comment for BS213                 |
 | [1324](1324-variant-wide-reorder-events-are-best-effort.md)                          | The variant-wide `stock.reorder_point_reached` event is best effort under concurrent changes at two locations; the low-variant reads are exact                                             |
 | [1325](1325-db-diff-refuses-what-the-co-located-shadow-invents.md)                   | `db diff` refuses default privilege changes, extension drops and grants in `public` that the co-located shadow invents, and `--prove` fails when the stack cannot be cloned                |
+| [1326](1326-ship-econnect-as-the-first-peppol-access-point-adapter.md)               | Ship eConnect as the first Peppol access point adapter, in `better-supabase/e-invoicing/econnect`, behind the versioned `EInvoiceChannel`                                                  |
+| [1327](1327-validate-e-invoices-at-the-access-point-with-an-offline-rule-subset.md)  | Validate e-invoices with the access point's validator, and offline with a listed subset of the official EN 16931, BIS 3.0 and NLCIUS rules; no XSLT processor                              |
 
 ## Archive
 

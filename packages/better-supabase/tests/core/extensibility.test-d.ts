@@ -78,6 +78,7 @@ import type {
 import type {
   EInvoiceChannel,
   EInvoiceFormat,
+  EInvoiceValidator,
 } from "../../src/e-invoicing/index.ts";
 import type { EveDocumentBackend } from "../../src/eve/index.ts";
 import type { EventSink } from "../../src/events/index.ts";
@@ -203,6 +204,7 @@ describe("extension interfaces", () => {
     expectTypeOf<ShippingProvider["apiVersion"]>().toEqualTypeOf<1>();
     expectTypeOf<EInvoiceChannel["apiVersion"]>().toEqualTypeOf<1>();
     expectTypeOf<EInvoiceFormat["apiVersion"]>().toEqualTypeOf<1>();
+    expectTypeOf<EInvoiceValidator["apiVersion"]>().toEqualTypeOf<1>();
     expectTypeOf<FieldPack["apiVersion"]>().toEqualTypeOf<1>();
     expectTypeOf(standardWebhooks).returns.toExtend<WebhookSigner>();
     expectTypeOf(hmacSigner).returns.toExtend<WebhookSigner>();

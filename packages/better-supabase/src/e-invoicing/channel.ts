@@ -1,5 +1,7 @@
 import type { Invoice } from "../blocks/invoices/invoices.ts";
+import type { Result } from "../core/result.ts";
 import type { EInvoiceEndpoint } from "./party.ts";
+import type { EInvoiceValidation } from "./validate.ts";
 
 import { portOf } from "../core/block-helpers.ts";
 
@@ -24,6 +26,11 @@ export interface EInvoiceContext {
     readonly seller?: EInvoiceEndpoint;
     readonly buyer?: EInvoiceEndpoint;
   };
+  /**
+   * For `receive`: fetch only these documents, such as the one a webhook
+   * announced, instead of listing what waits.
+   */
+  readonly messageIds?: readonly string[];
 }
 
 /**
@@ -53,13 +60,96 @@ export interface EInvoiceSent {
   /** The channel's id for the transmission, to look it up later. */
   readonly messageId: string;
   readonly acceptedAt?: Temporal.Instant;
+  /**
+   * Where the document stands once accepted, when the channel already knows:
+   * `pending` once it went out to the receiver's access point. Defaults to
+   * `queued`.
+   */
+  readonly state?: "queued" | "pending" | "delivered";
 }
+
+/** What a channel reports a sent e-invoice moved to. */
+export type EInvoiceNetworkState =
+  | "queued"
+  | "pending"
+  | "delivered"
+  | "approved"
+  | "rejected";
 
 /** Where a sent e-invoice stands at the network. */
 export interface EInvoiceStatus {
-  readonly state: "pending" | "delivered" | "rejected";
-  /** Why the network rejected it. */
+  /**
+   * `queued` (the access point holds it), `pending` (sent, waiting for the
+   * receiver's access point), `delivered`, or `approved` and `rejected` from
+   * the buyer's invoice response. `rejected` also reports a send that failed.
+   */
+  readonly state: EInvoiceNetworkState;
+  /** Why the network or the buyer rejected it. */
   readonly reason?: string;
+}
+
+/** What a participant may do on the network, for `register`. */
+export type EInvoiceRegistrationRole = "sender" | "receiver";
+
+/**
+ * Where a participant stands at an access point's SMP: `not_registered`,
+ * `sender` (may send, not in the SMP), `smp_registration` (requested, waiting
+ * for the SMP or a verification), `receiver` (in the SMP, receives documents)
+ * or `rejected`.
+ */
+export type EInvoiceRegistrationState =
+  | "not_registered"
+  | "sender"
+  | "smp_registration"
+  | "receiver"
+  | "rejected";
+
+export interface EInvoiceRegistration {
+  readonly state: EInvoiceRegistrationState;
+  /** Why the access point refused it, or what it waits for. */
+  readonly reason?: string;
+}
+
+/** What `register` gets next to the participant id. */
+export interface EInvoiceRegisterContext extends EInvoiceContext {
+  readonly role: EInvoiceRegistrationRole;
+  /** The name published in the Peppol Directory business card. */
+  readonly name?: string;
+  /** ISO 3166-1 alpha-2, such as `NL`. */
+  readonly country?: string;
+}
+
+/** One thing a verified access point webhook reports. */
+export type EInvoiceWebhookEvent =
+  | {
+      /** A sent document moved on. */
+      readonly kind: "status";
+      readonly messageId: string;
+      readonly state: EInvoiceNetworkState;
+      readonly reason?: string;
+    }
+  | {
+      /** A document arrived for `receiver`; fetch it with `receive`. */
+      readonly kind: "received";
+      readonly messageId: string;
+      readonly receiver?: EInvoiceEndpoint;
+    }
+  | {
+      /** A participant's SMP registration changed. */
+      readonly kind: "registration";
+      readonly participant: EInvoiceEndpoint;
+      readonly registration: EInvoiceRegistration;
+    }
+  | {
+      /** Verified, but nothing the block records, such as a retry notice. */
+      readonly kind: "ignored";
+      readonly topic: string;
+    };
+
+/** A webhook request as a channel verifies it: the raw body and its headers. */
+export interface EInvoiceWebhookRequest {
+  readonly headers: Headers;
+  readonly body: string;
 }
 
 /** A document a channel delivered to the app. */
@@ -70,7 +160,10 @@ export interface EInvoiceReceived extends EInvoiceDocument {
 
 /**
  * Sends UBL documents over a network such as Peppol, through an access point
- * the app picks. Implement it over `fetch`; better-supabase bundles none.
+ * the app picks. `econnectChannel` from `better-supabase/e-invoicing/econnect`
+ * is the one better-supabase ships; implement others over `fetch`. Every method
+ * but `send` is optional, and a later one joins as optional, so `apiVersion`
+ * stays 1.
  */
 export interface EInvoiceChannel {
   readonly apiVersion: 1;
@@ -92,6 +185,28 @@ export interface EInvoiceChannel {
     endpoint: EInvoiceEndpoint,
     context: EInvoiceContext,
   ): Promise<boolean>;
+  /** Checks a document with the access point's own validator. */
+  validate?(
+    document: EInvoiceDocument,
+    context: EInvoiceContext,
+  ): Promise<EInvoiceValidation>;
+  /** Registers a participant at the access point's SMP, or updates it. */
+  register?(
+    endpoint: EInvoiceEndpoint,
+    context: EInvoiceRegisterContext,
+  ): Promise<EInvoiceRegistration>;
+  /** Where a participant stands at the access point's SMP. */
+  registration?(
+    endpoint: EInvoiceEndpoint,
+    context: EInvoiceContext,
+  ): Promise<EInvoiceRegistration>;
+  /**
+   * Verifies a webhook's signature and reads what it reports. An error result
+   * (a bad signature, a stale timestamp) answers the request with its status.
+   */
+  webhook?(
+    request: EInvoiceWebhookRequest,
+  ): Promise<Result<readonly EInvoiceWebhookEvent[]>>;
 }
 
 /** Checks a format's contract version before the app uses it. */

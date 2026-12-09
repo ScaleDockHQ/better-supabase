@@ -58,6 +58,7 @@ const SUBJECT_EVENTS = [
   "invoice.e_invoice_delivered",
   "invoice.e_invoice_rejected",
   "invoice.e_invoice_received",
+  "invoice.e_invoice_approved",
   "invoice.collection_started",
   "task.created",
   "task.updated",

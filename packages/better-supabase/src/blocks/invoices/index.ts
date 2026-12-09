@@ -85,17 +85,27 @@ export { invoicesEvents } from "./events.ts";
 
 export type { InvoicesEvents } from "./events.ts";
 
-export type {
-  EInvoiceDelivery,
-  EInvoiceDeliveryRecord,
-  EInvoiceDeliveryState,
-  EInvoiceEndpoints,
-  EInvoicePartyKind,
-  EInvoiceReceipt,
-  EInvoiceSync,
-  InvoiceEDelivery,
-  ReceiveEInvoicesOptions,
-  SendEInvoiceOptions,
+export {
+  canMoveEInvoiceDelivery,
+  E_INVOICE_DELIVERY_STATES,
+  E_INVOICE_DELIVERY_TRANSITIONS,
+  E_INVOICE_REGISTRATION_STATES,
+  type EInvoiceDeliveryState,
+} from "./e-delivery-states.ts";
+
+export {
+  type EInvoiceDelivery,
+  type EInvoiceDeliveryRecord,
+  type EInvoiceEndpoints,
+  type EInvoicePartyKind,
+  type EInvoicePartyMatch,
+  type EInvoiceReceipt,
+  type EInvoiceRegistrationRecord,
+  type EInvoiceStatusApplied,
+  type EInvoiceSync,
+  type InvoiceEDelivery,
+  type ReceiveEInvoicesOptions,
+  type SendEInvoiceOptions,
 } from "./e-delivery.ts";
 
 export { invoicesBinding } from "./record-binding.ts";

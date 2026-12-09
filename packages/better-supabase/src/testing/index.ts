@@ -112,7 +112,10 @@ export { testFieldPack } from "./kits/field-pack.ts";
 
 export { testTaxProvider } from "./kits/tax-provider.ts";
 
-export { testEInvoiceChannel } from "./kits/e-invoice-channel.ts";
+export {
+  testEInvoiceChannel,
+  testEInvoiceValidator,
+} from "./kits/e-invoice-channel.ts";
 
 export { testShippingProvider } from "./kits/shipping-provider.ts";
 
@@ -222,7 +225,10 @@ export type { TestFieldPackOptions } from "./kits/field-pack.ts";
 
 export type { TestTaxProviderOptions } from "./kits/tax-provider.ts";
 
-export type { TestEInvoiceChannelOptions } from "./kits/e-invoice-channel.ts";
+export type {
+  TestEInvoiceChannelOptions,
+  TestEInvoiceValidatorOptions,
+} from "./kits/e-invoice-channel.ts";
 
 export type { TestShippingProviderOptions } from "./kits/shipping-provider.ts";
 
