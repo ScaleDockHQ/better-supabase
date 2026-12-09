@@ -6,7 +6,7 @@
 
 ## Context
 
-The CentraKit upgrade to 0.58 found 189 `bsb_same_tenant_*` triggers on the app's
+An adopter's upgrade to 0.58 found many `bsb_same_tenant_*` triggers on the app's
 own tables, because `blocks.memberships.options.sameTenant` defaults to every
 foreign key between two tenant tables (ADR 0098). The plan asked whether that
 default should be opt-in for app-owned tables, or a statement-level check.
@@ -25,7 +25,7 @@ tenant's row for every writer, the service role included, and that is the
 reason the default exists. An app that cannot afford it on a hot table lists the
 keys it wants in `sameTenant`, or sets `sameTenant: false`. A statement-level
 check over transition tables would cut the per-row planning cost, and it stays
-open until a measured batch on CentraKit shows the triggers dominate (the status
+open until a measured batch on a large app shows the triggers dominate (the status
 note's `EXPLAIN (ANALYZE, BUFFERS)` of one import batch comes first).
 
 Owned line tables do not conflict. When the app declares `unit` and
@@ -56,7 +56,7 @@ import batch.
 Apps keep the check and its cost. The PGlite test in
 `tests/sql/modules/tenant-same-behavior.test.ts` pins the shared-row and
 deferrable cases. ADR 0593 pins the refusal and the `shared: true` opt-in.
-Revisit the default when a batch profile on CentraKit puts the
+Revisit the default when a batch profile on a large app puts the
 same_tenant triggers above the item loop.
 
 `codemod naming` pins the old default name of a column that an app's own table

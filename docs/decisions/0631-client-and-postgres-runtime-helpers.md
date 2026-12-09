@@ -5,7 +5,7 @@
 
 ## Context
 
-The second audit listed small runtime items that CentraKit builds by hand: an optimistic action
+The second audit listed small runtime items that an adopting app builds by hand: an optimistic action
 hook, a reaction to an ended session, a refetch after a realtime reconnect, one Postgres pool per
 process, verified TLS in `/postgres`, and render reads that don't depend on every column of an
 owned table (ADR 0591).
@@ -26,7 +26,7 @@ owned table (ADR 0591).
 
 ## Measured
 
-`upgrade` on the CentraKit fixture, owned-column case: 32 modules rendered before, 30 after.
+`upgrade` on the large app fixture, owned-column case: 32 modules rendered before, 30 after.
 Cold `upgrade` 1.18 s before and 1.10 to 1.16 s after, inside run-to-run noise, so the `maskSql`
 memo is not a gain worth claiming. The remaining 30 renders read the arrays by other means
 (`new Set(layout.ownColumns[table])` in app-tables and view-columns), which this does not change.

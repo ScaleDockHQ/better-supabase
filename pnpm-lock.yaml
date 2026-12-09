@@ -2693,7 +2693,7 @@ importers:
         specifier: catalog:ts71
         version: 7.1.0-beta
 
-  tests/validation-centrakit:
+  tests/validation-large-app:
     devDependencies:
       '@better-supabase/typescript-config':
         specifier: workspace:*

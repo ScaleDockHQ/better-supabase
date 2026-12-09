@@ -251,7 +251,27 @@ export function viewColumnsOf(
   return found;
 }
 
+/**
+ * The view columns of each layout object. A tracked render hands every call the
+ * same layout proxy, which already recorded the reads of the first call, and
+ * another render gets another proxy, so a cached render sees each read.
+ */
+const viewColumnsByLayout = new WeakMap<BlockSqlLayout, ViewColumns>();
+
 function viewColumnsFrom(layout: BlockSqlLayout): ViewColumns {
+  const held = viewColumnsByLayout.get(layout);
+
+  if (held !== undefined) {
+    return held;
+  }
+
+  const found = viewColumnsOfLayout(layout);
+  viewColumnsByLayout.set(layout, found);
+
+  return found;
+}
+
+function viewColumnsOfLayout(layout: BlockSqlLayout): ViewColumns {
   return viewColumns(
     layout,
     withProviderClaimsHook(

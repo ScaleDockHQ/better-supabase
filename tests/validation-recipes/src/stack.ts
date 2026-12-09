@@ -302,7 +302,7 @@ async function install(client: PoolClient, sql: string): Promise<void> {
     await client.query("begin");
 
     try {
-      // validation-centrakit installs blocks on the same database; concurrent installs deadlock.
+      // validation-large-app installs blocks on the same database; concurrent installs deadlock.
       await client.query(
         "select pg_advisory_xact_lock(hashtext('better-supabase:validation-install'))",
       );

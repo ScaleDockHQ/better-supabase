@@ -9,7 +9,7 @@
 ADR 0248 caches the whole `renderBlocks` result on a hash of the layout, so any
 change to the layout renders all modules again. ADR 0291 measured it: an edit
 that changes the layout cost the full render (about 1.4 s for the 129 modules,
-0.8 s on CentraKit) and left the per-module cache open, because a module's
+0.8 s on the large app fixture) and left the per-module cache open, because a module's
 context did not record what it read.
 
 ## Decision
@@ -59,7 +59,7 @@ Rendering all 129 modules (184 module instances) on one machine, Node 24:
 
 Tracking costs about 4 percent on a miss. A read set holds about 315 reads.
 
-`upgrade` on CentraKit, after one more audited table in an app file (the new
+`upgrade` on the large app fixture, after one more audited table in an app file (the new
 `audit` case of `tests/types/perf`): 77 files rendered before, 45 after. Time
 moved from 1.2-2.5 s to 0.75-1.2 s across runs on a busy machine; the quiet
 run is 0.74 s against a warm no-op of 0.43 s.

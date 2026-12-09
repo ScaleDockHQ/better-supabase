@@ -53,7 +53,7 @@ const signer = await createTestSigner();
 
 const betterSupabase = createSupabase(schema);
 
-// The customer hub of CentraKit's customer page: the customer list, its
+// The customer hub of a large app's customer page: the customer list, its
 // notes and tags, behind one permission, in one call.
 const customersHub = defineReadSet(
   betterSupabase,

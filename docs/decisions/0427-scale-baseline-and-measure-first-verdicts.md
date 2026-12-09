@@ -7,7 +7,7 @@
 ## Context
 
 The scale work needs numbers from a database that is large enough to show a
-problem. CentraKit develop is readable through the Supabase MCP (read-only), and
+problem. A large adopter's develop database is readable (read-only), and
 the local stack can hold a generated fixture. Eight functions in the scale report
 were marked "measure first".
 
@@ -28,7 +28,7 @@ dominate), so both fixtures default to 60,000 rows. The documented count run
 used 200,000 (`bsb.scale_rows`), which stalled the CI runner as well.
 `supabase test db` runs these files with the rest.
 
-Measure-first verdicts, from `pg_stat_statements` on CentraKit develop:
+Measure-first verdicts, from `pg_stat_statements` on that develop database:
 
 | Item                                | Calls   | Mean     | Total | Verdict                                                                                                                    |
 | ----------------------------------- | ------- | -------- | ----- | -------------------------------------------------------------------------------------------------------------------------- |
