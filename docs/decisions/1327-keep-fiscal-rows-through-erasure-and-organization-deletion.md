@@ -1,4 +1,4 @@
-# 1326: Keep fiscal rows through erasure and organization deletion
+# 1327: Keep fiscal rows through erasure and organization deletion
 
 - Status: accepted
 - Date: 2026-12-09

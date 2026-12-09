@@ -143,7 +143,7 @@ function archiveRowOf(value: unknown): FiscalArchiveRow {
 
 /**
  * Fiscal retention and the archive of a purged organization, as the service
- * role (ADR 1326).
+ * role (ADR 1327).
  */
 export function createFiscalRetention(
   options: FiscalRetentionOptions,

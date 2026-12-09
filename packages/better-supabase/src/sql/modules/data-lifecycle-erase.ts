@@ -124,7 +124,7 @@ export function eraseSql(ctx: BlockSqlContext): string {
   end if;`;
   });
 
-  // A table with fiscal retention (ADR 1326): its held rows keep their place
+  // A table with fiscal retention (ADR 1327): its held rows keep their place
   // and lose their personal columns; its other rows of the person are deleted.
   const fiscal = fiscalEntries(ctx)
     .filter((entry) => entry.subjects.length > 0 && entry.parent === "")

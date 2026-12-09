@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import type { AnyBlocksConfig } from "../../../src/config/blocks.ts";
+import type { LiteLayout } from "../../support/lite-layouts.ts";
 
 import { renderBlocks } from "../../../src/sql/render.ts";
-import { liteStack } from "../../../src/testing/lite.ts";
+import { liteLayouts } from "../../support/lite-layouts.ts";
 
 const TENANT = "11111111-1111-4111-8111-111111111111";
 
@@ -65,18 +66,16 @@ const SERVICE = `perform set_config('request.jwt.claims', '{"role":"service_role
 /** Lite migrates and seeds PGlite in process; booting takes a second or more. */
 const BOOT = { timeout: 60_000 };
 
-async function run(
-  check: string,
+const layoutOf = (
   layout?: Parameters<typeof renderBlocks>[1],
   app = APP,
-): Promise<void> {
+): LiteLayout => {
   const files = renderBlocks(
     ["memberships", "permissions", "subjects", "versions", "risks"],
     layout ?? { modules: BLOCKS, ownTables: OWN_TABLES },
   );
 
-  await using stack = await liteStack({
-    driver: "pglite",
+  return {
     migrations: [
       ROLES,
       PGCRYPTO,
@@ -89,12 +88,9 @@ async function run(
       ...files
         .filter((file) => file.kind === "data")
         .map((file) => file.contents),
-      check,
     ],
-  });
-
-  expect(stack.url).not.toBe("");
-}
+  };
+};
 
 const LIFECYCLE = `do $$
 declare
@@ -138,6 +134,15 @@ begin
   end if;
 end;
 $$;`;
+
+// One database per layout for the file; each check is rolled back.
+const db = liteLayouts([layoutOf(), layoutOf({}, "")]);
+
+const run = (
+  check: string,
+  layout?: Parameters<typeof renderBlocks>[1],
+  app = APP,
+): Promise<void> => db.run(layoutOf(layout, app), check);
 
 describe("risks over the app's table", BOOT, () => {
   it("registers, assesses, treats and closes a risk in renamed columns", async () => {
