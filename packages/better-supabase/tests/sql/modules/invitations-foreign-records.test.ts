@@ -28,8 +28,12 @@ const suite = {
   holder: true,
 } as const;
 
+// The catalog model, which the platform suite needs for platform roles. Both
+// suites use it, so the file boots one database for them.
+const catalog = { modules: { permissions: { model: "catalog" } } } as const;
+
 describe("invitations of another organization", BOOT, () => {
-  foreignRecordTests({ blocks: ["invitations"], ...suite });
+  foreignRecordTests({ blocks: ["invitations"], layout: catalog, ...suite });
 });
 
 describe("invitations of another organization, with many roles", BOOT, () => {
@@ -54,7 +58,7 @@ describe(
   () => {
     foreignRecordTests({
       blocks: ["invitations"],
-      layout: { modules: { permissions: { model: "catalog" } } },
+      layout: catalog,
       setup: `  create or replace function better_supabase.platform_can(member uuid, permission text)
   returns boolean language sql stable as $stub$
     select member = '${HOLDER}' and permission = 'platform.invite'
