@@ -7068,6 +7068,7 @@
                 "type": "string"
               },
               "depositLine": {},
+              "openItemLine": {},
               "quoteLineValues": {},
               "purchasePrefix": {
                 "type": "string",

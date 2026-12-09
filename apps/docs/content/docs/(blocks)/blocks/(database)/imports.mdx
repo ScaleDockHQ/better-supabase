@@ -165,8 +165,13 @@ changed. When only the stamp moved, the library realigns it and applies the
 row. `naturalKey` is `(tenant, item jsonb) returns text`. When no import record
 exists and it returns a subject, the write updates that row. `refs` maps each
 ref field to the entity it points at. The batch resolves those keys in one
-query and passes `resolved` to the write. A missing key is the warning
-`IMPORT_REF_MISSING`. A conflict, an error and a warning are stored on `import_run_issues`. A later run that
+query and passes `resolved` to the write. It matches the primary record of the
+item's own scope first, then of a scope the run's `scopeAliases` lets that
+scope read, as `import_resolve` does. A missing key is the warning
+`IMPORT_REF_MISSING`. A write that leaves its subject as it is on purpose
+returns `unchanged: true` with the subject: the item counts as unchanged and
+its import record still takes the new hash, so the next run does not compare
+it again. A conflict, an error and a warning are stored on `import_run_issues`. A later run that
 applies the key sets `resolved_at`. `list_import_issues` pages them by keyset: pass the `next_cursor` of the
 previous page as `after`. `row_offset` still works while `after` is null. The
 total is capped at 10,000 and is null on a keyset page. `resolve_import_conflict` takes `keep` (the database
@@ -207,21 +212,96 @@ and `customers` sets `search.statement: true` (see
 fire six search trigger calls instead of 3,000. The search index is refreshed
 once per record when the run closes.
 
-These blocks contribute targets:
+These blocks contribute targets (most only when they own their tables):
 
-| Block           | Entity                 | Writes                                                                                |
-| --------------- | ---------------------- | ------------------------------------------------------------------------------------- |
-| `catalog`       | `supplier_item`        | A supplier's price list row, by supplier and code                                     |
-| `catalog`       | `product_identifier`   | An EAN or a supplier or manufacturer code on a variant                                |
-| `catalog`       | `discount_group`       | A customer or product discount group, with the customers of a customer group          |
-| `catalog`       | `party_discount_group` | One party in one customer discount group, or out of it when the group is empty        |
-| `catalog`       | `discount_rule`        | A rule of the discount matrix, by group codes                                         |
-| `inventory`     | `stock_count`          | An open stock count with its lines, by location                                       |
-| `invoices`      | `invoice_allocation`   | A link from an existing receipt to an invoice, with no new ledger entry               |
-| `custom-fields` | `field_value`          | A custom field value of a record the record map knows, checked against its field type |
+| Block                | Entities                                                                                                                           |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `accounting`         | `accounting_account`, `accounting_journal`, `accounting_entry`, `accounting_opening_balance`                                       |
+| `assets`             | `asset`, `asset_identifier`, `meter_reading`, `due_check`                                                                          |
+| `attachments`        | `attachment`                                                                                                                       |
+| `catalog`            | `product`, `product_category`, `supplier_item`, `product_identifier`, `discount_group`, `discount_rule`, `party_discount_group`    |
+| `contacts`           | `party`, `party_contact`, `contact_method`, `party_location`, `party_bank_account`, `payment_term`, `document_delivery_preference` |
+| `custom-fields`      | `field_value`                                                                                                                      |
+| `data-lifecycle`     | `data_lifecycle_row`                                                                                                               |
+| `document-templates` | `document_template`, `document_text_block`                                                                                         |
+| `inventory`          | `stock_count`, `stock_allocation`                                                                                                  |
+| `invoices`           | `invoice`, `credit_note`, `open_item`, `invoice_allocation`                                                                        |
+| `orders`             | `order`                                                                                                                            |
+| `organizations`      | `organization_profile`                                                                                                             |
+| `quotes`             | `quote`                                                                                                                            |
+| `tax`                | `tax_code`, `tax_rate`                                                                                                             |
+| Your app             | Each key of `options.targets`, written by your own `write` function                                                                |
 
-The [catalog page](/docs/blocks/catalog#importing-price-lists-and-codes) lists
-the `data` each one takes.
+Each block's page lists the `data` its entities take, such as the
+[catalog page](/docs/blocks/catalog#importing-price-lists-and-codes) for price
+lists and codes.
+
+### Your own targets
+
+An app table gets a target the same way a block does, so an import into it
+needs no SQL outside the two functions the target names. A target for a
+`work_orders` table with a historical number:
+
+```sql title="supabase/schemas/public/functions/import_work_order.sql"
+create or replace function public.import_work_order(run uuid, item jsonb, subject_id text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant uuid := (item ->> 'tenant')::uuid;
+  v_data jsonb := item -> 'data';
+  v_id uuid;
+  v_updated timestamptz;
+begin
+  if subject_id is null then
+    insert into public.work_orders (tenant_id, number, title)
+    values (v_tenant, v_data ->> 'number', v_data ->> 'title')
+    returning id, updated_at into v_id, v_updated;
+  else
+    update public.work_orders set title = v_data ->> 'title', updated_at = now()
+    where id = subject_id::uuid and tenant_id = v_tenant
+    returning id, updated_at into v_id, v_updated;
+  end if;
+  return jsonb_build_object('subjectId', v_id::text, 'updatedAt', v_updated);
+end;
+$$;
+revoke execute on function public.import_work_order(uuid, jsonb, text) from public, anon, authenticated;
+grant execute on function public.import_work_order(uuid, jsonb, text) to service_role;
+
+create or replace function public.import_work_order_updated_at(subject_id text)
+returns timestamptz
+language sql
+stable
+security definer
+set search_path = ''
+as $$ select updated_at from public.work_orders where id = subject_id::uuid $$;
+revoke execute on function public.import_work_order_updated_at(text) from public, anon, authenticated;
+grant execute on function public.import_work_order_updated_at(text) to service_role;
+```
+
+With `work_order` in `config.recordTypes`, the bare name follows the
+convention and picks up both functions:
+
+```ts title="better-supabase.config.ts"
+blocks: [
+  { block: "imports", options: { targets: ["work_order"] } },
+],
+```
+
+`import_upsert_batch` passes `item.tenant` from the run, so a target never
+trusts a tenant from the file. An app target then behaves like a built-in
+one: its items go through the record map, the content hash, the conflict check
+against `updatedAt` and the chunks, and its counts, conflicts and issues
+appear under its entity name in the run. `better_supabase.import_entities()`
+(service role) lists it next to the block entities. `importTargetsOf` reads
+block manifests only, so an import page that lists what a file can fill adds
+the app's own entities from its config. An entity a block already imports
+needs `replaces: true` on the app's entry; without it `upgrade` names the
+clash. A numbered table can take a historical number with
+`set_fixed_number` (see [Numbering](/docs/blocks/numbering#imports-and-historical-numbers)),
+and a table numbered by its own trigger reads the number from `data` as above.
 
 Pass `target: { entity, item }` to `defineImport` and `hooks.upsertBatch` to
 `runImport` to write a file through the record map instead of `insert`.
@@ -349,7 +429,10 @@ import.
 A quote or invoice whose number is already taken fails by default. Put
 `onTaken: "next_free"` in the item's `data` and the import issues the next free
 number instead and reports `IMPORT_NUMBER_REASSIGNED` as a warning; an unknown
-value is `IMPORT_ITEM_INVALID`.
+value is `IMPORT_ITEM_INVALID`. An app target that numbers through
+`set_fixed_number` passes `'next_free'` as its third argument for the same
+fallback, and the batch reports the same warning for the item (see
+[Numbering](/docs/blocks/numbering#imports-and-historical-numbers)).
 
 An imported quote that is already stored is kept as imported. Put
 `update: "apply"` in the item's `data` to replace it: the import reopens a
@@ -420,7 +503,9 @@ ledger entry. That row mode is the fast path and does not link the invoice to
 a receipt. Link mode is the `invoice_allocation` target: it writes
 `invoice_allocations` with `source` `import` and moves the paid total, and it
 posts no ledger entry. Use it when the receipt is already on the ledger. `suppliedOn` fills `supplied_on`, and fills the issue date when
-`issuedOn` is empty. A blank title keeps the number template. A line with a
+`issuedOn` is empty. `supplierReference`, the supplier's own number of a
+purchase invoice, is taken at the top level of `data` or in `attrs`, and an
+applied update writes it. A blank title keeps the number template. A line with a
 product is `product`. A payment term code and a tax rate that matches one
 code are resolved when those blocks are installed. A negative total becomes a
 credit note when `resolved.original` or `originalId` names the invoice, and
@@ -438,6 +523,26 @@ suppliers are owed. Each item takes `number`, `side` (`customer` or
 and the `company` or `contact`. The item keeps its original dates, so the
 ageing is right on day one. It goes through `import_invoice_document`, so
 sending the same list again writes nothing.
+
+Each open item becomes a document with one line for the balance. When your
+invoice line table has a column of its own that the line needs, such as a
+required line type, set it with `invoices.options.openItemLine`, the same shape
+as `depositLine`:
+
+```ts
+{
+  block: "invoices",
+  options: {
+    openItemLine: {
+      description: "Opening balance {number}",
+      fields: { line_type: "opening" },
+    },
+  },
+},
+```
+
+`fields` may only name columns your schema files add to the line table.
+`description` defaults to `openingTitleTemplate`.
 
 ## Over your own tables
 

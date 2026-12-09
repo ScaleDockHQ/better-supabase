@@ -227,6 +227,8 @@ select better_supabase.credit_invoice(invoice, null, 'Imported', 'CN-77', date '
 select better_supabase.set_fixed_number('quote', 'Q-2023-0042');
 ```
 
+A historical number another row already holds fails on the table's unique key by default. Pass `'next_free'` as the third argument, `set_fixed_number('task', 'T-7', 'next_free')`, and an entity this block has no sequence for takes one more than the tenant's highest number instead, when its block counts the numbers itself: work items, cases, deals, risks, inspections, RFQs, production orders, samples, maintenance requests and donation receipts. The fixed number it replaced is in the transaction setting `better_supabase.number_reassigned`, and `import_upsert_batch` reports it as the item warning `IMPORT_NUMBER_REASSIGNED`. An entity with a sequence here keeps the error, because its table's key can repeat a sequence number in another period; the invoice and quote import targets take `onTaken` for that (see [imports](/docs/blocks/imports)). Orders and documents keep the error too. A value other than `fail` or `next_free` is `NUMBER_FIXED_INVALID`.
+
 `credit_invoice` with a fixed number issues the credit note at once on the given date. Outside an import run, a fixed number fails with `NUMBER_FIXED_FORBIDDEN`, and a number that does not fit the entity's format fails with `NUMBER_FIXED_INVALID`. `register_fixed_number(tenant, entity, number, at, scope)` does the counter work alone, for a table you write yourself in an import.
 
 With the format `{yy}{n:6}`, the invoice `23000365` sets the counter of the 2023 series to 365, and the next invoice in 2023 is `23000366`. A new year starts at `24000001`, and a second legal entity keeps its own counter.

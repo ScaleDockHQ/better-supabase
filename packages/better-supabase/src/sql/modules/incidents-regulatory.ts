@@ -9,6 +9,7 @@ import {
   serviceGrant,
   userGrant,
 } from "../shared.ts";
+import { hideRecord } from "./incidents-shared.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
 /** The regimes of the regulatory reporting profile. */
@@ -330,6 +331,7 @@ begin
   if v_inc.${i("id")} is null then
     ${missing("INCIDENT_NOT_FOUND", "incident not found")}
   end if;
+  ${hideRecord(ctx, `v_inc.${i("tenant")}`, missing("INCIDENT_NOT_FOUND", "incident not found"))}
   if not ${allowed(`v_inc.${i("tenant")}`, write)} then
     ${forbidden("not allowed to change the regulatory profile")}
   end if;
@@ -441,6 +443,7 @@ begin
   if v_row.${f("id")} is null then
     ${missing("INCIDENT_FILING_NOT_FOUND", "no such filing is planned for this incident")}
   end if;
+  ${hideRecord(ctx, `v_row.${f("tenant")}`, missing("INCIDENT_FILING_NOT_FOUND", "no such filing is planned for this incident"))}
   if not ${allowed(`v_row.${f("tenant")}`, write)} then
     ${forbidden("not allowed to record a filing")}
   end if;
