@@ -1,6 +1,6 @@
 import type { DoctorContext, FindingInput, Rule } from "./rules.ts";
 
-import { writtenByBlocks } from "../sql-layout.ts";
+import { ownershipFiles, writtenByBlocks } from "../sql-layout.ts";
 
 /**
  * Finds `security definer` PL/pgSQL functions that answer a caller without
@@ -968,7 +968,11 @@ const HELP =
 /** BS125 over the project's own schema files and migrations. */
 function recordLeakFindings(context: DoctorContext): FindingInput[] {
   const all = context.sqlFiles ?? [];
-  const files = all.filter((file) => !writtenByBlocks(file));
+  // Who owns a function comes from the declarative schema files when the
+  // project has them, else from the migrations. Every file still counts for
+  // whether a definition is live.
+  const owners = new Set(ownershipFiles(all));
+  const files = [...owners].filter((file) => !writtenByBlocks(file));
 
   if (files.length === 0) {
     return [];
@@ -977,7 +981,7 @@ function recordLeakFindings(context: DoctorContext): FindingInput[] {
   // A migration repeats the functions the block files define; the library
   // tracks those itself.
   const blocks = new Set(
-    all
+    [...owners]
       .filter((file) => writtenByBlocks(file))
       .flatMap((file) => parseFunctions(file.text))
       .map((fn) => `${fn.schema}.${fn.name}`),
@@ -1002,13 +1006,12 @@ function recordLeakFindings(context: DoctorContext): FindingInput[] {
   const newer: Definition[] = [];
 
   // Schema files come first, then migrations newest first. Every file counts
-  // toward which definition is live, whoever wrote it: a migration named like
-  // the library's may still be the project's own diff. Only the project's
-  // files are reported on.
+  // toward which definition is live, whoever wrote it. Only the project's own
+  // files among the owners are reported on.
   return all.flatMap((file) => {
     const statements = definitionsIn(file.text);
 
-    if (writtenByBlocks(file)) {
+    if (writtenByBlocks(file) || !owners.has(file)) {
       newer.push(...statements);
 
       return [];

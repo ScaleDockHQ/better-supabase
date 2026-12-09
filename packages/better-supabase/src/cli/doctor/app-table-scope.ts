@@ -8,7 +8,7 @@ import {
   TENANT_SCOPE_POLICY,
 } from "../../sql/index.ts";
 import { errorText } from "../core/errors.ts";
-import { blockDeclaredTables } from "../sql-layout.ts";
+import { blockDeclaredTables, ownershipFiles } from "../sql-layout.ts";
 import { ident as sqlIdent } from "./live.ts";
 import { catalogOf } from "./shared.ts";
 
@@ -35,7 +35,10 @@ export function enrichedAppTables(context: DoctorContext): ReadonlySet<string> {
     return new Set();
   }
 
-  const created = blockDeclaredTables(context.sqlFiles, context.config.schemas);
+  const created = blockDeclaredTables(
+    ownershipFiles(context.sqlFiles),
+    context.config.schemas,
+  );
 
   return new Set(
     Object.keys(context.config.appTables).filter(

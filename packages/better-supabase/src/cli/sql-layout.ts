@@ -50,6 +50,7 @@ import {
   readerOptions,
   rlsTables,
 } from "./sql-facts.ts";
+import { migrationMarker } from "./sql/migration-names.ts";
 import {
   configFileInDir,
   declarativeSchemasDir,
@@ -662,7 +663,34 @@ const UPDATED_AT_FUNCTION = /updated_at|moddatetime|touch/i;
 
 const BLOCK_MARKER = /^-- @(?:bsb-block|bsb-tables)\b/m;
 
-const BLOCK_MIGRATION = /_better_supabase_[a-z_]+\.sql$/;
+/**
+ * The first lines of the migrations releases before the `-- @bsb-migration`
+ * marker wrote, one per writer. A migration whose leading comments hold one of
+ * them is the library's; the file name never decides it.
+ */
+const LIBRARY_HEADER =
+  /^-- (?:better-supabase (?:sql|sql data|add --adopt|upgrade|codemod adopt-names):|The permission catalog of the installed blocks |The indexes the entity page lists need, )/;
+
+/** The comment lines before a file's first statement. */
+function leadingComments(text: string): string[] {
+  const lines: string[] = [];
+
+  for (const raw of text.split("\n")) {
+    const line = raw.trimEnd();
+
+    if (line.trim() === "") {
+      continue;
+    }
+
+    if (!line.startsWith("--")) {
+      break;
+    }
+
+    lines.push(line);
+  }
+
+  return lines;
+}
 
 /**
  * The `schema.table`s that the files better-supabase wrote create, among
@@ -675,12 +703,39 @@ export function blockDeclaredTables(
   return new Set(declaredTables(sources.filter(writtenByBlocks), schemas));
 }
 
-/** A file better-supabase wrote: a block file or a module migration. */
+/**
+ * A file better-supabase wrote: a block file, a migration whose first line is
+ * the `-- @bsb-migration` marker, or an older library migration with a library
+ * header among its leading comments. A project's own migration is the project's
+ * whatever its file name.
+ */
 export function writtenByBlocks(source: {
   readonly path: string;
   readonly text: string;
 }): boolean {
-  return BLOCK_MARKER.test(source.text) || BLOCK_MIGRATION.test(source.path);
+  return (
+    BLOCK_MARKER.test(source.text) ||
+    migrationMarker(source.text) !== undefined ||
+    leadingComments(source.text).some((line) => LIBRARY_HEADER.test(line))
+  );
+}
+
+/** Whether `path` is in a migrations folder. */
+export const isMigrationPath = (path: string): boolean =>
+  /(?:^|\/)migrations\//.test(path);
+
+/**
+ * The files that say who owns a function or table: the declarative schema files
+ * when the project has any, else the migrations. A declarative project's
+ * migrations repeat its schema files, so they only say whether a function is
+ * still live after later drops and replacements.
+ */
+export function ownershipFiles<T extends { readonly path: string }>(
+  files: readonly T[],
+): readonly T[] {
+  const schemas = files.filter((file) => !isMigrationPath(file.path));
+
+  return schemas.length > 0 ? schemas : files;
 }
 
 /**
@@ -776,10 +831,13 @@ async function getDatabaseTables(
     return none;
   }
 
-  const ours = [
-    ...(await migrationTexts(config)),
-    ...(await schemaFileTexts(config)),
-  ].filter(writtenByBlocks);
+  // The declarative schema files say which tables the library created; the
+  // migrations do only in a project without them.
+  const schemaFiles = await schemaFileTexts(config);
+
+  const ours = (
+    schemaFiles.length > 0 ? schemaFiles : await migrationTexts(config)
+  ).filter(writtenByBlocks);
 
   await primeSchemaFacts(ours, config.root);
 
