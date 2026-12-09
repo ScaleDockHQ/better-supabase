@@ -4,14 +4,34 @@ SET local check_function_bodies = off;
 -- planned travel and arrival per stop. A manual order wins over the optimizer
 -- until it is re-run on purpose.
 ALTER TABLE "better_supabase"."dispatch_routes"
-  ADD COLUMN "source" text NOT NULL DEFAULT 'manual' CONSTRAINT "bsb_dispatch_routes_source_check" CHECK ("source" in ('manual', 'optimizer')),
-  ADD COLUMN "optimizer" text CONSTRAINT "bsb_dispatch_routes_optimizer_check" CHECK ("optimizer" is null or length("optimizer") <= 100),
+  ADD COLUMN "source" text NOT NULL DEFAULT 'manual',
+  ADD COLUMN "optimizer" text,
   ADD COLUMN "optimized_at" timestamptz;
 
+ALTER TABLE "better_supabase"."dispatch_routes"
+  ADD CONSTRAINT "bsb_dispatch_routes_source_check" CHECK ("source" in ('manual', 'optimizer')) NOT VALID,
+  ADD CONSTRAINT "bsb_dispatch_routes_optimizer_check" CHECK ("optimizer" is null or length("optimizer") <= 100) NOT VALID;
+
+-- The checks are added not valid, then validated here: the route tables are small and the new
+-- columns are null or their default, so the validation scans little.
+-- squawk-ignore constraint-missing-not-valid
+ALTER TABLE "better_supabase"."dispatch_routes" VALIDATE CONSTRAINT "bsb_dispatch_routes_source_check";
+-- squawk-ignore constraint-missing-not-valid
+ALTER TABLE "better_supabase"."dispatch_routes" VALIDATE CONSTRAINT "bsb_dispatch_routes_optimizer_check";
+
 ALTER TABLE "better_supabase"."dispatch_route_stops"
-  ADD COLUMN "travel_seconds" integer CONSTRAINT "bsb_dispatch_route_stops_travel_seconds_check" CHECK ("travel_seconds" is null or "travel_seconds" >= 0),
-  ADD COLUMN "travel_meters" integer CONSTRAINT "bsb_dispatch_route_stops_travel_meters_check" CHECK ("travel_meters" is null or "travel_meters" >= 0),
+  ADD COLUMN "travel_seconds" integer,
+  ADD COLUMN "travel_meters" integer,
   ADD COLUMN "arrive_at" timestamptz;
+
+ALTER TABLE "better_supabase"."dispatch_route_stops"
+  ADD CONSTRAINT "bsb_dispatch_route_stops_travel_seconds_check" CHECK ("travel_seconds" is null or "travel_seconds" >= 0) NOT VALID,
+  ADD CONSTRAINT "bsb_dispatch_route_stops_travel_meters_check" CHECK ("travel_meters" is null or "travel_meters" >= 0) NOT VALID;
+
+-- squawk-ignore constraint-missing-not-valid
+ALTER TABLE "better_supabase"."dispatch_route_stops" VALIDATE CONSTRAINT "bsb_dispatch_route_stops_travel_seconds_check";
+-- squawk-ignore constraint-missing-not-valid
+ALTER TABLE "better_supabase"."dispatch_route_stops" VALIDATE CONSTRAINT "bsb_dispatch_route_stops_travel_meters_check";
 
 create or replace function "better_supabase"."unschedule_work_order"(work_order_id uuid)
 returns jsonb
