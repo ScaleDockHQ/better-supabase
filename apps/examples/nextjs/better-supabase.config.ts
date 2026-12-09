@@ -534,6 +534,8 @@ export default defineConfig({
     ],
     // Routes that need no other block (sign-in, the customers API) build their
     // server from this set and bundle no other block (ADR 0542).
+    // `gen api`: REST routes under `/api`, their OpenAPI document and MCP tools (ADR 1326).
+    entityApi: { entities: ["contracts.contract", "incidents.incident"] },
     serverBlocks: {
       core: ["permissions"],
       // `/api/v1` serves the app's tables next to the teams and permissions blocks.

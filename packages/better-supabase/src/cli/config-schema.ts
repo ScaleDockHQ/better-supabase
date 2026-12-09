@@ -1211,6 +1211,34 @@ const ENTRIES = {
           scaleDir: v.optional(v.string()),
         }),
       ),
+      entityApi: v.optional(
+        v.strictObject({
+          entities: v.array(
+            v.union([
+              v.string(),
+              v.strictObject({
+                entity: v.string(),
+                operations: v.optional(
+                  v.array(
+                    v.picklist(["list", "get", "create", "update", "delete"]),
+                  ),
+                ),
+                path: v.optional(v.string()),
+              }),
+            ]),
+          ),
+          basePath: v.optional(v.string()),
+          emitters: v.optional(v.array(v.string())),
+          appDir: v.optional(v.string()),
+          server: v.optional(
+            v.strictObject({ module: v.string(), export: v.string() }),
+          ),
+          dir: v.optional(v.string()),
+          info: v.optional(
+            v.strictObject({ title: v.string(), version: v.string() }),
+          ),
+        }),
+      ),
       clientBlocks: v.optional(v.array(v.string())),
       serverBlocks: v.optional(v.record(v.string(), v.array(v.string()))),
       powersync: v.optional(powersyncGenSchema),

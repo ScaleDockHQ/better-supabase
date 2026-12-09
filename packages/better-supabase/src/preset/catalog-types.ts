@@ -1,4 +1,5 @@
 import type { BlockCategory, PartDefaults } from "../blocks/define-block.ts";
+import type { EntityApi } from "../blocks/entity-surface.ts";
 import type { PortName } from "../blocks/ports.ts";
 import type {
   BlockEnvKey,
@@ -122,6 +123,11 @@ export interface PresetCatalogManifest {
     >
   >;
   /**
+   * How `gen api` calls each entity that declares it (`entities.<key>.api`, ADR
+   * 1326).
+   */
+  readonly entityApis?: Readonly<Record<string, EntityApi>>;
+  /**
    * The block's events: the event map type its subpath exports and the event
    * types, in its default names.
    */
@@ -168,6 +174,8 @@ export interface PresetCatalogInputSchema {
   readonly title: string;
   readonly fields: Readonly<Record<string, FieldSpec>>;
   readonly jsonSchema: Readonly<Record<string, unknown>>;
+  /** The name the block's subpath exports the schema under. */
+  readonly export?: string;
 }
 
 /** A block type named after one of its entities, such as `Task`. */

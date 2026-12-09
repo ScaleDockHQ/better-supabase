@@ -5,6 +5,7 @@ import type { Paint } from "../style.ts";
 import type { CommandResult } from "./io.ts";
 
 import { blockFileState } from "../../sql/index.ts";
+import { sourceFileState } from "../../sql/markers.ts";
 import { fileDiff } from "../diff.ts";
 import { plain } from "../style.ts";
 import { CliError } from "./errors.ts";
@@ -42,8 +43,21 @@ export function insideRoot(root: string, path: string, flag: string): string {
  * - `block`: a block schema, data or test file. Rewritten while its `@bsb-hash`
  *   matches the body or the file has no hash yet. A body that no longer matches
  *   its hash was edited by hand and is skipped unless `--force` is set.
+ * - `editable`: code the app owns once it edits it (`gen api`). Rewritten while
+ *   its `// @bsb-hash` matches the code, ignoring formatting; an edited body is
+ *   the app's version and is kept without a conflict. A file with no hash line
+ *   is the app's own and is skipped unless `--force` is set.
  */
-export type FilePolicy = "generated" | "owned" | "create" | "edit" | "block";
+export type FilePolicy =
+  | "generated"
+  | "owned"
+  | "create"
+  | "edit"
+  | "block"
+  | "editable";
+
+/** Why an `editable` file whose body no longer matches its hash was kept. */
+export const APP_EDITED = "edited by the app; kept";
 
 /**
  * Why a block file was left alone. The same text is the skip reason and the
@@ -241,6 +255,30 @@ function outcomeOf(
       return blockFileState(current) === "edited"
         ? { outcome: "skip", reason: HAND_EDITED }
         : { outcome: "update" };
+    }
+
+    case "editable": {
+      const state = sourceFileState(current);
+
+      switch (state) {
+        case "clean": {
+          return { outcome: "update" };
+        }
+
+        case "edited": {
+          return { outcome: "skip", reason: APP_EDITED };
+        }
+
+        case "missing": {
+          return { outcome: "skip", reason: NOT_OURS };
+        }
+
+        default: {
+          const unknown: never = state;
+
+          return unknown;
+        }
+      }
     }
 
     default: {

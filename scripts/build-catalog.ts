@@ -49,6 +49,7 @@ import {
   entityNames,
   entityNoun,
 } from "../packages/better-supabase/src/core/entity-naming.ts";
+import { isRecord } from "../packages/better-supabase/src/core/guards.ts";
 import { PRESET_TENANT_NAMES } from "../packages/better-supabase/src/preset/fields.ts";
 import {
   namedPreset,
@@ -556,6 +557,12 @@ function entitySchemasOf(
               target: "draft-2020-12",
             }),
           };
+
+          const name = SCHEMA_EXPORTS.get(schema);
+
+          if (name !== undefined) {
+            converted[kind] = { ...converted[kind], export: name };
+          }
         }
       }
 
@@ -696,9 +703,20 @@ function presetManifest(
       ? withAutomations
       : { ...withAutomations, entityPermissions: permissions };
 
-  return Object.keys(lists).length === 0
-    ? withPermissions
-    : { ...withPermissions, entityLists: lists };
+  const withLists =
+    Object.keys(lists).length === 0
+      ? withPermissions
+      : { ...withPermissions, entityLists: lists };
+
+  const apis = Object.fromEntries(
+    Object.entries(block.entities ?? {}).flatMap(([entity, surface]) =>
+      surface.api === undefined ? [] : [[entity, { ...surface.api }]],
+    ),
+  );
+
+  return Object.keys(apis).length === 0
+    ? withLists
+    : { ...withLists, entityApis: apis };
 }
 
 type EntityList = NonNullable<PresetCatalogManifest["entityLists"]>[string];
@@ -889,6 +907,48 @@ function glueItems(): PresetGlueItem[] {
       : { ...withEnv, preset: item.meta.preset };
   });
 }
+
+/**
+ * The name each block input schema is exported under from its block's subpath,
+ * so `gen api` can import it. A schema the subpath doesn't export has none.
+ */
+async function schemaExportsOf(): Promise<ReadonlyMap<unknown, string>> {
+  const exports = exportsOf();
+  const found = manifestExports();
+  const names = new Map<unknown, string>();
+
+  for (const block of BLOCK_MANIFESTS) {
+    const schemas = new Set<unknown>(
+      Object.values(block.schemas ?? {}).flatMap((entity) =>
+        ENTITY_SCHEMA_KINDS.flatMap((kind) => entity[kind] ?? []),
+      ),
+    );
+
+    const source = exports.get(
+      `./blocks/${found.get(block)?.folder ?? block.name}`,
+    );
+
+    if (schemas.size === 0 || source === undefined || source === "") {
+      continue;
+    }
+
+    const loaded: unknown = await import(join(ROOT, source));
+
+    if (!isRecord(loaded)) {
+      continue;
+    }
+
+    for (const [name, value] of Object.entries(loaded)) {
+      if (schemas.has(value) && !names.has(value)) {
+        names.set(value, name);
+      }
+    }
+  }
+
+  return names;
+}
+
+const SCHEMA_EXPORTS = await schemaExportsOf();
 
 export function buildPresetCatalog(): PresetCatalog {
   const exports = exportsOf();

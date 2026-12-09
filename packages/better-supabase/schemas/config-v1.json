@@ -3481,6 +3481,84 @@
           "required": ["pages"],
           "additionalProperties": false
         },
+        "entityApi": {
+          "type": "object",
+          "properties": {
+            "entities": {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "entity": {
+                        "type": "string"
+                      },
+                      "operations": {
+                        "type": "array",
+                        "items": {
+                          "enum": ["list", "get", "create", "update", "delete"],
+                          "type": "string"
+                        }
+                      },
+                      "path": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["entity"],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            },
+            "basePath": {
+              "type": "string"
+            },
+            "emitters": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "appDir": {
+              "type": "string"
+            },
+            "server": {
+              "type": "object",
+              "properties": {
+                "module": {
+                  "type": "string"
+                },
+                "export": {
+                  "type": "string"
+                }
+              },
+              "required": ["module", "export"],
+              "additionalProperties": false
+            },
+            "dir": {
+              "type": "string"
+            },
+            "info": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": "string"
+                }
+              },
+              "required": ["title", "version"],
+              "additionalProperties": false
+            }
+          },
+          "required": ["entities"],
+          "additionalProperties": false
+        },
         "clientBlocks": {
           "type": "array",
           "items": {
