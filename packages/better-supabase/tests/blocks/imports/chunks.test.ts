@@ -169,6 +169,45 @@ describe("import chunks", () => {
     ).rejects.toThrow(/connection lost|DbException|Error/);
   });
 
+  it("treats a chunk waiting for an earlier wave as a success, even on the last attempt", async () => {
+    const t = transport({ process_import_chunk: { waiting: true } });
+    const handler = importChunkHandler(createImports({ transport: t }));
+
+    await expect(
+      handler(
+        { run: "run-1", entity: "child", chunk: 0 },
+        { attempts: 5, maxAttempts: 5 },
+      ),
+    ).resolves.toEqual({ status: "waiting" });
+    expect(t.calls.map((call) => call.fn)).toEqual(["process_import_chunk"]);
+  });
+
+  it("closes a run's staging and reads it back in progress", async () => {
+    const t = transport({
+      close_import_staging: "2026-01-02T03:04:05Z",
+      import_chunk_progress: {
+        pending: 0,
+        claimed: 0,
+        done: 2,
+        failed: 0,
+        stagingClosed: true,
+      },
+    });
+
+    const imports = createImports({ transport: t });
+
+    const closed = await imports.chunks.closeStaging("r").orThrow();
+
+    expect(closed.toString()).toBe("2026-01-02T03:04:05Z");
+    expect(t.calls[0]).toEqual({
+      fn: "close_import_staging",
+      args: { run: "r" },
+    });
+    expect(await imports.chunks.progress("r").orThrow()).toMatchObject({
+      stagingClosed: true,
+    });
+  });
+
   it("fails the chunk and its run on the job's last attempt", async () => {
     const calls: { fn: string; args: Record<string, unknown> }[] = [];
 

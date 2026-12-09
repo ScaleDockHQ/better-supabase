@@ -127,8 +127,17 @@ docs cite them. The ledger below says what each number decided.
   fails the run with `IMPORT_CHUNK_FAILED`. The hourly
   `import_chunk_maintenance` job clears items of finished runs and of
   failures older than `chunks.keepFailedItems` (default `7 days`), and with
-  `chunks.staleAfter` set it cancels a run whose heartbeat is older, with
-  outcome `stale`. The run JSON reports
+  `chunks.staleAfter` set it ends a run whose lease ran out and that showed no
+  start, heartbeat or chunk activity for that long, with outcome `stale`, an
+  `IMPORT_RUN_STALE` issue row and the side effects of a cancel
+  (`chunks.onStale: "cancel"`, the default) or a failure with `import.failed`
+  (`"fail"`). `process_import_chunk` skips a chunk of a run that is not
+  running and, with the queue block, queues a chunk of a later wave again with
+  a delay (`{ waiting: true }`) instead of failing the job, so waiting spends
+  no attempt. `close_import_staging` sets `staging_closed_at`, after which
+  `store_import_chunk` refuses with `IMPORT_STAGING_CLOSED`, and
+  `chunks.requireClosedStaging` makes `finish_import_run` refuse with
+  `IMPORT_STAGING_OPEN` until it ran. The run JSON reports
   `chunks: { pending, claimed, done, failed, bytes }`
   ([1223](archive/1223-import-chunks-drop-their-items-when-done.md)).
 - A dry run through `import_upsert_batch` rolls each batch back, so a later
