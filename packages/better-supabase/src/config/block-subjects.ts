@@ -1,5 +1,6 @@
 import type { EntityNoun, EntityRename } from "../core/entity-naming.ts";
 import type { BlockSqlNames } from "../sql/context.ts";
+import type { AuthorizationActionKeys } from "./authorization.ts";
 import type { AnyBlocksConfig } from "./blocks.ts";
 import type { SubjectConfig, SubjectsConfig } from "./types/subjects.ts";
 
@@ -171,11 +172,19 @@ export function blockEntities(
   });
 }
 
-/** The subjects one installed block registers, keyed by renamed entity. */
+/** The provider's keys for block actions (`authorization.actionKeys.blocks`). */
+export type BlockActionKeys = AuthorizationActionKeys["blocks"];
+
+/**
+ * The subjects one installed block registers, keyed by renamed entity. Each
+ * action's key resolves as `ctx.namedKey` does: the block's own `permissions`
+ * entry, then the provider's `actionKeys.blocks`, then the block's default.
+ */
 export function subjectsOf(
   module: string,
   blocks: AnyBlocksConfig,
   tenantColumn?: string,
+  actionKeys?: BlockActionKeys,
 ): Readonly<Record<string, SubjectConfig>> {
   const entities = CATALOG.get(module)?.entities;
   const names = catalogNames(module);
@@ -193,6 +202,7 @@ export function subjectsOf(
 
   const key = (action: string): string =>
     config.permissions[action] ??
+    actionKeys?.[module]?.[action] ??
     resolved.entityNaming.rename(
       entities.keys[action] ?? `${module}.${action}`,
     );
@@ -313,12 +323,13 @@ export function withBlockSubjects(
   blockNames: readonly string[],
   blocks: AnyBlocksConfig,
   tenantColumn?: string,
+  actionKeys?: BlockActionKeys,
 ): SubjectsConfig {
   const merged: Record<string, SubjectConfig> = {};
 
   for (const module of withRequired(blockNames)) {
     for (const [type, entry] of Object.entries(
-      subjectsOf(module, blocks, tenantColumn),
+      subjectsOf(module, blocks, tenantColumn, actionKeys),
     )) {
       if (Object.hasOwn(subjects, type)) {
         throw new TypeError(

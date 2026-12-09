@@ -132,7 +132,13 @@ describe("BS427", () => {
     const found = await rule?.check({ config } as unknown as DoctorContext);
 
     expect(rule?.severity).toBe("warning");
+    // The stub provider lists no invitePlatform key, so the blocks don't
+    // render and the probe says so instead of passing over the entries.
     expect(found).toEqual([
+      expect.objectContaining({
+        target: "blocks",
+        message: expect.stringContaining("could not render the blocks"),
+      }),
       expect.objectContaining({
         target: "blocks.invitations.options.platformRoles",
       }),
@@ -177,7 +183,10 @@ describe("BS427", () => {
     // SAFETY: BS427 reads only `config`.
     const found = rule?.check({ config } as unknown as DoctorContext);
 
+    // The memberships table isn't declared, so the blocks don't render and
+    // the probe reports that first.
     expect((await found)?.map((finding) => finding.target)).toEqual([
+      "blocks",
       "blocks.memberships.options.roleThrough",
       "blocks.memberships.columns.memberships.disabledAt",
     ]);

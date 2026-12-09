@@ -149,7 +149,12 @@ function installedLayout(
   const current = new Set(
     modules.flatMap((module) =>
       Object.keys(
-        subjectsOf(module, layout.modules ?? {}, layout.blockTenantColumn),
+        subjectsOf(
+          module,
+          layout.modules ?? {},
+          layout.blockTenantColumn,
+          layout.providerActionKeys?.blocks,
+        ),
       ),
     ),
   );
@@ -157,7 +162,14 @@ function installedLayout(
   const subjects = Object.fromEntries([
     ...Object.entries(layout.subjects).filter(([type]) => !current.has(type)),
     ...modules.flatMap((module) =>
-      Object.entries(subjectsOf(module, configured, layout.blockTenantColumn)),
+      Object.entries(
+        subjectsOf(
+          module,
+          configured,
+          layout.blockTenantColumn,
+          layout.providerActionKeys?.blocks,
+        ),
+      ),
     ),
   ]);
 

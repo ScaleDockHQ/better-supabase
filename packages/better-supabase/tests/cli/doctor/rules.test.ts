@@ -2977,6 +2977,52 @@ describe("block on names an unknown record type (BS346)", () => {
     ]);
   });
 
+  describe("over a calendar that maps its rules table in schema tags", () => {
+    const blocks: BetterSupabaseConfig["blocks"] = {
+      calendar: { options: { ruleDialect: { weekdays: "lower" } } },
+      "share-links": { on: ["calendar", "ghost"] },
+    };
+
+    const project = async (tagged: boolean): Promise<DoctorContext> => {
+      const root = await mkdtemp(join(tmpdir(), "better-supabase-bs346-"));
+
+      await mkdir(join(root, "supabase/schemas"), { recursive: true });
+      await writeFile(
+        join(root, "supabase/schemas/app.sql"),
+        tagged
+          ? `create table public.event_rules (
+  event_id uuid primary key,
+  tenant_id uuid not null,
+  frequency text not null,
+  weekdays text[]
+);
+comment on table public.event_rules is '@bsb block-table=calendar.rules';
+`
+          : "",
+      );
+
+      return { ...context(base), config: resolveConfig({ blocks }, root) };
+    };
+
+    it("reads the block's types with the tags, as gen does", async () => {
+      const findings = await run("BS346", await project(true));
+
+      expect(findings.map((finding) => finding.target)).toEqual([
+        "blocks.share-links.on.ghost",
+      ]);
+    });
+
+    it("reports a render that fails instead of passing over it", async () => {
+      const findings = await run("BS346", await project(false));
+
+      expect(findings.map((finding) => finding.target)).toEqual([
+        "blocks.share-links.on",
+      ]);
+      expect(findings[0]?.message).toContain("could not render the block");
+      expect(findings[0]?.message).toContain("ruleDialect");
+    });
+  });
+
   it("passes registered types and an unset on", async () => {
     expect(
       await run(

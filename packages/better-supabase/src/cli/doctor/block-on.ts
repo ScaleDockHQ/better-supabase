@@ -1,7 +1,8 @@
 import type { DoctorContext, FindingInput } from "./rules.ts";
 
-import { moduleContext, moduleLayout, SQL_MODULES } from "../../sql/index.ts";
+import { moduleContext, SQL_MODULES } from "../../sql/index.ts";
 import { isRecord } from "../guards.ts";
+import { generatorLayout } from "./module-files.ts";
 
 /**
  * The record types `on` names: list entries or object keys. A key whose entry
@@ -34,31 +35,57 @@ function suggestion(type: string, registered: ReadonlySet<string>): string {
  * block's SQL refuses such a type when it renders, so this reports it before
  * `gen`.
  */
-export function onUnknownRecordTypes(context: DoctorContext): FindingInput[] {
+export async function onUnknownRecordTypes(
+  context: DoctorContext,
+): Promise<FindingInput[]> {
   const { config } = context;
   const registered = new Set(Object.keys(config.subjects));
 
-  return Object.entries(config.blocks).flatMap(([instance, entry]) => {
-    const own = ownTypes(context, instance, entry?.block ?? instance);
+  const findings = await Promise.all(
+    Object.entries(config.blocks).map(async ([instance, entry]) => {
+      const named = namedTypes(entry?.on).filter(
+        (type) => !registered.has(type),
+      );
 
-    return namedTypes(entry?.on)
-      .filter((type) => !registered.has(type) && !own.has(type))
-      .map((type): FindingInput => ({
-        message: `blocks.${instance}.on names "${type}", which is not a record type. ${suggestion(type, registered)}`,
-        target: `blocks.${instance}.on.${type}`,
-      }));
-  });
+      if (named.length === 0) {
+        return [];
+      }
+
+      const own = await ownTypes(context, instance, entry?.block ?? instance);
+
+      if (own instanceof Error) {
+        return [
+          {
+            message: `blocks.${instance}.on names ${named.map((type) => `"${type}"`).join(", ")}, which recordTypes doesn't register, and doctor could not render the block to read the types it accepts on its own: ${own.message}`,
+            target: `blocks.${instance}.on`,
+          },
+        ];
+      }
+
+      return named
+        .filter((type) => !own.has(type))
+        .map((type): FindingInput => ({
+          message: `blocks.${instance}.on names "${type}", which is not a record type. ${suggestion(type, registered)}`,
+          target: `blocks.${instance}.on.${type}`,
+        }));
+    }),
+  );
+
+  return findings.flat();
 }
 
 /**
  * The types the block accepts in `on` on its own, as its render reads them
- * (`ownTypes`): the share-links subjects of the installed blocks, say.
+ * (`ownTypes`): the share-links subjects of the installed blocks, say. The
+ * render reads the layout `gen` renders with, mapping tags and the app's own
+ * tables included. A render that fails comes back as its error, so the rule
+ * reports it.
  */
-function ownTypes(
+async function ownTypes(
   context: DoctorContext,
   instance: string,
   block: string,
-): ReadonlySet<string> {
+): Promise<ReadonlySet<string> | Error> {
   const read = SQL_MODULES[block]?.ownTypes;
 
   if (read === undefined) {
@@ -66,20 +93,17 @@ function ownTypes(
   }
 
   try {
-    const { config } = context;
-
     return new Set(
       read(
         moduleContext(
           block,
-          moduleLayout(config),
-          config.blockNames,
+          await generatorLayout(context),
+          context.config.blockNames,
           instance === block ? undefined : instance,
         ),
       ),
     );
-  } catch {
-    // A config the block can't render is reported by the rules that render.
-    return new Set();
+  } catch (error) {
+    return error instanceof Error ? error : new Error(String(error));
   }
 }

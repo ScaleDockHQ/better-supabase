@@ -237,6 +237,7 @@ export {
   blockEventRenames,
   blockFormerFunctions,
   blockSubjectTypes,
+  subjectsOf,
 } from "./block-subjects.ts";
 
 export type { BlockEntity } from "./block-subjects.ts";
