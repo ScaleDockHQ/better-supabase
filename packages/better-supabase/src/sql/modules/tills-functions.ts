@@ -229,6 +229,7 @@ ${getFunction({
   rowJson: sql.tillJson("x"),
   allowed: (tenant) => sql.allowed(tenant, sql.read),
   forbidden: sql.forbidden("not allowed to read tills"),
+  hide: true,
   grant: userGrant(`${fn("get_till")}(uuid)`),
 })}
 

@@ -10,6 +10,7 @@ import {
   listDeclare,
   searchPattern,
 } from "../list-template.ts";
+import { recordGuard } from "../record-guard.ts";
 import {
   extraFieldsArg,
   extraFieldsJson,
@@ -442,13 +443,40 @@ ${userGrant(`${fn("decide_expense_report")}(uuid, boolean, text, uuid)`)}
       "null",
     );
 
+  const reportMissing = fail(
+    "EXPENSE_REPORT_NOT_FOUND",
+    "no such expense report",
+    "P0002",
+  );
+
+  const lineMissing = fail(
+    "EXPENSE_LINE_NOT_FOUND",
+    "no such expense line",
+    "P0002",
+  );
+
   const getReport = (id: string, lock = false): string => `
   select * into v_row from ${reports} x where x.${r("id")} = ${id}${lock ? " for update" : ""};
   if not found then
-    ${fail("EXPENSE_REPORT_NOT_FOUND", "no such expense report", "P0002")}
+    ${reportMissing}
   end if;${loadApproval}`;
 
-  const ownerOnly = `
+  // A caller who can't read the report, as its select policy decides, gets
+  // `missing`.
+  const hidden = (missing: string): string => `
+  ${recordGuard({
+    scope: ctx.scope,
+    tenant: `v_row.${r("tenant")}`,
+    read: {
+      test: (tenant) =>
+        `(coalesce(v_row.${r("user")} = auth.uid(), false) or ${ctx.can("tenant", tenant, read)})`,
+    },
+    missing,
+    forbidden: "",
+    service: SERVICE_CALLER,
+  })}`;
+
+  const ownerOnly = (missing = reportMissing): string => `${hidden(missing)}
   if not (coalesce(v_row.${r("user")} = auth.uid(), false) and ${ctx.can("tenant", `v_row.${r("tenant")}`, submit)}) then
     ${forbidden("only the member who owns the report can change it")}
   end if;`;
@@ -736,7 +764,7 @@ declare
   v_row ${reports}%rowtype;${approvalVar}
   v_category ${categories}%rowtype;
   v_line ${lines}%rowtype;
-begin${getReport("create_expense_line.report_id", true)}${ownerOnly}${editable}${categoryCheck("create_expense_line.category_id", `v_row.${r("tenant")}`)}
+begin${getReport("create_expense_line.report_id", true)}${ownerOnly()}${editable}${categoryCheck("create_expense_line.category_id", `v_row.${r("tenant")}`)}
   if create_expense_line.spent_on is null then
     ${invalid("EXPENSE_LINE_INVALID", "a line needs spent_on")}
   end if;
@@ -774,8 +802,8 @@ declare
 begin
   select * into v_line from ${lines} l where l.${x("id")} = update_expense_line.line_id;
   if not found then
-    ${fail("EXPENSE_LINE_NOT_FOUND", "no such expense line", "P0002")}
-  end if;${getReport(`v_line.${x("report")}`, true)}${ownerOnly}${editable}
+    ${lineMissing}
+  end if;${getReport(`v_line.${x("report")}`, true)}${ownerOnly(lineMissing)}${editable}
   if update_expense_line.category_id is not null then${categoryCheck("update_expense_line.category_id", `v_row.${r("tenant")}`)}
   end if;
   if update_expense_line.currency is not null and update_expense_line.currency <> v_row.${r("currency")} then
@@ -810,8 +838,8 @@ declare
 begin
   select * into v_line from ${lines} l where l.${x("id")} = delete_expense_line.line_id;
   if not found then
-    ${fail("EXPENSE_LINE_NOT_FOUND", "no such expense line", "P0002")}
-  end if;${getReport(`v_line.${x("report")}`, true)}${ownerOnly}${editable}
+    ${lineMissing}
+  end if;${getReport(`v_line.${x("report")}`, true)}${ownerOnly(lineMissing)}${editable}
   delete from ${lines} l where l.${x("id")} = v_line.${x("id")};
   update ${reports} x set ${r("updatedAt")} = now() where x.${r("id")} = v_row.${r("id")}
     returning * into v_row;
@@ -847,7 +875,7 @@ as $$
 declare
   v_row ${reports}%rowtype;${approvalVar}
   v_violations jsonb;${approvals === undefined ? "" : "\n  v_request jsonb;"}
-begin${getReport("submit_expense_report.report_id", true)}${ownerOnly}${editable}
+begin${getReport("submit_expense_report.report_id", true)}${ownerOnly()}${editable}
   if not exists (select 1 from ${lines} l where l.${x("report")} = v_row.${r("id")}) then
     ${invalid("EXPENSE_REPORT_EMPTY", "a report needs at least one line")}
   end if;
@@ -927,7 +955,7 @@ as $$
 declare
   v_row ${reports}%rowtype;${approvalVar}
   v_tx uuid;
-begin${getReport("reimburse_expense_report.report_id", true)}
+begin${getReport("reimburse_expense_report.report_id", true)}${hidden(reportMissing)}
   if not ${can(`v_row.${r("tenant")}`, expenseKey(ctx, "reimburse"))} then
     ${forbidden("not allowed to reimburse expenses")}
   end if;
@@ -962,7 +990,7 @@ set search_path = ''
 as $$
 declare
   v_row ${reports}%rowtype;${approvalVar}
-begin${getReport("cancel_expense_report.report_id", true)}
+begin${getReport("cancel_expense_report.report_id", true)}${hidden(reportMissing)}
   if not (coalesce(v_row.${r("user")} = auth.uid(), false) or ${can(`v_row.${r("tenant")}`, manage)}) then
     ${forbidden("not allowed to cancel this expense report")}
   end if;

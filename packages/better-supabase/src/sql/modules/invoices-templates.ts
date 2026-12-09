@@ -29,6 +29,7 @@ export function cloneInvoice(
   i: (column: string) => string,
   row: (alias: string) => string,
 ): string {
+  const missing = fail("INVOICE_NOT_FOUND", "no such invoice", "P0002");
   const on = invoiceTemplatesOn(ctx);
 
   const template = on
@@ -85,9 +86,9 @@ export function cloneInvoice(
     "begin",
     `  select * into v_src from ${t("invoices")} x where x.${i("id")} = clone_invoice.source;`,
     "  if not found then",
-    `    ${fail("INVOICE_NOT_FOUND", "no such invoice", "P0002")}`,
+    `    ${missing}`,
     "  end if;",
-    `  ${cloneTenant(ctx, { fn: "clone_invoice", code: "INVOICE_FORBIDDEN", source: "v_src", tenant: i("tenant"), owned, service: n.service, can: n.write, message: "not allowed to change invoices" })}`,
+    `  ${cloneTenant(ctx, { fn: "clone_invoice", code: "INVOICE_FORBIDDEN", source: "v_src", tenant: i("tenant"), owned, service: n.service, can: n.write, message: "not allowed to change invoices", hide: { read: n.read, missing } })}`,
     `  ${ctx.hook("before_invoice_clone", [
       ["uuid", "clone_invoice.source"],
       ["jsonb", "clone_invoice.overrides"],

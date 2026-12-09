@@ -2,6 +2,7 @@ import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
 
 import { sqlIdent } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { recordGuard } from "../record-guard.ts";
 import { fail, SERVICE_CALLER, userGrant } from "../shared.ts";
 import { columns } from "./inventory-stock.ts";
 import { lockModuleTable } from "./over-app.ts";
@@ -216,6 +217,7 @@ export function intrastatFunctions(ctx: BlockSqlContext): string {
   const catalog = ctx.of("inventory").of("catalog");
   const v = columns(catalog, "variants");
   const manage = ctx.permission("manage", moduleOperations("shipments").manage);
+  const read = ctx.permission("read", moduleOperations("shipments").read);
 
   const fromReceipts =
     receiptsOn(ctx) && ctx.has("intrastatLines", "receiptLine");
@@ -384,9 +386,15 @@ begin
   if v_tenant is null then
     return false;
   end if;
-  if not ${allowed("v_tenant")} then
-    ${fail("SHIPMENT_FORBIDDEN", "not allowed to manage shipments")}
-  end if;
+  ${recordGuard({
+    scope: ctx.scope,
+    tenant: "v_tenant",
+    read,
+    write: manage,
+    missing: "return false;",
+    forbidden: fail("SHIPMENT_FORBIDDEN", "not allowed to manage shipments"),
+    service: SERVICE_CALLER,
+  })}
   delete from ${t} x where x.${i("id")} = delete_intrastat_line.line;
   return true;
 end;

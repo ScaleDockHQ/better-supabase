@@ -376,6 +376,34 @@ function recordIds(lookup: string, fn: ParsedFunction): Argument[] {
   );
 }
 
+/**
+ * True when the outer `where` clause of the last `select ... into` in `lookup`
+ * asks about the caller's access. A `where` inside a subquery doesn't count.
+ */
+function filtersAccess(lookup: string): boolean {
+  const statement = [
+    ...lookup.matchAll(/\bselect\b[\s\S]*?\binto\b[\s\S]*?;/gi),
+  ].at(-1)?.[0];
+
+  if (statement === undefined) {
+    return false;
+  }
+
+  let depth = 0;
+
+  for (const match of statement.matchAll(/[()]|\bwhere\b/gi)) {
+    if (match[0] === "(") {
+      depth += 1;
+    } else if (match[0] === ")") {
+      depth -= 1;
+    } else if (depth === 0) {
+      return asksAccess(statement.slice(match.index + match[0].length));
+    }
+  }
+
+  return false;
+}
+
 /** The raises and returns that open an `if` or `elsif` branch, in order. */
 function eventsOf(body: string): BodyEvent[] {
   const plain = masked(body);
@@ -494,6 +522,12 @@ function leakOf(fn: ParsedFunction): RecordLeak | undefined {
         // The arguments the lookup reads are the record's id, not an
         // organization the caller names.
         const lookup = plain.slice(previous, event.at);
+
+        if (filtersAccess(lookup)) {
+          // The lookup only finds a record the caller may use, so a foreign
+          // one answers as missing.
+          return undefined;
+        }
 
         lookupArgs = recordIds(lookup, fn);
       }
