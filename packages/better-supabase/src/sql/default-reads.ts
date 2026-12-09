@@ -13,7 +13,12 @@ export interface DefaultRead {
   readonly fallback: string;
 }
 
-let sink: DefaultRead[] | undefined;
+const SINK_KEY: unique symbol = Symbol.for("better-supabase.default-reads");
+
+// The bundle can hold this module twice (the `./sql` entry and the CLI chunks),
+// so the collector lives on `globalThis`, where both copies find the same one.
+// SAFETY: only this module writes SINK_KEY on globalThis, and it writes a list.
+const shared = globalThis as { [SINK_KEY]?: DefaultRead[] | undefined };
 
 /** Notes a read of `path` while `collectDefaultReads` runs; a no-op otherwise. */
 export function recordDefaultRead(
@@ -21,7 +26,7 @@ export function recordDefaultRead(
   same: boolean,
   fallback: unknown,
 ): void {
-  sink?.push({ path, same, fallback: JSON.stringify(fallback) });
+  shared[SINK_KEY]?.push({ path, same, fallback: JSON.stringify(fallback) });
 }
 
 /** Runs `run` and returns what it returned with the default reads it made. */
@@ -29,18 +34,18 @@ export function collectDefaultReads<T>(run: () => T): {
   readonly value: T;
   readonly reads: readonly DefaultRead[];
 } {
-  const previous = sink;
+  const previous = shared[SINK_KEY];
   const reads: DefaultRead[] = [];
-  sink = reads;
+  shared[SINK_KEY] = reads;
 
   try {
     return { value: run(), reads };
   } finally {
-    sink = previous;
+    shared[SINK_KEY] = previous;
   }
 }
 
 /** Notes `reads` in the collector that is running, as a held render's own. */
 export function replayDefaultReads(reads: readonly DefaultRead[]): void {
-  sink?.push(...reads);
+  shared[SINK_KEY]?.push(...reads);
 }

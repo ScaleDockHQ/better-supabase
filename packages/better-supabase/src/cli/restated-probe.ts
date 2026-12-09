@@ -3,11 +3,14 @@ import type {
   RestatedKind,
   ResolvedConfig,
 } from "../config/index.ts";
-import type { DefaultRead } from "../sql/default-reads.ts";
+import type { DefaultRead } from "../sql/index.ts";
 
 import { registeredSubjectTypes, subjectsOf } from "../config/index.ts";
-import { collectDefaultReads } from "../sql/default-reads.ts";
-import { renderBlocks, SQL_MODULES } from "../sql/index.ts";
+import {
+  collectDefaultReads,
+  renderBlocks,
+  SQL_MODULES,
+} from "../sql/index.ts";
 import { withHeldRenders } from "./cache/memo-backend.ts";
 import { blockConfigEntries } from "./gen/blocks.ts";
 import { forgettingNewTexts } from "./schema-reader/index.ts";
