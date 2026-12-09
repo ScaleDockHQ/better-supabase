@@ -391,6 +391,21 @@ export function blockSubjectTypes(
   return Object.keys(subjectsOf(module, blocks));
 }
 
+/**
+ * The record types the installed blocks and the blocks they require register,
+ * as `withBlockSubjects` adds them: no config file writes these.
+ */
+export function registeredSubjectTypes(
+  blockNames: readonly string[],
+  blocks: AnyBlocksConfig,
+): ReadonlySet<string> {
+  return new Set(
+    withRequired(blockNames).flatMap((module) =>
+      blockSubjectTypes(module, blocks),
+    ),
+  );
+}
+
 export function withBlockSubjects(
   subjects: SubjectsConfig,
   blockNames: readonly string[],

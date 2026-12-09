@@ -238,6 +238,7 @@ export {
   blockEventRenames,
   blockFormerFunctions,
   blockSubjectTypes,
+  registeredSubjectTypes,
   subjectsOf,
 } from "./block-subjects.ts";
 
