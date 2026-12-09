@@ -1180,7 +1180,10 @@ buffers in 0.8 ms in the second. A query that already filters on the tenant,
 and a lookup by primary key, cost the same in both forms. Without an index that
 leads with the column the hashed form is faster, so BS246 stays quiet there and
 [BS247](#bs247) reports the array form instead. A policy with an `or` branch
-that no index serves gains nothing from either form. Generated policies use the array form since 0.101 (ADR 1301). The check goes
+that no index serves gains nothing from either form. A negated test, such as
+`col not in (select fn())` (stored as `NOT (col IN (...))`), `col <> all(...)`
+or an `in` anywhere under a `not`, reads every row in either form, so BS246
+does not report it. Generated policies use the array form since 0.101 (ADR 1301). The check goes
 away when splinter reports the same policies
 ([supabase/splinter#226](https://github.com/supabase/splinter/issues/226)).
 

@@ -37,6 +37,29 @@ const ARRAY_MEMBERSHIP = new RegExp(
 /** Words that can stand before `in` and are not a column. */
 const NOT_A_COLUMN = new Set(["not", "and", "or", "when", "then", "else"]);
 
+/**
+ * Whether the test at `index` sits under a `not`: right after one (`not col in
+ * (...)`), or inside a group that opens right after one, as Postgres stores
+ * `col not in (...)`: `(NOT (col IN (...)))`. No index narrows a negated set
+ * test in either form.
+ */
+function negated(text: string, index: number): boolean {
+  const before = text.slice(0, index);
+  let depth = 0;
+
+  for (let at = index - 1; at >= 0; at -= 1) {
+    if (before[at] === ")") {
+      depth += 1;
+    } else if (before[at] === "(" && depth > 0) {
+      depth -= 1;
+    } else if (before[at] === "(" && /\bnot\s*$/i.test(before.slice(0, at))) {
+      return true;
+    }
+  }
+
+  return /\bnot\s+$/i.test(before);
+}
+
 /** One `col in (select fn(...))` found in a policy expression. */
 export interface SetMembership {
   /** The column, as written. */
@@ -52,13 +75,17 @@ export interface SetMembership {
 /**
  * Each `col in (select fn(...))` in `expression` whose sub-select is a single
  * function call. A sub-select with `from`, a cast or a `where` is left out: the
- * rewrite would not keep its meaning.
+ * rewrite would not keep its meaning. A test under a `not` is left out too: no
+ * index narrows a negated set test in either form.
  */
 export function setMemberships(expression: string): SetMembership[] {
   return [...expression.matchAll(SET_MEMBERSHIP)].flatMap((match) => {
     const column = match[1]!;
 
-    if (NOT_A_COLUMN.has(column.toLowerCase())) {
+    if (
+      NOT_A_COLUMN.has(column.toLowerCase()) ||
+      negated(expression, match.index)
+    ) {
       return [];
     }
 
@@ -88,8 +115,8 @@ export function arrayMemberships(expression: string): SetMembership[] {
 export function indexFriendlyPolicy(expression: string): string {
   return expression.replaceAll(
     SET_MEMBERSHIP,
-    (found, column: string, call: string) =>
-      NOT_A_COLUMN.has(column.toLowerCase())
+    (found, column: string, call: string, offset: number) =>
+      NOT_A_COLUMN.has(column.toLowerCase()) || negated(expression, offset)
         ? found
         : `${column} = any(array(select ${call}))`,
   );
