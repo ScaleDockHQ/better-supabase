@@ -70,6 +70,29 @@ blocks: [
 values you pass without `{ override: true }`. The default, `client`, stamps
 the rows as above.
 
+## Insert types on tables and views
+
+`gen` reads which columns the extension fills from the installed block, not
+from the column metadata. `createdAt` and `updatedAt` are optional on the
+generated Insert type of every table and every insertable view that has them,
+under both `stamp` modes. A view reports no column defaults to Postgres, so
+before this rule its Insert type could require a column the extension then
+refused. Passing a value works the same on a table and on a view: it is
+refused with `invalid_request` unless the call passes `{ override: true }`,
+which `create`, `upsert` and `update` all accept.
+
+<Callout title="Upgrading from 0.103.0 or earlier">
+  Earlier releases required `createdAt` and `updatedAt` on the Insert type of
+  an insertable view, and on a table without column defaults under
+  `stamp: "trigger"`, while the extension refused them at runtime without
+  `{ override: true }`. Run `better-supabase gen`: the columns become optional
+  and the typecheck still passes. Before you regenerate, `better-supabase
+  doctor` lists each model whose committed Insert type requires such a column
+  under BS303. Then search for `create`, `upsert` and `update` calls on those
+  repositories that pass the column, and drop the value or pass
+  `{ override: true }` where the value is meant.
+</Callout>
+
 A schema you write by hand installs the extension with `.use()`. On a
 generated schema the same call replaces the installed one:
 

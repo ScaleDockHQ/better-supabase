@@ -46,6 +46,7 @@ import { ENFORCEMENT_RULES } from "./enforcement.ts";
 import { ENTITY_PAGE_INDEX_RULES } from "./entity-page-indexes.ts";
 import { ENV_RULES } from "./env.ts";
 import { ERROR_CODE_RULES } from "./error-codes.ts";
+import { requiredFilledColumns } from "./filled-columns.ts";
 import { FLAG_RULES } from "./flags.ts";
 import { HOOK_RULES } from "./hooks.ts";
 import { IMPORT_GUARD_RULES } from "./import-guard.ts";
@@ -780,7 +781,7 @@ const OWN_RULES: readonly Rule[] = [
     severity: "error",
     title: "Generated code is out of date",
     description:
-      "The generated module no longer matches the database, so types and metadata are wrong. Same check as `gen --check`.",
+      'The generated module no longer matches the database, so types and metadata are wrong. Same check as `gen --check`. A stale module whose Insert type still requires a column a repository extension fills (`timestamps`, `actor`, `softDelete`) gets one more finding per column: the extension refuses the value unless the call passes `{ override: true }`, so the type sends every caller into a runtime `invalid_request`. Modules from earlier releases have that on views, which report no column defaults, and under `stamp: "trigger"`.',
     check: async (context) => {
       const stale: FindingInput[] = [];
 
@@ -791,13 +792,16 @@ const OWN_RULES: readonly Rule[] = [
         ).catch(() => undefined);
 
         if (!sameText(current, file.contents)) {
-          stale.push({
-            message: `${file.path} is ${current === undefined ? "missing" : "out of date"}. Run \`better-supabase gen\`.`,
-            target: file.path,
-            ...(current === undefined
-              ? {}
-              : { location: { file: file.path, line: 1 } }),
-          });
+          stale.push(
+            {
+              message: `${file.path} is ${current === undefined ? "missing" : "out of date"}. Run \`better-supabase gen\`.`,
+              target: file.path,
+              ...(current === undefined
+                ? {}
+                : { location: { file: file.path, line: 1 } }),
+            },
+            ...requiredFilledColumns(file, current, context.config.extensions),
+          );
         }
       }
 

@@ -765,13 +765,15 @@ describe("buildModel comments", () => {
     expect(
       optional(await model(noDefault, { blocks: { "updated-at": {} } })),
     ).toEqual({ createdAt: true, updatedAt: true });
+    // The trigger fills them, and the extension still refuses a value
+    // without `override: true`, so Insert can't require them either.
     expect(
       optional(
         await model(noDefault, {
           blocks: { "updated-at": { options: { stamp: "trigger" } } },
         }),
       ),
-    ).toEqual({ createdAt: false, updatedAt: false });
+    ).toEqual({ createdAt: true, updatedAt: true });
   });
 
   it("types an encrypted app table column as its configured type", async () => {
@@ -831,6 +833,87 @@ describe("views", () => {
     expect(view.columns.every((column) => !column.insertable)).toBe(true);
     expect(view.columns.every((column) => !column.updatable)).toBe(true);
   });
+
+  /**
+   * An auto-updatable view over `public.customers`. Postgres reports no
+   * defaults on a view, and its columns keep the table's NOT NULL.
+   */
+  const customersView: Edit = (generator) => {
+    const customers = tableNamed(generator, "customers");
+    const id = customers.id + 900_000;
+
+    return {
+      views: [
+        ...generator.views,
+        {
+          comment: null,
+          id,
+          is_updatable: true,
+          is_insert_enabled: true,
+          is_update_enabled: true,
+          name: "customers_view",
+          schema: "public",
+        },
+      ],
+      columns: [
+        ...generator.columns,
+        ...generator.columns
+          .filter((column) => column.table_id === customers.id)
+          .map((column) => ({
+            ...column,
+            table_id: id,
+            table: "customers_view",
+            default_value: null,
+            is_updatable: true,
+          })),
+      ],
+    };
+  };
+
+  const insertBlock = (source: string, key: string): string => {
+    const start = source.indexOf(`\n  ${key}: {\n`);
+    const insert = source.indexOf("    Insert: {", start);
+
+    return source.slice(insert, source.indexOf("    };", insert));
+  };
+
+  it.each([
+    ["client", {}],
+    ["trigger", { stamp: "trigger" }],
+  ] as const)(
+    "leaves the columns the extensions fill out of a view's Insert, stamp %s",
+    async (_, options) => {
+      const built = await model(customersView, {
+        blocks: { "updated-at": { options }, "created-by": { options } },
+      });
+
+      const source = emitModule(built, { importPathFor: (from) => from });
+
+      for (const key of ["customers", "customersView"]) {
+        const table = built.tables.find((entry) => entry.key === key)!;
+
+        const filled = table.columns.filter((column) =>
+          ["created_at", "updated_at", "created_by", "updated_by"].includes(
+            column.db,
+          ),
+        );
+
+        expect(table.meta.flags.timestamps).toEqual({
+          createdAt: "createdAt",
+          updatedAt: "updatedAt",
+        });
+        expect(filled.map((column) => [column.app, column.optional])).toEqual(
+          filled.map((column) => [column.app, true]),
+        );
+
+        const insert = insertBlock(source, key);
+
+        expect(insert).toMatch(/\bcreatedAt\?: string;/u);
+        expect(insert).toMatch(/\bupdatedAt\?: string;/u);
+        expect(insert).toMatch(/\bname: string;/u);
+      }
+    },
+  );
 });
 
 describe("subject types", () => {
