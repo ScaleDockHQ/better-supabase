@@ -72,6 +72,7 @@ create table if not exists ${connections} (
   unique (${c("account")}),
   foreign key (${c("tenant")}, ${c("account")}) references ${q.accounts} (${a("tenant")}, ${a("id")}) on delete cascade
 );${appKey}
+create index if not exists ${name("account_idx")} on ${connections} (${c("tenant")}, ${c("account")});
 create index if not exists ${name("expiry_idx")} on ${connections} (${c("consentExpiresAt")}) where ${c("status")} = 'active' and ${c("renewalNotifiedAt")} is null and ${c("consentExpiresAt")} is not null;
 ${lockTable(connections, { read: false })}
 ${renderPolicy(

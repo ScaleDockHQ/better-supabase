@@ -1185,6 +1185,8 @@ $function$;
 ALTER TABLE "better_supabase"."bank_connections"
   ADD CONSTRAINT "bank_connections_tenant_id_account_id_fkey" FOREIGN KEY (tenant_id, account_id) REFERENCES better_supabase.bank_accounts(tenant_id, id) ON DELETE CASCADE;
 
+CREATE INDEX bank_connections_account_idx ON better_supabase.bank_connections USING btree (tenant_id, account_id);
+
 CREATE INDEX bank_connections_expiry_idx ON better_supabase.bank_connections USING btree (consent_expires_at)
   WHERE ((status = 'active'::text) AND (renewal_notified_at IS NULL) AND (consent_expires_at IS NOT NULL));
 

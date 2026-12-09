@@ -495837,6 +495837,18 @@
             "predicate": null
           },
           {
+            "name": "bank_connections_account_idx",
+            "columns": [
+              "tenant_id",
+              "account_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
             "name": "bank_connections_expiry_idx",
             "columns": [
               "consent_expires_at"

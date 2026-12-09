@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_155_banking.sql
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
--- @bsb-hash sha256:4b3581344a1d9e4f8a4b9b5abd41f77bb1638b9a61521e9f44deb8f24361a07c
+-- @bsb-hash sha256:bd910006f9f6ec7033c4a12243576bb3d8dfa1108857935dcab203d18fcda6a1
 -- Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each transaction to invoices, expense reports and accounting entries with suggestions from RF and Dutch payment references, bank rules that book or set aside what they match, and a reconciliation status per account against the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -202,6 +202,7 @@ create table "better_supabase"."bank_connections" (
   unique ("account_id"),
   foreign key ("tenant_id", "account_id") references "better_supabase"."bank_accounts" ("tenant_id", "id") on delete cascade
 );
+create index "bank_connections_account_idx" on "better_supabase"."bank_connections" ("tenant_id", "account_id");
 create index "bank_connections_expiry_idx" on "better_supabase"."bank_connections" ("consent_expires_at") where "status" = 'active' and "renewal_notified_at" is null and "consent_expires_at" is not null;
 alter table "better_supabase"."bank_connections" enable row level security;
 revoke all on "better_supabase"."bank_connections" from public, anon, authenticated;
@@ -1847,7 +1848,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_155_banking.sql
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
--- @bsb-hash sha256:50d5450619dffad817a45894bccacc761de0796f92f8238b989566dadd034237
+-- @bsb-hash sha256:d6ce36e57007dbc292b012839b3b6d7c00f106ccaeeb5179f0de37ff394268d6
 -- Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each transaction to invoices, expense reports and accounting entries with suggestions from RF and Dutch payment references, bank rules that book or set aside what they match, and a reconciliation status per account against the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2116,6 +2117,7 @@ create table "better_supabase"."bank_connections" (
   unique ("account_id"),
   foreign key ("tenant_id", "account_id") references "better_supabase"."bank_accounts" ("tenant_id", "id") on delete cascade
 );
+create index "bank_connections_account_idx" on "better_supabase"."bank_connections" ("tenant_id", "account_id");
 create index "bank_connections_expiry_idx" on "better_supabase"."bank_connections" ("consent_expires_at") where "status" = 'active' and "renewal_notified_at" is null and "consent_expires_at" is not null;
 alter table "better_supabase"."bank_connections" enable row level security;
 revoke all on "better_supabase"."bank_connections" from public, anon, authenticated;
@@ -4545,7 +4547,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_155_banking.sql
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
--- @bsb-hash sha256:744b60252211647426e08774d5879fe009e19d25cf3a58b1eae3cbf79b557a27
+-- @bsb-hash sha256:e06ebb395998a1f2851ad90b3ce8d13c26027549e912c503d0a0ca8b303881f6
 -- Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each transaction to invoices, expense reports and accounting entries with suggestions from RF and Dutch payment references, bank rules that book or set aside what they match, and a reconciliation status per account against the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4751,6 +4753,7 @@ create table "app_private"."bank_connections" (
   unique ("account_id"),
   foreign key ("tenant_id", "account_id") references "app_private"."bank_accounts" ("tenant_id", "id") on delete cascade
 );
+create index "bank_connections_account_idx" on "app_private"."bank_connections" ("tenant_id", "account_id");
 create index "bank_connections_expiry_idx" on "app_private"."bank_connections" ("consent_expires_at") where "status" = 'active' and "renewal_notified_at" is null and "consent_expires_at" is not null;
 alter table "app_private"."bank_connections" enable row level security;
 revoke all on "app_private"."bank_connections" from public, anon, authenticated;
@@ -6396,7 +6399,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_155_banking.sql
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
--- @bsb-hash sha256:fb049f3b950f7fae0bddd8cd33843c42a4b4511553bc5bd076f6c03632cea3af
+-- @bsb-hash sha256:b02ed2fc43d15b984f5b69de5f048d62cfcae04c37b08beac5bba9f1fc9b8178
 -- Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each transaction to invoices, expense reports and accounting entries with suggestions from RF and Dutch payment references, bank rules that book or set aside what they match, and a reconciliation status per account against the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6597,6 +6600,7 @@ create table "better_supabase"."bank_connections" (
   unique ("account_id"),
   foreign key ("tenant_id", "account_id") references "better_supabase"."bank_accounts" ("tenant_id", "id") on delete cascade
 );
+create index "bank_connections_account_idx" on "better_supabase"."bank_connections" ("tenant_id", "account_id");
 create index "bank_connections_expiry_idx" on "better_supabase"."bank_connections" ("consent_expires_at") where "status" = 'active' and "renewal_notified_at" is null and "consent_expires_at" is not null;
 alter table "better_supabase"."bank_connections" enable row level security;
 revoke all on "better_supabase"."bank_connections" from public, anon, authenticated;
@@ -8454,7 +8458,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_155_banking.sql
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
--- @bsb-hash sha256:27ab4a0b71ee9c5aac9c279bf93ced8cb682d7662ae9f1cc33e000f526057bc8
+-- @bsb-hash sha256:c3dd1a6c3bac87a1569bdb81aa3dbe2152ab59ad98186bc00434fe4f91c28be1
 -- Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each transaction to invoices, expense reports and accounting entries with suggestions from RF and Dutch payment references, bank rules that book or set aside what they match, and a reconciliation status per account against the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8606,6 +8610,7 @@ alter table "better_supabase"."bank_connections" add column if not exists "statu
 alter table "better_supabase"."bank_connections" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."bank_connections" add column if not exists "updated_at" timestamptz not null default now();
 create unique index if not exists "bsb_bank_connections_tenant_id_key" on "better_supabase"."bank_connections" ("tenant_id", "id");
+create index if not exists "bank_connections_account_idx" on "better_supabase"."bank_connections" ("tenant_id", "account_id");
 create index if not exists "bank_connections_expiry_idx" on "better_supabase"."bank_connections" ("consent_expires_at") where "status" = 'active' and "renewal_notified_at" is null and "consent_expires_at" is not null;
 alter table "better_supabase"."bank_connections" enable row level security;
 grant all on "better_supabase"."bank_connections" to service_role;
@@ -10250,7 +10255,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_155_banking.sql
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
--- @bsb-hash sha256:6a188be5ebcb56d140049310cfc3648de6cbf1c52d01b3cee145c1b287f275c7
+-- @bsb-hash sha256:462b190854d06f4b20490d195b220245af1430ff800fad022050ef786fe84a07
 -- Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each transaction to invoices, expense reports and accounting entries with suggestions from RF and Dutch payment references, bank rules that book or set aside what they match, and a reconciliation status per account against the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10451,6 +10456,7 @@ create table "better_supabase"."bank_connections" (
   unique ("account_id"),
   foreign key ("org_id", "account_id") references "better_supabase"."bank_accounts" ("org_id", "id") on delete cascade
 );
+create index "bank_connections_account_idx" on "better_supabase"."bank_connections" ("org_id", "account_id");
 create index "bank_connections_expiry_idx" on "better_supabase"."bank_connections" ("consent_expires_at") where "status" = 'active' and "renewal_notified_at" is null and "consent_expires_at" is not null;
 alter table "better_supabase"."bank_connections" enable row level security;
 revoke all on "better_supabase"."bank_connections" from public, anon, authenticated;

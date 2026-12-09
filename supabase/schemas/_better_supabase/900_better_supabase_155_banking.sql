@@ -1,6 +1,6 @@
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
--- @bsb-hash sha256:76900b30c8c153955dc9102a3b710974a86c9be0e3c0529cc3230d72ba5f1bcf
+-- @bsb-hash sha256:a2dcbf3095edc93a879d32a1648092a577b3cc36ed423c939a0679f31a6d3166
 -- Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each transaction to invoices, expense reports and accounting entries with suggestions from RF and Dutch payment references, bank rules that book or set aside what they match, and a reconciliation status per account against the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -269,6 +269,7 @@ create table "better_supabase"."bank_connections" (
   unique ("account_id"),
   foreign key ("tenant_id", "account_id") references "better_supabase"."bank_accounts" ("tenant_id", "id") on delete cascade
 );
+create index "bank_connections_account_idx" on "better_supabase"."bank_connections" ("tenant_id", "account_id");
 create index "bank_connections_expiry_idx" on "better_supabase"."bank_connections" ("consent_expires_at") where "status" = 'active' and "renewal_notified_at" is null and "consent_expires_at" is not null;
 alter table "better_supabase"."bank_connections" enable row level security;
 revoke all on "better_supabase"."bank_connections" from public, anon, authenticated;
