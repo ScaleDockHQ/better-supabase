@@ -1,3 +1,9 @@
+-- squawk-ignore-file constraint-missing-not-valid, adding-foreign-key-constraint
+-- The new checks and the calendar key sit on columns this migration adds, so every row is null, and the tables hold a few rows per organization.
+-- squawk-ignore-file ban-drop-constraint
+-- The strategy check is replaced by one that also allows load and field.
+-- squawk-ignore-file ban-drop-function
+-- sla_due_at gains a holidays argument; the three-argument form is replaced, and the TypeScript client passes named arguments.
 SET local check_function_bodies = off;
 
 DROP INDEX "better_supabase"."sla_policies_match_idx";
