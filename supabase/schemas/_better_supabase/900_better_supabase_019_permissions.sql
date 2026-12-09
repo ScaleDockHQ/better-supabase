@@ -1,6 +1,6 @@
 -- better-supabase module: permissions
 -- @bsb-block permissions@1 managed
--- @bsb-hash sha256:61263990af89a87b19155144a0c0a84c6e57fe6c9d4f56572c4b7d9c5f1c5bcc
+-- @bsb-hash sha256:baf452da2c3d135f6970a7756fcc8cf2fb9e0d1e10bfea82a0f147533c788fed
 -- can(), tenant_ids_with() and is_platform(): one permission contract for policies and SQL modules, over a roles list, a role and permission catalog, an authorization provider or the app's own functions (blocks.permissions.model).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1005,35 +1005,6 @@ as $$
     else coalesce(jsonb_strip_nulls(jsonb_build_object(permission_claims.tenant::text, to_jsonb(better_supabase.member_permissions(permission_claims.user_id, permission_claims.tenant)))), '{}'::jsonb)
   end
 $$;
-
--- { [tenant]: { h: catalog hash, b: bitset } } for one tenant, the active one.
-create or replace function better_supabase.permission_claims_bitset(user_id uuid, tenant uuid)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
-  with catalog as (
-    select coalesce(array_agg(c."key" order by c."key" collate "C"), '{}'::text[]) as keys
-    from "better_supabase"."permissions" c
-  )
-  select case
-    when permission_claims_bitset.tenant is null then '{}'::jsonb
-    else jsonb_build_object(
-      permission_claims_bitset.tenant::text,
-      jsonb_build_object(
-        'h', left(md5(array_to_string(catalog.keys, E'\n')), 8),
-        'b', better_supabase.permission_bitset(
-          catalog.keys,
-          better_supabase.member_permissions(permission_claims_bitset.user_id, permission_claims_bitset.tenant)
-        )
-      )
-    )
-  end
-  from catalog
-$$;
-
 -- The caller's permission keys in a tenant, for client checks. With keys,
 -- the ones can() grants: every model answers, including a provider and
 -- delegated tokens. Without them, the keys the model lists for the member,
@@ -1131,6 +1102,34 @@ $$;
 
 revoke execute on function better_supabase.bootstrap_permissions() from public, anon;
 grant execute on function better_supabase.bootstrap_permissions() to authenticated;
+
+-- { [tenant]: { h: catalog hash, b: bitset } } for one tenant, the active one.
+create or replace function better_supabase.permission_claims_bitset(user_id uuid, tenant uuid)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  with catalog as (
+    select coalesce(array_agg(c."key" order by c."key" collate "C"), '{}'::text[]) as keys
+    from "better_supabase"."permissions" c
+  )
+  select case
+    when permission_claims_bitset.tenant is null then '{}'::jsonb
+    else jsonb_build_object(
+      permission_claims_bitset.tenant::text,
+      jsonb_build_object(
+        'h', left(md5(array_to_string(catalog.keys, E'\n')), 8),
+        'b', better_supabase.permission_bitset(
+          catalog.keys,
+          better_supabase.member_permissions(permission_claims_bitset.user_id, permission_claims_bitset.tenant)
+        )
+      )
+    )
+  end
+  from catalog
+$$;
 
 -- The tenant roles of the catalog with their keys in one tenant: the role's
 -- defaults, the keys after this tenant's overrides, the overrides and how many

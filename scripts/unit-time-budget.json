@@ -1144,7 +1144,7 @@
       "packages/better-supabase/tests/create/lite/sandbox.test.ts": 9017,
       "packages/better-supabase/tests/create/lite/validate.test.ts": 18240,
       "packages/better-supabase/tests/create/lite/verify.test.ts": 8756,
-      "packages/better-supabase/tests/create/migration.test.ts": 6715,
+      "packages/better-supabase/tests/create/migration.test.ts": 8026,
       "packages/better-supabase/tests/create/oauth/index.test.ts": 105,
       "packages/better-supabase/tests/create/plan-gate.test.ts": 174,
       "packages/better-supabase/tests/create/preview-provider.test.ts": 52491,

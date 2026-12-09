@@ -18,7 +18,11 @@ describe("quotes of another organization", BOOT, () => {
   )
   insert into public.foreign_ids select 'quote', id from row;`,
     read: "quotes.read",
-    calls: { quote: ["clone_quote($id)"] },
+    calls: { quote: ["clone_quote($id)", "set_quote_lines($id, '[]'::jsonb)"] },
+    // The shared line-items setter answers a missing id with its own hint, and
+    // a reader who may not edit with QUOTE_NOT_FOUND, not a 42501.
+    missing: { set_quote_lines: "P0002 LINES_RECORD_INVALID %" },
+    reads: new Set(["set_quote_lines"]),
     forbidden: "42501 QUOTE_FORBIDDEN %",
   });
 });

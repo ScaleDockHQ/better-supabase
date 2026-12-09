@@ -6,6 +6,7 @@ import type {
 
 import { sqlIdent, sqlString } from "../core/template.ts";
 import { asColumnType, tryColumnType } from "./column-type.ts";
+import { discountMatrixSql } from "./line-items-pricing-sql.ts";
 import {
   extraFieldsJson,
   fail,
@@ -524,6 +525,12 @@ export function lineItemsSql(
     /** SQL that refuses the call unless the caller may edit record `v_parent`. */
     readonly guard: string;
     /**
+     * Whether the caller may read the record row `alias`, from the record
+     * table's select policy. A caller who can't gets the answer an id that
+     * doesn't exist gets, before the frozen check and the guard.
+     */
+    readonly readable: (alias: string) => string;
+    /**
      * A line without `unitAmount` or `description` takes them from here: bigint
      * and text SQL over the line `x.value`, the record's tenant `v_tenant` and
      * currency `v_currency`.
@@ -858,10 +865,17 @@ drop function if exists better_supabase.${trigger}();
 drop function if exists ${recount}(uuid);
 `;
 
+  const missing = fail(
+    "LINES_RECORD_INVALID",
+    "no such record, or its lines are locked",
+    "P0002",
+  );
+
   const setterSql = (
     name: string,
     guard: string,
     frozen: string | undefined,
+    readable: ((alias: string) => string) | undefined,
     grant: string,
   ): string => `create or replace function ${ctx.fn(name)}(parent uuid, lines jsonb)
 returns jsonb
@@ -872,12 +886,26 @@ as $$
 declare
   v_parent uuid := ${name}.parent;
   v_tenant ${ctx.idType};
-  v_currency text;
+  v_currency text;${frozen === undefined ? "" : "\n  v_open boolean;"}
 begin
-  select x.${pc("tenant")}, x.${pc("currency")} into v_tenant, v_currency from ${p} x where x.${pc("id")} = v_parent${frozen === undefined ? "" : ` and not (${frozen.replaceAll("p.", "x.")})`};
+  select x.${pc("tenant")}, x.${pc("currency")}${frozen === undefined ? "" : `, coalesce(not (${frozen.replaceAll("p.", "x.")}), false)`} into v_tenant, v_currency${frozen === undefined ? "" : ", v_open"} from ${p} x where x.${pc("id")} = v_parent;
   if v_tenant is null then
-    ${fail("LINES_RECORD_INVALID", "no such record, or its lines are locked", "P0002")}
-  end if;
+    ${missing}
+  end if;${
+    readable === undefined
+      ? ""
+      : `
+  if not exists (select 1 from ${p} x where x.${pc("id")} = v_parent and ${readable("x")}) then
+    ${missing}
+  end if;`
+  }${
+    frozen === undefined
+      ? ""
+      : `
+  if not v_open then
+    ${missing}
+  end if;`
+  }
   ${guard}
   if jsonb_typeof(coalesce(${name}.lines, '[]')) <> 'array' then
     ${fail("LINES_INVALID", "lines must be a list", "22023")}
@@ -942,6 +970,7 @@ ${setterSql(
   options.setter,
   options.guard,
   items.frozen,
+  options.readable,
   `revoke execute on function ${fn}(uuid, jsonb) from public, anon;
 grant execute on function ${fn}(uuid, jsonb) to authenticated, service_role;`,
 )}${
@@ -954,70 +983,10 @@ ${setterSql(
   options.restorer,
   "",
   undefined,
+  undefined,
   `revoke execute on function ${ctx.fn(options.restorer)}(uuid, jsonb) from public, anon, authenticated;`,
 )}`
   }`;
-}
-
-/**
- * The SQL of the discount matrix for a line `x.value` that names a catalog
- * variant: its fixed price and its discount in basis points, null for other
- * lines and when no rule matches. Undefined when the catalog has no matrix.
- */
-function discountMatrixSql(
-  ctx: BlockSqlContext,
-  matrix: { readonly party: string; readonly on: string } | undefined,
-): { readonly fixedPrice: string; readonly discountBps: string } | undefined {
-  if (
-    matrix === undefined ||
-    !ctx.installed("catalog") ||
-    !ctx.of("catalog").hasTable("discountRules")
-  ) {
-    return undefined;
-  }
-
-  const catalog = ctx.of("catalog");
-  const type = sqlString(catalog.naming.rename("product_variant"));
-
-  const call = `${catalog.fn("resolve_line_discount")}(v_tenant, (${matrix.party})::text, (x.value -> 'product' ->> 'id')::uuid, coalesce((x.value ->> 'quantity')::numeric, 1), ${matrix.on}, v_currency)`;
-
-  const rule = (key: string, cast: string): string =>
-    `case when x.value -> 'product' ->> 'type' = ${type} then (${call} ->> '${key}')::${cast} end`;
-
-  return {
-    fixedPrice: rule("fixedPrice", "bigint"),
-    discountBps: rule("discountBps", "integer"),
-  };
-}
-
-/**
- * The `fallback` of a line that names a catalog variant (`product: { type:
- * "product_variant", id }`, with the catalog's entity renames): the variant's
- * price in the record's currency and its title, or its product's. A variant of
- * another tenant gives neither. The caller lists `catalog` in `integrates`.
- */
-export function catalogLineFallback(ctx: BlockSqlContext): {
-  readonly unitAmount: string;
-  readonly description: string;
-} {
-  const catalog = ctx.of("catalog");
-  const v = (column: string): string => catalog.col("variants", column);
-  const pr = (column: string): string => catalog.col("products", column);
-  const type = sqlString(catalog.naming.rename("product_variant"));
-
-  const variant = (select: string): string =>
-    `(select ${select} from ${catalog.table("variants")} v where x.value -> 'product' ->> 'type' = ${type} and v.${v("id")} = (x.value -> 'product' ->> 'id')::uuid and v.${v("tenant")} = v_tenant)`;
-
-  const title = catalog.has("variants", "title")
-    ? `coalesce(v.${v("title")}, (select p.${pr("title")} from ${catalog.table("products")} p where p.${pr("id")} = v.${v("product")}))`
-    : `(select p.${pr("title")} from ${catalog.table("products")} p where p.${pr("id")} = v.${v("product")})`;
-
-  return {
-    unitAmount: variant(
-      `(${catalog.fn("variant_price")}(v.${v("id")}, v_currency) ->> 'amount')::bigint`,
-    ),
-    description: variant(title),
-  };
 }
 
 /** The totals columns of a record table, as `create table` lines. */

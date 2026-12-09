@@ -3182,7 +3182,7 @@
   },
   {
     "code": "INVITATION_INVALID",
-    "message": "The email address is empty"
+    "message": "No open invitation %"
   },
   {
     "code": "INVITATION_INVITER_REVOKED",

@@ -709,6 +709,33 @@ describe("access module with the provider's permissionsFor", () => {
 });
 
 describe("catalog roles", () => {
+  it("creates permission_bitset before the first function whose body calls it", () => {
+    // Postgres checks a SQL body when the function is created, so a schema
+    // applied as written needs the callee first.
+    const sql = access({ model: "catalog" });
+
+    const created = sql.indexOf(
+      "create or replace function better_supabase.permission_bitset(",
+    );
+
+    const callers = [
+      ...sql.matchAll(/create or replace function ([^(]+)\(/gu),
+    ].filter((match) => {
+      const end = sql.indexOf("$$;", match.index);
+
+      return (
+        !match[1]!.endsWith(".permission_bitset") &&
+        sql.slice(match.index, end).includes("permission_bitset(")
+      );
+    });
+
+    expect(created).toBeGreaterThan(-1);
+    expect(callers.map((match) => match[1])).toContain(
+      "better_supabase.permission_claims_bitset",
+    );
+    expect(created).toBeLessThan(callers[0]!.index);
+  });
+
   it("adds owner, admin and member to the catalog once", () => {
     const sql = dataOf({ model: "catalog" });
 

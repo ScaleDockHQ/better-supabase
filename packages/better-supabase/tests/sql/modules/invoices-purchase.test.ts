@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import type { AnyBlocksConfig } from "../../../src/config/blocks.ts";
+import type { LiteLayout } from "../../support/lite-layouts.ts";
 
 import { renderBlocks } from "../../../src/sql/render.ts";
-import { liteStack } from "../../../src/testing/lite.ts";
 import { declaredTableColumnsOf } from "../../helpers/facts.ts";
+import { liteLayouts } from "../../support/lite-layouts.ts";
 
 const TENANT = "11111111-1111-4111-8111-111111111111";
 const OTHER = "22222222-2222-4222-8222-222222222222";
@@ -89,30 +90,30 @@ const bill = (order: string, variant: string, quantity: number, unit: number) =>
 
 const BOOT = { timeout: 120_000 };
 
-async function run(check: string): Promise<void> {
-  const ownColumns = Object.fromEntries(
-    [...(await declaredTableColumnsOf([{ text: APP }], ["public"]))].map(
-      ([table, columns]) => [table, [...columns]],
-    ),
-  );
+const ownColumns = Object.fromEntries(
+  [...(await declaredTableColumnsOf([{ text: APP }], ["public"]))].map(
+    ([table, columns]) => [table, [...columns]],
+  ),
+);
 
-  const files = renderBlocks(["invoices"], {
-    modules: BLOCKS,
-    ownTables: OWN_TABLES,
-    ownColumns,
-  });
+const files = renderBlocks(["invoices"], {
+  modules: BLOCKS,
+  ownTables: OWN_TABLES,
+  ownColumns,
+});
 
-  const of = (kind: string) =>
-    files.filter((file) => file.kind === kind).map((file) => file.contents);
+const of = (kind: string) =>
+  files.filter((file) => file.kind === kind).map((file) => file.contents);
 
-  await using stack = await liteStack({
-    driver: "pglite",
-    migrations: [ROLES, APP, ...of("schema")],
-    seed: [...of("data"), DATA, check],
-  });
+const LAYOUT: LiteLayout = {
+  migrations: [ROLES, APP, ...of("schema")],
+  seed: [...of("data"), DATA],
+};
 
-  expect(stack.url).not.toBe("");
-}
+// One database for the file; each check runs in a transaction that is rolled back.
+const db = liteLayouts([LAYOUT]);
+
+const run = (check: string): Promise<void> => db.run(LAYOUT, check);
 
 describe("purchase bills against the app's purchase orders", BOOT, () => {
   it("links a bill to an app purchase order and runs the three-way match", async () => {
