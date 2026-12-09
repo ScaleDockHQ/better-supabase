@@ -4,7 +4,6 @@ import { renderBlocks as render } from "../../../src/sql/render.ts";
 import { liteStack } from "../../../src/testing/lite.ts";
 
 const TENANT = "11111111-1111-4111-8111-111111111111";
-const USER = "22222222-2222-4222-8222-222222222222";
 
 const ROLES = `
 do $$
@@ -46,77 +45,89 @@ async function run(check: string): Promise<void> {
   expect(stack.url).not.toBe("");
 }
 
-/** Declares `v_type`, `v_n` and a helper that reads the year's balance. */
-const HEAD = `do $$
+/** Each scenario has its own leave type and member, so one boot runs them all. */
+const scenario = (
+  key: string,
+  user: string,
+  body: (balance: (period: number, want: number) => string) => string,
+): string => `do $$
 declare
   v_type uuid;
   v_n integer;
   v_balance numeric;
 begin
   ${SERVICE}
-  v_type := (better_supabase.upsert_leave_type('${TENANT}', 'vacation', 'Vacation') ->> 'id')::uuid;
-`;
-
-const balanceOf = (period: number): string =>
-  `select (b ->> 'available')::numeric into v_balance
-    from jsonb_array_elements(better_supabase.leave_balances('${TENANT}', '${USER}', ${period})) b
-    where b ->> 'typeId' = v_type::text;`;
-
-const expectBalance = (period: number, want: number): string =>
-  `${balanceOf(period)}
+  v_type := (better_supabase.upsert_leave_type('${TENANT}', '${key}', '${key}') ->> 'id')::uuid;
+${body(
+  (period, want) => `  select (b ->> 'available')::numeric into v_balance
+    from jsonb_array_elements(better_supabase.leave_balances('${TENANT}', '${user}', ${period})) b
+    where b ->> 'typeId' = v_type::text;
   if v_balance is distinct from ${want} then
-    raise exception 'balance of % is %, want ${want}', ${period}, v_balance;
-  end if;`;
+    raise exception '${key}: balance of % is %, want ${want}', ${period}, v_balance;
+  end if;`,
+)}
+end;
+$$;`;
+
+const accrue = (
+  user: string,
+  plan: string,
+  start: string,
+  asOf: string,
+): string => `better_supabase.accrue_leave_plan('${TENANT}', v_type, ${plan},
+    '[{"id": "${user}", "startDate": "${start}"}]', date '${asOf}')`;
+
+const YEAR_ONE = "22222222-2222-4222-8222-222222222221";
+const CAPPED = "22222222-2222-4222-8222-222222222222";
+const CARRIED = "22222222-2222-4222-8222-222222222223";
 
 describe("leave accrual plans on Postgres", { timeout: 120_000 }, () => {
-  it("accrues 24 days in year one and 30 in year two, and again writes nothing", async () => {
+  it("accrues by levels, stops at the cap and expires carried days on 1 July", async () => {
     await expect(
-      run(`${HEAD}
-  v_n := better_supabase.accrue_leave_plan('${TENANT}', v_type, ${PLAN},
-    '[{"id": "${USER}", "startDate": "2025-01-01"}]', date '2026-12-31');
-  if v_n <> 24 then raise exception 'wrote % entries', v_n; end if;
-  ${expectBalance(2025, 24)}
-  ${expectBalance(2026, 30)}
-  -- Idempotent: the same run writes nothing.
-  v_n := better_supabase.accrue_leave_plan('${TENANT}', v_type, ${PLAN},
-    '[{"id": "${USER}", "startDate": "2025-01-01"}]', date '2026-12-31');
-  if v_n <> 0 then raise exception 'second run wrote %', v_n; end if;
-end;
-$$;`),
-    ).resolves.toBeUndefined();
-  });
-
-  it("stops accruing at the balance cap", async () => {
-    await expect(
-      run(`${HEAD}
-  -- 10, 10, then 5 of the third, then nothing: the cap is 25.
-  v_n := better_supabase.accrue_leave_plan('${TENANT}', v_type,
-    '{"levels": [{"startAfterMonths": 0, "amount": 10, "frequency": "monthly", "balanceCap": 25}]}'::jsonb,
-    '[{"id": "${USER}", "startDate": "2026-01-01"}]', date '2026-04-01');
-  if v_n <> 3 then raise exception 'wrote % entries', v_n; end if;
-  ${expectBalance(2026, 25)}
-end;
-$$;`),
-    ).resolves.toBeUndefined();
-  });
-
-  it("expires carried-over days beyond the cap on 1 July", async () => {
-    await expect(
-      run(`${HEAD}
-  v_n := better_supabase.accrue_leave_plan('${TENANT}', v_type, ${PLAN},
-    '[{"id": "${USER}", "startDate": "2024-07-01"}]', date '2025-12-31');
-  ${expectBalance(2025, 27)}
+      run(
+        [
+          // 24 days in year one, 30 in year two, and a second run writes nothing.
+          scenario(
+            "levels",
+            YEAR_ONE,
+            (balance) => `
+  v_n := ${accrue(YEAR_ONE, PLAN, "2025-01-01", "2026-12-31")};
+  if v_n <> 24 then raise exception 'levels: wrote % entries', v_n; end if;
+${balance(2025, 24)}
+${balance(2026, 30)}
+  v_n := ${accrue(YEAR_ONE, PLAN, "2025-01-01", "2026-12-31")};
+  if v_n <> 0 then raise exception 'levels: second run wrote %', v_n; end if;`,
+          ),
+          // 10, 10, then 5 of the third, then nothing: the cap is 25.
+          scenario(
+            "capped",
+            CAPPED,
+            (balance) => `
+  v_n := ${accrue(
+    CAPPED,
+    `'{"levels": [{"startAfterMonths": 0, "amount": 10, "frequency": "monthly", "balanceCap": 25}]}'::jsonb`,
+    "2026-01-01",
+    "2026-04-01",
+  )};
+  if v_n <> 3 then raise exception 'capped: wrote % entries', v_n; end if;
+${balance(2026, 25)}`,
+          ),
+          // 27 carried over; the cap of 30 leaves room for 3 of the 15 accrued,
+          // and on 1 July the 27 carried days beyond 5 expire: 22 go.
+          scenario(
+            "carried",
+            CARRIED,
+            (balance) => `
+  v_n := ${accrue(CARRIED, PLAN, "2024-07-01", "2025-12-31")};
+${balance(2025, 27)}
   perform better_supabase.close_leave_year('${TENANT}', 2025);
-  v_n := better_supabase.accrue_leave_plan('${TENANT}', v_type, ${PLAN},
-    '[{"id": "${USER}", "startDate": "2024-07-01"}]', date '2026-06-30');
-  -- 27 carried over; the cap of 30 leaves room for 3 of the 15 accrued.
-  ${expectBalance(2026, 30)}
-  v_n := better_supabase.accrue_leave_plan('${TENANT}', v_type, ${PLAN},
-    '[{"id": "${USER}", "startDate": "2024-07-01"}]', date '2026-07-01');
-  -- The 27 carried days beyond 5 expire: 22 go.
-  ${expectBalance(2026, 8)}
-end;
-$$;`),
+  v_n := ${accrue(CARRIED, PLAN, "2024-07-01", "2026-06-30")};
+${balance(2026, 30)}
+  v_n := ${accrue(CARRIED, PLAN, "2024-07-01", "2026-07-01")};
+${balance(2026, 8)}`,
+          ),
+        ].join("\n"),
+      ),
     ).resolves.toBeUndefined();
   });
 });
