@@ -14,7 +14,12 @@ export type RecordLeakKind =
   /** A missing id raises not-found; a foreign one reaches a 42501 raise. */
   | "not-found-then-forbidden"
   /** A missing id returns quietly; a foreign one reaches a 42501 raise. */
-  | "return-then-forbidden";
+  | "return-then-forbidden"
+  /**
+   * A missing id and a foreign one both raise not-found, with the same SQLSTATE
+   * but a different hint or message.
+   */
+  | "not-found-then-other-not-found";
 
 export interface RecordLeak {
   readonly schema: string;
@@ -595,6 +600,15 @@ const answerOf = (event: BodyEvent): string =>
     ? event.text.replace(/;$/, "")
     : `${event.code}${event.hint === "" ? "" : ` ${event.hint}`}`;
 
+/** A raise's SQLSTATE, hint and message, as a caller reads them. */
+function answerText(event: BodyEvent): string {
+  const message = /^raise\s+exception\s+'((?:[^']|'')*)'/i.exec(
+    event.text,
+  )?.[1];
+
+  return `${answerOf(event)}${message === undefined ? "" : ` "${message}"`}`;
+}
+
 /** The leak of one function, or `undefined` when it has none. */
 function leakOf(fn: ParsedFunction): RecordLeak | undefined {
   const plain = masked(fn.body);
@@ -644,7 +658,25 @@ function leakOf(fn: ParsedFunction): RecordLeak | undefined {
         : asksAccess(event.condition));
 
     if (hides) {
-      // A readable-or-missing check: the foreign record answers as missing.
+      // A readable-or-missing check: the foreign record answers as missing,
+      // unless it raises another not-found than a missing id gets.
+      if (
+        event.kind === "raise" &&
+        missing.kind === "raise" &&
+        event.code === missing.code &&
+        answerText(event) !== answerText(missing)
+      ) {
+        return {
+          schema: fn.schema,
+          name: fn.name,
+          signature: fn.args.map((arg) => arg.type).join(", "),
+          kind: "not-found-then-other-not-found",
+          missing: answerText(missing),
+          foreign: answerText(event),
+          at: fn.at,
+        };
+      }
+
       return undefined;
     }
 
@@ -996,7 +1028,7 @@ export const RECORD_LEAK_RULES: readonly Rule[] = [
     code: "BS125",
     severity: "warning",
     title: "Function tells another organization's record from a missing one",
-    description: `A security definer PL/pgSQL function that \`authenticated\` may run takes a uuid, answers a missing record with a not-found raise or a return, and only then refuses the caller with 42501. A caller who can't read the record's organization gets a different answer for another organization's id than for one that doesn't exist. ${HELP}`,
+    description: `A security definer PL/pgSQL function that \`authenticated\` may run takes a uuid, answers a missing record with a not-found raise or a return, and then refuses the caller with 42501 or with another not-found raise (a different hint or message). A caller who can't read the record's organization gets a different answer for another organization's id than for one that doesn't exist. ${HELP}`,
     check: recordLeakFindings,
   },
 ];

@@ -131,6 +131,34 @@ $$;`;
     expect(recordLeaks(combined)).toEqual([]);
   });
 
+  it("reports a caller without access who gets another not-found than a missing id", () => {
+    const readTest = (hint: string, message: string): string =>
+      leaky("edit_note").replace(
+        "  if not public.has_permission(v_org, 'notes.write') then",
+        `  if not public.has_permission(v_org, 'notes.read') then\n    raise exception '${message}' using errcode = 'P0002', hint = '${hint}';\n  end if;\n  if not public.has_permission(v_org, 'notes.write') then`,
+      );
+
+    const [hint, ...rest] = recordLeaks(
+      readTest("NOTE_HIDDEN", "note not found"),
+    );
+
+    expect(rest).toEqual([]);
+    expect(hint).toMatchObject({
+      name: "edit_note",
+      kind: "not-found-then-other-not-found",
+      missing: 'P0002 NOTE_NOT_FOUND "note not found"',
+      foreign: 'P0002 NOTE_HIDDEN "note not found"',
+    });
+    // The same hint with another message tells them apart as well.
+    expect(
+      recordLeaks(readTest("NOTE_NOT_FOUND", "no note you can edit")),
+    ).toMatchObject([{ kind: "not-found-then-other-not-found" }]);
+    // The same answer hides the record.
+    expect(recordLeaks(readTest("NOTE_NOT_FOUND", "note not found"))).toEqual(
+      [],
+    );
+  });
+
   it("skips a refusal only a reader reaches, with the missing answer for everyone else", () => {
     const nested = leaky("edit_note").replace(
       "  if not public.has_permission(v_org, 'notes.write') then\n    raise exception 'not allowed' using errcode = '42501', hint = 'NOTE_FORBIDDEN';\n  end if;",
