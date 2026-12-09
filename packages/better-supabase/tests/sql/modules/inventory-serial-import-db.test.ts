@@ -169,14 +169,14 @@ $$;`),
 
   it("refuses an in-stock row for a serial that isn't in stock at that location", async () => {
     await expect(
-      check(`${refuses(serial(`'{"sku": "DRILL-1", "serial": "S-9", "location": "A"}'`), "IMPORT_SERIAL_NOT_IN_STOCK")}
-${refuses(serial(`'{"sku": "DRILL-1", "serial": "S-1", "location": "B"}'`), "IMPORT_SERIAL_NOT_IN_STOCK")}
+      check(`${refuses(serial(`'{"sku": "DRILL-1", "serial": "S-9", "location": "A"}'`), "INVENTORY_SERIAL_NOT_IN_STOCK")}
+${refuses(serial(`'{"sku": "DRILL-1", "serial": "S-1", "location": "B"}'`), "INVENTORY_SERIAL_NOT_IN_STOCK")}
 do $$
 begin
   perform ${serial(`'{"sku": "DRILL-1", "serial": "S-8", "status": "out"}'`)};
 end;
 $$;
-${refuses(serial(`'{"sku": "DRILL-1", "serial": "S-8", "location": "A"}'`), "IMPORT_SERIAL_NOT_IN_STOCK")}
+${refuses(serial(`'{"sku": "DRILL-1", "serial": "S-8", "location": "A"}'`), "INVENTORY_SERIAL_NOT_IN_STOCK")}
 do $$
 begin
   if exists (select 1 from better_supabase.stock_serials where serial = 'S-9')
@@ -190,9 +190,9 @@ $$;`),
 
   it("refuses an in-stock row whose bin or lot differs from the serial's own", async () => {
     await expect(
-      check(`${refuses(serial(`'{"sku": "DRILL-1", "serial": "S-2", "location": "A", "bin": "A2"}'`), "IMPORT_SERIAL_MOVED")}
-${refuses(serial(`'{"sku": "DRILL-1", "serial": "S-1", "location": "A", "bin": "A1"}'`), "IMPORT_SERIAL_MOVED")}
-${refuses(serial(`'{"sku": "DRILL-1", "serial": "S-1", "location": "A", "lot": "L-1"}'`), "IMPORT_SERIAL_MOVED")}
+      check(`${refuses(serial(`'{"sku": "DRILL-1", "serial": "S-2", "location": "A", "bin": "A2"}'`), "INVENTORY_SERIAL_MOVED")}
+${refuses(serial(`'{"sku": "DRILL-1", "serial": "S-1", "location": "A", "bin": "A1"}'`), "INVENTORY_SERIAL_MOVED")}
+${refuses(serial(`'{"sku": "DRILL-1", "serial": "S-1", "location": "A", "lot": "L-1"}'`), "INVENTORY_SERIAL_MOVED")}
 do $$
 begin
   if (select bin_id from better_supabase.stock_serials where serial = 'S-2')
@@ -207,8 +207,8 @@ $$;`),
 
   it("refuses to take an in-stock serial out, which only a movement may do", async () => {
     await expect(
-      check(`${refuses(serial(`'{"sku": "DRILL-1", "serial": "S-1", "status": "out"}'`), "IMPORT_SERIAL_IN_STOCK")}
-${refuses(serial(`'{"sku": "DRILL-1", "serial": "S-2", "status": "scrapped"}'`), "IMPORT_SERIAL_IN_STOCK")}
+      check(`${refuses(serial(`'{"sku": "DRILL-1", "serial": "S-1", "status": "out"}'`), "INVENTORY_SERIAL_IN_STOCK")}
+${refuses(serial(`'{"sku": "DRILL-1", "serial": "S-2", "status": "scrapped"}'`), "INVENTORY_SERIAL_IN_STOCK")}
 do $$
 begin
   if (select count(*) from better_supabase.stock_serials where status = 'in_stock') <> 2 then
@@ -258,7 +258,7 @@ begin
   perform ${serial(`'{"sku": "DRILL-1", "serial": "S-6", "status": "out"}'`)};
 end;
 $$;
-${refuses(serial(`'{"sku": "DRILL-1", "serial": "S-6", "status": "out"}'`, "current_setting('t.s')"), "IMPORT_SERIAL_TAKEN")}
+${refuses(serial(`'{"sku": "DRILL-1", "serial": "S-6", "status": "out"}'`, "current_setting('t.s')"), "INVENTORY_SERIAL_TAKEN")}
 ${refuses(serial(`'{"sku": "DRILL-2", "serial": "S-5", "status": "out"}'`, "current_setting('t.s')"), "IMPORT_ITEM_INVALID")}
 do $$
 begin
@@ -298,7 +298,7 @@ begin
     {"key": "s9", "data": {"sku": "DRILL-1", "serial": "S-9", "location": "A"}}
   ]'::jsonb);
   if (v_out ->> 'unchanged')::int <> 1 or (v_out ->> 'inserted')::int <> 1 or jsonb_array_length(v_out -> 'errors') <> 1
-    or v_out -> 'errors' -> 0 ->> 'code' <> 'IMPORT_SERIAL_NOT_IN_STOCK' then
+    or v_out -> 'errors' -> 0 ->> 'code' <> 'INVENTORY_SERIAL_NOT_IN_STOCK' then
     raise exception 'unexpected outcome %', v_out;
   end if;
 end;

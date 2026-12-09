@@ -2717,22 +2717,6 @@
     "message": "the import is not running"
   },
   {
-    "code": "IMPORT_SERIAL_IN_STOCK",
-    "message": "the serial is in stock; only a stock movement takes it out"
-  },
-  {
-    "code": "IMPORT_SERIAL_MOVED",
-    "message": "the serial is in stock in another bin or lot; a stock movement or transfer moves it"
-  },
-  {
-    "code": "IMPORT_SERIAL_NOT_IN_STOCK",
-    "message": "the serial isn"
-  },
-  {
-    "code": "IMPORT_SERIAL_TAKEN",
-    "message": "another serial row of this variant already has this serial number"
-  },
-  {
     "code": "IMPORT_SERIES_DECREASE",
     "message": "the reading is below the previous one and was stored with reason import"
   },
@@ -3115,8 +3099,16 @@
     "message": "a serial number is already in stock"
   },
   {
+    "code": "INVENTORY_SERIAL_MOVED",
+    "message": "the serial is in stock in another bin or lot; a stock movement or transfer moves it"
+  },
+  {
     "code": "INVENTORY_SERIAL_NOT_IN_STOCK",
     "message": "a serial number isn"
+  },
+  {
+    "code": "INVENTORY_SERIAL_TAKEN",
+    "message": "another serial row of this variant already has this serial number"
   },
   {
     "code": "INVENTORY_SERIALS_REQUIRED",

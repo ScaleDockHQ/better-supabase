@@ -472,12 +472,12 @@ The data is `variantId` or `sku`, `serial`, `status` (`in_stock` by default),
 `locationId` or `location` (a code), `binId` or `bin` (a code), and `lotId` or
 `lot` (a code) with `lotExpiresOn`. The item errors are:
 
-- `IMPORT_SERIAL_NOT_IN_STOCK`: an `in_stock` row for a serial that isn't in
+- `INVENTORY_SERIAL_NOT_IN_STOCK`: an `in_stock` row for a serial that isn't in
   stock at that location.
-- `IMPORT_SERIAL_MOVED`: an `in_stock` row in another bin or lot.
-- `IMPORT_SERIAL_IN_STOCK`: an `out` or `scrapped` row for a serial in stock;
+- `INVENTORY_SERIAL_MOVED`: an `in_stock` row in another bin or lot.
+- `INVENTORY_SERIAL_IN_STOCK`: an `out` or `scrapped` row for a serial in stock;
   a movement takes it out.
-- `IMPORT_SERIAL_TAKEN`: a later run renames a serial to the number of
+- `INVENTORY_SERIAL_TAKEN`: a later run renames a serial to the number of
   another row of the variant.
 - `IMPORT_ITEM_INVALID`: a later run moves the key to another variant, or the
   variant doesn't track serial numbers.

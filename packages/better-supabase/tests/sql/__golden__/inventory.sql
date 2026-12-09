@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:3f6783b6279c0b567f8126a62f6e0e1718e4a40eb5340be00ffc1cb562f982ab
+-- @bsb-hash sha256:33d833972819c9b4f0deefddfe396670d9b127671306c9f9802d3144414616dc
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2785,7 +2785,7 @@ begin
   into v_row from "better_supabase"."stock_serials" x
   where x."variant_id" = v_variant and x."serial" = v_serial for update;
   if v_row.id is not null and v_subject is not null and v_row.id <> v_subject then
-    raise exception 'another serial row of this variant already has this serial number' using errcode = '23505', hint = 'IMPORT_SERIAL_TAKEN';
+    raise exception 'another serial row of this variant already has this serial number' using errcode = '23505', hint = 'INVENTORY_SERIAL_TAKEN';
   end if;
 
   if v_status = 'in_stock' then
@@ -2798,7 +2798,7 @@ begin
       raise exception 'an in-stock serial names a location of this organization' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
     end if;
     if v_row.id is null or v_row.status <> 'in_stock' or v_row.location is distinct from v_location then
-      raise exception 'the serial isn''t in stock at this location; import opening stock or a count first, which puts it there' using errcode = 'P0002', hint = 'IMPORT_SERIAL_NOT_IN_STOCK';
+      raise exception 'the serial isn''t in stock at this location; import opening stock or a count first, which puts it there' using errcode = 'P0002', hint = 'INVENTORY_SERIAL_NOT_IN_STOCK';
     end if;
     if v_bin is null and nullif(v_data ->> 'bin', '') is not null then
       select x."id" into v_bin from "better_supabase"."stock_bins" x where x."location_id" = v_location and x."code" = v_data ->> 'bin';
@@ -2809,13 +2809,13 @@ begin
       v_lot := coalesce(v_lot, '00000000-0000-0000-0000-000000000000'::uuid);
     end if;
     if (v_bin is not null and v_bin is distinct from v_row.bin) or (v_lot is not null and v_lot is distinct from v_row.lot) then
-      raise exception 'the serial is in stock in another bin or lot; a stock movement or transfer moves it' using errcode = '55000', hint = 'IMPORT_SERIAL_MOVED';
+      raise exception 'the serial is in stock in another bin or lot; a stock movement or transfer moves it' using errcode = '55000', hint = 'INVENTORY_SERIAL_MOVED';
     end if;
     return jsonb_build_object('subjectId', v_row.id::text, 'updatedAt', v_row.updated_at, 'unchanged', true);
   end if;
 
   if v_row.status = 'in_stock' then
-    raise exception 'the serial is in stock; only a stock movement takes it out' using errcode = '55000', hint = 'IMPORT_SERIAL_IN_STOCK';
+    raise exception 'the serial is in stock; only a stock movement takes it out' using errcode = '55000', hint = 'INVENTORY_SERIAL_IN_STOCK';
   end if;
   if v_lot is null and nullif(v_data ->> 'lot', '') is not null then
     v_lot := "better_supabase"."stock_lot_for"(v_tenant, v_variant, v_data ->> 'lot', v_expires);
@@ -2831,7 +2831,7 @@ begin
     where x."id" = v_subject and x."status" <> 'in_stock'
     returning x."id", x."updated_at" into v_id, v_updated;
     if v_id is null then
-      raise exception 'the serial is in stock; only a stock movement takes it out' using errcode = '55000', hint = 'IMPORT_SERIAL_IN_STOCK';
+      raise exception 'the serial is in stock; only a stock movement takes it out' using errcode = '55000', hint = 'INVENTORY_SERIAL_IN_STOCK';
     end if;
   else
     insert into "better_supabase"."stock_serials" as x ("tenant_id", "variant_id", "serial", "lot_id", "location_id", "bin_id", "status")
@@ -6152,7 +6152,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:f230719867deef82a2b126778300b563054f7cf9d912929351c197dd27595e78
+-- @bsb-hash sha256:d15c8ebc788c6bbf06212ae29d3d971eafb8633853539d9735b45f54a15ac819
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8946,7 +8946,7 @@ begin
   into v_row from "better_supabase"."stock_serials" x
   where x."variant_id" = v_variant and x."serial" = v_serial for update;
   if v_row.id is not null and v_subject is not null and v_row.id <> v_subject then
-    raise exception 'another serial row of this variant already has this serial number' using errcode = '23505', hint = 'IMPORT_SERIAL_TAKEN';
+    raise exception 'another serial row of this variant already has this serial number' using errcode = '23505', hint = 'INVENTORY_SERIAL_TAKEN';
   end if;
 
   if v_status = 'in_stock' then
@@ -8959,7 +8959,7 @@ begin
       raise exception 'an in-stock serial names a location of this organization' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
     end if;
     if v_row.id is null or v_row.status <> 'in_stock' or v_row.location is distinct from v_location then
-      raise exception 'the serial isn''t in stock at this location; import opening stock or a count first, which puts it there' using errcode = 'P0002', hint = 'IMPORT_SERIAL_NOT_IN_STOCK';
+      raise exception 'the serial isn''t in stock at this location; import opening stock or a count first, which puts it there' using errcode = 'P0002', hint = 'INVENTORY_SERIAL_NOT_IN_STOCK';
     end if;
     if v_bin is null and nullif(v_data ->> 'bin', '') is not null then
       select x."id" into v_bin from "better_supabase"."stock_bins" x where x."location_id" = v_location and x."code" = v_data ->> 'bin';
@@ -8970,13 +8970,13 @@ begin
       v_lot := coalesce(v_lot, '00000000-0000-0000-0000-000000000000'::uuid);
     end if;
     if (v_bin is not null and v_bin is distinct from v_row.bin) or (v_lot is not null and v_lot is distinct from v_row.lot) then
-      raise exception 'the serial is in stock in another bin or lot; a stock movement or transfer moves it' using errcode = '55000', hint = 'IMPORT_SERIAL_MOVED';
+      raise exception 'the serial is in stock in another bin or lot; a stock movement or transfer moves it' using errcode = '55000', hint = 'INVENTORY_SERIAL_MOVED';
     end if;
     return jsonb_build_object('subjectId', v_row.id::text, 'updatedAt', v_row.updated_at, 'unchanged', true);
   end if;
 
   if v_row.status = 'in_stock' then
-    raise exception 'the serial is in stock; only a stock movement takes it out' using errcode = '55000', hint = 'IMPORT_SERIAL_IN_STOCK';
+    raise exception 'the serial is in stock; only a stock movement takes it out' using errcode = '55000', hint = 'INVENTORY_SERIAL_IN_STOCK';
   end if;
   if v_lot is null and nullif(v_data ->> 'lot', '') is not null then
     v_lot := "better_supabase"."stock_lot_for"(v_tenant, v_variant, v_data ->> 'lot', v_expires);
@@ -8992,7 +8992,7 @@ begin
     where x."id" = v_subject and x."status" <> 'in_stock'
     returning x."id", x."updated_at" into v_id, v_updated;
     if v_id is null then
-      raise exception 'the serial is in stock; only a stock movement takes it out' using errcode = '55000', hint = 'IMPORT_SERIAL_IN_STOCK';
+      raise exception 'the serial is in stock; only a stock movement takes it out' using errcode = '55000', hint = 'INVENTORY_SERIAL_IN_STOCK';
     end if;
   else
     insert into "better_supabase"."stock_serials" as x ("tenant_id", "variant_id", "serial", "lot_id", "location_id", "bin_id", "status")
@@ -12370,7 +12370,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:252b770e78a69cd9d923bb6aacfaf2bc11f270828ece8dac636e56d760ebfe36
+-- @bsb-hash sha256:ec372cffd8de9b6a8edb22aeb9bdb2adcbfe8f3053cb5f4687eee65835568103
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -15159,7 +15159,7 @@ begin
   into v_row from "app_private"."stock_serials" x
   where x."variant_id" = v_variant and x."serial" = v_serial for update;
   if v_row.id is not null and v_subject is not null and v_row.id <> v_subject then
-    raise exception 'another serial row of this variant already has this serial number' using errcode = '23505', hint = 'IMPORT_SERIAL_TAKEN';
+    raise exception 'another serial row of this variant already has this serial number' using errcode = '23505', hint = 'INVENTORY_SERIAL_TAKEN';
   end if;
 
   if v_status = 'in_stock' then
@@ -15172,7 +15172,7 @@ begin
       raise exception 'an in-stock serial names a location of this organization' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
     end if;
     if v_row.id is null or v_row.status <> 'in_stock' or v_row.location is distinct from v_location then
-      raise exception 'the serial isn''t in stock at this location; import opening stock or a count first, which puts it there' using errcode = 'P0002', hint = 'IMPORT_SERIAL_NOT_IN_STOCK';
+      raise exception 'the serial isn''t in stock at this location; import opening stock or a count first, which puts it there' using errcode = 'P0002', hint = 'INVENTORY_SERIAL_NOT_IN_STOCK';
     end if;
     if v_bin is null and nullif(v_data ->> 'bin', '') is not null then
       select x."id" into v_bin from "app_private"."stock_bins" x where x."location_id" = v_location and x."code" = v_data ->> 'bin';
@@ -15183,13 +15183,13 @@ begin
       v_lot := coalesce(v_lot, '00000000-0000-0000-0000-000000000000'::uuid);
     end if;
     if (v_bin is not null and v_bin is distinct from v_row.bin) or (v_lot is not null and v_lot is distinct from v_row.lot) then
-      raise exception 'the serial is in stock in another bin or lot; a stock movement or transfer moves it' using errcode = '55000', hint = 'IMPORT_SERIAL_MOVED';
+      raise exception 'the serial is in stock in another bin or lot; a stock movement or transfer moves it' using errcode = '55000', hint = 'INVENTORY_SERIAL_MOVED';
     end if;
     return jsonb_build_object('subjectId', v_row.id::text, 'updatedAt', v_row.updated_at, 'unchanged', true);
   end if;
 
   if v_row.status = 'in_stock' then
-    raise exception 'the serial is in stock; only a stock movement takes it out' using errcode = '55000', hint = 'IMPORT_SERIAL_IN_STOCK';
+    raise exception 'the serial is in stock; only a stock movement takes it out' using errcode = '55000', hint = 'INVENTORY_SERIAL_IN_STOCK';
   end if;
   if v_lot is null and nullif(v_data ->> 'lot', '') is not null then
     v_lot := "app_private"."stock_lot_for"(v_tenant, v_variant, v_data ->> 'lot', v_expires);
@@ -15205,7 +15205,7 @@ begin
     where x."id" = v_subject and x."status" <> 'in_stock'
     returning x."id", x."updated_at" into v_id, v_updated;
     if v_id is null then
-      raise exception 'the serial is in stock; only a stock movement takes it out' using errcode = '55000', hint = 'IMPORT_SERIAL_IN_STOCK';
+      raise exception 'the serial is in stock; only a stock movement takes it out' using errcode = '55000', hint = 'INVENTORY_SERIAL_IN_STOCK';
     end if;
   else
     insert into "app_private"."stock_serials" as x ("tenant_id", "variant_id", "serial", "lot_id", "location_id", "bin_id", "status")
@@ -18526,7 +18526,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:df577fe49e5ff3812c0c6e1b164eb48856c684f4c772a2c0fb3397d4d62f300c
+-- @bsb-hash sha256:9e899f77fb9ae7f0ab4815a01d458bab1e06a8e0965be7a226ba153923620c9f
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -21310,7 +21310,7 @@ begin
   into v_row from "better_supabase"."stock_serials" x
   where x."variant_id" = v_variant and x."serial" = v_serial for update;
   if v_row.id is not null and v_subject is not null and v_row.id <> v_subject then
-    raise exception 'another serial row of this variant already has this serial number' using errcode = '23505', hint = 'IMPORT_SERIAL_TAKEN';
+    raise exception 'another serial row of this variant already has this serial number' using errcode = '23505', hint = 'INVENTORY_SERIAL_TAKEN';
   end if;
 
   if v_status = 'in_stock' then
@@ -21323,7 +21323,7 @@ begin
       raise exception 'an in-stock serial names a location of this organization' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
     end if;
     if v_row.id is null or v_row.status <> 'in_stock' or v_row.location is distinct from v_location then
-      raise exception 'the serial isn''t in stock at this location; import opening stock or a count first, which puts it there' using errcode = 'P0002', hint = 'IMPORT_SERIAL_NOT_IN_STOCK';
+      raise exception 'the serial isn''t in stock at this location; import opening stock or a count first, which puts it there' using errcode = 'P0002', hint = 'INVENTORY_SERIAL_NOT_IN_STOCK';
     end if;
     if v_bin is null and nullif(v_data ->> 'bin', '') is not null then
       select x."id" into v_bin from "better_supabase"."stock_bins" x where x."location_id" = v_location and x."code" = v_data ->> 'bin';
@@ -21334,13 +21334,13 @@ begin
       v_lot := coalesce(v_lot, '00000000-0000-0000-0000-000000000000'::uuid);
     end if;
     if (v_bin is not null and v_bin is distinct from v_row.bin) or (v_lot is not null and v_lot is distinct from v_row.lot) then
-      raise exception 'the serial is in stock in another bin or lot; a stock movement or transfer moves it' using errcode = '55000', hint = 'IMPORT_SERIAL_MOVED';
+      raise exception 'the serial is in stock in another bin or lot; a stock movement or transfer moves it' using errcode = '55000', hint = 'INVENTORY_SERIAL_MOVED';
     end if;
     return jsonb_build_object('subjectId', v_row.id::text, 'updatedAt', v_row.updated_at, 'unchanged', true);
   end if;
 
   if v_row.status = 'in_stock' then
-    raise exception 'the serial is in stock; only a stock movement takes it out' using errcode = '55000', hint = 'IMPORT_SERIAL_IN_STOCK';
+    raise exception 'the serial is in stock; only a stock movement takes it out' using errcode = '55000', hint = 'INVENTORY_SERIAL_IN_STOCK';
   end if;
   if v_lot is null and nullif(v_data ->> 'lot', '') is not null then
     v_lot := "better_supabase"."stock_lot_for"(v_tenant, v_variant, v_data ->> 'lot', v_expires);
@@ -21356,7 +21356,7 @@ begin
     where x."id" = v_subject and x."status" <> 'in_stock'
     returning x."id", x."updated_at" into v_id, v_updated;
     if v_id is null then
-      raise exception 'the serial is in stock; only a stock movement takes it out' using errcode = '55000', hint = 'IMPORT_SERIAL_IN_STOCK';
+      raise exception 'the serial is in stock; only a stock movement takes it out' using errcode = '55000', hint = 'INVENTORY_SERIAL_IN_STOCK';
     end if;
   else
     insert into "better_supabase"."stock_serials" as x ("tenant_id", "variant_id", "serial", "lot_id", "location_id", "bin_id", "status")
@@ -25328,7 +25328,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:e54146314327d9d4390c25756557f565e3ce24d41e4367bd6a03cab14aebfa25
+-- @bsb-hash sha256:189840f915c21e6258f187946420144d648b62e93866eccf7413e84fdbf8d8a1
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -28049,7 +28049,7 @@ begin
   into v_row from "better_supabase"."stock_serials" x
   where x."variant_id" = v_variant and x."serial" = v_serial for update;
   if v_row.id is not null and v_subject is not null and v_row.id <> v_subject then
-    raise exception 'another serial row of this variant already has this serial number' using errcode = '23505', hint = 'IMPORT_SERIAL_TAKEN';
+    raise exception 'another serial row of this variant already has this serial number' using errcode = '23505', hint = 'INVENTORY_SERIAL_TAKEN';
   end if;
 
   if v_status = 'in_stock' then
@@ -28062,7 +28062,7 @@ begin
       raise exception 'an in-stock serial names a location of this organization' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
     end if;
     if v_row.id is null or v_row.status <> 'in_stock' or v_row.location is distinct from v_location then
-      raise exception 'the serial isn''t in stock at this location; import opening stock or a count first, which puts it there' using errcode = 'P0002', hint = 'IMPORT_SERIAL_NOT_IN_STOCK';
+      raise exception 'the serial isn''t in stock at this location; import opening stock or a count first, which puts it there' using errcode = 'P0002', hint = 'INVENTORY_SERIAL_NOT_IN_STOCK';
     end if;
     if v_bin is null and nullif(v_data ->> 'bin', '') is not null then
       select x."id" into v_bin from "better_supabase"."stock_bins" x where x."location_id" = v_location and x."code" = v_data ->> 'bin';
@@ -28073,13 +28073,13 @@ begin
       v_lot := coalesce(v_lot, '00000000-0000-0000-0000-000000000000'::uuid);
     end if;
     if (v_bin is not null and v_bin is distinct from v_row.bin) or (v_lot is not null and v_lot is distinct from v_row.lot) then
-      raise exception 'the serial is in stock in another bin or lot; a stock movement or transfer moves it' using errcode = '55000', hint = 'IMPORT_SERIAL_MOVED';
+      raise exception 'the serial is in stock in another bin or lot; a stock movement or transfer moves it' using errcode = '55000', hint = 'INVENTORY_SERIAL_MOVED';
     end if;
     return jsonb_build_object('subjectId', v_row.id::text, 'updatedAt', v_row.updated_at, 'unchanged', true);
   end if;
 
   if v_row.status = 'in_stock' then
-    raise exception 'the serial is in stock; only a stock movement takes it out' using errcode = '55000', hint = 'IMPORT_SERIAL_IN_STOCK';
+    raise exception 'the serial is in stock; only a stock movement takes it out' using errcode = '55000', hint = 'INVENTORY_SERIAL_IN_STOCK';
   end if;
   if v_lot is null and nullif(v_data ->> 'lot', '') is not null then
     v_lot := "better_supabase"."stock_lot_for"(v_tenant, v_variant, v_data ->> 'lot', v_expires);
@@ -28095,7 +28095,7 @@ begin
     where x."id" = v_subject and x."status" <> 'in_stock'
     returning x."id", x."updated_at" into v_id, v_updated;
     if v_id is null then
-      raise exception 'the serial is in stock; only a stock movement takes it out' using errcode = '55000', hint = 'IMPORT_SERIAL_IN_STOCK';
+      raise exception 'the serial is in stock; only a stock movement takes it out' using errcode = '55000', hint = 'INVENTORY_SERIAL_IN_STOCK';
     end if;
   else
     insert into "better_supabase"."stock_serials" as x ("tenant_id", "variant_id", "serial", "lot_id", "location_id", "bin_id", "status")
@@ -31416,7 +31416,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:3eb9cc958822454381031ad0e8daf948266da6353a8224c89f54121d43103320
+-- @bsb-hash sha256:34b51bb970bfbb94595e297931376db90f86653973ad6476a9af5336dfcc2618
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -34200,7 +34200,7 @@ begin
   into v_row from "better_supabase"."stock_serials" x
   where x."variant_id" = v_variant and x."serial" = v_serial for update;
   if v_row.id is not null and v_subject is not null and v_row.id <> v_subject then
-    raise exception 'another serial row of this variant already has this serial number' using errcode = '23505', hint = 'IMPORT_SERIAL_TAKEN';
+    raise exception 'another serial row of this variant already has this serial number' using errcode = '23505', hint = 'INVENTORY_SERIAL_TAKEN';
   end if;
 
   if v_status = 'in_stock' then
@@ -34213,7 +34213,7 @@ begin
       raise exception 'an in-stock serial names a location of this organization' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
     end if;
     if v_row.id is null or v_row.status <> 'in_stock' or v_row.location is distinct from v_location then
-      raise exception 'the serial isn''t in stock at this location; import opening stock or a count first, which puts it there' using errcode = 'P0002', hint = 'IMPORT_SERIAL_NOT_IN_STOCK';
+      raise exception 'the serial isn''t in stock at this location; import opening stock or a count first, which puts it there' using errcode = 'P0002', hint = 'INVENTORY_SERIAL_NOT_IN_STOCK';
     end if;
     if v_bin is null and nullif(v_data ->> 'bin', '') is not null then
       select x."id" into v_bin from "better_supabase"."stock_bins" x where x."location_id" = v_location and x."code" = v_data ->> 'bin';
@@ -34224,13 +34224,13 @@ begin
       v_lot := coalesce(v_lot, '00000000-0000-0000-0000-000000000000'::uuid);
     end if;
     if (v_bin is not null and v_bin is distinct from v_row.bin) or (v_lot is not null and v_lot is distinct from v_row.lot) then
-      raise exception 'the serial is in stock in another bin or lot; a stock movement or transfer moves it' using errcode = '55000', hint = 'IMPORT_SERIAL_MOVED';
+      raise exception 'the serial is in stock in another bin or lot; a stock movement or transfer moves it' using errcode = '55000', hint = 'INVENTORY_SERIAL_MOVED';
     end if;
     return jsonb_build_object('subjectId', v_row.id::text, 'updatedAt', v_row.updated_at, 'unchanged', true);
   end if;
 
   if v_row.status = 'in_stock' then
-    raise exception 'the serial is in stock; only a stock movement takes it out' using errcode = '55000', hint = 'IMPORT_SERIAL_IN_STOCK';
+    raise exception 'the serial is in stock; only a stock movement takes it out' using errcode = '55000', hint = 'INVENTORY_SERIAL_IN_STOCK';
   end if;
   if v_lot is null and nullif(v_data ->> 'lot', '') is not null then
     v_lot := "better_supabase"."stock_lot_for"(v_tenant, v_variant, v_data ->> 'lot', v_expires);
@@ -34246,7 +34246,7 @@ begin
     where x."id" = v_subject and x."status" <> 'in_stock'
     returning x."id", x."updated_at" into v_id, v_updated;
     if v_id is null then
-      raise exception 'the serial is in stock; only a stock movement takes it out' using errcode = '55000', hint = 'IMPORT_SERIAL_IN_STOCK';
+      raise exception 'the serial is in stock; only a stock movement takes it out' using errcode = '55000', hint = 'INVENTORY_SERIAL_IN_STOCK';
     end if;
   else
     insert into "better_supabase"."stock_serials" as x ("org_id", "variant_id", "serial", "lot_id", "location_id", "bin_id", "status")

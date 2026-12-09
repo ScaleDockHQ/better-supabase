@@ -115,9 +115,9 @@ docs cite them. The ledger below says what each number decided.
   row is history and is written with its lot, without a location or bin. An
   `in_stock` row only checks a serial already in stock at that variant and
   location, in the bin and lot it names, and answers unchanged; anything else
-  is `IMPORT_SERIAL_NOT_IN_STOCK` or `IMPORT_SERIAL_MOVED`. Taking an in-stock
-  serial out is `IMPORT_SERIAL_IN_STOCK`, a rename onto another row's number
-  is `IMPORT_SERIAL_TAKEN`, and a variant change is refused. It depends on
+  is `INVENTORY_SERIAL_NOT_IN_STOCK` or `INVENTORY_SERIAL_MOVED`. Taking an in-stock
+  serial out is `INVENTORY_SERIAL_IN_STOCK`, a rename onto another row's number
+  is `INVENTORY_SERIAL_TAKEN`, and a variant change is refused. It depends on
   `stock_count`, which puts serials in stock.
 - `list_import_issues` and `list_import_diff` take `after` and return
   `next_cursor`. Issues page by `(created_at, id)` with a total capped at

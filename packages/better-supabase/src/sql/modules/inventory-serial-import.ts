@@ -114,7 +114,7 @@ begin
   into v_row from ${serials} x
   where x.${s("variant")} = v_variant and x.${s("serial")} = v_serial for update;
   if v_row.id is not null and v_subject is not null and v_row.id <> v_subject then
-    ${fail("IMPORT_SERIAL_TAKEN", "another serial row of this variant already has this serial number", "23505")}
+    ${fail("INVENTORY_SERIAL_TAKEN", "another serial row of this variant already has this serial number", "23505")}
   end if;
 
   if v_status = 'in_stock' then
@@ -127,7 +127,7 @@ begin
       ${fail("IMPORT_ITEM_INVALID", "an in-stock serial names a location of this organization", "22023")}
     end if;
     if v_row.id is null or v_row.status <> 'in_stock' or v_row.location is distinct from v_location then
-      ${fail("IMPORT_SERIAL_NOT_IN_STOCK", "the serial isn't in stock at this location; import opening stock or a count first, which puts it there", "P0002")}
+      ${fail("INVENTORY_SERIAL_NOT_IN_STOCK", "the serial isn't in stock at this location; import opening stock or a count first, which puts it there", "P0002")}
     end if;
     if v_bin is null and nullif(v_data ->> 'bin', '') is not null then
       select x.${b("id")} into v_bin from ${bins} x where x.${b("location")} = v_location and x.${b("code")} = v_data ->> 'bin';
@@ -138,13 +138,13 @@ begin
       v_lot := coalesce(v_lot, '00000000-0000-0000-0000-000000000000'::uuid);
     end if;
     if (v_bin is not null and v_bin is distinct from v_row.bin) or (v_lot is not null and v_lot is distinct from v_row.lot) then
-      ${fail("IMPORT_SERIAL_MOVED", "the serial is in stock in another bin or lot; a stock movement or transfer moves it", "55000")}
+      ${fail("INVENTORY_SERIAL_MOVED", "the serial is in stock in another bin or lot; a stock movement or transfer moves it", "55000")}
     end if;
     return jsonb_build_object('subjectId', v_row.id::text, 'updatedAt', v_row.updated_at, 'unchanged', true);
   end if;
 
   if v_row.status = 'in_stock' then
-    ${fail("IMPORT_SERIAL_IN_STOCK", "the serial is in stock; only a stock movement takes it out", "55000")}
+    ${fail("INVENTORY_SERIAL_IN_STOCK", "the serial is in stock; only a stock movement takes it out", "55000")}
   end if;
   if v_lot is null and nullif(v_data ->> 'lot', '') is not null then
     v_lot := ${fn("stock_lot_for")}(v_tenant, v_variant, v_data ->> 'lot', v_expires);
@@ -160,7 +160,7 @@ begin
     where x.${s("id")} = v_subject and x.${s("status")} <> 'in_stock'
     returning x.${s("id")}, x.${s("updatedAt")} into v_id, v_updated;
     if v_id is null then
-      ${fail("IMPORT_SERIAL_IN_STOCK", "the serial is in stock; only a stock movement takes it out", "55000")}
+      ${fail("INVENTORY_SERIAL_IN_STOCK", "the serial is in stock; only a stock movement takes it out", "55000")}
     end if;
   else
     insert into ${serials} as x (${s("tenant")}, ${s("variant")}, ${s("serial")}, ${s("lot")}, ${s("location")}, ${s("bin")}, ${s("status")})
