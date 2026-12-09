@@ -1,6 +1,6 @@
 -- better-supabase module: templates
 -- @bsb-block templates@1 managed
--- @bsb-hash sha256:8b76a57eee1d0562450b89fd7f10656713ae877198403a8e2d0ba0978221197d
+-- @bsb-hash sha256:078d6d740a51f1a332fc2d9ea30de608b5f05382e508784bc49395da1f112bf3
 -- Typed, versioned templates (system starters and tenant forks) that create records, with merge fields and workflows started on each record they create.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -866,7 +866,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_row from "better_supabase"."templates" x where x."id" = delete_template.template_id;
-  if not found then
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'templates.read'), false)) or (v_row."scope" = 'system' and exists (select better_supabase.tenant_ids_with('templates.read'))) or (v_row."scope" = 'brand' and v_row."brand" in (select "better_supabase"."template_brand"(s) from better_supabase.tenant_ids_with('templates.read') s))) then
     return false;
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'templates.manage'), false))) then
@@ -896,7 +896,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_tpl from "better_supabase"."templates" x where x."id" = upsert_template_draft.template_id for update;
-  if not found then
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_tpl."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_tpl."tenant_id", 'templates.read'), false)) or (v_tpl."scope" = 'system' and exists (select better_supabase.tenant_ids_with('templates.read'))) or (v_tpl."scope" = 'brand' and v_tpl."brand" in (select "better_supabase"."template_brand"(s) from better_supabase.tenant_ids_with('templates.read') s))) then
     raise exception 'No such template' using errcode = 'P0002', hint = 'TEMPLATE_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_tpl."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_tpl."tenant_id", 'templates.manage'), false))) then
@@ -954,7 +954,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_tpl from "better_supabase"."templates" x where x."id" = publish_template_version.template_id for update;
-  if not found then
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_tpl."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_tpl."tenant_id", 'templates.read'), false)) or (v_tpl."scope" = 'system' and exists (select better_supabase.tenant_ids_with('templates.read'))) or (v_tpl."scope" = 'brand' and v_tpl."brand" in (select "better_supabase"."template_brand"(s) from better_supabase.tenant_ids_with('templates.read') s))) then
     raise exception 'No such template' using errcode = 'P0002', hint = 'TEMPLATE_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_tpl."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_tpl."tenant_id", 'templates.manage'), false))) then
@@ -1028,7 +1028,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_row from "better_supabase"."templates" x where x."id" = set_default_template.template_id for update;
-  if not found then
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'templates.read'), false)) or (v_row."scope" = 'system' and exists (select better_supabase.tenant_ids_with('templates.read'))) or (v_row."scope" = 'brand' and v_row."brand" in (select "better_supabase"."template_brand"(s) from better_supabase.tenant_ids_with('templates.read') s))) then
     raise exception 'No such template' using errcode = 'P0002', hint = 'TEMPLATE_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'templates.manage'), false))) then
@@ -1390,7 +1390,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_tpl from "better_supabase"."templates" x where x."id" = attach_template_workflow.template_id;
-  if not found then
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_tpl."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_tpl."tenant_id", 'templates.read'), false)) or (v_tpl."scope" = 'system' and exists (select better_supabase.tenant_ids_with('templates.read'))) or (v_tpl."scope" = 'brand' and v_tpl."brand" in (select "better_supabase"."template_brand"(s) from better_supabase.tenant_ids_with('templates.read') s))) then
     raise exception 'No such template' using errcode = 'P0002', hint = 'TEMPLATE_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_tpl."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_tpl."tenant_id", 'templates.manage'), false))) then
@@ -1440,7 +1440,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_tpl from "better_supabase"."templates" x where x."id" = detach_template_workflow.template_id;
-  if not found then
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_tpl."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_tpl."tenant_id", 'templates.read'), false)) or (v_tpl."scope" = 'system' and exists (select better_supabase.tenant_ids_with('templates.read'))) or (v_tpl."scope" = 'brand' and v_tpl."brand" in (select "better_supabase"."template_brand"(s) from better_supabase.tenant_ids_with('templates.read') s))) then
     return false;
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_tpl."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_tpl."tenant_id", 'templates.manage'), false))) then
@@ -1639,7 +1639,8 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_row from "better_supabase"."template_schedules" x where x."id" = delete_template_schedule.schedule_id;
-  if not found then
+  -- A schedule the caller can't read answers as missing.
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'templates.read'), false)) then
     return false;
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'templates.manage'), false))) then

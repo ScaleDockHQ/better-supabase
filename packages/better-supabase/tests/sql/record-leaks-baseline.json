@@ -1,13 +1,3 @@
 {
-  "acknowledgements": 2,
-  "attachments": 2,
-  "content": 5,
-  "contracts": 6,
-  "document-templates": 1,
-  "documents": 3,
-  "invoices": 1,
-  "pipelines": 7,
-  "signatures": 4,
-  "templates": 7,
-  "workflow-editor": 8
+  "invoices": 1
 }

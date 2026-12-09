@@ -33,6 +33,7 @@ export function builderStartsSql(ctx: BlockSqlContext, s: BuilderSql): string {
     granted,
     optedOut,
     forbidden,
+    hidden,
     callable,
     definitionJson,
     versionJson,
@@ -110,6 +111,7 @@ begin
   if not found then
     ${fail("WORKFLOW_NOT_FOUND", "No such workflow", "P0002")}
   end if;
+  ${hidden("definition", `v_def.${cd("tenant")}`, fail("WORKFLOW_NOT_FOUND", "No such workflow", "P0002"))}
 ${
   scoped
     ? `  v_tenant := case when v_def.${cd("scope")} = 'system' then tenant else v_def.${cd("tenant")} end;
@@ -220,6 +222,7 @@ begin${
   if not found then
     ${fail("WORKFLOW_NOT_FOUND", "No such workflow", "P0002")}
   end if;
+  ${hidden("definition", `v_def.${cd("tenant")}`, fail("WORKFLOW_NOT_FOUND", "No such workflow", "P0002"))}
   if not (${allowed(`v_def.${cd("tenant")}`, "write")} and ${granted("definition", `v_def.${cd("tenant")}`, "edit")}) then
     ${forbidden("You may not test this workflow")}
   end if;
@@ -343,6 +346,7 @@ begin
   if not found then
     ${fail("WORKFLOW_NOT_FOUND", "No such workflow", "P0002")}
   end if;
+  ${hidden("definition", "v_tenant", fail("WORKFLOW_NOT_FOUND", "No such workflow", "P0002"))}
   if not ${allowed("v_tenant", "manage")} then
     ${forbidden("You may not manage access to this workflow")}
   end if;

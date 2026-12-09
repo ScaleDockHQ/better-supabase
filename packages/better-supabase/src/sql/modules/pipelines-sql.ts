@@ -7,6 +7,7 @@ import { subjectTypeIdent } from "../../core/subject-type.ts";
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import { createdOrUpdated } from "../event-verbs.ts";
 import { RANK_KEY_PATTERN, rankAfter } from "../rank-sql.ts";
+import { AUTH_ROLE_SERVICE, recordGuard } from "../record-guard.ts";
 import { seedFunctionName } from "../seeds.ts";
 import {
   columnsObject,
@@ -601,11 +602,27 @@ export function manageFunctions(
     ["icon", "upsert_pipeline_stage.icon"],
   ]);
 
-  const guard = (
-    tenant: string,
-  ): string => `if not (auth.role() = 'service_role' or ${ctx.scope.can(tenant, names.manage)}) then
-    ${fail("PIPELINE_FORBIDDEN", "not allowed to manage pipelines")}
-  end if;`;
+  const forbidden = fail(
+    "PIPELINE_FORBIDDEN",
+    "not allowed to manage pipelines",
+  );
+
+  // With `missing`, the pipeline or stage was loaded by id: a caller who can't
+  // read its organization gets the answer of an id that doesn't exist.
+  const guard = (tenant: string, missing?: string): string =>
+    missing === undefined
+      ? `if not (${AUTH_ROLE_SERVICE} or ${ctx.scope.can(tenant, names.manage)}) then
+    ${forbidden}
+  end if;`
+      : recordGuard({
+          scope: ctx.scope,
+          tenant,
+          read: names.read,
+          write: names.manage,
+          missing,
+          forbidden,
+          service: AUTH_ROLE_SERVICE,
+        });
 
   const categoryCheck = byType(
     "v_subject_type",
@@ -658,7 +675,7 @@ begin
   if v_tenant is null then
     ${fail("PIPELINE_NOT_FOUND", "pipeline not found", "P0002")}
   end if;
-  ${guard("v_tenant")}
+  ${guard("v_tenant", fail("PIPELINE_NOT_FOUND", "pipeline not found", "P0002"))}
   if jsonb_typeof(coalesce(set_pipeline_transitions.pairs, '[]')) <> 'array' then
     ${fail("PIPELINE_TRANSITIONS_INVALID", "pairs must be a list of { from, to } stage ids", "22023")}
   end if;
@@ -786,7 +803,7 @@ begin
   if v_tenant is null then
     return false;
   end if;
-  ${guard("v_tenant")}
+  ${guard("v_tenant", "return false;")}
   ${occupied((binding) => `r.${sqlIdent(binding.pipeline)} = archive_pipeline.pipeline`)}
   if v_used then
     ${fail("PIPELINE_IN_USE", "records are still in this pipeline; move them first", "23503")}
@@ -816,7 +833,7 @@ begin
   if v_tenant is null then
     return false;
   end if;
-  ${guard("v_tenant")}
+  ${guard("v_tenant", "return false;")}
   update ${t("pipelines")} x set ${p("archivedAt")} = null${touched(names, "pipelines")}
   where x.${p("id")} = restore_pipeline.pipeline;
   ${configured("pipeline.restored", "jsonb_build_object('organizationId', v_tenant, 'pipelineId', v_pipeline, 'subjectType', v_subject_type)", "'pipelines/' || v_pipeline::text", "v_tenant::text", "'restored a pipeline'")}
@@ -847,7 +864,7 @@ begin
   if v_tenant is null then
     ${fail("PIPELINE_NOT_FOUND", "pipeline not found", "P0002")}
   end if;
-  ${guard("v_tenant")}
+  ${guard("v_tenant", fail("PIPELINE_NOT_FOUND", "pipeline not found", "P0002"))}
   ${categoryCheck}
   if v_outcome is null then
     ${fail("PIPELINE_CATEGORY_UNKNOWN", "this subject type has no such category", "22023")}
@@ -905,7 +922,7 @@ begin
   if v_tenant is null then
     return false;
   end if;
-  ${guard("v_tenant")}
+  ${guard("v_tenant", "return false;")}
   if rank_pipeline_stage.rank is null or rank_pipeline_stage.rank !~ ${RANK_KEY_PATTERN} then
     ${fail("PIPELINE_RANK_INVALID", "not a rank key", "22023")}
   end if;
@@ -942,7 +959,7 @@ begin
   if v_tenant is null then
     return false;
   end if;
-  ${guard("v_tenant")}
+  ${guard("v_tenant", "return false;")}
   ${occupied((binding) => `r.${sqlIdent(binding.stage)} = archive_pipeline_stage.stage`)}
   if archive_pipeline_stage.move_to is not null then
     if archive_pipeline_stage.move_to = archive_pipeline_stage.stage or not exists (
@@ -1007,7 +1024,7 @@ begin
   if v_tenant is null then
     return false;
   end if;
-  ${guard("v_tenant")}
+  ${guard("v_tenant", "return false;")}
   if v_pipeline_archived is not null then
     ${fail("PIPELINE_NOT_FOUND", "the pipeline of this stage is archived; restore the pipeline first", "55000")}
   end if;

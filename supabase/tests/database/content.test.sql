@@ -138,9 +138,9 @@ select is(
 );
 select throws_ok(
   $$select better_supabase.update_content_entry((select id from ids where name = 'about'), '{"title":"Hijack"}')$$,
-  '42501',
+  'P0002',
   null,
-  'another organization can''t edit the entry'
+  'another organization can''t edit the entry, which answers as missing'
 );
 
 -- The scheduler publishes the entry once its time has passed.
