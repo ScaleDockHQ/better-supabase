@@ -144,15 +144,19 @@ docs cite them. The ledger below says what each number decided.
 - `options.clientHash: true` stores an item's `hash` (a string of 1 to 256
   characters) as the content hash instead of the hash of `data`. Off, `hash`
   is ignored.
-- `options.pulls: "cursor"` adds `import_pulls`, one row per tenant and
-  source with the cursor, a claim with a lease, the last success and error, a
+- `options.pulls: "cursor"` adds `import_pulls`, one row per tenant, source
+  and connection key (`''` for a source with one connection) with the cursor, a claim with a lease, the last success and error, a
   failure count and the next due time. Members with the manage permission
   read it through RLS, the audit module's row trigger covers it when
   `blockTables` is `all`, as it does the other import tables, and it is exported and erased with its tenant. The service-role
   functions `claim_import_pull`, `advance_import_pull` (stores a chunk and
   moves the cursor in one transaction), `complete_import_pull`,
-  `fail_import_pull`, `due_import_pulls` and `import_hashes` (the stored hash
-  of up to 1,000 keys) come with it. A claim whose lease ran out is taken over
+  `fail_import_pull`, `delete_import_pull`, `due_import_pulls` and
+  `import_hashes` (the stored hash of up to 1,000 keys) come with it. Each
+  takes a trailing `key`; `advance` and `complete` take a `run` of the same
+  tenant and source, so an app that stages chunks itself records the run.
+  A failure, a recovery and a removal each write one audit entry when the audit
+  module is installed; a cursor, lease or timestamp change writes none. A claim whose lease ran out is taken over
   by the next claim, so no housekeeping job is needed.
 - `options.mappingProfiles: true` adds `import_mappings`, one row per tenant
   and source with the mapping a user confirmed and a `version` that rises on
