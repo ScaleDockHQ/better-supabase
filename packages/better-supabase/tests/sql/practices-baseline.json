@@ -75,7 +75,7 @@
     "security-definer-functions": 96
   },
   "banking": {
-    "security-definer-functions": 103
+    "security-definer-functions": 127
   },
   "billable-time": {
     "security-definer-functions": 85,
