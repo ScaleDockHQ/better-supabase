@@ -25,12 +25,10 @@ import { AsyncResult } from "../../core/result.ts";
 import {
   BATCH_ITEM_STATUSES,
   BATCH_STATUSES,
-} from "../../sql/modules/banking-batches.ts";
-import {
   MATCH_TARGETS,
   STATEMENT_FORMATS,
   TRANSACTION_STATUSES,
-} from "../../sql/modules/banking-sql.ts";
+} from "../../sql/modules/banking-statuses.ts";
 import { amountText, moneyOf, optionalMoneyOf } from "../money-codec.ts";
 import {
   enumOrThrow,

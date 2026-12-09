@@ -25,15 +25,6 @@ import { byEmployee, entryEnded, entryLive } from "./time-entries-owner.ts";
 
 const WHERE = "blocks.payroll-export.options";
 
-/** Where a payroll run stands: `exported` locks its lines. */
-export const PAYROLL_RUN_STATUSES = ["draft", "exported"] as const;
-
-/** What a payroll line counts. */
-export const PAYROLL_LINE_KINDS = ["worked", "leave", "scheduled"] as const;
-
-/** The unit of a payroll line's quantity. */
-export const PAYROLL_LINE_UNITS = ["hours", "days"] as const;
-
 /** The blocks a run can read lines from. */
 const PAYROLL_SOURCES = ["time-entries", "leave", "shifts"] as const;
 

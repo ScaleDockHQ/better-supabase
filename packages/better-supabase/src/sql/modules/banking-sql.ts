@@ -5,24 +5,6 @@ import { recordGuard } from "../record-guard.ts";
 import { extraFieldsJson, fail, SERVICE_CALLER } from "../shared.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 
-/** What a bank statement was read from. */
-export const STATEMENT_FORMATS = ["camt053", "mt940", "csv", "feed"] as const;
-
-/** Where a bank transaction stands. */
-export const TRANSACTION_STATUSES = [
-  "unmatched",
-  "matched",
-  "ignored",
-] as const;
-
-/** What a bank transaction can be matched to. */
-export const MATCH_TARGETS = [
-  "invoice",
-  "accounting_entry",
-  "expense_report",
-  "payment_batch",
-] as const;
-
 /** The reference prefix of the invoice payment a bank match records. */
 export const MATCH_REFERENCE = "bank-match:";
 

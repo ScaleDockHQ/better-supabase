@@ -13,8 +13,8 @@ import {
   linked,
   optionalCurrency,
   primaryPerOrganization,
-  STATEMENT_FORMATS,
 } from "./banking-sql.ts";
+import { STATEMENT_FORMATS } from "./banking-statuses.ts";
 
 const list = (values: readonly string[]): string =>
   values.map((value) => `'${value}'`).join(", ");

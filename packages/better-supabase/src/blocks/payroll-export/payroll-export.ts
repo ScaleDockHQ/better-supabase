@@ -20,7 +20,7 @@ import {
   PAYROLL_LINE_KINDS,
   PAYROLL_LINE_UNITS,
   PAYROLL_RUN_STATUSES,
-} from "../../sql/modules/payroll-export.ts";
+} from "../../sql/modules/payroll-export-statuses.ts";
 import {
   applyTemporal,
   blockCall,

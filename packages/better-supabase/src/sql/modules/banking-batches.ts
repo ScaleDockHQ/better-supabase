@@ -14,22 +14,7 @@ import {
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { lockTable, pageSize, userGrant } from "../shared.ts";
 import { bankingSql, linked, optionalCurrency } from "./banking-sql.ts";
-
-/** Where a payment batch stands. */
-export const BATCH_STATUSES = [
-  "draft",
-  "posted",
-  "reconciled",
-  "cancelled",
-] as const;
-
-/** Where one payment of a batch stands. */
-export const BATCH_ITEM_STATUSES = [
-  "open",
-  "posted",
-  "paid",
-  "cancelled",
-] as const;
+import { BATCH_ITEM_STATUSES, BATCH_STATUSES } from "./banking-statuses.ts";
 
 /** The reference prefix of the allocation a reconciled batch records. */
 const BATCH_REFERENCE = "payment-batch:";

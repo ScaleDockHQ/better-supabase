@@ -5,7 +5,7 @@ import type {
   BankRuleInput,
 } from "./banking.ts";
 
-import { MATCH_TARGETS } from "../../sql/modules/banking-sql.ts";
+import { MATCH_TARGETS } from "../../sql/modules/banking-statuses.ts";
 import { entitySchema, moneyField } from "../entity-schema.ts";
 
 /** What `saveAccount` takes, with the bounds the SQL checks. */
