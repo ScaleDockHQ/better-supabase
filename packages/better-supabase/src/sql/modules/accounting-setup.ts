@@ -346,9 +346,7 @@ begin
   if not found then
     ${notFound("ACCOUNTING_ACCOUNT", "account")}
   end if;
-  if not ${allowed(`v_row.${a("tenant")}`, sql.manage)} then
-    ${sql.forbidden("ACCOUNTING_ACCOUNT", "not allowed to manage the chart of accounts")}
-  end if;
+  ${sql.hidden(`v_row.${a("tenant")}`, notFound("ACCOUNTING_ACCOUNT", "account"), "ACCOUNTING_ACCOUNT", sql.manage, "not allowed to manage the chart of accounts")}
   if coalesce(archive_accounting_account.archived, true) and (
     exists (select 1 from ${roles} y where y.${r("account")} = v_row.${a("id")})
     or exists (select 1 from ${journals} y where y.${j("defaultAccount")} = v_row.${a("id")})
@@ -601,9 +599,7 @@ begin
   if not found then
     ${notFound("ACCOUNTING_DIMENSION", "dimension")}
   end if;
-  if not ${allowed(`v_dimension.${d("tenant")}`, sql.manage)} then
-    ${sql.forbidden("ACCOUNTING_DIMENSION", "not allowed to manage dimensions")}
-  end if;
+  ${sql.hidden(`v_dimension.${d("tenant")}`, notFound("ACCOUNTING_DIMENSION", "dimension"), "ACCOUNTING_DIMENSION", sql.manage, "not allowed to manage dimensions")}
   if nullif(trim(upsert_accounting_dimension_value.code), '') is null or nullif(trim(upsert_accounting_dimension_value.name), '') is null then
     ${sql.invalid("ACCOUNTING_DIMENSION", "a dimension value needs a code and a name")}
   end if;

@@ -1,7 +1,8 @@
 import type { BlockSqlContext } from "../context.ts";
 
 import { sqlString } from "../../core/template.ts";
-import { extraFieldsJson } from "../shared.ts";
+import { recordGuard } from "../record-guard.ts";
+import { extraFieldsJson, SERVICE_CALLER } from "../shared.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
 const WHERE = "blocks.funding.options";
@@ -131,6 +132,29 @@ export function fundingKeys(ctx: BlockSqlContext): {
     claim: ctx.permission("claim", permissions.claim),
     manage: ctx.permission("manage", permissions.manage),
   };
+}
+
+/**
+ * The guard after a lookup by id: a caller who can't read funding in `tenant`
+ * gets `missing`, and one without `permission` gets `forbidden`, a raise with
+ * `FUNDING_FORBIDDEN`.
+ */
+export function fundingGuard(
+  ctx: BlockSqlContext,
+  tenant: string,
+  missing: string,
+  permission: string,
+  forbidden = "",
+): string {
+  return recordGuard({
+    scope: ctx.scope,
+    tenant,
+    read: fundingKeys(ctx).read,
+    write: permission,
+    missing,
+    forbidden,
+    service: SERVICE_CALLER,
+  });
 }
 
 /** `row.column`, or null when the app's table lacks the optional column. */

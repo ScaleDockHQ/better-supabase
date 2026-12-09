@@ -1,6 +1,7 @@
 import type { BlockSqlContext, ExtraColumn } from "../context.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { recordGuard } from "../record-guard.ts";
 import { extraFieldsJson, fail, SERVICE_CALLER } from "../shared.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 
@@ -73,6 +74,17 @@ export interface BankingSql {
   /** The service role, or a member of `tenant` with `permission`. */
   readonly allowed: (tenant: string, permission: string) => string;
   readonly forbidden: (message: string) => string;
+  /**
+   * The guard after a lookup by id: a caller who can't read banking in `tenant`
+   * gets `missing`, and one without `permission` gets `BANKING_FORBIDDEN` with
+   * `message`.
+   */
+  readonly hidden: (
+    tenant: string,
+    missing: string,
+    permission: string,
+    message?: string,
+  ) => string;
   readonly accountInvalid: (message: string) => string;
   readonly statementInvalid: (message: string) => string;
   readonly matchInvalid: (message: string) => string;
@@ -142,6 +154,8 @@ export function bankingSql(ctx: BlockSqlContext): BankingSql {
   const matchesOf = (row: string): string =>
     `coalesce((select jsonb_agg(${matchJson("y")} order by y.${m("createdAt")}, y.${m("id")}) from ${matches} y where y.${m("transaction")} = ${row}.${t("id")}), '[]'::jsonb)`;
 
+  const read = ctx.permission("read", OPERATIONS["banking.read"]);
+
   return {
     fn: (name) => ctx.fn(name),
     a,
@@ -155,7 +169,7 @@ export function bankingSql(ctx: BlockSqlContext): BankingSql {
     matches,
     rules: ctx.table("rules"),
     extras,
-    read: ctx.permission("read", OPERATIONS["banking.read"]),
+    read,
     import: ctx.permission("import", OPERATIONS["banking.import"]),
     reconcile: ctx.permission("reconcile", OPERATIONS["banking.reconcile"]),
     manage: ctx.permission("manage", OPERATIONS["banking.manage"]),
@@ -167,6 +181,16 @@ export function bankingSql(ctx: BlockSqlContext): BankingSql {
     allowed: (tenant, permission) =>
       `(${SERVICE_CALLER} or (${tenant} is not null and ${ctx.can("tenant", tenant, permission)}))`,
     forbidden: (message) => fail("BANKING_FORBIDDEN", message),
+    hidden: (tenant, missing, permission, message = "") =>
+      recordGuard({
+        scope: ctx.scope,
+        tenant,
+        read,
+        write: permission,
+        missing,
+        forbidden: fail("BANKING_FORBIDDEN", message),
+        service: SERVICE_CALLER,
+      }),
     accountInvalid: (message) => fail("BANK_ACCOUNT_INVALID", message, "22023"),
     statementInvalid: (message) =>
       fail("BANK_STATEMENT_INVALID", message, "22023"),

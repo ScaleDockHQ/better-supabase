@@ -13,6 +13,7 @@ import {
   awardRecord,
   DELIVERY_SOURCES,
   deliveryJson,
+  fundingGuard,
   fundingKeys,
   notifyFunding,
   PERIODS,
@@ -416,9 +417,7 @@ begin
   if not found then
     ${awardNotFound}
   end if;
-  if not ${allowed(`v_row.${w("tenant")}`, write)} then
-    ${forbidden("not allowed to change funding awards")}
-  end if;
+  ${fundingGuard(ctx, `v_row.${w("tenant")}`, awardNotFound, write, fail("FUNDING_FORBIDDEN", "not allowed to change funding awards"))}
   if v_row.${w("status")} in ('ended', 'canceled') then
     return ${awardJson(ctx, "v_row")};
   end if;
@@ -536,9 +535,7 @@ begin
   if not found then
     ${awardNotFound}
   end if;
-  if not ${allowed(`v_award.${w("tenant")}`, register)} then
-    ${forbidden("not allowed to register funded care")}
-  end if;
+  ${fundingGuard(ctx, `v_award.${w("tenant")}`, awardNotFound, register, fail("FUNDING_FORBIDDEN", "not allowed to register funded care"))}
   if v_source not in ${sqlList(DELIVERY_SOURCES)} then
     ${invalid("source_type is time_entry, booking or manual")}
   end if;
