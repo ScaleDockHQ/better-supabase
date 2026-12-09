@@ -328,6 +328,9 @@ describe("authorization library contract", () => {
         "app_auth.allowed_ids": { keyArgument: 0 },
         "app_auth.tenant_has": { keyArgument: 0, tenantArgument: 1 },
       },
+      tenantIdSets: {
+        "app_auth.tenant_ids_with": { args: "text", idType: "uuid" },
+      },
     };
 
     expectTypeOf(older.apiVersion).toEqualTypeOf<1>();

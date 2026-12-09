@@ -697,6 +697,51 @@ describe("doctor rules", () => {
       },
     );
 
+    describe("with the provider's tenant id sets", () => {
+      const idSetConfig = {
+        config: resolveConfig(
+          {
+            auth: {
+              authorization: withProvider({
+                tenantIdSets: {
+                  "acl.tenant_ids_with": { args: "text", idType: "uuid" },
+                },
+              }),
+            },
+          },
+          "/project",
+        ),
+      };
+
+      it.each([
+        "(org_id IN ( SELECT acl.tenant_ids_with('members.manage'::text) AS tenant_ids_with))",
+        "(org_id = ANY (ARRAY( SELECT acl.tenant_ids_with('members.manage'::text) AS tenant_ids_with)))",
+      ])("leaves out a tenant column the helper pins: %s", async (pinned) => {
+        const findings = await runRules(
+          context(updateWith(pinned), idSetConfig),
+          only,
+        );
+
+        expect(findings[0]?.message).toContain(
+          "authenticated may update role.",
+        );
+      });
+
+      it.each([
+        "(owner_id IN ( SELECT acl.tenant_ids_with('members.manage'::text) AS tenant_ids_with))",
+        "(org_id = ANY (ARRAY( SELECT acl.other_ids('members.manage'::text) AS other_ids)))",
+      ])("keeps a tenant column the helper doesn't pin: %s", async (loose) => {
+        const findings = await runRules(
+          context(updateWith(loose), idSetConfig),
+          only,
+        );
+
+        expect(findings[0]?.message).toContain(
+          "authenticated may update org_id, role.",
+        );
+      });
+    });
+
     it("leaves out a column every insert policy pins to the caller, and keeps it on update", async () => {
       const own =
         "((user_id = ( SELECT auth.uid() AS uid)) AND (org_id = ( SELECT better_supabase.current_tenant_id() AS current_tenant_id)))";

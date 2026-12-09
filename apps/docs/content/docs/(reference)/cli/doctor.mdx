@@ -702,7 +702,8 @@ to `column = any(array(select better_supabase.tenant_ids_with(...)))` or
 `column = any(array(select better_supabase.member_organization_ids()))` (the
 `in (select ...)` spelling counts too), or to the
 authorization provider's `idsWith` or `memberIds` helper or one of its
-`permissionFilters` (such as
+`permissionFilters` or
+[`tenantIdSets`](/docs/extending/authorization-providers#tenantidsets) (such as
 `column = any(array(select <schema>.<filter>('<key>')))`,
 named as the provider declares it), so a write can only
 name a tenant the caller is a member of or holds the permission in. An `or`
@@ -1634,6 +1635,8 @@ an organization invitation, its accept or `update_member_role` can grant a
 platform role, or a platform invitation a tenant role. `better-supabase sql
 sync` refuses the config. Set `where` on both, a condition on the roles row
 `{row}` such as `{row}.scope = 'organization'` and `{row}.scope = 'system'`.
+When doctor cannot render the blocks to compare the two, the finding is on
+`blocks.permissions` and quotes the render's error.
 A `roleThrough` from the provider's `roleSources` has no `where`, so set
 `blocks.memberships.options.roleThrough` in the config.
 
@@ -1762,6 +1765,8 @@ isn't archived has an `expires_at` in the past. A release flag that outlives
 its rollout keeps a dead branch in the code. Remove its checks, then archive
 the flag (`flags.upsert(key, { archived: true })`), or move `expires_at` when
 the flag stays. The finding names the `owner` column when the table has one.
+When doctor cannot render the flags block to read the column, the finding is
+on `blocks.flags` and quotes the render's error.
 See [owner and expiry](/docs/blocks/flags#owner-and-expiry).
 
 ### BS337
@@ -1890,8 +1895,11 @@ reports it first. An `on` entry that carries its own `table` registers the
 type inline and isn't reported, and neither is a type the block accepts on its
 own: the share-links subjects the installed blocks contribute (`calendar`,
 `calendar_user`, `leave_feed`, `leave_team_feed` and others), which doctor
-reads from the block as its SQL does. Register the type in
-`config.recordTypes`, or remove it from `on`. See
+reads from the block as its SQL does. Doctor renders the block with the layout
+`gen` uses, so the `@bsb` mapping tags in your schema files and your own tables
+count. When that render fails, the finding is on `blocks.<name>.on` and quotes
+the render's error, because doctor cannot tell then which types the block
+accepts. Register the type in `config.recordTypes`, or remove it from `on`. See
 [record types](/docs/blocks#record-types).
 
 ### BS347
@@ -2821,7 +2829,14 @@ uses without it, so it is a second copy that goes stale. Doctor reports:
 - a `permissions` key, an `options` entry or a `sameTenant` element of an
   installed block whose removal leaves every rendered file unchanged: a key
   the block would pick anyway, an option equal to its default, an entry the
-  schema already derives.
+  schema already derives. The record types a block registers read their keys
+  from the block's `permissions`, then the provider's `actionKeys.blocks`, as
+  the block's own SQL does, so the probe resolves them again without the
+  entry: an entry equal to the provider's key is reported, and an entry that
+  changes a record type's key is not.
+
+When doctor cannot render the blocks for the probe, it reports one finding on
+`blocks` with the render's error instead of passing over the entries.
 
 Values are compared after they resolve, not as written: object key order, the
 order of `active` values, white space and the case of unquoted words in a SQL
@@ -2923,7 +2938,9 @@ validators (`deadline_citation_bad`, `deadline_codes`,
 `better-supabase config functions --shareable 'better_supabase.*'` for the
 list in your schema. A helper that answers for the caller, such as
 `better_supabase.tenant_ids_with` (security definer), fails the check, so a
-shared function can't call it; use a `permissionFilters` helper instead.
+shared function can't call it; use a `permissionFilters` helper instead. A
+provider's `tenantIdSets` helper fails the same way, because it spans the
+caller's tenants.
 
 It also reports a listed table the provider's `tables` doesn't share per
 tenant, a permission key a `permissionFilters` call passes that the entry's
