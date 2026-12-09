@@ -224,7 +224,7 @@ These blocks contribute targets (most only when they own their tables):
 | `custom-fields`      | `field_value`                                                                                                                      |
 | `data-lifecycle`     | `data_lifecycle_row`                                                                                                               |
 | `document-templates` | `document_template`, `document_text_block`                                                                                         |
-| `inventory`          | `stock_count`, `stock_allocation`                                                                                                  |
+| `inventory`          | `stock_count`, `stock_allocation`, `stock_serial`                                                                                  |
 | `invoices`           | `invoice`, `credit_note`, `open_item`, `invoice_allocation`                                                                        |
 | `orders`             | `order`                                                                                                                            |
 | `organizations`      | `organization_profile`                                                                                                             |
@@ -453,6 +453,35 @@ stock; a fulfilled or released one holds nothing. No stock movement or event is
 written, so import the stock itself through its own target. A later run
 replaces an open allocation and keeps a fulfilled or released one as
 imported, with `IMPORT_DOCUMENT_CHANGED`.
+
+The inventory block also contributes `stock_serial`, written by
+`import_stock_serial`. It loads no stock. Only a movement puts a serial number
+in stock, takes it out or moves it to another bin or lot, because the level,
+its bin and lot stock and the ledger follow that movement. The target does two
+things:
+
+- It writes history: serial numbers that are `out` or `scrapped`, with their
+  lot, for lookup and warranty. A history row has no location or bin, as a
+  movement leaves it. A later movement into stock takes the row over.
+- It checks that an `in_stock` serial matches the books. The serial must
+  already be in stock at that variant and location, and a `bin` or `lot` the
+  row names must be its own. The item then counts as unchanged.
+
+Import opening stock or a count first, since that puts the serials in stock;
+`stock_serial` depends on `stock_count`, so in one run the counts go first.
+The data is `variantId` or `sku`, `serial`, `status` (`in_stock` by default),
+`locationId` or `location` (a code), `binId` or `bin` (a code), and `lotId` or
+`lot` (a code) with `lotExpiresOn`. The item errors are:
+
+- `INVENTORY_SERIAL_NOT_IN_STOCK`: an `in_stock` row for a serial that isn't in
+  stock at that location.
+- `INVENTORY_SERIAL_MOVED`: an `in_stock` row in another bin or lot.
+- `INVENTORY_SERIAL_IN_STOCK`: an `out` or `scrapped` row for a serial in stock;
+  a movement takes it out.
+- `INVENTORY_SERIAL_TAKEN`: a later run renames a serial to the number of
+  another row of the variant.
+- `IMPORT_ITEM_INVALID`: a later run moves the key to another variant, or the
+  variant doesn't track serial numbers.
 
 A state machine accepts any declared status on insert in import mode. It
 writes one history row from no status to the inserted status with the reason
