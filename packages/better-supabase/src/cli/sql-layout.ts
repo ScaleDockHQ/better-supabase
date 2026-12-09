@@ -721,7 +721,7 @@ export function writtenByBlocks(source: {
 }
 
 /** Whether `path` is in a migrations folder. */
-export const isMigrationPath = (path: string): boolean =>
+const isMigrationPath = (path: string): boolean =>
   /(?:^|\/)migrations\//.test(path);
 
 /**
