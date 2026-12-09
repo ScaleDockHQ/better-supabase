@@ -330,12 +330,12 @@ describe.skipIf(!live)("waitlist", () => {
       expect((await waitlist.codes().orThrow()).map((c) => c.id)).toContain(
         platform.invite.id,
       );
+      // A platform code is hidden from an organization owner, who gets the
+      // answer of a code that doesn't exist.
       await s.as(owner);
-      expect(
-        await waitlist
-          .revokeCode(platform.invite.id)
-          .then((r) => !r.ok && r.error.hint),
-      ).toBe("WAITLIST_FORBIDDEN");
+      expect(await waitlist.revokeCode(platform.invite.id).orThrow()).toBe(
+        false,
+      );
       await s.as("anon");
       expect(
         await waitlist.redeem(platform.code).then((r) => !r.ok && r.error.hint),

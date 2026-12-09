@@ -119,15 +119,6 @@ export function courseLearningFunctions(ctx: BlockSqlContext): string {
   const learner = `  v_lesson ${q.lessons};
   v_row ${q.enrollments};`;
 
-  // A course the caller can see: published to readers, any to managers, and
-  // its own to an enrolled learner.
-  const visible = (
-    course: string,
-  ): string => `(${q.allowed(`${course}.${c("tenant")}`, q.manage)}
-    or (${course}.${c("status")} = 'published' and ${q.allowed(`${course}.${c("tenant")}`, q.read)})
-    or exists (select 1 from ${q.enrollments} y where y.${e("tenant")} = ${course}.${c("tenant")} and y.${e("program")} = ${q.program(`${course}.${c("id")}`)}
-      and y.${e("subjectType")} = 'user' and y.${e("subjectId")} = auth.uid()::text and y.${e("status")} <> 'cancelled'))`;
-
   const entryJson = (row: string): string =>
     `jsonb_build_object('lessonId', ${row}.${p("lesson")}, 'startedAt', ${field("progress", row, "startedAt")}, 'completedAt', ${row}.${p("completedAt")}, 'attempts', ${row}.${p("attempts")}, 'submissionId', ${field("progress", row, "submission")}, 'score', ${field("progress", row, "score")}, 'maxScore', ${field("progress", row, "maxScore")}, 'passed', ${field("progress", row, "passed")})`;
 
@@ -223,7 +214,7 @@ declare
   v_row ${q.enrollments};
 begin
   select * into v_course from ${q.courses} x where x.${c("id")} = course_outline.course_id;
-  if v_course.${c("id")} is null or not ${visible("v_course")} then
+  if v_course.${c("id")} is null or not ${q.visible("v_course")} then
     ${q.courseMissing}
   end if;
   ${enrollmentOf("v_course", "auth.uid()")};
@@ -266,7 +257,7 @@ begin
   select * into v_course from ${q.courses} x where x.${c("id")} = v_lesson.${l("course")};
   ${enrollmentOf("v_course", "auth.uid()")} and x.${e("status")} <> 'cancelled';
   if v_row.${e("id")} is null and not ${q.allowed(`v_course.${c("tenant")}`, q.manage)} then
-    if ${visible("v_course")} then
+    if ${q.visible("v_course")} then
       ${notEnrolled}
     end if;
     ${q.lessonMissing}
@@ -300,7 +291,7 @@ declare
   v_id uuid;
 begin
   select * into v_course from ${q.courses} x where x.${c("id")} = enroll_in_course.course_id;
-  if v_course.${c("id")} is null or not ${visible("v_course")} then
+  if v_course.${c("id")} is null or not ${q.visible("v_course")} then
     ${q.courseMissing}
   end if;
   if v_user is null then
@@ -353,7 +344,7 @@ declare
   v_enrollment record;
 begin
   select * into v_course from ${q.courses} x where x.${c("id")} = unenroll_from_course.course_id;
-  if v_course.${c("id")} is null or not ${visible("v_course")} then
+  if v_course.${c("id")} is null or not ${q.visible("v_course")} then
     ${q.courseMissing}
   end if;
   if v_user is distinct from auth.uid() and not ${q.allowed(`v_course.${c("tenant")}`, q.enroll)} then
@@ -476,7 +467,7 @@ declare
   v_user uuid := coalesce(course_progress.user_id, auth.uid());
 begin
   select * into v_course from ${q.courses} x where x.${c("id")} = course_progress.course_id;
-  if v_course.${c("id")} is null or not ${visible("v_course")} then
+  if v_course.${c("id")} is null or not ${q.visible("v_course")} then
     ${q.courseMissing}
   end if;
   if v_user is distinct from auth.uid() and not (${q.allowed(`v_course.${c("tenant")}`, q.enroll)} or ${q.allowed(`v_course.${c("tenant")}`, q.manage)}) then
@@ -504,6 +495,7 @@ begin
   if v_course.${c("id")} is null then
     ${q.courseMissing}
   end if;
+  ${q.hide(`v_course.${c("tenant")}`, `(${q.visible("v_course")} or ${q.allowed(`v_course.${c("tenant")}`, q.enroll)})`, q.courseMissing)}
   if not (${q.allowed(`v_course.${c("tenant")}`, q.enroll)} or ${q.allowed(`v_course.${c("tenant")}`, q.manage)}) then
     ${q.forbidden("not allowed to read the course's learners")}
   end if;

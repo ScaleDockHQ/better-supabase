@@ -29,6 +29,8 @@ export interface TimeEntryPageParts {
   readonly myEmployee: (tenant: string) => string;
   readonly canTrack: (tenant: string) => string;
   readonly canRead: (tenant: string) => string;
+  /** Returns null unless the caller sees the entry in `v_row`. */
+  readonly hidden: string;
   readonly forbidden: (message: string) => string;
 }
 
@@ -146,6 +148,7 @@ begin
   if not found then
     return null;
   end if;
+  ${h.hidden}
   if not (${SERVICE_CALLER} or (${h.employeeMode ? `v_row.${e("employee")} = ${h.myEmployee(`v_row.${e("tenant")}`)}` : `coalesce(v_row.${e("user")} = auth.uid(), false)`} and ${h.canTrack(`v_row.${e("tenant")}`)}) or ${h.canRead(`v_row.${e("tenant")}`)}) then
     ${h.forbidden("not allowed to read this entry")}
   end if;
