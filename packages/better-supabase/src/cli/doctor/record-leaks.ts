@@ -1,0 +1,718 @@
+import type { DoctorContext, FindingInput, Rule } from "./rules.ts";
+
+import { writtenByBlocks } from "../sql-layout.ts";
+
+/**
+ * Finds `security definer` PL/pgSQL functions that answer a caller without
+ * access differently for another organization's record than for an id that
+ * doesn't exist (BS125), from SQL text. The repo's block ratchet reads the same
+ * function over the rendered block SQL.
+ */
+
+/** How the function tells a foreign record from a missing one. */
+export type RecordLeakKind =
+  /** A missing id raises not-found; a foreign one reaches a 42501 raise. */
+  | "not-found-then-forbidden"
+  /** A missing id returns quietly; a foreign one reaches a 42501 raise. */
+  | "return-then-forbidden";
+
+export interface RecordLeak {
+  readonly schema: string;
+  readonly name: string;
+  /** The argument types, e.g. `uuid, numeric`. */
+  readonly signature: string;
+  readonly kind: RecordLeakKind;
+  /** What a caller without access gets for a missing id. */
+  readonly missing: string;
+  /** What the same caller gets for another organization's record. */
+  readonly foreign: string;
+  /** Where the `create function` statement starts in the SQL. */
+  readonly at: number;
+}
+
+export interface RecordLeakOptions {
+  /**
+   * Whether `authenticated` may execute `schema.name`, from the database. When
+   * it answers `undefined`, the grants and revokes in the SQL decide.
+   */
+  readonly callable?: (schema: string, name: string) => boolean | undefined;
+}
+
+interface Argument {
+  readonly name: string;
+  readonly type: string;
+}
+
+interface ParsedFunction {
+  readonly schema: string;
+  readonly name: string;
+  readonly args: readonly Argument[];
+  readonly language: string;
+  readonly definer: boolean;
+  readonly body: string;
+  /** Where the `create function` statement starts in the SQL. */
+  readonly at: number;
+}
+
+/** A raise or a return, with the condition of the `if` it opens. */
+interface BodyEvent {
+  readonly kind: "raise" | "return";
+  readonly condition: string;
+  readonly code: string;
+  readonly hint: string;
+  readonly text: string;
+  /** Where the statement starts in the body. */
+  readonly at: number;
+}
+
+const NAME = String.raw`(?:"[^"]+"|[A-Za-z_][\w$]*)`;
+
+const CREATE = new RegExp(
+  String.raw`\bcreate\s+(?:or\s+replace\s+)?function\s+(${NAME})(?:\s*\.\s*(${NAME}))?\s*\(`,
+  "gi",
+);
+
+const unquote = (name: string): string =>
+  name.startsWith('"') ? name.slice(1, -1) : name.toLowerCase();
+
+/**
+ * `text` with the contents of string literals and comments replaced by spaces,
+ * so keyword searches skip them and indexes still line up.
+ */
+function masked(text: string): string {
+  let out = "";
+  let index = 0;
+
+  while (index < text.length) {
+    const char = text[index]!;
+    const next = text[index + 1];
+
+    if (char === "'") {
+      let end = index + 1;
+
+      while (end < text.length) {
+        if (text[end] === "'" && text[end + 1] === "'") {
+          end += 2;
+        } else if (text[end] === "'") {
+          break;
+        } else {
+          end += 1;
+        }
+      }
+
+      out += `'${" ".repeat(Math.max(0, end - index - 1))}'`;
+      index = end + 1;
+    } else if (char === "-" && next === "-") {
+      const end = text.indexOf("\n", index);
+      const stop = end === -1 ? text.length : end;
+
+      out += " ".repeat(stop - index);
+      index = stop;
+    } else if (char === "/" && next === "*") {
+      const end = text.indexOf("*/", index + 2);
+      const stop = end === -1 ? text.length : end + 2;
+
+      out += text.slice(index, stop).replaceAll(/[^\n]/g, " ");
+      index = stop;
+    } else {
+      out += char;
+      index += 1;
+    }
+  }
+
+  return out.slice(0, text.length);
+}
+
+/** The index after the parenthesis that closes the one before `start`. */
+function closing(text: string, start: number): number {
+  let depth = 1;
+  let index = start;
+
+  while (index < text.length && depth > 0) {
+    const char = text[index];
+
+    if (char === "(") {
+      depth += 1;
+    } else if (char === ")") {
+      depth -= 1;
+    }
+
+    index += 1;
+  }
+
+  return index;
+}
+
+/** `text` split on commas outside parentheses. */
+function topLevel(text: string, separator: RegExp): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let last = 0;
+
+  for (let index = 0; index < text.length; index += 1) {
+    const char = text[index];
+
+    if (char === "(") {
+      depth += 1;
+    } else if (char === ")") {
+      depth -= 1;
+    } else if (depth === 0) {
+      separator.lastIndex = index;
+      const match = separator.exec(text);
+
+      if (match?.index === index) {
+        parts.push(text.slice(last, index));
+        last = index + match[0].length;
+        index = last - 1;
+      }
+    }
+  }
+
+  parts.push(text.slice(last));
+
+  return parts.map((part) => part.trim()).filter((part) => part !== "");
+}
+
+const MODES = new Set(["in", "out", "inout", "variadic"]);
+
+function argumentsOf(text: string): Argument[] {
+  return topLevel(text, /,/y).flatMap((part): Argument[] => {
+    const plain = part.replace(/\s+(?:default\b|=)[\s\S]*$/i, "").trim();
+    const words = plain.split(/\s+/);
+
+    if (MODES.has(words[0]!.toLowerCase())) {
+      words.shift();
+    }
+
+    if (words.length < 2) {
+      return [{ name: "", type: words.join(" ").toLowerCase() }];
+    }
+
+    return [
+      {
+        name: unquote(words[0]!),
+        type: words.slice(1).join(" ").toLowerCase(),
+      },
+    ];
+  });
+}
+
+/** Every `create function` statement with a dollar-quoted body in `sql`. */
+function parseFunctions(sql: string): ParsedFunction[] {
+  const plain = masked(sql);
+  const functions: ParsedFunction[] = [];
+
+  for (const match of plain.matchAll(CREATE)) {
+    const open = match.index + match[0].length;
+    const close = closing(plain, open);
+    const rest = plain.slice(close);
+    const at = /\bas\s+(\$[A-Za-z_]*\$)/i.exec(rest);
+
+    if (at === null) {
+      continue;
+    }
+
+    // The attributes before `as`, then the body, then the attributes after it.
+    const tag = at[1]!;
+    const start = close + at.index + at[0].length;
+    const end = sql.indexOf(tag, start);
+
+    if (end === -1) {
+      continue;
+    }
+
+    const body = sql.slice(start, end);
+    const semicolon = plain.indexOf(";", end + tag.length);
+
+    const tail = plain.slice(
+      end + tag.length,
+      semicolon === -1 ? undefined : semicolon,
+    );
+
+    const attributes = `${rest.slice(0, at.index)} ${tail}`;
+    const [first, second] = [match[1]!, match[2]];
+
+    functions.push({
+      schema: second === undefined ? "public" : unquote(first),
+      name: unquote(second ?? first),
+      args: argumentsOf(sql.slice(open, close - 1)),
+      language: (
+        /\blanguage\s+'?(\w+)/i.exec(attributes)?.[1] ?? ""
+      ).toLowerCase(),
+      definer: /\bsecurity\s+definer\b/i.test(attributes),
+      body,
+      at: match.index,
+    });
+  }
+
+  return functions;
+}
+
+/** Calls that read the session or shape a value, not the caller's access. */
+const NEUTRAL_CALLS = new Set([
+  "coalesce",
+  "nullif",
+  "greatest",
+  "least",
+  "lower",
+  "upper",
+  "btrim",
+  "trim",
+  "length",
+  "char_length",
+  "array_length",
+  "cardinality",
+  "jsonb_typeof",
+  "jsonb_array_length",
+  "num_nulls",
+  "num_nonnulls",
+  "now",
+  "auth.uid",
+  "auth.role",
+  "auth.jwt",
+  "current_setting",
+  "better_supabase.actor_may_write",
+]);
+
+const KEYWORDS = new Set([
+  "not",
+  "and",
+  "or",
+  "in",
+  "any",
+  "all",
+  "array",
+  "select",
+  "case",
+  "when",
+  "then",
+  "is",
+  "distinct",
+  "from",
+  "values",
+  "row",
+  "cast",
+]);
+
+const CALL = new RegExp(String.raw`(${NAME}(?:\s*\.\s*${NAME})?)\s*\(`, "g");
+
+/**
+ * True when `condition` asks about the caller's access: it calls a function
+ * other than a session or value helper, or reads a table with `exists`.
+ */
+function asksAccess(condition: string): boolean {
+  if (/\bexists\s*\(/i.test(condition)) {
+    return true;
+  }
+
+  for (const match of condition.matchAll(CALL)) {
+    const name = match[1]!
+      .split(".")
+      .map((part) => unquote(part.trim()))
+      .join(".");
+
+    if (!KEYWORDS.has(name) && !NEUTRAL_CALLS.has(name)) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/** True when `condition` only asks whether a lookup found nothing. */
+function asksMissing(condition: string): boolean {
+  const terms = topLevel(condition.trim(), /\s+(?:or|and)\s+/iy);
+
+  return (
+    terms.length > 0 &&
+    terms.every((term) => {
+      const bare = term.replaceAll(/^\(+|\)+$/g, "").trim();
+
+      return (
+        /^not\s+found$/i.test(bare) ||
+        new RegExp(
+          String.raw`^${NAME}(?:\s*\.\s*${NAME})*\s+is\s+null$`,
+          "i",
+        ).test(bare)
+      );
+    })
+  );
+}
+
+/** True when `condition` names one of `args`, as `fn.arg` or `arg`. */
+function namesArgument(
+  condition: string,
+  fn: string,
+  args: readonly Argument[],
+): boolean {
+  return args.some(
+    (arg) =>
+      arg.name !== "" &&
+      new RegExp(
+        String.raw`(?:\b${fn}\s*\.\s*"?${arg.name}"?|(?<![\w."])"?${arg.name}"?)(?![\w"])`,
+        "i",
+      ).test(condition),
+  );
+}
+
+/** `args` without the ones in `drop`. */
+const without = (
+  args: readonly Argument[],
+  drop: readonly Argument[],
+): Argument[] => args.filter((arg) => !drop.includes(arg));
+
+/**
+ * The arguments of `fn` that `lookup` compares with an `id` column: the record
+ * ids, as against an organization the caller passes to scope the lookup.
+ */
+function recordIds(lookup: string, fn: ParsedFunction): Argument[] {
+  return fn.args.filter(
+    (arg) =>
+      arg.name !== "" &&
+      new RegExp(
+        String.raw`(?<![\w$])"?id"?\s*(?:=|in|=\s*any)\s*\(?\s*(?:"?${fn.name}"?\s*\.\s*)?"?${arg.name}"?(?![\w"])`,
+        "i",
+      ).test(lookup),
+  );
+}
+
+/** The raises and returns that open an `if` or `elsif` branch, in order. */
+function eventsOf(body: string): BodyEvent[] {
+  const plain = masked(body);
+  const events: BodyEvent[] = [];
+  const statements = /\b(raise\s+exception|return)\b[^;]*;/gi;
+
+  for (const match of plain.matchAll(statements)) {
+    // The statement opens a branch when the text since the previous statement
+    // ends in `if <condition> then` (or `elsif`).
+    const before = plain.slice(0, match.index);
+    const since = before.slice(before.lastIndexOf(";") + 1);
+    const last = [...since.matchAll(/\b(?:if|elsif)\b/gi)].at(-1);
+
+    if (last === undefined) {
+      continue;
+    }
+
+    const branch = /^([\s\S]*?)\bthen\s*$/i.exec(
+      since.slice(last.index + last[0].length),
+    );
+
+    if (branch === null) {
+      continue;
+    }
+
+    const condition = branch[1]!;
+
+    const text = body.slice(match.index, match.index + match[0].length);
+    const raise = match[1]!.toLowerCase() !== "return";
+
+    events.push({
+      kind: raise ? "raise" : "return",
+      condition,
+      code: raise
+        ? (/\berrcode\s*=\s*'([^']+)'/i.exec(text)?.[1]?.toUpperCase() ??
+          "P0001")
+        : "",
+      hint: raise ? (/\bhint\s*=\s*'([^']+)'/i.exec(text)?.[1] ?? "") : "",
+      text: text.replaceAll(/\s+/g, " "),
+      at: match.index,
+    });
+  }
+
+  return events;
+}
+
+const isNotFound = (event: BodyEvent): boolean =>
+  event.kind === "return" ||
+  event.code === "P0002" ||
+  event.hint.endsWith("NOT_FOUND");
+
+const answerOf = (event: BodyEvent): string =>
+  event.kind === "return"
+    ? event.text.replace(/;$/, "")
+    : `${event.code}${event.hint === "" ? "" : ` ${event.hint}`}`;
+
+/** The leak of one function, or `undefined` when it has none. */
+function leakOf(fn: ParsedFunction): RecordLeak | undefined {
+  const plain = masked(fn.body);
+  let missing: BodyEvent | undefined;
+  let lookupArgs: readonly Argument[] = [];
+  let previous = 0;
+
+  for (const event of eventsOf(fn.body)) {
+    if (event.hint.includes("READ_ONLY")) {
+      previous = event.at;
+      continue;
+    }
+
+    if (missing === undefined) {
+      if (
+        asksAccess(event.condition) ||
+        (event.kind === "raise" && event.code === "42501")
+      ) {
+        // The caller's access is settled before any lookup.
+        return undefined;
+      }
+
+      if (isNotFound(event) && asksMissing(event.condition)) {
+        missing = event;
+        // The arguments the lookup reads are the record's id, not an
+        // organization the caller names.
+        const lookup = plain.slice(previous, event.at);
+
+        lookupArgs = recordIds(lookup, fn);
+      }
+
+      previous = event.at;
+      continue;
+    }
+
+    const hides =
+      isNotFound(event) &&
+      (event.kind === "raise"
+        ? !asksMissing(event.condition)
+        : asksAccess(event.condition));
+
+    if (hides) {
+      // A readable-or-missing check: the foreign record answers as missing.
+      return undefined;
+    }
+
+    if (event.kind !== "raise" || event.code !== "42501") {
+      continue;
+    }
+
+    if (namesArgument(event.condition, fn.name, without(fn.args, lookupArgs))) {
+      // The guard checks an organization the caller passes.
+      return undefined;
+    }
+
+    return {
+      schema: fn.schema,
+      name: fn.name,
+      signature: fn.args.map((arg) => arg.type).join(", "),
+      kind:
+        missing.kind === "return"
+          ? "return-then-forbidden"
+          : "not-found-then-forbidden",
+      missing: answerOf(missing),
+      foreign: answerOf(event),
+      at: fn.at,
+    };
+  }
+
+  return undefined;
+}
+
+/**
+ * Whether the grants and revokes in `sql` leave `authenticated` able to run
+ * `schema.name`: a grant to it or to `public` says yes, a revoke from either
+ * says no, and no statement leaves the default privileges, which grant it.
+ */
+function grantedInSql(sql: string): (schema: string, name: string) => boolean {
+  const granted = new Set<string>();
+  const revoked = new Set<string>();
+  const plain = masked(sql);
+
+  const statement = new RegExp(
+    String.raw`\b(grant|revoke)\s+(?:all|execute)(?:\s+privileges)?\s+on\s+function\s+(${NAME})(?:\s*\.\s*(${NAME}))?\s*\([^)]*\)\s+(?:to|from)\s+([^;]+);`,
+    "gi",
+  );
+
+  for (const match of plain.matchAll(statement)) {
+    const [, verb, first, second, roles] = match;
+    const key = `${second === undefined ? "public" : unquote(first!)}.${unquote(second ?? first!)}`;
+
+    const names = roles!
+      .split(",")
+      .map((role) => unquote(role.trim().split(/\s+/)[0]!));
+
+    if (names.some((role) => role === "authenticated" || role === "public")) {
+      (verb!.toLowerCase() === "grant" ? granted : revoked).add(key);
+    }
+  }
+
+  return (schema, name) => {
+    const key = `${schema}.${name}`;
+
+    return granted.has(key) || !revoked.has(key);
+  };
+}
+
+/**
+ * The functions in `sql` that tell another organization's record from a missing
+ * one: PL/pgSQL, `security definer`, executable by `authenticated`, with a
+ * `uuid` argument, where a pure not-found check (a raise with `P0002` or a
+ * `*_NOT_FOUND` hint, or a return) comes before a `42501` raise on the caller's
+ * access, with no check between that answers a caller without access as
+ * missing.
+ *
+ * Not reported: SQL-language and `security invoker` functions (RLS hides the
+ * row), a function whose guard checks an organization the caller passes as an
+ * argument, and a function that settles the caller's access before its lookup.
+ */
+export function recordLeaks(
+  sql: string,
+  options: RecordLeakOptions = {},
+): RecordLeak[] {
+  const fromSql = grantedInSql(sql);
+  const seen = new Set<string>();
+  const leaks: RecordLeak[] = [];
+
+  for (const fn of parseFunctions(sql)) {
+    const key = `${fn.schema}.${fn.name}(${fn.args.map((arg) => arg.type).join(",")})`;
+
+    if (seen.has(key)) {
+      continue;
+    }
+
+    seen.add(key);
+
+    if (
+      fn.language !== "plpgsql" ||
+      !fn.definer ||
+      !fn.args.some((arg) => /^uuid(?:\[\])?$/.test(arg.type))
+    ) {
+      continue;
+    }
+
+    const callable =
+      options.callable?.(fn.schema, fn.name) ?? fromSql(fn.schema, fn.name);
+
+    if (!callable) {
+      continue;
+    }
+
+    const leak = leakOf(fn);
+
+    if (leak !== undefined) {
+      leaks.push(leak);
+    }
+  }
+
+  return leaks;
+}
+
+const DROP = new RegExp(
+  String.raw`\bdrop\s+function\s+(?:if\s+exists\s+)?(${NAME})(?:\s*\.\s*(${NAME}))?`,
+  "gi",
+);
+
+/**
+ * The functions `sql` creates or drops, each with whether its last statement in
+ * the file leaves it defined.
+ */
+function definedIn(sql: string): Map<string, boolean> {
+  const plain = masked(sql);
+
+  const statements: [number, string, boolean][] = [
+    ...parseFunctions(sql).map((fn): [number, string, boolean] => [
+      fn.at,
+      `${fn.schema}.${fn.name}`,
+      true,
+    ]),
+    ...[...plain.matchAll(DROP)].map((match): [number, string, boolean] => [
+      match.index,
+      match[2] === undefined
+        ? `public.${unquote(match[1]!)}`
+        : `${unquote(match[1]!)}.${unquote(match[2])}`,
+      false,
+    ]),
+  ];
+
+  return new Map(
+    statements
+      .toSorted((a, b) => a[0] - b[0])
+      .map(([, name, defined]) => [name, defined]),
+  );
+}
+
+const HELP =
+  "Load the record's organization, then answer a caller who can't read it exactly as for an id that doesn't exist (the same SQLSTATE, hint and message, or the same return), and only then refuse a reader who lacks the write permission.";
+
+/** BS125 over the project's own schema files and migrations. */
+function recordLeakFindings(context: DoctorContext): FindingInput[] {
+  const all = context.sqlFiles ?? [];
+  const files = all.filter((file) => !writtenByBlocks(file));
+
+  if (files.length === 0) {
+    return [];
+  }
+
+  // A migration repeats the functions the block files define; the library
+  // tracks those itself.
+  const blocks = new Set(
+    all
+      .filter((file) => writtenByBlocks(file))
+      .flatMap((file) => parseFunctions(file.text))
+      .map((fn) => `${fn.schema}.${fn.name}`),
+  );
+
+  const inventory = new Map(
+    (context.snapshot.extras.functionInventory ?? []).map((fn) => [
+      `${fn.schema}.${fn.name}`,
+      fn.execute.includes("authenticated"),
+    ]),
+  );
+
+  const fromSql = grantedInSql(files.map((file) => file.text).join("\n;\n"));
+
+  const callable = (schema: string, name: string): boolean =>
+    inventory.get(`${schema}.${name}`) ?? fromSql(schema, name);
+
+  const seen = new Set<string>();
+  // The first file that creates or drops a function decides whether the
+  // database still has it.
+  const decided = new Map<string, boolean>();
+
+  // Schema files come first, then migrations newest first: the first
+  // definition of a function is the one the database runs.
+  return files.flatMap((file) => {
+    const fresh = [...definedIn(file.text)].filter(
+      ([name]) => !decided.has(name),
+    );
+
+    for (const [name, defined] of fresh) {
+      decided.set(name, defined);
+    }
+
+    const current = new Set(
+      fresh.filter(([, defined]) => defined).map(([name]) => name),
+    );
+
+    return recordLeaks(file.text, { callable }).flatMap(
+      (leak): FindingInput[] => {
+        const name = `${leak.schema}.${leak.name}`;
+        const signature = `${name}(${leak.signature})`;
+
+        if (seen.has(signature) || blocks.has(name) || !current.has(name)) {
+          return [];
+        }
+
+        seen.add(signature);
+
+        return [
+          {
+            message: `${signature} answers a caller who can't read the record's organization with ${leak.missing} for an id that doesn't exist, but with ${leak.foreign} for another organization's record, so the caller learns that the id exists.`,
+            target: signature,
+            location: {
+              file: file.path,
+              line: file.text.slice(0, leak.at).split("\n").length,
+            },
+            object: { kind: "function", schema: leak.schema, name: leak.name },
+          },
+        ];
+      },
+    );
+  });
+}
+
+export const RECORD_LEAK_RULES: readonly Rule[] = [
+  {
+    code: "BS125",
+    severity: "warning",
+    title: "Function tells another organization's record from a missing one",
+    description: `A security definer PL/pgSQL function that \`authenticated\` may run takes a uuid, answers a missing record with a not-found raise or a return, and only then refuses the caller with 42501. A caller who can't read the record's organization gets a different answer for another organization's id than for one that doesn't exist. ${HELP}`,
+    check: recordLeakFindings,
+  },
+];

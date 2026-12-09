@@ -1,0 +1,190 @@
+import { describe, expect, it } from "vitest";
+
+import type { DoctorContext } from "../../../src/cli/doctor/rules.ts";
+import type { InventoryFunction } from "../../../src/config/snapshot.ts";
+
+import { recordLeaks } from "../../../src/cli/doctor/record-leaks.ts";
+import { RULES } from "../../../src/cli/doctor/rules.ts";
+
+const rule = RULES.find((candidate) => candidate.code === "BS125")!;
+
+async function findings(
+  files: Record<string, string>,
+  functionInventory?: readonly InventoryFunction[],
+) {
+  const context = {
+    snapshot: { extras: functionInventory ? { functionInventory } : {} },
+    sqlFiles: Object.entries(files).map(([path, text]) => ({ path, text })),
+  };
+
+  // SAFETY: BS125 reads only `sqlFiles` and the snapshot's function inventory.
+  return rule.check(context as unknown as DoctorContext);
+}
+
+/** A function that loads a note by id, then checks the caller's access. */
+const leaky = (
+  name: string,
+  missing = "raise exception 'note not found' using errcode = 'P0002', hint = 'NOTE_NOT_FOUND';",
+): string => `create or replace function public.${name}(note uuid, body text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_org uuid;
+begin
+  select n.organization_id into v_org from public.notes n where n.id = ${name}.note;
+  if v_org is null then
+    ${missing}
+  end if;
+  if not public.has_permission(v_org, 'notes.write') then
+    raise exception 'not allowed' using errcode = '42501', hint = 'NOTE_FORBIDDEN';
+  end if;
+  update public.notes set body = ${name}.body where id = ${name}.note;
+end $$;
+grant execute on function public.${name}(uuid, text) to authenticated;
+`;
+
+describe("BS125 records of another organization", () => {
+  it("reports a not-found raise before a 42501 raise, with what each caller gets", async () => {
+    const [finding, ...rest] = await findings({
+      "supabase/schemas/notes.sql": `create table public.notes (id uuid);\n${leaky("edit_note")}`,
+    });
+
+    expect(rest).toEqual([]);
+    expect(finding).toMatchObject({
+      target: "public.edit_note(uuid, text)",
+      location: { file: "supabase/schemas/notes.sql", line: 2 },
+      object: { kind: "function", schema: "public", name: "edit_note" },
+    });
+    expect(finding!.message).toContain("P0002 NOTE_NOT_FOUND");
+    expect(finding!.message).toContain("42501 NOTE_FORBIDDEN");
+  });
+
+  it("reports a quiet return for a missing id, and attributes after the body", () => {
+    // Function replacers: a string replacement reads `$$` as one `$`.
+    const sql = leaky("archive_note", "return;")
+      .replace(
+        "returns void\nlanguage plpgsql\nsecurity definer\nset search_path = ''\nas $$",
+        () => "returns void as $$",
+      )
+      .replace("end $$;", () => "end $$ language plpgsql security definer;");
+
+    expect(recordLeaks(sql)).toMatchObject([
+      {
+        name: "archive_note",
+        kind: "return-then-forbidden",
+        missing: "return",
+      },
+    ]);
+  });
+
+  it("skips a function whose guard checks an organization the caller passes", () => {
+    const sql = `create function public.move_note(org uuid, note uuid) returns void
+language plpgsql security definer as $$
+begin
+  perform 1 from public.notes n where n.id = move_note.note and n.organization_id = move_note.org;
+  if not found then
+    raise exception 'note not found' using errcode = 'P0002', hint = 'NOTE_NOT_FOUND';
+  end if;
+  if not public.has_permission(move_note.org, 'notes.write') then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+end $$;`;
+
+    expect(recordLeaks(sql)).toEqual([]);
+  });
+
+  it("skips SQL-language and security invoker functions, where RLS hides the row", () => {
+    const invoker = leaky("edit_note").replace("security definer\n", "");
+
+    const plainSql = `create function public.note_body(note uuid) returns text
+language sql security definer as $$
+  select body from public.notes where id = note and public.has_permission(organization_id, 'notes.read')
+$$;`;
+
+    expect(recordLeaks(`${invoker}\n${plainSql}`)).toEqual([]);
+  });
+
+  it("skips a function that settles the caller's access before its lookup", () => {
+    const sql = leaky("edit_note").replace(
+      "begin\n",
+      "begin\n  if not public.is_staff() then\n    raise exception 'staff only' using errcode = '42501';\n  end if;\n",
+    );
+
+    expect(recordLeaks(sql)).toEqual([]);
+  });
+
+  it("skips a function that answers a caller without access as missing", () => {
+    const sql = leaky("edit_note").replace(
+      "  if not public.has_permission(v_org, 'notes.write') then",
+      "  if not public.has_permission(v_org, 'notes.read') then\n    raise exception 'note not found' using errcode = 'P0002', hint = 'NOTE_NOT_FOUND';\n  end if;\n  if not public.has_permission(v_org, 'notes.write') then",
+    );
+
+    const combined = leaky("edit_note").replace(
+      "if v_org is null then",
+      "if v_org is null or not public.has_permission(v_org, 'notes.read') then",
+    );
+
+    expect(recordLeaks(sql)).toEqual([]);
+    expect(recordLeaks(combined)).toEqual([]);
+  });
+
+  it("skips a function authenticated may not run, from the SQL or the database", async () => {
+    const revoked = leaky("edit_note").replace(
+      "grant execute on function public.edit_note(uuid, text) to authenticated;",
+      "revoke execute on function public.edit_note(uuid, text) from public, authenticated;",
+    );
+
+    expect(recordLeaks(revoked)).toEqual([]);
+    expect(
+      await findings({ "supabase/schemas/notes.sql": leaky("edit_note") }, [
+        {
+          schema: "public",
+          name: "edit_note",
+          signature: "note uuid, body text",
+          execute: ["service_role"],
+          policy: false,
+          trigger: false,
+        },
+      ]),
+    ).toEqual([]);
+  });
+
+  it("leaves block files to the repo's ratchet and reports a function once", async () => {
+    expect(
+      await findings({
+        "supabase/schemas/_better_supabase/notes.sql": `-- @bsb-block notes@1 managed\n${leaky("edit_note")}`,
+      }),
+    ).toEqual([]);
+
+    const twice = await findings({
+      "supabase/schemas/notes.sql": leaky("edit_note"),
+      "supabase/migrations/20270101000000_notes.sql": leaky("edit_note"),
+    });
+
+    expect(twice).toHaveLength(1);
+  });
+
+  it("skips a function a newer migration drops, and one a block file defines", async () => {
+    expect(
+      await findings({
+        "supabase/migrations/20270102000000_drop.sql":
+          "DROP FUNCTION public.edit_note(uuid, text);",
+        "supabase/migrations/20270101000000_notes.sql": leaky("edit_note"),
+      }),
+    ).toEqual([]);
+    expect(
+      await findings({
+        "supabase/schemas/_better_supabase/notes.sql": `-- @bsb-block notes@1 managed\n${leaky("edit_note")}`,
+        "supabase/migrations/20270101000000_notes.sql": leaky("edit_note"),
+      }),
+    ).toEqual([]);
+    expect(
+      await findings({
+        "supabase/migrations/20270102000000_again.sql": `drop function public.edit_note(uuid, text);\n${leaky("edit_note")}`,
+      }),
+    ).toHaveLength(1);
+  });
+});
