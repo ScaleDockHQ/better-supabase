@@ -154,6 +154,15 @@ docs cite them. The ledger below says what each number decided.
   `fail_import_pull`, `due_import_pulls` and `import_hashes` (the stored hash
   of up to 1,000 keys) come with it. A claim whose lease ran out is taken over
   by the next claim, so no housekeeping job is needed.
+- `options.mappingProfiles: true` adds `import_mappings`, one row per tenant
+  and source with the mapping a user confirmed and a `version` that rises on
+  each save. `get_import_mapping`, `save_import_mapping` and
+  `delete_import_mapping` check `imports.manage` for the named tenant before
+  any lookup, so a caller without it gets `IMPORT_FORBIDDEN` for a stored and
+  a missing mapping alike. A save or delete at another version is
+  `IMPORT_MAPPING_CHANGED` (409). Each one records `import_mapping.*` with a
+  `configuration` audit entry, the audit module's row trigger covers the table
+  when `blockTables` is `all`, and the rows go with a tenant export and purge.
 
 ### Triggers during an import: audit, search, document freeze, numbering
 
