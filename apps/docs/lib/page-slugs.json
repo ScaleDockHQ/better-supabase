@@ -363,6 +363,7 @@
   "frontend/data-hooks",
   "frontend/live-queries",
   "frontend/local-data",
+  "frontend/offline-packs",
   "frontend/powersync",
   "frontend/query",
   "frontend/react",
