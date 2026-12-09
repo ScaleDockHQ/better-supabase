@@ -2806,7 +2806,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "name": "sla",
       "title": "Service levels",
       "category": "Work management",
-      "description": "Service levels on any registered record: first response, next response and resolution clocks from a policy per type and priority, business hours, pauses while the record waits, and warnings and breaches a job records.",
+      "description": "Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.",
       "requires": [
         "memberships",
         "permissions",
@@ -2816,6 +2816,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "outbox",
         "notifications",
         "tasks",
+        "automations",
         "subjects"
       ],
       "modes": [
@@ -3902,7 +3903,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "name": "assignment",
       "title": "Assignment",
       "category": "Work management",
-      "description": "Queues of members that pick an owner for new leads, deals or tickets: round robin or weighted, within a territory written as rule conditions, with a log of every pick.",
+      "description": "Queues of members that pick an owner for new leads, deals or tickets: round robin, weighted, fewest open items or a record field, within a territory written as rule conditions, skipping members on leave, outside hours or at a daily or weekly cap, with a log of every pick.",
       "requires": [
         "memberships",
         "permissions",
@@ -3910,7 +3911,9 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "integrates": [
         "outbox",
-        "data-lifecycle"
+        "data-lifecycle",
+        "leave",
+        "tasks"
       ],
       "modes": [
         "managed"

@@ -150,16 +150,16 @@ Issues and tasks on pipelines: identifiers, parents without cycles, several assi
 
 ## sla
 
-Service levels on any registered record: first response, next response and resolution clocks from a policy per type and priority, business hours, pauses while the record waits, and warnings and breaches a job records.
+Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.
 
 - Title: Service levels
 - Docs: https://bettersupabase.com/docs/blocks/sla
 - Client: `slaBlock` from `better-supabase/blocks/sla`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `subjects`
-- Works with: `outbox`, `notifications`, `tasks`, `subjects`
-- Entities: `sla_policy`
-- Tables: `sla_policies`
+- Works with: `outbox`, `notifications`, `tasks`, `automations`, `subjects`
+- Entities: `sla_policy`, `sla_calendar`
+- Tables: `sla_policies`, `sla_calendars`
 - Permission keys: `sla.read`, `sla.manage`
 - Events (`SlaEvents`): `sla.breached`, `sla.completed`, `sla.escalated`, `sla.warned`
 
@@ -226,14 +226,14 @@ Incidents with a severity, a status timeline of updates, the components they aff
 
 ## assignment
 
-Queues of members that pick an owner for new leads, deals or tickets: round robin or weighted, within a territory written as rule conditions, with a log of every pick.
+Queues of members that pick an owner for new leads, deals or tickets: round robin, weighted, fewest open items or a record field, within a territory written as rule conditions, skipping members on leave, outside hours or at a daily or weekly cap, with a log of every pick.
 
 - Title: Assignment
 - Docs: https://bettersupabase.com/docs/blocks/assignment
 - Client: `assignmentBlock` from `better-supabase/blocks/assignment`
 - Modes: `managed`
 - Requires: `memberships`, `permissions`, `automations`
-- Works with: `outbox`, `data-lifecycle`
+- Works with: `outbox`, `data-lifecycle`, `leave`, `tasks`
 - Entities: `assignment_queue`
 - Tables: `assignment_queues`
 - Permission keys: `assignment.read`, `assignment.manage`, `assignment.assign`

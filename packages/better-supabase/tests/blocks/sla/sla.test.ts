@@ -86,6 +86,116 @@ describe("sla block", () => {
     });
   });
 
+  it("saves and reads criteria, targets and a calendar", async () => {
+    const criteria = {
+      id: "root",
+      type: "group",
+      combinator: "and",
+      rules: [
+        {
+          id: "r1",
+          type: "rule",
+          path: ["plan"],
+          operator: "is",
+          value: "enterprise",
+        },
+      ],
+    } as const;
+
+    const targets = { urgent: { resolutionMinutes: 30 } };
+
+    const t = transport({
+      upsert_sla_policy: () => ({
+        id: "p1",
+        subject_type: "ticket",
+        name: "Enterprise",
+        warn_at_percent: 80,
+        business_hours: true,
+        criteria,
+        targets,
+        calendar_id: "cal1",
+      }),
+    });
+
+    const policy = await createSla({ transport: t, tenant: "o" })
+      .savePolicy({
+        subjectType: "ticket",
+        name: "Enterprise",
+        criteria,
+        targets,
+        calendarId: "cal1",
+      })
+      .orThrow();
+
+    expect(policy.criteria).toEqual(criteria);
+    expect(policy.targets).toEqual(targets);
+    expect(policy.calendarId).toBe("cal1");
+    expect(t.calls[0]?.[1]).toMatchObject({
+      attrs: { criteria, targets, calendarId: "cal1" },
+    });
+  });
+
+  it("manages holiday calendars and passes holidays to dueAt", async () => {
+    const calendar = {
+      id: "cal1",
+      name: "NL",
+      holidays: [{ on: "2027-01-18", name: "Test day" }],
+    };
+
+    const t = transport({
+      upsert_sla_calendar: () => calendar,
+      list_sla_calendars: () => [calendar],
+      delete_sla_calendar: () => true,
+      sla_due_at: () => "2027-01-19T12:00:00Z",
+    });
+
+    const sla = createSla({ transport: t, tenant: "o" });
+
+    expect(
+      await sla
+        .saveCalendar({ name: "NL", holidays: calendar.holidays })
+        .orThrow(),
+    ).toEqual(calendar);
+    expect(t.calls[0]?.[1]).toEqual({
+      tenant: "o",
+      calendar: null,
+      attrs: { name: "NL", holidays: calendar.holidays },
+    });
+    expect(await sla.calendars().orThrow()).toEqual([calendar]);
+    expect(await sla.removeCalendar("cal1").orThrow()).toBe(true);
+
+    const due = await sla
+      .dueAt({
+        start: Temporal.Instant.from("2027-01-15T16:00:00Z"),
+        minutes: 240,
+        businessHours: true,
+        holidays: ["2027-01-18"],
+      })
+      .orThrow();
+
+    expect(due.toString()).toBe("2027-01-19T12:00:00Z");
+    expect(t.calls.at(-1)?.[1]).toMatchObject({ holidays: ["2027-01-18"] });
+  });
+
+  it("reads the failed flag of a clock", async () => {
+    const t = transport({
+      sla_clocks_of: () => [
+        {
+          ...CLOCK,
+          state: "met",
+          met_at: "2026-10-16T10:00:00Z",
+          failed: true,
+        },
+      ],
+    });
+
+    const [clock] = await createSla({ transport: t })
+      .clocks({ type: "ticket", id: "t1" })
+      .orThrow();
+
+    expect(clock).toMatchObject({ state: "met", failed: true });
+  });
+
   it("saves and reads an escalation ladder", async () => {
     const ladder = [
       { at: 50, action: "notify" },

@@ -1,9 +1,9 @@
 ---
 title: Service levels
-description: First response, next response and resolution clocks on any record, from a policy per record type and priority, in business hours, paused while the record waits, with warnings and breaches a job records.
+description: First response, next response and resolution clocks on any record, from a policy per record type, priority and criteria, in business hours with holiday calendars, paused while the record waits, with a failed flag that stays and warnings and breaches a job records.
 ---
 
-`sla` puts service-level clocks on any record in [`config.recordTypes`](/docs/blocks/sql#subject-registry): inbox conversations, tickets, incidents, [work items](/docs/blocks/tasks). A policy per record type and priority says how many minutes a first response, a next response and the resolution may take, and whether only business hours count. A record's clocks start when it is created, pause while it waits on the customer, close when it is answered or resolved, and a job records the ones that warn or breach.
+`sla` puts service-level clocks on any record in [`config.recordTypes`](/docs/blocks/sql#subject-registry): inbox conversations, tickets, incidents, [work items](/docs/blocks/tasks). A policy per record type, priority and criteria says how many minutes a first response, a next response and the resolution may take, and whether only business hours count. A record's clocks start when it is created, pause while it waits on the customer, close when it is answered or resolved, and a job records the ones that warn or breach.
 
 Reading policies and clocks needs `sla.read`, and changing policies needs `sla.manage`. Admins get both, and members get `sla.read`.
 
@@ -71,7 +71,57 @@ import { useSla } from "@/lib/supabase/hooks";
 const rows = useSla({ limit: 50 });
 ```
 
-`savePolicy` acts in the block's `tenant`, an organization id or a function that returns the current one (`createBlocks` and `createBlockClient` pass the request's tenant); a call without one fails with `invalid_request` and the hint `TENANT_REQUIRED`. A record uses the policy for its type and priority, or the policy without a priority. One active policy covers each type and priority (`SLA_POLICY_TAKEN`). `warnAtPercent` (default 80) is when a clock warns. With `businessHours`, only the hours of `options.businessHours` count, in its time zone (UTC, 09:00 to 17:00, Monday to Friday by default); `dueAt(start, minutes, businessHours)` shows the result.
+`savePolicy` acts in the block's `tenant`, an organization id or a function that returns the current one (`createBlocks` and `createBlockClient` pass the request's tenant); a call without one fails with `invalid_request` and the hint `TENANT_REQUIRED`. A record uses the policy for its type and priority, or the policy without a priority. One active policy without criteria covers each type and priority (`SLA_POLICY_TAKEN`); policies with criteria stack on top of it. `warnAtPercent` (default 80) is when a clock warns. With `businessHours`, only the hours of `options.businessHours` count, in its time zone (UTC, 09:00 to 17:00, Monday to Friday by default); `dueAt(start, minutes, businessHours)` shows the result.
+
+## Criteria, targets and calendars
+
+A policy can cover only some records. `criteria` is a filter tree over the record type's rule fields, the same tree the [automations](/docs/blocks/automations) rules use, so a policy can select by team, tag, customer or service. A record takes the first matching policy: the exact priority before the one without a priority, then policies with criteria before the catch-all, then by name. Criteria need the `automations` block and the type's synced rule fields (`SLA_CRITERIA_UNSUPPORTED`, `SLA_FIELDS_MISSING`). They are checked when the clocks start and when the priority changes.
+
+`targets` sets minutes per priority in one policy. A target replaces the policy's own minutes for that priority:
+
+```ts
+await db.sla
+  .savePolicy({
+    subjectType: "ticket",
+    name: "Enterprise",
+    criteria: {
+      id: "root",
+      type: "group",
+      combinator: "and",
+      rules: [
+        {
+          id: "r1",
+          type: "rule",
+          path: ["plan"],
+          operator: "is",
+          value: "enterprise",
+        },
+      ],
+    },
+    firstResponseMinutes: 240,
+    resolutionMinutes: 2880,
+    targets: { urgent: { firstResponseMinutes: 30, resolutionMinutes: 240 } },
+    businessHours: true,
+  })
+  .orThrow();
+```
+
+A holiday calendar lists dates that business-hours clocks skip. Save one and point policies at it with `calendarId`:
+
+```ts
+const nl = await db.sla
+  .saveCalendar({
+    name: "Netherlands",
+    holidays: [
+      { on: "2027-04-27", name: "Koningsdag" },
+      { on: "2027-12-25", name: "Eerste Kerstdag" },
+    ],
+  })
+  .orThrow();
+await db.sla.savePolicy({ id: normal.id, calendarId: nl.id }).orThrow();
+```
+
+Dates are in the business hours' time zone. With hours 09:00 to 17:00, Monday to Friday, a ticket opened on Friday at 16:00 with a four-hour target is due on Monday at 12:00, or on Tuesday at 12:00 when Monday is a holiday. `calendars()` lists the calendars and `removeCalendar(id)` removes one; its policies count every working day again. `dueAt` takes `holidays` for the same sum.
 
 ## Clocks
 
@@ -88,11 +138,11 @@ Bind a record type in `on` and the module drives its clocks from the record's ow
 
 A reply is an event only the app knows about: call `record(subject, "responded")` when an agent answers. It meets the first response, and with a next-response time and the record still open, it starts a next-response clock. Without a binding, call `start(subject, priority)` and `record(subject, event)` with `resolved`, `reopened`, `paused` and `resumed` yourself. The subject is a `RecordRef`, such as `{ type: "ticket", id: ticketId }`; these calls take no tenant, since it comes from the record. Each clock carries its record as `subject`.
 
-`clocks(subject)` returns a record's clocks with their state (`running`, `paused`, `met`, `breached`) and the seconds left, for a ticket's timer.
+`clocks(subject)` returns a record's clocks with their state (`running`, `paused`, `met`, `breached`) and the seconds left, for a ticket's timer. A paused clock keeps its hold time: the pause moves the due time and adds to `paused_seconds` on resume. Each clock also has `failed`. It turns true when the clock breaches, or when it is met after its due time, and it stays true after the record reaches its target stage, so a list can keep the red tag.
 
 ## Warnings and breaches
 
-Run `check()` every minute from a [job](/docs/blocks/queue) with the service role. It records `sla.warned` once a running clock passes its warning share and `sla.breached` once it passes its due time, and, with the [notifications](/docs/blocks/notifications) module installed, notifies the record's watchers at high priority. Escalate from those events with a [workflow](/docs/blocks/workflows), such as reassigning a breached ticket. A clock met after its due time records `sla.completed` with `late: true`.
+Run `check()` every minute from a [job](/docs/blocks/queue) with the service role. It records `sla.warned` once a running clock passes its warning share and `sla.breached` once it passes its due time, and, with the [notifications](/docs/blocks/notifications) module installed, notifies the record's watchers at high priority. Escalate from those events with a [workflow](/docs/blocks/workflows), such as reassigning a breached ticket. A clock met after its due time records `sla.completed` with `late: true`. When no `check()` saw that clock breach, the same call records `sla.breached` first, so a failed clock always has one breach event.
 
 ## Escalation ladder
 
@@ -126,16 +176,22 @@ The ReUI Support Escalations board shows each ticket's SLA timer and turns it to
 
 ## Errors
 
-| Hint                     | Cause                                                                          |
-| ------------------------ | ------------------------------------------------------------------------------ |
-| `SLA_FORBIDDEN`          | the caller lacks `sla.manage`, or can't read the record                        |
-| `SLA_POLICY_TAKEN`       | another active policy covers the type and priority                             |
-| `SLA_POLICY_INVALID`     | a policy needs a name, a record type and positive minutes                      |
-| `SLA_POLICY_NOT_FOUND`   | no such policy                                                                 |
-| `SLA_SUBJECT_INVALID`    | the record isn't in `config.recordTypes`                                       |
-| `SLA_EVENT_INVALID`      | not one of the events                                                          |
-| `SLA_HOURS_INVALID`      | the business hours never open                                                  |
-| `SLA_ESCALATION_INVALID` | a ladder step needs `at` from 1 to 500, an action, and a target for `reassign` |
+| Hint                       | Cause                                                                          |
+| -------------------------- | ------------------------------------------------------------------------------ |
+| `SLA_FORBIDDEN`            | the caller lacks `sla.manage`, or can't read the record                        |
+| `SLA_POLICY_TAKEN`         | another active policy covers the type and priority                             |
+| `SLA_POLICY_INVALID`       | a policy needs a name, a record type and positive minutes                      |
+| `SLA_POLICY_NOT_FOUND`     | no such policy                                                                 |
+| `SLA_SUBJECT_INVALID`      | the record isn't in `config.recordTypes`                                       |
+| `SLA_EVENT_INVALID`        | not one of the events                                                          |
+| `SLA_HOURS_INVALID`        | the business hours never open                                                  |
+| `SLA_CRITERIA_UNSUPPORTED` | `criteria` without the `automations` block                                     |
+| `SLA_FIELDS_MISSING`       | the criteria's record type has no synced rule fields                           |
+| `SLA_TARGETS_INVALID`      | `targets` are minutes per priority, from 1                                     |
+| `SLA_CALENDAR_INVALID`     | a calendar needs a name and holidays as `{ on: "YYYY-MM-DD" }`                 |
+| `SLA_CALENDAR_NOT_FOUND`   | no such calendar in the organization                                           |
+| `SLA_CALENDAR_TAKEN`       | another calendar has the name                                                  |
+| `SLA_ESCALATION_INVALID`   | a ladder step needs `at` from 1 to 500, an action, and a target for `reassign` |
 
 ## Your own columns
 

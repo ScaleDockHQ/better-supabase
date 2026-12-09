@@ -6720,6 +6720,7 @@
     "types": [
       "Assignment",
       "AssignmentClient",
+      "AssignmentHours",
       "AssignmentMember",
       "AssignmentOptions",
       "AssignmentQueue",
@@ -10127,15 +10128,18 @@
       "BlockTransportMiddleware",
       "RpcClient",
       "Sla",
+      "SlaCalendar",
       "SlaClock",
       "SlaEvent",
       "SlaEvents",
+      "SlaHoliday",
       "SlaMetric",
       "SlaOptions",
       "SlaPolicy",
       "SlaPolicyInput",
       "SlaStartInput",
       "SlaState",
+      "SlaTarget",
       "SlaWrites"
     ]
   },
