@@ -351,3 +351,152 @@ describe("compilePack", () => {
     ).toThrow("the joins loop: a -> b -> a");
   });
 });
+
+describe("packs over a smaller install", () => {
+  async function small(
+    pack: OfflinePack,
+    memberships: Readonly<Record<string, unknown>> = {},
+    without?: string,
+  ) {
+    const config = resolveConfig(
+      {
+        blocks: {
+          memberships: { options: memberships },
+          organizations: {},
+          permissions: {},
+          dispatch: {},
+        },
+      },
+      "/p",
+    );
+
+    const layout = moduleLayout(config);
+
+    return powersyncOutput({
+      files: renderBlocks(config.blockNames, layout).filter(
+        (file) => (file.instance ?? file.module) !== without,
+      ),
+      instances: [],
+      packs: [pack],
+      layout,
+      installed: config.blockNames,
+      importFrom: "@powersync/common",
+    });
+  }
+
+  const jobs = (where: OfflinePack["tables"][string]["where"] = {}) => ({
+    apiVersion: 1 as const,
+    name: "jobs",
+    tables: { jobs: { table: "dispatch.workOrders", where } },
+  });
+
+  it("subscribes automatically without parameters and writes `in` lists as equalities", async () => {
+    const { streams } = await small(
+      jobs({ status: { in: ["done"] }, priority: { in: [] } }),
+    );
+
+    expect(streams).toContain("  jobs:\n    auto_subscribe: true\n");
+    expect(streams).toContain("AND status = 'done' AND FALSE");
+  });
+
+  it("reads the roles from the role set table when members hold several", async () => {
+    const { streams } = await small(jobs(), { roles: { many: true } });
+
+    expect(streams).toContain(
+      "readers_dispatch_read: \"SELECT organization_id FROM better_supabase.membership_roles WHERE user_id = auth.user_id() AND (role = 'owner' OR role = 'admin' OR role = 'member') AND organization_id IN (SELECT organization_id FROM better_supabase.memberships WHERE user_id = auth.user_id() AND disabled_at IS NULL)\"",
+    );
+  });
+
+  it("names a table the block lacks and an instance the config doesn't install", async () => {
+    await expect(
+      small({
+        apiVersion: 1,
+        name: "p",
+        tables: { jobs: { table: "dispatch.nope" } },
+      }),
+    ).rejects.toThrow("jobs: the dispatch block has no table nope");
+
+    await expect(
+      small({
+        apiVersion: 1,
+        name: "p",
+        tables: { jobs: { table: "dispatch.workOrders", instance: "field" } },
+      }),
+    ).rejects.toThrow("jobs: the block instance field is not installed");
+
+    // Without the config, no instance counts as installed.
+    await expect(
+      powersyncOutput({
+        files: [],
+        instances: [],
+        packs: [jobs()],
+        importFrom: "@powersync/common",
+      }),
+    ).rejects.toThrow("jobs: the block instance dispatch is not installed");
+  });
+
+  it("refuses a read check without the memberships files, and a table the files don't create", async () => {
+    const parts = {
+      apiVersion: 1 as const,
+      name: "p",
+      tables: { parts: { table: "dispatch.parts" } },
+    };
+
+    await expect(small(parts, {}, "memberships")).rejects.toThrow(
+      "parts: no select policy on better_supabase.work_order_parts grants reads",
+    );
+    await expect(small(parts, {}, "dispatch")).rejects.toThrow(
+      "parts: the rendered dispatch files create no better_supabase.work_order_parts",
+    );
+  });
+});
+
+describe("compilePack on a pack that skipped definePack", () => {
+  const source: PackSource = {
+    table: () => ({
+      qualified: "s.t",
+      columns: new Map([["id", "id"]]),
+      types: new Map([["id", "uuid"]]),
+    }),
+    policies: () => ({
+      permissive: ['(select auth.uid()) = "id"'],
+      restrictive: [],
+    }),
+    readers: () => undefined,
+  };
+
+  it("names a join to a missing table or on no column", () => {
+    expect(() =>
+      compilePack(
+        {
+          apiVersion: 1,
+          name: "p",
+          tables: { a: { table: "x.t", via: { pack: "b", on: { id: "id" } } } },
+        },
+        source,
+      ),
+    ).toThrow("a joins b, which is not a table of the pack");
+    expect(() =>
+      compilePack(
+        {
+          apiVersion: 1,
+          name: "p",
+          tables: {
+            a: { table: "x.t" },
+            b: { table: "x.t", via: { pack: "a", on: {} } },
+          },
+        },
+        source,
+      ),
+    ).toThrow("b joins a on no column");
+  });
+
+  it("states a user check written with the uid first", () => {
+    expect(
+      compilePack(
+        { apiVersion: 1, name: "p", tables: { a: { table: "x.t" } } },
+        source,
+      ).tables[0]!.query,
+    ).toBe("SELECT * FROM s.t WHERE id = auth.user_id()");
+  });
+});
