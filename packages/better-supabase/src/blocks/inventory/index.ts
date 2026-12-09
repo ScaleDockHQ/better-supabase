@@ -88,6 +88,7 @@ export {
 export type {
   InventoryExpiringLot,
   InventoryLowStock,
+  InventoryLowVariant,
   InventoryOverview,
   InventoryReads,
   StockBinRead,

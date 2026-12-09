@@ -166,6 +166,13 @@ describe("inventory pages", () => {
       allocated: "2.000000",
       available: "10.000000",
       incoming: "0",
+      reorderPoint: "12.000000",
+      reorderQuantity: "24.000000",
+      maxLevel: null,
+      supplierType: null,
+      supplierId: null,
+      suggestedQuantity: "24.000000",
+      status: "low",
     };
 
     const transport = fieldsTransport({

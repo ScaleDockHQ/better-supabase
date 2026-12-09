@@ -1,6 +1,6 @@
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:0f23a3b45f75536f8415e2104081fe50dfd5409293cebd1f196a2e38b700cbdd
+-- @bsb-hash sha256:f47dc217c412639823358541d031fe33e9374a0108d713cce464c675b1433aa2
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3145,8 +3145,9 @@ begin
     from "better_supabase"."purchase_orders" y where y."tenant_id" = v_row.tenant;
   end if;
   insert into "better_supabase"."stock_levels" as x ("tenant_id", "variant_id", "location_id", "incoming")
-  select v_row.tenant, y."variant_id", v_row.location, y."quantity_ordered"
+  select v_row.tenant, y."variant_id", v_row.location, sum(y."quantity_ordered")
   from "better_supabase"."purchase_order_lines" y where y."purchase_order_id" = place_purchase_order.purchase_order
+  group by y."variant_id"
   on conflict ("variant_id", "location_id") do update
     set "incoming" = x."incoming" + excluded."incoming", "updated_at" = now();
   update "better_supabase"."purchase_orders" x set "status" = 'ordered', "placed_at" = now(), "number" = v_number, "updated_at" = now()
@@ -3340,10 +3341,10 @@ begin
     raise exception 'the purchase order can''t do this in its current status' using errcode = '55000', hint = 'INVENTORY_PURCHASE_ORDER_STATUS';
   end if;
   if v_row.status <> 'draft' then
-    update "better_supabase"."stock_levels" x set "incoming" = greatest(x."incoming" - (y."quantity_ordered" - y."quantity_canceled" - y."quantity_received"), 0), "updated_at" = now()
-    from "better_supabase"."purchase_order_lines" y
-    where y."purchase_order_id" = cancel_purchase_order.purchase_order
-      and x."variant_id" = y."variant_id" and x."location_id" = v_row.location;
+    update "better_supabase"."stock_levels" x set "incoming" = greatest(x."incoming" - y.owed, 0), "updated_at" = now()
+    from (select z."variant_id" as variant, sum(z."quantity_ordered" - z."quantity_canceled" - z."quantity_received") as owed
+      from "better_supabase"."purchase_order_lines" z where z."purchase_order_id" = cancel_purchase_order.purchase_order group by z."variant_id") y
+    where x."variant_id" = y.variant and x."location_id" = v_row.location;
   end if;
   update "better_supabase"."purchase_orders" x set "status" = 'cancelled', "updated_at" = now()
   where x."id" = cancel_purchase_order.purchase_order;
@@ -3590,7 +3591,9 @@ $$;
 revoke execute on function "better_supabase"."get_purchase_requisition"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_purchase_requisition"(uuid) to authenticated, service_role;
 -- The stock page in one call: the level count, the levels at or below their
--- reorder point (the emptiest first) and the lots that expire soon.
+-- reorder point (the emptiest first), the variants at or below their
+-- variant-wide point (stock summed over the locations) and the lots that
+-- expire soon.
 create or replace function "better_supabase"."inventory_overview"(tenant uuid, row_limit integer default 20, expiry_days integer default 30)
 returns jsonb
 language plpgsql
@@ -3602,6 +3605,8 @@ declare
   v_low jsonb;
   v_low_count integer;
   v_level_count integer;
+  v_low_variants jsonb;
+  v_low_variant_count integer;
   v_expiring jsonb;
 begin
   select count(*)::integer into v_level_count
@@ -3618,7 +3623,7 @@ begin
       'reorderPoint', x."reorder_point"::text, 'reorderQuantity', x."reorder_quantity"::text, 'maxLevel', x."max_level"::text,
     'supplierType', x."reorder_supplier_type", 'supplierId', x."reorder_supplier_id",
     'suggestedQuantity', (case when x."reorder_point" is not null and x."available" <= x."reorder_point"
-      then coalesce(greatest(x."max_level" - x."available" - x."incoming", 0), x."reorder_quantity") end)::text)
+      then case when x."max_level" is not null then greatest(x."max_level" - x."available" - x."incoming", 0) else x."reorder_quantity" end end)::text)
     order by x."available" - x."reorder_point", x."variant_id", x."location_id"), '[]'::jsonb)
   into v_low
   from (
@@ -3629,6 +3634,9 @@ begin
     limit greatest(coalesce(inventory_overview.row_limit, 20), 0)
   ) x;
 
+  v_low_variant_count := 0;
+  v_low_variants := '[]'::jsonb;
+
   select coalesce(jsonb_agg(jsonb_build_object(
       'lotId', e ->> 'lotId', 'code', e ->> 'code', 'variantId', e ->> 'variantId',
       'locationId', e ->> 'locationId', 'expiresOn', e ->> 'expiresOn', 'onHand', e ->> 'onHand')), '[]'::jsonb)
@@ -3637,7 +3645,8 @@ begin
     current_date + greatest(coalesce(inventory_overview.expiry_days, 30), 0))) e;
 
   return jsonb_build_object('levelCount', v_level_count, 'lowStockCount', v_low_count,
-    'lowStock', v_low, 'expiring', v_expiring);
+    'lowStock', v_low, 'lowVariantCount', v_low_variant_count, 'lowVariants', v_low_variants,
+    'expiring', v_expiring);
 end;
 $$;
 revoke execute on function "better_supabase"."inventory_overview"(uuid, integer, integer) from public, anon;
@@ -3663,7 +3672,7 @@ as $$
     'reorderQuantity', y."reorder_quantity"::text, 'maxLevel', y."max_level"::text,
     'supplierType', y."reorder_supplier_type", 'supplierId', y."reorder_supplier_id",
     'suggestedQuantity', (case when y."reorder_point" is not null and y."available" <= y."reorder_point"
-      then coalesce(greatest(y."max_level" - y."available" - y."incoming", 0), y."reorder_quantity") end)::text,
+      then case when y."max_level" is not null then greatest(y."max_level" - y."available" - y."incoming", 0) else y."reorder_quantity" end end)::text,
     'status', case
       when y."available" <= 0 then 'out'
       when y."reorder_point" is not null and y."available" <= y."reorder_point" then 'low'
@@ -3830,7 +3839,7 @@ begin
       'reorderQuantity', x."reorder_quantity"::text, 'maxLevel', x."max_level"::text,
     'supplierType', x."reorder_supplier_type", 'supplierId', x."reorder_supplier_id",
     'suggestedQuantity', (case when x."reorder_point" is not null and x."available" <= x."reorder_point"
-      then coalesce(greatest(x."max_level" - x."available" - x."incoming", 0), x."reorder_quantity") end)::text,
+      then case when x."max_level" is not null then greatest(x."max_level" - x."available" - x."incoming", 0) else x."reorder_quantity" end end)::text,
       'status', case when x."available" <= 0 then 'out' when x."reorder_point" is not null and x."available" <= x."reorder_point" then 'low' else 'in_stock' end) as j, jsonb_build_array((x."available")::text, ((x."variant_id"::text || ':' || x."location_id"::text))::text) as k
     from (
       select * from "better_supabase"."stock_levels" x
@@ -3865,7 +3874,7 @@ begin
       'reorderQuantity', x."reorder_quantity"::text, 'maxLevel', x."max_level"::text,
     'supplierType', x."reorder_supplier_type", 'supplierId', x."reorder_supplier_id",
     'suggestedQuantity', (case when x."reorder_point" is not null and x."available" <= x."reorder_point"
-      then coalesce(greatest(x."max_level" - x."available" - x."incoming", 0), x."reorder_quantity") end)::text,
+      then case when x."max_level" is not null then greatest(x."max_level" - x."available" - x."incoming", 0) else x."reorder_quantity" end end)::text,
       'status', case when x."available" <= 0 then 'out' when x."reorder_point" is not null and x."available" <= x."reorder_point" then 'low' else 'in_stock' end) as j, jsonb_build_array((x."available")::text, ((x."variant_id"::text || ':' || x."location_id"::text))::text) as k
     from (
       select * from "better_supabase"."stock_levels" x
@@ -3900,7 +3909,7 @@ begin
       'reorderQuantity', x."reorder_quantity"::text, 'maxLevel', x."max_level"::text,
     'supplierType', x."reorder_supplier_type", 'supplierId', x."reorder_supplier_id",
     'suggestedQuantity', (case when x."reorder_point" is not null and x."available" <= x."reorder_point"
-      then coalesce(greatest(x."max_level" - x."available" - x."incoming", 0), x."reorder_quantity") end)::text,
+      then case when x."max_level" is not null then greatest(x."max_level" - x."available" - x."incoming", 0) else x."reorder_quantity" end end)::text,
       'status', case when x."available" <= 0 then 'out' when x."reorder_point" is not null and x."available" <= x."reorder_point" then 'low' else 'in_stock' end) as j, jsonb_build_array((x."available")::text, ((x."variant_id"::text || ':' || x."location_id"::text))::text) as k
     from (
       select * from "better_supabase"."stock_levels" x
@@ -3935,7 +3944,7 @@ begin
       'reorderQuantity', x."reorder_quantity"::text, 'maxLevel', x."max_level"::text,
     'supplierType', x."reorder_supplier_type", 'supplierId', x."reorder_supplier_id",
     'suggestedQuantity', (case when x."reorder_point" is not null and x."available" <= x."reorder_point"
-      then coalesce(greatest(x."max_level" - x."available" - x."incoming", 0), x."reorder_quantity") end)::text,
+      then case when x."max_level" is not null then greatest(x."max_level" - x."available" - x."incoming", 0) else x."reorder_quantity" end end)::text,
       'status', case when x."available" <= 0 then 'out' when x."reorder_point" is not null and x."available" <= x."reorder_point" then 'low' else 'in_stock' end) as j, jsonb_build_array((x."available")::text, ((x."variant_id"::text || ':' || x."location_id"::text))::text) as k
     from (
       select * from "better_supabase"."stock_levels" x
@@ -3970,7 +3979,7 @@ begin
       'reorderQuantity', x."reorder_quantity"::text, 'maxLevel', x."max_level"::text,
     'supplierType', x."reorder_supplier_type", 'supplierId', x."reorder_supplier_id",
     'suggestedQuantity', (case when x."reorder_point" is not null and x."available" <= x."reorder_point"
-      then coalesce(greatest(x."max_level" - x."available" - x."incoming", 0), x."reorder_quantity") end)::text,
+      then case when x."max_level" is not null then greatest(x."max_level" - x."available" - x."incoming", 0) else x."reorder_quantity" end end)::text,
       'status', case when x."available" <= 0 then 'out' when x."reorder_point" is not null and x."available" <= x."reorder_point" then 'low' else 'in_stock' end) as j, jsonb_build_array((x."on_hand")::text, ((x."variant_id"::text || ':' || x."location_id"::text))::text) as k
     from (
       select * from "better_supabase"."stock_levels" x
@@ -4005,7 +4014,7 @@ begin
       'reorderQuantity', x."reorder_quantity"::text, 'maxLevel', x."max_level"::text,
     'supplierType', x."reorder_supplier_type", 'supplierId', x."reorder_supplier_id",
     'suggestedQuantity', (case when x."reorder_point" is not null and x."available" <= x."reorder_point"
-      then coalesce(greatest(x."max_level" - x."available" - x."incoming", 0), x."reorder_quantity") end)::text,
+      then case when x."max_level" is not null then greatest(x."max_level" - x."available" - x."incoming", 0) else x."reorder_quantity" end end)::text,
       'status', case when x."available" <= 0 then 'out' when x."reorder_point" is not null and x."available" <= x."reorder_point" then 'low' else 'in_stock' end) as j, jsonb_build_array((x."on_hand")::text, ((x."variant_id"::text || ':' || x."location_id"::text))::text) as k
     from (
       select * from "better_supabase"."stock_levels" x
@@ -4040,7 +4049,7 @@ begin
       'reorderQuantity', x."reorder_quantity"::text, 'maxLevel', x."max_level"::text,
     'supplierType', x."reorder_supplier_type", 'supplierId', x."reorder_supplier_id",
     'suggestedQuantity', (case when x."reorder_point" is not null and x."available" <= x."reorder_point"
-      then coalesce(greatest(x."max_level" - x."available" - x."incoming", 0), x."reorder_quantity") end)::text,
+      then case when x."max_level" is not null then greatest(x."max_level" - x."available" - x."incoming", 0) else x."reorder_quantity" end end)::text,
       'status', case when x."available" <= 0 then 'out' when x."reorder_point" is not null and x."available" <= x."reorder_point" then 'low' else 'in_stock' end) as j, jsonb_build_array((x."variant_id"::text)::text, ((x."variant_id"::text || ':' || x."location_id"::text))::text) as k
     from (
       select * from "better_supabase"."stock_levels" x
@@ -4075,7 +4084,7 @@ begin
       'reorderQuantity', x."reorder_quantity"::text, 'maxLevel', x."max_level"::text,
     'supplierType', x."reorder_supplier_type", 'supplierId', x."reorder_supplier_id",
     'suggestedQuantity', (case when x."reorder_point" is not null and x."available" <= x."reorder_point"
-      then coalesce(greatest(x."max_level" - x."available" - x."incoming", 0), x."reorder_quantity") end)::text,
+      then case when x."max_level" is not null then greatest(x."max_level" - x."available" - x."incoming", 0) else x."reorder_quantity" end end)::text,
       'status', case when x."available" <= 0 then 'out' when x."reorder_point" is not null and x."available" <= x."reorder_point" then 'low' else 'in_stock' end) as j, jsonb_build_array((x."variant_id"::text)::text, ((x."variant_id"::text || ':' || x."location_id"::text))::text) as k
     from (
       select * from "better_supabase"."stock_levels" x
@@ -4136,7 +4145,7 @@ begin
       'reorderQuantity', x."reorder_quantity"::text, 'maxLevel', x."max_level"::text,
     'supplierType', x."reorder_supplier_type", 'supplierId', x."reorder_supplier_id",
     'suggestedQuantity', (case when x."reorder_point" is not null and x."available" <= x."reorder_point"
-      then coalesce(greatest(x."max_level" - x."available" - x."incoming", 0), x."reorder_quantity") end)::text,
+      then case when x."max_level" is not null then greatest(x."max_level" - x."available" - x."incoming", 0) else x."reorder_quantity" end end)::text,
       'status', case when x."available" <= 0 then 'out' when x."reorder_point" is not null and x."available" <= x."reorder_point" then 'low' else 'in_stock' end) into v_row
   from "better_supabase"."stock_levels" x
   where x."variant_id"::text || ':' || x."location_id"::text = get_inventory_level.level_id;
@@ -5269,7 +5278,7 @@ $$;
 revoke execute on function "better_supabase"."page_stock_bins"(uuid, jsonb) from public, anon;
 grant execute on function "better_supabase"."page_stock_bins"(uuid, jsonb) to authenticated, service_role;
 
--- A keyset page of the catalog variants stock is kept for, by SKU, with its stock summed over the locations (ADR 1077). Row security decides what the caller sees. filters is
+-- A keyset page of the catalog variants stock is kept for, by SKU, with its stock summed over the locations and its variant-wide reorder setting (ADR 1077). Row security decides what the caller sees. filters is
 -- { productId (a value or a list); search (the SKU or title); sort (sku, title), search, sort, direction, facet, count, limit, after, offset,
 -- paged, total, totalCap }.
 create or replace function "better_supabase"."page_stock_variants"(tenant uuid, filters jsonb default '{}')
@@ -5328,9 +5337,13 @@ begin
   into v_items, v_more, v_next
   from (
     select row_number() over () as n, jsonb_build_object('id', x."id", 'productId', x."product_id", 'sku', x."sku", 'title', x."title") || (
-      select jsonb_build_object('onHand', coalesce(sum(s."on_hand"), 0)::text, 'allocated', coalesce(sum(s."reserved"), 0)::text,
-        'available', coalesce(sum(s."available"), 0)::text, 'incoming', coalesce(sum(s."incoming"), 0)::text)
-      from "better_supabase"."stock_levels" s where s."tenant_id" = x."tenant_id" and s."variant_id" = x."id") as j, jsonb_build_array((x."sku")::text, (x."id")::text) as k
+      select jsonb_build_object('onHand', t.on_hand::text, 'allocated', t.allocated::text,
+        'available', t.available::text, 'incoming', t.incoming::text, 'reorderPoint', null, 'reorderQuantity', null, 'maxLevel', null,
+    'supplierType', null, 'supplierId', null, 'suggestedQuantity', null,
+    'status', case when t.available <= 0 then 'out' else 'in_stock' end)
+      from (select coalesce(sum(s."on_hand"), 0) as on_hand, coalesce(sum(s."reserved"), 0) as allocated,
+        coalesce(sum(s."available"), 0) as available, coalesce(sum(s."incoming"), 0) as incoming
+        from "better_supabase"."stock_levels" s where s."tenant_id" = x."tenant_id" and s."variant_id" = x."id") t) as j, jsonb_build_array((x."sku")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."product_variants" x
       where x."tenant_id" = page_stock_variants.tenant
@@ -5351,9 +5364,13 @@ begin
   into v_items, v_more, v_next
   from (
     select row_number() over () as n, jsonb_build_object('id', x."id", 'productId', x."product_id", 'sku', x."sku", 'title', x."title") || (
-      select jsonb_build_object('onHand', coalesce(sum(s."on_hand"), 0)::text, 'allocated', coalesce(sum(s."reserved"), 0)::text,
-        'available', coalesce(sum(s."available"), 0)::text, 'incoming', coalesce(sum(s."incoming"), 0)::text)
-      from "better_supabase"."stock_levels" s where s."tenant_id" = x."tenant_id" and s."variant_id" = x."id") as j, jsonb_build_array((x."sku")::text, (x."id")::text) as k
+      select jsonb_build_object('onHand', t.on_hand::text, 'allocated', t.allocated::text,
+        'available', t.available::text, 'incoming', t.incoming::text, 'reorderPoint', null, 'reorderQuantity', null, 'maxLevel', null,
+    'supplierType', null, 'supplierId', null, 'suggestedQuantity', null,
+    'status', case when t.available <= 0 then 'out' else 'in_stock' end)
+      from (select coalesce(sum(s."on_hand"), 0) as on_hand, coalesce(sum(s."reserved"), 0) as allocated,
+        coalesce(sum(s."available"), 0) as available, coalesce(sum(s."incoming"), 0) as incoming
+        from "better_supabase"."stock_levels" s where s."tenant_id" = x."tenant_id" and s."variant_id" = x."id") t) as j, jsonb_build_array((x."sku")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."product_variants" x
       where x."tenant_id" = page_stock_variants.tenant
@@ -5374,9 +5391,13 @@ begin
   into v_items, v_more, v_next
   from (
     select row_number() over () as n, jsonb_build_object('id', x."id", 'productId', x."product_id", 'sku', x."sku", 'title', x."title") || (
-      select jsonb_build_object('onHand', coalesce(sum(s."on_hand"), 0)::text, 'allocated', coalesce(sum(s."reserved"), 0)::text,
-        'available', coalesce(sum(s."available"), 0)::text, 'incoming', coalesce(sum(s."incoming"), 0)::text)
-      from "better_supabase"."stock_levels" s where s."tenant_id" = x."tenant_id" and s."variant_id" = x."id") as j, jsonb_build_array((x."sku")::text, (x."id")::text) as k
+      select jsonb_build_object('onHand', t.on_hand::text, 'allocated', t.allocated::text,
+        'available', t.available::text, 'incoming', t.incoming::text, 'reorderPoint', null, 'reorderQuantity', null, 'maxLevel', null,
+    'supplierType', null, 'supplierId', null, 'suggestedQuantity', null,
+    'status', case when t.available <= 0 then 'out' else 'in_stock' end)
+      from (select coalesce(sum(s."on_hand"), 0) as on_hand, coalesce(sum(s."reserved"), 0) as allocated,
+        coalesce(sum(s."available"), 0) as available, coalesce(sum(s."incoming"), 0) as incoming
+        from "better_supabase"."stock_levels" s where s."tenant_id" = x."tenant_id" and s."variant_id" = x."id") t) as j, jsonb_build_array((x."sku")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."product_variants" x
       where x."tenant_id" = page_stock_variants.tenant
@@ -5397,9 +5418,13 @@ begin
   into v_items, v_more, v_next
   from (
     select row_number() over () as n, jsonb_build_object('id', x."id", 'productId', x."product_id", 'sku', x."sku", 'title', x."title") || (
-      select jsonb_build_object('onHand', coalesce(sum(s."on_hand"), 0)::text, 'allocated', coalesce(sum(s."reserved"), 0)::text,
-        'available', coalesce(sum(s."available"), 0)::text, 'incoming', coalesce(sum(s."incoming"), 0)::text)
-      from "better_supabase"."stock_levels" s where s."tenant_id" = x."tenant_id" and s."variant_id" = x."id") as j, jsonb_build_array((x."sku")::text, (x."id")::text) as k
+      select jsonb_build_object('onHand', t.on_hand::text, 'allocated', t.allocated::text,
+        'available', t.available::text, 'incoming', t.incoming::text, 'reorderPoint', null, 'reorderQuantity', null, 'maxLevel', null,
+    'supplierType', null, 'supplierId', null, 'suggestedQuantity', null,
+    'status', case when t.available <= 0 then 'out' else 'in_stock' end)
+      from (select coalesce(sum(s."on_hand"), 0) as on_hand, coalesce(sum(s."reserved"), 0) as allocated,
+        coalesce(sum(s."available"), 0) as available, coalesce(sum(s."incoming"), 0) as incoming
+        from "better_supabase"."stock_levels" s where s."tenant_id" = x."tenant_id" and s."variant_id" = x."id") t) as j, jsonb_build_array((x."sku")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."product_variants" x
       where x."tenant_id" = page_stock_variants.tenant
@@ -5420,9 +5445,13 @@ begin
   into v_items, v_more, v_next
   from (
     select row_number() over () as n, jsonb_build_object('id', x."id", 'productId', x."product_id", 'sku', x."sku", 'title', x."title") || (
-      select jsonb_build_object('onHand', coalesce(sum(s."on_hand"), 0)::text, 'allocated', coalesce(sum(s."reserved"), 0)::text,
-        'available', coalesce(sum(s."available"), 0)::text, 'incoming', coalesce(sum(s."incoming"), 0)::text)
-      from "better_supabase"."stock_levels" s where s."tenant_id" = x."tenant_id" and s."variant_id" = x."id") as j, jsonb_build_array((x."title")::text, (x."id")::text) as k
+      select jsonb_build_object('onHand', t.on_hand::text, 'allocated', t.allocated::text,
+        'available', t.available::text, 'incoming', t.incoming::text, 'reorderPoint', null, 'reorderQuantity', null, 'maxLevel', null,
+    'supplierType', null, 'supplierId', null, 'suggestedQuantity', null,
+    'status', case when t.available <= 0 then 'out' else 'in_stock' end)
+      from (select coalesce(sum(s."on_hand"), 0) as on_hand, coalesce(sum(s."reserved"), 0) as allocated,
+        coalesce(sum(s."available"), 0) as available, coalesce(sum(s."incoming"), 0) as incoming
+        from "better_supabase"."stock_levels" s where s."tenant_id" = x."tenant_id" and s."variant_id" = x."id") t) as j, jsonb_build_array((x."title")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."product_variants" x
       where x."tenant_id" = page_stock_variants.tenant
@@ -5443,9 +5472,13 @@ begin
   into v_items, v_more, v_next
   from (
     select row_number() over () as n, jsonb_build_object('id', x."id", 'productId', x."product_id", 'sku', x."sku", 'title', x."title") || (
-      select jsonb_build_object('onHand', coalesce(sum(s."on_hand"), 0)::text, 'allocated', coalesce(sum(s."reserved"), 0)::text,
-        'available', coalesce(sum(s."available"), 0)::text, 'incoming', coalesce(sum(s."incoming"), 0)::text)
-      from "better_supabase"."stock_levels" s where s."tenant_id" = x."tenant_id" and s."variant_id" = x."id") as j, jsonb_build_array((x."title")::text, (x."id")::text) as k
+      select jsonb_build_object('onHand', t.on_hand::text, 'allocated', t.allocated::text,
+        'available', t.available::text, 'incoming', t.incoming::text, 'reorderPoint', null, 'reorderQuantity', null, 'maxLevel', null,
+    'supplierType', null, 'supplierId', null, 'suggestedQuantity', null,
+    'status', case when t.available <= 0 then 'out' else 'in_stock' end)
+      from (select coalesce(sum(s."on_hand"), 0) as on_hand, coalesce(sum(s."reserved"), 0) as allocated,
+        coalesce(sum(s."available"), 0) as available, coalesce(sum(s."incoming"), 0) as incoming
+        from "better_supabase"."stock_levels" s where s."tenant_id" = x."tenant_id" and s."variant_id" = x."id") t) as j, jsonb_build_array((x."title")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."product_variants" x
       where x."tenant_id" = page_stock_variants.tenant

@@ -278,7 +278,8 @@ export interface Inventory<F extends object = Record<never, never>>
   /** Emits `stock.reorder_point_reached` when available stock drops to it. */
   setReorderPoint(input: {
     variantId: string;
-    locationId: string;
+    /** `null` sets the variant-wide setting (`options.reorder: "variant"`). */
+    locationId: string | null;
     reorderPoint: number;
   }): AsyncResult<boolean>;
   /**
@@ -287,7 +288,8 @@ export interface Inventory<F extends object = Record<never, never>>
    */
   setReorderQuantity(input: {
     variantId: string;
-    locationId: string;
+    /** `null` sets the variant-wide setting (`options.reorder: "variant"`). */
+    locationId: string | null;
     reorderQuantity: number | null;
   }): AsyncResult<boolean>;
   /**
@@ -296,7 +298,8 @@ export interface Inventory<F extends object = Record<never, never>>
    */
   setReorderMaximum(input: {
     variantId: string;
-    locationId: string;
+    /** `null` sets the variant-wide setting (`options.reorder: "variant"`). */
+    locationId: string | null;
     maxLevel: number | null;
   }): AsyncResult<boolean>;
   /**
@@ -305,7 +308,8 @@ export interface Inventory<F extends object = Record<never, never>>
    */
   setReorderSupplier(input: {
     variantId: string;
-    locationId: string;
+    /** `null` sets the variant-wide setting (`options.reorder: "variant"`). */
+    locationId: string | null;
     supplier: { type: string; id: string } | null;
   }): AsyncResult<boolean>;
   /** Holds stock until it is committed, released or expires. */
@@ -374,7 +378,7 @@ const reorderCall = (
   call: BlockCall,
   name: string,
   variant: string,
-  location: string,
+  location: string | null,
   args: Record<string, number | string | null>,
 ): AsyncResult<boolean> => call(name, { variant, location, ...args }, isTrue);
 

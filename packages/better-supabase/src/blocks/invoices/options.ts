@@ -87,6 +87,13 @@ export type InvoicesSqlOptions = {
    */
   readonly matchTolerance?: { readonly bps?: number; readonly amount?: number };
   /**
+   * The column of the app's invoice lines table that holds the catalog variant,
+   * for a table that keeps product and variant apart. The three-way match then
+   * compares it with the purchase order lines' variant. Default: the line's
+   * product id.
+   */
+  readonly matchVariantColumn?: string;
+  /**
    * Catalog variant lines without a `discountBps` or `unitAmount` take the
    * discount matrix's rule for the customer and quantity: its discount and its
    * fixed price (catalog `resolve_line_discount`). Needs the catalog block.
@@ -133,6 +140,7 @@ export const invoicesSqlOptions: BlockOptionsSchema<InvoicesSqlOptions> =
     purchaseCreditPrefix: option.string({ default: "BCN-" }),
     matchTolerance:
       option.unknown<NonNullable<InvoicesSqlOptions["matchTolerance"]>>(),
+    matchVariantColumn: option.string(),
     discountMatrix: option.boolean({ default: false }),
     searchColumn: option.boolean({ default: false }),
     templates: option.boolean({ default: false }),

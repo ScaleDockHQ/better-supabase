@@ -13,6 +13,7 @@ import { DEFAULT_INSPECTION_KINDS } from "./inspections-values.ts";
 import {
   linesCheck,
   linesVariantCheck,
+  purchaseOrderWrites,
   UNIT_COST,
 } from "./inventory-purchase-lines.ts";
 import { columns, guard, locationsOf } from "./inventory-stock.ts";
@@ -106,11 +107,18 @@ export const PROCUREMENT_ENTITIES: BlockSqlNames["entities"] = {
 const hasOrders = (ctx: BlockSqlContext): boolean =>
   ctx.hasTable("purchaseOrders") && ctx.hasTable("purchaseOrderLines");
 
-/** Whether the block keeps requisitions. */
-const hasRequisitions = (ctx: BlockSqlContext): boolean =>
+/** Whether the block keeps the requisition tables. */
+const hasRequisitionTables = (ctx: BlockSqlContext): boolean =>
   hasOrders(ctx) &&
   ctx.hasTable("requisitions") &&
   ctx.hasTable("requisitionLines");
+
+/**
+ * Whether the block renders the requisition functions: requisitions turn into
+ * the block's purchase orders, so they need its purchase order functions.
+ */
+const hasRequisitions = (ctx: BlockSqlContext): boolean =>
+  hasRequisitionTables(ctx) && purchaseOrderWrites(ctx);
 
 /** Whether receiving a purchase order writes a receipt. */
 const hasReceipts = (ctx: BlockSqlContext): boolean =>
@@ -164,7 +172,7 @@ export function procurementTables(
   const rc = columns(ctx, "receipts");
   const cl = columns(ctx, "receiptLines");
 
-  const requisitions = hasRequisitions(ctx)
+  const requisitions = hasRequisitionTables(ctx)
     ? `
 create table if not exists ${t("requisitions")} (
   ${rq("id")} uuid primary key default gen_random_uuid(),
