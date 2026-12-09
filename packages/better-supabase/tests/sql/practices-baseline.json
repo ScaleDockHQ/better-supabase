@@ -3,7 +3,7 @@
     "security-definer-functions": 41
   },
   "accounting": {
-    "security-definer-functions": 240,
+    "security-definer-functions": 258,
     "row-triggers": 24
   },
   "acknowledgements": {

@@ -15,6 +15,7 @@ import {
 } from "./accounting-close.ts";
 import { seedDisposalAccounts } from "./accounting-data.ts";
 import { accountingEntryFunctions } from "./accounting-entries.ts";
+import { accountingFxFunctions, fxContract } from "./accounting-fx.ts";
 import {
   accountingImportFunctions,
   accountingImportTargets,
@@ -406,7 +407,7 @@ function build(ctx: BlockSqlContext): string {
 -- currency, with dimensions, exchange rates, tax codes, reports and the
 -- period and year-end close, the documents other blocks book, tax reports
 -- and budgets.
-${accountingTables(ctx)}${accountingSetupFunctions(ctx)}${accountingEntryFunctions(ctx)}${accountingPostingFunctions(ctx)}${accountingCloseFunctions(ctx)}${accountingReportFunctions(ctx)}${accountingLedgerReports(ctx)}${accountingOpeningFunctions(ctx)}${accountingImportFunctions(ctx)}${accountingTaxReport(ctx)}${accountingBudgets(ctx)}${recognitionTables(ctx)}${recognitionFunctions(ctx)}`;
+${accountingTables(ctx)}${accountingSetupFunctions(ctx)}${accountingEntryFunctions(ctx)}${accountingPostingFunctions(ctx)}${accountingCloseFunctions(ctx)}${accountingReportFunctions(ctx)}${accountingLedgerReports(ctx)}${accountingOpeningFunctions(ctx)}${accountingImportFunctions(ctx)}${accountingTaxReport(ctx)}${accountingBudgets(ctx)}${accountingFxFunctions(ctx)}${recognitionTables(ctx)}${recognitionFunctions(ctx)}`;
 }
 
 const budgetContract: readonly BlockSqlContractFunction[] = [
@@ -435,6 +436,7 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
 
   return [
     ...recognitionContract(ctx),
+    ...fxContract,
     {
       name: "setup_accounting",
       args: ["{id}", "text", "integer"],

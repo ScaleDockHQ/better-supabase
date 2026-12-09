@@ -266,6 +266,90 @@ of a tax return. `accounting_tax_report` reads them from there. `setFxRate` stor
 on a date, and `fxRate(organizationId, base, quote, onDate)` reads the latest
 rate on or before that date, direct or inverted.
 
+## Exchange rates and differences
+
+A line in another currency is booked at the rate on its date, and the entry
+keeps that rate on the line (`fxRate`) as the snapshot of the document: an
+invoice issued on 2 March at 0.92 stores 0.92 on its receivable line. Three
+things build on it.
+
+### A rate feed
+
+`FxRateProvider` is the versioned port (`apiVersion: 1`) a feed implements:
+`fetchRates({ history? })` returns one `FxRateSnapshot` per date, a base
+currency and decimal strings. `ecbRateProvider()` reads the European Central
+Bank's euro reference rates (29 currencies, published on TARGET working days
+around 16:00 CET) from the daily or 90 day XML file, with no dependency and
+no float arithmetic.
+
+```ts
+import {
+  createAccounting,
+  ecbRateProvider,
+} from "better-supabase/blocks/accounting";
+
+const accounting = createAccounting({
+  transport: serviceTransport,
+  fxRates: { provider: ecbRateProvider(), currencies: ["USD", "GBP", "CHF"] },
+});
+
+// Every organization with accounting set up, in its functional currency.
+await accounting.refreshFxRates().orThrow();
+
+// One organization, with the last 90 days (needs `accounting.manage`).
+await accounting.refreshFxRates({ organizationId, history: true }).orThrow();
+```
+
+When the books are in euro the ECB's pairs are stored as published. In another
+functional currency each rate converts through the euro in decimal arithmetic,
+rounded half up at 12 places. A rate already stored for a pair and date stays,
+so a rate set by hand wins over the feed; `setFxRates` stores a batch the same
+way. The block declares the `fx-rates` timer (`0 17 * * 1-5`) in its manifest:
+register it with `blockSchedules` and map `accounting.fx-rates` to
+`() => accounting.refreshFxRates()` in `blockTickHandler`, with a service role
+transport, as for the other [block timers](/docs/extending/maintenance). A failed fetch
+fails the tick, so the queue retries it.
+
+### Realized differences
+
+A payment that settles an invoice or bill carries `settles` (the invoice's
+entry) on its receivable or payable line. The line takes the rate stored when the
+invoice was issued, the bank line takes the rate on the payment date, and the
+difference posts to the account with the `fx_gain` role (a credit) or `fx_loss`
+(a debit) in the same entry. A USD invoice of 100.00 issued at 0.92 and paid at
+0.95 books 95.00 to the bank, clears 92.00 of the receivable and credits 3.00
+to the exchange gain account. A part payment settles that part at the snapshot.
+Without a snapshot (an invoice from before accounting was set up) the payment
+books at its own rate with no difference. A payment reversal books at its own
+date's rate, so it can carry a difference of its own. Party payments and credit
+applications aren't covered yet.
+
+### Unrealized revaluation
+
+`revalue({ organizationId, asOf })` brings the open balances of receivable,
+payable, bank and other reconcilable accounts held in a foreign currency to the
+rate on `asOf`. It posts one entry in the first general journal, dated `asOf`,
+that adjusts each account and currency and balances against `fx_gain` and
+`fx_loss` (more assets or fewer liabilities is a gain), and the reversal of that
+entry on `reverseOn`, by default the first day after the period that holds
+`asOf`, so the next period starts at the booked rates and a payment settles
+against them. The next period must exist and be open (`ACCOUNTING_PERIOD_NOT_FOUND`
+and `ACCOUNTING_PERIOD_CLOSED` otherwise). Revaluing a date twice returns the
+first entry, and a date with nothing to adjust posts nothing (`entryId` is
+missing). It needs `accounting.post`.
+
+```ts
+const result = await accounting
+  .revalue({ organizationId, asOf: Temporal.PlainDate.from("2026-03-31") })
+  .orThrow();
+
+result.entryId; // the revaluation entry, dated 2026-03-31
+result.reversalId; // its reversal, dated 2026-04-01
+result.adjustments; // [{ accountId, currency: "USD", rate: "0.97", adjustment: 500n }]
+```
+
+Consolidation and intercompany eliminations aren't part of this.
+
 ## Periods and the close
 
 `openFiscalYear(organizationId, 2026)` creates twelve monthly periods from
@@ -455,6 +539,9 @@ the balance sheet totals, net income, net tax and the trial balance on a page.
 | `ACCOUNTING_SOURCE_INVALID`       | no installed block books this source type                                      |
 | `ACCOUNTING_DIMENSION_INVALID`    | a line names a dimension or value that doesn't exist or is archived            |
 | `ACCOUNTING_FX_RATE_MISSING`      | no exchange rate on or before the entry date                                   |
+| `ACCOUNTING_FX_ACCOUNT_MISSING`   | no account plays the `fx_gain` or `fx_loss` role an exchange difference needs  |
+| `ACCOUNTING_FX_FEED`              | the rate feed couldn't be read or its rates couldn't be stored                 |
+| `ACCOUNTING_FX_FEED_MISSING`      | `refreshFxRates` ran without `fxRates` in `createAccounting`                   |
 | `ACCOUNTING_PERIOD_NOT_FOUND`     | no period covers the entry date; open its fiscal year first                    |
 | `ACCOUNTING_PERIOD_CLOSED`        | the date is in a closed period or on or before the lock date                   |
 | `ACCOUNTING_PERIOD_CLOSE_BLOCKED` | the period has blockers such as draft entries                                  |

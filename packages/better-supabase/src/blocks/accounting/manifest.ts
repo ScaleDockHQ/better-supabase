@@ -22,6 +22,15 @@ export const accountingBlock: BlockOf<
   AccountingEvents
 > = defineBlock({
   name: "accounting",
+  schedules: [
+    {
+      name: "fx-rates",
+      cron: "0 17 * * 1-5",
+      runs: "refreshFxRates()",
+      description:
+        "Fetches the day's exchange rates from the configured rate feed into every organization's functional currency.",
+    },
+  ],
   sql: ["accounting"],
   options: { accounting: accountingSqlOptions },
   events: accountingEvents,

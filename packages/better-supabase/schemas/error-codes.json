@@ -79,6 +79,10 @@
     "message": "the debits and credits of the entry differ in the functional currency"
   },
   {
+    "code": "ACCOUNTING_FX_ACCOUNT_MISSING",
+    "message": "no account plays the fx_gain or fx_loss role an exchange difference needs"
+  },
+  {
     "code": "ACCOUNTING_FX_RATE_MISSING",
     "message": "no exchange rate for the currency pair on or before the date"
   },
