@@ -983,8 +983,14 @@
   "/api/contacts/list/route": {
     "raw": 2897447
   },
+  "/api/contracts/[id]/route": {
+    "raw": 2887388
+  },
   "/api/contracts/list/route": {
     "raw": 2900427
+  },
+  "/api/contracts/route": {
+    "raw": 2892768
   },
   "/api/count-plans/list/route": {
     "raw": 2897254
@@ -1055,8 +1061,14 @@
   "/api/inbox/tick/route": {
     "raw": 1609489
   },
+  "/api/incidents/[id]/route": {
+    "raw": 2887393
+  },
   "/api/incidents/list/route": {
     "raw": 2897373
+  },
+  "/api/incidents/route": {
+    "raw": 2892690
   },
   "/api/incoming-webhooks/list/route": {
     "raw": 1421506
@@ -1116,7 +1128,7 @@
     "raw": 2897310
   },
   "/api/mcp/route": {
-    "raw": 2432551
+    "raw": 2437775
   },
   "/api/numbering/list/route": {
     "raw": 1421349
@@ -1126,6 +1138,9 @@
   },
   "/api/onboarding/list/route": {
     "raw": 2908875
+  },
+  "/api/openapi.json/route": {
+    "raw": 116010
   },
   "/api/option-sets/list/route": {
     "raw": 2898963
