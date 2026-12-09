@@ -26,7 +26,7 @@ const COLUMN_NAME = /^[a-z_][a-z0-9_]{0,62}$/;
  * { pipeline: "pipeline_id" } }`. A definition scoped to `pipeline` and one
  * pipeline id applies to the deals whose `pipeline_id` is that id.
  */
-export function subjectScopes(
+function subjectScopes(
   ctx: BlockSqlContext,
   subjects: FieldSubjects,
 ): readonly SubjectScope[] {

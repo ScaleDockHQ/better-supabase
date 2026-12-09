@@ -9,7 +9,7 @@ import { scopesOn } from "./custom-fields-packs.ts";
 import { scopeMatch } from "./custom-fields-scope.ts";
 
 /** The sort names a list that takes custom fields adds. */
-export const FIELD_SORTS = ["field", "fieldNumber"] as const;
+const FIELD_SORTS = ["field", "fieldNumber"] as const;
 
 /** The helpers a list calls to read custom field values (ADR 1326). */
 export const FIELD_LIST_FUNCTIONS = [
