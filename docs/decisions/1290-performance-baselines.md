@@ -1,6 +1,7 @@
 # 1290: Keep performance baselines in one living record
 
-| [1333](1333-gen-api-writes-editable-routes-from-entity-declarations.md)                 | 2026-12-09 | next-build server                      | `gen api` adds five generated routes to the Next.js example (`/api/contracts`, `/api/incidents`, their `[id]` routes and `/api/openapi.json`), and `/api/mcp` grew from 2,432,551 to 2,437,775 raw bytes (0.2 percent) with the generated contract and incident tools.                                                                                    |
+| [1333](1333-gen-api-writes-editable-routes-from-entity-declarations.md) | 2026-12-09 | next-build server | `gen api` adds five generated routes to the Next.js example (`/api/contracts`, `/api/incidents`, their `[id]` routes and `/api/openapi.json`), and `/api/mcp` grew from 2,432,551 to 2,437,775 raw bytes (0.2 percent) with the generated contract and incident tools. |
+
 - Status: accepted (living record)
 - Date: 2026-12-06
 - Absorbs: 0639, 0673, 0674, 0676, 0683, 0684, 0688, 0690, 0710, 0750, 0770,

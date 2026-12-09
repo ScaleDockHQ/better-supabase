@@ -156,15 +156,17 @@ ${userGrant(`${fn("delete_sla_calendar")}(uuid)`)}
   }${
     policyHas("criteria") && rules !== undefined
       ? `-- The columns of a record, as the rule fields' columns name them. Reads the
--- table directly, so only definer code calls it.
+-- table directly, so only definer code calls it. PL/pgSQL binds the subject
+-- tables at call time, so a module installed later can register a subject.
 create or replace function ${fn("sla_subject_row")}(subject_type text, subject_id text)
 returns jsonb
-language sql
+language plpgsql
 stable
 security definer
 set search_path = ''
 as $$
-  select case sla_subject_row.subject_type
+begin
+  return case sla_subject_row.subject_type
 ${registeredSubjects(ctx.subjects, ctx.naming)
   .filter((subject) => subject.tenant !== undefined)
   .map(
@@ -173,7 +175,8 @@ ${registeredSubjects(ctx.subjects, ctx.naming)
   )
   .join("\n")}
     else null::jsonb
-  end
+  end;
+end;
 $$;
 revoke execute on function ${fn("sla_subject_row")}(text, text) from public, anon, authenticated;
 grant execute on function ${fn("sla_subject_row")}(text, text) to service_role;

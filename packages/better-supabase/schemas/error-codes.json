@@ -710,11 +710,11 @@
   },
   {
     "code": "AUTOMATION_FORBIDDEN",
-    "message": "Only the service role syncs rule fields"
+    "message": "Only the service role runs timed rules"
   },
   {
     "code": "AUTOMATION_INVALID",
-    "message": "Every condition and group needs an id"
+    "message": "items must be an array of { id, subject }"
   },
   {
     "code": "AUTOMATION_NOT_DEFAULT",

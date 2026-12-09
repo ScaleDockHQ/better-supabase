@@ -692,7 +692,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block sla@1 managed
--- @bsb-hash sha256:f9ca7e82c91be689d59b5efb6ff443fc38456a51079fd6b58df62b14fbda9842
+-- @bsb-hash sha256:0568d4da7877ab78b5c083e0dded6301320c526de1d1f10c5fd7b2f4e40f9115
 -- Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1053,18 +1053,21 @@ revoke execute on function "better_supabase"."delete_sla_calendar"(uuid) from pu
 grant execute on function "better_supabase"."delete_sla_calendar"(uuid) to authenticated, service_role;
 
 -- The columns of a record, as the rule fields' columns name them. Reads the
--- table directly, so only definer code calls it.
+-- table directly, so only definer code calls it. PL/pgSQL binds the subject
+-- tables at call time, so a module installed later can register a subject.
 create or replace function "better_supabase"."sla_subject_row"(subject_type text, subject_id text)
 returns jsonb
-language sql
+language plpgsql
 stable
 security definer
 set search_path = ''
 as $$
-  select case sla_subject_row.subject_type
+begin
+  return case sla_subject_row.subject_type
 
     else null::jsonb
-  end
+  end;
+end;
 $$;
 revoke execute on function "better_supabase"."sla_subject_row"(text, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."sla_subject_row"(text, text) to service_role;

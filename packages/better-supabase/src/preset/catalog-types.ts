@@ -124,7 +124,7 @@ export interface PresetCatalogManifest {
   >;
   /**
    * How `gen api` calls each entity that declares it (`entities.<key>.api`, ADR
-   * 1327).
+   * 1333).
    */
   readonly entityApis?: Readonly<Record<string, EntityApi>>;
   /**

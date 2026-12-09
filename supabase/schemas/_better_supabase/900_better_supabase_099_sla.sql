@@ -1,6 +1,6 @@
 -- better-supabase module: sla
 -- @bsb-block sla@1 managed
--- @bsb-hash sha256:e07308dae727162b41c4303bf9604c3b13d2cdb99d9b8e938e22d3d4a63d37fc
+-- @bsb-hash sha256:591dfcc13dcea650e1d604dcc0318f2559b5b238bb271190560f4064ab6d515d
 -- Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -414,15 +414,17 @@ revoke execute on function "better_supabase"."delete_sla_calendar"(uuid) from pu
 grant execute on function "better_supabase"."delete_sla_calendar"(uuid) to authenticated, service_role;
 
 -- The columns of a record, as the rule fields' columns name them. Reads the
--- table directly, so only definer code calls it.
+-- table directly, so only definer code calls it. PL/pgSQL binds the subject
+-- tables at call time, so a module installed later can register a subject.
 create or replace function "better_supabase"."sla_subject_row"(subject_type text, subject_id text)
 returns jsonb
-language sql
+language plpgsql
 stable
 security definer
 set search_path = ''
 as $$
-  select case sla_subject_row.subject_type
+begin
+  return case sla_subject_row.subject_type
     when 'message' then (select to_jsonb(s) from "better_supabase"."messages" s where s."id" = (sla_subject_row.subject_id)::uuid)
     when 'conversation' then (select to_jsonb(s) from "better_supabase"."conversations" s where s."id" = (sla_subject_row.subject_id)::uuid)
     when 'channel' then (select to_jsonb(s) from "better_supabase"."channels" s where s."id" = (sla_subject_row.subject_id)::uuid)
@@ -488,7 +490,8 @@ as $$
     when 'project' then (select to_jsonb(s) from "public"."projects" s where s."id" = (sla_subject_row.subject_id)::uuid)
     when 'task' then (select to_jsonb(s) from "public"."tasks" s where s."id" = (sla_subject_row.subject_id)::uuid)
     else null::jsonb
-  end
+  end;
+end;
 $$;
 revoke execute on function "better_supabase"."sla_subject_row"(text, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."sla_subject_row"(text, text) to service_role;
