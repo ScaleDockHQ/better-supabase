@@ -7,36 +7,6 @@ import { OPERATIONS } from "./permissions-model.ts";
 
 const WHERE = "blocks.care-plans.options";
 
-/** The statuses a care plan moves through. */
-export const CARE_PLAN_STATUSES = ["draft", "active", "archived"] as const;
-
-/** The statuses of a problem on a plan. */
-export const CARE_PLAN_PROBLEM_STATUSES = ["active", "resolved"] as const;
-
-/** The statuses of a goal. */
-export const CARE_PLAN_GOAL_STATUSES = [
-  "planned",
-  "in_progress",
-  "achieved",
-  "not_achieved",
-  "canceled",
-] as const;
-
-/** What an action is. */
-export const CARE_PLAN_ACTION_KINDS = [
-  "intervention",
-  "appointment",
-  "task",
-  "measure",
-] as const;
-
-/** The statuses of an action. */
-export const CARE_PLAN_ACTION_STATUSES = [
-  "planned",
-  "active",
-  "ended",
-] as const;
-
 /** The keys the plan reads return next to the extra columns. */
 const PLAN_RESERVED = ["fields", "problems", "evaluations"] as const;
 
