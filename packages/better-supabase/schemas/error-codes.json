@@ -1550,6 +1550,10 @@
     "message": "The exports table has no subject_type and subject_id columns"
   },
   {
+    "code": "DATA_EXPORT_TABLE_FORBIDDEN",
+    "message": "The requester may not export this table"
+  },
+  {
     "code": "DATA_RESTORE_FORBIDDEN",
     "message": "Only the service role restores data"
   },

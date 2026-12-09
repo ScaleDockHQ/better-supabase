@@ -129,6 +129,27 @@ of NDJSON (`{id}/{schema.table}.csv`), with a header row, nested values as
 JSON and text that starts like a formula prefixed with `'`, for customers who
 open exports in a spreadsheet.
 
+`exportRequires` names a read permission per table for organization exports,
+so a member who holds `data_lifecycle.export` but not, for example, the
+permission to see pay still gets an export without the contract tables. Each
+key is `"table"` or `"schema.table"` and must be a table organization exports
+read (unless `autoTables` is on); each value is a permission key. When the
+exporter claims the export, it checks every listed table against the export's
+requester (`requested_by`) in the organization, leaves out the tables they
+lack the key for and returns them as `skipped` next to `tables`.
+`data_export_rows` refuses a left-out table with `DATA_EXPORT_TABLE_FORBIDDEN`, and
+the exporter writes `{id}/skipped.json` (`{ "skipped": [{ "table",
+"permission" }] }`) next to the table files. An export without a requester
+leaves out every listed table. User exports and record exports are not
+affected. It needs an access model that answers for other users
+(`can_user`).
+
+```ts
+options: {
+  exportRequires: { "hr.employee_contracts": "compensation.read" },
+},
+```
+
 Server code calls the `data-lifecycle` instance on `db`, in the caller's organization. With `gen.hooks` set, `better-supabase gen` writes the hooks:
 
 ```ts title="src/lib/supabase/hooks.ts"

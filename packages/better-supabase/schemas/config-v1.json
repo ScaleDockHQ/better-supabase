@@ -6170,7 +6170,8 @@
                 "items": {
                   "type": "string"
                 }
-              }
+              },
+              "exportRequires": {}
             }
           }
         }

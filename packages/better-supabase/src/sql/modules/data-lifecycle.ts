@@ -31,6 +31,7 @@ import {
   disabling,
 } from "./data-lifecycle-entries.ts";
 import { DATA_LIFECYCLE_EVENTS } from "./data-lifecycle-events.ts";
+import { exportRequiresSql } from "./data-lifecycle-requires.ts";
 import {
   RESTORE_CONTRACT,
   restoreSql,
@@ -63,6 +64,7 @@ const NAMES: BlockSqlNames = {
     "anonymize",
     "omitPattern",
     "restoreExclude",
+    "exportRequires",
   ],
   hooks: ["on_organization_purge"],
   tables: {
@@ -255,16 +257,25 @@ function build(ctx: BlockSqlContext): string {
 
   const contents = records ? ctx.table("contents") : "";
 
+  const requires = exportRequiresSql(ctx, {
+    subject: subjectOf,
+    tenant: ce("tenant"),
+    requestedBy: ce("requestedBy"),
+  });
+
+  const readable = (row: string): string =>
+    requires === undefined ? "" : ` and not ${requires.blocked(row, "t.name")}`;
+
   const claimedTables = records
     ? `case when v_row.${ce("subject")}::text = 'record' then ${subjectExportTables(ctx, "v_row")} else (
     select coalesce(jsonb_agg(t.name order by t.name), '[]'::jsonb)
     from ${fn("data_lifecycle_tables")}() t
-    where t.subject = ${subjectOf("v_row")} and t.exported and to_regclass(t.tbl) is not null
+    where t.subject = ${subjectOf("v_row")} and t.exported and to_regclass(t.tbl) is not null${readable("v_row")}
   ) end`
     : `(
     select coalesce(jsonb_agg(t.name order by t.name), '[]'::jsonb)
     from ${fn("data_lifecycle_tables")}() t
-    where t.subject = ${subjectOf("v_row")} and t.exported and to_regclass(t.tbl) is not null
+    where t.subject = ${subjectOf("v_row")} and t.exported and to_regclass(t.tbl) is not null${readable("v_row")}
   )`;
 
   const forgetContents = records
@@ -469,7 +480,7 @@ begin
   if v_row.${ce("id")} is null then
     return null;
   end if;
-  return ${exportJson("v_row")} || jsonb_build_object('tables', ${claimedTables});
+  return ${exportJson("v_row")} || jsonb_build_object('tables', ${claimedTables}${requires === undefined ? "" : `, 'skipped', ${requires.skipped("v_row", `${fn("data_lifecycle_tables")}()`)}`});
 end;
 $$;
 
@@ -499,7 +510,7 @@ begin
   where t.subject = ${subjectOf("v_row")} and t.name = data_export_rows.table_name and t.exported;
   if v_table.tbl is null or to_regclass(v_table.tbl) is null then
     ${raise("The export has no table %", "22023", "DATA_EXPORT_TABLE", "data_export_rows.table_name")}
-  end if;
+  end if;${requires === undefined ? "" : requires.refuse("v_row", "v_table.name")}
   select pg_catalog.format_type(a.atttypid, a.atttypmod) into v_type
   from pg_catalog.pg_attribute a
   where a.attrelid = to_regclass(v_table.tbl) and a.attname = v_table.col and not a.attisdropped;

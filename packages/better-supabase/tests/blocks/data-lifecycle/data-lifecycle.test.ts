@@ -392,6 +392,34 @@ describe("createDataExporter", () => {
     ]);
   });
 
+  it("lists the tables the export left out in skipped.json", async () => {
+    const skipped = [
+      { table: "hr.contracts", permission: "compensation.read" },
+    ];
+
+    const { transport } = fakeTransport({
+      claim_data_export: { ...claimed, tables: ["public.empty"], skipped },
+      data_export_rows: () => ({ rows: [], after: null }),
+      complete_data_export: (args: Record<string, unknown>) =>
+        exportRow({ files: args["files"] }),
+    });
+
+    const storage = fakeStorage();
+
+    const done = await createDataExporter({
+      transport,
+      storage: storage.storage,
+    })
+      .run({ exportId: "x1" })
+      .orThrow();
+
+    expect(done.files).toEqual(["x1/public.empty.ndjson", "x1/skipped.json"]);
+    const uploads = storage.calls.filter(([method]) => method === "upload");
+    expect(JSON.parse(await (uploads[1]![3] as Blob).text())).toEqual({
+      skipped,
+    });
+  });
+
   it("exports tables in parallel up to concurrency and keeps their order", async () => {
     const tables = Array.from({ length: 9 }, (_, index) => `public.t${index}`);
 

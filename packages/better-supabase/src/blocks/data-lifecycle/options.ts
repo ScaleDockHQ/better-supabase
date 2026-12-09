@@ -18,6 +18,14 @@ export type DataLifecycleSqlOptions = {
    * billing, usage and key blocks are always left out.
    */
   readonly restoreExclude?: readonly string[];
+  /**
+   * Read permissions organization exports check per table: `{ "schema.table":
+   * "permission key" }`. An export leaves out a table whose key its requester
+   * (`requested_by`) doesn't hold in the organization, and an export without a
+   * requester leaves out every table listed here. The exporter writes the
+   * tables it left out to `skipped.json`.
+   */
+  readonly exportRequires?: Readonly<Record<string, string>>;
 };
 
 export const dataLifecycleSqlOptions: BlockOptionsSchema<DataLifecycleSqlOptions> =
@@ -31,4 +39,5 @@ export const dataLifecycleSqlOptions: BlockOptionsSchema<DataLifecycleSqlOptions
     anonymize: option.unknown(),
     omitPattern: option.unknown(),
     restoreExclude: option.strings(),
+    exportRequires: option.unknown<Readonly<Record<string, string>>>(),
   });
