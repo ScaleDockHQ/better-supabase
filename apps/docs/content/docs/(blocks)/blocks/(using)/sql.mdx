@@ -1999,10 +1999,12 @@ Before 0.103.1 the record types a block registers, such as `calendar_event`,
 provider named one. The blocks that check a record type through the registry
 (custom fields, subjects, relations, approvals, pipelines) then checked
 `calendar.read` while the calendar block itself checked the provider's key.
-From 0.103.1 those record types resolve each key as the block's own SQL does:
-the block's `permissions` entry, then the provider's `actionKeys.blocks`, then
-the block's default. A config that names the key renders the same SQL as
-before, and BS251 lists the functions whose key changes.
+From 0.103.1 those record types resolve each key most specific first: the
+block's `permissions` entry, then the provider's
+`actionKeys.recordTypes.<type>`, then its `actionKeys.blocks.<block>`, then the
+block's default. Before 0.103.1 the provider's `actionKeys.recordTypes` entry
+for a block's record type was ignored. A config that names the key renders the
+same SQL as before, and BS251 lists the functions whose key changes.
 
 ## Existing triggers
 

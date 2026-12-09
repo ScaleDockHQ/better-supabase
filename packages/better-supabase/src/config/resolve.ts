@@ -537,7 +537,7 @@ export function resolveConfig(
       blocks.blockNames,
       blocks.blocks,
       config.sql?.tenantColumn,
-      config.authorization?.actionKeys?.blocks,
+      config.authorization?.actionKeys,
     ),
     sql: {
       ...(config.sql?.workflow === undefined

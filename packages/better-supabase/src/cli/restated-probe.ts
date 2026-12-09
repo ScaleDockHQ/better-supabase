@@ -271,7 +271,7 @@ function patched(
           name,
           blocks,
           config.sql.tenantColumn,
-          config.authorization?.actionKeys?.blocks,
+          config.authorization?.actionKeys,
         ),
       ).filter(([type]) => Object.hasOwn(config.subjects, type)),
     ),

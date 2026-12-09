@@ -88,3 +88,68 @@ describe("the subjects a block registers", () => {
     expect(registrySql(named)).not.toBe(registrySql(plain));
   });
 });
+
+describe("the order of a block record type's keys", () => {
+  const contacts = (
+    actionKeys: Record<string, unknown>,
+    permissions: Record<string, string> = {},
+  ): ResolvedConfig =>
+    resolveConfig(
+      {
+        blocks: {
+          contacts: { permissions },
+          relations: { on: ["person", "company"] },
+          subjects: {},
+        },
+        // SAFETY: only the provider fields the subject keys read are set.
+        authorization: {
+          apiVersion: 1,
+          name: "stub",
+          functions: {},
+          actionKeys,
+        },
+      } as never,
+      "/project",
+    );
+
+  const read = (config: ResolvedConfig, type: string) =>
+    config.subjects[type]?.permissions?.["read"];
+
+  const BOTH = {
+    blocks: { contacts: { read: "contacts.view" } },
+    recordTypes: { person: { read: "people.view" } },
+  };
+
+  it("takes the app's block entry first", () => {
+    const config = contacts(BOTH, { read: "crm.see" });
+
+    expect(read(config, "person")).toBe("crm.see");
+    expect(read(config, "company")).toBe("crm.see");
+  });
+
+  it("takes the provider's record type key over its block key", () => {
+    const config = contacts(BOTH);
+
+    expect(read(config, "person")).toBe("people.view");
+    expect(read(config, "company")).toBe("contacts.view");
+
+    const sql = registrySql(config);
+
+    expect(sql).toContain("'people.view'");
+    expect(sql).toContain("'contacts.view'");
+  });
+
+  it("takes the provider's block key without a record type key", () => {
+    const config = contacts({ blocks: BOTH.blocks });
+
+    expect(read(config, "person")).toBe("contacts.view");
+    expect(registrySql(config)).not.toContain("'people.view'");
+  });
+
+  it("takes the block's default without any", () => {
+    const config = contacts({});
+
+    expect(read(config, "person")).toBe("contacts.read");
+    expect(registrySql(config)).toContain("'contacts.read'");
+  });
+});

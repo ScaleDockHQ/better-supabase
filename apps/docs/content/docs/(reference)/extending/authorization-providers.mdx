@@ -1087,6 +1087,21 @@ over the provider's.
 
 Doctor reports a config value equal to the provider's (BS427).
 
+A permission key resolves most specific first:
+
+1. the key the app writes in its own config, on the record type
+   (`recordTypes.<type>.permissions`) or on the block
+   (`blocks.<name>.permissions`);
+2. the provider's `actionKeys.recordTypes.<type>.<action>`;
+3. the provider's `actionKeys.blocks.<block>.<action>`;
+4. the block's default.
+
+The record type's key (2) beats the block's key (3). A provider can therefore
+key one record type a block registers, such as `calendar_event`, apart from the
+block action, and the block's other record types keep the block key. Before
+0.103.1 a provider's `actionKeys.recordTypes` entry for a block's record type
+was ignored, and the block's key applied.
+
 `tables` says which tables every caller with the same permissions in a tenant
 reads alike. `share: "tenant"` lets `bsb.durableCached` and `bsb.remote` with
 `share: "tenant"` keep one entry for those callers; `share: "row"` (or no

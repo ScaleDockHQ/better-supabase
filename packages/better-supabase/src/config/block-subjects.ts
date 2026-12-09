@@ -172,20 +172,64 @@ export function blockEntities(
   });
 }
 
-/** The provider's keys for block actions (`authorization.actionKeys.blocks`). */
-export type BlockActionKeys = AuthorizationActionKeys["blocks"];
+/**
+ * Where a block record type's permission key comes from, most specific first:
+ * the app's `blocks.<name>.permissions` entry, the provider's
+ * `actionKeys.recordTypes.<type>`, the provider's `actionKeys.blocks.<name>`,
+ * then the block's default.
+ */
+export type SubjectKeySource = "config" | "recordType" | "block" | "default";
+
+/** One block record type with the source of each of its permission keys. */
+interface BlockSubject {
+  readonly entry: SubjectConfig;
+  readonly sources: Readonly<Record<string, SubjectKeySource>>;
+}
 
 /**
  * The subjects one installed block registers, keyed by renamed entity. Each
- * action's key resolves as `ctx.namedKey` does: the block's own `permissions`
- * entry, then the provider's `actionKeys.blocks`, then the block's default.
+ * action's key resolves in one place, most specific first: the block's own
+ * `permissions` entry, the provider's `actionKeys.recordTypes.<type>.<action>`,
+ * the provider's `actionKeys.blocks.<block>.<action>`, then the block's
+ * default. The record type's key beats the block's.
  */
 export function subjectsOf(
   module: string,
   blocks: AnyBlocksConfig,
   tenantColumn?: string,
-  actionKeys?: BlockActionKeys,
+  actionKeys?: AuthorizationActionKeys,
 ): Readonly<Record<string, SubjectConfig>> {
+  return Object.fromEntries(
+    Object.entries(blockSubjects(module, blocks, tenantColumn, actionKeys)).map(
+      ([type, { entry }]) => [type, entry],
+    ),
+  );
+}
+
+/**
+ * The source of each permission key of every record type the installed blocks
+ * register, by type and action, for `config actions`.
+ */
+export function blockSubjectKeySources(
+  blockNames: readonly string[],
+  blocks: AnyBlocksConfig,
+  actionKeys?: AuthorizationActionKeys,
+): Readonly<Record<string, Readonly<Record<string, SubjectKeySource>>>> {
+  return Object.fromEntries(
+    withRequired(blockNames).flatMap((module) =>
+      Object.entries(blockSubjects(module, blocks, undefined, actionKeys)).map(
+        ([type, { sources }]) => [type, sources],
+      ),
+    ),
+  );
+}
+
+function blockSubjects(
+  module: string,
+  blocks: AnyBlocksConfig,
+  tenantColumn: string | undefined,
+  actionKeys: AuthorizationActionKeys | undefined,
+): Readonly<Record<string, BlockSubject>> {
   const entities = CATALOG.get(module)?.entities;
   const names = catalogNames(module);
   const config = resolveBlock(blocks[module]);
@@ -200,12 +244,32 @@ export function subjectsOf(
 
   const resolved = resolveNames(module, names, blocks);
 
-  const key = (action: string): string =>
-    config.permissions[action] ??
-    actionKeys?.[module]?.[action] ??
-    resolved.entityNaming.rename(
-      entities.keys[action] ?? `${module}.${action}`,
-    );
+  const keyOf = (
+    type: string,
+    action: string,
+    blockAction: string,
+  ): readonly [string, SubjectKeySource] => {
+    const app = config.permissions[blockAction];
+    const recordType = actionKeys?.recordTypes?.[type]?.[action];
+    const block = actionKeys?.blocks?.[module]?.[blockAction];
+
+    if (app !== undefined) {
+      return [app, "config"];
+    }
+
+    if (recordType !== undefined) {
+      return [recordType, "recordType"];
+    }
+
+    return block === undefined
+      ? [
+          resolved.entityNaming.rename(
+            entities.keys[blockAction] ?? `${module}.${blockAction}`,
+          ),
+          "default",
+        ]
+      : [block, "block"];
+  };
 
   return Object.fromEntries(
     Object.values(resolved.entities).flatMap((entity) => {
@@ -248,18 +312,23 @@ export function subjectsOf(
 
       const url = entity.url ?? subject.url;
 
+      const type = entity.to.singular;
+
+      const keys = Object.fromEntries(
+        Object.entries(subject.permissions).map(
+          ([action, blockAction]) =>
+            [action, keyOf(type, action, blockAction)] as const,
+        ),
+      );
+
       const entry: SubjectConfig = {
         table: name.includes(".") ? name : `${config.schema}.${name}`,
         idType: "uuid",
         tenant: column("tenant"),
         title: titled(subject.title),
-        permissions: {
-          read: key(subject.permissions.read),
-          write: key(subject.permissions.write),
-          ...(subject.permissions.upload === undefined
-            ? {}
-            : { upload: key(subject.permissions.upload) }),
-        },
+        permissions: Object.fromEntries(
+          Object.entries(keys).map(([action, [key]]) => [action, key]),
+        ),
         ...(subject.deletedAt === undefined
           ? {}
           : { deletedAt: column(subject.deletedAt) }),
@@ -300,7 +369,11 @@ export function subjectsOf(
         ...entity.subjectSettings,
       };
 
-      return [[entity.to.singular, entry]];
+      const sources = Object.fromEntries(
+        Object.entries(keys).map(([action, [, source]]) => [action, source]),
+      );
+
+      return [[type, { entry, sources }]];
     }),
   );
 }
@@ -323,7 +396,7 @@ export function withBlockSubjects(
   blockNames: readonly string[],
   blocks: AnyBlocksConfig,
   tenantColumn?: string,
-  actionKeys?: BlockActionKeys,
+  actionKeys?: AuthorizationActionKeys,
 ): SubjectsConfig {
   const merged: Record<string, SubjectConfig> = {};
 
