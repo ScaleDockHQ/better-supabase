@@ -254,7 +254,7 @@ export function foreignRecordTests(suite: ForeignRecordsSuite): void {
 
     const rendered = renderBlocks(suite.blocks, suite.layout);
 
-    // PGlite has neither btree_gist nor pg_jsonschema, so their extensions, and
+    // PGlite has no btree_gist, pg_jsonschema or pgmq, so their extensions, and
     // the gist exclusions and indexes over uuid columns that need btree_gist,
     // are left out. The checks under test don't depend on them.
     const schema = rendered
@@ -262,7 +262,7 @@ export function foreignRecordTests(suite: ForeignRecordsSuite): void {
       .map((file) =>
         file.contents
           .replaceAll(
-            /^create extension[^;]*(?:btree_gist|pg_jsonschema)[^;]*;$/gimu,
+            /^create extension[^;]*(?:btree_gist|pg_jsonschema|pgmq)[^;]*;$/gimu,
             "",
           )
           .replaceAll(
@@ -282,7 +282,7 @@ export function foreignRecordTests(suite: ForeignRecordsSuite): void {
       .filter((file) => file.kind === "data")
       .map((file) =>
         file.contents.replaceAll(
-          /^create extension[^;]*(?:btree_gist|pg_jsonschema)[^;]*;$/gimu,
+          /^create extension[^;]*(?:btree_gist|pg_jsonschema|pgmq)[^;]*;$/gimu,
           "",
         ),
       );

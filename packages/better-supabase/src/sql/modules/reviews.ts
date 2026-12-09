@@ -8,6 +8,7 @@ import type {
 import type { BlockSqlDefinition } from "../module-types.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
+import { recordGuard } from "../record-guard.ts";
 import {
   extraFieldsArg,
   extraFieldsJson,
@@ -399,12 +400,28 @@ function build(ctx: BlockSqlContext): string {
 
   const claims = ctx.installed("notifications") ? "\n  v_claims text;" : "";
 
+  // A caller sees a review as get_review and review_queue show it: its
+  // author, a moderator, or anyone who reads the subject once it's published.
+  const hidden = (missing: string): string =>
+    recordGuard({
+      scope: ctx.scope,
+      tenant: `v_row.${r("tenant")}`,
+      read: {
+        test: (tenant) =>
+          `(coalesce(v_row.${r("author")} = auth.uid(), false) or ${ctx.can("tenant", tenant, manage)} or (v_row.${r("status")} = 'published' and ${readable}(${tenant}, v_row.${r("subjectType")}, v_row.${r("subjectId")})))`,
+      },
+      missing,
+      forbidden: missing,
+      service: SERVICE_CALLER,
+    });
+
   const getForManage = (
     fnName: string,
   ): string => `select * into v_row from ${reviews} x where x.${r("id")} = ${fnName}.review_id for update;
   if not found then
     ${notFound}
   end if;
+  ${hidden(notFound)}
   if not (${SERVICE_CALLER} or ${ctx.can("tenant", `v_row.${r("tenant")}`, manage)}) then
     ${forbidden("not allowed to moderate reviews")}
   end if;`;
@@ -600,6 +617,7 @@ begin
   if not found then
     return false;
   end if;
+  ${hidden("return false;")}
   v_mine := v_row.${r("author")} = auth.uid();
   if not (coalesce(v_mine, false) or ${SERVICE_CALLER} or ${ctx.can("tenant", `v_row.${r("tenant")}`, manage)}) then
     ${forbidden("not allowed to delete this review")}

@@ -1,6 +1,7 @@
 import type { ExtraColumn, BlockSqlContext } from "../context.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { recordGuard } from "../record-guard.ts";
 import { fail, SERVICE_CALLER, withExtraFields } from "../shared.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
@@ -61,6 +62,17 @@ export interface PostsSql {
   readonly forbidden: (message: string) => string;
   readonly postMissing: string;
   readonly boardMissing: string;
+  /**
+   * Answers as `boardMissing` for a caller who can't read board row `row`, as
+   * the boards' select policy decides.
+   */
+  readonly hideBoard: (row: string) => string;
+  /**
+   * Answers as `missing` (`postMissing` by default) for a caller who can't read
+   * post row `row`, as the posts' select policy decides: a reader sees visible
+   * posts, their own and, with the moderate key, every post.
+   */
+  readonly hidePost: (row: string, missing?: string) => string;
   readonly boardJson: (row: string) => string;
   readonly postJson: (row: string) => string;
   /**
@@ -111,6 +123,11 @@ export function postsSql(ctx: BlockSqlContext): PostsSql {
   const post = (row: string, column: string, missing = "null"): string =>
     hasPost(column) ? `${row}.${p(column)}` : missing;
 
+  const read = ctx.permission("read", keys.read);
+  const moderate = ctx.permission("moderate", keys.moderate);
+  const postMissing = fail("POST_NOT_FOUND", "no such post", "P0002");
+  const boardMissing = fail("POST_BOARD_NOT_FOUND", "no such board", "P0002");
+
   return {
     fn: (name) => ctx.fn(name),
     b,
@@ -126,16 +143,37 @@ export function postsSql(ctx: BlockSqlContext): PostsSql {
     mode: modeOf(ctx),
     maxBody: maxBodyOf(ctx),
     extras,
-    read: ctx.permission("read", keys.read),
+    read,
     write: ctx.permission("write", keys.write),
-    moderate: ctx.permission("moderate", keys.moderate),
+    moderate,
     manage: ctx.permission("manage", keys.manage),
     allowed: (tenant, permission) =>
       `(${SERVICE_CALLER} or (${tenant} is not null and ${ctx.can("tenant", tenant, permission)}))`,
     invalid: (message) => fail("POST_INVALID", message, "22023"),
     forbidden: (message) => fail("POST_FORBIDDEN", message),
-    postMissing: fail("POST_NOT_FOUND", "no such post", "P0002"),
-    boardMissing: fail("POST_BOARD_NOT_FOUND", "no such board", "P0002"),
+    postMissing,
+    boardMissing,
+    hideBoard: (row) =>
+      recordGuard({
+        scope: ctx.scope,
+        tenant: `${row}.${b("tenant")}`,
+        read,
+        missing: boardMissing,
+        forbidden: boardMissing,
+        service: SERVICE_CALLER,
+      }),
+    hidePost: (row, missing = postMissing) =>
+      recordGuard({
+        scope: ctx.scope,
+        tenant: `${row}.${p("tenant")}`,
+        read: {
+          test: (tenant) =>
+            `(${ctx.can("tenant", tenant, read)} and (${row}.${p("moderation")} = 'visible' or coalesce(${row}.${p("author")} = (select auth.uid()), false) or ${ctx.can("tenant", tenant, moderate)}))`,
+        },
+        missing,
+        forbidden: missing,
+        service: SERVICE_CALLER,
+      }),
     boardJson: (row) =>
       `jsonb_build_object('id', ${row}.${b("id")}, 'organizationId', ${row}.${b("tenant")}, 'key', ${row}.${b("key")}, 'name', ${row}.${b("name")}, 'description', ${board(row, "description")}, 'kind', ${row}.${b("kind")}, 'archivedAt', ${board(row, "archivedAt")}, 'createdBy', ${board(row, "createdBy")}, 'createdAt', ${row}.${b("createdAt")}, 'updatedAt', ${board(row, "updatedAt", `${row}.${b("createdAt")}`)})`,
     postJson: (row) =>

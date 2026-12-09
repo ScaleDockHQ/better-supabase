@@ -13,6 +13,7 @@ import {
 } from "../../core/operations.ts";
 import { sqlString } from "../../core/template.ts";
 import { link } from "../links.ts";
+import { recordGuard } from "../record-guard.ts";
 import { fail, SERVICE_CALLER } from "../shared.ts";
 import { messagingSql } from "./messaging-names.ts";
 import { moduleOperations } from "./permissions-model.ts";
@@ -623,3 +624,56 @@ export const forbidden = (what: string): string =>
 
 export const missing = (what: string, hint: string): string =>
   fail(hint, `${what} not found`, "P0002");
+
+/**
+ * Answers `missing` unless the caller may read the record of organization
+ * `tenant`: staff with the read key, or whoever `also` admits, as the select
+ * policies decide. The action check comes after.
+ */
+export function hidden(
+  q: InboxSql,
+  tenant: string,
+  missingSql: string,
+  also?: string,
+): string {
+  return recordGuard({
+    scope: q.ctx.scope,
+    tenant,
+    read: {
+      test: (id) =>
+        also === undefined
+          ? q.can(id, "read")
+          : `(${q.can(id, "read")} or ${also})`,
+    },
+    missing: missingSql,
+    forbidden: missingSql,
+    service: q.service,
+  });
+}
+
+/**
+ * The hide of a conversation loaded into `row`: staff read it, and so does the
+ * signed-in contact it belongs to (`inbox_conversations`' select policy).
+ */
+export function conversationHidden(q: InboxSql, row = "v_conv"): string {
+  const cv = q.cols("conversations");
+  const { people } = q;
+
+  return hidden(
+    q,
+    `${row}.${cv("tenant")}`,
+    missing("conversation", "CONVERSATION_NOT_FOUND"),
+    `exists (select 1 from ${people.t} p where p.${people.c("id")} = ${row}.${cv("contact")} and p.${people.c("user")} = (select auth.uid()))`,
+  );
+}
+
+/**
+ * Whether the caller sees the message loaded into `row`, a row of the messaging
+ * core's messages: a note shows to staff only, a message also to the
+ * conversation's contact, as the details' select policy decides.
+ */
+export function messageSeen(q: InboxSql, row = "v_msg"): string {
+  const cm = q.core.cols("messages");
+
+  return `(case when ${row}.${cm("kind")} = 'note' then ${q.fn("inbox_note_readable")}(${row}.${cm("conversation")}) else ${q.fn("inbox_conversation_allowed")}(${row}.${cm("conversation")}::text) end)`;
+}

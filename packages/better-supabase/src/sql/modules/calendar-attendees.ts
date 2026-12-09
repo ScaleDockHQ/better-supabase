@@ -7,6 +7,7 @@ import { RESPONSES, ROLES } from "./calendar-rows.ts";
 function anyAttendeeFunctions(
   ctx: BlockSqlContext,
   writesEvent: (event: string, tenant: string) => string,
+  seesEvent: (event: string, tenant: string) => string,
 ): string {
   const events = ctx.table("events");
   const attendees = ctx.table("attendees");
@@ -110,7 +111,7 @@ declare
   v_tenant ${ctx.idType};
 begin
   select ${e("tenant")} into v_tenant from ${events} where ${e("id")} = delete_calendar_attendee.event_id;
-  if not found then
+  if not found or not ${seesEvent("delete_calendar_attendee.event_id", "v_tenant")} then
     ${fail("CALENDAR_EVENT_NOT_FOUND", "event not found", "P0002")}
   end if;
   if not ${writesEvent("delete_calendar_attendee.event_id", "v_tenant")} then
@@ -152,7 +153,7 @@ begin
     ${fail("CALENDAR_ATTENDEE_INVALID", "an attendee needs a userId, an email or a subjectType and subjectId", "22023")}
   end if;
   select ${e("tenant")} into v_tenant from ${events} where ${e("id")} = set_calendar_attendee.event_id;
-  if not found then
+  if not found or not ${seesEvent("set_calendar_attendee.event_id", "v_tenant")} then
     ${fail("CALENDAR_EVENT_NOT_FOUND", "event not found", "P0002")}
   end if;
   if not ${writesEvent("set_calendar_attendee.event_id", "v_tenant")} then
@@ -208,7 +209,10 @@ begin
   from ${attendees} t
   join ${events} x on x.${e("id")} = t.${a("event")}
   where t.${a("id")} = delete_calendar_attendee.attendee_id;
-  if not found then
+  -- An attendee row is seen by a reader of its event and by the attendee.
+  if not found or not (${seesEvent("v_event", "v_tenant")} or exists (
+    select 1 from ${attendees} where ${a("id")} = delete_calendar_attendee.attendee_id and ${a("user")} = auth.uid()
+  )) then
     ${fail("CALENDAR_ATTENDEE_NOT_FOUND", "attendee not found", "P0002")}
   end if;
   if not ${writesEvent("v_event", "v_tenant")} then
@@ -245,16 +249,22 @@ ${userGrant(`${fn("respond_calendar_event")}(uuid, text)`)}
 `;
 }
 
+/**
+ * The attendee functions. `seesEvent` is what the events select policy lets the
+ * caller read: a caller who can't read the event gets the answer of an event
+ * that doesn't exist, and only then does `writesEvent` refuse a reader.
+ */
 export function attendeesSql(
   ctx: BlockSqlContext,
   writesEvent: (event: string, tenant: string) => string,
+  seesEvent: (event: string, tenant: string) => string,
 ): string {
   if (!ctx.hasTable("attendees")) {
     return "";
   }
 
   if (calendarFeatures(ctx).anyAttendee) {
-    return anyAttendeeFunctions(ctx, writesEvent);
+    return anyAttendeeFunctions(ctx, writesEvent, seesEvent);
   }
 
   const events = ctx.table("events");
@@ -278,7 +288,7 @@ begin
     ${fail("CALENDAR_ROLE_INVALID", "role must be chair, required, optional or non-participant", "22023")}
   end if;
   select ${e("tenant")} into v_tenant from ${events} where ${e("id")} = set_calendar_attendee.event_id;
-  if not found then
+  if not found or not ${seesEvent("set_calendar_attendee.event_id", "v_tenant")} then
     ${fail("CALENDAR_EVENT_NOT_FOUND", "event not found", "P0002")}
   end if;
   if not ${writesEvent("set_calendar_attendee.event_id", "v_tenant")} then
@@ -304,7 +314,7 @@ declare
   v_tenant ${ctx.idType};
 begin
   select ${e("tenant")} into v_tenant from ${events} where ${e("id")} = delete_calendar_attendee.event_id;
-  if not found then
+  if not found or not ${seesEvent("delete_calendar_attendee.event_id", "v_tenant")} then
     ${fail("CALENDAR_EVENT_NOT_FOUND", "event not found", "P0002")}
   end if;
   if not ${writesEvent("delete_calendar_attendee.event_id", "v_tenant")} then

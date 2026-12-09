@@ -134,9 +134,9 @@ select is(
 );
 select throws_ok(
   $$select better_supabase.moderate(current_setting('test.item')::uuid, 'restore')$$,
-  '42501',
+  'P0002',
   null,
-  'another organization can''t moderate'
+  'another organization can''t moderate, which answers as missing'
 );
 
 select * from finish();
