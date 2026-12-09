@@ -205,9 +205,7 @@ begin
   if not found then
     ${periodNotFound}
   end if;
-  if not ${allowed(`v_period.${p("tenant")}`, sql.close)} then
-    ${sql.forbidden("ACCOUNTING_PERIOD", "not allowed to close accounting periods")}
-  end if;
+  ${sql.hidden(`v_period.${p("tenant")}`, periodNotFound, "ACCOUNTING_PERIOD", sql.close, "not allowed to close accounting periods")}
   if v_period.${p("status")} in ('closed', 'locked') then
     return ${json.period("v_period")};
   end if;
@@ -259,9 +257,7 @@ begin
   if not found then
     ${periodNotFound}
   end if;
-  if not ${allowed(`v_period.${p("tenant")}`, sql.close)} then
-    ${sql.forbidden("ACCOUNTING_PERIOD", "not allowed to reopen accounting periods")}
-  end if;
+  ${sql.hidden(`v_period.${p("tenant")}`, periodNotFound, "ACCOUNTING_PERIOD", sql.close, "not allowed to reopen accounting periods")}
   if nullif(trim(reopen_accounting_period.reason), '') is null then
     ${sql.invalid("ACCOUNTING_PERIOD", "reopening a period needs a reason")}
   end if;
@@ -301,9 +297,7 @@ begin
   if not found then
     ${periodNotFound}
   end if;
-  if not ${allowed(`v_period.${p("tenant")}`, sql.close)} then
-    ${sql.forbidden("ACCOUNTING_PERIOD", "not allowed to lock accounting periods")}
-  end if;
+  ${sql.hidden(`v_period.${p("tenant")}`, periodNotFound, "ACCOUNTING_PERIOD", sql.close, "not allowed to lock accounting periods")}
   if v_period.${p("status")} = 'locked' then
     return ${json.period("v_period")};
   end if;
@@ -334,9 +328,7 @@ begin
   if not found then
     ${periodNotFound}
   end if;
-  if not ${allowed(`v_period.${p("tenant")}`, sql.close)} then
-    ${sql.forbidden("ACCOUNTING_PERIOD", "not allowed to unlock accounting periods")}
-  end if;
+  ${sql.hidden(`v_period.${p("tenant")}`, periodNotFound, "ACCOUNTING_PERIOD", sql.close, "not allowed to unlock accounting periods")}
   if nullif(trim(unlock_accounting_period.reason), '') is null then
     ${sql.invalid("ACCOUNTING_PERIOD", "unlocking a period needs a reason")}
   end if;

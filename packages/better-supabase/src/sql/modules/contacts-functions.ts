@@ -18,6 +18,7 @@ import {
 } from "../shared.ts";
 import { recordMergeFunction } from "../subject-merge-sql.ts";
 import { watchSql } from "../watch-sql.ts";
+import { partyGuard } from "./contacts-guard.ts";
 import { identityMergeMoves } from "./contacts-identities.ts";
 import { personMergeMoves } from "./contacts-inbox.ts";
 import { roleJson, termsChecks } from "./contacts-roles.ts";
@@ -379,7 +380,7 @@ begin
   if v_tenant is null then
     return false;
   end if;
-  ${guard(names.scope, `v_tenant`, names.write, "PARTY_FORBIDDEN")}
+  ${partyGuard(names, "v_tenant", "return false;", names.write)}
   begin
     update ${t(spec.table)} x set ${col("archivedAt")} = case when ${name}.archived then coalesce(x.${col("archivedAt")}, now()) end, ${col("updatedAt")} = now()
     where x.${col("id")} = ${name}.id;
@@ -415,6 +416,7 @@ function mergeFunction(
     table: spec.table,
     guard: (tenant) =>
       guard(names.scope, tenant, names.manage, "PARTY_FORBIDDEN"),
+    hidden: (tenant, missing) => partyGuard(names, tenant, missing, names.read),
     notFound: ["PARTY_NOT_FOUND", `${kind} not found`],
     invalid: [
       "PARTY_MERGE_INVALID",
@@ -696,7 +698,7 @@ begin${
   if v_tenant is null then
     ${fail("PARTY_NOT_FOUND", "company or person not found in one organization", "P0002")}
   end if;
-  ${guard(names.scope, "v_tenant", names.write, "PARTY_FORBIDDEN")}
+  ${partyGuard(names, "v_tenant", fail("PARTY_NOT_FOUND", "company or person not found in one organization", "P0002"), names.write)}
   if coalesce(set_company_person.is_primary, false) then
     update ${t("links")} l set ${li("isPrimary")} = false
     where l.${li("company")} = set_company_person.company and l.${li("person")} <> set_company_person.person and l.${li("isPrimary")};
@@ -732,7 +734,7 @@ begin
   if v_tenant is null then
     return false;
   end if;
-  ${guard(names.scope, "v_tenant", names.write, "PARTY_FORBIDDEN")}
+  ${partyGuard(names, "v_tenant", "return false;", names.write)}
   delete from ${t("links")} l where l.${li("company")} = delete_company_person.company and l.${li("person")} = delete_company_person.person;
   ${ctx.record({
     type: "company.person_unlinked",

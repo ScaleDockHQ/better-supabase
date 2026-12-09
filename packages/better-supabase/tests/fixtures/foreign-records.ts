@@ -1,0 +1,232 @@
+import { afterAll, beforeAll, expect, it } from "vitest";
+
+import type { PgliteConnection } from "../../src/lite/runtime.ts";
+import type { BlockSqlLayout } from "../../src/sql/module-types.ts";
+
+import { getLite, migrateLite } from "../../src/lite/runtime.ts";
+import { renderBlocks } from "../../src/sql/render.ts";
+
+/** The organization the outsider holds every permission in. */
+const TENANT = "11111111-1111-4111-8111-111111111111";
+
+/** The organization whose records the suites look up. */
+export const OTHER = "22222222-2222-4222-8222-222222222222";
+
+const OUTSIDER = "00000000-0000-4000-8000-0000000000a1";
+
+/** The user who holds only the suite's read permission, in `OTHER`. */
+export const READER = "00000000-0000-4000-8000-0000000000b1";
+
+/** Migrating and seeding PGlite in process takes several seconds, once per file. */
+export const BOOT = { timeout: 120_000 };
+
+/** What a block's suite renders, seeds and calls. */
+export interface ForeignRecordsSuite {
+  readonly blocks: readonly string[];
+  readonly layout?: BlockSqlLayout;
+  /** SQL that runs before the rendered schema, such as tables a subject names. */
+  readonly prelude?: string;
+  /** PL/pgSQL declarations for `setup`. */
+  readonly declare?: string;
+  /**
+   * PL/pgSQL that runs as the service role and inserts one record of each kind
+   * in `OTHER` into `public.foreign_ids (kind, id)`.
+   */
+  readonly setup: string;
+  /** The permission the reader holds in `OTHER`. */
+  readonly read: string;
+  /**
+   * The calls per record kind. `$id` is the record's id, and `$<kind>` the id
+   * of another seeded kind.
+   */
+  readonly calls: Readonly<Record<string, readonly string[]>>;
+  /** Functions that return for a missing id instead of raising. */
+  readonly returns?: ReadonlySet<string>;
+  /** Functions a reader may call, which the forbidden check skips. */
+  readonly reads?: ReadonlySet<string>;
+  /** The answer a reader without the write permission gets, as a LIKE pattern. */
+  readonly forbidden: string;
+}
+
+// The outsider holds every permission in the first organization and none in the
+// other; the reader holds the suite's read permission in the other one only.
+const stub = (
+  read: string,
+): string => `create or replace function better_supabase.member_can(member uuid, tenant uuid, permission text)
+returns boolean language sql stable as $$
+  select (member = '${OUTSIDER}' and tenant = '${TENANT}')
+    or (member = '${READER}' and tenant = '${OTHER}' and permission = '${read}')
+$$;
+
+-- What a call answers: its SQLSTATE, hint and message, or that it returned.
+create function public.answer(call text) returns text language plpgsql as $$
+declare
+  v_state text;
+  v_hint text;
+  v_message text;
+begin
+  execute 'select ' || call;
+  return 'returned';
+exception when others then
+  get stacked diagnostics v_state = returned_sqlstate, v_hint = pg_exception_hint, v_message = message_text;
+  return v_state || ' ' || coalesce(v_hint, '') || ' ' || v_message;
+end $$;
+
+create table public.foreign_ids (kind text primary key, id uuid not null);`;
+
+const ROLES = `do $$ begin
+  if not exists (select 1 from pg_roles where rolname = 'supabase_auth_admin') then
+    create role supabase_auth_admin;
+  end if;
+end $$;`;
+
+const signIn = (user: string): string => `
+  perform set_config('request.jwt.claims', json_build_object('role', 'authenticated', 'sub', '${user}')::text, true);
+  perform set_config('request.jwt.claim.role', 'authenticated', true);
+  perform set_config('request.jwt.claim.sub', '${user}', true);`;
+
+const nameOf = (call: string): string => call.slice(0, call.indexOf("("));
+
+const foreignId = (kind: string): string =>
+  `(select id from public.foreign_ids where kind = '${kind}')`;
+
+/**
+ * `call` as text for `answer`, with record id SQL `id` and the other kinds
+ * bound.
+ */
+const bind = (call: string, id: string): string =>
+  `better_supabase.${call
+    .replaceAll("'", "''")
+    .replaceAll("$id", `''' || ${id} || '''::uuid`)
+    .replaceAll(
+      /\$(\w+)/gu,
+      (_, kind: string) => `''' || ${foreignId(kind)} || '''::uuid`,
+    )}`;
+
+const asUser = (user: string, checks: readonly string[]): string => `do $$
+declare
+  v_foreign text;
+  v_missing text;
+  v_answer text;
+begin
+${signIn(user)}
+${checks.join("\n")}
+end $$;`;
+
+/**
+ * Registers, in the calling `describe` (give it `BOOT`), the tests that another
+ * organization's record answers like an id that doesn't exist, and that a
+ * reader without the write permission gets `suite.forbidden`.
+ */
+export function foreignRecordTests(suite: ForeignRecordsSuite): void {
+  const returns = suite.returns ?? new Set<string>();
+  const reads = suite.reads ?? new Set<string>();
+
+  const hides = (kind: string, call: string): string => `
+  v_foreign := public.answer('${bind(call, foreignId(kind))}');
+  v_missing := public.answer('${bind(call, "gen_random_uuid()")}');
+  if v_foreign is distinct from v_missing
+      or v_missing not like '${returns.has(nameOf(call)) ? "returned" : "P0002 %_NOT_FOUND %"}' then
+    raise exception '${nameOf(call)}: another organization''s ${kind} answered "%", a missing one "%"', v_foreign, v_missing;
+  end if;`;
+
+  const forbids = (kind: string, call: string): string => `
+  v_answer := public.answer('${bind(call, foreignId(kind))}');
+  if v_answer not like '${suite.forbidden}' then
+    raise exception '${nameOf(call)}: a reader got "%"', v_answer;
+  end if;`;
+
+  let connection: PgliteConnection | undefined;
+
+  const run = async (sql: string): Promise<void> => {
+    await connection?.driver.exec(sql);
+  };
+
+  beforeAll(async () => {
+    const lite = await getLite();
+
+    if (!lite) {
+      throw new Error("@supabase/lite is a devDependency of these tests");
+    }
+
+    connection = await lite.createPgliteConnection();
+    await new lite.App({
+      connection,
+      auth: {
+        enabled: true,
+        jwt_secret: "x".repeat(32),
+        publishable_key: "sb_publishable_test",
+        secret_key: "sb_secret_test",
+      },
+    }).init();
+
+    const rendered = renderBlocks(suite.blocks, suite.layout);
+
+    const schema = rendered
+      .filter((file) => file.kind === "schema")
+      .map((file) =>
+        file.contents.replaceAll(
+          /^create extension[^;]*btree_gist[^;]*;$/gimu,
+          "",
+        ),
+      );
+
+    await migrateLite(connection, [
+      `${ROLES}\n${suite.prelude ?? ""}`,
+      ...schema,
+    ]);
+
+    const data = rendered
+      .filter((file) => file.kind === "data")
+      .map((file) => file.contents);
+
+    const setup = `do $$
+declare
+${suite.declare ?? ""}
+begin
+  perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+  perform set_config('request.jwt.claim.role', 'service_role', true);
+${suite.setup}
+end $$;`;
+
+    for (const sql of [...data, stub(suite.read), setup]) {
+      await connection.driver.exec(sql);
+    }
+  }, BOOT.timeout);
+
+  afterAll(async () => {
+    await connection?.close();
+  });
+
+  const kinds = Object.entries(suite.calls);
+
+  it.each(kinds)(
+    "answers a caller who can't read the organization's %s as if it didn't exist",
+    async (kind, calls) => {
+      await run(
+        asUser(
+          OUTSIDER,
+          calls.map((call) => hides(kind, call)),
+        ),
+      );
+
+      expect(connection).toBeDefined();
+    },
+  );
+
+  it.each(kinds)(
+    "refuses a reader without the write permission on a %s",
+    async (kind, calls) => {
+      await run(
+        asUser(
+          READER,
+          calls
+            .filter((call) => !reads.has(nameOf(call)))
+            .map((call) => forbids(kind, call)),
+        ),
+      );
+
+      expect(connection).toBeDefined();
+    },
+  );
+}

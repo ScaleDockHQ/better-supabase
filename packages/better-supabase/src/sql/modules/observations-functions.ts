@@ -1,6 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { recordGuard } from "../record-guard.ts";
 import {
   extraFieldsArg,
   extraFieldsJson,
@@ -101,6 +102,17 @@ export interface ObservationChecks {
   readonly subject: (tenant: string, type: string, id: string) => string;
   readonly forbidden: (message: string) => string;
   readonly invalid: (message: string) => string;
+  /**
+   * The guard after a lookup by id: a caller who can't read observations in
+   * `tenant` gets `missing`, and one without `permission` gets
+   * `OBSERVATION_FORBIDDEN` with `message`.
+   */
+  readonly hidden: (
+    tenant: string,
+    missing: string,
+    permission: string,
+    message: string,
+  ) => string;
 }
 
 export function observationChecks(ctx: BlockSqlContext): ObservationChecks {
@@ -111,6 +123,16 @@ export function observationChecks(ctx: BlockSqlContext): ObservationChecks {
       `(case when ${SERVICE_CALLER} then coalesce(${subjectTenant(ctx, type, id)} = ${tenant}::text, false) else ${subjectInTenant(ctx, type, id, tenant)} end)`,
     forbidden: (message) => fail("OBSERVATION_FORBIDDEN", message),
     invalid: (message) => fail("OBSERVATION_INVALID", message, "22023"),
+    hidden: (tenant, missing, permission, message) =>
+      recordGuard({
+        scope: ctx.scope,
+        tenant,
+        read: ctx.permission("read", moduleOperations("observations").read),
+        write: permission,
+        missing,
+        forbidden: fail("OBSERVATION_FORBIDDEN", message),
+        service: SERVICE_CALLER,
+      }),
   };
 }
 
@@ -471,7 +493,9 @@ export function observationFunctions(ctx: BlockSqlContext): string {
   const recordPermission = ctx.permission("record", permissions.record);
   const extras = ctx.extraColumns("observations", OBSERVATION_RESERVED);
   const extra = extraFieldsArg(extras);
-  const { allowed, subject, forbidden, invalid } = observationChecks(ctx);
+
+  const { allowed, subject, forbidden, invalid, hidden } =
+    observationChecks(ctx);
 
   const definitionInvalid = (message: string): string =>
     fail("OBSERVATION_DEFINITION_INVALID", message, "22023");
@@ -716,12 +740,10 @@ begin
   if not found then
     ${definitionNotFound}
   end if;
-  if v_row.${d("tenant")} is null then
-    if not ${SERVICE_CALLER} then
-      ${forbidden("only the service role archives system definitions")}
-    end if;
-  elsif not ${allowed(`v_row.${d("tenant")}`, manage)} then
-    ${forbidden("not allowed to manage observation definitions")}
+  if v_row.${d("tenant")} is not null then
+    ${hidden(`v_row.${d("tenant")}`, definitionNotFound, manage, "not allowed to manage observation definitions")}
+  elsif not ${SERVICE_CALLER} then
+    ${forbidden("only the service role archives system definitions")}
   end if;
   if v_row.${d("archivedAt")} is null then
     update ${definitions} x set ${d("archivedAt")} = now()${touch}
@@ -749,12 +771,10 @@ begin
   if not found then
     ${definitionNotFound}
   end if;
-  if v_row.${d("tenant")} is null then
-    if not ${SERVICE_CALLER} then
-      ${forbidden("only the service role restores system definitions")}
-    end if;
-  elsif not ${allowed(`v_row.${d("tenant")}`, manage)} then
-    ${forbidden("not allowed to manage observation definitions")}
+  if v_row.${d("tenant")} is not null then
+    ${hidden(`v_row.${d("tenant")}`, definitionNotFound, manage, "not allowed to manage observation definitions")}
+  elsif not ${SERVICE_CALLER} then
+    ${forbidden("only the service role restores system definitions")}
   end if;
   if v_row.${d("archivedAt")} is not null then
     update ${definitions} x set ${d("archivedAt")} = null${touch}
@@ -898,6 +918,7 @@ begin
   if not found then
     ${notFound}
   end if;
+  ${hidden(`v_old.${o("tenant")}`, notFound, recordPermission, "not allowed to amend this observation")}
   if not (${allowed(`v_old.${o("tenant")}`, recordPermission)} and ${subject(`v_old.${o("tenant")}`, `v_old.${o("subjectType")}`, `v_old.${o("subjectId")}`)}) then
     ${forbidden("not allowed to amend this observation")}
   end if;
@@ -940,6 +961,7 @@ begin
   if not found then
     ${notFound}
   end if;
+  ${hidden(`v_row.${o("tenant")}`, notFound, recordPermission, "not allowed to correct this observation")}
   if not (${allowed(`v_row.${o("tenant")}`, recordPermission)} and ${subject(`v_row.${o("tenant")}`, `v_row.${o("subjectType")}`, `v_row.${o("subjectId")}`)}) then
     ${forbidden("not allowed to correct this observation")}
   end if;

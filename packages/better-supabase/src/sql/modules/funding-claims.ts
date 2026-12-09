@@ -10,6 +10,7 @@ import {
   claimJson,
   claimRecord,
   FORMAT_PATTERN,
+  fundingGuard,
   fundingKeys,
   lineJson,
   sqlList,
@@ -171,9 +172,7 @@ export function fundingClaimFunctions(ctx: BlockSqlContext): string {
   if not found then
     ${claimNotFound}
   end if;
-  if not ${allowed(`v_claim.${c("tenant")}`, claim)} then
-    ${forbidden("not allowed to claim funding")}
-  end if;`;
+  ${fundingGuard(ctx, `v_claim.${c("tenant")}`, claimNotFound, claim, fail("FUNDING_FORBIDDEN", "not allowed to claim funding"))}`;
 
   const invoice = invoicesClaims(ctx) ? invoiceFunction(ctx) : "";
 
@@ -269,9 +268,7 @@ begin
   if not found then
     ${claimNotFound}
   end if;
-  if not ${allowed(`v_claim.${c("tenant")}`, read)} then
-    ${forbidden("not allowed to read funding claims")}
-  end if;
+  ${fundingGuard(ctx, `v_claim.${c("tenant")}`, claimNotFound, read)}
   return ${claimBody("v_claim")};
 end;
 $$;
@@ -462,8 +459,6 @@ function invoiceFunction(ctx: BlockSqlContext): string {
     ? `, ${c("updatedAt")} = now()`
     : "";
 
-  const allowed = `(${SERVICE_CALLER} or ${ctx.can("tenant", `v_claim.${c("tenant")}`, claim)})`;
-
   return `
 -- Invoices the funder for the accepted lines of a claim, through
 -- create_invoice: one invoice line per claim line at the product rate. attrs
@@ -485,9 +480,7 @@ begin
   if not found then
     ${fail("FUNDING_CLAIM_NOT_FOUND", "funding claim not found", "P0002")}
   end if;
-  if not ${allowed} then
-    ${fail("FUNDING_FORBIDDEN", "not allowed to claim funding")}
-  end if;
+  ${fundingGuard(ctx, `v_claim.${c("tenant")}`, fail("FUNDING_CLAIM_NOT_FOUND", "funding claim not found", "P0002"), claim, fail("FUNDING_FORBIDDEN", "not allowed to claim funding"))}
   if v_claim.${c("status")} not in ('accepted', 'partially_accepted') then
     ${fail("FUNDING_CLAIM_STATUS_INVALID", "only a claim the funder accepted is invoiced", "22023")}
   end if;${ctx.has("claims", "archivedAt") ? `\n  if v_claim.${c("archivedAt")} is not null then\n    ${fail("FUNDING_CLAIM_STATUS_INVALID", "restore the archived claim before invoicing it", "22023")}\n  end if;` : ""}

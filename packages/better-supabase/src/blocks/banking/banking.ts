@@ -22,11 +22,9 @@ import type { FilterQuery } from "../../list/filter-query.ts";
 import type {
   BATCH_ITEM_STATUSES,
   BATCH_STATUSES,
-} from "../../sql/modules/banking-batches.ts";
-import type {
   MATCH_TARGETS,
   TRANSACTION_STATUSES,
-} from "../../sql/modules/banking-sql.ts";
+} from "../../sql/modules/banking-statuses.ts";
 import type { BlockOptions } from "../shared.ts";
 import type { BankFeed } from "./feed.ts";
 import type { BankReads } from "./reads.ts";

@@ -1,6 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { recordGuard } from "../record-guard.ts";
 import { fail, SERVICE_CALLER } from "../shared.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
@@ -343,6 +344,18 @@ export interface AccountingSql {
   readonly allowed: (tenant: string, permission: string) => string;
   /** A `raise` with `<ENTITY>_FORBIDDEN`. */
   readonly forbidden: (entity: string, message: string) => string;
+  /**
+   * The guard after a lookup by id: a caller who can't read accounting in
+   * `tenant` gets `missing`, and one without `permission` gets
+   * `<ENTITY>_FORBIDDEN` with `message`.
+   */
+  readonly hidden: (
+    tenant: string,
+    missing: string,
+    entity: string,
+    permission: string,
+    message: string,
+  ) => string;
   readonly invalid: (entity: string, message: string) => string;
   readonly notFound: (entity: string, message: string) => string;
 }
@@ -350,8 +363,10 @@ export interface AccountingSql {
 export function accountingSql(ctx: BlockSqlContext): AccountingSql {
   const permissions = moduleOperations("accounting");
 
+  const read = ctx.permission("read", permissions.read);
+
   return {
-    read: ctx.permission("read", permissions.read),
+    read,
     write: ctx.permission("write", permissions.write),
     post: ctx.permission("post", permissions.post),
     close: ctx.permission("close", permissions.close),
@@ -359,6 +374,16 @@ export function accountingSql(ctx: BlockSqlContext): AccountingSql {
     allowed: (tenant, permission) =>
       `(${SERVICE_CALLER} or ${ctx.can("tenant", tenant, permission)})`,
     forbidden: (entity, message) => fail(`${entity}_FORBIDDEN`, message),
+    hidden: (tenant, missing, entity, permission, message) =>
+      recordGuard({
+        scope: ctx.scope,
+        tenant,
+        read,
+        write: permission,
+        missing,
+        forbidden: fail(`${entity}_FORBIDDEN`, message),
+        service: SERVICE_CALLER,
+      }),
     invalid: (entity, message) => fail(`${entity}_INVALID`, message, "22023"),
     notFound: (entity, message) =>
       fail(`${entity}_NOT_FOUND`, message, "P0002"),

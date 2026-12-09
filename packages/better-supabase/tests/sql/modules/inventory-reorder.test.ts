@@ -1,9 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import type { PgliteConnection } from "../../../src/lite/runtime.ts";
 import type { BlockSqlLayout } from "../../../src/sql/module-types.ts";
 
+import { getLite, migrateLite } from "../../../src/lite/runtime.ts";
 import { renderBlocks } from "../../../src/sql/render.ts";
-import { liteStack } from "../../../src/testing/lite.ts";
 
 const sqlOf = (layout: BlockSqlLayout = {}): string =>
   renderBlocks(["catalog", "inventory", "outbox"], layout)
@@ -151,12 +152,68 @@ const ROLES = `do $$ begin
   end if;
 end $$;`;
 
-/** Lite migrates and seeds PGlite in process; booting takes a second or more. */
-const BOOT = { timeout: 60_000 };
+/** An organization only the summed-stock test uses, so its counts stay its own. */
+const SOLO = "33333333-3333-4333-8333-333333333333";
 
-describe("variant-wide reorder permissions in Postgres", BOOT, () => {
+/**
+ * Lite migrates and seeds PGlite in process; booting takes a second or more, so
+ * the tests share one database, booted before them.
+ */
+const BOOT = { timeout: 120_000 };
+
+/** A PGlite database with the variant-wide inventory migrated and seeded. */
+async function boot(): Promise<PgliteConnection> {
+  const lite = await getLite();
+
+  if (!lite) {
+    throw new Error("@supabase/lite is a devDependency of these tests");
+  }
+
+  const connection = await lite.createPgliteConnection();
+
+  await new lite.App({
+    connection,
+    auth: {
+      enabled: true,
+      jwt_secret: "x".repeat(32),
+      publishable_key: "sb_publishable_test",
+      secret_key: "sb_secret_test",
+    },
+  }).init();
+
+  const files = renderBlocks(["catalog", "inventory", "outbox"], variantWide);
+
+  await migrateLite(connection, [
+    ROLES,
+    ...files
+      .filter((file) => file.kind === "schema")
+      .map((file) =>
+        file.contents.replaceAll(
+          /^create extension[^;]*btree_gist[^;]*;$/gimu,
+          "",
+        ),
+      ),
+  ]);
+
+  for (const file of files.filter((entry) => entry.kind === "data")) {
+    await connection.driver.exec(file.contents);
+  }
+
+  return connection;
+}
+
+describe("variant-wide reorder settings in Postgres", BOOT, () => {
+  let connection: PgliteConnection | undefined;
+
+  beforeAll(async () => {
+    connection = await boot();
+  }, BOOT.timeout);
+
+  afterAll(async () => {
+    await connection?.close();
+  });
+
   it("refuses a caller without inventory.manage and a caller of another tenant", async () => {
-    const files = renderBlocks(["catalog", "inventory", "outbox"], variantWide);
     const other = "22222222-2222-4222-8222-222222222222";
 
     // The permissions model is stubbed: the manager holds inventory.manage in
@@ -203,36 +260,13 @@ begin
   end if;
 end $$;`;
 
-    await using stack = await liteStack({
-      driver: "pglite",
-      migrations: [
-        ROLES,
-        ...files
-          .filter((file) => file.kind === "schema")
-          .map((file) =>
-            file.contents.replaceAll(
-              /^create extension[^;]*btree_gist[^;]*;$/gimu,
-              "",
-            ),
-          ),
-      ],
-      seed: [
-        ...files
-          .filter((file) => file.kind === "data")
-          .map((file) => file.contents),
-        stub,
-        check,
-      ],
-    });
+    await connection?.driver.exec(stub);
+    await connection?.driver.exec(check);
 
-    expect(stack.url).not.toBe("");
+    expect(connection).toBeDefined();
   });
-});
 
-describe("variant-wide reorder settings in Postgres", BOOT, () => {
   it("compares the setting with stock summed over the locations", async () => {
-    const files = renderBlocks(["catalog", "inventory", "outbox"], variantWide);
-
     const check = `do $$
 declare
   v_product uuid;
@@ -244,23 +278,23 @@ declare
 begin
   perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
   perform set_config('request.jwt.claim.role', 'service_role', true);
-  v_product := (better_supabase.upsert_product('${TENANT}', null, 'Tee', null, null, 'physical') ->> 'id')::uuid;
+  v_product := (better_supabase.upsert_product('${SOLO}', null, 'Tee', null, null, 'physical') ->> 'id')::uuid;
   v_variant := (better_supabase.upsert_variant(v_product, null, 'TEE', '{}'::uuid[], null, null, null, true, false) ->> 'id')::uuid;
-  v_warehouse := (better_supabase.upsert_location('${TENANT}', null, 'WH', 'Warehouse', 'warehouse') ->> 'id')::uuid;
-  v_store := (better_supabase.upsert_location('${TENANT}', null, 'ST', 'Store', 'store') ->> 'id')::uuid;
+  v_warehouse := (better_supabase.upsert_location('${SOLO}', null, 'WH', 'Warehouse', 'warehouse') ->> 'id')::uuid;
+  v_store := (better_supabase.upsert_location('${SOLO}', null, 'ST', 'Store', 'store') ->> 'id')::uuid;
   perform better_supabase.adjust_stock(v_variant, v_warehouse, 8, 'receipt', null);
   perform better_supabase.adjust_stock(v_variant, v_store, 6, 'receipt', null);
   perform better_supabase.set_reorder_point(v_variant, null, 10);
   perform better_supabase.set_reorder_quantity(v_variant, null, 20);
   -- The warehouse keeps its own point, which decides only its own level.
   perform better_supabase.set_reorder_point(v_variant, v_warehouse, 2);
-  v_overview := better_supabase.inventory_overview('${TENANT}');
+  v_overview := better_supabase.inventory_overview('${SOLO}');
   if (v_overview ->> 'lowVariantCount')::integer <> 0 then
     raise exception 'low at 14 of 10: %', v_overview;
   end if;
   -- 9 left over both locations: the variant is low, the warehouse level is not.
   perform better_supabase.adjust_stock(v_variant, v_store, -5, 'damage', null);
-  v_overview := better_supabase.inventory_overview('${TENANT}');
+  v_overview := better_supabase.inventory_overview('${SOLO}');
   v_row := v_overview -> 'lowVariants' -> 0;
   if (v_overview ->> 'lowVariantCount')::integer <> 1 or (v_overview ->> 'lowStockCount')::integer <> 0
     or (v_row ->> 'available')::numeric <> 9 or (v_row ->> 'suggestedQuantity')::numeric <> 20 then
@@ -276,44 +310,25 @@ begin
       where e.type = 'stock.reorder_point_reached' and not e.payload ? 'locationId') <> 1 then
     raise exception 'second variant event';
   end if;
-  v_row := better_supabase.page_stock_variants('${TENANT}') -> 'items' -> 0;
+  v_row := better_supabase.page_stock_variants('${SOLO}') -> 'items' -> 0;
   if v_row ->> 'status' <> 'low' or (v_row ->> 'reorderPoint')::numeric <> 10 then
     raise exception 'variant page %', v_row;
   end if;
   perform better_supabase.set_reorder_point(v_variant, null, null);
-  if (better_supabase.inventory_overview('${TENANT}') ->> 'lowVariantCount')::integer <> 0 then
+  if (better_supabase.inventory_overview('${SOLO}') ->> 'lowVariantCount')::integer <> 0 then
     raise exception 'cleared point still low';
   end if;
   -- A level without a maximum suggests its reorder quantity.
   perform better_supabase.set_reorder_quantity(v_variant, v_warehouse, 7);
   perform better_supabase.adjust_stock(v_variant, v_warehouse, -6, 'damage', null);
-  v_row := better_supabase.inventory_overview('${TENANT}') -> 'lowStock' -> 0;
+  v_row := better_supabase.inventory_overview('${SOLO}') -> 'lowStock' -> 0;
   if (v_row ->> 'suggestedQuantity')::numeric <> 7 then
     raise exception 'level suggestion %', v_row;
   end if;
 end $$;`;
 
-    await using stack = await liteStack({
-      driver: "pglite",
-      migrations: [
-        ROLES,
-        ...files
-          .filter((file) => file.kind === "schema")
-          .map((file) =>
-            file.contents.replaceAll(
-              /^create extension[^;]*btree_gist[^;]*;$/gimu,
-              "",
-            ),
-          ),
-      ],
-      seed: [
-        ...files
-          .filter((file) => file.kind === "data")
-          .map((file) => file.contents),
-        check,
-      ],
-    });
+    await connection?.driver.exec(check);
 
-    expect(stack.url).not.toBe("");
+    expect(connection).toBeDefined();
   });
 });

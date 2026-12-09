@@ -27,7 +27,7 @@ import {
   CARE_PLAN_GOAL_STATUSES,
   CARE_PLAN_PROBLEM_STATUSES,
   CARE_PLAN_STATUSES,
-} from "../../sql/modules/care-plans-sql.ts";
+} from "../../sql/modules/care-plans-statuses.ts";
 import {
   applyTemporal,
   blockCall,

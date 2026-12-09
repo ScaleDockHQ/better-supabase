@@ -10,6 +10,7 @@ import type { BlockSqlDefinition } from "../module-types.ts";
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import { filterAny, listBody, listDeclare } from "../list-template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { recordGuard } from "../record-guard.ts";
 import {
   fail,
   lockTable,
@@ -23,15 +24,6 @@ import { OPERATIONS } from "./permissions-model.ts";
 import { byEmployee, entryEnded, entryLive } from "./time-entries-owner.ts";
 
 const WHERE = "blocks.payroll-export.options";
-
-/** Where a payroll run stands: `exported` locks its lines. */
-export const PAYROLL_RUN_STATUSES = ["draft", "exported"] as const;
-
-/** What a payroll line counts. */
-export const PAYROLL_LINE_KINDS = ["worked", "leave", "scheduled"] as const;
-
-/** The unit of a payroll line's quantity. */
-export const PAYROLL_LINE_UNITS = ["hours", "days"] as const;
 
 /** The blocks a run can read lines from. */
 const PAYROLL_SOURCES = ["time-entries", "leave", "shifts"] as const;
@@ -425,9 +417,7 @@ function build(ctx: BlockSqlContext): string {
   if not found then
     ${missing}
   end if;
-  if not ${allowed(`v_run.${r("tenant")}`, permission)} then
-    ${forbidden}
-  end if;`;
+  ${recordGuard({ scope: ctx.scope, tenant: `v_run.${r("tenant")}`, read, write: permission, missing, forbidden, service: SERVICE_CALLER })}`;
 
   const draftOnly = (action: string): string => `
   if v_run.${r("status")} <> 'draft' then

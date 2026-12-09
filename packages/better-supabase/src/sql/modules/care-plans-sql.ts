@@ -1,40 +1,11 @@
 import type { BlockSqlContext, ExtraColumn } from "../context.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { recordGuard } from "../record-guard.ts";
 import { extraFieldsJson, fail, SERVICE_CALLER } from "../shared.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 
 const WHERE = "blocks.care-plans.options";
-
-/** The statuses a care plan moves through. */
-export const CARE_PLAN_STATUSES = ["draft", "active", "archived"] as const;
-
-/** The statuses of a problem on a plan. */
-export const CARE_PLAN_PROBLEM_STATUSES = ["active", "resolved"] as const;
-
-/** The statuses of a goal. */
-export const CARE_PLAN_GOAL_STATUSES = [
-  "planned",
-  "in_progress",
-  "achieved",
-  "not_achieved",
-  "canceled",
-] as const;
-
-/** What an action is. */
-export const CARE_PLAN_ACTION_KINDS = [
-  "intervention",
-  "appointment",
-  "task",
-  "measure",
-] as const;
-
-/** The statuses of an action. */
-export const CARE_PLAN_ACTION_STATUSES = [
-  "planned",
-  "active",
-  "ended",
-] as const;
 
 /** The keys the plan reads return next to the extra columns. */
 const PLAN_RESERVED = ["fields", "problems", "evaluations"] as const;
@@ -123,6 +94,21 @@ export interface CarePlansSql {
    * or a guest's read grant on the client when `options.guestRead` is on.
    */
   readonly visible: (row: string) => string;
+  /**
+   * The guard after a lookup by id: a caller who can't read care plans in
+   * `tenant` gets `missing`, and one without `permission` gets
+   * `CARE_PLAN_FORBIDDEN` with `message`.
+   */
+  readonly hidden: (
+    tenant: string,
+    missing: string,
+    permission: string,
+    message: string,
+  ) => string;
+  /** The answer for an action id that doesn't exist. */
+  readonly actionMissing: string;
+  /** The answer for a problem id that doesn't exist. */
+  readonly problemMissing: string;
   readonly invalid: (message: string) => string;
   readonly forbidden: (message: string) => string;
   readonly missing: string;
@@ -229,6 +215,26 @@ export function carePlansSql(ctx: BlockSqlContext): CarePlansSql {
     canClient,
     clientReadable,
     visible,
+    hidden: (tenant, missing, permission, message) =>
+      recordGuard({
+        scope: ctx.scope,
+        tenant,
+        read,
+        write: permission,
+        missing,
+        forbidden: fail("CARE_PLAN_FORBIDDEN", message),
+        service: SERVICE_CALLER,
+      }),
+    actionMissing: fail(
+      "CARE_PLAN_NOT_FOUND",
+      "no such action on a care plan",
+      "P0002",
+    ),
+    problemMissing: fail(
+      "CARE_PLAN_NOT_FOUND",
+      "no such problem on a care plan",
+      "P0002",
+    ),
     invalid: (message) => fail("CARE_PLAN_INVALID", message, "22023"),
     forbidden: (message) => fail("CARE_PLAN_FORBIDDEN", message),
     missing: fail("CARE_PLAN_NOT_FOUND", "no such care plan", "P0002"),

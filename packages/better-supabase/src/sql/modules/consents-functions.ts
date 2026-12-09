@@ -170,12 +170,10 @@ begin
   if not found then
     ${q.purposeMissing}
   end if;
-  if v_row.${p("tenant")} is null then
-    if not ${SERVICE_CALLER} then
-      ${q.forbidden("only the service role archives a system purpose")}
-    end if;
-  elsif not ${q.allowed(`v_row.${p("tenant")}`, q.manage)} then
-    ${q.forbidden("not allowed to manage consent purposes")}
+  if v_row.${p("tenant")} is not null then
+    ${q.purposeGuard(`v_row.${p("tenant")}`, q.purposeMissing, q.manage, "not allowed to manage consent purposes")}
+  elsif not ${SERVICE_CALLER} then
+    ${q.forbidden("only the service role archives a system purpose")}
   end if;
   if v_row.${p("archivedAt")} is not null then
     return ${purposeJson("v_row")};
@@ -205,12 +203,10 @@ begin
   if not found then
     ${q.purposeMissing}
   end if;
-  if v_row.${p("tenant")} is null then
-    if not ${SERVICE_CALLER} then
-      ${q.forbidden("only the service role restores a system purpose")}
-    end if;
-  elsif not ${q.allowed(`v_row.${p("tenant")}`, q.manage)} then
-    ${q.forbidden("not allowed to manage consent purposes")}
+  if v_row.${p("tenant")} is not null then
+    ${q.purposeGuard(`v_row.${p("tenant")}`, q.purposeMissing, q.manage, "not allowed to manage consent purposes")}
+  elsif not ${SERVICE_CALLER} then
+    ${q.forbidden("only the service role restores a system purpose")}
   end if;
   if v_row.${p("archivedAt")} is null then
     return ${purposeJson("v_row")};
@@ -287,8 +283,8 @@ begin
   if not found then
     ${fail("CONSENT_PURPOSE_NOT_FOUND", "consent purpose not found", "P0002")}
   end if;
-  if not (${SERVICE_CALLER} or v_row.${p("tenant")} is null or v_row.${p("tenant")} in (select ${ctx.scope.members()})) then
-    ${q.forbidden("not a member of this organization")}
+  if v_row.${p("tenant")} is not null then
+    ${q.purposeGuard(`v_row.${p("tenant")}`, fail("CONSENT_PURPOSE_NOT_FOUND", "consent purpose not found", "P0002"))}
   end if;
   return ${purposeJson("v_row")};
 end;

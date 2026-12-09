@@ -82,7 +82,6 @@ export function accountingEntryFunctions(ctx: BlockSqlContext): string {
   const fn = (name: string): string => ctx.fn(name);
   const idType = ctx.idType;
   const sql = accountingSql(ctx);
-  const { allowed } = sql;
   const extras = ctx.extraColumns("entries", ENTRY_RESERVED);
   const extra = extraFieldsArg(extras);
 
@@ -278,9 +277,7 @@ begin
   if not found then
     ${sql.notFound("ACCOUNTING_JOURNAL", "journal not found")}
   end if;
-  if not ${allowed(`v_journal.${j("tenant")}`, sql.write)} then
-    ${sql.forbidden("ACCOUNTING_ENTRY", "not allowed to write accounting entries")}
-  end if;
+  ${sql.hidden(`v_journal.${j("tenant")}`, sql.notFound("ACCOUNTING_JOURNAL", "journal not found"), "ACCOUNTING_ENTRY", sql.write, "not allowed to write accounting entries")}
   ${requireSettings(ctx, `v_journal.${j("tenant")}`)}
   if upsert_accounting_entry.entry_date is null then
     ${invalid("an entry needs a date")}
@@ -426,9 +423,7 @@ begin
   if not found then
     ${entryNotFound}
   end if;
-  if not ${allowed(`v_row.${e("tenant")}`, sql.post)} then
-    ${sql.forbidden("ACCOUNTING_ENTRY", "not allowed to post accounting entries")}
-  end if;
+  ${sql.hidden(`v_row.${e("tenant")}`, entryNotFound, "ACCOUNTING_ENTRY", sql.post, "not allowed to post accounting entries")}
   v_row := ${fn("accounting_post")}(v_row.${e("id")});
   return ${entryJson(ctx, "v_row", true)};
 end;
@@ -493,9 +488,7 @@ begin
   if not found then
     ${entryNotFound}
   end if;
-  if not ${allowed(`v_row.${e("tenant")}`, sql.post)} then
-    ${sql.forbidden("ACCOUNTING_ENTRY", "not allowed to post accounting entries")}
-  end if;
+  ${sql.hidden(`v_row.${e("tenant")}`, entryNotFound, "ACCOUNTING_ENTRY", sql.post, "not allowed to post accounting entries")}
   v_row := ${fn("accounting_reverse")}(v_row.${e("id")}, reverse_accounting_entry.entry_date);
   return ${entryJson(ctx, "v_row", true)};
 end;
@@ -517,9 +510,7 @@ begin
   if not found then
     ${entryNotFound}
   end if;
-  if not ${allowed(`v_row.${e("tenant")}`, sql.write)} then
-    ${sql.forbidden("ACCOUNTING_ENTRY", "not allowed to write accounting entries")}
-  end if;
+  ${sql.hidden(`v_row.${e("tenant")}`, entryNotFound, "ACCOUNTING_ENTRY", sql.write, "not allowed to write accounting entries")}
   if v_row.${e("status")} <> 'draft' then
     ${posted}
   end if;

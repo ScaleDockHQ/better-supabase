@@ -13,8 +13,8 @@ import {
   linked,
   optionalCurrency,
   primaryPerOrganization,
-  STATEMENT_FORMATS,
 } from "./banking-sql.ts";
+import { STATEMENT_FORMATS } from "./banking-statuses.ts";
 
 const list = (values: readonly string[]): string =>
   values.map((value) => `'${value}'`).join(", ");
@@ -168,9 +168,7 @@ export function bankingFunctions(ctx: BlockSqlContext): string {
   if not found then
     ${q.accountMissing}
   end if;
-  if not ${q.allowed(`v_account.${a("tenant")}`, permission)} then
-    ${q.forbidden("not allowed to do this with bank accounts")}
-  end if;`;
+  ${q.hidden(`v_account.${a("tenant")}`, q.accountMissing, permission, "not allowed to do this with bank accounts")}`;
 
   const ledgerBalance = accounting
     ? (() => {
@@ -531,9 +529,7 @@ begin
   if not found then
     return null;
   end if;
-  if not ${q.allowed(`v_row.${t("tenant")}`, q.read)} then
-    ${q.forbidden("not allowed to read bank transactions")}
-  end if;
+  ${q.hidden(`v_row.${t("tenant")}`, "return null;", q.read)}
   return ${q.transactionJson("v_row")};
 end;
 $$;

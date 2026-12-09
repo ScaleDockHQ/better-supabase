@@ -34,12 +34,10 @@ const approvalRequired = (message: string): string =>
 const getAction = (q: CarePlansSql, id: string, permission: string): string => `
   select * into v_row from ${q.actions} w where w.${q.a("id")} = ${id} for update;
   if not found then
-    ${fail("CARE_PLAN_NOT_FOUND", "no such action on a care plan", "P0002")}
+    ${q.actionMissing}
   end if;
   select * into v_plan from ${q.plans} x where x.${q.p("id")} = v_row.${q.a("plan")} for update;
-  if not ${q.allowed(`v_plan.${q.p("tenant")}`, permission)} then
-    ${q.forbidden("not allowed to change this care plan")}
-  end if;
+  ${q.hidden(`v_plan.${q.p("tenant")}`, q.actionMissing, permission, "not allowed to change this care plan")}
   if not ${q.clientReadable("v_plan")} then
     ${q.forbidden("not allowed to read this client")}
   end if;`;
@@ -347,9 +345,7 @@ begin
   if not found then
     ${q.missing}
   end if;
-  if not ${q.allowed(`v_row.${p("tenant")}`, q.publish)} then
-    ${q.forbidden("not allowed to publish care plans")}
-  end if;
+  ${q.hidden(`v_row.${p("tenant")}`, q.missing, q.publish, "not allowed to publish care plans")}
   if not ${q.clientReadable("v_row")} then
     ${q.forbidden("not allowed to read this client")}
   end if;
@@ -404,9 +400,7 @@ begin
   if not found then
     ${q.missing}
   end if;
-  if not ${q.allowed(`v_row.${p("tenant")}`, q.publish)} then
-    ${q.forbidden("not allowed to archive care plans")}
-  end if;
+  ${q.hidden(`v_row.${p("tenant")}`, q.missing, q.publish, "not allowed to archive care plans")}
   if not ${q.clientReadable("v_row")} then
     ${q.forbidden("not allowed to read this client")}
   end if;
@@ -439,9 +433,7 @@ begin
   if not found then
     ${q.missing}
   end if;
-  if not ${q.allowed(`v_row.${p("tenant")}`, q.publish)} then
-    ${q.forbidden("not allowed to restore care plans")}
-  end if;
+  ${q.hidden(`v_row.${p("tenant")}`, q.missing, q.publish, "not allowed to restore care plans")}
   if not ${q.clientReadable("v_row")} then
     ${q.forbidden("not allowed to read this client")}
   end if;
@@ -484,9 +476,7 @@ begin
     ${q.goalMissing}
   end if;
   select * into v_plan from ${plans} x where x.${p("id")} = v_goal.${g("plan")};
-  if not ${q.allowed(`v_plan.${p("tenant")}`, q.evaluate)} then
-    ${q.forbidden("not allowed to evaluate care plans")}
-  end if;
+  ${q.hidden(`v_plan.${p("tenant")}`, q.goalMissing, q.evaluate, "not allowed to evaluate care plans")}
   if not ${q.clientReadable("v_plan")} then
     ${q.forbidden("not allowed to read this client")}
   end if;
@@ -593,9 +583,7 @@ begin
   if not found then
     ${q.missing}
   end if;
-  if not ${q.allowed(`v_plan.${p("tenant")}`, q.publish)} then
-    ${q.forbidden("not allowed to ask for agreement to care plans")}
-  end if;
+  ${q.hidden(`v_plan.${p("tenant")}`, q.missing, q.publish, "not allowed to ask for agreement to care plans")}
   if not ${q.clientReadable("v_plan")} then
     ${q.forbidden("not allowed to read this client")}
   end if;

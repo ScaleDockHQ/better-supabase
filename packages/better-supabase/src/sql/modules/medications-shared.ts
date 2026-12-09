@@ -1,7 +1,8 @@
 import type { BlockSqlContext } from "../context.ts";
 
 import { sqlString } from "../../core/template.ts";
-import { extraFieldsJson, fail } from "../shared.ts";
+import { recordGuard } from "../record-guard.ts";
+import { extraFieldsJson, fail, SERVICE_CALLER } from "../shared.ts";
 import { caseKindsOf } from "./cases-sql.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
@@ -341,4 +342,30 @@ export function signatureCheck(
   ) then
     ${invalid("the signature isn't your completed signature on this record")}
   end if;`;
+}
+
+/**
+ * The guard after a lookup by id: a caller who can't read medication in
+ * `tenant` gets `missing`, and one without `permission` gets
+ * `MEDICATION_FORBIDDEN` with `message`. Without `permission`, only the read
+ * check.
+ */
+export function medicationGuard(
+  ctx: BlockSqlContext,
+  tenant: string,
+  missing: string,
+  permission?: string,
+  message = "",
+): string {
+  const { read } = medicationKeys(ctx);
+
+  return recordGuard({
+    scope: ctx.scope,
+    tenant,
+    read,
+    write: permission ?? read,
+    missing,
+    forbidden: fail("MEDICATION_FORBIDDEN", message),
+    service: SERVICE_CALLER,
+  });
 }

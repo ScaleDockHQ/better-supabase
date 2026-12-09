@@ -129,15 +129,15 @@ select is(
 );
 select throws_ok(
   $$select better_supabase.get_case((select id from ids where name = 'burr'))$$,
-  '42501',
-  null,
-  'the Globex owner cannot read an Acme case'
+  'P0002',
+  'no such case',
+  'the Globex owner gets an Acme case as missing'
 );
 select throws_ok(
   $$select better_supabase.close_case((select id from ids where name = 'door'))$$,
-  '42501',
-  null,
-  'the Globex owner cannot close an Acme case'
+  'P0002',
+  'no such case',
+  'the Globex owner gets an Acme case to close as missing'
 );
 select * from finish();
 rollback;

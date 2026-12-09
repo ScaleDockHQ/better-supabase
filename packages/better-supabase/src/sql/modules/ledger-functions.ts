@@ -1,5 +1,6 @@
 import type { BlockSqlContext } from "../context.ts";
 
+import { recordGuard } from "../record-guard.ts";
 import {
   fail,
   pageSize,
@@ -62,6 +63,31 @@ export function ledgerFunctions(ctx: BlockSqlContext): string {
 
   const forbidden = (message: string): string =>
     fail("LEDGER_FORBIDDEN", message);
+
+  // The guard after a lookup by id: a caller who can't see the record, by the
+  // test its read path uses, gets `missing`; one without `post` is refused.
+  const hidden = (tenant: string, sees: string, missing: string): string =>
+    recordGuard({
+      scope: ctx.scope,
+      tenant,
+      read: { test: () => sees },
+      write: post,
+      missing,
+      forbidden: forbidden("not allowed to post ledger transactions"),
+      service: SERVICE_CALLER,
+    });
+
+  // A transaction is visible with the read permission or through an account
+  // of one of its entries, as `get_ledger_transaction` reads it.
+  const seesTransaction = (row: string): string =>
+    `(${ctx.can("tenant", `${row}.${t("tenant")}`, read)} or exists (
+    select 1 from ${entries} y join ${accounts} x on x.${a("id")} = y.${e("account")}
+    where y.${e("transaction")} = ${row}.${t("id")} and ${visible("x")}
+  ))`;
+
+  // A hold is visible through its account, as the holds select policy reads it.
+  const seesHold = (row: string): string =>
+    `exists (select 1 from ${accounts} x where x.${a("id")} = ${row}.${h("account")} and ${visible("x")})`;
 
   const invalid = (code: string, message: string): string =>
     fail(code, message, "22023");
@@ -384,9 +410,7 @@ begin
   if not found then
     ${fail("LEDGER_TRANSACTION_NOT_FOUND", "ledger transaction not found", "P0002")}
   end if;
-  if not ${allowed(`v_old.${t("tenant")}`, post)} then
-    ${forbidden("not allowed to post ledger transactions")}
-  end if;
+  ${hidden(`v_old.${t("tenant")}`, seesTransaction("v_old"), fail("LEDGER_TRANSACTION_NOT_FOUND", "ledger transaction not found", "P0002"))}
   if exists (
     select 1 from ${entries} y join ${accounts} x on x.${a("id")} = y.${e("account")}
     where y.${e("transaction")} = v_old.${t("id")} and x.${a("managedBy")} is not null
@@ -567,9 +591,7 @@ begin
   if not found then
     ${fail("LEDGER_HOLD_NOT_FOUND", "ledger hold not found", "P0002")}
   end if;
-  if not ${allowed(`v_row.${h("tenant")}`, post)} then
-    ${forbidden("not allowed to post ledger transactions")}
-  end if;
+  ${hidden(`v_row.${h("tenant")}`, seesHold("v_row"), fail("LEDGER_HOLD_NOT_FOUND", "ledger hold not found", "P0002"))}
   if exists (select 1 from ${accounts} x where x.${a("id")} = capture_ledger_hold.to_account and x.${a("managedBy")} is not null) and not ${SERVICE_CALLER} then
     ${fail("LEDGER_ACCOUNT_MANAGED", "this account belongs to another block", "55000")}
   end if;
@@ -611,9 +633,7 @@ begin
   if not found then
     ${fail("LEDGER_HOLD_NOT_FOUND", "ledger hold not found", "P0002")}
   end if;
-  if not ${allowed(`v_row.${h("tenant")}`, post)} then
-    ${forbidden("not allowed to post ledger transactions")}
-  end if;
+  ${hidden(`v_row.${h("tenant")}`, seesHold("v_row"), fail("LEDGER_HOLD_NOT_FOUND", "ledger hold not found", "P0002"))}
   v_row := ${fn("ledger_release")}(v_row.${h("id")});
   return ${holdJson("v_row")};
 end;

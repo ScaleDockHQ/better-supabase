@@ -109,9 +109,7 @@ export function bankingMatching(ctx: BlockSqlContext): string {
   if not found then
     ${q.transactionMissing}
   end if;
-  if not ${q.allowed(`v_row.${t("tenant")}`, q.reconcile)} then
-    ${q.forbidden("not allowed to reconcile bank transactions")}
-  end if;`;
+  ${q.hidden(`v_row.${t("tenant")}`, q.transactionMissing, q.reconcile, "not allowed to reconcile bank transactions")}`;
 
   const declares = [
     "v_row %T%rowtype;",
@@ -252,9 +250,7 @@ begin
   if not found then
     ${q.transactionMissing}
   end if;
-  if not ${q.allowed(`v_row.${t("tenant")}`, q.read)} then
-    ${q.forbidden("not allowed to read bank transactions")}
-  end if;
+  ${q.hidden(`v_row.${t("tenant")}`, q.transactionMissing, q.read)}
   v_ref := coalesce(${fn("bank_reference")}(v_row.${t("structuredReference")}),
     nullif(upper(regexp_replace(coalesce(v_row.${t("structuredReference")}, ''), '[^A-Za-z0-9]', '', 'g')), ''));
   v_text := upper(regexp_replace(concat_ws(' ', v_row.${t("remittance")}, v_row.${t("structuredReference")}), '[^A-Za-z0-9]', '', 'g'));${suggestions}
@@ -478,9 +474,7 @@ begin
   if not found then
     ${q.ruleMissing}
   end if;
-  if not ${q.allowed(`v_rule.${r("tenant")}`, q.manage)} then
-    ${q.forbidden("not allowed to manage bank rules")}
-  end if;
+  ${q.hidden(`v_rule.${r("tenant")}`, q.ruleMissing, q.manage, "not allowed to manage bank rules")}
   delete from ${q.rules} x where x.${r("id")} = v_rule.${r("id")};
 end;
 $$;
@@ -508,9 +502,7 @@ begin
   if not found then
     ${q.accountMissing}
   end if;
-  if not ${q.allowed(`v_account.${q.a("tenant")}`, q.reconcile)} then
-    ${q.forbidden("not allowed to reconcile bank transactions")}
-  end if;
+  ${q.hidden(`v_account.${q.a("tenant")}`, q.accountMissing, q.reconcile, "not allowed to reconcile bank transactions")}
   for v_row in
     select * from ${q.transactions} x
     where x.${t("account")} = v_account.${q.a("id")} and x.${t("status")} = 'unmatched'

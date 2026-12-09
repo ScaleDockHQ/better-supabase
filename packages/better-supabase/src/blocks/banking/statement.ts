@@ -1,5 +1,5 @@
 import type { Money } from "../../commerce/money.ts";
-import type { STATEMENT_FORMATS } from "../../sql/modules/banking-sql.ts";
+import type { STATEMENT_FORMATS } from "../../sql/modules/banking-statuses.ts";
 
 /** What a statement was read from. */
 export type BankStatementFormat = (typeof STATEMENT_FORMATS)[number];
