@@ -4,22 +4,14 @@ SET local check_function_bodies = off;
 -- planned travel and arrival per stop. A manual order wins over the optimizer
 -- until it is re-run on purpose.
 ALTER TABLE "better_supabase"."dispatch_routes"
-  ADD COLUMN "source" text NOT NULL DEFAULT 'manual',
-  ADD COLUMN "optimizer" text,
+  ADD COLUMN "source" text NOT NULL DEFAULT 'manual' CONSTRAINT "bsb_dispatch_routes_source_check" CHECK ("source" in ('manual', 'optimizer')),
+  ADD COLUMN "optimizer" text CONSTRAINT "bsb_dispatch_routes_optimizer_check" CHECK ("optimizer" is null or length("optimizer") <= 100),
   ADD COLUMN "optimized_at" timestamptz;
 
-ALTER TABLE "better_supabase"."dispatch_routes"
-  ADD CONSTRAINT "bsb_dispatch_routes_source_check" CHECK ("source" in ('manual', 'optimizer')),
-  ADD CONSTRAINT "bsb_dispatch_routes_optimizer_check" CHECK ("optimizer" is null or length("optimizer") <= 100);
-
 ALTER TABLE "better_supabase"."dispatch_route_stops"
-  ADD COLUMN "travel_seconds" integer,
-  ADD COLUMN "travel_meters" integer,
+  ADD COLUMN "travel_seconds" integer CONSTRAINT "bsb_dispatch_route_stops_travel_seconds_check" CHECK ("travel_seconds" is null or "travel_seconds" >= 0),
+  ADD COLUMN "travel_meters" integer CONSTRAINT "bsb_dispatch_route_stops_travel_meters_check" CHECK ("travel_meters" is null or "travel_meters" >= 0),
   ADD COLUMN "arrive_at" timestamptz;
-
-ALTER TABLE "better_supabase"."dispatch_route_stops"
-  ADD CONSTRAINT "bsb_dispatch_route_stops_travel_seconds_check" CHECK ("travel_seconds" is null or "travel_seconds" >= 0),
-  ADD CONSTRAINT "bsb_dispatch_route_stops_travel_meters_check" CHECK ("travel_meters" is null or "travel_meters" >= 0);
 
 create or replace function "better_supabase"."unschedule_work_order"(work_order_id uuid)
 returns jsonb
