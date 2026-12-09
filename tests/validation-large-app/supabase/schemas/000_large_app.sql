@@ -1,17 +1,17 @@
 -- CentraKit's tables for the blocks better-supabase adopts, from its
 -- supabase/schemas (tenant, identity, platform and automation). They live in
--- a `centrakit` schema here so the tests can create them next to the repo's
+-- a `large_app` schema here so the tests can create them next to the repo's
 -- fixture; CentraKit itself keeps them in `public`. Columns no block reads are
 -- trimmed, and the type and subject check lists are shortened. Permissions
 -- belong to the authorization provider (authorization-provider.json); the
 -- functions behind its templates are at the end of this file.
 
 create extension if not exists citext with schema extensions;
-create schema centrakit;
+create schema large_app;
 
-create type centrakit.scope_type as enum ('organization', 'system');
+create type large_app.scope_type as enum ('organization', 'system');
 
-create table centrakit.organizations (
+create table large_app.organizations (
   id uuid primary key default gen_random_uuid(),
   name text not null,
   slug extensions.citext not null unique,
@@ -24,10 +24,10 @@ create table centrakit.organizations (
 );
 
 -- Organization and system roles. Which permissions a role grants is the
--- authorization provider's, compiled into centrakit.authz_role_grants().
-create table centrakit.roles (
+-- authorization provider's, compiled into large_app.authz_role_grants().
+create table large_app.roles (
   id uuid primary key default gen_random_uuid(),
-  scope centrakit.scope_type not null,
+  scope large_app.scope_type not null,
   key text not null,
   name text not null,
   system boolean not null default false,
@@ -35,28 +35,28 @@ create table centrakit.roles (
   unique (scope, key)
 );
 
-create table centrakit.user_roles (
+create table large_app.user_roles (
   user_id uuid not null references auth.users(id) on delete cascade,
-  role_id uuid not null references centrakit.roles(id) on delete cascade,
+  role_id uuid not null references large_app.roles(id) on delete cascade,
   created_at timestamptz not null default (now() at time zone 'utc'),
   primary key (user_id, role_id)
 );
 
-create table centrakit.organization_users (
+create table large_app.organization_users (
   user_id uuid not null references auth.users(id) on delete cascade,
-  organization_id uuid not null references centrakit.organizations(id) on delete cascade,
-  role_id uuid not null references centrakit.roles(id),
+  organization_id uuid not null references large_app.organizations(id) on delete cascade,
+  role_id uuid not null references large_app.roles(id),
   created_at timestamptz not null default (now() at time zone 'utc'),
   updated_at timestamptz not null default (now() at time zone 'utc'),
   last_used_at timestamptz not null default (now() at time zone 'utc'),
   unique (user_id, organization_id)
 );
 
-create table centrakit.organization_invitations (
+create table large_app.organization_invitations (
   id uuid primary key default gen_random_uuid(),
-  organization_id uuid references centrakit.organizations(id) on delete cascade,
+  organization_id uuid references large_app.organizations(id) on delete cascade,
   email text not null,
-  role_id uuid not null references centrakit.roles(id),
+  role_id uuid not null references large_app.roles(id),
   token text not null unique,
   prefill jsonb not null default '{}'::jsonb,
   invited_by uuid references auth.users(id) on delete set null,
@@ -67,7 +67,7 @@ create table centrakit.organization_invitations (
   updated_at timestamptz not null default (now() at time zone 'utc')
 );
 
-create table centrakit.profiles (
+create table large_app.profiles (
   user_id uuid primary key references auth.users(id) on delete cascade,
   email text,
   username text not null unique
@@ -76,19 +76,19 @@ create table centrakit.profiles (
   first_name text,
   last_name text,
   timezone text not null default 'UTC',
-  active_organization_id uuid references centrakit.organizations(id) on delete set null,
+  active_organization_id uuid references large_app.organizations(id) on delete set null,
   active_team_id bigint,
   disabled_at timestamptz,
   created_at timestamptz not null default timezone('utc', now()),
   updated_at timestamptz not null default timezone('utc', now())
 );
 
-create table centrakit.contact_profiles (
+create table large_app.contact_profiles (
   user_id uuid primary key references auth.users(id) on delete cascade,
   display_name text
 );
 
-create table centrakit.audit_logs (
+create table large_app.audit_logs (
   id uuid primary key default gen_random_uuid(),
   occurred_at timestamptz not null default (now() at time zone 'utc'),
   organization_id uuid,
@@ -121,7 +121,7 @@ create table centrakit.audit_logs (
   check (organization_id is not null or scope = 'platform')
 );
 
-create table centrakit.audit_log_restricted_details (
+create table large_app.audit_log_restricted_details (
   event_id uuid primary key,
   ip_address inet,
   user_agent text,
@@ -131,11 +131,11 @@ create table centrakit.audit_log_restricted_details (
   check (jsonb_typeof(restricted_metadata) = 'object')
 );
 
-create table centrakit.workflow_events (
+create table large_app.workflow_events (
   id uuid primary key default gen_random_uuid(),
   -- Refactor: the outbox reads events in the order of a growing bigint.
   position bigint generated always as identity unique,
-  organization_id uuid references centrakit.organizations(id) on delete cascade,
+  organization_id uuid references large_app.organizations(id) on delete cascade,
   kind text not null,
   source text not null,
   idempotency_key text,
@@ -144,17 +144,17 @@ create table centrakit.workflow_events (
   check (source in ('domain', 'api', 'mcp', 'channel', 'system'))
 );
 create unique index workflow_events_idempotency_idx
-  on centrakit.workflow_events (organization_id, idempotency_key)
+  on large_app.workflow_events (organization_id, idempotency_key)
   where idempotency_key is not null;
 
-create table centrakit.workflow_runs (
+create table large_app.workflow_runs (
   id uuid primary key default gen_random_uuid(),
-  organization_id uuid references centrakit.organizations(id) on delete cascade
+  organization_id uuid references large_app.organizations(id) on delete cascade
 );
 
-create table centrakit.notification_events (
+create table large_app.notification_events (
   id uuid primary key default gen_random_uuid(),
-  organization_id uuid not null references centrakit.organizations(id) on delete cascade,
+  organization_id uuid not null references large_app.organizations(id) on delete cascade,
   type text not null,
   actor_user_id uuid references auth.users(id) on delete set null,
   subject_type text not null,
@@ -171,10 +171,10 @@ create table centrakit.notification_events (
   check (priority in ('low', 'normal', 'high', 'urgent'))
 );
 
-create table centrakit.notification_recipients (
+create table large_app.notification_recipients (
   id uuid primary key default gen_random_uuid(),
-  event_id uuid not null references centrakit.notification_events(id) on delete cascade,
-  organization_id uuid not null references centrakit.organizations(id) on delete cascade,
+  event_id uuid not null references large_app.notification_events(id) on delete cascade,
+  organization_id uuid not null references large_app.organizations(id) on delete cascade,
   recipient_user_id uuid not null references auth.users(id) on delete cascade,
   read_at timestamptz,
   dismissed_at timestamptz,
@@ -183,13 +183,13 @@ create table centrakit.notification_recipients (
   created_at timestamptz not null default (now() at time zone 'utc'),
   unique (event_id, recipient_user_id),
   foreign key (recipient_user_id, organization_id)
-    references centrakit.organization_users(user_id, organization_id)
+    references large_app.organization_users(user_id, organization_id)
     on delete cascade
 );
 
-create table centrakit.notification_subscriptions (
+create table large_app.notification_subscriptions (
   id uuid primary key default gen_random_uuid(),
-  organization_id uuid not null references centrakit.organizations(id) on delete cascade,
+  organization_id uuid not null references large_app.organizations(id) on delete cascade,
   user_id uuid not null references auth.users(id) on delete cascade,
   subject_type text not null,
   subject_id text not null,
@@ -197,16 +197,16 @@ create table centrakit.notification_subscriptions (
   created_at timestamptz not null default (now() at time zone 'utc'),
   unique (organization_id, user_id, subject_type, subject_id),
   foreign key (user_id, organization_id)
-    references centrakit.organization_users(user_id, organization_id)
+    references large_app.organization_users(user_id, organization_id)
     on delete cascade,
   check (subject_type in ('task', 'invoice', 'approval', 'project', 'customer')),
   check (level in ('participating', 'all', 'ignore'))
 );
 
-create table centrakit.notification_preferences (
+create table large_app.notification_preferences (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
-  organization_id uuid references centrakit.organizations(id) on delete cascade,
+  organization_id uuid references large_app.organizations(id) on delete cascade,
   type text not null,
   channel text not null,
   enabled boolean not null default true,
@@ -216,10 +216,10 @@ create table centrakit.notification_preferences (
   check (channel in ('in_app', 'email', 'push'))
 );
 
-create table centrakit.notification_deliveries (
+create table large_app.notification_deliveries (
   id uuid primary key default gen_random_uuid(),
-  recipient_id uuid not null references centrakit.notification_recipients(id) on delete cascade,
-  organization_id uuid not null references centrakit.organizations(id) on delete cascade,
+  recipient_id uuid not null references large_app.notification_recipients(id) on delete cascade,
+  organization_id uuid not null references large_app.organizations(id) on delete cascade,
   channel text not null,
   status text not null,
   provider text,
@@ -233,9 +233,9 @@ create table centrakit.notification_deliveries (
   check (status in ('pending', 'sent', 'failed', 'skipped', 'held', 'digested'))
 );
 
-create table centrakit.webhook_destinations (
+create table large_app.webhook_destinations (
   id uuid primary key default gen_random_uuid(),
-  organization_id uuid not null references centrakit.organizations(id) on delete cascade,
+  organization_id uuid not null references large_app.organizations(id) on delete cascade,
   name text not null check (length(trim(name)) > 0),
   url text not null check (url ~* '^https://'),
   enabled boolean not null default true,
@@ -245,22 +245,22 @@ create table centrakit.webhook_destinations (
   updated_at timestamptz not null default (now() at time zone 'utc')
 );
 
-create table centrakit.webhook_destination_secrets (
+create table large_app.webhook_destination_secrets (
   id uuid primary key default gen_random_uuid(),
-  organization_id uuid not null references centrakit.organizations(id) on delete cascade,
-  destination_id uuid not null references centrakit.webhook_destinations(id) on delete cascade,
+  organization_id uuid not null references large_app.organizations(id) on delete cascade,
+  destination_id uuid not null references large_app.webhook_destinations(id) on delete cascade,
   secret text not null check (length(secret) between 16 and 200),
   created_at timestamptz not null default (now() at time zone 'utc'),
   updated_at timestamptz not null default (now() at time zone 'utc'),
   unique (destination_id)
 );
 
-create table centrakit.webhook_deliveries (
+create table large_app.webhook_deliveries (
   id uuid primary key default gen_random_uuid(),
-  organization_id uuid not null references centrakit.organizations(id) on delete cascade,
-  destination_id uuid not null references centrakit.webhook_destinations(id) on delete cascade,
-  event_id uuid references centrakit.workflow_events(id) on delete set null,
-  workflow_run_id uuid references centrakit.workflow_runs(id) on delete set null,
+  organization_id uuid not null references large_app.organizations(id) on delete cascade,
+  destination_id uuid not null references large_app.webhook_destinations(id) on delete cascade,
+  event_id uuid references large_app.workflow_events(id) on delete set null,
+  workflow_run_id uuid references large_app.workflow_runs(id) on delete set null,
   event_kind text not null,
   payload jsonb not null default '{}'::jsonb,
   status text not null default 'pending',
@@ -278,12 +278,12 @@ create table centrakit.webhook_deliveries (
 );
 -- Refactor: publish_webhook_event deduplicates on (destination, event).
 create unique index webhook_deliveries_destination_event_idx
-  on centrakit.webhook_deliveries (destination_id, event_id)
+  on large_app.webhook_deliveries (destination_id, event_id)
   where event_id is not null;
 
-create table centrakit.integration_credentials (
+create table large_app.integration_credentials (
   id uuid primary key default gen_random_uuid(),
-  organization_id uuid references centrakit.organizations(id) on delete cascade,
+  organization_id uuid references large_app.organizations(id) on delete cascade,
   provider text not null,
   key text not null,
   vault_secret_id uuid,
@@ -291,11 +291,11 @@ create table centrakit.integration_credentials (
   updated_at timestamptz not null default (now() at time zone 'utc')
 );
 create unique index integration_credentials_key_idx
-  on centrakit.integration_credentials (provider, key, coalesce(organization_id, '00000000-0000-0000-0000-000000000000'));
+  on large_app.integration_credentials (provider, key, coalesce(organization_id, '00000000-0000-0000-0000-000000000000'));
 
-create table centrakit.inbound_webhooks (
+create table large_app.inbound_webhooks (
   id uuid primary key default gen_random_uuid(),
-  organization_id uuid not null references centrakit.organizations(id) on delete cascade,
+  organization_id uuid not null references large_app.organizations(id) on delete cascade,
   name text not null check (length(trim(name)) > 0),
   token_digest text not null unique,
   verification text not null default 'none',
@@ -308,9 +308,9 @@ create table centrakit.inbound_webhooks (
   updated_at timestamptz not null default (now() at time zone 'utc')
 );
 
-create table centrakit.inbound_webhook_events (
+create table large_app.inbound_webhook_events (
   id bigint generated always as identity primary key,
-  organization_id uuid references centrakit.organizations(id) on delete cascade,
+  organization_id uuid references large_app.organizations(id) on delete cascade,
   source text not null,
   external_id text not null,
   event_kind text,
@@ -329,7 +329,7 @@ create table centrakit.inbound_webhook_events (
 
 -- Refactor: CentraKit's audit writers set scope and actor_kind themselves;
 -- the module's audit_event leaves them to the table.
-create function centrakit.audit_log_defaults()
+create function large_app.audit_log_defaults()
 returns trigger
 language plpgsql
 as $$
@@ -339,32 +339,32 @@ begin
   return new;
 end;
 $$;
-create trigger audit_log_defaults before insert on centrakit.audit_logs
-  for each row execute function centrakit.audit_log_defaults();
+create trigger audit_log_defaults before insert on large_app.audit_logs
+  for each row execute function large_app.audit_log_defaults();
 
 -- CentraKit seeds each new organization (templates, VAT rates).
-create function centrakit.seed_organization(organization uuid, creator uuid)
+create function large_app.seed_organization(organization uuid, creator uuid)
 returns void
 language sql
 as $$
-  insert into centrakit.workflow_runs (organization_id) values (organization);
+  insert into large_app.workflow_runs (organization_id) values (organization);
 $$;
 
 -- CentraKit keeps a contact profile next to each profile.
-create function centrakit.create_contact_profile(profile_user uuid)
+create function large_app.create_contact_profile(profile_user uuid)
 returns void
 language sql
 as $$
-  insert into centrakit.contact_profiles (user_id, display_name)
+  insert into large_app.contact_profiles (user_id, display_name)
   select p.user_id, nullif(concat_ws(' ', p.first_name, p.last_name), '')
-  from centrakit.profiles p
+  from large_app.profiles p
   where p.user_id = profile_user
   on conflict (user_id) do update set display_name = excluded.display_name;
 $$;
 
 -- Tables the eight SaaS blocks adopt. Column names match the modules' defaults.
-create table centrakit.organization_number_sequences (
-  tenant_id uuid not null references centrakit.organizations (id) on delete cascade,
+create table large_app.organization_number_sequences (
+  tenant_id uuid not null references large_app.organizations (id) on delete cascade,
   entity text not null,
   period text not null default '',
   last_number bigint not null,
@@ -373,9 +373,9 @@ create table centrakit.organization_number_sequences (
   primary key (tenant_id, entity, period)
 );
 
-create table centrakit.teams (
+create table large_app.teams (
   id uuid primary key default gen_random_uuid(),
-  tenant_id uuid not null references centrakit.organizations (id) on delete cascade,
+  tenant_id uuid not null references large_app.organizations (id) on delete cascade,
   name text not null,
   slug text not null,
   description text,
@@ -386,17 +386,17 @@ create table centrakit.teams (
   unique (tenant_id, slug)
 );
 
-create table centrakit.team_members (
-  team_id uuid not null references centrakit.teams (id) on delete cascade,
+create table large_app.team_members (
+  team_id uuid not null references large_app.teams (id) on delete cascade,
   user_id uuid not null,
   tenant_id uuid not null,
   created_at timestamptz not null default now(),
   primary key (team_id, user_id)
 );
 
-create table centrakit.organization_tags (
+create table large_app.organization_tags (
   id uuid primary key default gen_random_uuid(),
-  tenant_id uuid not null references centrakit.organizations (id) on delete cascade,
+  tenant_id uuid not null references large_app.organizations (id) on delete cascade,
   kind text not null,
   name text not null,
   slug text not null,
@@ -408,13 +408,13 @@ create table centrakit.organization_tags (
   unique (tenant_id, kind, slug)
 );
 
-create table centrakit.task_tags (
-  tag_id uuid not null references centrakit.organization_tags (id) on delete cascade,
+create table large_app.task_tags (
+  tag_id uuid not null references large_app.organization_tags (id) on delete cascade,
   task_id uuid not null,
   primary key (tag_id, task_id)
 );
 
-create table centrakit.status_history (
+create table large_app.status_history (
   id uuid primary key default gen_random_uuid(),
   tenant_id uuid not null,
   subject_type text not null,
@@ -426,7 +426,7 @@ create table centrakit.status_history (
   created_at timestamptz not null default now()
 );
 
-create table centrakit.field_definitions (
+create table large_app.field_definitions (
   id uuid primary key default gen_random_uuid(),
   tenant_id uuid not null,
   entity text not null,
@@ -440,18 +440,18 @@ create table centrakit.field_definitions (
   unique (tenant_id, entity, key)
 );
 
-create table centrakit.field_options (
+create table large_app.field_options (
   id uuid primary key default gen_random_uuid(),
-  definition_id uuid not null references centrakit.field_definitions (id) on delete cascade,
+  definition_id uuid not null references large_app.field_definitions (id) on delete cascade,
   value text not null,
   label text not null,
   position integer not null default 0
 );
 
-create table centrakit.field_values (
+create table large_app.field_values (
   id uuid primary key default gen_random_uuid(),
   tenant_id uuid not null,
-  definition_id uuid references centrakit.field_definitions (id) on delete cascade,
+  definition_id uuid references large_app.field_definitions (id) on delete cascade,
   subject_type text not null,
   subject_id text not null,
   value_text text,
@@ -462,7 +462,7 @@ create table centrakit.field_values (
   value_json jsonb
 );
 
-create table centrakit.share_links (
+create table large_app.share_links (
   id uuid primary key default gen_random_uuid(),
   tenant_id uuid not null,
   subject_type text not null,
@@ -477,7 +477,7 @@ create table centrakit.share_links (
   leaf_id text
 );
 
-create table centrakit.subject_views (
+create table large_app.subject_views (
   id uuid primary key default gen_random_uuid(),
   tenant_id uuid not null,
   subject_type text not null,
@@ -490,7 +490,7 @@ create table centrakit.subject_views (
   view_count integer not null default 1
 );
 
-create table centrakit.subject_user_state (
+create table large_app.subject_user_state (
   subject_type text not null,
   subject_id text not null,
   user_id uuid not null,
@@ -499,7 +499,7 @@ create table centrakit.subject_user_state (
   primary key (subject_type, subject_id, user_id)
 );
 
-create table centrakit.recurrence_rules (
+create table large_app.recurrence_rules (
   id uuid primary key default gen_random_uuid(),
   tenant_id uuid not null,
   subject_type text not null,
@@ -510,7 +510,7 @@ create table centrakit.recurrence_rules (
   unique (tenant_id, subject_type, subject_id)
 );
 
-create table centrakit.reminders (
+create table large_app.reminders (
   id uuid primary key default gen_random_uuid(),
   tenant_id uuid not null,
   subject_type text not null,
@@ -520,15 +520,15 @@ create table centrakit.reminders (
   offset_minutes integer not null default 0
 );
 
-create table centrakit.reminder_deliveries (
+create table large_app.reminder_deliveries (
   id uuid primary key default gen_random_uuid(),
-  reminder_id uuid not null references centrakit.reminders (id) on delete cascade,
+  reminder_id uuid not null references large_app.reminders (id) on delete cascade,
   occurrence_at timestamptz not null,
   sent_at timestamptz,
   unique (reminder_id, occurrence_at)
 );
 
-create table centrakit.import_runs (
+create table large_app.import_runs (
   id uuid primary key default gen_random_uuid(),
   tenant_id uuid not null,
   source text not null,
@@ -542,10 +542,10 @@ create table centrakit.import_runs (
 
 -- CentraKit's file tree: folders and files with an object path, shared with
 -- users or teams. The drive module adopts both tables.
-create table centrakit.file_node (
+create table large_app.file_node (
   id uuid primary key default gen_random_uuid(),
-  organization_id uuid not null references centrakit.organizations (id) on delete cascade,
-  parent_id uuid references centrakit.file_node (id) on delete cascade,
+  organization_id uuid not null references large_app.organizations (id) on delete cascade,
+  parent_id uuid references large_app.file_node (id) on delete cascade,
   kind text not null check (kind in ('folder', 'file')),
   name text not null,
   storage_path text,
@@ -556,177 +556,177 @@ create table centrakit.file_node (
   updated_at timestamptz not null default now()
 );
 
-create table centrakit.file_node_grant (
+create table large_app.file_node_grant (
   id uuid primary key default gen_random_uuid(),
-  organization_id uuid not null references centrakit.organizations (id) on delete cascade,
-  file_node_id uuid not null references centrakit.file_node (id) on delete cascade,
+  organization_id uuid not null references large_app.organizations (id) on delete cascade,
+  file_node_id uuid not null references large_app.file_node (id) on delete cascade,
   user_id uuid,
-  team_id uuid references centrakit.teams (id) on delete cascade,
+  team_id uuid references large_app.teams (id) on delete cascade,
   role text not null check (role in ('viewer', 'commenter', 'editor')),
   created_at timestamptz not null default now(),
   check ((user_id is null) <> (team_id is null))
 );
 
-grant usage on schema centrakit to anon, authenticated, service_role;
+grant usage on schema large_app to anon, authenticated, service_role;
 
 -- Every table is RLS-protected; members read through the block policies and
--- CentraKit's own (990_centrakit_policies.sql).
-alter table centrakit.organizations enable row level security;
-alter table centrakit.roles enable row level security;
-alter table centrakit.user_roles enable row level security;
-alter table centrakit.organization_users enable row level security;
-alter table centrakit.organization_invitations enable row level security;
-alter table centrakit.profiles enable row level security;
-alter table centrakit.contact_profiles enable row level security;
-alter table centrakit.audit_logs enable row level security;
-alter table centrakit.audit_log_restricted_details enable row level security;
-alter table centrakit.workflow_events enable row level security;
-alter table centrakit.workflow_runs enable row level security;
-alter table centrakit.notification_events enable row level security;
-alter table centrakit.notification_recipients enable row level security;
-alter table centrakit.notification_subscriptions enable row level security;
-alter table centrakit.notification_preferences enable row level security;
-alter table centrakit.notification_deliveries enable row level security;
-alter table centrakit.webhook_destinations enable row level security;
-alter table centrakit.webhook_destination_secrets enable row level security;
-alter table centrakit.webhook_deliveries enable row level security;
-alter table centrakit.integration_credentials enable row level security;
-alter table centrakit.inbound_webhooks enable row level security;
-alter table centrakit.inbound_webhook_events enable row level security;
-alter table centrakit.organization_number_sequences enable row level security;
-alter table centrakit.teams enable row level security;
-alter table centrakit.team_members enable row level security;
-alter table centrakit.organization_tags enable row level security;
-alter table centrakit.task_tags enable row level security;
-alter table centrakit.status_history enable row level security;
-alter table centrakit.field_definitions enable row level security;
-alter table centrakit.field_options enable row level security;
-alter table centrakit.field_values enable row level security;
-alter table centrakit.share_links enable row level security;
-alter table centrakit.subject_views enable row level security;
-alter table centrakit.subject_user_state enable row level security;
-alter table centrakit.recurrence_rules enable row level security;
-alter table centrakit.reminders enable row level security;
-alter table centrakit.reminder_deliveries enable row level security;
-alter table centrakit.import_runs enable row level security;
-alter table centrakit.file_node enable row level security;
-alter table centrakit.file_node_grant enable row level security;
+-- CentraKit's own (990_large_app_policies.sql).
+alter table large_app.organizations enable row level security;
+alter table large_app.roles enable row level security;
+alter table large_app.user_roles enable row level security;
+alter table large_app.organization_users enable row level security;
+alter table large_app.organization_invitations enable row level security;
+alter table large_app.profiles enable row level security;
+alter table large_app.contact_profiles enable row level security;
+alter table large_app.audit_logs enable row level security;
+alter table large_app.audit_log_restricted_details enable row level security;
+alter table large_app.workflow_events enable row level security;
+alter table large_app.workflow_runs enable row level security;
+alter table large_app.notification_events enable row level security;
+alter table large_app.notification_recipients enable row level security;
+alter table large_app.notification_subscriptions enable row level security;
+alter table large_app.notification_preferences enable row level security;
+alter table large_app.notification_deliveries enable row level security;
+alter table large_app.webhook_destinations enable row level security;
+alter table large_app.webhook_destination_secrets enable row level security;
+alter table large_app.webhook_deliveries enable row level security;
+alter table large_app.integration_credentials enable row level security;
+alter table large_app.inbound_webhooks enable row level security;
+alter table large_app.inbound_webhook_events enable row level security;
+alter table large_app.organization_number_sequences enable row level security;
+alter table large_app.teams enable row level security;
+alter table large_app.team_members enable row level security;
+alter table large_app.organization_tags enable row level security;
+alter table large_app.task_tags enable row level security;
+alter table large_app.status_history enable row level security;
+alter table large_app.field_definitions enable row level security;
+alter table large_app.field_options enable row level security;
+alter table large_app.field_values enable row level security;
+alter table large_app.share_links enable row level security;
+alter table large_app.subject_views enable row level security;
+alter table large_app.subject_user_state enable row level security;
+alter table large_app.recurrence_rules enable row level security;
+alter table large_app.reminders enable row level security;
+alter table large_app.reminder_deliveries enable row level security;
+alter table large_app.import_runs enable row level security;
+alter table large_app.file_node enable row level security;
+alter table large_app.file_node_grant enable row level security;
 
-grant select on centrakit.organizations to authenticated;
-grant all on centrakit.organizations to service_role;
-grant select on centrakit.roles to authenticated;
-grant all on centrakit.roles to service_role;
-grant select on centrakit.user_roles to authenticated;
-grant all on centrakit.user_roles to service_role;
-grant select on centrakit.organization_users to authenticated;
-grant all on centrakit.organization_users to service_role;
-grant select on centrakit.organization_invitations to authenticated;
-grant all on centrakit.organization_invitations to service_role;
-grant select on centrakit.profiles to authenticated;
-grant all on centrakit.profiles to service_role;
-grant select on centrakit.contact_profiles to authenticated;
-grant all on centrakit.contact_profiles to service_role;
-grant select on centrakit.audit_logs to authenticated;
-grant all on centrakit.audit_logs to service_role;
-grant select on centrakit.audit_log_restricted_details to authenticated;
-grant all on centrakit.audit_log_restricted_details to service_role;
-grant select on centrakit.workflow_events to authenticated;
-grant all on centrakit.workflow_events to service_role;
-grant select on centrakit.workflow_runs to authenticated;
-grant all on centrakit.workflow_runs to service_role;
-grant select on centrakit.notification_events to authenticated;
-grant all on centrakit.notification_events to service_role;
-grant select on centrakit.notification_recipients to authenticated;
-grant all on centrakit.notification_recipients to service_role;
-grant select on centrakit.notification_subscriptions to authenticated;
-grant all on centrakit.notification_subscriptions to service_role;
-grant select on centrakit.notification_preferences to authenticated;
-grant all on centrakit.notification_preferences to service_role;
-grant select on centrakit.notification_deliveries to authenticated;
-grant all on centrakit.notification_deliveries to service_role;
-grant select on centrakit.webhook_destinations to authenticated;
-grant all on centrakit.webhook_destinations to service_role;
-grant select on centrakit.webhook_destination_secrets to authenticated;
-grant all on centrakit.webhook_destination_secrets to service_role;
-grant select on centrakit.webhook_deliveries to authenticated;
-grant all on centrakit.webhook_deliveries to service_role;
-grant select on centrakit.integration_credentials to authenticated;
-grant all on centrakit.integration_credentials to service_role;
-grant select on centrakit.inbound_webhooks to authenticated;
-grant all on centrakit.inbound_webhooks to service_role;
-grant select on centrakit.inbound_webhook_events to authenticated;
-grant all on centrakit.inbound_webhook_events to service_role;
-grant select on centrakit.organization_number_sequences to authenticated;
-grant all on centrakit.organization_number_sequences to service_role;
-grant select on centrakit.teams to authenticated;
-grant all on centrakit.teams to service_role;
-grant select on centrakit.team_members to authenticated;
-grant all on centrakit.team_members to service_role;
-grant select on centrakit.organization_tags to authenticated;
-grant all on centrakit.organization_tags to service_role;
-grant select on centrakit.task_tags to authenticated;
-grant all on centrakit.task_tags to service_role;
-grant select on centrakit.status_history to authenticated;
-grant all on centrakit.status_history to service_role;
-grant select on centrakit.field_definitions to authenticated;
-grant all on centrakit.field_definitions to service_role;
-grant select on centrakit.field_options to authenticated;
-grant all on centrakit.field_options to service_role;
-grant select on centrakit.field_values to authenticated;
-grant all on centrakit.field_values to service_role;
-grant select on centrakit.share_links to authenticated;
-grant all on centrakit.share_links to service_role;
-grant select on centrakit.subject_views to authenticated;
-grant all on centrakit.subject_views to service_role;
-grant select on centrakit.subject_user_state to authenticated;
-grant all on centrakit.subject_user_state to service_role;
-grant select on centrakit.recurrence_rules to authenticated;
-grant all on centrakit.recurrence_rules to service_role;
-grant select on centrakit.reminders to authenticated;
-grant all on centrakit.reminders to service_role;
-grant select on centrakit.reminder_deliveries to authenticated;
-grant all on centrakit.reminder_deliveries to service_role;
-grant select on centrakit.import_runs to authenticated;
-grant all on centrakit.import_runs to service_role;
-grant select on centrakit.file_node to authenticated;
-grant all on centrakit.file_node to service_role;
-grant select on centrakit.file_node_grant to authenticated;
-grant all on centrakit.file_node_grant to service_role;
+grant select on large_app.organizations to authenticated;
+grant all on large_app.organizations to service_role;
+grant select on large_app.roles to authenticated;
+grant all on large_app.roles to service_role;
+grant select on large_app.user_roles to authenticated;
+grant all on large_app.user_roles to service_role;
+grant select on large_app.organization_users to authenticated;
+grant all on large_app.organization_users to service_role;
+grant select on large_app.organization_invitations to authenticated;
+grant all on large_app.organization_invitations to service_role;
+grant select on large_app.profiles to authenticated;
+grant all on large_app.profiles to service_role;
+grant select on large_app.contact_profiles to authenticated;
+grant all on large_app.contact_profiles to service_role;
+grant select on large_app.audit_logs to authenticated;
+grant all on large_app.audit_logs to service_role;
+grant select on large_app.audit_log_restricted_details to authenticated;
+grant all on large_app.audit_log_restricted_details to service_role;
+grant select on large_app.workflow_events to authenticated;
+grant all on large_app.workflow_events to service_role;
+grant select on large_app.workflow_runs to authenticated;
+grant all on large_app.workflow_runs to service_role;
+grant select on large_app.notification_events to authenticated;
+grant all on large_app.notification_events to service_role;
+grant select on large_app.notification_recipients to authenticated;
+grant all on large_app.notification_recipients to service_role;
+grant select on large_app.notification_subscriptions to authenticated;
+grant all on large_app.notification_subscriptions to service_role;
+grant select on large_app.notification_preferences to authenticated;
+grant all on large_app.notification_preferences to service_role;
+grant select on large_app.notification_deliveries to authenticated;
+grant all on large_app.notification_deliveries to service_role;
+grant select on large_app.webhook_destinations to authenticated;
+grant all on large_app.webhook_destinations to service_role;
+grant select on large_app.webhook_destination_secrets to authenticated;
+grant all on large_app.webhook_destination_secrets to service_role;
+grant select on large_app.webhook_deliveries to authenticated;
+grant all on large_app.webhook_deliveries to service_role;
+grant select on large_app.integration_credentials to authenticated;
+grant all on large_app.integration_credentials to service_role;
+grant select on large_app.inbound_webhooks to authenticated;
+grant all on large_app.inbound_webhooks to service_role;
+grant select on large_app.inbound_webhook_events to authenticated;
+grant all on large_app.inbound_webhook_events to service_role;
+grant select on large_app.organization_number_sequences to authenticated;
+grant all on large_app.organization_number_sequences to service_role;
+grant select on large_app.teams to authenticated;
+grant all on large_app.teams to service_role;
+grant select on large_app.team_members to authenticated;
+grant all on large_app.team_members to service_role;
+grant select on large_app.organization_tags to authenticated;
+grant all on large_app.organization_tags to service_role;
+grant select on large_app.task_tags to authenticated;
+grant all on large_app.task_tags to service_role;
+grant select on large_app.status_history to authenticated;
+grant all on large_app.status_history to service_role;
+grant select on large_app.field_definitions to authenticated;
+grant all on large_app.field_definitions to service_role;
+grant select on large_app.field_options to authenticated;
+grant all on large_app.field_options to service_role;
+grant select on large_app.field_values to authenticated;
+grant all on large_app.field_values to service_role;
+grant select on large_app.share_links to authenticated;
+grant all on large_app.share_links to service_role;
+grant select on large_app.subject_views to authenticated;
+grant all on large_app.subject_views to service_role;
+grant select on large_app.subject_user_state to authenticated;
+grant all on large_app.subject_user_state to service_role;
+grant select on large_app.recurrence_rules to authenticated;
+grant all on large_app.recurrence_rules to service_role;
+grant select on large_app.reminders to authenticated;
+grant all on large_app.reminders to service_role;
+grant select on large_app.reminder_deliveries to authenticated;
+grant all on large_app.reminder_deliveries to service_role;
+grant select on large_app.import_runs to authenticated;
+grant all on large_app.import_runs to service_role;
+grant select on large_app.file_node to authenticated;
+grant all on large_app.file_node to service_role;
+grant select on large_app.file_node_grant to authenticated;
+grant all on large_app.file_node_grant to service_role;
 -- Members manage webhook destinations through RLS, as in CentraKit.
-grant insert, update, delete on centrakit.webhook_destinations to authenticated;
+grant insert, update, delete on large_app.webhook_destinations to authenticated;
 
 -- CRM: customers (companies) and their contacts, with bigint ids as in
 -- CentraKit. Deals point at them through config.subjects.
-create table centrakit.customers (
+create table large_app.customers (
   id bigint generated always as identity primary key,
-  organization_id uuid not null references centrakit.organizations(id) on delete cascade,
+  organization_id uuid not null references large_app.organizations(id) on delete cascade,
   company_name text not null,
   status text not null default 'prospect'
 );
-alter table centrakit.customers enable row level security;
+alter table large_app.customers enable row level security;
 -- The tenant column decides who sees a customer's comments and files, so
 -- members can't move a customer to another organization.
-grant select on centrakit.customers to authenticated;
+grant select on large_app.customers to authenticated;
 grant insert (company_name, status), update (company_name, status)
-  on centrakit.customers to authenticated;
-grant all on centrakit.customers to service_role;
+  on large_app.customers to authenticated;
+grant all on large_app.customers to service_role;
 
-create table centrakit.customer_contacts (
+create table large_app.customer_contacts (
   id bigint generated always as identity primary key,
-  organization_id uuid not null references centrakit.organizations(id) on delete cascade,
-  customer_id bigint not null references centrakit.customers(id) on delete cascade,
+  organization_id uuid not null references large_app.organizations(id) on delete cascade,
+  customer_id bigint not null references large_app.customers(id) on delete cascade,
   name text not null
 );
-alter table centrakit.customer_contacts enable row level security;
-grant select, insert, update on centrakit.customer_contacts to authenticated;
-grant all on centrakit.customer_contacts to service_role;
+alter table large_app.customer_contacts enable row level security;
+grant select, insert, update on large_app.customer_contacts to authenticated;
+grant all on large_app.customer_contacts to service_role;
 
 -- People: CentraKit's employees in a bigint-free shape the employees block
 -- adopts. Teams have uuid ids here and kind and status are text; the
 -- contracts (numeric pay) and private details stay CentraKit's own.
-create table centrakit.employees (
+create table large_app.employees (
   id uuid primary key default gen_random_uuid(),
-  organization_id uuid not null references centrakit.organizations(id) on delete cascade,
+  organization_id uuid not null references large_app.organizations(id) on delete cascade,
   user_id uuid references auth.users(id) on delete set null,
   kind text not null default 'employee',
   status text not null default 'active',
@@ -734,8 +734,8 @@ create table centrakit.employees (
   last_name text check (last_name is null or char_length(last_name) <= 120),
   work_email text check (work_email is null or char_length(work_email) <= 320),
   job_title text check (job_title is null or char_length(job_title) <= 160),
-  department_team_id uuid references centrakit.teams(id) on delete set null,
-  reports_to_employee_id uuid references centrakit.employees(id) on delete set null,
+  department_team_id uuid references large_app.teams(id) on delete set null,
+  reports_to_employee_id uuid references large_app.employees(id) on delete set null,
   start_date date,
   end_date date,
   archived_at timestamptz,
@@ -747,54 +747,54 @@ create table centrakit.employees (
   check (end_date is null or start_date is null or end_date >= start_date)
 );
 create unique index employees_organization_user_idx
-  on centrakit.employees (organization_id, user_id)
+  on large_app.employees (organization_id, user_id)
   where user_id is not null;
-alter table centrakit.employees enable row level security;
-grant select on centrakit.employees to authenticated;
-grant all on centrakit.employees to service_role;
+alter table large_app.employees enable row level security;
+grant select on large_app.employees to authenticated;
+grant all on large_app.employees to service_role;
 
 -- Projects belong to a customer; tasks belong to a project. The tenant
 -- module's sameTenant entries keep every reference inside one organization.
-create table centrakit.projects (
+create table large_app.projects (
   id uuid primary key default gen_random_uuid(),
-  organization_id uuid not null references centrakit.organizations(id) on delete cascade,
-  customer_id bigint references centrakit.customers(id) on delete set null,
+  organization_id uuid not null references large_app.organizations(id) on delete cascade,
+  customer_id bigint references large_app.customers(id) on delete set null,
   name text not null
 );
-alter table centrakit.projects enable row level security;
-grant select on centrakit.projects to authenticated;
-grant all on centrakit.projects to service_role;
+alter table large_app.projects enable row level security;
+grant select on large_app.projects to authenticated;
+grant all on large_app.projects to service_role;
 
 -- The provider's project scope: who works on which project.
-create table centrakit.project_members (
-  project_id uuid not null references centrakit.projects(id) on delete cascade,
+create table large_app.project_members (
+  project_id uuid not null references large_app.projects(id) on delete cascade,
   user_id uuid not null references auth.users(id) on delete cascade,
   primary key (project_id, user_id)
 );
-alter table centrakit.project_members enable row level security;
-grant select on centrakit.project_members to authenticated;
-grant all on centrakit.project_members to service_role;
+alter table large_app.project_members enable row level security;
+grant select on large_app.project_members to authenticated;
+grant all on large_app.project_members to service_role;
 
-create table centrakit.tasks (
+create table large_app.tasks (
   id uuid primary key default gen_random_uuid(),
-  organization_id uuid not null references centrakit.organizations(id) on delete cascade,
-  project_id uuid references centrakit.projects(id) on delete cascade,
-  customer_id bigint references centrakit.customers(id) on delete set null,
-  contact_id bigint references centrakit.customer_contacts(id) on delete set null,
-  label_id uuid references centrakit.organization_tags(id) on delete set null,
+  organization_id uuid not null references large_app.organizations(id) on delete cascade,
+  project_id uuid references large_app.projects(id) on delete cascade,
+  customer_id bigint references large_app.customers(id) on delete set null,
+  contact_id bigint references large_app.customer_contacts(id) on delete set null,
+  label_id uuid references large_app.organization_tags(id) on delete set null,
   title text not null
 );
-alter table centrakit.tasks enable row level security;
-grant select on centrakit.tasks to authenticated;
+alter table large_app.tasks enable row level security;
+grant select on large_app.tasks to authenticated;
 grant insert (project_id, customer_id, contact_id, label_id, title),
   update (project_id, customer_id, contact_id, label_id, title)
-  on centrakit.tasks to authenticated;
-grant all on centrakit.tasks to service_role;
+  on large_app.tasks to authenticated;
+grant all on large_app.tasks to service_role;
 
 -- The functions behind the provider's templates (authorization-provider.json),
 -- as the provider generates them. Role grants are compiled into one function,
 -- so no table holds them.
-create function centrakit.authz_role_grants(role_scope centrakit.scope_type, role_key text)
+create function large_app.authz_role_grants(role_scope large_app.scope_type, role_key text)
 returns text[]
 language sql immutable set search_path = ''
 as $$
@@ -938,7 +938,7 @@ $$;
 
 -- The rank a role may assign up to: owners assign every role, admins admins
 -- and members, members nobody.
-create function centrakit.authz_role_rank(role_key text)
+create function large_app.authz_role_rank(role_key text)
 returns integer
 language sql immutable set search_path = ''
 as $$
@@ -949,14 +949,14 @@ $$;
 -- drive keys holds them at tenant level too: fileNode.read follows file.read
 -- (drive.read here), comment follows comments.create, update follows
 -- drive.manage. can_subject asks this before the row function.
-create function centrakit.authz_organization_ids_with_for(p_user uuid, p_permission text)
+create function large_app.authz_organization_ids_with_for(p_user uuid, p_permission text)
 returns setof uuid
 language sql stable security definer set search_path = ''
 as $$
   select distinct ou.organization_id
-  from centrakit.organization_users ou
-  join centrakit.roles r on r.id = ou.role_id
-  cross join lateral unnest(centrakit.authz_role_grants(r.scope, r.key)) as g(key)
+  from large_app.organization_users ou
+  join large_app.roles r on r.id = ou.role_id
+  cross join lateral unnest(large_app.authz_role_grants(r.scope, r.key)) as g(key)
   where ou.user_id = p_user
     and (
       g.key = p_permission
@@ -966,118 +966,118 @@ as $$
     )
 $$;
 
-create function centrakit.authz_organization_ids_with(p_permission text)
+create function large_app.authz_organization_ids_with(p_permission text)
 returns setof uuid
 language sql stable security definer set search_path = ''
 as $$
-  select centrakit.authz_organization_ids_with_for((select auth.uid()), p_permission)
+  select large_app.authz_organization_ids_with_for((select auth.uid()), p_permission)
 $$;
 
 -- A project member may read and comment on its project's records; an
 -- organization member with the key holds it on every project there.
-create function centrakit.authz_project_ids_with_for(p_user uuid, p_permission text)
+create function large_app.authz_project_ids_with_for(p_user uuid, p_permission text)
 returns setof uuid
 language sql stable security definer set search_path = ''
 as $$
   select pm.project_id
-  from centrakit.project_members pm
+  from large_app.project_members pm
   where pm.user_id = p_user
     and p_permission in ('comments.read', 'comments.create', 'attachments.read')
   union
   select p.id
-  from centrakit.projects p
-  where p.organization_id in (select centrakit.authz_organization_ids_with_for(p_user, p_permission))
+  from large_app.projects p
+  where p.organization_id in (select large_app.authz_organization_ids_with_for(p_user, p_permission))
 $$;
 
-create function centrakit.authz_project_ids_with(p_permission text)
+create function large_app.authz_project_ids_with(p_permission text)
 returns setof uuid
 language sql stable security definer set search_path = ''
 as $$
-  select centrakit.authz_project_ids_with_for((select auth.uid()), p_permission)
+  select large_app.authz_project_ids_with_for((select auth.uid()), p_permission)
 $$;
 
-create function centrakit.authz_is_platform_for(p_user uuid, p_permission text)
+create function large_app.authz_is_platform_for(p_user uuid, p_permission text)
 returns boolean
 language sql stable security definer set search_path = ''
 as $$
   select exists (
     select 1
-    from centrakit.user_roles ur
-    join centrakit.roles r on r.id = ur.role_id
+    from large_app.user_roles ur
+    join large_app.roles r on r.id = ur.role_id
     where ur.user_id = p_user
-      and p_permission = any(centrakit.authz_role_grants(r.scope, r.key))
+      and p_permission = any(large_app.authz_role_grants(r.scope, r.key))
   )
 $$;
 
-create function centrakit.authz_is_platform(p_permission text)
+create function large_app.authz_is_platform(p_permission text)
 returns boolean
 language sql stable security definer set search_path = ''
 as $$
-  select centrakit.authz_is_platform_for((select auth.uid()), p_permission)
+  select large_app.authz_is_platform_for((select auth.uid()), p_permission)
 $$;
 
-create function centrakit.authz_organization_member_ids_for(p_user uuid)
+create function large_app.authz_organization_member_ids_for(p_user uuid)
 returns setof uuid
 language sql stable security definer set search_path = ''
 as $$
-  select ou.organization_id from centrakit.organization_users ou where ou.user_id = p_user
+  select ou.organization_id from large_app.organization_users ou where ou.user_id = p_user
 $$;
 
-create function centrakit.authz_organization_member_ids()
+create function large_app.authz_organization_member_ids()
 returns setof uuid
 language sql stable security definer set search_path = ''
 as $$
-  select centrakit.authz_organization_member_ids_for((select auth.uid()))
+  select large_app.authz_organization_member_ids_for((select auth.uid()))
 $$;
 
-create function centrakit.authz_permissions_for(p_user uuid, p_organization uuid)
+create function large_app.authz_permissions_for(p_user uuid, p_organization uuid)
 returns text[]
 language sql stable security definer set search_path = ''
 as $$
   select coalesce(array_agg(distinct g.key order by g.key), '{}'::text[])
-  from centrakit.organization_users ou
-  join centrakit.roles r on r.id = ou.role_id
-  cross join lateral unnest(centrakit.authz_role_grants(r.scope, r.key)) as g(key)
+  from large_app.organization_users ou
+  join large_app.roles r on r.id = ou.role_id
+  cross join lateral unnest(large_app.authz_role_grants(r.scope, r.key)) as g(key)
   where ou.user_id = p_user and ou.organization_id = p_organization
 $$;
 
-create function centrakit.authz_can_assign_for(p_user uuid, p_organization uuid, p_role text)
+create function large_app.authz_can_assign_for(p_user uuid, p_organization uuid, p_role text)
 returns boolean
 language sql stable security definer set search_path = ''
 as $$
   select exists (
     select 1
-    from centrakit.organization_users ou
-    join centrakit.roles r on r.id = ou.role_id
+    from large_app.organization_users ou
+    join large_app.roles r on r.id = ou.role_id
     where ou.user_id = p_user
       and ou.organization_id = p_organization
-      and 'members.update_role' = any(centrakit.authz_role_grants(r.scope, r.key))
-      and centrakit.authz_role_rank(r.key) >= centrakit.authz_role_rank(p_role)
-      and centrakit.authz_role_rank(p_role) > 0
+      and 'members.update_role' = any(large_app.authz_role_grants(r.scope, r.key))
+      and large_app.authz_role_rank(r.key) >= large_app.authz_role_rank(p_role)
+      and large_app.authz_role_rank(p_role) > 0
   )
 $$;
 
-create function centrakit.authz_can_assign(p_organization uuid, p_role text)
+create function large_app.authz_can_assign(p_organization uuid, p_role text)
 returns boolean
 language sql stable security definer set search_path = ''
 as $$
-  select centrakit.authz_can_assign_for((select auth.uid()), p_organization, p_role)
+  select large_app.authz_can_assign_for((select auth.uid()), p_organization, p_role)
 $$;
 
-create function centrakit.authz_organization_users_with(p_permission text, p_organization uuid)
+create function large_app.authz_organization_users_with(p_permission text, p_organization uuid)
 returns setof uuid
 language sql stable security definer set search_path = ''
 as $$
   select ou.user_id
-  from centrakit.organization_users ou
-  join centrakit.roles r on r.id = ou.role_id
+  from large_app.organization_users ou
+  join large_app.roles r on r.id = ou.role_id
   where ou.organization_id = p_organization
-    and p_permission = any(centrakit.authz_role_grants(r.scope, r.key))
+    and p_permission = any(large_app.authz_role_grants(r.scope, r.key))
 $$;
 
 -- Support sessions honour read_only; an agent writes unless it is read-only;
 -- impersonation and unknown kinds never write.
-create function centrakit.authz_actor_may_write()
+create function large_app.authz_actor_may_write()
 returns boolean
 language sql stable set search_path = ''
 as $$
@@ -1093,7 +1093,7 @@ $$;
 
 -- Who decides a request: the organization's role managers, never the requester. The fixture has
 -- no manager chain or out-of-office covers, so managed users is the empty set.
-create function centrakit.authz_is_approver(
+create function large_app.authz_is_approver(
   p_subject text, p_kind text, p_tenant uuid, p_requester uuid, p_approvers jsonb
 )
 returns boolean
@@ -1101,89 +1101,89 @@ language sql stable security definer set search_path = ''
 as $$
   select (select auth.uid()) is distinct from p_requester
     and (select auth.uid()) in (
-      select centrakit.authz_organization_users_with('members.update_role', p_tenant)
+      select large_app.authz_organization_users_with('members.update_role', p_tenant)
     )
 $$;
 
-create function centrakit.authz_approver_for(p_id uuid, p_kind text)
+create function large_app.authz_approver_for(p_id uuid, p_kind text)
 returns setof uuid
 language sql stable security definer set search_path = ''
 as $$
-  select centrakit.authz_organization_users_with('members.update_role', o)
-  from centrakit.authz_organization_member_ids() as m(o)
+  select large_app.authz_organization_users_with('members.update_role', o)
+  from large_app.authz_organization_member_ids() as m(o)
 $$;
 
-create function centrakit.authz_managed_users(p_tenant uuid default null)
+create function large_app.authz_managed_users(p_tenant uuid default null)
 returns setof uuid
 language sql stable set search_path = ''
 as $$
   select null::uuid where false
 $$;
 
-create function centrakit.authz_can_in(p_permission text, p_tenant uuid)
+create function large_app.authz_can_in(p_permission text, p_tenant uuid)
 returns boolean
 language sql stable set search_path = ''
 as $$
-  select p_tenant in (select centrakit.authz_organization_ids_with(p_permission))
+  select p_tenant in (select large_app.authz_organization_ids_with(p_permission))
 $$;
 
 revoke execute on function
-  centrakit.authz_is_approver(text, text, uuid, uuid, jsonb),
-  centrakit.authz_approver_for(uuid, text),
-  centrakit.authz_managed_users(uuid),
-  centrakit.authz_can_in(text, uuid)
+  large_app.authz_is_approver(text, text, uuid, uuid, jsonb),
+  large_app.authz_approver_for(uuid, text),
+  large_app.authz_managed_users(uuid),
+  large_app.authz_can_in(text, uuid)
   from public, anon;
 grant execute on function
-  centrakit.authz_is_approver(text, text, uuid, uuid, jsonb),
-  centrakit.authz_approver_for(uuid, text),
-  centrakit.authz_managed_users(uuid),
-  centrakit.authz_can_in(text, uuid)
+  large_app.authz_is_approver(text, text, uuid, uuid, jsonb),
+  large_app.authz_approver_for(uuid, text),
+  large_app.authz_managed_users(uuid),
+  large_app.authz_can_in(text, uuid)
   to authenticated;
 
 -- The rows of the file tree p_user may act on with p_permission: the
 -- organizations where the key holds, or a grant on the node. A grant counts
 -- in another organization too, as a share does, so a node outside the user's
 -- organizations stays readable.
-create function centrakit.authz_file_node_rows_for(p_user uuid, p_permission text, p_ids text[] default null)
+create function large_app.authz_file_node_rows_for(p_user uuid, p_permission text, p_ids text[] default null)
 returns setof text
 language sql stable security definer set search_path = ''
 as $$
   select x.id::text
-  from centrakit.file_node x
+  from large_app.file_node x
   where (p_ids is null or x.id::text = any (p_ids))
     and case p_permission
       when 'fileNode.read' then
-        x.organization_id in (select centrakit.authz_organization_ids_with_for(p_user, 'drive.read'))
+        x.organization_id in (select large_app.authz_organization_ids_with_for(p_user, 'drive.read'))
         or exists (
-          select 1 from centrakit.file_node_grant g
+          select 1 from large_app.file_node_grant g
           where g.file_node_id = x.id
             and (g.user_id = p_user
               or (g.team_id is not null and exists (
-                select 1 from centrakit.team_members tm
+                select 1 from large_app.team_members tm
                 where tm.team_id = g.team_id and tm.user_id = p_user
               )))
         )
       when 'fileNode.comment' then
-        x.organization_id in (select centrakit.authz_organization_ids_with_for(p_user, 'comments.create'))
+        x.organization_id in (select large_app.authz_organization_ids_with_for(p_user, 'comments.create'))
         or exists (
-          select 1 from centrakit.file_node_grant g
+          select 1 from large_app.file_node_grant g
           where g.file_node_id = x.id
             and g.role in ('commenter', 'editor')
             and (g.user_id = p_user
               or (g.team_id is not null and exists (
-                select 1 from centrakit.team_members tm
+                select 1 from large_app.team_members tm
                 where tm.team_id = g.team_id and tm.user_id = p_user
               )))
         )
       when 'fileNode.update' then
-        x.organization_id in (select centrakit.authz_organization_ids_with_for(p_user, 'drive.manage'))
+        x.organization_id in (select large_app.authz_organization_ids_with_for(p_user, 'drive.manage'))
         or exists (
-          select 1 from centrakit.file_node_grant g
+          select 1 from large_app.file_node_grant g
           where g.file_node_id = x.id
             and g.role = 'editor'
             and (g.user_id = p_user
               or (g.team_id is not null and exists (
-                select 1 from centrakit.team_members tm
+                select 1 from large_app.team_members tm
                 where tm.team_id = g.team_id and tm.user_id = p_user
               )))
         )
@@ -1191,37 +1191,37 @@ as $$
     end
 $$;
 
-create function centrakit.authz_file_node_rows(p_permission text, p_ids text[] default null)
+create function large_app.authz_file_node_rows(p_permission text, p_ids text[] default null)
 returns setof text
 language sql stable security definer set search_path = ''
 as $$
-  select centrakit.authz_file_node_rows_for((select auth.uid()), p_permission, p_ids)
+  select large_app.authz_file_node_rows_for((select auth.uid()), p_permission, p_ids)
 $$;
 
 revoke execute on function
-  centrakit.authz_organization_ids_with_for(uuid, text),
-  centrakit.authz_project_ids_with_for(uuid, text),
-  centrakit.authz_is_platform_for(uuid, text),
-  centrakit.authz_organization_member_ids_for(uuid),
-  centrakit.authz_permissions_for(uuid, uuid),
-  centrakit.authz_can_assign_for(uuid, uuid, text),
-  centrakit.authz_organization_users_with(text, uuid),
-  centrakit.authz_file_node_rows_for(uuid, text, text[])
+  large_app.authz_organization_ids_with_for(uuid, text),
+  large_app.authz_project_ids_with_for(uuid, text),
+  large_app.authz_is_platform_for(uuid, text),
+  large_app.authz_organization_member_ids_for(uuid),
+  large_app.authz_permissions_for(uuid, uuid),
+  large_app.authz_can_assign_for(uuid, uuid, text),
+  large_app.authz_organization_users_with(text, uuid),
+  large_app.authz_file_node_rows_for(uuid, text, text[])
   from public, anon, authenticated;
 grant execute on function
-  centrakit.authz_organization_ids_with_for(uuid, text),
-  centrakit.authz_project_ids_with_for(uuid, text),
-  centrakit.authz_is_platform_for(uuid, text),
-  centrakit.authz_organization_member_ids_for(uuid),
-  centrakit.authz_permissions_for(uuid, uuid),
-  centrakit.authz_can_assign_for(uuid, uuid, text),
-  centrakit.authz_organization_users_with(text, uuid),
-  centrakit.authz_file_node_rows_for(uuid, text, text[])
+  large_app.authz_organization_ids_with_for(uuid, text),
+  large_app.authz_project_ids_with_for(uuid, text),
+  large_app.authz_is_platform_for(uuid, text),
+  large_app.authz_organization_member_ids_for(uuid),
+  large_app.authz_permissions_for(uuid, uuid),
+  large_app.authz_can_assign_for(uuid, uuid, text),
+  large_app.authz_organization_users_with(text, uuid),
+  large_app.authz_file_node_rows_for(uuid, text, text[])
   to service_role, supabase_auth_admin;
-revoke execute on function centrakit.authz_file_node_rows(text, text[]) from public, anon;
-grant execute on function centrakit.authz_file_node_rows(text, text[]) to authenticated;
+revoke execute on function large_app.authz_file_node_rows(text, text[]) from public, anon;
+grant execute on function large_app.authz_file_node_rows(text, text[]) to authenticated;
 
 -- The record types comments attach to, as @bsb subject tags.
-comment on table centrakit.tasks is '@bsb subject type=task id-type=uuid';
-comment on table centrakit.projects is '@bsb subject type=project id-type=uuid scope=project';
-comment on table centrakit.customers is '@bsb subject type=customer id-type=bigint';
+comment on table large_app.tasks is '@bsb subject type=task id-type=uuid';
+comment on table large_app.projects is '@bsb subject type=project id-type=uuid scope=project';
+comment on table large_app.customers is '@bsb subject type=customer id-type=bigint';

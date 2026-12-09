@@ -43,12 +43,12 @@ describe.skipIf(!live)("conversation read performance", () => {
         role: string,
       ) => {
         const [{ id }] = (await s.rows<{ id: string }>(
-          "insert into centrakit.organizations (name, slug) values ($1, $2) returning id",
+          "insert into large_app.organizations (name, slug) values ($1, $2) returning id",
           [name, `${name.toLowerCase()}-${crypto.randomUUID().slice(0, 8)}`],
         )) as [{ id: string }];
 
         await s.client.query(
-          `insert into centrakit.organization_users (organization_id, user_id, role_id)
+          `insert into large_app.organization_users (organization_id, user_id, role_id)
            values ($1, $2, $3)`,
           [id, user, role],
         );
@@ -62,7 +62,7 @@ describe.skipIf(!live)("conversation read performance", () => {
         count: number,
       ) => {
         const nodes = await s.rows<{ id: string }>(
-          `insert into centrakit.file_node (organization_id, kind, name, created_by)
+          `insert into large_app.file_node (organization_id, kind, name, created_by)
            select $1, 'file', 'file-' || g, $2 from generate_series(1, $3) g
            returning id`,
           [organization, user, count],
@@ -92,7 +92,7 @@ describe.skipIf(!live)("conversation read performance", () => {
       // Without statistics the planner picks a nested loop over the subject
       // set and the count takes seconds, as it would on a cold hosted table.
       await s.client.query(
-        "analyze better_supabase.conversations, better_supabase.messages, centrakit.file_node",
+        "analyze better_supabase.conversations, better_supabase.messages, large_app.file_node",
       );
 
       await s.as("owner");
@@ -143,7 +143,7 @@ describe.skipIf(!live)("conversation read performance", () => {
       // instead of hiding behind the conversation policy.
       const scope = await measure(
         "authz_file_node_rows one foreign id",
-        "select centrakit.authz_file_node_rows('fileNode.read', array[$1]::text[]) as value",
+        "select large_app.authz_file_node_rows('fileNode.read', array[$1]::text[]) as value",
         [foreign.nodes[0]!.id],
       );
 

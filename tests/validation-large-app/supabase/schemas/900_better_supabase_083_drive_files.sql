@@ -1,6 +1,6 @@
 -- better-supabase module: drive-files
 -- @bsb-block drive-files@2 managed
--- @bsb-hash sha256:e311bd6be1a947d25031f3942394722f8f97901e41a5f5f4f5d55c716e9d317f
+-- @bsb-hash sha256:5bb6d0ea261eaa216eff17f9084f539f6d44e46585a59dd9ad3a2debbcaca1cb
 -- The part of the drive module that needs attachments, versions, trash and share-links: file uploads and revisions with an optional usage quota, extracted text, storage policies, the bin, starred and recent items, folder share links and the purge event. Installed with drive.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -32,7 +32,7 @@ begin
 end;
 $$;
 create trigger "bsb_drive_node_purging"
-  before delete on "centrakit"."file_node"
+  before delete on "large_app"."file_node"
   for each row execute function "better_supabase"."drive_node_purging"();
 
 create or replace function "better_supabase"."drive_node_purged"()
@@ -42,13 +42,13 @@ security definer
 set search_path = ''
 as $$
 begin
-  delete from "centrakit"."file_node_grant" pg where pg."file_node_id" = old."id";
-  delete from "centrakit"."subject_user_state" ps where ps."subject_type" = 'drive_node' and ps."subject_id" = old."id"::text;
+  delete from "large_app"."file_node_grant" pg where pg."file_node_id" = old."id";
+  delete from "large_app"."subject_user_state" ps where ps."subject_type" = 'drive_node' and ps."subject_id" = old."id"::text;
   return null;
 end;
 $$;
 create trigger "bsb_drive_node_purged"
-  after delete on "centrakit"."file_node"
+  after delete on "large_app"."file_node"
   for each row execute function "better_supabase"."drive_node_purged"();
 
 create or replace function "better_supabase"."drive_star"(node uuid, starred boolean default true)
@@ -59,16 +59,16 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if auth.uid() is null or not "better_supabase"."drive_can"(drive_star.node, 'viewer') then
     raise exception 'drive item not found' using errcode = 'P0002', hint = 'DRIVE_NOT_FOUND';
   end if;
-  insert into "centrakit"."subject_user_state" ("subject_type", "subject_id", "user_id", "starred_at")
+  insert into "large_app"."subject_user_state" ("subject_type", "subject_id", "user_id", "starred_at")
   values ('drive_node', drive_star.node::text, auth.uid(), case when drive_star.starred then now() end)
   on conflict ("subject_type", "subject_id", "user_id")
-  do update set "starred_at" = case when drive_star.starred then coalesce("centrakit"."subject_user_state"."starred_at", now()) end;
+  do update set "starred_at" = case when drive_star.starred then coalesce("large_app"."subject_user_state"."starred_at", now()) end;
   return drive_star.starred;
 end;
 $$;
@@ -83,16 +83,16 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 declare
-  v_node "centrakit"."file_node"%rowtype;
+  v_node "large_app"."file_node"%rowtype;
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  select * into v_node from "centrakit"."file_node" x where x."id" = drive_open.node;
+  select * into v_node from "large_app"."file_node" x where x."id" = drive_open.node;
   if not found or auth.uid() is null or not "better_supabase"."drive_can"(v_node."id", 'viewer') then
     raise exception 'drive item not found' using errcode = 'P0002', hint = 'DRIVE_NOT_FOUND';
   end if;
-  insert into "centrakit"."subject_user_state" ("subject_type", "subject_id", "user_id", "last_opened_at")
+  insert into "large_app"."subject_user_state" ("subject_type", "subject_id", "user_id", "last_opened_at")
   values ('drive_node', v_node."id"::text, auth.uid(), now())
   on conflict ("subject_type", "subject_id", "user_id")
   do update set "last_opened_at" = now();
@@ -113,8 +113,8 @@ as $$
   select coalesce(jsonb_agg(t.node order by t.marked_at desc), '[]'::jsonb) from (
     select ("better_supabase"."drive_node_json"(x) || jsonb_build_object('role', "better_supabase"."drive_role"((x)."id"), 'readOnly', (false or false), 'held', "better_supabase"."drive_node_held"((x)."id"))) || jsonb_build_object('starredAt', s."starred_at", 'openedAt', s."last_opened_at") as node,
       case when drive_marked.recent then s."last_opened_at" else s."starred_at" end as marked_at
-    from "centrakit"."subject_user_state" s
-    join "centrakit"."file_node" x on x."id" = better_supabase.try_column_type(s."subject_id", (null::"centrakit"."file_node")."id")
+    from "large_app"."subject_user_state" s
+    join "large_app"."file_node" x on x."id" = better_supabase.try_column_type(s."subject_id", (null::"large_app"."file_node")."id")
     where s."subject_type" = 'drive_node' and s."user_id" = auth.uid()
       and x."organization_id" = drive_marked.tenant
       and case when drive_marked.recent then s."last_opened_at" else s."starred_at" end is not null
@@ -145,11 +145,11 @@ declare
   v_expires timestamptz;
   v_tenant text;
   v_download boolean;
-  v_node "centrakit"."file_node"%rowtype;
+  v_node "large_app"."file_node"%rowtype;
 begin
   select l."id", l."role", l."subject_id", l."expires_at", l."tenant_id"::text, l."download_allowed"
     into v_link_id, v_role, v_root, v_expires, v_tenant, v_download
-  from "centrakit"."share_links" l
+  from "large_app"."share_links" l
   where l."token_hash" = encode(extensions.digest(convert_to(drive_link.token, 'utf8'), 'sha256'), 'hex')
     and l."subject_type" = 'drive_node'
     and l."revoked_at" is null
@@ -159,7 +159,7 @@ begin
   if v_link_id is null or v_root !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
     raise exception 'this link does not exist or has expired' using errcode = 'P0002', hint = 'DRIVE_LINK_NOT_FOUND';
   end if;
-  select * into v_node from "centrakit"."file_node" x where x."id" = coalesce(drive_link.node, v_root::uuid)
+  select * into v_node from "large_app"."file_node" x where x."id" = coalesce(drive_link.node, v_root::uuid)
     and x."organization_id"::text = v_tenant;
   if not found or not (v_root::uuid = any ("better_supabase"."drive_ancestors"(v_node."id"))) then
     raise exception 'this link does not open that item' using errcode = 'P0002', hint = 'DRIVE_LINK_NOT_FOUND';
@@ -171,7 +171,7 @@ begin
     raise exception 'this organization has turned off share links' using errcode = '42501', hint = 'DRIVE_SHARING_DISABLED';
   end if;
   if "better_supabase"."drive_sharing"(v_node."organization_id") ->> 'links' = 'organization' and not exists (
-    select 1 from "centrakit"."organization_users" mu
+    select 1 from "large_app"."organization_users" mu
     where mu."organization_id" = v_node."organization_id" and mu."user_id" = auth.uid()
   ) then
     raise exception 'sign in as a member of this organization to open this link' using errcode = '42501', hint = 'DRIVE_SHARING_DISABLED';
@@ -182,7 +182,7 @@ begin
     'node', "better_supabase"."drive_node_json"(v_node),
     'children', case when v_node."kind" = 'folder' then (
       select coalesce(jsonb_agg("better_supabase"."drive_node_json"(c.r) order by ((c.r)."kind" = 'folder') desc, lower((c.r)."name"), (c.r)."id"), '[]'::jsonb)
-      from (select y as r from "centrakit"."file_node" y where y."parent_id" = v_node."id" order by (y."kind" = 'folder') desc, lower(y."name"), y."id" limit 500) c
+      from (select y as r from "large_app"."file_node" y where y."parent_id" = v_node."id" order by (y."kind" = 'folder') desc, lower(y."name"), y."id" limit 500) c
     ) end
   );
 end;
@@ -205,7 +205,7 @@ declare
   v_at timestamptz;
   v_id uuid;
   v_size integer := least(greatest(coalesce(drive_changes.page_size, 200), 1), 500);
-  v_row "centrakit"."file_node"%rowtype;
+  v_row "large_app"."file_node"%rowtype;
   v_items jsonb := '[]'::jsonb;
   v_count integer := 0;
   v_more boolean := false;
@@ -223,7 +223,7 @@ begin
     end;
   end if;
   for v_row in
-    select * from "centrakit"."file_node" x
+    select * from "large_app"."file_node" x
     where x."organization_id" = drive_changes.tenant
       and (v_at is null or (x."updated_at", x."id") > (v_at, v_id))
       and x."updated_at" <= now() - interval '5 seconds'

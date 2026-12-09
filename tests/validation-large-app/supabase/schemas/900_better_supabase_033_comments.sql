@@ -1,6 +1,6 @@
 -- better-supabase module: comments
 -- @bsb-block comments@10 managed
--- @bsb-hash sha256:3007e814e0ce19cf4fb3a2a306683fae0eee8afc11a6252f83132f06f89c85a3
+-- @bsb-hash sha256:36b7469ee5d2de6d9d31ffb44944a35628aa0867cc818179fa4f9fc9eee24707
 -- Comments on any record as its conversation on the messaging core: whoever reads the record reads them, with replies, mentions and mention groups, anchors, files, edits with history, pins, resolved threads and read markers. The author and the mentioned follow the record and its followers hear of new comments (with notifications), and a comment becomes a work item (with tasks).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -53,7 +53,7 @@ create policy bsb_comment_tasks_read on "better_supabase"."comment_tasks"
   using ("better_supabase"."comment_message_readable"("message_id", "tenant_id"));
 create policy bsb_comment_tasks_insert on "better_supabase"."comment_tasks"
   for insert to authenticated
-  with check (("created_by" = (select auth.uid()) and "better_supabase"."comment_message_readable"("message_id", "tenant_id")) and (select centrakit.authz_actor_may_write()));
+  with check (("created_by" = (select auth.uid()) and "better_supabase"."comment_message_readable"("message_id", "tenant_id")) and (select large_app.authz_actor_may_write()));
 
 -- A record's conversation, or null before its first comment.
 create or replace function "better_supabase"."comment_conversation"(tenant uuid, subject_type text, subject_id text)
@@ -132,8 +132,8 @@ begin
     select 1 from "better_supabase"."conversations" c
     where c."id" = comment_page.conversation and c."kind" = 'subject'
       and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (((coalesce(better_supabase.can('tenant', c."tenant_id", 'comments.read'), false)
-    or (c."access" = 'subject' and coalesce(case c."subject_type" when 'project' then c."subject_id" in (select t.id::text from centrakit.authz_project_ids_with('comments.read') as t(id)) else false end, false)))
-    or (c."access" = 'subject' and coalesce(case c."subject_type" when 'file_node' then c."subject_id" in (select s."id"::text from "centrakit"."file_node" s) else false end, false)))
+    or (c."access" = 'subject' and coalesce(case c."subject_type" when 'project' then c."subject_id" in (select t.id::text from large_app.authz_project_ids_with('comments.read') as t(id)) else false end, false)))
+    or (c."access" = 'subject' and coalesce(case c."subject_type" when 'file_node' then c."subject_id" in (select s."id"::text from "large_app"."file_node" s) else false end, false)))
     and case c."access"
       when 'tenant' then true
       when 'members' then "better_supabase"."is_conversation_member"(c."id")
@@ -254,7 +254,7 @@ declare
   v_user uuid;
   v_claims text;
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_msg from "better_supabase"."messages" x
@@ -269,12 +269,12 @@ begin
     return;
   end if;
   foreach v_user in array array(select distinct x from unnest(array[v_msg."author_id"] || v_msg."mentions") x where x = v_msg."author_id" or coalesce(better_supabase.can_user(x, 'tenant', v_msg."tenant_id", 'comments.read'), false)) loop
-    insert into "centrakit"."notification_subscriptions" ("organization_id", "user_id", "subject_type", "subject_id", "level")
+    insert into "large_app"."notification_subscriptions" ("organization_id", "user_id", "subject_type", "subject_id", "level")
     values (v_conv."tenant_id", v_user, v_conv."subject_type", v_conv."subject_id", 'participating')
     on conflict do nothing;
   end loop;
   if (exists (
-      select 1 from "centrakit"."notification_subscriptions" s
+      select 1 from "large_app"."notification_subscriptions" s
       where s."subject_type" = v_conv."subject_type" and s."subject_id" = v_conv."subject_id" and s."organization_id" = v_conv."tenant_id"
         and s."level" in ('all', 'participating')
         and not s."user_id" = any (array[v_msg."author_id"] || v_msg."mentions")
@@ -457,8 +457,8 @@ begin
         and c."subject_type" = comment_count_keys.subject_type
         and c."subject_id" = any (comment_count_keys.subject_ids)
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (((coalesce(better_supabase.can('tenant', c."tenant_id", 'comments.read'), false)
-    or (c."access" = 'subject' and coalesce(case c."subject_type" when 'project' then c."subject_id" in (select t.id::text from centrakit.authz_project_ids_with('comments.read') as t(id)) else false end, false)))
-    or (c."access" = 'subject' and coalesce(case c."subject_type" when 'file_node' then c."subject_id" in (select s."id"::text from "centrakit"."file_node" s) else false end, false)))
+    or (c."access" = 'subject' and coalesce(case c."subject_type" when 'project' then c."subject_id" in (select t.id::text from large_app.authz_project_ids_with('comments.read') as t(id)) else false end, false)))
+    or (c."access" = 'subject' and coalesce(case c."subject_type" when 'file_node' then c."subject_id" in (select s."id"::text from "large_app"."file_node" s) else false end, false)))
     and case c."access"
       when 'tenant' then true
       when 'members' then "better_supabase"."is_conversation_member"(c."id")

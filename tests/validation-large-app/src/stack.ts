@@ -75,7 +75,7 @@ export const USERS = {
 export type Who = keyof typeof USERS;
 
 export const email = (who: Who): string =>
-  `${who}-${USERS[who]}@centrakit.test`;
+  `${who}-${USERS[who]}@large_app.test`;
 
 export const ROLES = {
   owner: "00000000-0000-4000-8000-00000000a001",
@@ -85,8 +85,8 @@ export const ROLES = {
 } as const;
 
 // Which permissions each role grants is the provider's, compiled into
-// centrakit.authz_role_grants(); the seed only creates the roles.
-const SEED = `insert into centrakit.roles (id, scope, key, name, system) values
+// large_app.authz_role_grants(); the seed only creates the roles.
+const SEED = `insert into large_app.roles (id, scope, key, name, system) values
   ('${ROLES.owner}', 'organization', 'owner', 'Owner', true),
   ('${ROLES.admin}', 'organization', 'admin', 'Admin', true),
   ('${ROLES.member}', 'organization', 'member', 'Member', true),
@@ -135,7 +135,7 @@ $$`;
 
 /** CentraKit's own tables, as `add` finds them in its schema file. */
 async function largeAppTables(): Promise<Record<string, string>> {
-  const path = "schemas/000_centrakit.sql";
+  const path = "schemas/000_large_app.sql";
   const text = await readFile(new URL(path, SUPABASE), "utf-8");
 
   // The file is one fixture the tests own: every table sits on a line that starts with
@@ -405,11 +405,11 @@ export async function installFixture(
     }
 
     await client.query(
-      await readFile(new URL("schemas/000_centrakit.sql", SUPABASE), "utf-8"),
+      await readFile(new URL("schemas/000_large_app.sql", SUPABASE), "utf-8"),
     );
     await client.query(SEED);
     await client.query(
-      "insert into centrakit.user_roles (user_id, role_id) values ($1, $2)",
+      "insert into large_app.user_roles (user_id, role_id) values ($1, $2)",
       [USERS.support, ROLES.systemSupport],
     );
 
@@ -461,7 +461,7 @@ export async function installFixture(
 
     await client.query(
       await readFile(
-        new URL("schemas/990_centrakit_policies.sql", SUPABASE),
+        new URL("schemas/990_large_app_policies.sql", SUPABASE),
         "utf-8",
       ),
     );

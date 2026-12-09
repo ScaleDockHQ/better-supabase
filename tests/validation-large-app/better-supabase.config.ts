@@ -3,19 +3,19 @@ import { defineConfig } from "better-supabase/config";
 import { largeAppProvider } from "./src/provider.ts";
 
 // The module config CentraKit adopts better-supabase with: every module runs
-// on its existing tables (found in 000_centrakit.sql) and its names, and the permissions are
+// on its existing tables (found in 000_large_app.sql) and its names, and the permissions are
 // CentraKit's authorization provider's, read from a frozen snapshot of its
 // output (authorization-provider.json). Only support sessions, the realtime
 // registry and the blocks CentraKit had no tables for are new. CentraKit keeps
-// its tables in `public`; the fixture puts them in `centrakit`.
+// its tables in `public`; the fixture puts them in `large_app`.
 export default defineConfig({
   // add finds CentraKit's own tables in these schemas.
   database: {
-    schemas: ["public", "centrakit"],
+    schemas: ["public", "large_app"],
     // can_subject calls the row template as authenticated; the _for form stays
     // with the service role and definer callers.
     expose: {
-      "centrakit.authz_file_node_rows(text, text[])": {
+      "large_app.authz_file_node_rows(text, text[])": {
         execute: ["authenticated"],
       },
     },
@@ -31,10 +31,10 @@ export default defineConfig({
         moderate: { key: "fileNode.update", rows: "file_node" },
         read: { key: "fileNode.read", rows: "file_node" },
       },
-      table: "centrakit.file_node",
+      table: "large_app.file_node",
     },
   },
-  // The record types comments attach to are @bsb subject tags in 000_centrakit.sql.
+  // The record types comments attach to are @bsb subject tags in 000_large_app.sql.
   blocks: [
     // Tenant defaults that new organizations receive.
     { block: "seeds" },
@@ -42,81 +42,81 @@ export default defineConfig({
       block: "permissions",
       model: "provider",
       activeTenant: {
-        profileColumn: "centrakit.profiles.active_organization_id",
+        profileColumn: "large_app.profiles.active_organization_id",
         key: "user_id",
       },
     },
     {
       block: "memberships",
-      tables: { memberships: "centrakit.organization_users" },
+      tables: { memberships: "large_app.organization_users" },
       columns: { memberships: { role: "role_id" } },
       options: {
         // The roles table holds the system roles too.
         roleThrough: {
-          table: "centrakit.roles",
+          table: "large_app.roles",
           id: "id",
           column: "key",
           where: "{row}.scope = 'organization'",
         },
         sameTenant: [
           {
-            table: "centrakit.tasks",
+            table: "large_app.tasks",
             column: "project_id",
-            references: "centrakit.projects",
+            references: "large_app.projects",
           },
           {
-            table: "centrakit.customer_contacts",
+            table: "large_app.customer_contacts",
             column: "customer_id",
-            references: "centrakit.customers",
+            references: "large_app.customers",
           },
           // A task's contact works at the task's customer.
           {
-            table: "centrakit.tasks",
+            table: "large_app.tasks",
             column: "contact_id",
-            references: "centrakit.customer_contacts",
+            references: "large_app.customer_contacts",
             match: { customer_id: "customer_id" },
           },
           // A task's customer is its project's customer.
           {
-            table: "centrakit.tasks",
+            table: "large_app.tasks",
             column: "customer_id",
-            references: "centrakit.customers",
+            references: "large_app.customers",
             match: { "project_id.customer_id": "id" },
-            through: { project_id: "centrakit.projects" },
+            through: { project_id: "large_app.projects" },
           },
           // Task labels are the organization's tags of kind task.
           {
-            table: "centrakit.tasks",
+            table: "large_app.tasks",
             column: "label_id",
             references: {
-              table: "centrakit.organization_tags",
+              table: "large_app.organization_tags",
               tenant: "tenant_id",
               where: "{row}.kind = 'task'",
             },
           },
           {
-            table: "centrakit.file_node_grant",
+            table: "large_app.file_node_grant",
             column: "team_id",
-            references: { table: "centrakit.teams", tenant: "tenant_id" },
+            references: { table: "large_app.teams", tenant: "tenant_id" },
           },
           {
-            table: "centrakit.employees",
+            table: "large_app.employees",
             column: "department_team_id",
-            references: { table: "centrakit.teams", tenant: "tenant_id" },
+            references: { table: "large_app.teams", tenant: "tenant_id" },
           },
           {
-            table: "centrakit.webhook_deliveries",
+            table: "large_app.webhook_deliveries",
             column: "destination_id",
-            references: "centrakit.webhook_destinations",
+            references: "large_app.webhook_destinations",
           },
         ],
       },
     },
     {
       block: "organizations",
-      tables: { organizations: "centrakit.organizations" },
+      tables: { organizations: "large_app.organizations" },
       callbacks: {
-        schema: "centrakit",
+        schema: "large_app",
         functions: { after_organization_create: "seed_organization" },
       },
       // CentraKit has no `members.read`; every role holds `people.read`.
@@ -131,8 +131,8 @@ export default defineConfig({
     {
       block: "invitations",
       tables: {
-        invitations: "centrakit.organization_invitations",
-        platformInvitations: "centrakit.organization_invitations",
+        invitations: "large_app.organization_invitations",
+        platformInvitations: "large_app.organization_invitations",
       },
       columns: {
         invitations: {
@@ -144,11 +144,11 @@ export default defineConfig({
       options: {
         tokenStorage: "plain",
         platformRoles: {
-          table: "centrakit.user_roles",
+          table: "large_app.user_roles",
           user: "user_id",
           role: "role_id",
           through: {
-            table: "centrakit.roles",
+            table: "large_app.roles",
             id: "id",
             column: "key",
             where: "{row}.scope = 'system'",
@@ -158,10 +158,10 @@ export default defineConfig({
     },
     {
       block: "profiles",
-      tables: { profiles: "centrakit.profiles" },
+      tables: { profiles: "large_app.profiles" },
       columns: { profiles: { key: "user_id", avatar: "avatar_path" } },
       callbacks: {
-        schema: "centrakit",
+        schema: "large_app",
         functions: { after_profile_sync: "create_contact_profile" },
       },
       options: {
@@ -182,8 +182,8 @@ export default defineConfig({
     {
       block: "audit",
       tables: {
-        log: "centrakit.audit_logs",
-        restricted: "centrakit.audit_log_restricted_details",
+        log: "large_app.audit_logs",
+        restricted: "large_app.audit_log_restricted_details",
       },
       columns: {
         log: {
@@ -217,7 +217,7 @@ export default defineConfig({
     },
     {
       block: "outbox",
-      tables: { events: "centrakit.workflow_events" },
+      tables: { events: "large_app.workflow_events" },
       columns: {
         events: {
           type: "kind",
@@ -232,11 +232,11 @@ export default defineConfig({
       block: "notifications",
       schema: "better_supabase",
       tables: {
-        events: "centrakit.notification_events",
-        recipients: "centrakit.notification_recipients",
-        deliveries: "centrakit.notification_deliveries",
-        subscriptions: "centrakit.notification_subscriptions",
-        preferences: "centrakit.notification_preferences",
+        events: "large_app.notification_events",
+        recipients: "large_app.notification_recipients",
+        deliveries: "large_app.notification_deliveries",
+        subscriptions: "large_app.notification_subscriptions",
+        preferences: "large_app.notification_preferences",
       },
       columns: {
         events: {
@@ -258,9 +258,9 @@ export default defineConfig({
     {
       block: "webhooks",
       tables: {
-        endpoints: "centrakit.webhook_destinations",
-        secrets: "centrakit.webhook_destination_secrets",
-        deliveries: "centrakit.webhook_deliveries",
+        endpoints: "large_app.webhook_destinations",
+        secrets: "large_app.webhook_destination_secrets",
+        deliveries: "large_app.webhook_deliveries",
       },
       columns: {
         endpoints: { tenant: "organization_id", eventTypes: "event_kinds" },
@@ -289,7 +289,7 @@ export default defineConfig({
     },
     {
       block: "credentials",
-      tables: { secrets: "centrakit.integration_credentials" },
+      tables: { secrets: "large_app.integration_credentials" },
       columns: {
         secrets: {
           name: "key",
@@ -300,7 +300,7 @@ export default defineConfig({
     },
     {
       block: "incoming-webhooks",
-      tables: { endpoints: "centrakit.inbound_webhooks" },
+      tables: { endpoints: "large_app.inbound_webhooks" },
       columns: {
         endpoints: {
           tenant: "organization_id",
@@ -319,7 +319,7 @@ export default defineConfig({
     },
     {
       block: "webhook-inbox",
-      tables: { messages: "centrakit.inbound_webhook_events" },
+      tables: { messages: "large_app.inbound_webhook_events" },
       columns: {
         messages: {
           messageId: "external_id",
@@ -331,22 +331,22 @@ export default defineConfig({
     },
     {
       block: "numbering",
-      tables: { sequences: "centrakit.organization_number_sequences" },
+      tables: { sequences: "large_app.organization_number_sequences" },
     },
     {
       block: "teams",
-      tables: { teams: "centrakit.teams", members: "centrakit.team_members" },
+      tables: { teams: "large_app.teams", members: "large_app.team_members" },
     },
     {
       block: "tags",
-      tables: { tags: "centrakit.organization_tags", taggings: null },
+      tables: { tags: "large_app.organization_tags", taggings: null },
       // CentraKit's provider has no apply permission; tagging needs manage.
       permissions: { apply: "tags.manage" },
       on: {
         task: {
           kinds: ["task"],
           links: {
-            table: "centrakit.task_tags",
+            table: "large_app.task_tags",
             subject: "task_id",
             tag: "tag_id",
           },
@@ -355,42 +355,42 @@ export default defineConfig({
     },
     {
       block: "state-machine",
-      tables: { history: "centrakit.status_history" },
+      tables: { history: "large_app.status_history" },
       columns: { history: { actor: "actor_user_id" } },
     },
     {
       block: "custom-fields",
       tables: {
-        definitions: "centrakit.field_definitions",
-        options: "centrakit.field_options",
-        values: "centrakit.field_values",
+        definitions: "large_app.field_definitions",
+        options: "large_app.field_options",
+        values: "large_app.field_values",
       },
     },
     {
       block: "share-links",
       tables: {
-        links: "centrakit.share_links",
-        views: "centrakit.subject_views",
-        state: "centrakit.subject_user_state",
+        links: "large_app.share_links",
+        views: "large_app.subject_views",
+        state: "large_app.subject_user_state",
       },
     },
     {
       block: "reminders",
       tables: {
-        rules: "centrakit.recurrence_rules",
-        reminders: "centrakit.reminders",
-        deliveries: "centrakit.reminder_deliveries",
+        rules: "large_app.recurrence_rules",
+        reminders: "large_app.reminders",
+        deliveries: "large_app.reminder_deliveries",
       },
     },
-    { block: "imports", tables: { runs: "centrakit.import_runs" } },
+    { block: "imports", tables: { runs: "large_app.import_runs" } },
     // CentraKit keeps no attachment rows, sort keys, soft deletes, drives,
     // mirrors, legal holds, locks, download blocks or previews on its tree, so
     // the drive adopts the tree and grants and leaves uploads to it.
     {
       block: "drive",
       tables: {
-        nodes: "centrakit.file_node",
-        grants: "centrakit.file_node_grant",
+        nodes: "large_app.file_node",
+        grants: "large_app.file_node_grant",
       },
       columns: {
         nodes: { tenant: "organization_id" },
@@ -425,7 +425,7 @@ export default defineConfig({
       on: {
         task: { idType: "uuid", cascade: true },
         project: { idType: "uuid", scope: "project" },
-        // centrakit.customers checks crm.read, not tenant membership (BS345).
+        // large_app.customers checks crm.read, not tenant membership (BS345).
         customer: {
           idType: "bigint",
           permissions: { read: "crm.read", upload: "crm.read" },
@@ -436,19 +436,19 @@ export default defineConfig({
       block: "data-lifecycle",
       options: {
         autoTables: {
-          schemas: ["centrakit"],
+          schemas: ["large_app"],
           user: "created_by",
           exclude: [
-            "centrakit.audit_*",
-            "centrakit.roles",
-            "centrakit.user_roles",
+            "large_app.audit_*",
+            "large_app.roles",
+            "large_app.user_roles",
           ],
         },
         // Exports leave out token, secret and hash columns of the auto tables.
         omitPattern: true,
         anonymize: [
           {
-            table: "centrakit.employees",
+            table: "large_app.employees",
             after: "365 days",
             from: "archived_at",
             set: {
@@ -465,7 +465,7 @@ export default defineConfig({
     { block: "api-keys", options: { scopes: "catalog" } },
     {
       block: "sessions",
-      options: { policies: true, exclude: ["centrakit.roles"] },
+      options: { policies: true, exclude: ["large_app.roles"] },
     },
     "jsonb-schemas",
     {

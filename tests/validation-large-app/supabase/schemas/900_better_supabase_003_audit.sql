@@ -1,6 +1,6 @@
 -- better-supabase module: audit
 -- @bsb-block audit@17 managed
--- @bsb-hash sha256:f226db15f763c945f36550e2c07c9b4e45d472fa7cef05e0e4928b520c309c74
+-- @bsb-hash sha256:b2133d90c7cfe2bd98ade37bc064786791ef6a208380ddda9060d27038be5e49
 -- Records inserts, updates and deletes with the actor and changed columns for tables you register, plus semantic events through audit_event(), with redaction, an append-only guard, a tenant read policy and per-tenant retention as options.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -73,37 +73,37 @@ exception when others then
 end;
 $$;
 
--- centrakit.audit_logs is the app's table, and it has every column this block needs.
+-- large_app.audit_logs is the app's table, and it has every column this block needs.
 -- Set when an admin acted as the user (the act claim).
 -- Semantic events (audit_event) and the per-table registry fill these.
-alter table "centrakit"."audit_logs" add column if not exists "event_type" text;
-alter table "centrakit"."audit_logs" add column if not exists "category" text;
-alter table "centrakit"."audit_logs" add column if not exists "outcome" text;
-alter table "centrakit"."audit_logs" add column if not exists "source" text;
-alter table "centrakit"."audit_logs" add column if not exists "target_type" text;
-alter table "centrakit"."audit_logs" add column if not exists "safe_metadata" jsonb;
-alter table "centrakit"."audit_logs" add column if not exists "idempotency_key" text;
+alter table "large_app"."audit_logs" add column if not exists "event_type" text;
+alter table "large_app"."audit_logs" add column if not exists "category" text;
+alter table "large_app"."audit_logs" add column if not exists "outcome" text;
+alter table "large_app"."audit_logs" add column if not exists "source" text;
+alter table "large_app"."audit_logs" add column if not exists "target_type" text;
+alter table "large_app"."audit_logs" add column if not exists "safe_metadata" jsonb;
+alter table "large_app"."audit_logs" add column if not exists "idempotency_key" text;
 -- Who acted and on what, as it was then, for audit pages.
-alter table "centrakit"."audit_logs" add column if not exists "actor_kind" text;
-alter table "centrakit"."audit_logs" add column if not exists "actor_label" text;
-alter table "centrakit"."audit_logs" add column if not exists "tenant_label" text;
-alter table "centrakit"."audit_logs" add column if not exists "target_label" text;
-alter table "centrakit"."audit_logs" add column if not exists "summary" text;
-alter table "centrakit"."audit_logs" add column if not exists "request_id" text;
-alter table "centrakit"."audit_logs" add column if not exists "correlation_id" text;
-alter table "centrakit"."audit_logs" add column if not exists "scope" text;
-create index if not exists audit_events_organization_idx on "centrakit"."audit_logs" ("organization_id", "occurred_at" desc, "id" desc);
-create index if not exists audit_events_actor_idx on "centrakit"."audit_logs" ("organization_id", "actor_id", "occurred_at" desc, "id" desc);
-create index if not exists audit_events_event_type_idx on "centrakit"."audit_logs" ("organization_id", "event_type", "occurred_at" desc, "id" desc);
-create index if not exists audit_events_occurred_at_idx on "centrakit"."audit_logs" ("occurred_at");
-create index if not exists audit_events_correlation_idx on "centrakit"."audit_logs" ("correlation_id") where "correlation_id" is not null;
-create unique index if not exists audit_events_idempotency_idx on "centrakit"."audit_logs" ("idempotency_key", "organization_id") nulls not distinct where "idempotency_key" is not null;
-alter table "centrakit"."audit_logs" enable row level security;
-grant select on "centrakit"."audit_logs" to service_role;
--- centrakit.audit_log_restricted_details is the app's table, and it has every column this block needs.
-alter table "centrakit"."audit_log_restricted_details" add column if not exists "session_id" text;
-alter table "centrakit"."audit_log_restricted_details" add column if not exists "changed_values" jsonb;
-alter table "centrakit"."audit_log_restricted_details" enable row level security;
+alter table "large_app"."audit_logs" add column if not exists "actor_kind" text;
+alter table "large_app"."audit_logs" add column if not exists "actor_label" text;
+alter table "large_app"."audit_logs" add column if not exists "tenant_label" text;
+alter table "large_app"."audit_logs" add column if not exists "target_label" text;
+alter table "large_app"."audit_logs" add column if not exists "summary" text;
+alter table "large_app"."audit_logs" add column if not exists "request_id" text;
+alter table "large_app"."audit_logs" add column if not exists "correlation_id" text;
+alter table "large_app"."audit_logs" add column if not exists "scope" text;
+create index if not exists audit_events_organization_idx on "large_app"."audit_logs" ("organization_id", "occurred_at" desc, "id" desc);
+create index if not exists audit_events_actor_idx on "large_app"."audit_logs" ("organization_id", "actor_id", "occurred_at" desc, "id" desc);
+create index if not exists audit_events_event_type_idx on "large_app"."audit_logs" ("organization_id", "event_type", "occurred_at" desc, "id" desc);
+create index if not exists audit_events_occurred_at_idx on "large_app"."audit_logs" ("occurred_at");
+create index if not exists audit_events_correlation_idx on "large_app"."audit_logs" ("correlation_id") where "correlation_id" is not null;
+create unique index if not exists audit_events_idempotency_idx on "large_app"."audit_logs" ("idempotency_key", "organization_id") nulls not distinct where "idempotency_key" is not null;
+alter table "large_app"."audit_logs" enable row level security;
+grant select on "large_app"."audit_logs" to service_role;
+-- large_app.audit_log_restricted_details is the app's table, and it has every column this block needs.
+alter table "large_app"."audit_log_restricted_details" add column if not exists "session_id" text;
+alter table "large_app"."audit_log_restricted_details" add column if not exists "changed_values" jsonb;
+alter table "large_app"."audit_log_restricted_details" enable row level security;
 
 create or replace function better_supabase.audit_row_change()
 returns trigger
@@ -114,7 +114,7 @@ as $$
 declare
   entry record;
   settings jsonb;
-  entry_id "centrakit"."audit_logs"."id"%type;
+  entry_id "large_app"."audit_logs"."id"%type;
   old_row jsonb := case when tg_op <> 'INSERT' then to_jsonb(old) end;
   new_row jsonb := case when tg_op <> 'DELETE' then to_jsonb(new) end;
   row_data jsonb := coalesce(new_row, old_row);
@@ -204,7 +204,7 @@ begin
   ))
   into changed_values
   from unnest(coalesce(changed_columns, array(select jsonb_object_keys(coalesce(new_row, old_row))))) k;
-  insert into "centrakit"."audit_logs" ("target_id", "actor_id", "organization_id", "event_type", "category", "outcome", "source", "target_type")
+  insert into "large_app"."audit_logs" ("target_id", "actor_id", "organization_id", "event_type", "category", "outcome", "source", "target_type")
   values (
     (select string_agg(row_data ->> k.name, ',' order by k.ord) from unnest(entry.key_columns) with ordinality k(name, ord)),
     coalesce(auth.uid(), better_supabase.acting_member()),
@@ -216,7 +216,7 @@ begin
     coalesce(entry.target_type, tg_table_name)
   )
   returning "id" into entry_id;
-  insert into "centrakit"."audit_log_restricted_details" ("event_id", "ip_address", "user_agent", "restricted_metadata")
+  insert into "large_app"."audit_log_restricted_details" ("event_id", "ip_address", "user_agent", "restricted_metadata")
   values (entry_id, better_supabase.request_ip(), (v_headers ->> 'user-agent'), '{}'::jsonb);
   return null;
 end;
@@ -306,7 +306,7 @@ begin
         )) from unnest(coalesce(r.changed_columns, array(select jsonb_object_keys(coalesce(r.new_row, r.old_row))))) k) as changed_values
       from redacted r
     ), logged as (
-      insert into "centrakit"."audit_logs" ("target_id", "actor_id", "organization_id", "event_type", "category", "outcome", "source", "target_type")
+      insert into "large_app"."audit_logs" ("target_id", "actor_id", "organization_id", "event_type", "category", "outcome", "source", "target_type")
       select (select string_agg(row_data ->> k.name, ',' order by k.ord) from unnest(entry.key_columns) with ordinality k(name, ord)),
     coalesce(auth.uid(), better_supabase.acting_member()),
     row_tenant,
@@ -319,7 +319,7 @@ begin
       order by final.rn
       returning "id" as entry_id
     )
-    insert into "centrakit"."audit_log_restricted_details" ("event_id", "ip_address", "user_agent", "restricted_metadata")
+    insert into "large_app"."audit_log_restricted_details" ("event_id", "ip_address", "user_agent", "restricted_metadata")
     select lg.entry_id, v_ip, (v_headers ->> 'user-agent'), '{}'::jsonb
     from (select x.entry_id, row_number() over () as rn from logged x) lg
     join final f on f.rn = lg.rn;
@@ -356,7 +356,7 @@ begin
         )) from unnest(coalesce(r.changed_columns, array(select jsonb_object_keys(coalesce(r.new_row, r.old_row))))) k) as changed_values
       from redacted r
     ), logged as (
-      insert into "centrakit"."audit_logs" ("target_id", "actor_id", "organization_id", "event_type", "category", "outcome", "source", "target_type")
+      insert into "large_app"."audit_logs" ("target_id", "actor_id", "organization_id", "event_type", "category", "outcome", "source", "target_type")
       select (select string_agg(row_data ->> k.name, ',' order by k.ord) from unnest(entry.key_columns) with ordinality k(name, ord)),
     coalesce(auth.uid(), better_supabase.acting_member()),
     row_tenant,
@@ -369,7 +369,7 @@ begin
       order by final.rn
       returning "id" as entry_id
     )
-    insert into "centrakit"."audit_log_restricted_details" ("event_id", "ip_address", "user_agent", "restricted_metadata")
+    insert into "large_app"."audit_log_restricted_details" ("event_id", "ip_address", "user_agent", "restricted_metadata")
     select lg.entry_id, v_ip, (v_headers ->> 'user-agent'), '{}'::jsonb
     from (select x.entry_id, row_number() over () as rn from logged x) lg
     join final f on f.rn = lg.rn;
@@ -408,7 +408,7 @@ begin
         )) from unnest(coalesce(r.changed_columns, array(select jsonb_object_keys(coalesce(r.new_row, r.old_row))))) k) as changed_values
       from redacted r
     ), logged as (
-      insert into "centrakit"."audit_logs" ("target_id", "actor_id", "organization_id", "event_type", "category", "outcome", "source", "target_type")
+      insert into "large_app"."audit_logs" ("target_id", "actor_id", "organization_id", "event_type", "category", "outcome", "source", "target_type")
       select (select string_agg(row_data ->> k.name, ',' order by k.ord) from unnest(entry.key_columns) with ordinality k(name, ord)),
     coalesce(auth.uid(), better_supabase.acting_member()),
     row_tenant,
@@ -421,7 +421,7 @@ begin
       order by final.rn
       returning "id" as entry_id
     )
-    insert into "centrakit"."audit_log_restricted_details" ("event_id", "ip_address", "user_agent", "restricted_metadata")
+    insert into "large_app"."audit_log_restricted_details" ("event_id", "ip_address", "user_agent", "restricted_metadata")
     select lg.entry_id, v_ip, (v_headers ->> 'user-agent'), '{}'::jsonb
     from (select x.entry_id, row_number() over () as rn from logged x) lg
     join final f on f.rn = lg.rn;
@@ -782,7 +782,7 @@ as $$
 declare
   existing text;
   v_integration boolean := better_supabase.import_run() is not null;
-  entry_id "centrakit"."audit_logs"."id"%type;
+  entry_id "large_app"."audit_logs"."id"%type;
 begin
   -- imports.audit 'summary' (ADR 0141): the run audits per entity at its end.
   if v_integration and current_setting('better_supabase.import_audit', true) = 'summary' then
@@ -808,7 +808,7 @@ begin
   if idempotency_key is not null then
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('better_supabase.audit_event'), pg_catalog.hashtext(coalesce(tenant::text, '') || ':' || idempotency_key));
     select l."id"::text into existing
-    from "centrakit"."audit_logs" l
+    from "large_app"."audit_logs" l
     where l."idempotency_key" = audit_event.idempotency_key
       and l."organization_id" is not distinct from audit_event.tenant
     limit 1;
@@ -816,7 +816,7 @@ begin
       return existing;
     end if;
   end if;
-  insert into "centrakit"."audit_logs" ("target_id", "actor_id", "organization_id", "event_type", "category", "outcome", "source", "target_type", "safe_metadata", "idempotency_key")
+  insert into "large_app"."audit_logs" ("target_id", "actor_id", "organization_id", "event_type", "category", "outcome", "source", "target_type", "safe_metadata", "idempotency_key")
   values (
     record_id,
     actor_id,
@@ -834,7 +834,7 @@ begin
     perform pg_catalog.set_config('better_supabase.recorded', coalesce(pg_catalog.current_setting('better_supabase.recorded', true), '') || E'\n' || audit_event.target_type || ':' || audit_event.record_id, true);
   end if;
   if coalesce(restricted, '{}') <> '{}' or ip is not null or nullif(user_agent, '') is not null or nullif(session_id, '') is not null then
-    insert into "centrakit"."audit_log_restricted_details" ("event_id", "ip_address", "user_agent", "restricted_metadata")
+    insert into "large_app"."audit_log_restricted_details" ("event_id", "ip_address", "user_agent", "restricted_metadata")
     values (entry_id, ip, user_agent, coalesce(restricted, '{}'));
   end if;
   return entry_id::text;
@@ -957,7 +957,7 @@ as $$
 declare
   existing text;
   v_integration boolean := better_supabase.import_run() is not null;
-  entry_id "centrakit"."audit_logs"."id"%type;
+  entry_id "large_app"."audit_logs"."id"%type;
 begin
   -- imports.audit 'summary' (ADR 0141): the run audits per entity at its end.
   if v_integration and current_setting('better_supabase.import_audit', true) = 'summary' then
@@ -967,7 +967,7 @@ begin
   if idempotency_key is not null then
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('better_supabase.audit_event'), pg_catalog.hashtext(coalesce(tenant::text, '') || ':' || idempotency_key));
     select l."id"::text into existing
-    from "centrakit"."audit_logs" l
+    from "large_app"."audit_logs" l
     where l."idempotency_key" = audit_event_trusted.idempotency_key
       and l."organization_id" is not distinct from audit_event_trusted.tenant
     limit 1;
@@ -975,7 +975,7 @@ begin
       return existing;
     end if;
   end if;
-  insert into "centrakit"."audit_logs" ("target_id", "actor_id", "organization_id", "event_type", "category", "outcome", "source", "target_type", "safe_metadata", "idempotency_key")
+  insert into "large_app"."audit_logs" ("target_id", "actor_id", "organization_id", "event_type", "category", "outcome", "source", "target_type", "safe_metadata", "idempotency_key")
   values (
     record_id,
     actor_id,
@@ -993,7 +993,7 @@ begin
     perform pg_catalog.set_config('better_supabase.recorded', coalesce(pg_catalog.current_setting('better_supabase.recorded', true), '') || E'\n' || audit_event_trusted.target_type || ':' || audit_event_trusted.record_id, true);
   end if;
   if coalesce(restricted, '{}') <> '{}' or ip is not null or nullif(user_agent, '') is not null or nullif(session_id, '') is not null then
-    insert into "centrakit"."audit_log_restricted_details" ("event_id", "ip_address", "user_agent", "restricted_metadata")
+    insert into "large_app"."audit_log_restricted_details" ("event_id", "ip_address", "user_agent", "restricted_metadata")
     values (entry_id, ip, user_agent, coalesce(restricted, '{}'));
   end if;
   return entry_id::text;
@@ -1378,9 +1378,9 @@ as $$
 begin
   if (select coalesce(better_supabase.is_platform('platform.users.manage'), false)) then
     return query with recursive t (id) as (
-      (select l."organization_id" from "centrakit"."audit_logs" l where l."organization_id" is not null order by l."organization_id" limit 1)
+      (select l."organization_id" from "large_app"."audit_logs" l where l."organization_id" is not null order by l."organization_id" limit 1)
       union all
-      select (select l."organization_id" from "centrakit"."audit_logs" l where l."organization_id" > t.id order by l."organization_id" limit 1)
+      select (select l."organization_id" from "large_app"."audit_logs" l where l."organization_id" > t.id order by l."organization_id" limit 1)
       from t where t.id is not null
     )
     select t.id from t where t.id is not null;
@@ -1403,11 +1403,11 @@ revoke execute on function "better_supabase"."audit_read_tenants"() from public,
 revoke execute on function "better_supabase"."audit_reads_all"() from public, anon;
 grant execute on function "better_supabase"."audit_read_tenants"() to authenticated, service_role;
 grant execute on function "better_supabase"."audit_reads_all"() to authenticated, service_role;
-create policy bsb_audit_read on "centrakit"."audit_logs"
+create policy bsb_audit_read on "large_app"."audit_logs"
   for select to authenticated
   using ("organization_id" = any(array(select "better_supabase"."audit_read_tenants"()))
     or ("organization_id" is null and (select "better_supabase"."audit_reads_all"())));
-grant select on "centrakit"."audit_logs" to authenticated;
+grant select on "large_app"."audit_logs" to authenticated;
 
 -- Deletes up to batch entries older than older_than and returns how many.
 -- With an audit_retention(tenant) function, each tenant keeps its own
@@ -1441,9 +1441,9 @@ begin
     -- skip scan of that index, not a scan of the log.
     for v_tenant in
       with recursive t (v) as (
-        (select l."organization_id" from "centrakit"."audit_logs" l where l."organization_id" is not null order by l."organization_id" limit 1)
+        (select l."organization_id" from "large_app"."audit_logs" l where l."organization_id" is not null order by l."organization_id" limit 1)
         union all
-        select (select l."organization_id" from "centrakit"."audit_logs" l where l."organization_id" > t.v order by l."organization_id" limit 1)
+        select (select l."organization_id" from "large_app"."audit_logs" l where l."organization_id" > t.v order by l."organization_id" limit 1)
         from t where t.v is not null
       )
       select t.v from t where t.v is not null
@@ -1455,9 +1455,9 @@ begin
         into v_older using v_tenant;
       v_older := coalesce(v_older, coalesce("better_supabase"."retention_for_memo"('audit', (v_tenant)::text), older_than));
       with deleted as (
-        delete from "centrakit"."audit_logs"
+        delete from "large_app"."audit_logs"
         where "id" in (
-          select l."id" from "centrakit"."audit_logs" l
+          select l."id" from "large_app"."audit_logs" l
           where l."organization_id" = v_tenant and l."occurred_at" < now() - v_older
           order by l."occurred_at"
           limit batch - purged
@@ -1469,9 +1469,9 @@ begin
     end loop;
     if purged < batch then
       with deleted as (
-        delete from "centrakit"."audit_logs"
+        delete from "large_app"."audit_logs"
         where "id" in (
-          select l."id" from "centrakit"."audit_logs" l
+          select l."id" from "large_app"."audit_logs" l
           where l."organization_id" is null and (l."occurred_at" < now() - least(older_than, "better_supabase"."retention_floor"('audit'))
       and l."occurred_at" < now() - coalesce("better_supabase"."retention_for_memo"('audit', (null)::text), older_than)
       and not "better_supabase"."is_held_memo"('audit', (null)::text))
@@ -1485,9 +1485,9 @@ begin
     end if;
   else
     with deleted as (
-      delete from "centrakit"."audit_logs"
+      delete from "large_app"."audit_logs"
       where "id" in (
-        select l."id" from "centrakit"."audit_logs" l
+        select l."id" from "large_app"."audit_logs" l
         where (l."occurred_at" < now() - least(older_than, "better_supabase"."retention_floor"('audit'))
       and l."occurred_at" < now() - coalesce("better_supabase"."retention_for_memo"('audit', (l."organization_id")::text), older_than)
       and not "better_supabase"."is_held_memo"('audit', (l."organization_id")::text))
@@ -1514,7 +1514,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select distinct l."organization_id" from "centrakit"."audit_logs" l
+  select distinct l."organization_id" from "large_app"."audit_logs" l
   where l."occurred_at" < now() - older_than
 $$;
 revoke execute on function better_supabase.audit_events_tenants(interval) from public, anon, authenticated;
@@ -1614,7 +1614,7 @@ begin
   execute $q$select coalesce(jsonb_agg(x.entry order by x.occurred_at $q$ || v_order || $q$, x.id $q$ || v_order || $q$), '[]')
   from (
     select $q$ || v_entry || $q$ as entry, l."occurred_at" as occurred_at, l."id"::text as id
-    from "centrakit"."audit_logs" l
+    from "large_app"."audit_logs" l
     where $q$ || v_where || $q$
     order by l."occurred_at" $q$ || v_order || $q$, l."id"::text $q$ || v_order || $q$
     limit $16$q$ || v_skip || $q$
@@ -1687,7 +1687,7 @@ begin
   end if;
   -- With cap the count stops there: a result equal to cap means "cap or more",
   -- and a filtered view over a large log never counts every match (ADR 0425).
-  execute $q$select count(*) from (select 1 from "centrakit"."audit_logs" l where $q$ || v_where
+  execute $q$select count(*) from (select 1 from "large_app"."audit_logs" l where $q$ || v_where
     || case when cap is null then '' else format(' limit %s', greatest(cap, 1)) end || $q$) x$q$
   into result
   using for_tenants, for_event_types, for_actors, for_target_types, for_records, for_categories, for_outcomes, search, for_sources, for_actor_kinds, for_correlation_ids, since, until;
@@ -1709,7 +1709,7 @@ as $$
 declare
   result jsonb;
 begin
-  execute $q$select $q$ || $e$jsonb_build_object('id', l."id", 'record', l."target_id", 'actorId', l."actor_id", 'tenant', l."organization_id", 'occurredAt', l."occurred_at", 'eventType', l."event_type", 'category', case l."category" when 'users' then 'membership' when 'permissions' then 'access' when 'settings' then 'configuration' when 'integrations' then 'integration' when 'system' then 'ai' else l."category" end, 'outcome', l."outcome", 'source', l."source", 'targetType', l."target_type", 'metadata', l."safe_metadata")$e$ || $q$ from "centrakit"."audit_logs" l where l."id"::text = $1$q$
+  execute $q$select $q$ || $e$jsonb_build_object('id', l."id", 'record', l."target_id", 'actorId', l."actor_id", 'tenant', l."organization_id", 'occurredAt', l."occurred_at", 'eventType', l."event_type", 'category', case l."category" when 'users' then 'membership' when 'permissions' then 'access' when 'settings' then 'configuration' when 'integrations' then 'integration' when 'system' then 'ai' else l."category" end, 'outcome', l."outcome", 'source', l."source", 'targetType', l."target_type", 'metadata', l."safe_metadata")$e$ || $q$ from "large_app"."audit_logs" l where l."id"::text = $1$q$
   into result
   using entry_id;
   return result;
@@ -1737,12 +1737,12 @@ begin
   loop
     if cardinality(for_tenants) > 0 then
       execute $q$select min(x.m) from unnest($1) t(scope_id)
-        cross join lateral (select min(l."event_type") as m from "centrakit"."audit_logs" l
+        cross join lateral (select min(l."event_type") as m from "large_app"."audit_logs" l
           where l."organization_id" = t.scope_id and l."event_type" > $2) x$q$
       into v_next
       using for_tenants, coalesce(v_types[cardinality(v_types)], '');
     else
-      execute $q$select min(l."event_type") from "centrakit"."audit_logs" l where l."event_type" > $1$q$
+      execute $q$select min(l."event_type") from "large_app"."audit_logs" l where l."event_type" > $1$q$
       into v_next
       using coalesce(v_types[cardinality(v_types)], '');
     end if;
@@ -1769,7 +1769,7 @@ declare
   found_entry boolean;
   details jsonb;
 begin
-  select true, l."organization_id" into found_entry, owner from "centrakit"."audit_logs" l where l."id" = better_supabase.try_column_type(entry, (null::"centrakit"."audit_logs")."id");
+  select true, l."organization_id" into found_entry, owner from "large_app"."audit_logs" l where l."id" = better_supabase.try_column_type(entry, (null::"large_app"."audit_logs")."id");
   if found_entry is null or not (
     (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin'))
     or (owner is not null and coalesce(better_supabase.member_can(auth.uid(), owner, 'audit.view'), false))
@@ -1777,7 +1777,7 @@ begin
     raise exception 'No audit entry %', entry using errcode = 'P0002', hint = 'AUDIT_ENTRY_NOT_FOUND';
   end if;
   select jsonb_build_object('entry', entry, 'ip', d."ip_address", 'userAgent', d."user_agent", 'metadata', d."restricted_metadata") into details
-  from "centrakit"."audit_log_restricted_details" d where d."event_id" = better_supabase.try_column_type(entry, (null::"centrakit"."audit_log_restricted_details")."event_id");
+  from "large_app"."audit_log_restricted_details" d where d."event_id" = better_supabase.try_column_type(entry, (null::"large_app"."audit_log_restricted_details")."event_id");
   perform "better_supabase".emit_event('audit.revealed', jsonb_build_object('organizationId', owner::text, 'entries', jsonb_build_array(entry)), 'audit-entries/' || entry, (owner)::text, null, 'domain');
   perform better_supabase.audit_event(
     event_type => 'audit.revealed',
@@ -1809,7 +1809,7 @@ declare
   revealed record;
 begin
   select coalesce(jsonb_agg(jsonb_build_object('entry', l."id"::text, 'owner', l."organization_id") order by l."occurred_at", l."id"), '[]') into visible
-  from "centrakit"."audit_logs" l
+  from "large_app"."audit_logs" l
   where l."id"::text = any (entries)
     and (
     (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin'))
@@ -1817,7 +1817,7 @@ begin
     );
   select coalesce(jsonb_agg(jsonb_build_object('entry', v ->> 'entry', 'ip', d."ip_address", 'userAgent', d."user_agent", 'metadata', d."restricted_metadata")), '[]') into details
   from jsonb_array_elements(visible) v
-  left join "centrakit"."audit_log_restricted_details" d on d."event_id"::text = v ->> 'entry';
+  left join "large_app"."audit_log_restricted_details" d on d."event_id"::text = v ->> 'entry';
   for revealed in
     select v ->> 'owner' as owner, jsonb_agg(v -> 'entry' order by n) as ids
     from jsonb_array_elements(visible) with ordinality as e(v, n)
@@ -1842,20 +1842,20 @@ grant execute on function "better_supabase"."reveal_audit_entries"(text[]) to au
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "centrakit"."audit_logs" as restrictive
+create policy bsb_tenant_scope_select on "large_app"."audit_logs" as restrictive
   for select to public
   using (
     "organization_id" = any(array(select better_supabase.member_organization_ids()))
     or ("organization_id" = any(array(select "better_supabase"."audit_read_tenants"()))
     or ("organization_id" is null and (select "better_supabase"."audit_reads_all"())))
   );
-create policy bsb_tenant_scope_insert on "centrakit"."audit_logs" as restrictive
+create policy bsb_tenant_scope_insert on "large_app"."audit_logs" as restrictive
   for insert to public
   with check ("organization_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "centrakit"."audit_logs" as restrictive
+create policy bsb_tenant_scope_update on "large_app"."audit_logs" as restrictive
   for update to public
   using ("organization_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("organization_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "centrakit"."audit_logs" as restrictive
+create policy bsb_tenant_scope_delete on "large_app"."audit_logs" as restrictive
   for delete to public
   using ("organization_id" = any(array(select better_supabase.member_organization_ids())));

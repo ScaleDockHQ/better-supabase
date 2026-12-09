@@ -57,7 +57,7 @@ describe.skipIf(!live)(
         expect(
           await s.rows(
             `select event_type, category, source, scope, actor_kind, actor_id::text, target_id, organization_id::text
-           from centrakit.audit_logs where event_type = 'support_session.started'`,
+           from large_app.audit_logs where event_type = 'support_session.started'`,
           ),
         ).toEqual([
           {
@@ -98,7 +98,7 @@ describe.skipIf(!live)(
         expect(
           await s.rows(
             `select l.event_type, l.category, l.safe_metadata, d.restricted_metadata
-           from centrakit.audit_logs l join centrakit.audit_log_restricted_details d on d.event_id = l.id
+           from large_app.audit_logs l join large_app.audit_log_restricted_details d on d.event_id = l.id
            where l.id = $1`,
             [first],
           ),
@@ -115,7 +115,7 @@ describe.skipIf(!live)(
 
         const visible = () =>
           s.value<number>(
-            "(select count(*)::int from centrakit.audit_logs where event_type = 'invoice.sent')",
+            "(select count(*)::int from large_app.audit_logs where event_type = 'invoice.sent')",
           );
 
         await s.as("owner");

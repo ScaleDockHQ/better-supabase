@@ -16,7 +16,7 @@ const EXTRA: Extra = {
   config: {
     employees: {
       tables: {
-        employees: "centrakit.employees",
+        employees: "large_app.employees",
         privateDetails: null,
         contracts: null,
       },
@@ -46,13 +46,13 @@ async function organization(s: Session): Promise<string> {
   await s.as("service");
 
   const { rows } = await s.client.query<{ id: string }>(
-    "insert into centrakit.organizations (name, slug) values ('Acme', $1) returning id",
+    "insert into large_app.organizations (name, slug) values ('Acme', $1) returning id",
     [`acme-${crypto.randomUUID().slice(0, 8)}`],
   );
 
   const org = rows[0]!.id;
   await s.client.query(
-    "insert into centrakit.organization_users (user_id, organization_id, role_id) values ($1, $3, $4), ($2, $3, $5)",
+    "insert into large_app.organization_users (user_id, organization_id, role_id) values ($1, $3, $4), ($2, $3, $5)",
     [USERS.owner, USERS.member, org, ROLES.owner, ROLES.member],
   );
 
@@ -71,7 +71,7 @@ describe.skipIf(!live)("employees on CentraKit", () => {
 
   afterAll(() => pool.end());
 
-  it("adopts centrakit.employees and keeps its org chart", async () => {
+  it("adopts large_app.employees and keeps its org chart", async () => {
     await withLargeApp(
       pool,
       async (s) => {

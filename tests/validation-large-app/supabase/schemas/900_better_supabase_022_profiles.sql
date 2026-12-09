@@ -1,23 +1,23 @@
 -- better-supabase module: profiles
 -- @bsb-block profiles@3 managed
--- @bsb-hash sha256:4fc52d057417a82e24f37d376029d7968cf715165e26cebc5a04a687203ffa4a
+-- @bsb-hash sha256:f9a09adc7c9dfe1be17d9ffd49461b86883cc6560edd580e86dac106da6de6f0
 -- A profile per user, created on sign-up from auth metadata with a unique username, an email mirror, column-level update grants and a guard on columns the service owns.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
--- centrakit.profiles is the app's table, and it has every column this block needs.
+-- large_app.profiles is the app's table, and it has every column this block needs.
 
-create unique index if not exists profiles_username_idx on "centrakit"."profiles" (lower("username"));
-alter table "centrakit"."profiles" enable row level security;
-create policy bsb_profiles_read on "centrakit"."profiles"
+create unique index if not exists profiles_username_idx on "large_app"."profiles" (lower("username"));
+alter table "large_app"."profiles" enable row level security;
+create policy bsb_profiles_read on "large_app"."profiles"
   for select to authenticated
   using ("user_id" = (select auth.uid()));
-create policy bsb_profiles_update on "centrakit"."profiles"
+create policy bsb_profiles_update on "large_app"."profiles"
   for update to authenticated
-  using (("user_id" = (select auth.uid())) and (select centrakit.authz_actor_may_write()))
-  with check (("user_id" = (select auth.uid())) and (select centrakit.authz_actor_may_write()));
-grant select on "centrakit"."profiles" to authenticated;
-grant all on "centrakit"."profiles" to service_role;
+  using (("user_id" = (select auth.uid())) and (select large_app.authz_actor_may_write()))
+  with check (("user_id" = (select auth.uid())) and (select large_app.authz_actor_may_write()));
+grant select on "large_app"."profiles" to authenticated;
+grant all on "large_app"."profiles" to service_role;
 
 
 
@@ -44,7 +44,7 @@ begin
 end;
 $$;
 revoke execute on function "better_supabase"."guard_profile"() from public, anon, authenticated;
-create trigger "bsb_profile_guard" before update on "centrakit"."profiles"
+create trigger "bsb_profile_guard" before update on "large_app"."profiles"
   for each row execute function "better_supabase"."guard_profile"();
 
 -- A free username from base: lowercased, stripped to [a-z0-9_], starting
@@ -70,7 +70,7 @@ begin
   end if;
   candidate := stem;
   while candidate = any(array['admin', 'administrator', 'api', 'app', 'auth', 'billing', 'help', 'login', 'logout', 'me', 'null', 'root', 'settings', 'signup', 'support', 'system', 'www']) or exists (
-    select 1 from "centrakit"."profiles" p
+    select 1 from "large_app"."profiles" p
     where lower(p."username") = candidate and p."user_id" is distinct from user_id
   ) loop
     n := n + 1;
@@ -103,17 +103,17 @@ begin
     return false;
   end if;
   meta := coalesce(u.raw_user_meta_data, '{}');
-  if not exists (select 1 from "centrakit"."profiles" p where p."user_id" = user_id) then
+  if not exists (select 1 from "large_app"."profiles" p where p."user_id" = user_id) then
     loop
       begin
-        insert into "centrakit"."profiles" ("user_id", "first_name", "last_name", "email", "username")
+        insert into "large_app"."profiles" ("user_id", "first_name", "last_name", "email", "username")
         values (user_id, nullif(btrim(coalesce(meta ->> 'first_name')), ''), nullif(btrim(coalesce(meta ->> 'last_name')), ''), lower(u.email), "better_supabase"."allocate_username"(coalesce(nullif(btrim(coalesce(meta ->> 'user_name', meta ->> 'preferred_username', meta ->> 'username')), ''), split_part(u.email, '@', 1)), user_id));
         created := true;
         exit;
       exception when unique_violation then
         -- Another sign-up took the username between allocation and insert.
         attempt := attempt + 1;
-        if attempt >= 3 or exists (select 1 from "centrakit"."profiles" p where p."user_id" = user_id) then
+        if attempt >= 3 or exists (select 1 from "large_app"."profiles" p where p."user_id" = user_id) then
           exit;
         end if;
       end;
@@ -121,7 +121,7 @@ begin
   end if;
   if created then
     declare
-      v_hook regprocedure := to_regprocedure('"centrakit"."create_contact_profile"(uuid)');
+      v_hook regprocedure := to_regprocedure('"large_app"."create_contact_profile"(uuid)');
     begin
       if v_hook is not null then
         execute format('select %s($1::uuid)', v_hook::oid::regproc)
@@ -153,7 +153,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select to_jsonb(p) from "centrakit"."profiles" p where p."user_id" = (select auth.uid())
+  select to_jsonb(p) from "large_app"."profiles" p where p."user_id" = (select auth.uid())
 $$;
 revoke execute on function "better_supabase"."my_profile"() from public, anon;
 grant execute on function "better_supabase"."my_profile"() to authenticated, service_role;
@@ -170,14 +170,14 @@ declare
   v_caller uuid := (select auth.uid());
 begin
   declare
-    v_hook regprocedure := to_regprocedure('"centrakit"."before_profile_update"(jsonb, uuid)');
+    v_hook regprocedure := to_regprocedure('"large_app"."before_profile_update"(jsonb, uuid)');
   begin
     if v_hook is not null then
       execute format('select %s($1::jsonb, $2::uuid)', v_hook::oid::regproc)
         using attrs, v_caller;
     end if;
   end;
-  update "centrakit"."profiles" p
+  update "large_app"."profiles" p
   set "first_name" = case when update_my_profile.attrs ? 'first_name' then update_my_profile.attrs ->> 'first_name' else p."first_name" end,
     "last_name" = case when update_my_profile.attrs ? 'last_name' then update_my_profile.attrs ->> 'last_name' else p."last_name" end,
     "avatar_path" = case when update_my_profile.attrs ? 'avatar_path' then update_my_profile.attrs ->> 'avatar_path' else p."avatar_path" end,
@@ -187,7 +187,7 @@ begin
   get diagnostics updated = row_count;
   if updated > 0 then
     declare
-      v_hook regprocedure := to_regprocedure('"centrakit"."after_profile_update"(uuid)');
+      v_hook regprocedure := to_regprocedure('"large_app"."after_profile_update"(uuid)');
     begin
       if v_hook is not null then
         execute format('select %s($1::uuid)', v_hook::oid::regproc)
@@ -210,7 +210,7 @@ security definer
 set search_path = ''
 as $$
 begin
-  update "centrakit"."profiles" set "email" = lower(new.email) where "user_id" = new.id and "email" is distinct from lower(new.email);
+  update "large_app"."profiles" set "email" = lower(new.email) where "user_id" = new.id and "email" is distinct from lower(new.email);
   return new;
 end;
 $$;

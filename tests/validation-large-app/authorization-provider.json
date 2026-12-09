@@ -1,6 +1,6 @@
 {
   "apiVersion": 1,
-  "name": "centrakit-authz",
+  "name": "large-app-authz",
   "scopes": [
     {
       "name": "organization",
@@ -14,85 +14,85 @@
   ],
   "tenantScope": "organization",
   "functions": {
-    "idsWith": "centrakit.authz_{scope}_ids_with({permission})",
-    "idsWithFor": "centrakit.authz_{scope}_ids_with_for({user}, {permission})",
-    "isPlatform": "centrakit.authz_is_platform({permission})",
-    "isPlatformFor": "centrakit.authz_is_platform_for({user}, {permission})",
-    "memberIds": "centrakit.authz_{scope}_member_ids()",
-    "memberIdsFor": "centrakit.authz_{scope}_member_ids_for({user})",
-    "canAssign": "centrakit.authz_can_assign({tenant}, {role})",
-    "canAssignFor": "centrakit.authz_can_assign_for({user}, {tenant}, {role})",
-    "permissionsFor": "centrakit.authz_permissions_for({user}, {tenant})",
-    "holdersOf": "centrakit.authz_organization_users_with({permission}, {tenant})",
-    "actorMayWrite": "centrakit.authz_actor_may_write()",
-    "isApprover": "centrakit.authz_is_approver({subject}, {kind}, {tenant}, {requester}, {approvers})",
-    "approverFor": "centrakit.authz_approver_for({id}, {kind})",
-    "managedUsers": "centrakit.authz_managed_users({tenant})",
-    "canIn": "centrakit.authz_can_in({permission}, {tenant})",
-    "rowsWith": "centrakit.authz_{resource}_rows({permission}, {ids})",
-    "rowsWithFor": "centrakit.authz_{resource}_rows_for({user}, {permission}, {ids})"
+    "idsWith": "large_app.authz_{scope}_ids_with({permission})",
+    "idsWithFor": "large_app.authz_{scope}_ids_with_for({user}, {permission})",
+    "isPlatform": "large_app.authz_is_platform({permission})",
+    "isPlatformFor": "large_app.authz_is_platform_for({user}, {permission})",
+    "memberIds": "large_app.authz_{scope}_member_ids()",
+    "memberIdsFor": "large_app.authz_{scope}_member_ids_for({user})",
+    "canAssign": "large_app.authz_can_assign({tenant}, {role})",
+    "canAssignFor": "large_app.authz_can_assign_for({user}, {tenant}, {role})",
+    "permissionsFor": "large_app.authz_permissions_for({user}, {tenant})",
+    "holdersOf": "large_app.authz_organization_users_with({permission}, {tenant})",
+    "actorMayWrite": "large_app.authz_actor_may_write()",
+    "isApprover": "large_app.authz_is_approver({subject}, {kind}, {tenant}, {requester}, {approvers})",
+    "approverFor": "large_app.authz_approver_for({id}, {kind})",
+    "managedUsers": "large_app.authz_managed_users({tenant})",
+    "canIn": "large_app.authz_can_in({permission}, {tenant})",
+    "rowsWith": "large_app.authz_{resource}_rows({permission}, {ids})",
+    "rowsWithFor": "large_app.authz_{resource}_rows_for({user}, {permission}, {ids})"
   },
   "requires": [
     {
-      "function": "centrakit.authz_organization_ids_with",
+      "function": "large_app.authz_organization_ids_with",
       "args": "text",
       "role": "authenticated"
     },
     {
-      "function": "centrakit.authz_project_ids_with",
+      "function": "large_app.authz_project_ids_with",
       "args": "text",
       "role": "authenticated"
     },
     {
-      "function": "centrakit.authz_is_platform",
+      "function": "large_app.authz_is_platform",
       "args": "text",
       "role": "authenticated"
     },
     {
-      "function": "centrakit.authz_organization_member_ids",
+      "function": "large_app.authz_organization_member_ids",
       "role": "authenticated"
     },
     {
-      "function": "centrakit.authz_can_assign",
+      "function": "large_app.authz_can_assign",
       "args": "uuid, text",
       "role": "authenticated"
     },
     {
-      "function": "centrakit.authz_actor_may_write",
+      "function": "large_app.authz_actor_may_write",
       "role": "authenticated"
     },
     {
-      "function": "centrakit.authz_is_approver",
+      "function": "large_app.authz_is_approver",
       "args": "text, text, uuid, uuid, jsonb",
       "role": "authenticated"
     },
     {
-      "function": "centrakit.authz_approver_for",
+      "function": "large_app.authz_approver_for",
       "args": "uuid, text",
       "role": "authenticated"
     },
     {
-      "function": "centrakit.authz_managed_users",
+      "function": "large_app.authz_managed_users",
       "args": "uuid",
       "role": "authenticated"
     },
     {
-      "function": "centrakit.authz_can_in",
+      "function": "large_app.authz_can_in",
       "args": "text, uuid",
       "role": "authenticated"
     },
     {
-      "function": "centrakit.authz_file_node_rows",
+      "function": "large_app.authz_file_node_rows",
       "args": "text, text[]",
       "role": "authenticated"
     },
     {
-      "function": "centrakit.authz_file_node_rows_for",
+      "function": "large_app.authz_file_node_rows_for",
       "args": "uuid, text, text[]",
       "role": "service_role"
     },
     {
-      "function": "centrakit.authz_organization_member_ids_for",
+      "function": "large_app.authz_organization_member_ids_for",
       "args": "uuid",
       "role": "supabase_auth_admin"
     }
@@ -383,7 +383,7 @@
   "operations": {},
   "memberships": [
     {
-      "table": "centrakit.organization_users",
+      "table": "large_app.organization_users",
       "userColumn": "user_id",
       "scope": {
         "value": "organization"
@@ -391,7 +391,7 @@
       "idColumn": "organization_id"
     },
     {
-      "table": "centrakit.project_members",
+      "table": "large_app.project_members",
       "userColumn": "user_id",
       "scope": {
         "value": "project"
@@ -401,23 +401,23 @@
   ],
   "suspension": {
     "user": {
-      "table": "centrakit.profiles",
+      "table": "large_app.profiles",
       "id": "user_id",
       "disabledAt": "disabled_at"
     },
     "tenant": {
-      "table": "centrakit.organizations",
+      "table": "large_app.organizations",
       "id": "id",
       "disabledAt": "disabled_at"
     }
   },
   "roleSources": [
     {
-      "table": "centrakit.organization_users",
+      "table": "large_app.organization_users",
       "role": {
         "column": "role_id",
         "through": {
-          "table": "centrakit.roles",
+          "table": "large_app.roles",
           "id": "id",
           "column": "key"
         }
@@ -425,11 +425,11 @@
     }
   ],
   "decidingColumns": [
-    "centrakit.organization_users.role_id",
-    "centrakit.user_roles.role_id",
-    "centrakit.project_members.user_id",
-    "centrakit.organizations.disabled_at",
-    "centrakit.profiles.disabled_at"
+    "large_app.organization_users.role_id",
+    "large_app.user_roles.role_id",
+    "large_app.project_members.user_id",
+    "large_app.organizations.disabled_at",
+    "large_app.profiles.disabled_at"
   ],
   "delegation": {
     "scopes": {}

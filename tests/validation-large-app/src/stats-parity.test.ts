@@ -58,11 +58,11 @@ describe("request stats against pg_stat_statements", () => {
         return;
       }
 
-      // Quoted identifiers, so the schema install's `centrakit.customers` comments
+      // Quoted identifiers, so the schema install's `large_app.customers` comments
       // are not counted. Measured after the install, around the calls only.
       const like = [
-        '%"centrakit"."customers"%',
-        '%"centrakit"."organization_users"%',
+        '%"large_app"."customers"%',
+        '%"large_app"."organization_users"%',
         "%parity_read_batch%",
       ];
 
@@ -71,17 +71,17 @@ describe("request stats against pg_stat_statements", () => {
 
         const org = (
           await session.rows<{ id: string }>(
-            "insert into centrakit.organizations (name, slug) values ('Parity', $1) returning id",
+            "insert into large_app.organizations (name, slug) values ('Parity', $1) returning id",
             [`parity-${crypto.randomUUID().slice(0, 8)}`],
           )
         )[0]!.id;
 
         await session.client.query(
-          "insert into centrakit.organization_users (organization_id, user_id, role_id) values ($1, $2, $3)",
+          "insert into large_app.organization_users (organization_id, user_id, role_id) values ($1, $2, $3)",
           [org, USERS.member, ROLES.member],
         );
         await session.client.query(
-          `create function centrakit.parity_read_batch(calls jsonb)
+          `create function large_app.parity_read_batch(calls jsonb)
            returns jsonb language plpgsql stable as $fn$ begin return calls; end $fn$`,
         );
 
@@ -122,7 +122,7 @@ describe("request stats against pg_stat_statements", () => {
         request.setPhase("render");
         await service.page(org);
         await db
-          .$rpc("parity_read_batch", { calls: [] }, { schema: "centrakit" })
+          .$rpc("parity_read_batch", { calls: [] }, { schema: "large_app" })
           .orThrow();
 
         const done = request.snapshot();

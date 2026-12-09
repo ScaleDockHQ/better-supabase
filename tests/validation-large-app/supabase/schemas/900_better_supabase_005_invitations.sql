@@ -1,28 +1,28 @@
 -- better-supabase module: invitations
 -- @bsb-block invitations@2 managed
--- @bsb-hash sha256:758f1ea9e8bef5331727dad9991a28b7eda4b598014dee3a2e89503f2d4db118
+-- @bsb-hash sha256:7bcccdb662d7e2bd0c15ef7ad2f762ea50502bb1d416169cb4bca0bdcf0a7376
 -- invite_member(tenant, email, role) returns a single-use token whose hash is stored; accept_invitation(token) checks the signed-in user's confirmed email and, again, the inviter's authority. Roles follow the access model; a null tenant invites to a platform role, stored in platform_invitations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
--- centrakit.organization_invitations is the app's table, and it has every column this block needs.
-alter table "centrakit"."organization_invitations" add column if not exists "invited_by" uuid references auth.users (id) on delete set null;
-alter table "centrakit"."organization_invitations" add column if not exists "created_at" timestamptz not null default now();
-alter table "centrakit"."organization_invitations" add column if not exists "declined_at" timestamptz;
-alter table "centrakit"."organization_invitations" add column if not exists "prefill" jsonb not null default '{}';
+-- large_app.organization_invitations is the app's table, and it has every column this block needs.
+alter table "large_app"."organization_invitations" add column if not exists "invited_by" uuid references auth.users (id) on delete set null;
+alter table "large_app"."organization_invitations" add column if not exists "created_at" timestamptz not null default now();
+alter table "large_app"."organization_invitations" add column if not exists "declined_at" timestamptz;
+alter table "large_app"."organization_invitations" add column if not exists "prefill" jsonb not null default '{}';
 create unique index if not exists invitations_open_email_idx
-  on "centrakit"."organization_invitations" ("organization_id", lower("email")) where "accepted_at" is null and "declined_at" is null;
-create index if not exists invitations_tenant_created_idx on "centrakit"."organization_invitations" ("organization_id", "created_at");
-alter table "centrakit"."organization_invitations" add column if not exists "updated_at" timestamptz not null default now();
-create trigger bsb_updated_at before update on "centrakit"."organization_invitations"
+  on "large_app"."organization_invitations" ("organization_id", lower("email")) where "accepted_at" is null and "declined_at" is null;
+create index if not exists invitations_tenant_created_idx on "large_app"."organization_invitations" ("organization_id", "created_at");
+alter table "large_app"."organization_invitations" add column if not exists "updated_at" timestamptz not null default now();
+create trigger bsb_updated_at before update on "large_app"."organization_invitations"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create index if not exists invitations_invited_by_idx on "centrakit"."organization_invitations" ("invited_by");
+create index if not exists invitations_invited_by_idx on "large_app"."organization_invitations" ("invited_by");
 
 
-alter table "centrakit"."organization_invitations" enable row level security;
-grant select on "centrakit"."organization_invitations" to authenticated;
-grant all on "centrakit"."organization_invitations" to service_role;
+alter table "large_app"."organization_invitations" enable row level security;
+grant select on "large_app"."organization_invitations" to authenticated;
+grant all on "large_app"."organization_invitations" to service_role;
 
 -- PL/pgSQL resolves tenant_ids_with when it runs, so this file installs
 -- before the access module's.
@@ -41,18 +41,18 @@ revoke execute on function "better_supabase"."invitation_tenant_ids"() from publ
 grant execute on function "better_supabase"."invitation_tenant_ids"() to authenticated, service_role;
 
 -- Invitations to a platform role (the catalog model's platform assignments).
--- centrakit.organization_invitations is the app's table, and it has every column this block needs.
-alter table "centrakit"."organization_invitations" add column if not exists "invited_by" uuid references auth.users (id) on delete set null;
-alter table "centrakit"."organization_invitations" add column if not exists "created_at" timestamptz not null default now();
-alter table "centrakit"."organization_invitations" add column if not exists "declined_at" timestamptz;
+-- large_app.organization_invitations is the app's table, and it has every column this block needs.
+alter table "large_app"."organization_invitations" add column if not exists "invited_by" uuid references auth.users (id) on delete set null;
+alter table "large_app"."organization_invitations" add column if not exists "created_at" timestamptz not null default now();
+alter table "large_app"."organization_invitations" add column if not exists "declined_at" timestamptz;
 create unique index if not exists invitations_platform_open_email_idx
-  on "centrakit"."organization_invitations" (lower("email")) where "accepted_at" is null and "declined_at" is null and "organization_id" is null;
-alter table "centrakit"."organization_invitations" add column if not exists "updated_at" timestamptz not null default now();
--- centrakit.organization_invitations already gets the same index as invitations_invited_by_idx, so this block adds no platform_invitations_invited_by_idx.
+  on "large_app"."organization_invitations" (lower("email")) where "accepted_at" is null and "declined_at" is null and "organization_id" is null;
+alter table "large_app"."organization_invitations" add column if not exists "updated_at" timestamptz not null default now();
+-- large_app.organization_invitations already gets the same index as invitations_invited_by_idx, so this block adds no platform_invitations_invited_by_idx.
 
-alter table "centrakit"."organization_invitations" enable row level security;
-grant select on "centrakit"."organization_invitations" to authenticated;
-grant all on "centrakit"."organization_invitations" to service_role;
+alter table "large_app"."organization_invitations" enable row level security;
+grant select on "large_app"."organization_invitations" to authenticated;
+grant all on "large_app"."organization_invitations" to service_role;
 create or replace function "better_supabase"."platform_invitations_readable"()
 returns boolean
 language plpgsql
@@ -65,13 +65,13 @@ end;
 $$;
 revoke execute on function "better_supabase"."platform_invitations_readable"() from public, anon;
 grant execute on function "better_supabase"."platform_invitations_readable"() to authenticated, service_role;
--- Tenant and platform invitations share "centrakit"."organization_invitations", so one policy reads both.
-create policy bsb_invitations_read on "centrakit"."organization_invitations"
+-- Tenant and platform invitations share "large_app"."organization_invitations", so one policy reads both.
+create policy bsb_invitations_read on "large_app"."organization_invitations"
   for select to authenticated
   using ("organization_id" = any(array(select "better_supabase"."invitation_tenant_ids"())) or (select "better_supabase"."platform_invitations_readable"()));
 
 -- blocks.invitations.options.platformRoles.through.where names the
--- platform roles. Every write to "centrakit"."user_roles" stores one of them,
+-- platform roles. Every write to "large_app"."user_roles" stores one of them,
 -- whoever writes it: a client policy, the service role or an admin connection.
 create or replace function "better_supabase"."platform_role_scope"()
 returns trigger
@@ -81,7 +81,7 @@ set search_path = ''
 as $$
 begin
   if new."role_id" is not null and not exists (
-    select 1 from "centrakit"."roles" r
+    select 1 from "large_app"."roles" r
     where r."id"::text = new."role_id"::text and (r.scope = 'system')
   ) then
     raise exception 'Role % is not a platform role', new."role_id"
@@ -91,7 +91,7 @@ begin
 end;
 $$;
 revoke execute on function "better_supabase"."platform_role_scope"() from public, anon, authenticated;
-create trigger "bsb_role_scope" before insert or update of "role_id" on "centrakit"."user_roles"
+create trigger "bsb_role_scope" before insert or update of "role_id" on "large_app"."user_roles"
   for each row execute function "better_supabase"."platform_role_scope"();
 
 -- The keys an invitation_preview_extra(invitation uuid) hook returns for an
@@ -139,10 +139,10 @@ as $$
 declare
   service boolean := coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin');
   token text := encode(extensions.gen_random_bytes(24), 'hex');
-  created "centrakit"."organization_invitations";
-  platform_created "centrakit"."organization_invitations";
+  created "large_app"."organization_invitations";
+  platform_created "large_app"."organization_invitations";
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if valid_for is null or valid_for <= interval '0' or valid_for > '30 days'::interval then
@@ -152,7 +152,7 @@ begin
     if not service and not (select coalesce(better_supabase.is_platform('platform.invite'), false)) then
       raise exception 'Not allowed to invite platform users' using errcode = '42501', hint = 'INVITATION_FORBIDDEN';
     end if;
-    if (select r."id" from "centrakit"."roles" r where (r."id"::text = (invitee_role)::text or r."key"::text = (invitee_role)::text) and (r.scope = 'system') order by (r."id"::text = (invitee_role)::text) desc limit 1) is null then
+    if (select r."id" from "large_app"."roles" r where (r."id"::text = (invitee_role)::text or r."key"::text = (invitee_role)::text) and (r.scope = 'system') order by (r."id"::text = (invitee_role)::text) desc limit 1) is null then
       raise exception 'Unknown platform role %', invitee_role using errcode = '23514', hint = 'INVITATION_ROLE_UNKNOWN';
     end if;
     -- No platform role ceiling: holding the invite permission is enough.
@@ -164,10 +164,10 @@ begin
         using tenant, invitee_email, invitee_role;
     end if;
   end;
-    delete from "centrakit"."organization_invitations" i
+    delete from "large_app"."organization_invitations" i
     where lower(i."email") = lower(btrim(invitee_email)) and i."accepted_at" is null and i."declined_at" is null and i."organization_id" is null;
-    insert into "centrakit"."organization_invitations" ("email", "role_id", "token", "invited_by", "expires_at", "prefill")
-    values (lower(btrim(invitee_email)), (select r."id" from "centrakit"."roles" r where (r."id"::text = (invitee_role)::text or r."key"::text = (invitee_role)::text) and (r.scope = 'system') order by (r."id"::text = (invitee_role)::text) desc limit 1), token, auth.uid(), now() + valid_for, coalesce(prefill, '{}'))
+    insert into "large_app"."organization_invitations" ("email", "role_id", "token", "invited_by", "expires_at", "prefill")
+    values (lower(btrim(invitee_email)), (select r."id" from "large_app"."roles" r where (r."id"::text = (invitee_role)::text or r."key"::text = (invitee_role)::text) and (r.scope = 'system') order by (r."id"::text = (invitee_role)::text) desc limit 1), token, auth.uid(), now() + valid_for, coalesce(prefill, '{}'))
     returning * into platform_created;
     perform "better_supabase".emit_event('invitation.created', jsonb_build_object('invitationId', platform_created."id", 'organizationId', null, 'email', platform_created."email", 'role', platform_created."role_id"), 'invitations/' || platform_created."id"::text, null, null, 'domain');
   perform better_supabase.audit_event(
@@ -188,7 +188,7 @@ begin
     'organization', null,
     'prefill', platform_created."prefill",
     'inviter', (select jsonb_build_object('id', pr."user_id", 'username', pr."username", 'firstName', pr."first_name", 'lastName', pr."last_name", 'avatar', pr."avatar_path")
-      from "centrakit"."profiles" pr where pr."user_id" = platform_created."invited_by"),
+      from "large_app"."profiles" pr where pr."user_id" = platform_created."invited_by"),
     'token', token
   ) || "better_supabase"."invitation_extra"(platform_created."id"));
   end if;
@@ -196,17 +196,17 @@ begin
   if not service and not coalesce(better_supabase.member_can(auth.uid(), tenant, 'members.invite'), false) then
     raise exception 'Not allowed to invite members' using errcode = '42501', hint = 'INVITATION_FORBIDDEN';
   end if;
-  if better_supabase.tenant_disabled(tenant) or not exists (select 1 from "centrakit"."organizations" o where o."id" = tenant) then
+  if better_supabase.tenant_disabled(tenant) or not exists (select 1 from "large_app"."organizations" o where o."id" = tenant) then
     raise exception 'The organization is not active' using errcode = 'P0002', hint = 'INVITATION_INVALID';
   end if;
-  if (select r."id" from "centrakit"."roles" r where (r."id"::text = (invitee_role)::text or r."key"::text = (invitee_role)::text) and (r.scope = 'organization') order by (r."id"::text = (invitee_role)::text) desc limit 1) is null then
+  if (select r."id" from "large_app"."roles" r where (r."id"::text = (invitee_role)::text or r."key"::text = (invitee_role)::text) and (r.scope = 'organization') order by (r."id"::text = (invitee_role)::text) desc limit 1) is null then
     raise exception 'Unknown role %', invitee_role using errcode = '23514', hint = 'INVITATION_ROLE_UNKNOWN';
   end if;
-  if not service and not better_supabase.can_assign(tenant, (select r."key"::text from "centrakit"."roles" r where r."id"::text = (((select r."id" from "centrakit"."roles" r where (r."id"::text = (invitee_role)::text or r."key"::text = (invitee_role)::text) and (r.scope = 'organization') order by (r."id"::text = (invitee_role)::text) desc limit 1)))::text)) then
+  if not service and not better_supabase.can_assign(tenant, (select r."key"::text from "large_app"."roles" r where r."id"::text = (((select r."id" from "large_app"."roles" r where (r."id"::text = (invitee_role)::text or r."key"::text = (invitee_role)::text) and (r.scope = 'organization') order by (r."id"::text = (invitee_role)::text) desc limit 1)))::text)) then
     raise exception 'That role is above your own' using errcode = '42501', hint = 'INVITATION_ROLE_FORBIDDEN';
   end if;
   if exists (
-    select 1 from "centrakit"."organization_users" m join auth.users u on u.id = m."user_id"
+    select 1 from "large_app"."organization_users" m join auth.users u on u.id = m."user_id"
     where m."organization_id" = tenant and lower(u.email) = lower(btrim(invitee_email))
   ) then
     raise exception '% is already a member', invitee_email using errcode = '23505', hint = 'INVITATION_ALREADY_MEMBER';
@@ -219,12 +219,12 @@ begin
         using tenant, invitee_email, invitee_role;
     end if;
   end;
-  delete from "centrakit"."organization_invitations" i
+  delete from "large_app"."organization_invitations" i
   where i."organization_id" = tenant
     and lower(i."email") = lower(btrim(invitee_email))
     and i."accepted_at" is null and i."declined_at" is null;
-  insert into "centrakit"."organization_invitations" ("organization_id", "email", "role_id", "token", "invited_by", "expires_at", "prefill")
-  values (tenant, lower(btrim(invitee_email)), (select r."id" from "centrakit"."roles" r where (r."id"::text = (invitee_role)::text or r."key"::text = (invitee_role)::text) and (r.scope = 'organization') order by (r."id"::text = (invitee_role)::text) desc limit 1), token, auth.uid(), now() + valid_for, coalesce(prefill, '{}'))
+  insert into "large_app"."organization_invitations" ("organization_id", "email", "role_id", "token", "invited_by", "expires_at", "prefill")
+  values (tenant, lower(btrim(invitee_email)), (select r."id" from "large_app"."roles" r where (r."id"::text = (invitee_role)::text or r."key"::text = (invitee_role)::text) and (r.scope = 'organization') order by (r."id"::text = (invitee_role)::text) desc limit 1), token, auth.uid(), now() + valid_for, coalesce(prefill, '{}'))
   returning * into created;
   perform "better_supabase".emit_event('invitation.created', jsonb_build_object('invitationId', created."id", 'organizationId', tenant::text, 'email', created."email", 'role', created."role_id"), 'invitations/' || created."id"::text, (tenant)::text, null, 'domain');
   perform better_supabase.audit_event(
@@ -244,10 +244,10 @@ begin
     'created_at', created."created_at",
     'invited_by', created."invited_by",
     'organization', (select jsonb_build_object('id', o."id", 'name', o."name")
-      from "centrakit"."organizations" o where o."id" = created."organization_id"),
+      from "large_app"."organizations" o where o."id" = created."organization_id"),
     'prefill', created."prefill",
     'inviter', (select jsonb_build_object('id', pr."user_id", 'username', pr."username", 'firstName', pr."first_name", 'lastName', pr."last_name", 'avatar', pr."avatar_path")
-      from "centrakit"."profiles" pr where pr."user_id" = created."invited_by"),
+      from "large_app"."profiles" pr where pr."user_id" = created."invited_by"),
     'token', token
   ) || "better_supabase"."invitation_extra"(created."id"));
 end;
@@ -277,23 +277,23 @@ as $$
 #variable_conflict use_variable
 declare
   token text := encode(extensions.gen_random_bytes(24), 'hex');
-  updated "centrakit"."organization_invitations";
-  platform_updated "centrakit"."organization_invitations";
+  updated "large_app"."organization_invitations";
+  platform_updated "large_app"."organization_invitations";
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if valid_for is null or valid_for <= interval '0' or valid_for > '30 days'::interval then
     raise exception 'An invitation is valid for at most %', '30 days' using errcode = '22023', hint = 'INVITATION_VALIDITY';
   end if;
-  update "centrakit"."organization_invitations" i
+  update "large_app"."organization_invitations" i
   set "token" = token,
     "expires_at" = now() + valid_for
   where i."id" = invitation_id and i."accepted_at" is null and i."declined_at" is null and i."organization_id" is not null
     and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.member_can(auth.uid(), i."organization_id", 'members.invite'), false))
   returning * into updated;
   if updated."id" is null then
-    update "centrakit"."organization_invitations" i
+    update "large_app"."organization_invitations" i
     set "token" = token,
       "expires_at" = now() + valid_for
     where i."id" = invitation_id and i."accepted_at" is null and i."declined_at" is null and i."organization_id" is null
@@ -319,7 +319,7 @@ begin
     'organization', null,
     'prefill', platform_updated."prefill",
     'inviter', (select jsonb_build_object('id', pr."user_id", 'username', pr."username", 'firstName', pr."first_name", 'lastName', pr."last_name", 'avatar', pr."avatar_path")
-      from "centrakit"."profiles" pr where pr."user_id" = platform_updated."invited_by"),
+      from "large_app"."profiles" pr where pr."user_id" = platform_updated."invited_by"),
     'token', token
   ) || "better_supabase"."invitation_extra"(platform_updated."id"));
     end if;
@@ -343,10 +343,10 @@ begin
     'created_at', updated."created_at",
     'invited_by', updated."invited_by",
     'organization', (select jsonb_build_object('id', o."id", 'name', o."name")
-      from "centrakit"."organizations" o where o."id" = updated."organization_id"),
+      from "large_app"."organizations" o where o."id" = updated."organization_id"),
     'prefill', updated."prefill",
     'inviter', (select jsonb_build_object('id', pr."user_id", 'username', pr."username", 'firstName', pr."first_name", 'lastName', pr."last_name", 'avatar', pr."avatar_path")
-      from "centrakit"."profiles" pr where pr."user_id" = updated."invited_by"),
+      from "large_app"."profiles" pr where pr."user_id" = updated."invited_by"),
     'token', token
   ) || "better_supabase"."invitation_extra"(updated."id"));
 end;
@@ -374,7 +374,7 @@ declare
   cap jsonb;
 begin
   cap := null;
-  select count(*) into used from "centrakit"."organization_users" m where m."organization_id" = tenant;
+  select count(*) into used from "large_app"."organization_users" m where m."organization_id" = tenant;
   if cap is not null and jsonb_typeof(cap) = 'number' and used >= (cap #>> '{}')::numeric then
     raise exception 'The plan has no seat left' using errcode = '22023', hint = 'INVITATION_NO_SEAT';
   end if;
@@ -426,23 +426,23 @@ as $$
 #variable_conflict use_variable
 declare
   service boolean := coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin');
-  current_invite "centrakit"."organization_invitations";
-  updated "centrakit"."organization_invitations";
+  current_invite "large_app"."organization_invitations";
+  updated "large_app"."organization_invitations";
   tenant uuid;
-  platform_current "centrakit"."organization_invitations";
-  platform_updated "centrakit"."organization_invitations";
+  platform_current "large_app"."organization_invitations";
+  platform_updated "large_app"."organization_invitations";
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if invitee_email is not null and btrim(invitee_email) = '' then
     raise exception 'The email address is empty' using errcode = 'P0002', hint = 'INVITATION_INVALID';
   end if;
-  select * into current_invite from "centrakit"."organization_invitations" i
+  select * into current_invite from "large_app"."organization_invitations" i
   where i."id" = invitation_id and i."accepted_at" is null and i."declined_at" is null and i."organization_id" is not null
   for update;
   if current_invite."id" is null then
-    select * into platform_current from "centrakit"."organization_invitations" i
+    select * into platform_current from "large_app"."organization_invitations" i
     where i."id" = invitation_id and i."accepted_at" is null and i."declined_at" is null and i."organization_id" is null
     for update;
     if platform_current."id" is not null then
@@ -452,12 +452,12 @@ begin
       if not service and not (select coalesce(better_supabase.is_platform('platform.invite'), false)) then
         raise exception 'Not allowed to invite platform users' using errcode = '42501', hint = 'INVITATION_FORBIDDEN';
       end if;
-      if invitee_role is not null and (select r."id" from "centrakit"."roles" r where (r."id"::text = (invitee_role)::text or r."key"::text = (invitee_role)::text) and (r.scope = 'system') order by (r."id"::text = (invitee_role)::text) desc limit 1) is null then
+      if invitee_role is not null and (select r."id" from "large_app"."roles" r where (r."id"::text = (invitee_role)::text or r."key"::text = (invitee_role)::text) and (r.scope = 'system') order by (r."id"::text = (invitee_role)::text) desc limit 1) is null then
         raise exception 'Unknown platform role %', invitee_role using errcode = '23514', hint = 'INVITATION_ROLE_UNKNOWN';
       end if;
       -- No platform role ceiling: holding the invite permission is enough.
       if invitee_email is not null then
-        delete from "centrakit"."organization_invitations" i
+        delete from "large_app"."organization_invitations" i
         where lower(i."email") = lower(btrim(invitee_email))
           and i."id" <> invitation_id and i."accepted_at" is null and i."declined_at" is null and i."organization_id" is null;
       end if;
@@ -466,12 +466,12 @@ begin
       platform_updated."email" := lower(btrim(invitee_email));
     end if;
     if invitee_role is not null then
-      platform_updated."role_id" := (select r."id" from "centrakit"."roles" r where (r."id"::text = (invitee_role)::text or r."key"::text = (invitee_role)::text) and (r.scope = 'system') order by (r."id"::text = (invitee_role)::text) desc limit 1);
+      platform_updated."role_id" := (select r."id" from "large_app"."roles" r where (r."id"::text = (invitee_role)::text or r."key"::text = (invitee_role)::text) and (r.scope = 'system') order by (r."id"::text = (invitee_role)::text) desc limit 1);
     end if;
     if prefill is not null then
       platform_updated."prefill" := prefill;
     end if;
-    update "centrakit"."organization_invitations" i
+    update "large_app"."organization_invitations" i
     set "email" = platform_updated."email",
       "role_id" = platform_updated."role_id",
       "prefill" = platform_updated."prefill"
@@ -496,7 +496,7 @@ begin
     'organization', null,
     'prefill', platform_updated."prefill",
     'inviter', (select jsonb_build_object('id', pr."user_id", 'username', pr."username", 'firstName', pr."first_name", 'lastName', pr."last_name", 'avatar', pr."avatar_path")
-      from "centrakit"."profiles" pr where pr."user_id" = platform_updated."invited_by"),
+      from "large_app"."profiles" pr where pr."user_id" = platform_updated."invited_by"),
     'token', null
   ) || "better_supabase"."invitation_extra"(platform_updated."id")) - 'token';
     end if;
@@ -509,26 +509,26 @@ begin
   if not service and not coalesce(better_supabase.member_can(auth.uid(), tenant, 'members.invite'), false) then
     raise exception 'Not allowed to invite members' using errcode = '42501', hint = 'INVITATION_FORBIDDEN';
   end if;
-  if better_supabase.tenant_disabled(tenant) or not exists (select 1 from "centrakit"."organizations" o where o."id" = tenant) then
+  if better_supabase.tenant_disabled(tenant) or not exists (select 1 from "large_app"."organizations" o where o."id" = tenant) then
     raise exception 'The organization is not active' using errcode = 'P0002', hint = 'INVITATION_INVALID';
   end if;
-  if invitee_role is not null and (select r."id" from "centrakit"."roles" r where (r."id"::text = (invitee_role)::text or r."key"::text = (invitee_role)::text) and (r.scope = 'organization') order by (r."id"::text = (invitee_role)::text) desc limit 1) is null then
+  if invitee_role is not null and (select r."id" from "large_app"."roles" r where (r."id"::text = (invitee_role)::text or r."key"::text = (invitee_role)::text) and (r.scope = 'organization') order by (r."id"::text = (invitee_role)::text) desc limit 1) is null then
     raise exception 'Unknown role %', invitee_role using errcode = '23514', hint = 'INVITATION_ROLE_UNKNOWN';
   end if;
   if not service and (
-    not better_supabase.can_assign(tenant, (select r."key"::text from "centrakit"."roles" r where r."id"::text = (current_invite."role_id")::text))
-    or (invitee_role is not null and not better_supabase.can_assign(tenant, (select r."key"::text from "centrakit"."roles" r where r."id"::text = (((select r."id" from "centrakit"."roles" r where (r."id"::text = (invitee_role)::text or r."key"::text = (invitee_role)::text) and (r.scope = 'organization') order by (r."id"::text = (invitee_role)::text) desc limit 1)))::text)))
+    not better_supabase.can_assign(tenant, (select r."key"::text from "large_app"."roles" r where r."id"::text = (current_invite."role_id")::text))
+    or (invitee_role is not null and not better_supabase.can_assign(tenant, (select r."key"::text from "large_app"."roles" r where r."id"::text = (((select r."id" from "large_app"."roles" r where (r."id"::text = (invitee_role)::text or r."key"::text = (invitee_role)::text) and (r.scope = 'organization') order by (r."id"::text = (invitee_role)::text) desc limit 1)))::text)))
   ) then
     raise exception 'That role is above your own' using errcode = '42501', hint = 'INVITATION_ROLE_FORBIDDEN';
   end if;
   if invitee_email is not null and exists (
-    select 1 from "centrakit"."organization_users" m join auth.users u on u.id = m."user_id"
+    select 1 from "large_app"."organization_users" m join auth.users u on u.id = m."user_id"
     where m."organization_id" = tenant and lower(u.email) = lower(btrim(invitee_email))
   ) then
     raise exception '% is already a member', invitee_email using errcode = '23505', hint = 'INVITATION_ALREADY_MEMBER';
   end if;
   if invitee_email is not null then
-    delete from "centrakit"."organization_invitations" i
+    delete from "large_app"."organization_invitations" i
     where i."organization_id" = tenant
       and lower(i."email") = lower(btrim(invitee_email))
       and i."id" <> invitation_id
@@ -540,12 +540,12 @@ begin
       updated."email" := lower(btrim(invitee_email));
     end if;
     if invitee_role is not null then
-      updated."role_id" := (select r."id" from "centrakit"."roles" r where (r."id"::text = (invitee_role)::text or r."key"::text = (invitee_role)::text) and (r.scope = 'organization') order by (r."id"::text = (invitee_role)::text) desc limit 1);
+      updated."role_id" := (select r."id" from "large_app"."roles" r where (r."id"::text = (invitee_role)::text or r."key"::text = (invitee_role)::text) and (r.scope = 'organization') order by (r."id"::text = (invitee_role)::text) desc limit 1);
     end if;
     if prefill is not null then
       updated."prefill" := prefill;
     end if;
-    update "centrakit"."organization_invitations" i
+    update "large_app"."organization_invitations" i
     set "email" = updated."email",
       "role_id" = updated."role_id",
       "prefill" = updated."prefill"
@@ -569,10 +569,10 @@ begin
     'created_at', updated."created_at",
     'invited_by', updated."invited_by",
     'organization', (select jsonb_build_object('id', o."id", 'name', o."name")
-      from "centrakit"."organizations" o where o."id" = updated."organization_id"),
+      from "large_app"."organizations" o where o."id" = updated."organization_id"),
     'prefill', updated."prefill",
     'inviter', (select jsonb_build_object('id', pr."user_id", 'username', pr."username", 'firstName', pr."first_name", 'lastName', pr."last_name", 'avatar', pr."avatar_path")
-      from "centrakit"."profiles" pr where pr."user_id" = updated."invited_by"),
+      from "large_app"."profiles" pr where pr."user_id" = updated."invited_by"),
     'token', null
   ) || "better_supabase"."invitation_extra"(updated."id")) - 'token';
 end;
@@ -589,10 +589,10 @@ as $$
 declare
   tenant text;
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  delete from "centrakit"."organization_invitations" i where i."id" = invitation_id and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.member_can(auth.uid(), i."organization_id", 'members.invite'), false)) and i."accepted_at" is null and i."declined_at" is null and i."organization_id" is not null
+  delete from "large_app"."organization_invitations" i where i."id" = invitation_id and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.member_can(auth.uid(), i."organization_id", 'members.invite'), false)) and i."accepted_at" is null and i."declined_at" is null and i."organization_id" is not null
   returning i."organization_id"::text into tenant;
   if found then
     perform "better_supabase".emit_event('invitation.revoked', jsonb_build_object('invitationId', invitation_id, 'organizationId', tenant), 'invitations/' || invitation_id::text, (tenant)::text, null, 'domain');
@@ -606,7 +606,7 @@ begin
   );
     return true;
   end if;
-  delete from "centrakit"."organization_invitations" i where i."id" = invitation_id and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (select coalesce(better_supabase.is_platform('platform.invite'), false))) and i."accepted_at" is null and i."declined_at" is null and i."organization_id" is null;
+  delete from "large_app"."organization_invitations" i where i."id" = invitation_id and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (select coalesce(better_supabase.is_platform('platform.invite'), false))) and i."accepted_at" is null and i."declined_at" is null and i."organization_id" is null;
   if found then
     perform "better_supabase".emit_event('invitation.revoked', jsonb_build_object('invitationId', invitation_id, 'organizationId', null), 'invitations/' || invitation_id::text, null, null, 'domain');
   perform better_supabase.audit_event(
@@ -634,10 +634,10 @@ declare
   declined_id uuid;
   tenant text;
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  update "centrakit"."organization_invitations" i set "declined_at" = now() where i."token" = token and i."expires_at" >= now() and i."accepted_at" is null and i."declined_at" is null and i."organization_id" is not null
+  update "large_app"."organization_invitations" i set "declined_at" = now() where i."token" = token and i."expires_at" >= now() and i."accepted_at" is null and i."declined_at" is null and i."organization_id" is not null
   returning i."id", i."organization_id"::text into declined_id, tenant;
   if declined_id is not null then
     perform "better_supabase".emit_event('invitation.declined', jsonb_build_object('invitationId', declined_id, 'organizationId', tenant), 'invitations/' || declined_id::text, (tenant)::text, null, 'domain');
@@ -651,7 +651,7 @@ begin
   );
     return true;
   end if;
-  update "centrakit"."organization_invitations" i set "declined_at" = now() where i."token" = token and i."expires_at" >= now() and i."accepted_at" is null and i."declined_at" is null and i."organization_id" is null
+  update "large_app"."organization_invitations" i set "declined_at" = now() where i."token" = token and i."expires_at" >= now() and i."accepted_at" is null and i."declined_at" is null and i."organization_id" is null
   returning i."id" into declined_id;
   if declined_id is not null then
     perform "better_supabase".emit_event('invitation.declined', jsonb_build_object('invitationId', declined_id, 'organizationId', null), 'invitations/' || declined_id::text, null, null, 'domain');
@@ -680,7 +680,7 @@ declare
   tenant text;
   invitee_email text;
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select lower(u.email) into invitee_email
@@ -689,7 +689,7 @@ begin
   if invitee_email is null then
     return false;
   end if;
-  update "centrakit"."organization_invitations" i set "declined_at" = now() where i."id" = invitation_id and lower(i."email") = invitee_email and i."expires_at" >= now() and i."accepted_at" is null and i."declined_at" is null and i."organization_id" is not null
+  update "large_app"."organization_invitations" i set "declined_at" = now() where i."id" = invitation_id and lower(i."email") = invitee_email and i."expires_at" >= now() and i."accepted_at" is null and i."declined_at" is null and i."organization_id" is not null
   returning i."id", i."organization_id"::text into declined_id, tenant;
   if declined_id is not null then
     perform "better_supabase".emit_event('invitation.declined', jsonb_build_object('invitationId', declined_id, 'organizationId', tenant), 'invitations/' || declined_id::text, (tenant)::text, null, 'domain');
@@ -703,7 +703,7 @@ begin
   );
     return true;
   end if;
-  update "centrakit"."organization_invitations" i set "declined_at" = now() where i."id" = invitation_id and lower(i."email") = invitee_email and i."expires_at" >= now() and i."accepted_at" is null and i."declined_at" is null and i."organization_id" is null
+  update "large_app"."organization_invitations" i set "declined_at" = now() where i."id" = invitation_id and lower(i."email") = invitee_email and i."expires_at" >= now() and i."accepted_at" is null and i."declined_at" is null and i."organization_id" is null
   returning i."id" into declined_id;
   if declined_id is not null then
     perform "better_supabase".emit_event('invitation.declined', jsonb_build_object('invitationId', declined_id, 'organizationId', null), 'invitations/' || declined_id::text, null, null, 'domain');
@@ -748,11 +748,11 @@ begin
     'tenant', i."organization_id",
     'expires_at', i."expires_at",
     'organization', (select jsonb_build_object('id', o."id", 'name', o."name")
-      from "centrakit"."organizations" o where o."id" = i."organization_id"),
+      from "large_app"."organizations" o where o."id" = i."organization_id"),
     'prefill', i."prefill"
   ), i."id"
   into preview, invitation
-  from "centrakit"."organization_invitations" i
+  from "large_app"."organization_invitations" i
   where i."token" = invitation_preview.token and i."organization_id" is not null;
   if preview is null then
     select jsonb_build_object(
@@ -770,7 +770,7 @@ begin
     'prefill', i."prefill"
   ), i."id"
     into preview, invitation
-    from "centrakit"."organization_invitations" i
+    from "large_app"."organization_invitations" i
     where i."token" = invitation_preview.token and i."organization_id" is null;
   end if;
   if preview is not null then
@@ -800,22 +800,22 @@ as $$
 #variable_conflict use_variable
 declare
   me uuid := auth.uid();
-  invite "centrakit"."organization_invitations";
-  pinvite "centrakit"."organization_invitations";
+  invite "large_app"."organization_invitations";
+  pinvite "large_app"."organization_invitations";
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if me is null then
     raise exception 'Sign in to accept an invitation' using errcode = '42501', hint = 'INVITATION_SIGN_IN';
   end if;
   select * into invite
-  from "centrakit"."organization_invitations" i
+  from "large_app"."organization_invitations" i
   where i."token" = token and i."organization_id" is not null
   for update;
   if invite."id" is null then
   select * into pinvite
-  from "centrakit"."organization_invitations" i
+  from "large_app"."organization_invitations" i
   where i."token" = token and i."organization_id" is null
   for update;
   if pinvite."id" is not null then
@@ -843,15 +843,15 @@ begin
   ) then
     raise exception 'The person who invited you can no longer assign that role' using errcode = '42501', hint = 'INVITATION_INVITER_REVOKED';
   end if;
-  if (select r."id" from "centrakit"."roles" r where (r."id"::text = (pinvite."role_id")::text or r."key"::text = (pinvite."role_id")::text) and (r.scope = 'system') order by (r."id"::text = (pinvite."role_id")::text) desc limit 1) is null then
+  if (select r."id" from "large_app"."roles" r where (r."id"::text = (pinvite."role_id")::text or r."key"::text = (pinvite."role_id")::text) and (r.scope = 'system') order by (r."id"::text = (pinvite."role_id")::text) desc limit 1) is null then
     raise exception 'Unknown platform role %', pinvite."role_id" using errcode = '23514', hint = 'INVITATION_ROLE_UNKNOWN';
   end if;
   perform set_config('better_supabase.accepting_invitation', pinvite."id"::text, true);
-  insert into "centrakit"."user_roles" ("user_id", "role_id")
-  values (me, (select r."id" from "centrakit"."roles" r where (r."id"::text = (pinvite."role_id")::text or r."key"::text = (pinvite."role_id")::text) and (r.scope = 'system') order by (r."id"::text = (pinvite."role_id")::text) desc limit 1))
+  insert into "large_app"."user_roles" ("user_id", "role_id")
+  values (me, (select r."id" from "large_app"."roles" r where (r."id"::text = (pinvite."role_id")::text or r."key"::text = (pinvite."role_id")::text) and (r.scope = 'system') order by (r."id"::text = (pinvite."role_id")::text) desc limit 1))
   on conflict do nothing;
   perform set_config('better_supabase.accepting_invitation', '', true);
-  update "centrakit"."organization_invitations"
+  update "large_app"."organization_invitations"
   set "accepted_at" = now()
   where "id" = pinvite."id";
   declare
@@ -893,10 +893,10 @@ begin
   if invite."invited_by" = me then
     raise exception 'You cannot accept your own invitation' using errcode = '42501', hint = 'INVITATION_SELF';
   end if;
-  if better_supabase.tenant_disabled(invite."organization_id") or not exists (select 1 from "centrakit"."organizations" o where o."id" = invite."organization_id") then
+  if better_supabase.tenant_disabled(invite."organization_id") or not exists (select 1 from "large_app"."organizations" o where o."id" = invite."organization_id") then
     raise exception 'The invitation is invalid or has expired' using errcode = 'P0002', hint = 'INVITATION_INVALID';
   end if;
-  if exists (select 1 from "centrakit"."organization_users" m where m."organization_id" = invite."organization_id" and m."user_id" = me) then
+  if exists (select 1 from "large_app"."organization_users" m where m."organization_id" = invite."organization_id" and m."user_id" = me) then
     raise exception 'You are already a member' using errcode = '23505', hint = 'INVITATION_ALREADY_MEMBER';
   end if;
     if invite."invited_by" is not null
@@ -904,17 +904,17 @@ begin
       raise exception 'The person who invited you can no longer invite members' using errcode = '42501', hint = 'INVITATION_INVITER_REVOKED';
     end if;
     if invite."invited_by" is not null
-      and not better_supabase.can_assign_as(invite."invited_by", invite."organization_id", (select r."key"::text from "centrakit"."roles" r where r."id"::text = (invite."role_id")::text)) then
+      and not better_supabase.can_assign_as(invite."invited_by", invite."organization_id", (select r."key"::text from "large_app"."roles" r where r."id"::text = (invite."role_id")::text)) then
       raise exception 'The person who invited you can no longer assign that role' using errcode = '42501', hint = 'INVITATION_INVITER_REVOKED';
     end if;
-  if (select r."id" from "centrakit"."roles" r where (r."id"::text = (invite."role_id")::text or r."key"::text = (invite."role_id")::text) and (r.scope = 'organization') order by (r."id"::text = (invite."role_id")::text) desc limit 1) is null then
+  if (select r."id" from "large_app"."roles" r where (r."id"::text = (invite."role_id")::text or r."key"::text = (invite."role_id")::text) and (r.scope = 'organization') order by (r."id"::text = (invite."role_id")::text) desc limit 1) is null then
     raise exception 'Unknown role %', invite."role_id" using errcode = '23514', hint = 'INVITATION_ROLE_UNKNOWN';
   end if;
   perform set_config('better_supabase.accepting_invitation', invite."id"::text, true);
-  insert into "centrakit"."organization_users" ("organization_id", "user_id", "role_id")
-  values (invite."organization_id", me, (select r."id" from "centrakit"."roles" r where (r."id"::text = (invite."role_id")::text or r."key"::text = (invite."role_id")::text) and (r.scope = 'organization') order by (r."id"::text = (invite."role_id")::text) desc limit 1));
+  insert into "large_app"."organization_users" ("organization_id", "user_id", "role_id")
+  values (invite."organization_id", me, (select r."id" from "large_app"."roles" r where (r."id"::text = (invite."role_id")::text or r."key"::text = (invite."role_id")::text) and (r.scope = 'organization') order by (r."id"::text = (invite."role_id")::text) desc limit 1));
   perform set_config('better_supabase.accepting_invitation', '', true);
-  update "centrakit"."organization_invitations"
+  update "large_app"."organization_invitations"
   set "accepted_at" = now()
   where "id" = invite."id";
   declare
@@ -956,22 +956,22 @@ as $$
 #variable_conflict use_variable
 declare
   me uuid := auth.uid();
-  invite "centrakit"."organization_invitations";
-  pinvite "centrakit"."organization_invitations";
+  invite "large_app"."organization_invitations";
+  pinvite "large_app"."organization_invitations";
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if me is null then
     raise exception 'Sign in to accept an invitation' using errcode = '42501', hint = 'INVITATION_SIGN_IN';
   end if;
   select * into invite
-  from "centrakit"."organization_invitations" i
+  from "large_app"."organization_invitations" i
   where i."id" = invitation_id and i."organization_id" is not null
   for update;
   if invite."id" is null then
   select * into pinvite
-  from "centrakit"."organization_invitations" i
+  from "large_app"."organization_invitations" i
   where i."id" = invitation_id and i."organization_id" is null
   for update;
   if pinvite."id" is not null then
@@ -999,15 +999,15 @@ begin
   ) then
     raise exception 'The person who invited you can no longer assign that role' using errcode = '42501', hint = 'INVITATION_INVITER_REVOKED';
   end if;
-  if (select r."id" from "centrakit"."roles" r where (r."id"::text = (pinvite."role_id")::text or r."key"::text = (pinvite."role_id")::text) and (r.scope = 'system') order by (r."id"::text = (pinvite."role_id")::text) desc limit 1) is null then
+  if (select r."id" from "large_app"."roles" r where (r."id"::text = (pinvite."role_id")::text or r."key"::text = (pinvite."role_id")::text) and (r.scope = 'system') order by (r."id"::text = (pinvite."role_id")::text) desc limit 1) is null then
     raise exception 'Unknown platform role %', pinvite."role_id" using errcode = '23514', hint = 'INVITATION_ROLE_UNKNOWN';
   end if;
   perform set_config('better_supabase.accepting_invitation', pinvite."id"::text, true);
-  insert into "centrakit"."user_roles" ("user_id", "role_id")
-  values (me, (select r."id" from "centrakit"."roles" r where (r."id"::text = (pinvite."role_id")::text or r."key"::text = (pinvite."role_id")::text) and (r.scope = 'system') order by (r."id"::text = (pinvite."role_id")::text) desc limit 1))
+  insert into "large_app"."user_roles" ("user_id", "role_id")
+  values (me, (select r."id" from "large_app"."roles" r where (r."id"::text = (pinvite."role_id")::text or r."key"::text = (pinvite."role_id")::text) and (r.scope = 'system') order by (r."id"::text = (pinvite."role_id")::text) desc limit 1))
   on conflict do nothing;
   perform set_config('better_supabase.accepting_invitation', '', true);
-  update "centrakit"."organization_invitations"
+  update "large_app"."organization_invitations"
   set "accepted_at" = now()
   where "id" = pinvite."id";
   declare
@@ -1049,10 +1049,10 @@ begin
   if invite."invited_by" = me then
     raise exception 'You cannot accept your own invitation' using errcode = '42501', hint = 'INVITATION_SELF';
   end if;
-  if better_supabase.tenant_disabled(invite."organization_id") or not exists (select 1 from "centrakit"."organizations" o where o."id" = invite."organization_id") then
+  if better_supabase.tenant_disabled(invite."organization_id") or not exists (select 1 from "large_app"."organizations" o where o."id" = invite."organization_id") then
     raise exception 'The invitation is invalid or has expired' using errcode = 'P0002', hint = 'INVITATION_INVALID';
   end if;
-  if exists (select 1 from "centrakit"."organization_users" m where m."organization_id" = invite."organization_id" and m."user_id" = me) then
+  if exists (select 1 from "large_app"."organization_users" m where m."organization_id" = invite."organization_id" and m."user_id" = me) then
     raise exception 'You are already a member' using errcode = '23505', hint = 'INVITATION_ALREADY_MEMBER';
   end if;
     if invite."invited_by" is not null
@@ -1060,17 +1060,17 @@ begin
       raise exception 'The person who invited you can no longer invite members' using errcode = '42501', hint = 'INVITATION_INVITER_REVOKED';
     end if;
     if invite."invited_by" is not null
-      and not better_supabase.can_assign_as(invite."invited_by", invite."organization_id", (select r."key"::text from "centrakit"."roles" r where r."id"::text = (invite."role_id")::text)) then
+      and not better_supabase.can_assign_as(invite."invited_by", invite."organization_id", (select r."key"::text from "large_app"."roles" r where r."id"::text = (invite."role_id")::text)) then
       raise exception 'The person who invited you can no longer assign that role' using errcode = '42501', hint = 'INVITATION_INVITER_REVOKED';
     end if;
-  if (select r."id" from "centrakit"."roles" r where (r."id"::text = (invite."role_id")::text or r."key"::text = (invite."role_id")::text) and (r.scope = 'organization') order by (r."id"::text = (invite."role_id")::text) desc limit 1) is null then
+  if (select r."id" from "large_app"."roles" r where (r."id"::text = (invite."role_id")::text or r."key"::text = (invite."role_id")::text) and (r.scope = 'organization') order by (r."id"::text = (invite."role_id")::text) desc limit 1) is null then
     raise exception 'Unknown role %', invite."role_id" using errcode = '23514', hint = 'INVITATION_ROLE_UNKNOWN';
   end if;
   perform set_config('better_supabase.accepting_invitation', invite."id"::text, true);
-  insert into "centrakit"."organization_users" ("organization_id", "user_id", "role_id")
-  values (invite."organization_id", me, (select r."id" from "centrakit"."roles" r where (r."id"::text = (invite."role_id")::text or r."key"::text = (invite."role_id")::text) and (r.scope = 'organization') order by (r."id"::text = (invite."role_id")::text) desc limit 1));
+  insert into "large_app"."organization_users" ("organization_id", "user_id", "role_id")
+  values (invite."organization_id", me, (select r."id" from "large_app"."roles" r where (r."id"::text = (invite."role_id")::text or r."key"::text = (invite."role_id")::text) and (r.scope = 'organization') order by (r."id"::text = (invite."role_id")::text) desc limit 1));
   perform set_config('better_supabase.accepting_invitation', '', true);
-  update "centrakit"."organization_invitations"
+  update "large_app"."organization_invitations"
   set "accepted_at" = now()
   where "id" = invite."id";
   declare
@@ -1135,13 +1135,13 @@ begin
     'created_at', i."created_at",
     'invited_by', i."invited_by",
     'organization', (select jsonb_build_object('id', o."id", 'name', o."name")
-      from "centrakit"."organizations" o where o."id" = i."organization_id"),
+      from "large_app"."organizations" o where o."id" = i."organization_id"),
     'prefill', i."prefill",
     'inviter', (select jsonb_build_object('id', pr."user_id", 'username', pr."username", 'firstName', pr."first_name", 'lastName', pr."last_name", 'avatar', pr."avatar_path")
-      from "centrakit"."profiles" pr where pr."user_id" = i."invited_by"),
+      from "large_app"."profiles" pr where pr."user_id" = i."invited_by"),
     'token', null
   ) || "better_supabase"."invitation_extra"(i."id")) - 'token' as invitation, i."id" as id, i."expires_at" as expires_at
-    from "centrakit"."organization_invitations" i
+    from "large_app"."organization_invitations" i
     where lower(i."email") = invitee_email
       and i."expires_at" >= now() and i."accepted_at" is null and i."declined_at" is null and i."organization_id" is not null
     union all
@@ -1156,10 +1156,10 @@ begin
     'organization', null,
     'prefill', i."prefill",
     'inviter', (select jsonb_build_object('id', pr."user_id", 'username', pr."username", 'firstName', pr."first_name", 'lastName', pr."last_name", 'avatar', pr."avatar_path")
-      from "centrakit"."profiles" pr where pr."user_id" = i."invited_by"),
+      from "large_app"."profiles" pr where pr."user_id" = i."invited_by"),
     'token', null
   ) || "better_supabase"."invitation_extra"(i."id")) - 'token' as invitation, i."id" as id, i."expires_at" as expires_at
-    from "centrakit"."organization_invitations" i
+    from "large_app"."organization_invitations" i
     where lower(i."email") = invitee_email
       and i."expires_at" >= now() and i."accepted_at" is null and i."declined_at" is null and i."organization_id" is null
   ) x;
@@ -1199,19 +1199,19 @@ grant execute on function "better_supabase"."accepting_invitation"() to authenti
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "centrakit"."organization_invitations" as restrictive
+create policy bsb_tenant_scope_select on "large_app"."organization_invitations" as restrictive
   for select to public
   using (
     "organization_id" = any(array(select better_supabase.member_organization_ids()))
     or ("organization_id" = any(array(select "better_supabase"."invitation_tenant_ids"())) or (select "better_supabase"."platform_invitations_readable"()))
   );
-create policy bsb_tenant_scope_insert on "centrakit"."organization_invitations" as restrictive
+create policy bsb_tenant_scope_insert on "large_app"."organization_invitations" as restrictive
   for insert to public
   with check ("organization_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "centrakit"."organization_invitations" as restrictive
+create policy bsb_tenant_scope_update on "large_app"."organization_invitations" as restrictive
   for update to public
   using ("organization_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("organization_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "centrakit"."organization_invitations" as restrictive
+create policy bsb_tenant_scope_delete on "large_app"."organization_invitations" as restrictive
   for delete to public
   using ("organization_id" = any(array(select better_supabase.member_organization_ids())));

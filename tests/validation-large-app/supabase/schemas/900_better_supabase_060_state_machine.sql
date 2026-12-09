@@ -1,16 +1,16 @@
 -- better-supabase module: state-machine
 -- @bsb-block state-machine@3 managed
--- @bsb-hash sha256:b60881ab6a5a36bc820838a54f0f44d933a1e1fe7f8d09af1bef9bdc3332be50
+-- @bsb-hash sha256:e4c119cfcf3a9bd550d366399b0d3298b69f1ec84798fdd6271b129083ff7ad3
 -- Allowed status transitions as the caller, a history row and a status.changed event. A machine can also write a stages timeline and keep a lifecycle row (pause, flags, pinned version). Each machine is a subject table named in options.machines, or a config.recordTypes type.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
--- centrakit.status_history is the app's table, and it has every column this block needs.
-create index if not exists status_history_subject_idx on "centrakit"."status_history" ("subject_type", "subject_id", "created_at" desc);
-alter table "centrakit"."status_history" enable row level security;
-grant select on "centrakit"."status_history" to authenticated;
-grant all on "centrakit"."status_history" to service_role;
-create policy bsb_status_history_select on "centrakit"."status_history"
+-- large_app.status_history is the app's table, and it has every column this block needs.
+create index if not exists status_history_subject_idx on "large_app"."status_history" ("subject_type", "subject_id", "created_at" desc);
+alter table "large_app"."status_history" enable row level security;
+grant select on "large_app"."status_history" to authenticated;
+grant all on "large_app"."status_history" to service_role;
+create policy bsb_status_history_select on "large_app"."status_history"
   for select to authenticated
   using (false);
 create table "better_supabase"."status_stages" (
@@ -251,20 +251,20 @@ grant execute on function "better_supabase"."list_status_stages"(text, text) to 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "centrakit"."status_history" as restrictive
+create policy bsb_tenant_scope_select on "large_app"."status_history" as restrictive
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or (false)
   );
-create policy bsb_tenant_scope_insert on "centrakit"."status_history" as restrictive
+create policy bsb_tenant_scope_insert on "large_app"."status_history" as restrictive
   for insert to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "centrakit"."status_history" as restrictive
+create policy bsb_tenant_scope_update on "large_app"."status_history" as restrictive
   for update to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "centrakit"."status_history" as restrictive
+create policy bsb_tenant_scope_delete on "large_app"."status_history" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."status_stages" as restrictive
@@ -302,5 +302,5 @@ create policy bsb_tenant_scope_delete on "better_supabase"."subject_lifecycles" 
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
-create index if not exists "status_history_tenant_idx" on "centrakit"."status_history" ("tenant_id");
+create index if not exists "status_history_tenant_idx" on "large_app"."status_history" ("tenant_id");
 create index "status_stages_tenant_idx" on "better_supabase"."status_stages" ("tenant_id");

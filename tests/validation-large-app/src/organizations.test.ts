@@ -35,7 +35,7 @@ describe.skipIf(!live)("organizations on CentraKit's tables", () => {
 
       const roleOf = (organization: string, user: string) =>
         s.value<string | null>(
-          "(select role_id::text from centrakit.organization_users where organization_id = $1 and user_id = $2)",
+          "(select role_id::text from large_app.organization_users where organization_id = $1 and user_id = $2)",
           [organization, user],
         );
 
@@ -47,7 +47,7 @@ describe.skipIf(!live)("organizations on CentraKit's tables", () => {
 
       expect(
         await s.rows(
-          "select display_name from centrakit.contact_profiles where user_id = $1",
+          "select display_name from large_app.contact_profiles where user_id = $1",
           [USERS.owner],
         ),
       ).toEqual([{ display_name: "owner Tester" }]);
@@ -68,19 +68,19 @@ describe.skipIf(!live)("organizations on CentraKit's tables", () => {
       expect(await roleOf(organization, USERS.owner)).toBe(ROLES.owner);
       expect(
         await s.rows(
-          "select website, default_currency from centrakit.organizations where id = $1",
+          "select website, default_currency from large_app.organizations where id = $1",
           [organization],
         ),
       ).toEqual([{ website: "https://acme.test", default_currency: "USD" }]);
       expect(
         await s.value(
-          "(select count(*)::int from centrakit.workflow_runs where organization_id = $1)",
+          "(select count(*)::int from large_app.workflow_runs where organization_id = $1)",
           [organization],
         ),
       ).toBe(1);
       expect(
         await s.rows(
-          "select kind, source from centrakit.workflow_events where organization_id = $1",
+          "select kind, source from large_app.workflow_events where organization_id = $1",
           [organization],
         ),
       ).toEqual([{ kind: "organization.created", source: "domain" }]);
@@ -100,7 +100,7 @@ describe.skipIf(!live)("organizations on CentraKit's tables", () => {
       const adminInvite = await invite("admin", "admin");
       expect(
         await s.value(
-          "(select role_id::text from centrakit.organization_invitations where token = $1)",
+          "(select role_id::text from large_app.organization_invitations where token = $1)",
           [adminInvite.token],
         ),
       ).toBe(ROLES.admin);
@@ -130,7 +130,7 @@ describe.skipIf(!live)("organizations on CentraKit's tables", () => {
         (
           await organizations.invite({
             organizationId: organization,
-            email: "late@centrakit.test",
+            email: "late@large_app.test",
             role: "member",
           })
         ).error,
@@ -149,7 +149,7 @@ describe.skipIf(!live)("organizations on CentraKit's tables", () => {
         (
           await organizations.invite({
             organizationId: organization,
-            email: "late@centrakit.test",
+            email: "late@large_app.test",
             role: ROLES.systemSupport,
           })
         ).error,
@@ -160,7 +160,7 @@ describe.skipIf(!live)("organizations on CentraKit's tables", () => {
       await organizations.switch(organization).orThrow();
       expect(
         await s.value(
-          "(select active_organization_id::text from centrakit.profiles where user_id = $1)",
+          "(select active_organization_id::text from large_app.profiles where user_id = $1)",
           [USERS.member],
         ),
       ).toBe(organization);
@@ -181,7 +181,7 @@ describe.skipIf(!live)("organizations on CentraKit's tables", () => {
 
       // Disabling the organization takes every permission away.
       await s.client.query(
-        "update centrakit.organizations set disabled_at = now() where id = $1",
+        "update large_app.organizations set disabled_at = now() where id = $1",
         [organization],
       );
       await s.as("admin");

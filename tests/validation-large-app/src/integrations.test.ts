@@ -45,7 +45,7 @@ describe.skipIf(!live)("integrations on CentraKit's tables", () => {
       expect(
         await s.rows(
           `select provider, key, organization_id::text as organization, vault_secret_id is not null as vault
-           from centrakit.integration_credentials`,
+           from large_app.integration_credentials`,
         ),
       ).toEqual([
         { provider: "openai", key: "api-key", organization, vault: true },
@@ -53,7 +53,7 @@ describe.skipIf(!live)("integrations on CentraKit's tables", () => {
       expect((await vault.getToken(ref, app).orThrow()).token).toBe("sk-2");
 
       const [row] = await s.rows<{ id: string }>(
-        "select vault_secret_id::text as id from centrakit.integration_credentials",
+        "select vault_secret_id::text as id from large_app.integration_credentials",
       );
 
       expect(await vault.revoke(ref, app).orThrow()).toBe(true);
@@ -78,7 +78,7 @@ describe.skipIf(!live)("integrations on CentraKit's tables", () => {
       expect(
         await s.rows(
           `select name, organization_id::text as organization, token_digest <> $1 as hashed
-           from centrakit.inbound_webhooks`,
+           from large_app.inbound_webhooks`,
           [endpoint.token],
         ),
       ).toEqual([{ name: "Stripe", organization, hashed: true }]);
@@ -135,7 +135,7 @@ describe.skipIf(!live)("integrations on CentraKit's tables", () => {
       ).toBe(true);
       expect(
         await s.rows(
-          "select status, organization_id::text as organization from centrakit.inbound_webhook_events",
+          "select status, organization_id::text as organization from large_app.inbound_webhook_events",
         ),
       ).toEqual([{ status: "processed", organization }]);
     });
@@ -145,7 +145,7 @@ describe.skipIf(!live)("integrations on CentraKit's tables", () => {
     await withLargeApp(pool, async (s) => {
       const webhooks = defineTopic("organization:{organizationId}:webhooks");
       await s.rows(
-        webhooks.trigger("centrakit.inbound_webhooks", {
+        webhooks.trigger("large_app.inbound_webhooks", {
           events: ["insert"],
           event: "webhook.created",
         }),

@@ -1,6 +1,6 @@
 -- better-supabase module: messaging
 -- @bsb-block messaging@2 managed
--- @bsb-hash sha256:541246f9598705ba5c9f297439d350df25ad7883758dbb7c9a543c0a4b808986
+-- @bsb-hash sha256:d98d82c229f8e2b6eef9a9e2c4b319f4159a5484ab90ad410933f679fdfbf772
 -- Conversations and messages shared by channels, record discussions and the inbox: channels, direct and group messages, one conversation per record, members with read markers and notification levels, threads, mentions, edits with history, pins, resolved threads, scheduled sends, files and reactions. Members, the tenant or the record's readers read a conversation; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -71,8 +71,8 @@ grant execute on function "better_supabase"."is_conversation_member"(uuid) to au
 create policy bsb_conversations_read on "better_supabase"."conversations"
   for select to authenticated
   using (((("better_supabase"."conversations"."tenant_id" = any(array(select better_supabase.tenant_ids_with('comments.read')))
-    or ("better_supabase"."conversations"."access" = 'subject' and coalesce(case "better_supabase"."conversations"."subject_type" when 'project' then "better_supabase"."conversations"."subject_id" in (select t.id::text from centrakit.authz_project_ids_with('comments.read') as t(id)) else false end, false)))
-    or ("better_supabase"."conversations"."access" = 'subject' and coalesce(case "better_supabase"."conversations"."subject_type" when 'file_node' then "better_supabase"."conversations"."subject_id" in (select s."id"::text from "centrakit"."file_node" s) else false end, false)))
+    or ("better_supabase"."conversations"."access" = 'subject' and coalesce(case "better_supabase"."conversations"."subject_type" when 'project' then "better_supabase"."conversations"."subject_id" in (select t.id::text from large_app.authz_project_ids_with('comments.read') as t(id)) else false end, false)))
+    or ("better_supabase"."conversations"."access" = 'subject' and coalesce(case "better_supabase"."conversations"."subject_type" when 'file_node' then "better_supabase"."conversations"."subject_id" in (select s."id"::text from "large_app"."file_node" s) else false end, false)))
     and case "better_supabase"."conversations"."access"
       when 'tenant' then true
       when 'members' then "better_supabase"."is_conversation_member"("better_supabase"."conversations"."id")
@@ -288,11 +288,11 @@ set search_path = ''
 as $$
   select coalesce(jsonb_object_agg(y."id"::text, jsonb_build_object('id', pr."user_id", 'name', coalesce(nullif(trim(concat_ws(' ', pr."first_name", pr."last_name")), ''), pr."username"), 'avatarUrl', pr."avatar_path")), '{}'::jsonb)
   from "better_supabase"."messages" y
-  join "centrakit"."profiles" pr on pr."user_id" = y."author_id"
+  join "large_app"."profiles" pr on pr."user_id" = y."author_id"
   where y."id" = any ($1)
     and y."conversation_id" = any (array(select c."id" from "better_supabase"."conversations" c where c."id" = any (array(select distinct v."conversation_id" from "better_supabase"."messages" v where v."id" = any ($1))) and (((coalesce(better_supabase.can('tenant', c."tenant_id", 'comments.read'), false)
-    or (c."access" = 'subject' and coalesce(case c."subject_type" when 'project' then c."subject_id" in (select t.id::text from centrakit.authz_project_ids_with('comments.read') as t(id)) else false end, false)))
-    or (c."access" = 'subject' and coalesce(case c."subject_type" when 'file_node' then c."subject_id" in (select s."id"::text from "centrakit"."file_node" s) else false end, false)))
+    or (c."access" = 'subject' and coalesce(case c."subject_type" when 'project' then c."subject_id" in (select t.id::text from large_app.authz_project_ids_with('comments.read') as t(id)) else false end, false)))
+    or (c."access" = 'subject' and coalesce(case c."subject_type" when 'file_node' then c."subject_id" in (select s."id"::text from "large_app"."file_node" s) else false end, false)))
     and case c."access"
       when 'tenant' then true
       when 'members' then "better_supabase"."is_conversation_member"(c."id")
@@ -320,8 +320,8 @@ as $$
       select c."id" from "better_supabase"."conversations" c
       where c."id" = any (array(select distinct v."conversation_id" from "better_supabase"."messages" v where v."id" = any (messaging_message_rows.ids)))
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (((coalesce(better_supabase.can('tenant', c."tenant_id", 'comments.read'), false)
-    or (c."access" = 'subject' and coalesce(case c."subject_type" when 'project' then c."subject_id" in (select t.id::text from centrakit.authz_project_ids_with('comments.read') as t(id)) else false end, false)))
-    or (c."access" = 'subject' and coalesce(case c."subject_type" when 'file_node' then c."subject_id" in (select s."id"::text from "centrakit"."file_node" s) else false end, false)))
+    or (c."access" = 'subject' and coalesce(case c."subject_type" when 'project' then c."subject_id" in (select t.id::text from large_app.authz_project_ids_with('comments.read') as t(id)) else false end, false)))
+    or (c."access" = 'subject' and coalesce(case c."subject_type" when 'file_node' then c."subject_id" in (select s."id"::text from "large_app"."file_node" s) else false end, false)))
     and case c."access"
       when 'tenant' then true
       when 'members' then "better_supabase"."is_conversation_member"(c."id")
@@ -494,17 +494,17 @@ begin
   end if;
   if v_msg."thread_id" is not null then
     -- The replier and the root's author follow the thread.
-    insert into "centrakit"."notification_subscriptions" ("organization_id", "user_id", "subject_type", "subject_id", "level")
+    insert into "large_app"."notification_subscriptions" ("organization_id", "user_id", "subject_type", "subject_id", "level")
     values (v_msg."tenant_id", v_msg."author_id", 'message', v_msg."thread_id"::text, 'participating')
     on conflict do nothing;
-    insert into "centrakit"."notification_subscriptions" ("organization_id", "user_id", "subject_type", "subject_id", "level")
+    insert into "large_app"."notification_subscriptions" ("organization_id", "user_id", "subject_type", "subject_id", "level")
     values (v_msg."tenant_id", (select r."author_id" from "better_supabase"."messages" r where r."id" = v_msg."thread_id"), 'message', v_msg."thread_id"::text, 'participating')
     on conflict do nothing;
   end if;
   -- The thread's followers hear of a reply, less the members already told
   -- above; nothing is sent when no one follows it.
   if v_msg."thread_id" is not null and (exists (
-      select 1 from "centrakit"."notification_subscriptions" s
+      select 1 from "large_app"."notification_subscriptions" s
       where s."subject_type" = 'message' and s."subject_id" = v_msg."thread_id"::text and s."organization_id" = v_msg."tenant_id"
         and s."level" in ('all', 'participating')
         and not s."user_id" = any (array[v_msg."author_id"] || v_mentioned)
@@ -555,8 +555,8 @@ begin
   select * into v_conv from "better_supabase"."conversations" c
   where c."id" = can_conversation.conversation
     and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (((coalesce(better_supabase.can('tenant', c."tenant_id", 'comments.read'), false)
-    or (c."access" = 'subject' and coalesce(case c."subject_type" when 'project' then c."subject_id" in (select t.id::text from centrakit.authz_project_ids_with('comments.read') as t(id)) else false end, false)))
-    or (c."access" = 'subject' and coalesce(case c."subject_type" when 'file_node' then c."subject_id" in (select s."id"::text from "centrakit"."file_node" s) else false end, false)))
+    or (c."access" = 'subject' and coalesce(case c."subject_type" when 'project' then c."subject_id" in (select t.id::text from large_app.authz_project_ids_with('comments.read') as t(id)) else false end, false)))
+    or (c."access" = 'subject' and coalesce(case c."subject_type" when 'file_node' then c."subject_id" in (select s."id"::text from "large_app"."file_node" s) else false end, false)))
     and case c."access"
       when 'tenant' then true
       when 'members' then "better_supabase"."is_conversation_member"(c."id")
@@ -573,7 +573,7 @@ begin
     when 'read' then
       return true;
     when 'send' then
-      if v_conv."access" = 'subject' and coalesce(case v_conv."subject_type" when 'file_node' then v_conv."subject_id" in (select s."id"::text from "centrakit"."file_node" s) else false end, false) then
+      if v_conv."access" = 'subject' and coalesce(case v_conv."subject_type" when 'file_node' then v_conv."subject_id" in (select s."id"::text from "large_app"."file_node" s) else false end, false) then
         return v_conv."archived_at" is null and (v_conv."subject_type" in ('file_node') and coalesce("better_supabase"."can_subject"(v_conv."subject_type", v_conv."subject_id", 'comment'), false));
       end if;
       return v_conv."archived_at" is null
@@ -609,7 +609,7 @@ declare
   v_conv "better_supabase"."conversations";
   v_created boolean := false;
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', open_conversation.tenant, 'comments.create'), false) or (open_conversation.kind = 'subject' and ((open_conversation.attrs ->> 'subjectType') in ('file_node') and coalesce("better_supabase"."can_subject"((open_conversation.attrs ->> 'subjectType'), (open_conversation.attrs ->> 'subjectId'), 'comment'), false)))) then
@@ -619,7 +619,7 @@ begin
     select distinct x from unnest(coalesce(open_conversation.members, '{}') || case when auth.uid() is null then '{}'::uuid[] else array[auth.uid()] end) x
     where x is not null order by 1
   );
-  if not (open_conversation.kind = 'subject' and coalesce(case (open_conversation.attrs ->> 'subjectType') when 'file_node' then (open_conversation.attrs ->> 'subjectId') in (select s."id"::text from "centrakit"."file_node" s) else false end, false)) and exists (
+  if not (open_conversation.kind = 'subject' and coalesce(case (open_conversation.attrs ->> 'subjectType') when 'file_node' then (open_conversation.attrs ->> 'subjectId') in (select s."id"::text from "large_app"."file_node" s) else false end, false)) and exists (
     select 1 from unnest(v_users) x
     where not coalesce(better_supabase.can_user(x, 'tenant', open_conversation.tenant, 'comments.read'), false)
   ) then
@@ -648,10 +648,10 @@ begin
       if coalesce((case (open_conversation.attrs ->> 'subjectType')
       when 'message' then (select s."tenant_id"::text from "better_supabase"."messages" s where s."id" = ((open_conversation.attrs ->> 'subjectId'))::uuid)
       when 'conversation' then (select s."tenant_id"::text from "better_supabase"."conversations" s where s."id" = ((open_conversation.attrs ->> 'subjectId'))::uuid)
-      when 'file_node' then (select s."organization_id"::text from "centrakit"."file_node" s where s."id" = ((open_conversation.attrs ->> 'subjectId'))::uuid)
-      when 'task' then (select s."organization_id"::text from "centrakit"."tasks" s where s."id" = ((open_conversation.attrs ->> 'subjectId'))::uuid)
-      when 'project' then (select s."organization_id"::text from "centrakit"."projects" s where s."id" = ((open_conversation.attrs ->> 'subjectId'))::uuid)
-      when 'customer' then (select s."organization_id"::text from "centrakit"."customers" s where s."id" = ((open_conversation.attrs ->> 'subjectId'))::bigint)
+      when 'file_node' then (select s."organization_id"::text from "large_app"."file_node" s where s."id" = ((open_conversation.attrs ->> 'subjectId'))::uuid)
+      when 'task' then (select s."organization_id"::text from "large_app"."tasks" s where s."id" = ((open_conversation.attrs ->> 'subjectId'))::uuid)
+      when 'project' then (select s."organization_id"::text from "large_app"."projects" s where s."id" = ((open_conversation.attrs ->> 'subjectId'))::uuid)
+      when 'customer' then (select s."organization_id"::text from "large_app"."customers" s where s."id" = ((open_conversation.attrs ->> 'subjectId'))::bigint)
       else null::text
     end) <> open_conversation.tenant::text, false) then
         raise exception 'no such record in this organization' using errcode = 'P0002', hint = 'MESSAGING_NOT_FOUND';
@@ -717,7 +717,7 @@ declare
   v_user uuid;
   v_added integer := 0;
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_conv from "better_supabase"."conversations" c where c."id" = create_conversation_members.conversation;
@@ -762,7 +762,7 @@ as $$
 declare
   v_conv "better_supabase"."conversations";
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_conv from "better_supabase"."conversations" c where c."id" = delete_conversation_member.conversation;
@@ -801,7 +801,7 @@ declare
   v_conv "better_supabase"."conversations";
   v_was timestamptz;
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_conv from "better_supabase"."conversations" c where c."id" = archive_conversation.conversation;
@@ -1235,7 +1235,7 @@ declare
   v_tenant uuid;
   v_at timestamptz := least(coalesce(mark_read.read_at, now()), now());
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if auth.uid() is null then
@@ -1289,7 +1289,7 @@ security definer
 set search_path = ''
 as $$
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if set_conversation_notify.level not in ('all', 'mentions', 'none') then
@@ -1351,7 +1351,7 @@ declare
   v_tenant uuid;
   v_type text;
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if follow.target_type = 'conversation' then
@@ -1368,7 +1368,7 @@ begin
   if v_tenant is null then
     raise exception 'no such conversation or thread you can read' using errcode = 'P0002', hint = 'MESSAGING_NOT_FOUND';
   end if;
-  insert into "centrakit"."notification_subscriptions" ("organization_id", "user_id", "subject_type", "subject_id", "level")
+  insert into "large_app"."notification_subscriptions" ("organization_id", "user_id", "subject_type", "subject_id", "level")
   values (v_tenant, auth.uid(), v_type, follow.target_id::text, case when follow.following then 'all' else 'ignore' end)
   on conflict ("organization_id", "user_id", "subject_type", "subject_id") do update set "level" = excluded."level";
   return follow.following;
@@ -1531,7 +1531,7 @@ declare
   v_scheduled timestamptz := nullif(send_message.attrs ->> 'scheduledFor', '')::timestamptz;
   v_count integer;
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_conv from "better_supabase"."conversations" c where c."id" = send_message.conversation;
@@ -1682,7 +1682,7 @@ declare
   v_msg "better_supabase"."messages";
   v_parsed jsonb := "better_supabase"."parse_mentions"(edit_message.body);
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_msg from "better_supabase"."messages" m
@@ -1694,7 +1694,7 @@ begin
   if exists (
     select 1 from "better_supabase"."conversations" c
     where c."id" = v_msg."conversation_id"
-      and c."access" = 'subject' and coalesce(case c."subject_type" when 'file_node' then c."subject_id" in (select s."id"::text from "centrakit"."file_node" s) else false end, false)
+      and c."access" = 'subject' and coalesce(case c."subject_type" when 'file_node' then c."subject_id" in (select s."id"::text from "large_app"."file_node" s) else false end, false)
   ) and not "better_supabase"."can_conversation"(v_msg."conversation_id", 'send') then
     raise exception 'not allowed to comment on this record' using errcode = '42501', hint = 'MESSAGING_FORBIDDEN';
   end if;
@@ -1761,7 +1761,7 @@ as $$
 declare
   v_msg "better_supabase"."messages";
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_msg from "better_supabase"."messages" m
@@ -1801,7 +1801,7 @@ as $$
 declare
   v_msg "better_supabase"."messages";
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_msg from "better_supabase"."messages" m
@@ -1833,7 +1833,7 @@ as $$
 declare
   v_msg "better_supabase"."messages";
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_msg from "better_supabase"."messages" m
@@ -2119,7 +2119,7 @@ create policy bsb_messaging_broadcast on realtime.messages
   for insert to authenticated
   with check ((realtime.messages.extension in ('broadcast', 'presence')
         and (select realtime.topic()) like 'messages:' || '%'
-        and "better_supabase"."conversation_topic_allowed"(substr((select realtime.topic()), 10))) and (select centrakit.authz_actor_may_write()));
+        and "better_supabase"."conversation_topic_allowed"(substr((select realtime.topic()), 10))) and (select large_app.authz_actor_may_write()));
 
 -- Moves this module's rows from one subject record to another when
 -- better_supabase.merge_subject_refs merges them.
@@ -2134,7 +2134,7 @@ declare
   v_keep text := keep;
   v_drop text := drop;
 begin
-  for v_type in select unnest(case subject_table when 'better_supabase.messages' then array['message'] when 'better_supabase.conversations' then array['conversation'] when 'centrakit.file_node' then array['file_node'] when 'centrakit.tasks' then array['task'] when 'centrakit.projects' then array['project'] when 'centrakit.customers' then array['customer'] else '{}'::text[] end) loop
+  for v_type in select unnest(case subject_table when 'better_supabase.messages' then array['message'] when 'better_supabase.conversations' then array['conversation'] when 'large_app.file_node' then array['file_node'] when 'large_app.tasks' then array['task'] when 'large_app.projects' then array['project'] when 'large_app.customers' then array['customer'] else '{}'::text[] end) loop
     declare
       v_kept uuid := (select c."id" from "better_supabase"."conversations" c where c."kind" = 'subject' and c."subject_type" = v_type and c."subject_id" = v_keep limit 1);
       v_dropped uuid := (select c."id" from "better_supabase"."conversations" c where c."kind" = 'subject' and c."subject_type" = v_type and c."subject_id" = v_drop limit 1);
@@ -2163,8 +2163,8 @@ create policy bsb_tenant_scope_select on "better_supabase"."conversations" as re
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or (((("better_supabase"."conversations"."tenant_id" = any(array(select better_supabase.tenant_ids_with('comments.read')))
-    or ("better_supabase"."conversations"."access" = 'subject' and coalesce(case "better_supabase"."conversations"."subject_type" when 'project' then "better_supabase"."conversations"."subject_id" in (select t.id::text from centrakit.authz_project_ids_with('comments.read') as t(id)) else false end, false)))
-    or ("better_supabase"."conversations"."access" = 'subject' and coalesce(case "better_supabase"."conversations"."subject_type" when 'file_node' then "better_supabase"."conversations"."subject_id" in (select s."id"::text from "centrakit"."file_node" s) else false end, false)))
+    or ("better_supabase"."conversations"."access" = 'subject' and coalesce(case "better_supabase"."conversations"."subject_type" when 'project' then "better_supabase"."conversations"."subject_id" in (select t.id::text from large_app.authz_project_ids_with('comments.read') as t(id)) else false end, false)))
+    or ("better_supabase"."conversations"."access" = 'subject' and coalesce(case "better_supabase"."conversations"."subject_type" when 'file_node' then "better_supabase"."conversations"."subject_id" in (select s."id"::text from "large_app"."file_node" s) else false end, false)))
     and case "better_supabase"."conversations"."access"
       when 'tenant' then true
       when 'members' then "better_supabase"."is_conversation_member"("better_supabase"."conversations"."id")

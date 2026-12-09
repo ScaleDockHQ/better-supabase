@@ -1,6 +1,6 @@
 -- better-supabase module: subjects
 -- @bsb-block subjects@2 managed
--- @bsb-hash sha256:99a44a6d9192ebacf6c739c1187bfa8ff6c3399c70c469a516244f760ca3780e
+-- @bsb-hash sha256:a33c6671e0d3912766beea9a78ca29f18ff5ca40218bbc0baff40bd88fbd0cc1
 -- The app-wide subject registry from config.recordTypes: subject_title, subject_url, subject_titles, can_subject, can_subject_for and record_summary for every registered type, my_work across the installed blocks, record teams (subject_members, create_subject_member, end_subject_member, list_subject_members, my_subjects) that grant subjects.<type>.team actions, read logging for types with subjects.<type>.auditReads (record_subject_read, subject_access_log), and Realtime presence on presence:<type>:<id> for readers of the subject.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -13,7 +13,7 @@ create table "better_supabase"."subject_members" (
   "subject_type" text not null,
   "subject_id" text not null,
   "user_id" uuid references auth.users (id) on delete cascade,
-  "team_id" uuid references "centrakit"."teams" ("id") on delete cascade,
+  "team_id" uuid references "large_app"."teams" ("id") on delete cascade,
   "role" text not null default 'member',
   "starts_on" date,
   "ends_on" date,
@@ -181,25 +181,25 @@ begin
     select jsonb_agg(jsonb_build_object(
       'type', 'file_node', 'id', s."id"::text,
       'title', null::text, 'url', null::text))
-    from "centrakit"."file_node" s
+    from "large_app"."file_node" s
     where s."id" = any(array(select r ->> 'id' from jsonb_array_elements(subject_titles.refs) r where r ->> 'type' = 'file_node')::uuid[])), '[]'::jsonb);
   found := found || coalesce((
     select jsonb_agg(jsonb_build_object(
       'type', 'task', 'id', s."id"::text,
       'title', null::text, 'url', null::text))
-    from "centrakit"."tasks" s
+    from "large_app"."tasks" s
     where s."id" = any(array(select r ->> 'id' from jsonb_array_elements(subject_titles.refs) r where r ->> 'type' = 'task')::uuid[])), '[]'::jsonb);
   found := found || coalesce((
     select jsonb_agg(jsonb_build_object(
       'type', 'project', 'id', s."id"::text,
       'title', null::text, 'url', null::text))
-    from "centrakit"."projects" s
+    from "large_app"."projects" s
     where s."id" = any(array(select r ->> 'id' from jsonb_array_elements(subject_titles.refs) r where r ->> 'type' = 'project')::uuid[])), '[]'::jsonb);
   found := found || coalesce((
     select jsonb_agg(jsonb_build_object(
       'type', 'customer', 'id', s."id"::text,
       'title', null::text, 'url', null::text))
-    from "centrakit"."customers" s
+    from "large_app"."customers" s
     where s."id" = any(array(select r ->> 'id' from jsonb_array_elements(subject_titles.refs) r where r ->> 'type' = 'customer')::bigint[])), '[]'::jsonb);
   return found;
 exception
@@ -249,30 +249,30 @@ begin
       );
     when 'file_node' then
       return exists (
-        select 1 from "centrakit"."file_node" s
+        select 1 from "large_app"."file_node" s
         where s."id" = (can_subject.subject_id)::uuid
           and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or case can_subject.action
-          when 'comment' then (coalesce(better_supabase.can('tenant', s."organization_id", 'fileNode.comment'), false) or s."id"::text in (select r.id::text from centrakit.authz_file_node_rows('fileNode.comment', array[s."id"::text]) as r(id)))
-          when 'moderate' then (coalesce(better_supabase.can('tenant', s."organization_id", 'fileNode.update'), false) or s."id"::text in (select r.id::text from centrakit.authz_file_node_rows('fileNode.update', array[s."id"::text]) as r(id)))
-          when 'read' then (coalesce(better_supabase.can('tenant', s."organization_id", 'fileNode.read'), false) or s."id"::text in (select r.id::text from centrakit.authz_file_node_rows('fileNode.read', array[s."id"::text]) as r(id)))
+          when 'comment' then (coalesce(better_supabase.can('tenant', s."organization_id", 'fileNode.comment'), false) or s."id"::text in (select r.id::text from large_app.authz_file_node_rows('fileNode.comment', array[s."id"::text]) as r(id)))
+          when 'moderate' then (coalesce(better_supabase.can('tenant', s."organization_id", 'fileNode.update'), false) or s."id"::text in (select r.id::text from large_app.authz_file_node_rows('fileNode.update', array[s."id"::text]) as r(id)))
+          when 'read' then (coalesce(better_supabase.can('tenant', s."organization_id", 'fileNode.read'), false) or s."id"::text in (select r.id::text from large_app.authz_file_node_rows('fileNode.read', array[s."id"::text]) as r(id)))
           else true
         end)
       );
     when 'task' then
       return exists (
-        select 1 from "centrakit"."tasks" s
+        select 1 from "large_app"."tasks" s
         where s."id" = (can_subject.subject_id)::uuid
           and true
       );
     when 'project' then
       return exists (
-        select 1 from "centrakit"."projects" s
+        select 1 from "large_app"."projects" s
         where s."id" = (can_subject.subject_id)::uuid
           and true
       );
     when 'customer' then
       return exists (
-        select 1 from "centrakit"."customers" s
+        select 1 from "large_app"."customers" s
         where s."id" = (can_subject.subject_id)::bigint
           and true
       );
@@ -320,27 +320,27 @@ begin
         end);
     when 'file_node' then
       return query
-        select s."id"::text from "centrakit"."file_node" s
+        select s."id"::text from "large_app"."file_node" s
         where s."id" = any ((can_subjects.subject_ids)::uuid[])
           and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or case can_subjects.action
-          when 'comment' then (coalesce(better_supabase.can('tenant', s."organization_id", 'fileNode.comment'), false) or s."id"::text in (select r.id::text from centrakit.authz_file_node_rows('fileNode.comment', array[s."id"::text]) as r(id)))
-          when 'moderate' then (coalesce(better_supabase.can('tenant', s."organization_id", 'fileNode.update'), false) or s."id"::text in (select r.id::text from centrakit.authz_file_node_rows('fileNode.update', array[s."id"::text]) as r(id)))
-          when 'read' then (coalesce(better_supabase.can('tenant', s."organization_id", 'fileNode.read'), false) or s."id"::text in (select r.id::text from centrakit.authz_file_node_rows('fileNode.read', array[s."id"::text]) as r(id)))
+          when 'comment' then (coalesce(better_supabase.can('tenant', s."organization_id", 'fileNode.comment'), false) or s."id"::text in (select r.id::text from large_app.authz_file_node_rows('fileNode.comment', array[s."id"::text]) as r(id)))
+          when 'moderate' then (coalesce(better_supabase.can('tenant', s."organization_id", 'fileNode.update'), false) or s."id"::text in (select r.id::text from large_app.authz_file_node_rows('fileNode.update', array[s."id"::text]) as r(id)))
+          when 'read' then (coalesce(better_supabase.can('tenant', s."organization_id", 'fileNode.read'), false) or s."id"::text in (select r.id::text from large_app.authz_file_node_rows('fileNode.read', array[s."id"::text]) as r(id)))
           else true
         end);
     when 'task' then
       return query
-        select s."id"::text from "centrakit"."tasks" s
+        select s."id"::text from "large_app"."tasks" s
         where s."id" = any ((can_subjects.subject_ids)::uuid[])
           and true;
     when 'project' then
       return query
-        select s."id"::text from "centrakit"."projects" s
+        select s."id"::text from "large_app"."projects" s
         where s."id" = any ((can_subjects.subject_ids)::uuid[])
           and true;
     when 'customer' then
       return query
-        select s."id"::text from "centrakit"."customers" s
+        select s."id"::text from "large_app"."customers" s
         where s."id" = any ((can_subjects.subject_ids)::bigint[])
           and true;
     else
@@ -455,30 +455,30 @@ begin
       );
     when 'file_node' then
       return exists (
-        select 1 from "centrakit"."file_node" s
+        select 1 from "large_app"."file_node" s
         where s."id" = (can_subject_for.subject_id)::uuid
           and case can_subject_for.action
-          when 'comment' then (coalesce(better_supabase.can_user(can_subject_for.member, 'tenant', s."organization_id", 'fileNode.comment'), false) or s."id"::text in (select r.id::text from centrakit.authz_file_node_rows_for(can_subject_for.member, 'fileNode.comment', array[s."id"::text]) as r(id)))
-          when 'moderate' then (coalesce(better_supabase.can_user(can_subject_for.member, 'tenant', s."organization_id", 'fileNode.update'), false) or s."id"::text in (select r.id::text from centrakit.authz_file_node_rows_for(can_subject_for.member, 'fileNode.update', array[s."id"::text]) as r(id)))
-          when 'read' then (coalesce(better_supabase.can_user(can_subject_for.member, 'tenant', s."organization_id", 'fileNode.read'), false) or s."id"::text in (select r.id::text from centrakit.authz_file_node_rows_for(can_subject_for.member, 'fileNode.read', array[s."id"::text]) as r(id)))
+          when 'comment' then (coalesce(better_supabase.can_user(can_subject_for.member, 'tenant', s."organization_id", 'fileNode.comment'), false) or s."id"::text in (select r.id::text from large_app.authz_file_node_rows_for(can_subject_for.member, 'fileNode.comment', array[s."id"::text]) as r(id)))
+          when 'moderate' then (coalesce(better_supabase.can_user(can_subject_for.member, 'tenant', s."organization_id", 'fileNode.update'), false) or s."id"::text in (select r.id::text from large_app.authz_file_node_rows_for(can_subject_for.member, 'fileNode.update', array[s."id"::text]) as r(id)))
+          when 'read' then (coalesce(better_supabase.can_user(can_subject_for.member, 'tenant', s."organization_id", 'fileNode.read'), false) or s."id"::text in (select r.id::text from large_app.authz_file_node_rows_for(can_subject_for.member, 'fileNode.read', array[s."id"::text]) as r(id)))
           else false
         end
       );
     when 'task' then
       return exists (
-        select 1 from "centrakit"."tasks" s
+        select 1 from "large_app"."tasks" s
         where s."id" = (can_subject_for.subject_id)::uuid
           and false
       );
     when 'project' then
       return exists (
-        select 1 from "centrakit"."projects" s
+        select 1 from "large_app"."projects" s
         where s."id" = (can_subject_for.subject_id)::uuid
           and false
       );
     when 'customer' then
       return exists (
-        select 1 from "centrakit"."customers" s
+        select 1 from "large_app"."customers" s
         where s."id" = (can_subject_for.subject_id)::bigint
           and false
       );
@@ -517,7 +517,7 @@ declare
   v_tenant uuid;
   v_row "better_supabase"."subject_members";
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (create_subject_member.subject_type = any (array[]::text[])) then
@@ -551,14 +551,14 @@ begin
     raise exception 'not allowed to manage this record''s team' using errcode = '42501', hint = 'SUBJECT_MEMBER_FORBIDDEN';
   end if;
   if create_subject_member.user_id is not null and not exists (
-    select 1 from "centrakit"."organization_users" om
+    select 1 from "large_app"."organization_users" om
     where om."organization_id" = v_tenant
       and om."user_id" = create_subject_member.user_id
   ) then
     raise exception 'user is not a member of the record''s tenant' using errcode = '22023', hint = 'SUBJECT_MEMBER_INVALID';
   end if;
   if create_subject_member.team_id is not null and not exists (
-    select 1 from "centrakit"."teams" tt
+    select 1 from "large_app"."teams" tt
     where tt."id" = create_subject_member.team_id
       and tt."tenant_id" = v_tenant
   ) then
@@ -612,7 +612,7 @@ as $$
 declare
   v_row "better_supabase"."subject_members";
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_row from "better_supabase"."subject_members" m where m."id" = end_subject_member.member_id;
@@ -783,7 +783,7 @@ as $$
         and (m."ends_at" is null or m."ends_at" > now())
     union
     select tm."user_id" from "better_supabase"."subject_members" m
-    join "centrakit"."team_members" tm on tm."team_id" = m."team_id"
+    join "large_app"."team_members" tm on tm."team_id" = m."team_id"
     where m."subject_type" = record_team_leads.subject_type
       and m."subject_id" = record_team_leads.subject_id
       and m."role" = 'lead' and (m."starts_on" is null or m."starts_on" <= current_date)
@@ -880,8 +880,8 @@ set search_path = ''
 as $$
   select r."id", r."subject_type"::text,
     r."subject_id"::text, max(d."occurrence_at")
-  from "centrakit"."reminders" r
-  join "centrakit"."reminder_deliveries" d on d."reminder_id" = r."id"
+  from "large_app"."reminders" r
+  join "large_app"."reminder_deliveries" d on d."reminder_id" = r."id"
   where r."user_id" = (select auth.uid())
     and (my_reminders_due.tenant is null or r."tenant_id" = my_reminders_due.tenant)
     and d."sent_at" > now() - interval '7 days'
@@ -971,7 +971,7 @@ create policy bsb_subject_presence_send on realtime.messages
   for insert to authenticated
   with check ((realtime.messages.extension = 'presence'
         and (select realtime.topic()) like 'presence:' || '%'
-        and "better_supabase"."subject_presence_allowed"((select realtime.topic()))) and (select centrakit.authz_actor_may_write()));
+        and "better_supabase"."subject_presence_allowed"((select realtime.topic()))) and (select large_app.authz_actor_may_write()));
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each

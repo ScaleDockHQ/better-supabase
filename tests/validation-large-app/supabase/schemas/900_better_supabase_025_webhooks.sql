@@ -1,42 +1,42 @@
 -- better-supabase module: webhooks
 -- @bsb-block webhooks@8 managed
--- @bsb-hash sha256:7d13a8bfc65f529c3919f9dff1b9899128ce2a30f86b139a1f97b3acbb1ec0aa
+-- @bsb-hash sha256:47b4704109ef81edd70fe768f467c1fc536be471d2bc1d9d2fba1c22251da8ba
 -- Outgoing webhooks: endpoints subscribed to event types, a delivery log unique per endpoint and event with leases and retries, direct dispatch, secrets in Vault with overlap while rotating, auto-disable after an endpoint keeps failing and redelivery.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
--- centrakit.webhook_destinations is the app's table, and it has every column this block needs.
-create index if not exists webhook_endpoints_types_idx on "centrakit"."webhook_destinations" using gin ("event_kinds");
-create index if not exists webhook_endpoints_tenant_idx on "centrakit"."webhook_destinations" ("organization_id");
-create index if not exists webhook_endpoints_created_by_idx on "centrakit"."webhook_destinations" ("created_by");
-alter table "centrakit"."webhook_destinations" add column if not exists "updated_at" timestamptz not null default now();
-create trigger bsb_updated_at before update on "centrakit"."webhook_destinations"
+-- large_app.webhook_destinations is the app's table, and it has every column this block needs.
+create index if not exists webhook_endpoints_types_idx on "large_app"."webhook_destinations" using gin ("event_kinds");
+create index if not exists webhook_endpoints_tenant_idx on "large_app"."webhook_destinations" ("organization_id");
+create index if not exists webhook_endpoints_created_by_idx on "large_app"."webhook_destinations" ("created_by");
+alter table "large_app"."webhook_destinations" add column if not exists "updated_at" timestamptz not null default now();
+create trigger bsb_updated_at before update on "large_app"."webhook_destinations"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-alter table "centrakit"."webhook_destinations" enable row level security;
-grant all on "centrakit"."webhook_destinations" to service_role;
-grant select, insert, update, delete on "centrakit"."webhook_destinations" to authenticated;
--- centrakit.webhook_destinations: the app's policy webhook_destinations_select already allows what bsb_webhook_endpoints_read would, so the block adds none.
--- centrakit.webhook_destinations: the app's policy webhook_destinations_insert already allows what bsb_webhook_endpoints_insert would, so the block adds none.
--- centrakit.webhook_destinations: the app's policy webhook_destinations_update already allows what bsb_webhook_endpoints_update would, so the block adds none.
--- centrakit.webhook_destinations: the app's policy webhook_destinations_delete already allows what bsb_webhook_endpoints_delete would, so the block adds none.
+alter table "large_app"."webhook_destinations" enable row level security;
+grant all on "large_app"."webhook_destinations" to service_role;
+grant select, insert, update, delete on "large_app"."webhook_destinations" to authenticated;
+-- large_app.webhook_destinations: the app's policy webhook_destinations_select already allows what bsb_webhook_endpoints_read would, so the block adds none.
+-- large_app.webhook_destinations: the app's policy webhook_destinations_insert already allows what bsb_webhook_endpoints_insert would, so the block adds none.
+-- large_app.webhook_destinations: the app's policy webhook_destinations_update already allows what bsb_webhook_endpoints_update would, so the block adds none.
+-- large_app.webhook_destinations: the app's policy webhook_destinations_delete already allows what bsb_webhook_endpoints_delete would, so the block adds none.
 
--- centrakit.webhook_destination_secrets is the app's table, and it has every column this block needs.
--- centrakit.webhook_destination_secrets already has an index on (destination_id), so this block adds none.
-alter table "centrakit"."webhook_destination_secrets" enable row level security;
-grant all on "centrakit"."webhook_destination_secrets" to service_role;
+-- large_app.webhook_destination_secrets is the app's table, and it has every column this block needs.
+-- large_app.webhook_destination_secrets already has an index on (destination_id), so this block adds none.
+alter table "large_app"."webhook_destination_secrets" enable row level security;
+grant all on "large_app"."webhook_destination_secrets" to service_role;
 
--- centrakit.webhook_deliveries is the app's table, and it has every column this block needs.
-create index if not exists webhook_deliveries_due_idx on "centrakit"."webhook_deliveries" ("available_at", "leased_until") where "status" in ('pending', 'failed', 'processing');
-create index if not exists webhook_deliveries_endpoint_idx on "centrakit"."webhook_deliveries" ("destination_id", "created_at" desc);
-create index if not exists webhook_deliveries_open_idx on "centrakit"."webhook_deliveries" ("destination_id") where "status" in ('pending', 'failed');
-create index if not exists webhook_deliveries_finished_idx on "centrakit"."webhook_deliveries" ("created_at") where "status" in ('completed', 'canceled', 'dead_lettered');
-create index if not exists webhook_deliveries_tenant_created_idx on "centrakit"."webhook_deliveries" ("organization_id", "created_at" desc, "id" desc);
--- centrakit.webhook_deliveries already has a unique key on (destination_id, event_id), so this block adds none.
-alter table "centrakit"."webhook_deliveries" enable row level security;
-grant all on "centrakit"."webhook_deliveries" to service_role;
-grant select on "centrakit"."webhook_deliveries" to authenticated;
-create policy bsb_webhook_deliveries_read on "centrakit"."webhook_deliveries"
+-- large_app.webhook_deliveries is the app's table, and it has every column this block needs.
+create index if not exists webhook_deliveries_due_idx on "large_app"."webhook_deliveries" ("available_at", "leased_until") where "status" in ('pending', 'failed', 'processing');
+create index if not exists webhook_deliveries_endpoint_idx on "large_app"."webhook_deliveries" ("destination_id", "created_at" desc);
+create index if not exists webhook_deliveries_open_idx on "large_app"."webhook_deliveries" ("destination_id") where "status" in ('pending', 'failed');
+create index if not exists webhook_deliveries_finished_idx on "large_app"."webhook_deliveries" ("created_at") where "status" in ('completed', 'canceled', 'dead_lettered');
+create index if not exists webhook_deliveries_tenant_created_idx on "large_app"."webhook_deliveries" ("organization_id", "created_at" desc, "id" desc);
+-- large_app.webhook_deliveries already has a unique key on (destination_id, event_id), so this block adds none.
+alter table "large_app"."webhook_deliveries" enable row level security;
+grant all on "large_app"."webhook_deliveries" to service_role;
+grant select on "large_app"."webhook_deliveries" to authenticated;
+create policy bsb_webhook_deliveries_read on "large_app"."webhook_deliveries"
   for select to authenticated
   using ("organization_id" = any(array(select better_supabase.tenant_ids_with('webhook.view'))));
 -- Queues the event for every enabled endpoint subscribed to its type:
@@ -75,13 +75,13 @@ begin
     from (select string_to_array(v_permission, '.') as p) parts,
       generate_series(1, cardinality(parts.p) - 1) i
   );
-  insert into "centrakit"."webhook_deliveries" ("destination_id", "event_kind", "payload", "organization_id", "event_id")
+  insert into "large_app"."webhook_deliveries" ("destination_id", "event_kind", "payload", "organization_id", "event_id")
   select d."id", publish_webhook_event.event_type, coalesce(publish_webhook_event.payload, '{}'), d."organization_id", publish_webhook_event.event_id::uuid
-  from "centrakit"."webhook_destinations" d
+  from "large_app"."webhook_destinations" d
   where d."enabled"
     and (d."organization_id" = publish_webhook_event.tenant or (d."organization_id" is null and publish_webhook_event.tenant is null))
     and d."event_kinds" && patterns
-    and (case when d."created_by" is not null then d."organization_id"::text in (select t.id::text from centrakit.authz_organization_ids_with_for(d."created_by", v_permission) as t(id)) else publish_webhook_event.read_permission is null end)
+    and (case when d."created_by" is not null then d."organization_id"::text in (select t.id::text from large_app.authz_organization_ids_with_for(d."created_by", v_permission) as t(id)) else publish_webhook_event.read_permission is null end)
   on conflict ("destination_id", "event_id") where "event_id" is not null do nothing;
   get diagnostics inserted = row_count;
   return inserted;
@@ -156,14 +156,14 @@ declare
   v_enabled boolean;
   v_id uuid;
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if coalesce(dispatch_webhook.event_type, '') = '' then
     raise exception 'An event type is required' using errcode = '22023', hint = 'WEBHOOK_TYPE_REQUIRED';
   end if;
   select d."organization_id", d."enabled" into v_tenant, v_enabled
-  from "centrakit"."webhook_destinations" d where d."id" = dispatch_webhook.endpoint;
+  from "large_app"."webhook_destinations" d where d."id" = dispatch_webhook.endpoint;
   if not found then
     raise exception 'Webhook endpoint not found' using errcode = 'P0002', hint = 'WEBHOOK_ENDPOINT_NOT_FOUND';
   end if;
@@ -174,19 +174,19 @@ begin
     raise exception 'Webhook endpoint is disabled' using errcode = '55000', hint = 'WEBHOOK_ENDPOINT_DISABLED';
   end if;
   if dispatch_webhook.event_id is not null then
-    select v."id" into v_id from "centrakit"."webhook_deliveries" v
+    select v."id" into v_id from "large_app"."webhook_deliveries" v
     where v."destination_id" = dispatch_webhook.endpoint and v."event_id" = dispatch_webhook.event_id::uuid;
     if v_id is not null then
       return v_id;
     end if;
   end if;
-  insert into "centrakit"."webhook_deliveries" ("destination_id", "event_kind", "payload", "organization_id", "workflow_run_id", "event_id")
+  insert into "large_app"."webhook_deliveries" ("destination_id", "event_kind", "payload", "organization_id", "workflow_run_id", "event_id")
   values (dispatch_webhook.endpoint, dispatch_webhook.event_type, coalesce(dispatch_webhook.payload, '{}'), v_tenant, dispatch_webhook.run_id::uuid, dispatch_webhook.event_id::uuid)
   on conflict ("destination_id", "event_id") where "event_id" is not null do nothing
   returning "id" into v_id;
   if v_id is null then
     -- Another transaction dispatched the same event first.
-    select v."id" into v_id from "centrakit"."webhook_deliveries" v
+    select v."id" into v_id from "large_app"."webhook_deliveries" v
     where v."destination_id" = dispatch_webhook.endpoint and v."event_id" = dispatch_webhook.event_id::uuid;
   end if;
   return v_id;
@@ -202,7 +202,7 @@ stable
 set search_path = ''
 as $$
   select exists (
-    select 1 from "centrakit"."webhook_deliveries" v
+    select 1 from "large_app"."webhook_deliveries" v
     where v."status" in ('pending', 'failed', 'processing')
       and v."available_at" <= now()
       and (v."leased_until" is null or v."leased_until" <= now())
@@ -225,14 +225,14 @@ as $$
 declare
   result jsonb;
 begin
-  update "centrakit"."webhook_deliveries" v
+  update "large_app"."webhook_deliveries" v
   set "status" = 'canceled', "leased_until" = null, "last_error" = 'Endpoint is disabled', "processed_at" = now(), "updated_at" = now()
-  from "centrakit"."webhook_destinations" d
+  from "large_app"."webhook_destinations" d
   where d."id" = v."destination_id"
     and not d."enabled"
     and v."status" in ('pending', 'failed');
 
-  update "centrakit"."webhook_deliveries" v
+  update "large_app"."webhook_deliveries" v
   set "status" = 'dead_lettered', "leased_until" = null, "last_error" = 'The lease ran out on the last attempt', "processed_at" = now(), "updated_at" = now()
   where v."status" = 'processing'
     and v."leased_until" <= now()
@@ -240,7 +240,7 @@ begin
 
   with due as (
     select v."id" as id
-    from "centrakit"."webhook_deliveries" v
+    from "large_app"."webhook_deliveries" v
     where v."status" in ('pending', 'failed', 'processing')
       and v."available_at" <= now()
       and (v."leased_until" is null or v."leased_until" <= now())
@@ -249,7 +249,7 @@ begin
     limit greatest(1, least(coalesce(claim_webhook_deliveries.max_items, 25), 100))
   ),
   claimed as (
-    update "centrakit"."webhook_deliveries" v
+    update "large_app"."webhook_deliveries" v
     set "status" = 'processing',
       "attempt" = v."attempt" + 1,
       "leased_until" = now() + coalesce(claim_webhook_deliveries.lease, '2 minutes'), "updated_at" = now()
@@ -268,7 +268,7 @@ begin
   ) order by c."available_at"), '[]')
   into result
   from claimed c
-  join "centrakit"."webhook_destinations" d on d."id" = c."destination_id";
+  join "large_app"."webhook_destinations" d on d."id" = c."destination_id";
   return result;
 end;
 $$;
@@ -300,7 +300,7 @@ begin
   if v_attempt is null then
     raise exception 'outcome.attempt must be the attempt the claim returned' using errcode = '22023', hint = 'WEBHOOK_ATTEMPT_REQUIRED';
   end if;
-  update "centrakit"."webhook_deliveries" v
+  update "large_app"."webhook_deliveries" v
   set "status" = case v_status when 'pending' then 'pending' when 'delivering' then 'processing' when 'succeeded' then 'completed' when 'retrying' then 'failed' when 'dead' then 'dead_lettered' when 'canceled' then 'canceled' end,
     "attempt" = case when v_status = 'canceled' then greatest(v."attempt" - 1, 0) else v."attempt" end,
     "available_at" = case when v_status = 'retrying' then coalesce((complete_webhook_delivery.outcome ->> 'retry_at')::timestamptz, now()) else v."available_at" end,
@@ -316,7 +316,7 @@ begin
     and v."status" = 'processing'
   returning v."destination_id" into v_endpoint;
   if not found then
-    if exists (select 1 from "centrakit"."webhook_deliveries" v where v."id" = complete_webhook_delivery.delivery) then
+    if exists (select 1 from "large_app"."webhook_deliveries" v where v."id" = complete_webhook_delivery.delivery) then
       return 'stale';
     end if;
     raise exception 'Webhook delivery not found' using errcode = 'P0002', hint = 'WEBHOOK_DELIVERY_NOT_FOUND';
@@ -349,16 +349,16 @@ declare
   v_tenant uuid;
   v_enabled boolean;
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select v."destination_id", v."status" into v_endpoint, v_status
-  from "centrakit"."webhook_deliveries" v where v."id" = redeliver_webhook.delivery;
+  from "large_app"."webhook_deliveries" v where v."id" = redeliver_webhook.delivery;
   if not found then
     raise exception 'Webhook delivery not found' using errcode = 'P0002', hint = 'WEBHOOK_DELIVERY_NOT_FOUND';
   end if;
   select d."organization_id", d."enabled" into v_tenant, v_enabled
-  from "centrakit"."webhook_destinations" d where d."id" = v_endpoint;
+  from "large_app"."webhook_destinations" d where d."id" = v_endpoint;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not coalesce(better_supabase.can('tenant', v_tenant, 'webhook.manage'), false) then
     raise exception 'Not allowed to manage this webhook endpoint' using errcode = '42501', hint = 'WEBHOOK_FORBIDDEN';
   end if;
@@ -368,7 +368,7 @@ begin
   if not v_enabled then
     raise exception 'Webhook endpoint is disabled' using errcode = '55000', hint = 'WEBHOOK_ENDPOINT_DISABLED';
   end if;
-  update "centrakit"."webhook_deliveries" v
+  update "large_app"."webhook_deliveries" v
   set "status" = 'pending', "attempt" = 0, "available_at" = now(), "leased_until" = null, "processed_at" = null, "last_error" = null, "updated_at" = now()
   where v."id" = redeliver_webhook.delivery;
   return redeliver_webhook.delivery;
@@ -393,18 +393,18 @@ declare
   v_enabled boolean;
 begin
   select v."destination_id" into v_endpoint
-  from "centrakit"."webhook_deliveries" v where v."id" = get_webhook_delivery.delivery;
+  from "large_app"."webhook_deliveries" v where v."id" = get_webhook_delivery.delivery;
   if not found then
     return null;
   end if;
   select d."organization_id", d."enabled" into v_tenant, v_enabled
-  from "centrakit"."webhook_destinations" d where d."id" = v_endpoint;
+  from "large_app"."webhook_destinations" d where d."id" = v_endpoint;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not coalesce(better_supabase.can('tenant', v_tenant, 'webhook.view'), false) then
     raise exception 'Not allowed to manage this webhook endpoint' using errcode = '42501', hint = 'WEBHOOK_FORBIDDEN';
   end if;
   return (
     select jsonb_build_object('id', v."id", 'endpointId', v."destination_id", 'type', v."event_kind", 'status', v."status", 'attempt', v."attempt", 'responseStatus', v."response_status", 'durationMs', v."duration_ms", 'lastError', v."last_error", 'processedAt', v."processed_at", 'createdAt', v."created_at")
-    from "centrakit"."webhook_deliveries" v where v."id" = get_webhook_delivery.delivery
+    from "large_app"."webhook_deliveries" v where v."id" = get_webhook_delivery.delivery
   );
 end;
 $$;
@@ -425,9 +425,9 @@ declare
   v_purged integer;
 begin
   with purged as (
-    delete from "centrakit"."webhook_deliveries"
+    delete from "large_app"."webhook_deliveries"
     where "id" in (
-      select v."id" from "centrakit"."webhook_deliveries" v
+      select v."id" from "large_app"."webhook_deliveries" v
       where (v."created_at" < now() - least(purge_webhook_deliveries.older_than, "better_supabase"."retention_floor"('webhook_deliveries'))
       and v."created_at" < now() - coalesce("better_supabase"."retention_for_memo"('webhook_deliveries', (v."organization_id")::text), purge_webhook_deliveries.older_than)
       and not "better_supabase"."is_held_memo"('webhook_deliveries', (v."organization_id")::text))
@@ -463,11 +463,11 @@ declare
     'whsec_' || encode(extensions.gen_random_bytes(32), 'base64')
   );
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select d."organization_id", d."enabled" into v_tenant, v_enabled
-  from "centrakit"."webhook_destinations" d where d."id" = rotate_webhook_secret.endpoint;
+  from "large_app"."webhook_destinations" d where d."id" = rotate_webhook_secret.endpoint;
   if not found then
     raise exception 'Webhook endpoint not found' using errcode = 'P0002', hint = 'WEBHOOK_ENDPOINT_NOT_FOUND';
   end if;
@@ -477,8 +477,8 @@ begin
   if length(v_secret) < 16 then
     raise exception 'A webhook secret needs at least 16 characters' using errcode = '22023', hint = 'WEBHOOK_SECRET_TOO_SHORT';
   end if;
-  delete from "centrakit"."webhook_destination_secrets" s where s."destination_id" = rotate_webhook_secret.endpoint;
-  insert into "centrakit"."webhook_destination_secrets" ("destination_id", "secret", "organization_id")
+  delete from "large_app"."webhook_destination_secrets" s where s."destination_id" = rotate_webhook_secret.endpoint;
+  insert into "large_app"."webhook_destination_secrets" ("destination_id", "secret", "organization_id")
   values (rotate_webhook_secret.endpoint, v_secret, v_tenant);
   perform "better_supabase".emit_event('webhook_endpoint.secret_rotated', jsonb_build_object('endpointId', rotate_webhook_secret.endpoint, 'organizationId', v_tenant::text), 'webhooks/' || rotate_webhook_secret.endpoint::text, (v_tenant)::text, null, 'domain');
   perform better_supabase.audit_event(
@@ -506,7 +506,7 @@ as $$
   select coalesce(array_agg(x.secret order by x.expires desc nulls first, x.created desc), '{}')
   from (
     select s."secret" as secret, null::timestamptz as expires, s."created_at" as created
-    from "centrakit"."webhook_destination_secrets" s
+    from "large_app"."webhook_destination_secrets" s
     where s."destination_id" = webhook_secrets.endpoint
   ) x
 $$;
@@ -527,7 +527,7 @@ declare
   v_id uuid;
   v_endpoint jsonb;
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not coalesce(better_supabase.can('tenant', v_tenant, 'webhook.manage'), false) then
@@ -542,11 +542,11 @@ begin
   if create_webhook_endpoint.fields ->> 'url' is null or create_webhook_endpoint.fields ->> 'url' !~* '^https://' then
     raise exception 'A webhook endpoint URL must start with https://' using errcode = '22023', hint = 'WEBHOOK_ENDPOINT_URL';
   end if;
-  insert into "centrakit"."webhook_destinations" ("organization_id", "url", "enabled", "event_kinds", "name")
+  insert into "large_app"."webhook_destinations" ("organization_id", "url", "enabled", "event_kinds", "name")
   values (create_webhook_endpoint.tenant, create_webhook_endpoint.fields ->> 'url', coalesce((create_webhook_endpoint.fields ->> 'enabled')::boolean, true), coalesce(array(select jsonb_array_elements_text(create_webhook_endpoint.fields -> 'eventTypes')), '{}'), create_webhook_endpoint.fields ->> 'name')
   returning "id" into v_id;
   select jsonb_build_object('id', d."id", 'tenant', d."organization_id", 'name', d."name", 'url', d."url", 'enabled', d."enabled", 'eventTypes', d."event_kinds", 'createdBy', d."created_by", 'createdAt', d."created_at", 'updatedAt', d."updated_at") into v_endpoint
-  from "centrakit"."webhook_destinations" d where d."id" = v_id;
+  from "large_app"."webhook_destinations" d where d."id" = v_id;
   return v_endpoint;
 end;
 $$;
@@ -566,11 +566,11 @@ declare
   v_tenant uuid;
   v_endpoint jsonb;
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select d."organization_id" into v_tenant
-  from "centrakit"."webhook_destinations" d where d."id" = update_webhook_endpoint.endpoint;
+  from "large_app"."webhook_destinations" d where d."id" = update_webhook_endpoint.endpoint;
   if not found then
     raise exception 'Webhook endpoint not found' using errcode = 'P0002', hint = 'WEBHOOK_ENDPOINT_NOT_FOUND';
   end if;
@@ -588,10 +588,10 @@ begin
     raise exception 'A webhook endpoint URL must start with https://' using errcode = '22023', hint = 'WEBHOOK_ENDPOINT_URL';
   end if;
   end if;
-  update "centrakit"."webhook_destinations" d set "name" = case when update_webhook_endpoint.fields ? 'name' then update_webhook_endpoint.fields ->> 'name' else d."name" end, "url" = case when update_webhook_endpoint.fields ? 'url' then update_webhook_endpoint.fields ->> 'url' else d."url" end, "enabled" = case when update_webhook_endpoint.fields ? 'enabled' then (update_webhook_endpoint.fields ->> 'enabled')::boolean else d."enabled" end, "event_kinds" = case when update_webhook_endpoint.fields ? 'eventTypes' then array(select jsonb_array_elements_text(update_webhook_endpoint.fields -> 'eventTypes')) else d."event_kinds" end, "updated_at" = now()
+  update "large_app"."webhook_destinations" d set "name" = case when update_webhook_endpoint.fields ? 'name' then update_webhook_endpoint.fields ->> 'name' else d."name" end, "url" = case when update_webhook_endpoint.fields ? 'url' then update_webhook_endpoint.fields ->> 'url' else d."url" end, "enabled" = case when update_webhook_endpoint.fields ? 'enabled' then (update_webhook_endpoint.fields ->> 'enabled')::boolean else d."enabled" end, "event_kinds" = case when update_webhook_endpoint.fields ? 'eventTypes' then array(select jsonb_array_elements_text(update_webhook_endpoint.fields -> 'eventTypes')) else d."event_kinds" end, "updated_at" = now()
   where d."id" = update_webhook_endpoint.endpoint;
   select jsonb_build_object('id', d."id", 'tenant', d."organization_id", 'name', d."name", 'url', d."url", 'enabled', d."enabled", 'eventTypes', d."event_kinds", 'createdBy', d."created_by", 'createdAt', d."created_at", 'updatedAt', d."updated_at") into v_endpoint
-  from "centrakit"."webhook_destinations" d where d."id" = update_webhook_endpoint.endpoint;
+  from "large_app"."webhook_destinations" d where d."id" = update_webhook_endpoint.endpoint;
   return v_endpoint;
 end;
 $$;
@@ -616,7 +616,7 @@ begin
   end if;
   select coalesce(jsonb_agg(jsonb_build_object('id', d."id", 'tenant', d."organization_id", 'name', d."name", 'url', d."url", 'enabled', d."enabled", 'eventTypes', d."event_kinds", 'createdBy', d."created_by", 'createdAt', d."created_at", 'updatedAt', d."updated_at") order by d."created_at" desc, d."id"), '[]')
   into v_endpoints
-  from "centrakit"."webhook_destinations" d
+  from "large_app"."webhook_destinations" d
   where d."organization_id" = list_webhook_endpoints.tenant;
   return v_endpoints;
 end;
@@ -635,18 +635,18 @@ as $$
 declare
   v_tenant uuid;
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select d."organization_id" into v_tenant
-  from "centrakit"."webhook_destinations" d where d."id" = delete_webhook_endpoint.endpoint;
+  from "large_app"."webhook_destinations" d where d."id" = delete_webhook_endpoint.endpoint;
   if not found then
     raise exception 'Webhook endpoint not found' using errcode = 'P0002', hint = 'WEBHOOK_ENDPOINT_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not coalesce(better_supabase.can('tenant', v_tenant, 'webhook.manage'), false) then
     raise exception 'Not allowed to manage this webhook endpoint' using errcode = '42501', hint = 'WEBHOOK_FORBIDDEN';
   end if;
-  delete from "centrakit"."webhook_destinations" d
+  delete from "large_app"."webhook_destinations" d
   where d."id" = delete_webhook_endpoint.endpoint;
   return true;
 end;
@@ -657,19 +657,19 @@ grant execute on function "better_supabase"."delete_webhook_endpoint"(uuid) to a
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "centrakit"."webhook_destinations" as restrictive
+create policy bsb_tenant_scope_select on "large_app"."webhook_destinations" as restrictive
   for select to public
   using (
     "organization_id" = any(array(select better_supabase.member_organization_ids()))
     or ("organization_id" = any(array(select better_supabase.tenant_ids_with('webhook.view'))))
   );
-create policy bsb_tenant_scope_insert on "centrakit"."webhook_destinations" as restrictive
+create policy bsb_tenant_scope_insert on "large_app"."webhook_destinations" as restrictive
   for insert to public
   with check (
     "organization_id" = any(array(select better_supabase.member_organization_ids()))
     or ("organization_id" = any(array(select better_supabase.tenant_ids_with('webhook.manage'))))
   );
-create policy bsb_tenant_scope_update on "centrakit"."webhook_destinations" as restrictive
+create policy bsb_tenant_scope_update on "large_app"."webhook_destinations" as restrictive
   for update to public
   using (
     "organization_id" = any(array(select better_supabase.member_organization_ids()))
@@ -679,25 +679,25 @@ create policy bsb_tenant_scope_update on "centrakit"."webhook_destinations" as r
     "organization_id" = any(array(select better_supabase.member_organization_ids()))
     or ("organization_id" = any(array(select better_supabase.tenant_ids_with('webhook.manage'))))
   );
-create policy bsb_tenant_scope_delete on "centrakit"."webhook_destinations" as restrictive
+create policy bsb_tenant_scope_delete on "large_app"."webhook_destinations" as restrictive
   for delete to public
   using (
     "organization_id" = any(array(select better_supabase.member_organization_ids()))
     or ("organization_id" = any(array(select better_supabase.tenant_ids_with('webhook.manage'))))
   );
-create policy bsb_tenant_scope_select on "centrakit"."webhook_deliveries" as restrictive
+create policy bsb_tenant_scope_select on "large_app"."webhook_deliveries" as restrictive
   for select to public
   using (
     "organization_id" = any(array(select better_supabase.member_organization_ids()))
     or ("organization_id" = any(array(select better_supabase.tenant_ids_with('webhook.view'))))
   );
-create policy bsb_tenant_scope_insert on "centrakit"."webhook_deliveries" as restrictive
+create policy bsb_tenant_scope_insert on "large_app"."webhook_deliveries" as restrictive
   for insert to public
   with check ("organization_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "centrakit"."webhook_deliveries" as restrictive
+create policy bsb_tenant_scope_update on "large_app"."webhook_deliveries" as restrictive
   for update to public
   using ("organization_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("organization_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "centrakit"."webhook_deliveries" as restrictive
+create policy bsb_tenant_scope_delete on "large_app"."webhook_deliveries" as restrictive
   for delete to public
   using ("organization_id" = any(array(select better_supabase.member_organization_ids())));

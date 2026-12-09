@@ -23,17 +23,17 @@ async function acme(s: Session): Promise<string> {
 
   const org = (
     await s.rows<{ id: string }>(
-      "insert into centrakit.organizations (name, slug) values ('Acme', $1) returning id",
+      "insert into large_app.organizations (name, slug) values ('Acme', $1) returning id",
       [`acme-${crypto.randomUUID().slice(0, 8)}`],
     )
   )[0]!.id;
 
   await s.client.query(
-    "insert into centrakit.organization_users (organization_id, user_id, role_id) values ($1, $2, $3)",
+    "insert into large_app.organization_users (organization_id, user_id, role_id) values ($1, $2, $3)",
     [org, USERS.member, ROLES.member],
   );
   await s.client.query(
-    "insert into centrakit.customers (organization_id, company_name) values ($1, 'Bakery Jansen'), ($1, 'Garage De Vries')",
+    "insert into large_app.customers (organization_id, company_name) values ($1, 'Bakery Jansen'), ($1, 'Garage De Vries')",
     [org],
   );
 

@@ -45,7 +45,7 @@ export const schema: Schema<Models> = defineSchema<Models>({
     customers: {
       key: "customers",
       name: "customers",
-      schema: "centrakit",
+      schema: "large_app",
       kind: "table",
       columns: {
         id: { db: "id", type: "int8", hasDefault: true, generated: true },
@@ -61,7 +61,7 @@ export const schema: Schema<Models> = defineSchema<Models>({
     organizationUsers: {
       key: "organizationUsers",
       name: "organization_users",
-      schema: "centrakit",
+      schema: "large_app",
       kind: "table",
       columns: {
         userId: { db: "user_id", type: "uuid" },

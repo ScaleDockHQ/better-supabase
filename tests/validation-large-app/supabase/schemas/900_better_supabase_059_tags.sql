@@ -1,14 +1,14 @@
 -- better-supabase module: tags
 -- @bsb-block tags@2 managed
--- @bsb-hash sha256:f92843bff194a3954436853cb7e5bfe497461ebdb8ef51ab7da1385f7a7c6e6c
+-- @bsb-hash sha256:50b3f5644bba8e1341690daedb9f017c0215d6af130069529f11eba19146037c
 -- Tenant tags with a kind, and a link from a tag to a subject. Over the app's tables it can use one link table per subject.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
--- centrakit.organization_tags is the app's table, and it has every column this block needs.
-alter table "centrakit"."organization_tags" enable row level security;
-grant select on "centrakit"."organization_tags" to authenticated;
-grant all on "centrakit"."organization_tags" to service_role;
+-- large_app.organization_tags is the app's table, and it has every column this block needs.
+alter table "large_app"."organization_tags" enable row level security;
+grant select on "large_app"."organization_tags" to authenticated;
+grant all on "large_app"."organization_tags" to service_role;
 
 -- fields: the extra columns (columns your schema files add) to set.
 
@@ -24,14 +24,14 @@ declare
   v_last text;
   v_rank text;
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', create_tag.tenant, 'tags.manage'), false)) then
     raise exception 'not allowed to manage tags' using errcode = '42501', hint = 'TAG_FORBIDDEN';
   end if;
-  insert into "centrakit"."organization_tags" ("tenant_id", "kind", "name", "slug", "color", "description", "created_at")
-  values (create_tag.tenant, better_supabase.as_column_type(create_tag.kind, (null::"centrakit"."organization_tags")."kind"), create_tag.name, v_slug, create_tag.color, create_tag.description, now())
+  insert into "large_app"."organization_tags" ("tenant_id", "kind", "name", "slug", "color", "description", "created_at")
+  values (create_tag.tenant, better_supabase.as_column_type(create_tag.kind, (null::"large_app"."organization_tags")."kind"), create_tag.name, v_slug, create_tag.color, create_tag.description, now())
   returning "id" into v_id;
   perform "better_supabase".emit_event('tag.created', jsonb_build_object('organizationId', create_tag.tenant, 'id', v_id, 'kind', create_tag.kind, 'name', create_tag.name), 'tags/' || v_id::text, (create_tag.tenant)::text, null, 'domain');
   return jsonb_build_object('id', v_id, 'slug', v_slug, 'rank', v_rank);
@@ -49,19 +49,19 @@ as $$
 declare
   v_kind text;
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', tag.tenant, 'tags.manage'), false) or coalesce(better_supabase.can('tenant', tag.tenant, 'tags.manage'), false)) then
     raise exception 'not allowed to apply tags' using errcode = '42501', hint = 'TAG_FORBIDDEN';
   end if;
   if not ((case when tag.subject_type = 'drive_node' then coalesce(case when tag.subject_id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then "better_supabase"."drive_can"((tag.subject_id)::uuid, 'editor') end, false) else case tag.subject_type
-    when 'task' then exists (select 1 from "centrakit"."tasks" s where s."id" = (tag.subject_id)::uuid and s."organization_id" = tag.tenant)
+    when 'task' then exists (select 1 from "large_app"."tasks" s where s."id" = (tag.subject_id)::uuid and s."organization_id" = tag.tenant)
     else false
   end end)) then
     raise exception 'not allowed to tag this record' using errcode = '42501', hint = 'TAG_SUBJECT_FORBIDDEN';
   end if;
-  select "kind" into v_kind from "centrakit"."organization_tags" where "id" = tag.tag_id and "tenant_id" = tag.tenant;
+  select "kind" into v_kind from "large_app"."organization_tags" where "id" = tag.tag_id and "tenant_id" = tag.tenant;
   if v_kind is null then
     raise exception 'tag not found' using errcode = 'P0002', hint = 'TAG_NOT_FOUND';
   end if;
@@ -81,7 +81,7 @@ begin
   end;
   case tag.subject_type
     when 'task' then
-      insert into "centrakit"."task_tags" ("task_id", "tag_id")
+      insert into "large_app"."task_tags" ("task_id", "tag_id")
       values (tag.subject_id::uuid, tag.tag_id)
       on conflict do nothing;
     else
@@ -110,17 +110,17 @@ as $$
 declare
   v_tenant uuid;
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  select "tenant_id" into v_tenant from "centrakit"."organization_tags" where "id" = update_tag.tag_id;
+  select "tenant_id" into v_tenant from "large_app"."organization_tags" where "id" = update_tag.tag_id;
   if not found then
     raise exception 'tag not found' using errcode = 'P0002', hint = 'TAG_NOT_FOUND';
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'tags.manage'), false)) then
     raise exception 'not allowed to manage tags' using errcode = '42501', hint = 'TAG_FORBIDDEN';
   end if;
-  update "centrakit"."organization_tags" t set "name" = coalesce(update_tag.name, t."name"), "updated_at" = now() where t."id" = update_tag.tag_id;
+  update "large_app"."organization_tags" t set "name" = coalesce(update_tag.name, t."name"), "updated_at" = now() where t."id" = update_tag.tag_id;
   perform "better_supabase".emit_event('tag.updated', jsonb_build_object('organizationId', v_tenant, 'id', update_tag.tag_id, 'name', update_tag.name), 'tags/' || update_tag.tag_id::text, (v_tenant)::text, null, 'domain');
   return true;
 end;
@@ -137,17 +137,17 @@ as $$
 declare
   v_tenant uuid;
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  select "tenant_id" into v_tenant from "centrakit"."organization_tags" where "id" = delete_tag.tag_id;
+  select "tenant_id" into v_tenant from "large_app"."organization_tags" where "id" = delete_tag.tag_id;
   if not found then
     raise exception 'tag not found' using errcode = 'P0002', hint = 'TAG_NOT_FOUND';
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'tags.manage'), false)) then
     raise exception 'not allowed to manage tags' using errcode = '42501', hint = 'TAG_FORBIDDEN';
   end if;
-  delete from "centrakit"."organization_tags" where "id" = delete_tag.tag_id;
+  delete from "large_app"."organization_tags" where "id" = delete_tag.tag_id;
   perform "better_supabase".emit_event('tag.deleted', jsonb_build_object('organizationId', v_tenant, 'id', delete_tag.tag_id), 'tags/' || delete_tag.tag_id::text, (v_tenant)::text, null, 'domain');
   return true;
 end;
@@ -162,21 +162,21 @@ security definer
 set search_path = ''
 as $$
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', untag.tenant, 'tags.manage'), false) or coalesce(better_supabase.can('tenant', untag.tenant, 'tags.manage'), false)) then
     raise exception 'not allowed to apply tags' using errcode = '42501', hint = 'TAG_FORBIDDEN';
   end if;
   if not ((case when untag.subject_type = 'drive_node' then coalesce(case when untag.subject_id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then "better_supabase"."drive_can"((untag.subject_id)::uuid, 'editor') end, false) else case untag.subject_type
-    when 'task' then exists (select 1 from "centrakit"."tasks" s where s."id" = (untag.subject_id)::uuid and s."organization_id" = untag.tenant)
+    when 'task' then exists (select 1 from "large_app"."tasks" s where s."id" = (untag.subject_id)::uuid and s."organization_id" = untag.tenant)
     else false
   end end)) then
     raise exception 'not allowed to tag this record' using errcode = '42501', hint = 'TAG_SUBJECT_FORBIDDEN';
   end if;
   case untag.subject_type
     when 'task' then
-      delete from "centrakit"."task_tags" l where l."task_id" = better_supabase.try_column_type(untag.subject_id, (null::"centrakit"."task_tags")."task_id") and l."tag_id" = untag.tag_id;
+      delete from "large_app"."task_tags" l where l."task_id" = better_supabase.try_column_type(untag.subject_id, (null::"large_app"."task_tags")."task_id") and l."tag_id" = untag.tag_id;
     else
       raise exception 'this subject has no link table' using errcode = '22023', hint = 'TAG_SUBJECT_UNKNOWN';
   end case;
@@ -201,9 +201,9 @@ begin
   end if;
   return coalesce((
     select jsonb_agg(jsonb_build_object('id', t."id", 'kind', t."kind", 'name', t."name", 'slug', t."slug", 'color', t."color", 'description', t."description") order by t."name", t."id")
-    from "centrakit"."organization_tags" t
+    from "large_app"."organization_tags" t
     where t."tenant_id" = list_tags.tenant
-      and (list_tags.kind is null or t."kind" = better_supabase.as_column_type(list_tags.kind, (null::"centrakit"."organization_tags")."kind"))
+      and (list_tags.kind is null or t."kind" = better_supabase.as_column_type(list_tags.kind, (null::"large_app"."organization_tags")."kind"))
   ), '[]'::jsonb);
 end;
 $$;
@@ -253,7 +253,7 @@ begin
     end if;
     with s as (
       select (case v_facet when 'kind' then (x."kind"::text)::text end) as v
-      from "centrakit"."organization_tags" x
+      from "large_app"."organization_tags" x
       where x."tenant_id" = page_tags.tenant
         and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
@@ -269,7 +269,7 @@ begin
   end if;
   if v_count then
     select count(*) into v_total from (
-      select 1 from "centrakit"."organization_tags" x
+      select 1 from "large_app"."organization_tags" x
       where x."tenant_id" = page_tags.tenant
         and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
@@ -294,7 +294,7 @@ begin
   from (
     select row_number() over () as n, jsonb_build_object('id', x."id", 'kind', x."kind", 'name', x."name", 'slug', x."slug", 'color', x."color", 'description', x."description") as j, jsonb_build_array((lower(x."name"))::text, (x."id")::text) as k
     from (
-      select * from "centrakit"."organization_tags" x
+      select * from "large_app"."organization_tags" x
       where x."tenant_id" = page_tags.tenant
         and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
@@ -314,7 +314,7 @@ begin
   from (
     select row_number() over () as n, jsonb_build_object('id', x."id", 'kind', x."kind", 'name', x."name", 'slug', x."slug", 'color', x."color", 'description', x."description") as j, jsonb_build_array((lower(x."name"))::text, (x."id")::text) as k
     from (
-      select * from "centrakit"."organization_tags" x
+      select * from "large_app"."organization_tags" x
       where x."tenant_id" = page_tags.tenant
         and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
@@ -334,7 +334,7 @@ begin
   from (
     select row_number() over () as n, jsonb_build_object('id', x."id", 'kind', x."kind", 'name', x."name", 'slug', x."slug", 'color', x."color", 'description', x."description") as j, jsonb_build_array((lower(x."name"))::text, (x."id")::text) as k
     from (
-      select * from "centrakit"."organization_tags" x
+      select * from "large_app"."organization_tags" x
       where x."tenant_id" = page_tags.tenant
         and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
@@ -354,7 +354,7 @@ begin
   from (
     select row_number() over () as n, jsonb_build_object('id', x."id", 'kind', x."kind", 'name', x."name", 'slug', x."slug", 'color', x."color", 'description', x."description") as j, jsonb_build_array((lower(x."name"))::text, (x."id")::text) as k
     from (
-      select * from "centrakit"."organization_tags" x
+      select * from "large_app"."organization_tags" x
       where x."tenant_id" = page_tags.tenant
         and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
@@ -374,7 +374,7 @@ begin
   from (
     select row_number() over () as n, jsonb_build_object('id', x."id", 'kind', x."kind", 'name', x."name", 'slug', x."slug", 'color', x."color", 'description', x."description") as j, jsonb_build_array((lower(x."name"))::text, (x."id")::text) as k
     from (
-      select * from "centrakit"."organization_tags" x
+      select * from "large_app"."organization_tags" x
       where x."tenant_id" = page_tags.tenant
         and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
@@ -394,7 +394,7 @@ begin
   from (
     select row_number() over () as n, jsonb_build_object('id', x."id", 'kind', x."kind", 'name', x."name", 'slug', x."slug", 'color', x."color", 'description', x."description") as j, jsonb_build_array((lower(x."name"))::text, (x."id")::text) as k
     from (
-      select * from "centrakit"."organization_tags" x
+      select * from "large_app"."organization_tags" x
       where x."tenant_id" = page_tags.tenant
         and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
@@ -414,7 +414,7 @@ begin
   from (
     select row_number() over () as n, jsonb_build_object('id', x."id", 'kind', x."kind", 'name', x."name", 'slug', x."slug", 'color', x."color", 'description', x."description") as j, jsonb_build_array((x."kind"::text)::text, (lower(x."name"))::text, (x."id")::text) as k
     from (
-      select * from "centrakit"."organization_tags" x
+      select * from "large_app"."organization_tags" x
       where x."tenant_id" = page_tags.tenant
         and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
@@ -434,7 +434,7 @@ begin
   from (
     select row_number() over () as n, jsonb_build_object('id', x."id", 'kind', x."kind", 'name', x."name", 'slug', x."slug", 'color', x."color", 'description', x."description") as j, jsonb_build_array((x."kind"::text)::text, (lower(x."name"))::text, (x."id")::text) as k
     from (
-      select * from "centrakit"."organization_tags" x
+      select * from "large_app"."organization_tags" x
       where x."tenant_id" = page_tags.tenant
         and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
@@ -454,7 +454,7 @@ begin
   from (
     select row_number() over () as n, jsonb_build_object('id', x."id", 'kind', x."kind", 'name', x."name", 'slug', x."slug", 'color', x."color", 'description', x."description") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
-      select * from "centrakit"."organization_tags" x
+      select * from "large_app"."organization_tags" x
       where x."tenant_id" = page_tags.tenant
         and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
@@ -474,7 +474,7 @@ begin
   from (
     select row_number() over () as n, jsonb_build_object('id', x."id", 'kind', x."kind", 'name', x."name", 'slug', x."slug", 'color', x."color", 'description', x."description") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
-      select * from "centrakit"."organization_tags" x
+      select * from "large_app"."organization_tags" x
       where x."tenant_id" = page_tags.tenant
         and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
@@ -489,7 +489,7 @@ begin
   end if;
   if coalesce((v_filters ->> 'total')::boolean, false) then
     select count(*) into v_total from (
-      select 1 from "centrakit"."organization_tags" x
+      select 1 from "large_app"."organization_tags" x
       where x."tenant_id" = page_tags.tenant
         and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
@@ -515,14 +515,14 @@ as $$
 declare
   v_tenant uuid;
 begin
-  select t."tenant_id" into v_tenant from "centrakit"."organization_tags" t where t."id" = get_tag.tag_id;
+  select t."tenant_id" into v_tenant from "large_app"."organization_tags" t where t."id" = get_tag.tag_id;
   if not found then
     return null;
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'tags.read'), false) or coalesce(better_supabase.can('tenant', v_tenant, 'tags.manage'), false)) then
     raise exception 'not allowed to read tags' using errcode = '42501', hint = 'TAG_FORBIDDEN';
   end if;
-  return (select jsonb_build_object('id', t."id", 'kind', t."kind", 'name', t."name", 'slug', t."slug", 'color', t."color", 'description', t."description") from "centrakit"."organization_tags" t where t."id" = get_tag.tag_id);
+  return (select jsonb_build_object('id', t."id", 'kind', t."kind", 'name', t."name", 'slug', t."slug", 'color', t."color", 'description', t."description") from "large_app"."organization_tags" t where t."id" = get_tag.tag_id);
 end;
 $$;
 revoke execute on function "better_supabase"."get_tag"(uuid) from public, anon;
@@ -543,20 +543,20 @@ begin
     raise exception 'not allowed to read tags' using errcode = '42501', hint = 'TAG_FORBIDDEN';
   end if;
   if not ((case when subject_tags.subject_type = 'drive_node' then coalesce(case when subject_tags.subject_id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then "better_supabase"."drive_can"((subject_tags.subject_id)::uuid, 'viewer') end, false) else case subject_tags.subject_type
-    when 'task' then exists (select 1 from "centrakit"."tasks" s where s."id" = (subject_tags.subject_id)::uuid and s."organization_id" = subject_tags.tenant)
+    when 'task' then exists (select 1 from "large_app"."tasks" s where s."id" = (subject_tags.subject_id)::uuid and s."organization_id" = subject_tags.tenant)
     else false
   end end)) then
     raise exception 'not allowed to read this record''s tags' using errcode = '42501', hint = 'TAG_SUBJECT_FORBIDDEN';
   end if;
   case subject_tags.subject_type
     when 'task' then
-      select array_agg(l."tag_id") into v_ids from "centrakit"."task_tags" l where l."task_id" = better_supabase.try_column_type(subject_tags.subject_id, (null::"centrakit"."task_tags")."task_id");
+      select array_agg(l."tag_id") into v_ids from "large_app"."task_tags" l where l."task_id" = better_supabase.try_column_type(subject_tags.subject_id, (null::"large_app"."task_tags")."task_id");
     else
       raise exception 'this subject has no link table' using errcode = '22023', hint = 'TAG_SUBJECT_UNKNOWN';
   end case;
   return coalesce((
     select jsonb_agg(jsonb_build_object('id', t."id", 'kind', t."kind", 'name', t."name", 'slug', t."slug", 'color', t."color", 'description', t."description") order by t."name", t."id")
-    from "centrakit"."organization_tags" t
+    from "large_app"."organization_tags" t
     where t."tenant_id" = subject_tags.tenant
       and t."id" = any (v_ids)
   ), '[]'::jsonb);
@@ -583,16 +583,16 @@ grant execute on function "better_supabase"."subjects_tags"(uuid, text, text[]) 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "centrakit"."organization_tags" as restrictive
+create policy bsb_tenant_scope_select on "large_app"."organization_tags" as restrictive
   for select to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_insert on "centrakit"."organization_tags" as restrictive
+create policy bsb_tenant_scope_insert on "large_app"."organization_tags" as restrictive
   for insert to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "centrakit"."organization_tags" as restrictive
+create policy bsb_tenant_scope_update on "large_app"."organization_tags" as restrictive
   for update to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "centrakit"."organization_tags" as restrictive
+create policy bsb_tenant_scope_delete on "large_app"."organization_tags" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));

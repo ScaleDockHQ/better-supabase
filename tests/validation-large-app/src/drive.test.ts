@@ -22,23 +22,23 @@ describe.skipIf(!live)("drive on CentraKit's file tree", () => {
       await s.as("service");
 
       const [{ id: org }] = (await s.rows<{ id: string }>(
-        "insert into centrakit.organizations (name, slug) values ('Acme', $1) returning id",
+        "insert into large_app.organizations (name, slug) values ('Acme', $1) returning id",
         [`acme-${crypto.randomUUID().slice(0, 8)}`],
       )) as [{ id: string }];
 
       await s.rows(
-        `insert into centrakit.organization_users (organization_id, user_id, role_id)
+        `insert into large_app.organization_users (organization_id, user_id, role_id)
          values ($1, $2, $3), ($1, $4, $5)`,
         [org, USERS.owner, ROLES.owner, USERS.member, ROLES.member],
       );
 
       const [{ id: team }] = (await s.rows<{ id: string }>(
-        "insert into centrakit.teams (tenant_id, name, slug) values ($1, 'Design', 'design') returning id",
+        "insert into large_app.teams (tenant_id, name, slug) values ($1, 'Design', 'design') returning id",
         [org],
       )) as [{ id: string }];
 
       await s.rows(
-        "insert into centrakit.team_members (team_id, user_id, tenant_id) values ($1, $2, $3)",
+        "insert into large_app.team_members (team_id, user_id, tenant_id) values ($1, $2, $3)",
         [team, USERS.member, org],
       );
 
@@ -57,7 +57,7 @@ describe.skipIf(!live)("drive on CentraKit's file tree", () => {
       expect(launch.parentId).toBe(projects.id);
       expect(
         await s.rows<{ name: string; kind: string }>(
-          "select name, kind from centrakit.file_node where organization_id = $1 order by name",
+          "select name, kind from large_app.file_node where organization_id = $1 order by name",
           [org],
         ),
       ).toEqual([
@@ -77,7 +77,7 @@ describe.skipIf(!live)("drive on CentraKit's file tree", () => {
       ]);
       expect(
         await s.rows<{ team_id: string; user_id: string | null; role: string }>(
-          "select team_id::text, user_id::text, role from centrakit.file_node_grant where file_node_id = $1 order by role",
+          "select team_id::text, user_id::text, role from large_app.file_node_grant where file_node_id = $1 order by role",
           [projects.id],
         ),
       ).toEqual([

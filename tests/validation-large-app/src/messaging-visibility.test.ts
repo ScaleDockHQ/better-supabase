@@ -22,7 +22,7 @@ describe.skipIf(!live)("conversation visibility on file_node subjects", () => {
       const makeOrganization = async (name: string) =>
         (
           (await s.rows<{ id: string }>(
-            "insert into centrakit.organizations (name, slug) values ($1, $2) returning id",
+            "insert into large_app.organizations (name, slug) values ($1, $2) returning id",
             [name, `${name.toLowerCase()}-${crypto.randomUUID().slice(0, 8)}`],
           )) as [{ id: string }]
         )[0].id;
@@ -34,12 +34,12 @@ describe.skipIf(!live)("conversation visibility on file_node subjects", () => {
       // comments.read, so the tenant branch cannot open its conversations.
       const restrictedRole = crypto.randomUUID();
       await s.client.query(
-        `insert into centrakit.roles (id, scope, key, name, system)
+        `insert into large_app.roles (id, scope, key, name, system)
          values ($1, 'organization', 'restricted', 'Restricted', false)`,
         [restrictedRole],
       );
       await s.client.query(
-        `insert into centrakit.organization_users (organization_id, user_id, role_id)
+        `insert into large_app.organization_users (organization_id, user_id, role_id)
          values ($1, $2, $3), ($1, $4, $5), ($6, $7, $8)`,
         [
           orgA,
@@ -54,7 +54,7 @@ describe.skipIf(!live)("conversation visibility on file_node subjects", () => {
       );
 
       const nodes = await s.rows<{ id: string; organization_id: string }>(
-        `insert into centrakit.file_node (organization_id, kind, name, created_by)
+        `insert into large_app.file_node (organization_id, kind, name, created_by)
          values ($1, 'file', 'acme-a', $2), ($1, 'file', 'acme-b', $2),
                 ($3, 'file', 'beta-a', $4), ($3, 'file', 'beta-b', $4)
          returning id, organization_id`,
@@ -66,7 +66,7 @@ describe.skipIf(!live)("conversation visibility on file_node subjects", () => {
       // The member reads acme-b through a viewer grant; the support user is
       // in no organization and reads beta-a through a cross-tenant grant.
       await s.client.query(
-        `insert into centrakit.file_node_grant (organization_id, file_node_id, user_id, role)
+        `insert into large_app.file_node_grant (organization_id, file_node_id, user_id, role)
          values ($1, $2, $3, 'viewer'), ($4, $5, $6, 'viewer')`,
         [orgA, a2?.id, USERS.member, orgB, b1?.id, USERS.support],
       );

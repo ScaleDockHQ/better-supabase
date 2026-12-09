@@ -1,6 +1,6 @@
 -- better-supabase module: attachments
 -- @bsb-block attachments@10 managed
--- @bsb-hash sha256:24c144d6df88caf7e19be3523c5aa362225cf0736b79c816215b87eae00768f8
+-- @bsb-hash sha256:1d88b797eb25e8fde15134ed067278357d53d003ad2ca7beef1b06cb91b20def
 -- Files linked to records in a tenant: a record per file, a private bucket whose policies only accept an upload a pending record expects, and reads only for scanned files. confirm_attachment() emits attachment.uploaded for the app's scan job. options.publicBuckets serves chosen buckets by public URL, for media such as product images.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -153,7 +153,7 @@ declare
   v_row "better_supabase"."attachment_document_types";
   v_error text;
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', define_attachment_document_type.tenant, 'attachments.manage'), false)) then
@@ -194,7 +194,7 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', delete_attachment_document_type.tenant, 'attachments.manage'), false)) then
@@ -314,7 +314,7 @@ begin
   if new."source" is not null and (tg_op = 'INSERT' or new."source" is distinct from old."source" or new."external_id" is distinct from old."external_id") then
     if not (new."source" = any (array[]::text[])
       or exists (
-        select 1 from "centrakit"."import_runs" r
+        select 1 from "large_app"."import_runs" r
         where r."tenant_id" = new."tenant_id" and r."source" = new."source"
       )) then
       raise exception 'the source is not in options.sources and has no import run' using errcode = '22023', hint = 'ATTACHMENT_SOURCE_UNKNOWN';
@@ -363,9 +363,9 @@ set search_path = ''
 as $$
 begin
   return attachment_subject_readable.subject_type is null or case attachment_subject_readable.subject_type
-    when 'task' then exists (select 1 from "centrakit"."tasks" s where s."id" = (attachment_subject_readable.subject_id)::uuid and s."organization_id" = attachment_subject_readable.tenant)
-    when 'project' then exists (select 1 from "centrakit"."projects" s where s."id" = (attachment_subject_readable.subject_id)::uuid and s."organization_id" = attachment_subject_readable.tenant)
-    when 'customer' then exists (select 1 from "centrakit"."customers" s where s."id" = (attachment_subject_readable.subject_id)::bigint and s."organization_id" = attachment_subject_readable.tenant)
+    when 'task' then exists (select 1 from "large_app"."tasks" s where s."id" = (attachment_subject_readable.subject_id)::uuid and s."organization_id" = attachment_subject_readable.tenant)
+    when 'project' then exists (select 1 from "large_app"."projects" s where s."id" = (attachment_subject_readable.subject_id)::uuid and s."organization_id" = attachment_subject_readable.tenant)
+    when 'customer' then exists (select 1 from "large_app"."customers" s where s."id" = (attachment_subject_readable.subject_id)::bigint and s."organization_id" = attachment_subject_readable.tenant)
     else false
   end;
 end;
@@ -375,25 +375,25 @@ grant execute on function "better_supabase"."attachment_subject_readable"(text, 
 
 create policy bsb_attachments_read on "better_supabase"."attachments"
   for select to authenticated
-  using ((("better_supabase"."attachments"."subject_type" = 'project' and ("better_supabase"."attachments"."tenant_id" = any(array(select better_supabase.tenant_ids_with('attachments.read'))) or "better_supabase"."attachments"."subject_id" in (select t.id::text from centrakit.authz_project_ids_with('attachments.read') as t(id)))) or ("better_supabase"."attachments"."subject_type" = 'customer' and ("better_supabase"."attachments"."tenant_id" = any(array(select better_supabase.tenant_ids_with('crm.read'))))) or (not coalesce("better_supabase"."attachments"."subject_type" in ('project', 'customer'), false) and "better_supabase"."attachments"."tenant_id" = any(array(select better_supabase.tenant_ids_with('attachments.read'))))) and ("better_supabase"."attachments"."subject_type" is null or case "better_supabase"."attachments"."subject_type"
-    when 'task' then exists (select 1 from "centrakit"."tasks" s where s."id" = ("better_supabase"."attachments"."subject_id")::uuid and s."organization_id" = "better_supabase"."attachments"."tenant_id")
-    when 'project' then exists (select 1 from "centrakit"."projects" s where s."id" = ("better_supabase"."attachments"."subject_id")::uuid and s."organization_id" = "better_supabase"."attachments"."tenant_id")
-    when 'customer' then exists (select 1 from "centrakit"."customers" s where s."id" = ("better_supabase"."attachments"."subject_id")::bigint and s."organization_id" = "better_supabase"."attachments"."tenant_id")
+  using ((("better_supabase"."attachments"."subject_type" = 'project' and ("better_supabase"."attachments"."tenant_id" = any(array(select better_supabase.tenant_ids_with('attachments.read'))) or "better_supabase"."attachments"."subject_id" in (select t.id::text from large_app.authz_project_ids_with('attachments.read') as t(id)))) or ("better_supabase"."attachments"."subject_type" = 'customer' and ("better_supabase"."attachments"."tenant_id" = any(array(select better_supabase.tenant_ids_with('crm.read'))))) or (not coalesce("better_supabase"."attachments"."subject_type" in ('project', 'customer'), false) and "better_supabase"."attachments"."tenant_id" = any(array(select better_supabase.tenant_ids_with('attachments.read'))))) and ("better_supabase"."attachments"."subject_type" is null or case "better_supabase"."attachments"."subject_type"
+    when 'task' then exists (select 1 from "large_app"."tasks" s where s."id" = ("better_supabase"."attachments"."subject_id")::uuid and s."organization_id" = "better_supabase"."attachments"."tenant_id")
+    when 'project' then exists (select 1 from "large_app"."projects" s where s."id" = ("better_supabase"."attachments"."subject_id")::uuid and s."organization_id" = "better_supabase"."attachments"."tenant_id")
+    when 'customer' then exists (select 1 from "large_app"."customers" s where s."id" = ("better_supabase"."attachments"."subject_id")::bigint and s."organization_id" = "better_supabase"."attachments"."tenant_id")
     else "better_supabase"."attachment_subject_readable"("better_supabase"."attachments"."subject_type", "better_supabase"."attachments"."subject_id", "better_supabase"."attachments"."tenant_id")
   end));
 create policy bsb_attachments_insert on "better_supabase"."attachments"
   for insert to authenticated
   with check (("uploaded_by" = (select auth.uid())
-    and (("better_supabase"."attachments"."subject_type" = 'project' and ("better_supabase"."attachments"."tenant_id" = any(array(select better_supabase.tenant_ids_with('attachments.upload'))) or "better_supabase"."attachments"."subject_id" in (select t.id::text from centrakit.authz_project_ids_with('attachments.upload') as t(id)))) or ("better_supabase"."attachments"."subject_type" = 'customer' and ("better_supabase"."attachments"."tenant_id" = any(array(select better_supabase.tenant_ids_with('crm.read'))))) or (not coalesce("better_supabase"."attachments"."subject_type" in ('project', 'customer'), false) and "better_supabase"."attachments"."tenant_id" = any(array(select better_supabase.tenant_ids_with('attachments.upload')))))
+    and (("better_supabase"."attachments"."subject_type" = 'project' and ("better_supabase"."attachments"."tenant_id" = any(array(select better_supabase.tenant_ids_with('attachments.upload'))) or "better_supabase"."attachments"."subject_id" in (select t.id::text from large_app.authz_project_ids_with('attachments.upload') as t(id)))) or ("better_supabase"."attachments"."subject_type" = 'customer' and ("better_supabase"."attachments"."tenant_id" = any(array(select better_supabase.tenant_ids_with('crm.read'))))) or (not coalesce("better_supabase"."attachments"."subject_type" in ('project', 'customer'), false) and "better_supabase"."attachments"."tenant_id" = any(array(select better_supabase.tenant_ids_with('attachments.upload')))))
     and ("better_supabase"."attachments"."subject_type" is null or case "better_supabase"."attachments"."subject_type"
-    when 'task' then exists (select 1 from "centrakit"."tasks" s where s."id" = ("better_supabase"."attachments"."subject_id")::uuid and s."organization_id" = "better_supabase"."attachments"."tenant_id")
-    when 'project' then exists (select 1 from "centrakit"."projects" s where s."id" = ("better_supabase"."attachments"."subject_id")::uuid and s."organization_id" = "better_supabase"."attachments"."tenant_id")
-    when 'customer' then exists (select 1 from "centrakit"."customers" s where s."id" = ("better_supabase"."attachments"."subject_id")::bigint and s."organization_id" = "better_supabase"."attachments"."tenant_id")
+    when 'task' then exists (select 1 from "large_app"."tasks" s where s."id" = ("better_supabase"."attachments"."subject_id")::uuid and s."organization_id" = "better_supabase"."attachments"."tenant_id")
+    when 'project' then exists (select 1 from "large_app"."projects" s where s."id" = ("better_supabase"."attachments"."subject_id")::uuid and s."organization_id" = "better_supabase"."attachments"."tenant_id")
+    when 'customer' then exists (select 1 from "large_app"."customers" s where s."id" = ("better_supabase"."attachments"."subject_id")::bigint and s."organization_id" = "better_supabase"."attachments"."tenant_id")
     else "better_supabase"."attachment_subject_readable"("better_supabase"."attachments"."subject_type", "better_supabase"."attachments"."subject_id", "better_supabase"."attachments"."tenant_id")
-  end)) and (select centrakit.authz_actor_may_write()));
+  end)) and (select large_app.authz_actor_may_write()));
 create policy bsb_attachments_delete on "better_supabase"."attachments"
   for delete to authenticated
-  using (("uploaded_by" = (select auth.uid()) or (("subject_type" = 'project' and ("tenant_id" = any(array(select better_supabase.tenant_ids_with('attachments.manage'))) or "subject_id" in (select t.id::text from centrakit.authz_project_ids_with('attachments.manage') as t(id)))) or (not coalesce("subject_type" in ('project'), false) and "tenant_id" = any(array(select better_supabase.tenant_ids_with('attachments.manage')))))) and (select centrakit.authz_actor_may_write()));
+  using (("uploaded_by" = (select auth.uid()) or (("subject_type" = 'project' and ("tenant_id" = any(array(select better_supabase.tenant_ids_with('attachments.manage'))) or "subject_id" in (select t.id::text from large_app.authz_project_ids_with('attachments.manage') as t(id)))) or (not coalesce("subject_type" in ('project'), false) and "tenant_id" = any(array(select better_supabase.tenant_ids_with('attachments.manage')))))) and (select large_app.authz_actor_may_write()));
 
 -- Tells the tenant's topic which subject's files changed. The payload carries
 -- ids only; files without a tenant broadcast nothing.
@@ -486,9 +486,9 @@ as $$
     where a."bucket" = attachment_object_allowed.bucket and a."object_path" = any (array[attachment_object_allowed.path, regexp_replace(attachment_object_allowed.path, '-v[0-9]+$', '')]) and (case when a."version" > 1 then a."object_path" || '-v' || a."version"::text else a."object_path" end) = attachment_object_allowed.path
       and case attachment_object_allowed.action
         when 'insert' then a."status" = 'pending' and a."uploaded_at" is null and a."uploaded_by" = auth.uid()
-        when 'select' then (a."status" = 'clean' and ((a."subject_type" = 'project' and (coalesce(better_supabase.can('tenant', a."tenant_id", 'attachments.read'), false) or a."subject_id" in (select t.id::text from centrakit.authz_project_ids_with('attachments.read') as t(id)))) or (a."subject_type" = 'customer' and (coalesce(better_supabase.can('tenant', a."tenant_id", 'crm.read'), false))) or (not coalesce(a."subject_type" in ('project', 'customer'), false) and coalesce(better_supabase.can('tenant', a."tenant_id", 'attachments.read'), false))))
-          or a."uploaded_by" = auth.uid() or ((a."subject_type" = 'project' and (coalesce(better_supabase.can('tenant', a."tenant_id", 'attachments.manage'), false) or a."subject_id" in (select t.id::text from centrakit.authz_project_ids_with('attachments.manage') as t(id)))) or (not coalesce(a."subject_type" in ('project'), false) and coalesce(better_supabase.can('tenant', a."tenant_id", 'attachments.manage'), false)))
-        when 'delete' then a."uploaded_by" = auth.uid() or ((a."subject_type" = 'project' and (coalesce(better_supabase.can('tenant', a."tenant_id", 'attachments.manage'), false) or a."subject_id" in (select t.id::text from centrakit.authz_project_ids_with('attachments.manage') as t(id)))) or (not coalesce(a."subject_type" in ('project'), false) and coalesce(better_supabase.can('tenant', a."tenant_id", 'attachments.manage'), false)))
+        when 'select' then (a."status" = 'clean' and ((a."subject_type" = 'project' and (coalesce(better_supabase.can('tenant', a."tenant_id", 'attachments.read'), false) or a."subject_id" in (select t.id::text from large_app.authz_project_ids_with('attachments.read') as t(id)))) or (a."subject_type" = 'customer' and (coalesce(better_supabase.can('tenant', a."tenant_id", 'crm.read'), false))) or (not coalesce(a."subject_type" in ('project', 'customer'), false) and coalesce(better_supabase.can('tenant', a."tenant_id", 'attachments.read'), false))))
+          or a."uploaded_by" = auth.uid() or ((a."subject_type" = 'project' and (coalesce(better_supabase.can('tenant', a."tenant_id", 'attachments.manage'), false) or a."subject_id" in (select t.id::text from large_app.authz_project_ids_with('attachments.manage') as t(id)))) or (not coalesce(a."subject_type" in ('project'), false) and coalesce(better_supabase.can('tenant', a."tenant_id", 'attachments.manage'), false)))
+        when 'delete' then a."uploaded_by" = auth.uid() or ((a."subject_type" = 'project' and (coalesce(better_supabase.can('tenant', a."tenant_id", 'attachments.manage'), false) or a."subject_id" in (select t.id::text from large_app.authz_project_ids_with('attachments.manage') as t(id)))) or (not coalesce(a."subject_type" in ('project'), false) and coalesce(better_supabase.can('tenant', a."tenant_id", 'attachments.manage'), false)))
         else false
       end
   ) or exists (
@@ -496,9 +496,9 @@ as $$
     join "better_supabase"."attachments" a on a."id" = v."attachment_id"
     where v."bucket" = attachment_object_allowed.bucket and v."object_path" = attachment_object_allowed.path
       and case attachment_object_allowed.action
-        when 'select' then (v."status" = 'clean' and ((a."subject_type" = 'project' and (coalesce(better_supabase.can('tenant', a."tenant_id", 'attachments.read'), false) or a."subject_id" in (select t.id::text from centrakit.authz_project_ids_with('attachments.read') as t(id)))) or (a."subject_type" = 'customer' and (coalesce(better_supabase.can('tenant', a."tenant_id", 'crm.read'), false))) or (not coalesce(a."subject_type" in ('project', 'customer'), false) and coalesce(better_supabase.can('tenant', a."tenant_id", 'attachments.read'), false))))
-          or v."uploaded_by" = auth.uid() or ((a."subject_type" = 'project' and (coalesce(better_supabase.can('tenant', a."tenant_id", 'attachments.manage'), false) or a."subject_id" in (select t.id::text from centrakit.authz_project_ids_with('attachments.manage') as t(id)))) or (not coalesce(a."subject_type" in ('project'), false) and coalesce(better_supabase.can('tenant', a."tenant_id", 'attachments.manage'), false)))
-        when 'delete' then a."uploaded_by" = auth.uid() or ((a."subject_type" = 'project' and (coalesce(better_supabase.can('tenant', a."tenant_id", 'attachments.manage'), false) or a."subject_id" in (select t.id::text from centrakit.authz_project_ids_with('attachments.manage') as t(id)))) or (not coalesce(a."subject_type" in ('project'), false) and coalesce(better_supabase.can('tenant', a."tenant_id", 'attachments.manage'), false)))
+        when 'select' then (v."status" = 'clean' and ((a."subject_type" = 'project' and (coalesce(better_supabase.can('tenant', a."tenant_id", 'attachments.read'), false) or a."subject_id" in (select t.id::text from large_app.authz_project_ids_with('attachments.read') as t(id)))) or (a."subject_type" = 'customer' and (coalesce(better_supabase.can('tenant', a."tenant_id", 'crm.read'), false))) or (not coalesce(a."subject_type" in ('project', 'customer'), false) and coalesce(better_supabase.can('tenant', a."tenant_id", 'attachments.read'), false))))
+          or v."uploaded_by" = auth.uid() or ((a."subject_type" = 'project' and (coalesce(better_supabase.can('tenant', a."tenant_id", 'attachments.manage'), false) or a."subject_id" in (select t.id::text from large_app.authz_project_ids_with('attachments.manage') as t(id)))) or (not coalesce(a."subject_type" in ('project'), false) and coalesce(better_supabase.can('tenant', a."tenant_id", 'attachments.manage'), false)))
+        when 'delete' then a."uploaded_by" = auth.uid() or ((a."subject_type" = 'project' and (coalesce(better_supabase.can('tenant', a."tenant_id", 'attachments.manage'), false) or a."subject_id" in (select t.id::text from large_app.authz_project_ids_with('attachments.manage') as t(id)))) or (not coalesce(a."subject_type" in ('project'), false) and coalesce(better_supabase.can('tenant', a."tenant_id", 'attachments.manage'), false)))
         else false
       end
   )
@@ -530,13 +530,13 @@ grant execute on function "better_supabase"."attachment_object_visible"(text, te
 
 create policy bsb_attachments_insert on storage.objects
   for insert to authenticated
-  with check ((bucket_id in ('attachments') and "better_supabase"."attachment_object_allowed"(bucket_id, name, 'insert')) and (select centrakit.authz_actor_may_write()));
+  with check ((bucket_id in ('attachments') and "better_supabase"."attachment_object_allowed"(bucket_id, name, 'insert')) and (select large_app.authz_actor_may_write()));
 create policy bsb_attachments_select on storage.objects
   for select to authenticated
   using (bucket_id in ('attachments') and "better_supabase"."attachment_object_allowed"(bucket_id, name, 'select') and "better_supabase"."attachment_object_visible"(bucket_id, name));
 create policy bsb_attachments_delete on storage.objects
   for delete to authenticated
-  using ((bucket_id in ('attachments') and "better_supabase"."attachment_object_allowed"(bucket_id, name, 'delete')) and (select centrakit.authz_actor_may_write()));
+  using ((bucket_id in ('attachments') and "better_supabase"."attachment_object_allowed"(bucket_id, name, 'delete')) and (select large_app.authz_actor_may_write()));
 
 -- The caller's new record, for a signed upload URL to its object_path.
 
@@ -617,7 +617,7 @@ declare
   v_row "better_supabase"."attachments";
   v_meta jsonb;
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_row from "better_supabase"."attachments" a where a."id" = confirm_attachment.id for update;
@@ -684,14 +684,14 @@ as $$
 declare
   v_row "better_supabase"."attachments";
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_row from "better_supabase"."attachments" a where a."id" = claim_attachment_upload.id for update;
   if v_row."id" is null then
     raise exception 'No attachment has this id' using errcode = 'P0002', hint = 'ATTACHMENT_NOT_FOUND';
   end if;
-  if not (((v_row."subject_type" = 'project' and (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'attachments.upload'), false) or v_row."subject_id" in (select t.id::text from centrakit.authz_project_ids_with('attachments.upload') as t(id)))) or (v_row."subject_type" = 'customer' and (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'crm.read'), false))) or (not coalesce(v_row."subject_type" in ('project', 'customer'), false) and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'attachments.upload'), false))) or ((v_row."subject_type" = 'project' and (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'attachments.manage'), false) or v_row."subject_id" in (select t.id::text from centrakit.authz_project_ids_with('attachments.manage') as t(id)))) or (not coalesce(v_row."subject_type" in ('project'), false) and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'attachments.manage'), false))) or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin'))) then
+  if not (((v_row."subject_type" = 'project' and (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'attachments.upload'), false) or v_row."subject_id" in (select t.id::text from large_app.authz_project_ids_with('attachments.upload') as t(id)))) or (v_row."subject_type" = 'customer' and (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'crm.read'), false))) or (not coalesce(v_row."subject_type" in ('project', 'customer'), false) and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'attachments.upload'), false))) or ((v_row."subject_type" = 'project' and (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'attachments.manage'), false) or v_row."subject_id" in (select t.id::text from large_app.authz_project_ids_with('attachments.manage') as t(id)))) or (not coalesce(v_row."subject_type" in ('project'), false) and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'attachments.manage'), false))) or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin'))) then
     raise exception 'not allowed to upload this attachment' using errcode = '42501', hint = 'ATTACHMENT_FORBIDDEN';
   end if;
   if v_row."uploaded_at" is not null or v_row."storage_status" = 'stored' then
@@ -717,14 +717,14 @@ as $$
 declare
   v_row "better_supabase"."attachments";
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_row from "better_supabase"."attachments" a where a."id" = mark_attachment_missing.id for update;
   if v_row."id" is null then
     raise exception 'No attachment has this id' using errcode = 'P0002', hint = 'ATTACHMENT_NOT_FOUND';
   end if;
-  if not (((v_row."subject_type" = 'project' and (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'attachments.manage'), false) or v_row."subject_id" in (select t.id::text from centrakit.authz_project_ids_with('attachments.manage') as t(id)))) or (not coalesce(v_row."subject_type" in ('project'), false) and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'attachments.manage'), false))) or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin'))) then
+  if not (((v_row."subject_type" = 'project' and (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'attachments.manage'), false) or v_row."subject_id" in (select t.id::text from large_app.authz_project_ids_with('attachments.manage') as t(id)))) or (not coalesce(v_row."subject_type" in ('project'), false) and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'attachments.manage'), false))) or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin'))) then
     raise exception 'not allowed to manage this attachment' using errcode = '42501', hint = 'ATTACHMENT_FORBIDDEN';
   end if;
   if v_row."uploaded_at" is not null or v_row."storage_status" = 'stored' then
@@ -765,7 +765,7 @@ declare
   v_id uuid;
   v_metadata jsonb := coalesce(v_data -> 'metadata', '{}'::jsonb);
 begin
-  select u."source" into v_source from "centrakit"."import_runs" u where u."id" = import_attachment.run;
+  select u."source" into v_source from "large_app"."import_runs" u where u."id" = import_attachment.run;
   if v_status not in ('pending_upload', 'missing') then
     raise exception 'an imported attachment is pending_upload or missing' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
   end if;
@@ -883,9 +883,9 @@ set search_path = ''
 as $$
   select coalesce(jsonb_object_agg(y."id"::text, jsonb_build_object('id', pr."user_id", 'name', coalesce(nullif(trim(concat_ws(' ', pr."first_name", pr."last_name")), ''), pr."username"), 'avatarUrl', pr."avatar_path")), '{}'::jsonb)
   from "better_supabase"."attachments" y
-  join "centrakit"."profiles" pr on pr."user_id" = y."uploaded_by"
+  join "large_app"."profiles" pr on pr."user_id" = y."uploaded_by"
   where y."id" = any ($1)
-    and ((y."subject_type" = 'project' and (y."tenant_id" = any(array(select better_supabase.tenant_ids_with('attachments.read'))) or y."subject_id" in (select t.id::text from centrakit.authz_project_ids_with('attachments.read') as t(id)))) or (y."subject_type" = 'customer' and (y."tenant_id" = any(array(select better_supabase.tenant_ids_with('crm.read'))))) or (not coalesce(y."subject_type" in ('project', 'customer'), false) and y."tenant_id" = any(array(select better_supabase.tenant_ids_with('attachments.read')))))
+    and ((y."subject_type" = 'project' and (y."tenant_id" = any(array(select better_supabase.tenant_ids_with('attachments.read'))) or y."subject_id" in (select t.id::text from large_app.authz_project_ids_with('attachments.read') as t(id)))) or (y."subject_type" = 'customer' and (y."tenant_id" = any(array(select better_supabase.tenant_ids_with('crm.read'))))) or (not coalesce(y."subject_type" in ('project', 'customer'), false) and y."tenant_id" = any(array(select better_supabase.tenant_ids_with('attachments.read')))))
 $$;
 revoke execute on function "better_supabase"."attachment_authors"(uuid[]) from public, anon;
 grant execute on function "better_supabase"."attachment_authors"(uuid[]) to authenticated, service_role;
@@ -1248,11 +1248,11 @@ declare
   v_row "better_supabase"."attachments";
   v_next integer;
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_row from "better_supabase"."attachments" a where a."id" = replace_attachment.id for update;
-  if v_row."id" is null or not ((coalesce(v_row."uploaded_by" = auth.uid(), false) and ((v_row."subject_type" = 'project' and (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'attachments.upload'), false) or v_row."subject_id" in (select t.id::text from centrakit.authz_project_ids_with('attachments.upload') as t(id)))) or (v_row."subject_type" = 'customer' and (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'crm.read'), false))) or (not coalesce(v_row."subject_type" in ('project', 'customer'), false) and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'attachments.upload'), false)))) or ((v_row."subject_type" = 'project' and (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'attachments.manage'), false) or v_row."subject_id" in (select t.id::text from centrakit.authz_project_ids_with('attachments.manage') as t(id)))) or (not coalesce(v_row."subject_type" in ('project'), false) and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'attachments.manage'), false))) or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin'))) then
+  if v_row."id" is null or not ((coalesce(v_row."uploaded_by" = auth.uid(), false) and ((v_row."subject_type" = 'project' and (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'attachments.upload'), false) or v_row."subject_id" in (select t.id::text from large_app.authz_project_ids_with('attachments.upload') as t(id)))) or (v_row."subject_type" = 'customer' and (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'crm.read'), false))) or (not coalesce(v_row."subject_type" in ('project', 'customer'), false) and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'attachments.upload'), false)))) or ((v_row."subject_type" = 'project' and (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'attachments.manage'), false) or v_row."subject_id" in (select t.id::text from large_app.authz_project_ids_with('attachments.manage') as t(id)))) or (not coalesce(v_row."subject_type" in ('project'), false) and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'attachments.manage'), false))) or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin'))) then
     raise exception 'No attachment you may replace has this id' using errcode = 'P0002', hint = 'ATTACHMENT_NOT_FOUND';
   end if;
   if v_row."uploaded_at" is not null then
@@ -1305,11 +1305,11 @@ declare
   v_row "better_supabase"."attachments";
   v_old "better_supabase"."attachment_versions";
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_row from "better_supabase"."attachments" a where a."id" = restore_attachment_version.id for update;
-  if v_row."id" is null or not ((coalesce(v_row."uploaded_by" = auth.uid(), false) and ((v_row."subject_type" = 'project' and (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'attachments.upload'), false) or v_row."subject_id" in (select t.id::text from centrakit.authz_project_ids_with('attachments.upload') as t(id)))) or (v_row."subject_type" = 'customer' and (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'crm.read'), false))) or (not coalesce(v_row."subject_type" in ('project', 'customer'), false) and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'attachments.upload'), false)))) or ((v_row."subject_type" = 'project' and (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'attachments.manage'), false) or v_row."subject_id" in (select t.id::text from centrakit.authz_project_ids_with('attachments.manage') as t(id)))) or (not coalesce(v_row."subject_type" in ('project'), false) and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'attachments.manage'), false))) or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin'))) then
+  if v_row."id" is null or not ((coalesce(v_row."uploaded_by" = auth.uid(), false) and ((v_row."subject_type" = 'project' and (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'attachments.upload'), false) or v_row."subject_id" in (select t.id::text from large_app.authz_project_ids_with('attachments.upload') as t(id)))) or (v_row."subject_type" = 'customer' and (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'crm.read'), false))) or (not coalesce(v_row."subject_type" in ('project', 'customer'), false) and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'attachments.upload'), false)))) or ((v_row."subject_type" = 'project' and (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'attachments.manage'), false) or v_row."subject_id" in (select t.id::text from large_app.authz_project_ids_with('attachments.manage') as t(id)))) or (not coalesce(v_row."subject_type" in ('project'), false) and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'attachments.manage'), false))) or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin'))) then
     raise exception 'No attachment you may restore has this id' using errcode = 'P0002', hint = 'ATTACHMENT_NOT_FOUND';
   end if;
   select * into v_old from "better_supabase"."attachment_versions" v
@@ -1481,7 +1481,7 @@ end;
 $$;
 revoke execute on function "better_supabase"."attachments_subject_deleted_task"() from public, anon, authenticated;
 create trigger "bsb_attachments_task_cascade"
-  after delete on "centrakit"."tasks"
+  after delete on "large_app"."tasks"
   for each row execute function "better_supabase"."attachments_subject_deleted_task"();
 
 -- Moves this module's rows from one subject record to another when
@@ -1497,7 +1497,7 @@ declare
   v_keep text := keep;
   v_drop text := drop;
 begin
-  for v_type in select unnest(case subject_table when 'centrakit.tasks' then array['task'] when 'centrakit.projects' then array['project'] when 'centrakit.customers' then array['customer'] else '{}'::text[] end) loop
+  for v_type in select unnest(case subject_table when 'large_app.tasks' then array['task'] when 'large_app.projects' then array['project'] when 'large_app.customers' then array['customer'] else '{}'::text[] end) loop
     update "better_supabase"."attachments" x set "subject_id" = v_keep where x."subject_type" = v_type and x."subject_id" = v_drop;
   end loop;
 end;
@@ -1564,10 +1564,10 @@ create policy bsb_tenant_scope_select on "better_supabase"."attachments" as rest
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ((("better_supabase"."attachments"."subject_type" = 'project' and ("better_supabase"."attachments"."tenant_id" = any(array(select better_supabase.tenant_ids_with('attachments.read'))) or "better_supabase"."attachments"."subject_id" in (select t.id::text from centrakit.authz_project_ids_with('attachments.read') as t(id)))) or ("better_supabase"."attachments"."subject_type" = 'customer' and ("better_supabase"."attachments"."tenant_id" = any(array(select better_supabase.tenant_ids_with('crm.read'))))) or (not coalesce("better_supabase"."attachments"."subject_type" in ('project', 'customer'), false) and "better_supabase"."attachments"."tenant_id" = any(array(select better_supabase.tenant_ids_with('attachments.read'))))) and ("better_supabase"."attachments"."subject_type" is null or case "better_supabase"."attachments"."subject_type"
-    when 'task' then exists (select 1 from "centrakit"."tasks" s where s."id" = ("better_supabase"."attachments"."subject_id")::uuid and s."organization_id" = "better_supabase"."attachments"."tenant_id")
-    when 'project' then exists (select 1 from "centrakit"."projects" s where s."id" = ("better_supabase"."attachments"."subject_id")::uuid and s."organization_id" = "better_supabase"."attachments"."tenant_id")
-    when 'customer' then exists (select 1 from "centrakit"."customers" s where s."id" = ("better_supabase"."attachments"."subject_id")::bigint and s."organization_id" = "better_supabase"."attachments"."tenant_id")
+    or ((("better_supabase"."attachments"."subject_type" = 'project' and ("better_supabase"."attachments"."tenant_id" = any(array(select better_supabase.tenant_ids_with('attachments.read'))) or "better_supabase"."attachments"."subject_id" in (select t.id::text from large_app.authz_project_ids_with('attachments.read') as t(id)))) or ("better_supabase"."attachments"."subject_type" = 'customer' and ("better_supabase"."attachments"."tenant_id" = any(array(select better_supabase.tenant_ids_with('crm.read'))))) or (not coalesce("better_supabase"."attachments"."subject_type" in ('project', 'customer'), false) and "better_supabase"."attachments"."tenant_id" = any(array(select better_supabase.tenant_ids_with('attachments.read'))))) and ("better_supabase"."attachments"."subject_type" is null or case "better_supabase"."attachments"."subject_type"
+    when 'task' then exists (select 1 from "large_app"."tasks" s where s."id" = ("better_supabase"."attachments"."subject_id")::uuid and s."organization_id" = "better_supabase"."attachments"."tenant_id")
+    when 'project' then exists (select 1 from "large_app"."projects" s where s."id" = ("better_supabase"."attachments"."subject_id")::uuid and s."organization_id" = "better_supabase"."attachments"."tenant_id")
+    when 'customer' then exists (select 1 from "large_app"."customers" s where s."id" = ("better_supabase"."attachments"."subject_id")::bigint and s."organization_id" = "better_supabase"."attachments"."tenant_id")
     else "better_supabase"."attachment_subject_readable"("better_supabase"."attachments"."subject_type", "better_supabase"."attachments"."subject_id", "better_supabase"."attachments"."tenant_id")
   end))
   );
@@ -1576,11 +1576,11 @@ create policy bsb_tenant_scope_insert on "better_supabase"."attachments" as rest
   with check (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("uploaded_by" = (select auth.uid())
-    and (("better_supabase"."attachments"."subject_type" = 'project' and ("better_supabase"."attachments"."tenant_id" = any(array(select better_supabase.tenant_ids_with('attachments.upload'))) or "better_supabase"."attachments"."subject_id" in (select t.id::text from centrakit.authz_project_ids_with('attachments.upload') as t(id)))) or ("better_supabase"."attachments"."subject_type" = 'customer' and ("better_supabase"."attachments"."tenant_id" = any(array(select better_supabase.tenant_ids_with('crm.read'))))) or (not coalesce("better_supabase"."attachments"."subject_type" in ('project', 'customer'), false) and "better_supabase"."attachments"."tenant_id" = any(array(select better_supabase.tenant_ids_with('attachments.upload')))))
+    and (("better_supabase"."attachments"."subject_type" = 'project' and ("better_supabase"."attachments"."tenant_id" = any(array(select better_supabase.tenant_ids_with('attachments.upload'))) or "better_supabase"."attachments"."subject_id" in (select t.id::text from large_app.authz_project_ids_with('attachments.upload') as t(id)))) or ("better_supabase"."attachments"."subject_type" = 'customer' and ("better_supabase"."attachments"."tenant_id" = any(array(select better_supabase.tenant_ids_with('crm.read'))))) or (not coalesce("better_supabase"."attachments"."subject_type" in ('project', 'customer'), false) and "better_supabase"."attachments"."tenant_id" = any(array(select better_supabase.tenant_ids_with('attachments.upload')))))
     and ("better_supabase"."attachments"."subject_type" is null or case "better_supabase"."attachments"."subject_type"
-    when 'task' then exists (select 1 from "centrakit"."tasks" s where s."id" = ("better_supabase"."attachments"."subject_id")::uuid and s."organization_id" = "better_supabase"."attachments"."tenant_id")
-    when 'project' then exists (select 1 from "centrakit"."projects" s where s."id" = ("better_supabase"."attachments"."subject_id")::uuid and s."organization_id" = "better_supabase"."attachments"."tenant_id")
-    when 'customer' then exists (select 1 from "centrakit"."customers" s where s."id" = ("better_supabase"."attachments"."subject_id")::bigint and s."organization_id" = "better_supabase"."attachments"."tenant_id")
+    when 'task' then exists (select 1 from "large_app"."tasks" s where s."id" = ("better_supabase"."attachments"."subject_id")::uuid and s."organization_id" = "better_supabase"."attachments"."tenant_id")
+    when 'project' then exists (select 1 from "large_app"."projects" s where s."id" = ("better_supabase"."attachments"."subject_id")::uuid and s."organization_id" = "better_supabase"."attachments"."tenant_id")
+    when 'customer' then exists (select 1 from "large_app"."customers" s where s."id" = ("better_supabase"."attachments"."subject_id")::bigint and s."organization_id" = "better_supabase"."attachments"."tenant_id")
     else "better_supabase"."attachment_subject_readable"("better_supabase"."attachments"."subject_type", "better_supabase"."attachments"."subject_id", "better_supabase"."attachments"."tenant_id")
   end))
   );
@@ -1592,7 +1592,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."attachments" as rest
   for delete to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("uploaded_by" = (select auth.uid()) or (("subject_type" = 'project' and ("tenant_id" = any(array(select better_supabase.tenant_ids_with('attachments.manage'))) or "subject_id" in (select t.id::text from centrakit.authz_project_ids_with('attachments.manage') as t(id)))) or (not coalesce("subject_type" in ('project'), false) and "tenant_id" = any(array(select better_supabase.tenant_ids_with('attachments.manage'))))))
+    or ("uploaded_by" = (select auth.uid()) or (("subject_type" = 'project' and ("tenant_id" = any(array(select better_supabase.tenant_ids_with('attachments.manage'))) or "subject_id" in (select t.id::text from large_app.authz_project_ids_with('attachments.manage') as t(id)))) or (not coalesce("subject_type" in ('project'), false) and "tenant_id" = any(array(select better_supabase.tenant_ids_with('attachments.manage'))))))
   );
 create policy bsb_tenant_scope_select on "better_supabase"."attachment_document_types" as restrictive
   for select to public

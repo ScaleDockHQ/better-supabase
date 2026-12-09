@@ -1,43 +1,43 @@
 -- better-supabase module: notifications
 -- @bsb-block notifications@12 managed
--- @bsb-hash sha256:344ed3e3f77cbeaddf4ace532a65bcce8d78a2dc645d848506d53841fe515b50
+-- @bsb-hash sha256:b9e8bd96a4b3c1afb0b117879030338161450c939c6ce1df1eeb316364c9a610
 -- In-app notifications sent through a security definer notify(): one event per change, per-recipient read, dismissed and resolved state, per-channel deliveries, subject subscriptions, preferences with a tenant override, and realtime on a private topic.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
--- centrakit.notification_events is the app's table, and it has every column this block needs.
-create index if not exists notification_events_subject_idx on "centrakit"."notification_events" ("subject_type", "subject_id");
-create index if not exists notification_events_actor_idx on "centrakit"."notification_events" ("actor_user_id");
-create index if not exists notification_events_created_by_idx on "centrakit"."notification_events" ("created_by");
-create index if not exists notification_events_created_at_idx on "centrakit"."notification_events" ("created_at");
-alter table "centrakit"."notification_events" enable row level security;
-grant select on "centrakit"."notification_events" to authenticated;
-grant all on "centrakit"."notification_events" to service_role;
+-- large_app.notification_events is the app's table, and it has every column this block needs.
+create index if not exists notification_events_subject_idx on "large_app"."notification_events" ("subject_type", "subject_id");
+create index if not exists notification_events_actor_idx on "large_app"."notification_events" ("actor_user_id");
+create index if not exists notification_events_created_by_idx on "large_app"."notification_events" ("created_by");
+create index if not exists notification_events_created_at_idx on "large_app"."notification_events" ("created_at");
+alter table "large_app"."notification_events" enable row level security;
+grant select on "large_app"."notification_events" to authenticated;
+grant all on "large_app"."notification_events" to service_role;
 
--- centrakit.notification_recipients is the app's table: this block adds only the columns it needs.
-alter table "centrakit"."notification_recipients" add column if not exists "snoozed_until" timestamptz;
-alter table "centrakit"."notification_events" add column if not exists "actions" jsonb;
-alter table "centrakit"."notification_recipients" add column if not exists "resolution" jsonb;
-create index if not exists notification_recipients_inbox_idx on "centrakit"."notification_recipients" ("recipient_user_id", "created_at" desc, "id" desc) where "dismissed_at" is null;
-create index if not exists notification_recipients_unread_idx on "centrakit"."notification_recipients" ("recipient_user_id") where "read_at" is null and "dismissed_at" is null;
-create index if not exists notification_recipients_user_idx on "centrakit"."notification_recipients" ("recipient_user_id");
-alter table "centrakit"."notification_recipients" enable row level security;
-grant select on "centrakit"."notification_recipients" to authenticated;
-grant update ("read_at", "dismissed_at", "snoozed_until") on "centrakit"."notification_recipients" to authenticated;
-grant all on "centrakit"."notification_recipients" to service_role;
-create policy bsb_notification_recipients_read on "centrakit"."notification_recipients"
+-- large_app.notification_recipients is the app's table: this block adds only the columns it needs.
+alter table "large_app"."notification_recipients" add column if not exists "snoozed_until" timestamptz;
+alter table "large_app"."notification_events" add column if not exists "actions" jsonb;
+alter table "large_app"."notification_recipients" add column if not exists "resolution" jsonb;
+create index if not exists notification_recipients_inbox_idx on "large_app"."notification_recipients" ("recipient_user_id", "created_at" desc, "id" desc) where "dismissed_at" is null;
+create index if not exists notification_recipients_unread_idx on "large_app"."notification_recipients" ("recipient_user_id") where "read_at" is null and "dismissed_at" is null;
+create index if not exists notification_recipients_user_idx on "large_app"."notification_recipients" ("recipient_user_id");
+alter table "large_app"."notification_recipients" enable row level security;
+grant select on "large_app"."notification_recipients" to authenticated;
+grant update ("read_at", "dismissed_at", "snoozed_until") on "large_app"."notification_recipients" to authenticated;
+grant all on "large_app"."notification_recipients" to service_role;
+create policy bsb_notification_recipients_read on "large_app"."notification_recipients"
   for select to authenticated
   using ("recipient_user_id" = (select auth.uid()));
-create policy bsb_notification_recipients_update on "centrakit"."notification_recipients"
+create policy bsb_notification_recipients_update on "large_app"."notification_recipients"
   for update to authenticated
-  using (("recipient_user_id" = (select auth.uid())) and (select centrakit.authz_actor_may_write()))
-  with check (("recipient_user_id" = (select auth.uid())) and (select centrakit.authz_actor_may_write()));
-create policy bsb_notification_events_read on "centrakit"."notification_events"
+  using (("recipient_user_id" = (select auth.uid())) and (select large_app.authz_actor_may_write()))
+  with check (("recipient_user_id" = (select auth.uid())) and (select large_app.authz_actor_may_write()));
+create policy bsb_notification_events_read on "large_app"."notification_events"
   for select to authenticated
   using (
   exists (
-    select 1 from "centrakit"."notification_recipients" r
-    where r."event_id" = "centrakit"."notification_events"."id"
+    select 1 from "large_app"."notification_recipients" r
+    where r."event_id" = "large_app"."notification_events"."id"
       and r."recipient_user_id" = (select auth.uid())
   )
 );
@@ -51,10 +51,10 @@ as $$
 declare
   v_count integer;
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  update "centrakit"."notification_recipients" rc
+  update "large_app"."notification_recipients" rc
   set "snoozed_until" = snooze_notification.until
   where rc."id" = snooze_notification.id
     and rc."recipient_user_id" = auth.uid();
@@ -66,59 +66,59 @@ revoke execute on function "better_supabase"."snooze_notification"(uuid, timesta
 grant execute on function "better_supabase"."snooze_notification"(uuid, timestamptz) to authenticated, service_role;
 
 
--- centrakit.notification_deliveries is the app's table, and it has every column this block needs.
-create index if not exists notification_deliveries_pending_idx on "centrakit"."notification_deliveries" ("channel", "created_at") where "status" = 'pending';
-create index if not exists notification_deliveries_leased_idx on "centrakit"."notification_deliveries" ("channel", "attempted_at") where "status" = 'pending' and "attempted_at" is not null;
-alter table "centrakit"."notification_deliveries" enable row level security;
-grant select on "centrakit"."notification_deliveries" to authenticated;
-grant all on "centrakit"."notification_deliveries" to service_role;
-create policy bsb_notification_deliveries_read on "centrakit"."notification_deliveries"
+-- large_app.notification_deliveries is the app's table, and it has every column this block needs.
+create index if not exists notification_deliveries_pending_idx on "large_app"."notification_deliveries" ("channel", "created_at") where "status" = 'pending';
+create index if not exists notification_deliveries_leased_idx on "large_app"."notification_deliveries" ("channel", "attempted_at") where "status" = 'pending' and "attempted_at" is not null;
+alter table "large_app"."notification_deliveries" enable row level security;
+grant select on "large_app"."notification_deliveries" to authenticated;
+grant all on "large_app"."notification_deliveries" to service_role;
+create policy bsb_notification_deliveries_read on "large_app"."notification_deliveries"
   for select to authenticated
   using (
   exists (
-    select 1 from "centrakit"."notification_recipients" r
-    where r."id" = "centrakit"."notification_deliveries"."recipient_id"
+    select 1 from "large_app"."notification_recipients" r
+    where r."id" = "large_app"."notification_deliveries"."recipient_id"
       and r."recipient_user_id" = (select auth.uid())
   )
 );
 
--- centrakit.notification_subscriptions is the app's table, and it has every column this block needs.
-create index if not exists notification_subscriptions_user_idx on "centrakit"."notification_subscriptions" ("user_id");
-create index if not exists notification_subscriptions_subject_idx on "centrakit"."notification_subscriptions" ("organization_id", "subject_type", "subject_id");
-alter table "centrakit"."notification_subscriptions" enable row level security;
-grant select, insert, update, delete on "centrakit"."notification_subscriptions" to authenticated;
-grant all on "centrakit"."notification_subscriptions" to service_role;
-create policy "bsb_notification_subscriptions_own_read" on "centrakit"."notification_subscriptions"
+-- large_app.notification_subscriptions is the app's table, and it has every column this block needs.
+create index if not exists notification_subscriptions_user_idx on "large_app"."notification_subscriptions" ("user_id");
+create index if not exists notification_subscriptions_subject_idx on "large_app"."notification_subscriptions" ("organization_id", "subject_type", "subject_id");
+alter table "large_app"."notification_subscriptions" enable row level security;
+grant select, insert, update, delete on "large_app"."notification_subscriptions" to authenticated;
+grant all on "large_app"."notification_subscriptions" to service_role;
+create policy "bsb_notification_subscriptions_own_read" on "large_app"."notification_subscriptions"
   for select to authenticated
   using ("user_id" = (select auth.uid()));
-create policy "bsb_notification_subscriptions_own_insert" on "centrakit"."notification_subscriptions"
+create policy "bsb_notification_subscriptions_own_insert" on "large_app"."notification_subscriptions"
   for insert to authenticated
-  with check (("user_id" = (select auth.uid()) and ("organization_id" is null or "organization_id" = any(array(select better_supabase.tenant_ids_with('notifications.read'))))) and (select centrakit.authz_actor_may_write()));
-create policy "bsb_notification_subscriptions_own_update" on "centrakit"."notification_subscriptions"
+  with check (("user_id" = (select auth.uid()) and ("organization_id" is null or "organization_id" = any(array(select better_supabase.tenant_ids_with('notifications.read'))))) and (select large_app.authz_actor_may_write()));
+create policy "bsb_notification_subscriptions_own_update" on "large_app"."notification_subscriptions"
   for update to authenticated
-  using (("user_id" = (select auth.uid())) and (select centrakit.authz_actor_may_write()))
-  with check (("user_id" = (select auth.uid()) and ("organization_id" is null or "organization_id" = any(array(select better_supabase.tenant_ids_with('notifications.read'))))) and (select centrakit.authz_actor_may_write()));
-create policy "bsb_notification_subscriptions_own_delete" on "centrakit"."notification_subscriptions"
+  using (("user_id" = (select auth.uid())) and (select large_app.authz_actor_may_write()))
+  with check (("user_id" = (select auth.uid()) and ("organization_id" is null or "organization_id" = any(array(select better_supabase.tenant_ids_with('notifications.read'))))) and (select large_app.authz_actor_may_write()));
+create policy "bsb_notification_subscriptions_own_delete" on "large_app"."notification_subscriptions"
   for delete to authenticated
-  using (("user_id" = (select auth.uid())) and (select centrakit.authz_actor_may_write()));
+  using (("user_id" = (select auth.uid())) and (select large_app.authz_actor_may_write()));
 
--- centrakit.notification_preferences is the app's table, and it has every column this block needs.
-alter table "centrakit"."notification_preferences" enable row level security;
-grant select, insert, update, delete on "centrakit"."notification_preferences" to authenticated;
-grant all on "centrakit"."notification_preferences" to service_role;
-create policy "bsb_notification_preferences_own_read" on "centrakit"."notification_preferences"
+-- large_app.notification_preferences is the app's table, and it has every column this block needs.
+alter table "large_app"."notification_preferences" enable row level security;
+grant select, insert, update, delete on "large_app"."notification_preferences" to authenticated;
+grant all on "large_app"."notification_preferences" to service_role;
+create policy "bsb_notification_preferences_own_read" on "large_app"."notification_preferences"
   for select to authenticated
   using ("user_id" = (select auth.uid()));
-create policy "bsb_notification_preferences_own_insert" on "centrakit"."notification_preferences"
+create policy "bsb_notification_preferences_own_insert" on "large_app"."notification_preferences"
   for insert to authenticated
-  with check (("user_id" = (select auth.uid()) and ("organization_id" is null or "organization_id" = any(array(select better_supabase.tenant_ids_with('notifications.read'))))) and (select centrakit.authz_actor_may_write()));
-create policy "bsb_notification_preferences_own_update" on "centrakit"."notification_preferences"
+  with check (("user_id" = (select auth.uid()) and ("organization_id" is null or "organization_id" = any(array(select better_supabase.tenant_ids_with('notifications.read'))))) and (select large_app.authz_actor_may_write()));
+create policy "bsb_notification_preferences_own_update" on "large_app"."notification_preferences"
   for update to authenticated
-  using (("user_id" = (select auth.uid())) and (select centrakit.authz_actor_may_write()))
-  with check (("user_id" = (select auth.uid()) and ("organization_id" is null or "organization_id" = any(array(select better_supabase.tenant_ids_with('notifications.read'))))) and (select centrakit.authz_actor_may_write()));
-create policy "bsb_notification_preferences_own_delete" on "centrakit"."notification_preferences"
+  using (("user_id" = (select auth.uid())) and (select large_app.authz_actor_may_write()))
+  with check (("user_id" = (select auth.uid()) and ("organization_id" is null or "organization_id" = any(array(select better_supabase.tenant_ids_with('notifications.read'))))) and (select large_app.authz_actor_may_write()));
+create policy "bsb_notification_preferences_own_delete" on "large_app"."notification_preferences"
   for delete to authenticated
-  using (("user_id" = (select auth.uid())) and (select centrakit.authz_actor_may_write()));
+  using (("user_id" = (select auth.uid())) and (select large_app.authz_actor_may_write()));
 
 create table "better_supabase"."notification_suppressions" (
   "id" uuid primary key default gen_random_uuid(),
@@ -141,14 +141,14 @@ create policy bsb_notification_suppressions_read on "better_supabase"."notificat
   for select to authenticated
   using ("user_id" = (select auth.uid()));
 
-alter table "centrakit"."notification_deliveries" add column if not exists "provider_status" text constraint bsb_notification_deliveries_provider_status_check check ("provider_status" in ('delayed', 'delivered', 'opened', 'clicked', 'bounced', 'complained'));
-alter table "centrakit"."notification_deliveries" add column if not exists "provider_status_at" timestamptz;
-alter table "centrakit"."notification_deliveries" add column if not exists "template_key" text;
-create index if not exists notification_deliveries_provider_message_idx on "centrakit"."notification_deliveries" ("provider", "provider_message_id") where "provider_message_id" is not null;
+alter table "large_app"."notification_deliveries" add column if not exists "provider_status" text constraint bsb_notification_deliveries_provider_status_check check ("provider_status" in ('delayed', 'delivered', 'opened', 'clicked', 'bounced', 'complained'));
+alter table "large_app"."notification_deliveries" add column if not exists "provider_status_at" timestamptz;
+alter table "large_app"."notification_deliveries" add column if not exists "template_key" text;
+create index if not exists notification_deliveries_provider_message_idx on "large_app"."notification_deliveries" ("provider", "provider_message_id") where "provider_message_id" is not null;
 
 create table "better_supabase"."notification_delivery_events" (
   "id" uuid primary key default gen_random_uuid(),
-  "delivery_id" uuid not null references "centrakit"."notification_deliveries" ("id") on delete cascade,
+  "delivery_id" uuid not null references "large_app"."notification_deliveries" ("id") on delete cascade,
   "tenant_id" uuid,
   "kind" text not null constraint bsb_notification_delivery_events_kind_check check ("kind" in ('delayed', 'delivered', 'opened', 'clicked', 'bounced', 'complained')),
   "provider" text,
@@ -165,8 +165,8 @@ grant all on "better_supabase"."notification_delivery_events" to service_role;
 create policy bsb_notification_delivery_events_read on "better_supabase"."notification_delivery_events"
   for select to authenticated
   using (exists (
-    select 1 from "centrakit"."notification_deliveries" d
-    join "centrakit"."notification_recipients" r on r."id" = d."recipient_id"
+    select 1 from "large_app"."notification_deliveries" d
+    join "large_app"."notification_recipients" r on r."id" = d."recipient_id"
     where d."id" = "better_supabase"."notification_delivery_events"."delivery_id"
       and r."recipient_user_id" = (select auth.uid())
   ));
@@ -206,7 +206,7 @@ set search_path = ''
 as $$
   select coalesce((
     select p."enabled" and p."cadence" is distinct from 'off'
-    from "centrakit"."notification_preferences" p
+    from "large_app"."notification_preferences" p
     where p."user_id" = notification_enabled.member
       and p."channel" = notification_enabled.channel
       and (p."type" = notification_enabled.type or p."type" = '*')
@@ -251,7 +251,7 @@ declare
   v_want_members uuid[];
   v_want_channels text[];
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if v_type is null or btrim(v_type) = '' then
@@ -308,7 +308,7 @@ begin
     -- watchers: false sends to the named recipients only; ignore still holds.
     if coalesce((notification ->> 'watchers')::boolean, true) then
       v_recipients := v_recipients || array(
-        select s."user_id" from "centrakit"."notification_subscriptions" s
+        select s."user_id" from "large_app"."notification_subscriptions" s
         where s."subject_type" = v_subject_type and s."subject_id" = v_subject_id and (s."organization_id" = v_tenant or (s."organization_id" is null and v_tenant is null))
           and (s."level" = 'all' or (v_activity = 'participating' and s."level" = 'participating'))
       );
@@ -316,7 +316,7 @@ begin
     v_recipients := array(
       select x from unnest(v_recipients) x
       where not exists (
-        select 1 from "centrakit"."notification_subscriptions" s
+        select 1 from "large_app"."notification_subscriptions" s
         where s."subject_type" = v_subject_type and s."subject_id" = v_subject_id and (s."organization_id" = v_tenant or (s."organization_id" is null and v_tenant is null))
           and s."level" = 'ignore' and s."user_id" = x
       )
@@ -327,7 +327,7 @@ begin
     raise exception 'A permission audience needs a tenant' using errcode = '22023', hint = 'NOTIFICATION_PERMISSION_NEEDS_TENANT';
   end if;
   if nullif(notification ->> 'permission', '') is not null then
-    v_recipients := v_recipients || coalesce(array(select u from centrakit.authz_organization_users_with((notification ->> 'permission'), v_tenant) as t(u)), '{}');
+    v_recipients := v_recipients || coalesce(array(select u from large_app.authz_organization_users_with((notification ->> 'permission'), v_tenant) as t(u)), '{}');
   end if;
   -- exclude: users the composer already reached (the mentioned ones, say).
   if jsonb_typeof(notification -> 'exclude') = 'array' then
@@ -355,7 +355,7 @@ begin
     select w.member, w.channel from (
       select distinct on (x, c) x as member, c as channel, coalesce(p."enabled", case c when 'in_app' then true else false end) and p."cadence" is distinct from 'off' as enabled
       from unnest(v_recipients) x cross join unnest(v_channels) c
-      left join "centrakit"."notification_preferences" p
+      left join "large_app"."notification_preferences" p
         on p."user_id" = x and p."channel" = c
         and (p."type" = v_type or p."type" = '*')
         and (p."organization_id" is null or p."organization_id" = v_tenant)
@@ -373,20 +373,20 @@ begin
     v_event := gen_random_uuid();
   else
     v_hash := md5(coalesce(v_tenant::text, '') || ':' || v_key);
-    select ev."id" into v_event from "centrakit"."notification_events" ev where ev."id" = v_hash::uuid;
+    select ev."id" into v_event from "large_app"."notification_events" ev where ev."id" = v_hash::uuid;
     v_event := coalesce(v_event, overlay(overlay(v_hash placing '8' from 13 for 1) placing to_hex(8 | (('x' || substr(v_hash, 17, 1))::bit(4)::integer & 3)) from 17 for 1)::uuid);
   end if;
-  insert into "centrakit"."notification_events" ("id", "type", "metadata", "organization_id", "actor_user_id", "subject_type", "subject_id", "subject_label", "summary", "action_path", "actions", "priority", "created_by")
+  insert into "large_app"."notification_events" ("id", "type", "metadata", "organization_id", "actor_user_id", "subject_type", "subject_id", "subject_label", "summary", "action_path", "actions", "priority", "created_by")
   values (v_event, v_type, coalesce(notification -> 'data', '{}'), v_tenant, v_actor, v_subject_type, v_subject_id, notification ->> 'subject_label', notification ->> 'summary', notification ->> 'action_path', nullif(notification -> 'actions', 'null'::jsonb), v_priority, auth.uid())
   on conflict do nothing;
 
-  insert into "centrakit"."notification_recipients" ("event_id", "organization_id", "recipient_user_id", "dismissed_at", "resolved_at", "created_at")
+  insert into "large_app"."notification_recipients" ("event_id", "organization_id", "recipient_user_id", "dismissed_at", "resolved_at", "created_at")
   select v_event, v_tenant, x, case when exists (select 1 from unnest(v_want_members, v_want_channels) w(member, channel) where w.member = x and w.channel = 'in_app') then null else now() end, case when coalesce((notification ->> 'resolved')::boolean, false) then now() end, clock_timestamp()
   from unnest(v_recipients) x
   on conflict do nothing;
-  insert into "centrakit"."notification_deliveries" ("recipient_id", "organization_id", "channel", "status", "delivered_at")
+  insert into "large_app"."notification_deliveries" ("recipient_id", "organization_id", "channel", "status", "delivered_at")
   select rc."id", v_tenant, c, case when c = 'in_app' then 'sent' else case when "better_supabase"."notification_cadence"(rc."recipient_user_id", v_tenant, v_type, c) in ('daily', 'weekly') then 'held' else 'pending' end end, case when c = 'in_app' then now() end
-  from "centrakit"."notification_recipients" rc
+  from "large_app"."notification_recipients" rc
   join unnest(v_want_members, v_want_channels) w(member, c) on w.member = rc."recipient_user_id"
   where rc."event_id" = v_event
   on conflict do nothing;
@@ -515,7 +515,7 @@ begin
     v_where := v_where || $q$ and ev."subject_type" = any($4)$q$;
   end if;
   if btrim(coalesce(list_notifications.search, '')) <> '' then
-    v_where := v_where || $q$ and (concat_ws(' ', ev."summary", ev."subject_label", ev."type") ilike $5 or exists (select 1 from "centrakit"."profiles" pr where pr."user_id" = ev."actor_user_id" and concat_ws(' ', pr."username", pr."first_name", pr."last_name") ilike $5))$q$;
+    v_where := v_where || $q$ and (concat_ws(' ', ev."summary", ev."subject_label", ev."type") ilike $5 or exists (select 1 from "large_app"."profiles" pr where pr."user_id" = ev."actor_user_id" and concat_ws(' ', pr."username", pr."first_name", pr."last_name") ilike $5))$q$;
   end if;
   case coalesce(list_notifications.status, 'all')
     when 'unread' then v_where := v_where || $q$ and rc."read_at" is null$q$;
@@ -529,8 +529,8 @@ begin
   execute $q$select coalesce(jsonb_agg(x.item order by x.created_at desc, x.id desc), '[]')
   from (
     select jsonb_build_object('id', rc."id", 'event_id', ev."id", 'type', ev."type", 'data', ev."metadata", 'created_at', rc."created_at", 'read_at', rc."read_at", 'tenant', ev."organization_id", 'actor_id', ev."actor_user_id", 'subject_type', ev."subject_type", 'subject_id', ev."subject_id", 'subject_label', ev."subject_label", 'summary', ev."summary", 'action_path', ev."action_path", 'actions', ev."actions", 'priority', ev."priority", 'resolved_at', rc."resolved_at", 'resolution', rc."resolution") as item, rc."created_at" as created_at, rc."id" as id
-    from "centrakit"."notification_recipients" rc
-    join "centrakit"."notification_events" ev on ev."id" = rc."event_id"
+    from "large_app"."notification_recipients" rc
+    join "large_app"."notification_events" ev on ev."id" = rc."event_id"
     where $q$ || v_where || $q$
     order by rc."created_at" desc, rc."id" desc
     limit $11
@@ -622,7 +622,7 @@ begin
     v_where := v_where || $q$ and ev."subject_type" = any($4)$q$;
   end if;
   if btrim(coalesce(notification_page.search, '')) <> '' then
-    v_where := v_where || $q$ and (concat_ws(' ', ev."summary", ev."subject_label", ev."type") ilike $5 or exists (select 1 from "centrakit"."profiles" pr where pr."user_id" = ev."actor_user_id" and concat_ws(' ', pr."username", pr."first_name", pr."last_name") ilike $5))$q$;
+    v_where := v_where || $q$ and (concat_ws(' ', ev."summary", ev."subject_label", ev."type") ilike $5 or exists (select 1 from "large_app"."profiles" pr where pr."user_id" = ev."actor_user_id" and concat_ws(' ', pr."username", pr."first_name", pr."last_name") ilike $5))$q$;
   end if;
   case coalesce(notification_page.status, 'all')
     when 'unread' then v_where := v_where || $q$ and rc."read_at" is null$q$;
@@ -658,8 +658,8 @@ begin
     select row_number() over () as n, q.item
     from (
       select jsonb_build_object('id', rc."id", 'event_id', ev."id", 'type', ev."type", 'data', ev."metadata", 'created_at', rc."created_at", 'read_at', rc."read_at", 'tenant', ev."organization_id", 'actor_id', ev."actor_user_id", 'subject_type', ev."subject_type", 'subject_id', ev."subject_id", 'subject_label', ev."subject_label", 'summary', ev."summary", 'action_path', ev."action_path", 'actions', ev."actions", 'priority', ev."priority", 'resolved_at', rc."resolved_at", 'resolution', rc."resolution") as item
-      from "centrakit"."notification_recipients" rc
-      join "centrakit"."notification_events" ev on ev."id" = rc."event_id"
+      from "large_app"."notification_recipients" rc
+      join "large_app"."notification_events" ev on ev."id" = rc."event_id"
       where $q$ || v_where || $q$
       order by $q$ || v_order || $q$
       offset $13
@@ -673,8 +673,8 @@ begin
     notification_page.exclude_types, notification_page.subject_ids,
     greatest(coalesce(notification_page.skip, 0), 0), v_limit;
   execute $q$select count(*) from (
-    select 1 from "centrakit"."notification_recipients" rc
-    join "centrakit"."notification_events" ev on ev."id" = rc."event_id"
+    select 1 from "large_app"."notification_recipients" rc
+    join "large_app"."notification_events" ev on ev."id" = rc."event_id"
     where $q$ || v_where || case when v_args_cap is null then '' else format(' limit %s', greatest(v_args_cap, 1)) end || $q$
   ) c$q$
   into v_total
@@ -705,7 +705,7 @@ as $$
   select jsonb_build_object(
     'unread', (
       select count(*) from (
-        select 1 from "centrakit"."notification_recipients" rc
+        select 1 from "large_app"."notification_recipients" rc
         where rc."recipient_user_id" = auth.uid()
           and rc."read_at" is null
           and rc."dismissed_at" is null
@@ -722,8 +722,8 @@ as $$
     select count(*) as rows, count(distinct a.subject_key) as subjects
     from (
       select case when ev."subject_type" is not null and ev."subject_id" is not null then jsonb_build_array(ev."organization_id", ev."subject_type", ev."subject_id")::text else rc."id"::text end as subject_key
-      from "centrakit"."notification_recipients" rc
-      join "centrakit"."notification_events" ev on ev."id" = rc."event_id"
+      from "large_app"."notification_recipients" rc
+      join "large_app"."notification_events" ev on ev."id" = rc."event_id"
       where cardinality(coalesce(notification_counts.actionable, '{}')) > 0
         and rc."recipient_user_id" = auth.uid()
         and rc."dismissed_at" is null
@@ -742,8 +742,8 @@ security definer
 set search_path = ''
 as $$
   select jsonb_build_object('id', rc."id", 'event_id', ev."id", 'type', ev."type", 'data', ev."metadata", 'created_at', rc."created_at", 'read_at', rc."read_at", 'tenant', ev."organization_id", 'actor_id', ev."actor_user_id", 'subject_type', ev."subject_type", 'subject_id', ev."subject_id", 'subject_label', ev."subject_label", 'summary', ev."summary", 'action_path', ev."action_path", 'actions', ev."actions", 'priority', ev."priority", 'resolved_at', rc."resolved_at", 'resolution', rc."resolution")
-  from "centrakit"."notification_recipients" rc
-  join "centrakit"."notification_events" ev on ev."id" = rc."event_id"
+  from "large_app"."notification_recipients" rc
+  join "large_app"."notification_events" ev on ev."id" = rc."event_id"
   where rc."id" = get_notification.id
     and rc."recipient_user_id" = auth.uid()
 $$;
@@ -754,10 +754,10 @@ language sql
 security definer
 set search_path = ''
 as $$
-  select better_supabase.raise_actor_readonly() where not (centrakit.authz_actor_may_write());
+  select better_supabase.raise_actor_readonly() where not (large_app.authz_actor_may_write());
 
   with rc as (
-    update "centrakit"."notification_recipients" rc set "read_at" = null
+    update "large_app"."notification_recipients" rc set "read_at" = null
     where rc."recipient_user_id" = auth.uid()
       and rc."read_at" is not null
       and rc."dismissed_at" is null
@@ -770,7 +770,7 @@ as $$
     'items', coalesce(jsonb_agg(jsonb_build_object('id', rc."id", 'event_id', ev."id", 'type', ev."type", 'data', ev."metadata", 'created_at', rc."created_at", 'read_at', rc."read_at", 'tenant', ev."organization_id", 'actor_id', ev."actor_user_id", 'subject_type', ev."subject_type", 'subject_id', ev."subject_id", 'subject_label', ev."subject_label", 'summary', ev."summary", 'action_path', ev."action_path", 'actions', ev."actions", 'priority', ev."priority", 'resolved_at', rc."resolved_at", 'resolution', rc."resolution") order by rc."created_at" desc, rc."id" desc) filter (where rc."recipient_user_id" = auth.uid()), '[]')
   )
   from rc
-  join "centrakit"."notification_events" ev on ev."id" = rc."event_id"
+  join "large_app"."notification_events" ev on ev."id" = rc."event_id"
 $$;
 
 create or replace function "better_supabase"."mark_notifications_read"(ids uuid[] default null, tenant uuid default null)
@@ -779,17 +779,17 @@ language sql
 security definer
 set search_path = ''
 as $$
-  select better_supabase.raise_actor_readonly() where not (centrakit.authz_actor_may_write());
+  select better_supabase.raise_actor_readonly() where not (large_app.authz_actor_may_write());
 
   with rc as (
-    update "centrakit"."notification_recipients" rc set "read_at" = now()
+    update "large_app"."notification_recipients" rc set "read_at" = now()
     where rc."recipient_user_id" = auth.uid()
       and rc."read_at" is null
       and rc."dismissed_at" is null
       and rc."id" in (
         select picked from unnest(mark_notifications_read.ids) picked
         union all
-        select all_rc."id" from "centrakit"."notification_recipients" all_rc
+        select all_rc."id" from "large_app"."notification_recipients" all_rc
         where mark_notifications_read.ids is null and all_rc."recipient_user_id" = auth.uid() and all_rc."read_at" is null
       )
       and (mark_notifications_read.tenant is null or rc."organization_id" = mark_notifications_read.tenant)
@@ -800,7 +800,7 @@ as $$
     'items', coalesce(jsonb_agg(jsonb_build_object('id', rc."id", 'event_id', ev."id", 'type', ev."type", 'data', ev."metadata", 'created_at', rc."created_at", 'read_at', rc."read_at", 'tenant', ev."organization_id", 'actor_id', ev."actor_user_id", 'subject_type', ev."subject_type", 'subject_id', ev."subject_id", 'subject_label', ev."subject_label", 'summary', ev."summary", 'action_path', ev."action_path", 'actions', ev."actions", 'priority', ev."priority", 'resolved_at', rc."resolved_at", 'resolution', rc."resolution") order by rc."created_at" desc, rc."id" desc) filter (where rc."recipient_user_id" = auth.uid()), '[]')
   )
   from rc
-  join "centrakit"."notification_events" ev on ev."id" = rc."event_id"
+  join "large_app"."notification_events" ev on ev."id" = rc."event_id"
 $$;
 
 create or replace function "better_supabase"."dismiss_notifications"(ids uuid[])
@@ -809,10 +809,10 @@ language sql
 security definer
 set search_path = ''
 as $$
-  select better_supabase.raise_actor_readonly() where not (centrakit.authz_actor_may_write());
+  select better_supabase.raise_actor_readonly() where not (large_app.authz_actor_may_write());
 
   with rc as (
-    update "centrakit"."notification_recipients" rc
+    update "large_app"."notification_recipients" rc
     set "dismissed_at" = now(), "read_at" = coalesce(rc."read_at", now())
     where rc."recipient_user_id" = auth.uid()
       and rc."dismissed_at" is null
@@ -824,7 +824,7 @@ as $$
     'items', coalesce(jsonb_agg(jsonb_build_object('id', rc."id", 'event_id', ev."id", 'type', ev."type", 'data', ev."metadata", 'created_at', rc."created_at", 'read_at', rc."read_at", 'tenant', ev."organization_id", 'actor_id', ev."actor_user_id", 'subject_type', ev."subject_type", 'subject_id', ev."subject_id", 'subject_label', ev."subject_label", 'summary', ev."summary", 'action_path', ev."action_path", 'actions', ev."actions", 'priority', ev."priority", 'resolved_at', rc."resolved_at", 'resolution', rc."resolution") order by rc."created_at" desc, rc."id" desc) filter (where rc."recipient_user_id" = auth.uid()), '[]')
   )
   from rc
-  join "centrakit"."notification_events" ev on ev."id" = rc."event_id"
+  join "large_app"."notification_events" ev on ev."id" = rc."event_id"
 $$;
 
 -- Marks every recipient's notification of this type about this subject
@@ -840,7 +840,7 @@ as $$
 declare
   v_changed jsonb;
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) or coalesce(better_supabase.member_can(auth.uid(), resolve_notifications.tenant, 'notifications.send'), false)) then
@@ -850,9 +850,9 @@ begin
     raise exception 'resolution must be a JSON object' using errcode = '22023', hint = 'NOTIFICATION_RESOLUTION_INVALID';
   end if;
   with rc as (
-    update "centrakit"."notification_recipients" rc
+    update "large_app"."notification_recipients" rc
     set "resolved_at" = now(), "read_at" = coalesce(rc."read_at", now()), "resolution" = resolve_notifications.resolution
-    from "centrakit"."notification_events" ev
+    from "large_app"."notification_events" ev
     where ev."id" = rc."event_id"
       and ev."type" = resolve_notifications.type
       and ev."subject_type" = resolve_notifications.subject_type
@@ -867,7 +867,7 @@ begin
     'items', coalesce(jsonb_agg(jsonb_build_object('id', rc."id", 'event_id', ev."id", 'type', ev."type", 'data', ev."metadata", 'created_at', rc."created_at", 'read_at', rc."read_at", 'tenant', ev."organization_id", 'actor_id', ev."actor_user_id", 'subject_type', ev."subject_type", 'subject_id', ev."subject_id", 'subject_label', ev."subject_label", 'summary', ev."summary", 'action_path', ev."action_path", 'actions', ev."actions", 'priority', ev."priority", 'resolved_at', rc."resolved_at", 'resolution', rc."resolution") order by rc."created_at" desc, rc."id" desc) filter (where rc."recipient_user_id" = auth.uid()), '[]')
   )
   from rc
-  join "centrakit"."notification_events" ev on ev."id" = rc."event_id" into v_changed;
+  join "large_app"."notification_events" ev on ev."id" = rc."event_id" into v_changed;
   return v_changed;
 end;
 $$;
@@ -883,11 +883,11 @@ security definer
 set search_path = ''
 as $$
   select coalesce(jsonb_object_agg(pr."user_id"::text, jsonb_build_object('id', pr."user_id", 'username', pr."username", 'firstName', pr."first_name", 'lastName', pr."last_name", 'avatar', pr."avatar_path")), '{}')
-  from "centrakit"."profiles" pr
+  from "large_app"."profiles" pr
   where pr."user_id" = any(notification_actors.ids)
     and exists (
-      select 1 from "centrakit"."notification_recipients" rc
-      join "centrakit"."notification_events" ev on ev."id" = rc."event_id"
+      select 1 from "large_app"."notification_recipients" rc
+      join "large_app"."notification_events" ev on ev."id" = rc."event_id"
       where rc."recipient_user_id" = auth.uid() and ev."actor_user_id" = pr."user_id"
     )
 $$;
@@ -925,7 +925,7 @@ as $$
 declare
   v_user uuid := coalesce(set_notification_subscription.member, auth.uid());
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if v_user is distinct from auth.uid() and not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (
@@ -944,24 +944,24 @@ begin
   end if;
   if coalesce(set_notification_subscription.if_absent, false) then
     if set_notification_subscription.level is not null and not exists (
-      select 1 from "centrakit"."notification_subscriptions" s
+      select 1 from "large_app"."notification_subscriptions" s
       where s."user_id" = v_user
         and s."subject_type" = set_notification_subscription.subject_type
         and s."subject_id" = set_notification_subscription.subject_id
         and s."organization_id" is not distinct from set_notification_subscription.tenant
     ) then
-      insert into "centrakit"."notification_subscriptions" ("organization_id", "user_id", "subject_type", "subject_id", "level")
+      insert into "large_app"."notification_subscriptions" ("organization_id", "user_id", "subject_type", "subject_id", "level")
       values (set_notification_subscription.tenant, v_user, set_notification_subscription.subject_type, set_notification_subscription.subject_id, set_notification_subscription.level);
     end if;
     return;
   end if;
-  delete from "centrakit"."notification_subscriptions" s
+  delete from "large_app"."notification_subscriptions" s
   where s."user_id" = v_user
     and s."subject_type" = set_notification_subscription.subject_type
     and s."subject_id" = set_notification_subscription.subject_id
     and s."organization_id" is not distinct from set_notification_subscription.tenant;
   if set_notification_subscription.level is not null then
-    insert into "centrakit"."notification_subscriptions" ("organization_id", "user_id", "subject_type", "subject_id", "level")
+    insert into "large_app"."notification_subscriptions" ("organization_id", "user_id", "subject_type", "subject_id", "level")
     values (set_notification_subscription.tenant, v_user, set_notification_subscription.subject_type, set_notification_subscription.subject_id, set_notification_subscription.level);
   end if;
 end;
@@ -978,7 +978,7 @@ security definer
 set search_path = ''
 as $$
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if auth.uid() is null then
@@ -988,13 +988,13 @@ begin
     and not coalesce(better_supabase.member_can(auth.uid(), set_notification_preference.tenant, 'notifications.read'), false) then
     raise exception 'Not a member of this organization' using errcode = '42501', hint = 'NOTIFICATION_FORBIDDEN';
   end if;
-  delete from "centrakit"."notification_preferences" p
+  delete from "large_app"."notification_preferences" p
   where p."user_id" = auth.uid()
     and p."type" = set_notification_preference.type
     and p."channel" = set_notification_preference.channel
     and p."organization_id" is not distinct from set_notification_preference.tenant;
   if set_notification_preference.enabled is not null then
-    insert into "centrakit"."notification_preferences" ("user_id", "organization_id", "type", "channel", "enabled")
+    insert into "large_app"."notification_preferences" ("user_id", "organization_id", "type", "channel", "enabled")
     values (auth.uid(), set_notification_preference.tenant, set_notification_preference.type, set_notification_preference.channel, set_notification_preference.enabled);
   end if;
 end;
@@ -1016,7 +1016,7 @@ as $$
     'tenant', s."organization_id",
     'created_at', s."created_at"
   ) order by s."created_at" desc, s."id"), '[]')
-  from "centrakit"."notification_subscriptions" s
+  from "large_app"."notification_subscriptions" s
   where s."user_id" = auth.uid()
     and (list_notification_subscriptions.tenant is null or s."organization_id" = list_notification_subscriptions.tenant)
     and (list_notification_subscriptions.subject_type is null or s."subject_type" = list_notification_subscriptions.subject_type)
@@ -1039,7 +1039,7 @@ as $$
     'cadence', p."cadence",
     'tenant', p."organization_id"
   ) order by p."organization_id" nulls first, p."type", p."channel"), '[]')
-  from "centrakit"."notification_preferences" p
+  from "large_app"."notification_preferences" p
   where p."user_id" = auth.uid()
     and (list_notification_preferences.tenant is null or p."organization_id" is null or p."organization_id" = list_notification_preferences.tenant)
 $$;
@@ -1057,7 +1057,7 @@ declare
   claimed jsonb;
 begin
   with picked as (
-    select d."id" as id from "centrakit"."notification_deliveries" d
+    select d."id" as id from "large_app"."notification_deliveries" d
     where d."channel" = claim_notification_deliveries.channel
       and d."status" = 'pending'
       and (d."attempted_at" is null or d."attempted_at" < now() - claim_notification_deliveries.lease)
@@ -1065,7 +1065,7 @@ begin
     limit claim_notification_deliveries.max_items
     for update skip locked
   ), leased as (
-    update "centrakit"."notification_deliveries" d set "attempted_at" = now()
+    update "large_app"."notification_deliveries" d set "attempted_at" = now()
     from picked where d."id" = picked.id
     returning d.*
   )
@@ -1080,8 +1080,8 @@ begin
     'suppressed', s."reason"
   )), '[]') into claimed
   from leased l
-  join "centrakit"."notification_recipients" rc on rc."id" = l."recipient_id"
-  join "centrakit"."notification_events" ev on ev."id" = rc."event_id"
+  join "large_app"."notification_recipients" rc on rc."id" = l."recipient_id"
+  join "large_app"."notification_events" ev on ev."id" = rc."event_id"
   left join auth.users u on u.id = rc."recipient_user_id"
   left join "better_supabase"."notification_suppressions" s on s."channel" = l."channel" and s."address" = lower(u.email);
   return claimed;
@@ -1104,7 +1104,7 @@ begin
   if v_status is null or v_status not in ('sent', 'failed', 'skipped', 'pending') then
     raise exception 'status must be sent, failed, skipped or pending' using errcode = '22023', hint = 'NOTIFICATION_STATUS_UNKNOWN';
   end if;
-  update "centrakit"."notification_deliveries" d
+  update "large_app"."notification_deliveries" d
   set "status" = v_status,
     "provider" = coalesce(complete_notification_delivery.provider, d."provider"),
     "provider_message_id" = coalesce(complete_notification_delivery.provider_message_id, d."provider_message_id"),
@@ -1131,7 +1131,7 @@ security definer
 set search_path = ''
 as $$
   select coalesce((
-    select p."cadence" from "centrakit"."notification_preferences" p
+    select p."cadence" from "large_app"."notification_preferences" p
     where p."user_id" = notification_cadence.member
       and p."channel" = notification_cadence.channel
       and (p."type" = notification_cadence.type or p."type" = '*')
@@ -1152,7 +1152,7 @@ security definer
 set search_path = ''
 as $$
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if auth.uid() is null then
@@ -1161,12 +1161,12 @@ begin
   if set_notification_cadence.cadence is null or set_notification_cadence.cadence not in ('immediate', 'daily', 'weekly', 'off') then
     raise exception 'cadence must be immediate, daily, weekly or off' using errcode = '22023', hint = 'NOTIFICATION_CADENCE_UNKNOWN';
   end if;
-  update "centrakit"."notification_preferences" x set "cadence" = set_notification_cadence.cadence
+  update "large_app"."notification_preferences" x set "cadence" = set_notification_cadence.cadence
   where x."user_id" = auth.uid() and x."type" = set_notification_cadence.type
     and x."channel" = set_notification_cadence.channel
     and x."organization_id" is not distinct from set_notification_cadence.tenant;
   if not found then
-    insert into "centrakit"."notification_preferences" ("user_id", "organization_id", "type", "channel", "cadence")
+    insert into "large_app"."notification_preferences" ("user_id", "organization_id", "type", "channel", "cadence")
     values (auth.uid(), set_notification_cadence.tenant, set_notification_cadence.type, set_notification_cadence.channel, set_notification_cadence.cadence);
   end if;
 end;
@@ -1193,9 +1193,9 @@ begin
   for v_group in
     select rc."recipient_user_id" as member, ev."organization_id" as tenant, d."channel" as channel,
       min(case "better_supabase"."notification_cadence"(rc."recipient_user_id", ev."organization_id", ev."type", d."channel") when 'weekly' then 'weekly' else 'daily' end) as cadence
-    from "centrakit"."notification_deliveries" d
-    join "centrakit"."notification_recipients" rc on rc."id" = d."recipient_id"
-    join "centrakit"."notification_events" ev on ev."id" = rc."event_id"
+    from "large_app"."notification_deliveries" d
+    join "large_app"."notification_recipients" rc on rc."id" = d."recipient_id"
+    join "large_app"."notification_events" ev on ev."id" = rc."event_id"
     where d."status" = 'held'
       and d."created_at" <= now() - case "better_supabase"."notification_cadence"(rc."recipient_user_id", ev."organization_id", ev."type", d."channel") when 'weekly' then interval '7 days' else interval '1 day' end
     group by 1, 2, 3
@@ -1203,9 +1203,9 @@ begin
   loop
     select coalesce(array_agg(d."id"), '{}') into v_ids
     from (
-      select d."id" from "centrakit"."notification_deliveries" d
-      join "centrakit"."notification_recipients" rc on rc."id" = d."recipient_id"
-      join "centrakit"."notification_events" ev on ev."id" = rc."event_id"
+      select d."id" from "large_app"."notification_deliveries" d
+      join "large_app"."notification_recipients" rc on rc."id" = d."recipient_id"
+      join "large_app"."notification_events" ev on ev."id" = rc."event_id"
       where d."status" = 'held' and d."channel" = v_group.channel
         and rc."recipient_user_id" = v_group.member and ev."organization_id" is not distinct from v_group.tenant
       for update of d skip locked
@@ -1216,11 +1216,11 @@ begin
     insert into "better_supabase"."notification_digests" ("user_id", "tenant_id", "channel", "cadence", "items", "item_count")
     select v_group.member, v_group.tenant, v_group.channel, v_group.cadence,
       coalesce(jsonb_agg(jsonb_build_object('id', rc."id", 'event_id', ev."id", 'type', ev."type", 'data', ev."metadata", 'created_at', rc."created_at", 'read_at', rc."read_at", 'tenant', ev."organization_id", 'actor_id', ev."actor_user_id", 'subject_type', ev."subject_type", 'subject_id', ev."subject_id", 'subject_label', ev."subject_label", 'summary', ev."summary", 'action_path', ev."action_path", 'actions', ev."actions", 'priority', ev."priority", 'resolved_at', rc."resolved_at", 'resolution', rc."resolution") order by rc."created_at", rc."id"), '[]'), count(*)
-    from "centrakit"."notification_deliveries" d
-    join "centrakit"."notification_recipients" rc on rc."id" = d."recipient_id"
-    join "centrakit"."notification_events" ev on ev."id" = rc."event_id"
+    from "large_app"."notification_deliveries" d
+    join "large_app"."notification_recipients" rc on rc."id" = d."recipient_id"
+    join "large_app"."notification_events" ev on ev."id" = rc."event_id"
     where d."id" = any(v_ids);
-    update "centrakit"."notification_deliveries" d set "status" = 'digested' where d."id" = any(v_ids);
+    update "large_app"."notification_deliveries" d set "status" = 'digested' where d."id" = any(v_ids);
     get diagnostics v_count = row_count;
     v_digests := v_digests + 1;
     v_items := v_items + v_count;
@@ -1418,9 +1418,9 @@ begin
     coalesce(ev."subject_type", 'notification'),
     coalesce(ev."subject_id", ev."id"::text)
   into v_delivery, v_channel, v_user, v_event, v_type, v_tenant, v_subject_type, v_subject_id
-  from "centrakit"."notification_deliveries" d
-  join "centrakit"."notification_recipients" rc on rc."id" = d."recipient_id"
-  join "centrakit"."notification_events" ev on ev."id" = rc."event_id"
+  from "large_app"."notification_deliveries" d
+  join "large_app"."notification_recipients" rc on rc."id" = d."recipient_id"
+  join "large_app"."notification_events" ev on ev."id" = rc."event_id"
   where d."provider_message_id" = record_delivery_event.provider_message_id
     and (record_delivery_event.provider is null or d."provider" = record_delivery_event.provider)
   order by d."created_at" desc
@@ -1433,7 +1433,7 @@ begin
   on conflict ("provider_event_id") do nothing
   returning "id" into v_row;
   if v_row is not null then
-    update "centrakit"."notification_deliveries" d
+    update "large_app"."notification_deliveries" d
     set "provider_status" = v_kind, "provider_status_at" = v_at
     where d."id" = v_delivery
       and coalesce(array_position(array['delayed', 'delivered', 'opened', 'clicked', 'bounced', 'complained']::text[], d."provider_status"), 0) <= array_position(array['delayed', 'delivered', 'opened', 'clicked', 'bounced', 'complained']::text[], v_kind);
@@ -1474,7 +1474,7 @@ begin
     'subject_type', v_subject_type,
     'subject_id', v_subject_id,
     'kind', v_kind,
-    'provider_status', (select d."provider_status" from "centrakit"."notification_deliveries" d where d."id" = v_delivery),
+    'provider_status', (select d."provider_status" from "large_app"."notification_deliveries" d where d."id" = v_delivery),
     'recorded', v_row is not null
   );
 end;
@@ -1504,9 +1504,9 @@ begin
         from "better_supabase"."notification_delivery_events" de where de."delivery_id" = d."id"
       )) as item,
         d."created_at" as created_at, d."id" as id
-      from "centrakit"."notification_deliveries" d
-      join "centrakit"."notification_recipients" rc on rc."id" = d."recipient_id"
-      join "centrakit"."notification_events" ev on ev."id" = rc."event_id"
+      from "large_app"."notification_deliveries" d
+      join "large_app"."notification_recipients" rc on rc."id" = d."recipient_id"
+      join "large_app"."notification_events" ev on ev."id" = rc."event_id"
       where ev."subject_type" = list_subject_deliveries.subject_type
         and ev."subject_id" = list_subject_deliveries.subject_id
         and (list_subject_deliveries.tenant is null or ev."organization_id" = list_subject_deliveries.tenant)
@@ -1529,9 +1529,9 @@ set search_path = ''
 as $$
 declare v_purged integer;
 begin
-  delete from "centrakit"."notification_events"
+  delete from "large_app"."notification_events"
   where "id" in (
-    select ev."id" from "centrakit"."notification_events" ev
+    select ev."id" from "large_app"."notification_events" ev
     where (ev."created_at" < now() - least(coalesce(older_than, '90 days'), "better_supabase"."retention_floor"('notifications'))
       and ev."created_at" < now() - coalesce("better_supabase"."retention_for_memo"('notifications', (ev."organization_id")::text), coalesce(older_than, '90 days'))
       and not "better_supabase"."is_held_memo"('notifications', (ev."organization_id")::text))
@@ -1564,9 +1564,9 @@ begin
 end;
 $$;
 revoke execute on function "better_supabase"."broadcast_notification"() from public, anon, authenticated;
-create trigger "bsb_notification_broadcast" after insert on "centrakit"."notification_recipients"
+create trigger "bsb_notification_broadcast" after insert on "large_app"."notification_recipients"
   for each row execute function "better_supabase"."broadcast_notification"();
-create trigger "bsb_notification_broadcast_update" after update of "read_at", "dismissed_at", "resolved_at" on "centrakit"."notification_recipients"
+create trigger "bsb_notification_broadcast_update" after update of "read_at", "dismissed_at", "resolved_at" on "large_app"."notification_recipients"
   for each row when (old."read_at" is distinct from new."read_at" or old."dismissed_at" is distinct from new."dismissed_at" or old."resolved_at" is distinct from new."resolved_at")
   execute function "better_supabase"."broadcast_notification"();
 create policy bsb_notifications_receive on realtime.messages
@@ -1586,18 +1586,18 @@ declare
   v_tenant text := old."organization_id"::text;
 begin
   if v_tenant is null then
-    delete from "centrakit"."notification_events" x where x."subject_type" = v_type and x."subject_id" = v_id;
-    delete from "centrakit"."notification_subscriptions" x where x."subject_type" = v_type and x."subject_id" = v_id;
+    delete from "large_app"."notification_events" x where x."subject_type" = v_type and x."subject_id" = v_id;
+    delete from "large_app"."notification_subscriptions" x where x."subject_type" = v_type and x."subject_id" = v_id;
   else
-    delete from "centrakit"."notification_events" x where x."organization_id" = v_tenant::uuid and x."subject_type" = v_type and x."subject_id" = v_id;
-    delete from "centrakit"."notification_subscriptions" x where x."organization_id" = v_tenant::uuid and x."subject_type" = v_type and x."subject_id" = v_id;
+    delete from "large_app"."notification_events" x where x."organization_id" = v_tenant::uuid and x."subject_type" = v_type and x."subject_id" = v_id;
+    delete from "large_app"."notification_subscriptions" x where x."organization_id" = v_tenant::uuid and x."subject_type" = v_type and x."subject_id" = v_id;
   end if;
   return null;
 end;
 $$;
 revoke execute on function "better_supabase"."notifications_subject_deleted_file_node"() from public, anon, authenticated;
 create trigger "bsb_notifications_file_node_cascade"
-  after delete on "centrakit"."file_node"
+  after delete on "large_app"."file_node"
   for each row execute function "better_supabase"."notifications_subject_deleted_file_node"();
 
 create or replace function "better_supabase"."notifications_subject_deleted_task"()
@@ -1612,18 +1612,18 @@ declare
   v_tenant text := old."organization_id"::text;
 begin
   if v_tenant is null then
-    delete from "centrakit"."notification_events" x where x."subject_type" = v_type and x."subject_id" = v_id;
-    delete from "centrakit"."notification_subscriptions" x where x."subject_type" = v_type and x."subject_id" = v_id;
+    delete from "large_app"."notification_events" x where x."subject_type" = v_type and x."subject_id" = v_id;
+    delete from "large_app"."notification_subscriptions" x where x."subject_type" = v_type and x."subject_id" = v_id;
   else
-    delete from "centrakit"."notification_events" x where x."organization_id" = v_tenant::uuid and x."subject_type" = v_type and x."subject_id" = v_id;
-    delete from "centrakit"."notification_subscriptions" x where x."organization_id" = v_tenant::uuid and x."subject_type" = v_type and x."subject_id" = v_id;
+    delete from "large_app"."notification_events" x where x."organization_id" = v_tenant::uuid and x."subject_type" = v_type and x."subject_id" = v_id;
+    delete from "large_app"."notification_subscriptions" x where x."organization_id" = v_tenant::uuid and x."subject_type" = v_type and x."subject_id" = v_id;
   end if;
   return null;
 end;
 $$;
 revoke execute on function "better_supabase"."notifications_subject_deleted_task"() from public, anon, authenticated;
 create trigger "bsb_notifications_task_cascade"
-  after delete on "centrakit"."tasks"
+  after delete on "large_app"."tasks"
   for each row execute function "better_supabase"."notifications_subject_deleted_task"();
 
 create or replace function "better_supabase"."notifications_subject_deleted_project"()
@@ -1638,18 +1638,18 @@ declare
   v_tenant text := old."organization_id"::text;
 begin
   if v_tenant is null then
-    delete from "centrakit"."notification_events" x where x."subject_type" = v_type and x."subject_id" = v_id;
-    delete from "centrakit"."notification_subscriptions" x where x."subject_type" = v_type and x."subject_id" = v_id;
+    delete from "large_app"."notification_events" x where x."subject_type" = v_type and x."subject_id" = v_id;
+    delete from "large_app"."notification_subscriptions" x where x."subject_type" = v_type and x."subject_id" = v_id;
   else
-    delete from "centrakit"."notification_events" x where x."organization_id" = v_tenant::uuid and x."subject_type" = v_type and x."subject_id" = v_id;
-    delete from "centrakit"."notification_subscriptions" x where x."organization_id" = v_tenant::uuid and x."subject_type" = v_type and x."subject_id" = v_id;
+    delete from "large_app"."notification_events" x where x."organization_id" = v_tenant::uuid and x."subject_type" = v_type and x."subject_id" = v_id;
+    delete from "large_app"."notification_subscriptions" x where x."organization_id" = v_tenant::uuid and x."subject_type" = v_type and x."subject_id" = v_id;
   end if;
   return null;
 end;
 $$;
 revoke execute on function "better_supabase"."notifications_subject_deleted_project"() from public, anon, authenticated;
 create trigger "bsb_notifications_project_cascade"
-  after delete on "centrakit"."projects"
+  after delete on "large_app"."projects"
   for each row execute function "better_supabase"."notifications_subject_deleted_project"();
 
 create or replace function "better_supabase"."notifications_subject_deleted_customer"()
@@ -1664,53 +1664,53 @@ declare
   v_tenant text := old."organization_id"::text;
 begin
   if v_tenant is null then
-    delete from "centrakit"."notification_events" x where x."subject_type" = v_type and x."subject_id" = v_id;
-    delete from "centrakit"."notification_subscriptions" x where x."subject_type" = v_type and x."subject_id" = v_id;
+    delete from "large_app"."notification_events" x where x."subject_type" = v_type and x."subject_id" = v_id;
+    delete from "large_app"."notification_subscriptions" x where x."subject_type" = v_type and x."subject_id" = v_id;
   else
-    delete from "centrakit"."notification_events" x where x."organization_id" = v_tenant::uuid and x."subject_type" = v_type and x."subject_id" = v_id;
-    delete from "centrakit"."notification_subscriptions" x where x."organization_id" = v_tenant::uuid and x."subject_type" = v_type and x."subject_id" = v_id;
+    delete from "large_app"."notification_events" x where x."organization_id" = v_tenant::uuid and x."subject_type" = v_type and x."subject_id" = v_id;
+    delete from "large_app"."notification_subscriptions" x where x."organization_id" = v_tenant::uuid and x."subject_type" = v_type and x."subject_id" = v_id;
   end if;
   return null;
 end;
 $$;
 revoke execute on function "better_supabase"."notifications_subject_deleted_customer"() from public, anon, authenticated;
 create trigger "bsb_notifications_customer_cascade"
-  after delete on "centrakit"."customers"
+  after delete on "large_app"."customers"
   for each row execute function "better_supabase"."notifications_subject_deleted_customer"();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "centrakit"."notification_events" as restrictive
+create policy bsb_tenant_scope_select on "large_app"."notification_events" as restrictive
   for select to public
   using (
     "organization_id" = any(array(select better_supabase.member_organization_ids()))
     or (exists (
-    select 1 from "centrakit"."notification_recipients" r
-    where r."event_id" = "centrakit"."notification_events"."id"
+    select 1 from "large_app"."notification_recipients" r
+    where r."event_id" = "large_app"."notification_events"."id"
       and r."recipient_user_id" = (select auth.uid())
   ))
   );
-create policy bsb_tenant_scope_insert on "centrakit"."notification_events" as restrictive
+create policy bsb_tenant_scope_insert on "large_app"."notification_events" as restrictive
   for insert to public
   with check ("organization_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "centrakit"."notification_events" as restrictive
+create policy bsb_tenant_scope_update on "large_app"."notification_events" as restrictive
   for update to public
   using ("organization_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("organization_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "centrakit"."notification_events" as restrictive
+create policy bsb_tenant_scope_delete on "large_app"."notification_events" as restrictive
   for delete to public
   using ("organization_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "centrakit"."notification_recipients" as restrictive
+create policy bsb_tenant_scope_select on "large_app"."notification_recipients" as restrictive
   for select to public
   using (
     "organization_id" = any(array(select better_supabase.member_organization_ids()))
     or ("recipient_user_id" = (select auth.uid()))
   );
-create policy bsb_tenant_scope_insert on "centrakit"."notification_recipients" as restrictive
+create policy bsb_tenant_scope_insert on "large_app"."notification_recipients" as restrictive
   for insert to public
   with check ("organization_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "centrakit"."notification_recipients" as restrictive
+create policy bsb_tenant_scope_update on "large_app"."notification_recipients" as restrictive
   for update to public
   using (
     "organization_id" = any(array(select better_supabase.member_organization_ids()))
@@ -1720,27 +1720,27 @@ create policy bsb_tenant_scope_update on "centrakit"."notification_recipients" a
     "organization_id" = any(array(select better_supabase.member_organization_ids()))
     or ("recipient_user_id" = (select auth.uid()))
   );
-create policy bsb_tenant_scope_delete on "centrakit"."notification_recipients" as restrictive
+create policy bsb_tenant_scope_delete on "large_app"."notification_recipients" as restrictive
   for delete to public
   using ("organization_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "centrakit"."notification_deliveries" as restrictive
+create policy bsb_tenant_scope_select on "large_app"."notification_deliveries" as restrictive
   for select to public
   using (
     "organization_id" = any(array(select better_supabase.member_organization_ids()))
     or (exists (
-    select 1 from "centrakit"."notification_recipients" r
-    where r."id" = "centrakit"."notification_deliveries"."recipient_id"
+    select 1 from "large_app"."notification_recipients" r
+    where r."id" = "large_app"."notification_deliveries"."recipient_id"
       and r."recipient_user_id" = (select auth.uid())
   ))
   );
-create policy bsb_tenant_scope_insert on "centrakit"."notification_deliveries" as restrictive
+create policy bsb_tenant_scope_insert on "large_app"."notification_deliveries" as restrictive
   for insert to public
   with check ("organization_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "centrakit"."notification_deliveries" as restrictive
+create policy bsb_tenant_scope_update on "large_app"."notification_deliveries" as restrictive
   for update to public
   using ("organization_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("organization_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "centrakit"."notification_deliveries" as restrictive
+create policy bsb_tenant_scope_delete on "large_app"."notification_deliveries" as restrictive
   for delete to public
   using ("organization_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."notification_delivery_events" as restrictive
@@ -1748,8 +1748,8 @@ create policy bsb_tenant_scope_select on "better_supabase"."notification_deliver
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or (exists (
-    select 1 from "centrakit"."notification_deliveries" d
-    join "centrakit"."notification_recipients" r on r."id" = d."recipient_id"
+    select 1 from "large_app"."notification_deliveries" d
+    join "large_app"."notification_recipients" r on r."id" = d."recipient_id"
     where d."id" = "better_supabase"."notification_delivery_events"."delivery_id"
       and r."recipient_user_id" = (select auth.uid())
   ))
@@ -1764,19 +1764,19 @@ create policy bsb_tenant_scope_update on "better_supabase"."notification_deliver
 create policy bsb_tenant_scope_delete on "better_supabase"."notification_delivery_events" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "centrakit"."notification_subscriptions" as restrictive
+create policy bsb_tenant_scope_select on "large_app"."notification_subscriptions" as restrictive
   for select to public
   using (
     "organization_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
-create policy bsb_tenant_scope_insert on "centrakit"."notification_subscriptions" as restrictive
+create policy bsb_tenant_scope_insert on "large_app"."notification_subscriptions" as restrictive
   for insert to public
   with check (
     "organization_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()) and ("organization_id" is null or "organization_id" = any(array(select better_supabase.tenant_ids_with('notifications.read')))))
   );
-create policy bsb_tenant_scope_update on "centrakit"."notification_subscriptions" as restrictive
+create policy bsb_tenant_scope_update on "large_app"."notification_subscriptions" as restrictive
   for update to public
   using (
     "organization_id" = any(array(select better_supabase.member_organization_ids()))
@@ -1786,25 +1786,25 @@ create policy bsb_tenant_scope_update on "centrakit"."notification_subscriptions
     "organization_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()) and ("organization_id" is null or "organization_id" = any(array(select better_supabase.tenant_ids_with('notifications.read')))))
   );
-create policy bsb_tenant_scope_delete on "centrakit"."notification_subscriptions" as restrictive
+create policy bsb_tenant_scope_delete on "large_app"."notification_subscriptions" as restrictive
   for delete to public
   using (
     "organization_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
-create policy bsb_tenant_scope_select on "centrakit"."notification_preferences" as restrictive
+create policy bsb_tenant_scope_select on "large_app"."notification_preferences" as restrictive
   for select to public
   using (
     "organization_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
-create policy bsb_tenant_scope_insert on "centrakit"."notification_preferences" as restrictive
+create policy bsb_tenant_scope_insert on "large_app"."notification_preferences" as restrictive
   for insert to public
   with check (
     "organization_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()) and ("organization_id" is null or "organization_id" = any(array(select better_supabase.tenant_ids_with('notifications.read')))))
   );
-create policy bsb_tenant_scope_update on "centrakit"."notification_preferences" as restrictive
+create policy bsb_tenant_scope_update on "large_app"."notification_preferences" as restrictive
   for update to public
   using (
     "organization_id" = any(array(select better_supabase.member_organization_ids()))
@@ -1814,7 +1814,7 @@ create policy bsb_tenant_scope_update on "centrakit"."notification_preferences" 
     "organization_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()) and ("organization_id" is null or "organization_id" = any(array(select better_supabase.tenant_ids_with('notifications.read')))))
   );
-create policy bsb_tenant_scope_delete on "centrakit"."notification_preferences" as restrictive
+create policy bsb_tenant_scope_delete on "large_app"."notification_preferences" as restrictive
   for delete to public
   using (
     "organization_id" = any(array(select better_supabase.member_organization_ids()))
@@ -1823,8 +1823,8 @@ create policy bsb_tenant_scope_delete on "centrakit"."notification_preferences" 
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
-create index if not exists "notification_events_tenant_idx" on "centrakit"."notification_events" ("organization_id");
-create index if not exists "notification_recipients_tenant_idx" on "centrakit"."notification_recipients" ("organization_id");
-create index if not exists "notification_deliveries_tenant_idx" on "centrakit"."notification_deliveries" ("organization_id");
+create index if not exists "notification_events_tenant_idx" on "large_app"."notification_events" ("organization_id");
+create index if not exists "notification_recipients_tenant_idx" on "large_app"."notification_recipients" ("organization_id");
+create index if not exists "notification_deliveries_tenant_idx" on "large_app"."notification_deliveries" ("organization_id");
 create index "notification_delivery_events_tenant_idx" on "better_supabase"."notification_delivery_events" ("tenant_id");
-create index if not exists "notification_preferences_tenant_idx" on "centrakit"."notification_preferences" ("organization_id");
+create index if not exists "notification_preferences_tenant_idx" on "large_app"."notification_preferences" ("organization_id");

@@ -1,6 +1,6 @@
 -- better-supabase module: numbering
 -- @bsb-block numbering@1 managed
--- @bsb-hash sha256:909483a27951d29b05fb0538d9d387bd7a42db6bd2f4309e032052bf108dbaf5
+-- @bsb-hash sha256:d15c45ae569b6d786e84d327b5802e5356aa427401ba76dbdb9f623d1b9407f6
 -- Gapless numbers per tenant, entity and period. next_number locks the row in the caller's transaction, and a trigger fills the document column so a separate round trip cannot open a gap.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8,10 +8,10 @@
 -- Gapless numbers. next_number locks the sequence row inside the caller's
 -- transaction, so a rollback releases the number. Clients get a number
 -- only through a trigger: the function is service-only.
--- centrakit.organization_number_sequences is the app's table, and it has every column this block needs.
-alter table "centrakit"."organization_number_sequences" enable row level security;
-grant all on "centrakit"."organization_number_sequences" to service_role;
-create unique index if not exists number_sequences_series_key on "centrakit"."organization_number_sequences" ("tenant_id", "entity", "scope", "period");
+-- large_app.organization_number_sequences is the app's table, and it has every column this block needs.
+alter table "large_app"."organization_number_sequences" enable row level security;
+grant all on "large_app"."organization_number_sequences" to service_role;
+create unique index if not exists number_sequences_series_key on "large_app"."organization_number_sequences" ("tenant_id", "entity", "scope", "period");
 
 create or replace function better_supabase.format_assigned_number(template text, n bigint, at timestamptz)
 returns text
@@ -123,7 +123,7 @@ declare
   v_period text;
   v_n bigint;
 begin
-  if not ((centrakit.authz_actor_may_write())) then
+  if not ((large_app.authz_actor_may_write())) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   v_period := '';
@@ -139,10 +139,10 @@ begin
     end if;
   end;
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(next_number.tenant::text || ':' || p_entity || ':' || coalesce(p_scope, '') || ':' || v_period, 0));
-  insert into "centrakit"."organization_number_sequences" ("tenant_id", "entity", "scope", "period", "last_number")
-  values (next_number.tenant, better_supabase.as_column_type(p_entity, (null::"centrakit"."organization_number_sequences")."entity"), coalesce(p_scope, ''), v_period, 1)
+  insert into "large_app"."organization_number_sequences" ("tenant_id", "entity", "scope", "period", "last_number")
+  values (next_number.tenant, better_supabase.as_column_type(p_entity, (null::"large_app"."organization_number_sequences")."entity"), coalesce(p_scope, ''), v_period, 1)
   on conflict ("tenant_id", "entity", "scope", "period")
-  do update set "last_number" = "centrakit"."organization_number_sequences"."last_number" + 1, "updated_at" = now()
+  do update set "last_number" = "large_app"."organization_number_sequences"."last_number" + 1, "updated_at" = now()
   returning "last_number" into v_n;
   perform "better_supabase".emit_event('number.assigned', jsonb_build_object('organizationId', next_number.tenant, 'entity', p_entity, 'period', v_period, 'number', v_n), 'number-sequences/' || p_entity, (next_number.tenant)::text, null, 'domain');
   perform better_supabase.audit_event(
@@ -224,10 +224,10 @@ begin
   end if;
   v_n := v_parts[1]::bigint;
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_tenant::text || ':' || p_entity || ':' || coalesce(p_scope, '') || ':' || v_period, 0));
-  insert into "centrakit"."organization_number_sequences" ("tenant_id", "entity", "scope", "period", "last_number")
-  values (p_tenant, better_supabase.as_column_type(p_entity, (null::"centrakit"."organization_number_sequences")."entity"), coalesce(p_scope, ''), v_period, v_n)
+  insert into "large_app"."organization_number_sequences" ("tenant_id", "entity", "scope", "period", "last_number")
+  values (p_tenant, better_supabase.as_column_type(p_entity, (null::"large_app"."organization_number_sequences")."entity"), coalesce(p_scope, ''), v_period, v_n)
   on conflict ("tenant_id", "entity", "scope", "period")
-  do update set "last_number" = greatest("centrakit"."organization_number_sequences"."last_number", excluded."last_number"), "updated_at" = now();
+  do update set "last_number" = greatest("large_app"."organization_number_sequences"."last_number", excluded."last_number"), "updated_at" = now();
   return v_n;
 end;
 $$;
@@ -313,9 +313,9 @@ begin
     raise exception 'unknown number sequence' using errcode = '22023', hint = 'NUMBER_ENTITY_UNKNOWN';
   end if;
   select s."last_number" into v_last
-  from "centrakit"."organization_number_sequences" s
+  from "large_app"."organization_number_sequences" s
   where s."tenant_id" = p_tenant
-    and s."entity" = better_supabase.as_column_type(p_entity, (null::"centrakit"."organization_number_sequences")."entity")
+    and s."entity" = better_supabase.as_column_type(p_entity, (null::"large_app"."organization_number_sequences")."entity")
     and s."scope" = coalesce(p_scope, '')
     and s."period" = v_period;
   return better_supabase.format_assigned_number(v_format, coalesce(v_last, 0) + 1, p_at);
@@ -342,7 +342,7 @@ declare
   v_count integer;
   v_bad jsonb := '[]'::jsonb;
 begin
-  if not ((centrakit.authz_actor_may_write())) then
+  if not ((large_app.authz_actor_may_write())) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if p_entity is not null and not (false) then
@@ -350,7 +350,7 @@ begin
   end if;
 
   if better_supabase.import_run() is not null and jsonb_array_length(v_bad) > 0 then
-    update "centrakit"."import_runs" r
+    update "large_app"."import_runs" r
     set "errors" = r."errors" || (
       select jsonb_agg(jsonb_build_object('entity', b ->> 'entity', 'key', b ->> 'number', 'code', 'NUMBER_FORMAT_MISMATCH', 'severity', 'warning', 'message', 'the number does not match the current format of ' || (b ->> 'entity')))
       from jsonb_array_elements(v_bad) b

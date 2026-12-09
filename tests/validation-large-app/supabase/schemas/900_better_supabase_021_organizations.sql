@@ -1,20 +1,20 @@
 -- better-supabase module: organizations
 -- @bsb-block organizations@1 managed
--- @bsb-hash sha256:89fb211d07c0f83e4e1298f49ea7a12579b7c418a017356b0c266ab0663a01c0
+-- @bsb-hash sha256:e24232272718a41d229d2918b4ca7c82d259b929f2d19718109a1c45a897cc9a
 -- create_organization(attrs) with slug rules and an after-create hook, a deferred owner check, an assignment ceiling, and member functions (role change, remove, leave, transfer ownership) on the access contract.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
--- centrakit.organizations is the app's table, and it has every column this block needs.
-create unique index if not exists organizations_slug_idx on "centrakit"."organizations" (lower("slug"::text));
-alter table "centrakit"."organizations" add column if not exists "updated_at" timestamptz not null default now();
-create trigger bsb_updated_at before update on "centrakit"."organizations"
+-- large_app.organizations is the app's table, and it has every column this block needs.
+create unique index if not exists organizations_slug_idx on "large_app"."organizations" (lower("slug"::text));
+alter table "large_app"."organizations" add column if not exists "updated_at" timestamptz not null default now();
+create trigger bsb_updated_at before update on "large_app"."organizations"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-alter table "centrakit"."organizations" enable row level security;
-grant select on "centrakit"."organizations" to authenticated;
-grant all on "centrakit"."organizations" to service_role;
-create policy bsb_organizations_select on "centrakit"."organizations"
+alter table "large_app"."organizations" enable row level security;
+grant select on "large_app"."organizations" to authenticated;
+grant all on "large_app"."organizations" to service_role;
+create policy bsb_organizations_select on "large_app"."organizations"
   for select to authenticated
   using ("id" = any(array(select better_supabase.member_organization_ids())));
 
@@ -33,7 +33,7 @@ as $$
     when length(value) < 2 or length(value) > 48 or value !~ '^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$' then 'invalid'
     when lower(value) = any (array['app', 'admin']::text[]) then 'reserved'
     when exists (
-      select 1 from "centrakit"."organizations" o
+      select 1 from "large_app"."organizations" o
       where lower(o."slug"::text) = lower(value)
         and o."id" is distinct from except_organization
     ) then 'taken'
@@ -59,7 +59,7 @@ declare
   extra_columns text;
   extra_values text;
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if owner is null then
@@ -75,7 +75,7 @@ begin
     else null;
   end case;
   declare
-    v_hook regprocedure := to_regprocedure('"centrakit"."before_organization_create"(jsonb, uuid)');
+    v_hook regprocedure := to_regprocedure('"large_app"."before_organization_create"(jsonb, uuid)');
   begin
     if v_hook is not null then
       execute format('select %s($1::jsonb, $2::uuid)', v_hook::oid::regproc)
@@ -87,15 +87,15 @@ begin
   from unnest(array['website', 'logo_path', 'default_currency']) c
   where attrs ? c;
   execute format(
-    'insert into "centrakit"."organizations" ("name", "slug"%s) select r."name", r."slug"%s from jsonb_populate_record(null::"centrakit"."organizations", $1) r returning "id"',
+    'insert into "large_app"."organizations" ("name", "slug"%s) select r."name", r."slug"%s from jsonb_populate_record(null::"large_app"."organizations", $1) r returning "id"',
     extra_columns,
     extra_values
   ) into organization using attrs, owner;
-  insert into "centrakit"."organization_users" ("organization_id", "user_id", "role_id")
-  values (organization, owner, (select r."id" from "centrakit"."roles" r where (r."id"::text = ('owner')::text or r."key"::text = ('owner')::text) and (r.scope = 'organization') order by (r."id"::text = ('owner')::text) desc limit 1));
+  insert into "large_app"."organization_users" ("organization_id", "user_id", "role_id")
+  values (organization, owner, (select r."id" from "large_app"."roles" r where (r."id"::text = ('owner')::text or r."key"::text = ('owner')::text) and (r.scope = 'organization') order by (r."id"::text = ('owner')::text) desc limit 1));
   perform "better_supabase"."seed_tenant_defaults"(organization);
   declare
-    v_hook regprocedure := to_regprocedure('"centrakit"."seed_organization"(uuid, uuid)');
+    v_hook regprocedure := to_regprocedure('"large_app"."seed_organization"(uuid, uuid)');
   begin
     if v_hook is not null then
       execute format('select %s($1::uuid, $2::uuid)', v_hook::oid::regproc)
@@ -124,7 +124,7 @@ set search_path = ''
 as $$
 #variable_conflict use_variable
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not coalesce(better_supabase.member_can(auth.uid(), organization, 'organization.update'), false) then
@@ -139,26 +139,26 @@ begin
     end case;
   end if;
   declare
-    v_hook regprocedure := to_regprocedure('"centrakit"."before_organization_update"(uuid, jsonb)');
+    v_hook regprocedure := to_regprocedure('"large_app"."before_organization_update"(uuid, jsonb)');
   begin
     if v_hook is not null then
       execute format('select %s($1::uuid, $2::jsonb)', v_hook::oid::regproc)
         using organization, attrs;
     end if;
   end;
-  update "centrakit"."organizations" o
+  update "large_app"."organizations" o
   set "name" = case when attrs ? 'name' then r."name" else o."name" end,
     "slug" = case when attrs ? 'slug' then r."slug" else o."slug" end,
     "website" = case when attrs ? 'website' then r."website" else o."website" end,
     "logo_path" = case when attrs ? 'logo_path' then r."logo_path" else o."logo_path" end,
     "default_currency" = case when attrs ? 'default_currency' then r."default_currency" else o."default_currency" end
-  from jsonb_populate_record(null::"centrakit"."organizations", attrs) r
+  from jsonb_populate_record(null::"large_app"."organizations", attrs) r
   where o."id" = organization;
   if not found then
     raise exception 'No organization %', organization using errcode = 'P0002', hint = 'ORGANIZATION_NOT_FOUND';
   end if;
   declare
-    v_hook regprocedure := to_regprocedure('"centrakit"."after_organization_update"(uuid, jsonb)');
+    v_hook regprocedure := to_regprocedure('"large_app"."after_organization_update"(uuid, jsonb)');
   begin
     if v_hook is not null then
       execute format('select %s($1::uuid, $2::jsonb)', v_hook::oid::regproc)
@@ -207,9 +207,9 @@ as $$
 begin
   -- The row lock serializes concurrent demotions and leaves, so two
   -- transactions can't each remove a different last owner.
-  perform 1 from "centrakit"."organizations" o where o."id" = old."organization_id" for update;
+  perform 1 from "large_app"."organizations" o where o."id" = old."organization_id" for update;
   if found and not exists (
-      select 1 from "centrakit"."organization_users" m where m."organization_id" = old."organization_id" and (select r."key"::text from "centrakit"."roles" r where r."id"::text = (m."role_id")::text) = 'owner'
+      select 1 from "large_app"."organization_users" m where m."organization_id" = old."organization_id" and (select r."key"::text from "large_app"."roles" r where r."id"::text = (m."role_id")::text) = 'owner'
     ) then
     raise exception 'An organization needs an owner' using errcode = '23514', hint = 'ORGANIZATION_OWNER_REQUIRED';
   end if;
@@ -217,7 +217,7 @@ begin
 end;
 $$;
 revoke execute on function "better_supabase"."ensure_organization_owner"() from public, anon, authenticated;
-create constraint trigger "bsb_organization_owner" after update of "role_id", "organization_id" or delete on "centrakit"."organization_users"
+create constraint trigger "bsb_organization_owner" after update of "role_id", "organization_id" or delete on "large_app"."organization_users"
   deferrable initially deferred
   for each row execute function "better_supabase"."ensure_organization_owner"();
 
@@ -240,8 +240,8 @@ begin
   if target_member = auth.uid() then
     raise exception 'You cannot change your own role' using errcode = '42501', hint = 'ORGANIZATION_SELF_ROLE';
   end if;
-  if not better_supabase.can_assign(target_tenant, (select r."key"::text from "centrakit"."roles" r where r."id"::text = (target_role)::text))
-    or (previous_tenant is not null and not better_supabase.can_assign(previous_tenant, (select r."key"::text from "centrakit"."roles" r where r."id"::text = (previous_role)::text))) then
+  if not better_supabase.can_assign(target_tenant, (select r."key"::text from "large_app"."roles" r where r."id"::text = (target_role)::text))
+    or (previous_tenant is not null and not better_supabase.can_assign(previous_tenant, (select r."key"::text from "large_app"."roles" r where r."id"::text = (previous_role)::text))) then
     raise exception 'That role is above your own' using errcode = '42501', hint = 'ORGANIZATION_ROLE_CEILING';
   end if;
 end;
@@ -275,9 +275,9 @@ begin
   return new;
 end;
 $$;
-create trigger "bsb_organization_role_guard" before insert or update on "centrakit"."organization_users"
+create trigger "bsb_organization_role_guard" before insert or update on "large_app"."organization_users"
   for each row execute function "better_supabase"."guard_membership"();
-comment on trigger "bsb_organization_role_guard" on "centrakit"."organization_users" is 'better-supabase:guards("organization_id", "user_id", "role_id")';
+comment on trigger "bsb_organization_role_guard" on "large_app"."organization_users" is 'better-supabase:guards("organization_id", "user_id", "role_id")';
 revoke execute on function "better_supabase"."guard_membership"() from public, anon, authenticated;
 -- The identity checks run in the trigger above; the separate trigger is only
 -- for assignmentGuard "external".
@@ -297,20 +297,20 @@ declare
   previous text;
   previous_assignable text;
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.member_can(auth.uid(), organization, 'members.update_role'), false)) then
     raise exception 'Not allowed to change roles' using errcode = '42501', hint = 'ORGANIZATION_FORBIDDEN';
   end if;
-  if not (exists (select 1 from "centrakit"."organizations" o where o."id" = organization and o."disabled_at" is null) and not better_supabase.tenant_disabled(organization)) then
+  if not (exists (select 1 from "large_app"."organizations" o where o."id" = organization and o."disabled_at" is null) and not better_supabase.tenant_disabled(organization)) then
     raise exception 'The organization is unavailable' using errcode = '42501', hint = 'ORGANIZATION_DISABLED';
   end if;
-  if not ((select r."id" from "centrakit"."roles" r where (r."id"::text = (role)::text or r."key"::text = (role)::text) and (r.scope = 'organization') order by (r."id"::text = (role)::text) desc limit 1) is not null) then
+  if not ((select r."id" from "large_app"."roles" r where (r."id"::text = (role)::text or r."key"::text = (role)::text) and (r.scope = 'organization') order by (r."id"::text = (role)::text) desc limit 1) is not null) then
     raise exception 'Unknown role %', role using errcode = '22023', hint = 'ORGANIZATION_ROLE_UNKNOWN';
   end if;
-  select (select r."key"::text from "centrakit"."roles" r where r."id"::text = (m."role_id")::text), (select r."key"::text from "centrakit"."roles" r where r."id"::text = (m."role_id")::text) into previous, previous_assignable
-  from "centrakit"."organization_users" m where m."organization_id" = organization and m."user_id" = member;
+  select (select r."key"::text from "large_app"."roles" r where r."id"::text = (m."role_id")::text), (select r."key"::text from "large_app"."roles" r where r."id"::text = (m."role_id")::text) into previous, previous_assignable
+  from "large_app"."organization_users" m where m."organization_id" = organization and m."user_id" = member;
   if not found then
     raise exception 'Not a member' using errcode = 'P0002', hint = 'ORGANIZATION_NOT_MEMBER';
   end if;
@@ -320,13 +320,13 @@ begin
     raise exception 'You cannot change your own role' using errcode = '42501', hint = 'ORGANIZATION_SELF_ROLE';
   end if;
   if not better_supabase.can_assign(organization, previous_assignable)
-    or not better_supabase.can_assign(organization, (select r."key"::text from "centrakit"."roles" r where r."id"::text = (((select r."id" from "centrakit"."roles" r where (r."id"::text = (role)::text or r."key"::text = (role)::text) and (r.scope = 'organization') order by (r."id"::text = (role)::text) desc limit 1)))::text)) then
+    or not better_supabase.can_assign(organization, (select r."key"::text from "large_app"."roles" r where r."id"::text = (((select r."id" from "large_app"."roles" r where (r."id"::text = (role)::text or r."key"::text = (role)::text) and (r.scope = 'organization') order by (r."id"::text = (role)::text) desc limit 1)))::text)) then
     raise exception 'That role is above your own' using errcode = '42501', hint = 'ORGANIZATION_ROLE_CEILING';
   end if;
-  update "centrakit"."organization_users" set "role_id" = (select r."id" from "centrakit"."roles" r where (r."id"::text = (role)::text or r."key"::text = (role)::text) and (r.scope = 'organization') order by (r."id"::text = (role)::text) desc limit 1)
+  update "large_app"."organization_users" set "role_id" = (select r."id" from "large_app"."roles" r where (r."id"::text = (role)::text or r."key"::text = (role)::text) and (r.scope = 'organization') order by (r."id"::text = (role)::text) desc limit 1)
   where "organization_id" = organization and "user_id" = member;
   declare
-    v_hook regprocedure := to_regprocedure('"centrakit"."after_member_change"(uuid, uuid, text)');
+    v_hook regprocedure := to_regprocedure('"large_app"."after_member_change"(uuid, uuid, text)');
   begin
     if v_hook is not null then
       execute format('select %s($1::uuid, $2::uuid, $3::text)', v_hook::oid::regproc)
@@ -356,7 +356,7 @@ as $$
 declare
   current_role_value text;
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if member = auth.uid() then
@@ -365,16 +365,16 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.member_can(auth.uid(), organization, 'members.remove'), false)) then
     raise exception 'Not allowed to remove members' using errcode = '42501', hint = 'ORGANIZATION_FORBIDDEN';
   end if;
-  select (select r."key"::text from "centrakit"."roles" r where r."id"::text = (m."role_id")::text) into current_role_value from "centrakit"."organization_users" m where m."organization_id" = organization and m."user_id" = member;
+  select (select r."key"::text from "large_app"."roles" r where r."id"::text = (m."role_id")::text) into current_role_value from "large_app"."organization_users" m where m."organization_id" = organization and m."user_id" = member;
   if not found then
     raise exception 'Not a member' using errcode = 'P0002', hint = 'ORGANIZATION_NOT_MEMBER';
   end if;
   if not better_supabase.can_assign(organization, current_role_value) then
     raise exception 'That member''s role is above your own' using errcode = '42501', hint = 'ORGANIZATION_ROLE_CEILING';
   end if;
-  delete from "centrakit"."organization_users" where "organization_id" = organization and "user_id" = member;
+  delete from "large_app"."organization_users" where "organization_id" = organization and "user_id" = member;
   declare
-    v_hook regprocedure := to_regprocedure('"centrakit"."after_member_change"(uuid, uuid, text)');
+    v_hook regprocedure := to_regprocedure('"large_app"."after_member_change"(uuid, uuid, text)');
   begin
     if v_hook is not null then
       execute format('select %s($1::uuid, $2::uuid, $3::text)', v_hook::oid::regproc)
@@ -404,15 +404,15 @@ as $$
 declare
   me uuid := auth.uid();
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  delete from "centrakit"."organization_users" where "organization_id" = organization and "user_id" = me;
+  delete from "large_app"."organization_users" where "organization_id" = organization and "user_id" = me;
   if not found then
     raise exception 'Not a member' using errcode = 'P0002', hint = 'ORGANIZATION_NOT_MEMBER';
   end if;
   declare
-    v_hook regprocedure := to_regprocedure('"centrakit"."after_member_change"(uuid, uuid, text)');
+    v_hook regprocedure := to_regprocedure('"large_app"."after_member_change"(uuid, uuid, text)');
   begin
     if v_hook is not null then
       execute format('select %s($1::uuid, $2::uuid, $3::text)', v_hook::oid::regproc)
@@ -458,20 +458,20 @@ begin
   if v_member is null then
     raise exception 'Only the member or the service role can read this' using errcode = '42501', hint = 'ORGANIZATION_FORBIDDEN';
   end if;
-  if not v_all and (case when organization is null then not exists (select 1 from "centrakit"."organization_users" m
+  if not v_all and (case when organization is null then not exists (select 1 from "large_app"."organization_users" m
     where m."user_id" = v_member
       and coalesce(better_supabase.member_can(auth.uid(), m."organization_id", 'members.remove'), false)) else not coalesce(better_supabase.member_can(auth.uid(), organization, 'members.remove'), false) end) then
     raise exception 'Not allowed to read this member''s organizations' using errcode = '42501', hint = 'ORGANIZATION_FORBIDDEN';
   end if;
   v_ids := coalesce((
     select array_agg(m."organization_id" order by m."organization_id")
-    from "centrakit"."organization_users" m
-    where m."user_id" = v_member and (select r."key"::text from "centrakit"."roles" r where r."id"::text = (m."role_id")::text) = 'owner'
+    from "large_app"."organization_users" m
+    where m."user_id" = v_member and (select r."key"::text from "large_app"."roles" r where r."id"::text = (m."role_id")::text) = 'owner'
       and (organization is null or m."organization_id" = organization)
-      and exists (select 1 from "centrakit"."organizations" o where o."id" = m."organization_id")
+      and exists (select 1 from "large_app"."organizations" o where o."id" = m."organization_id")
       and not exists (
-        select 1 from "centrakit"."organization_users" y
-        where y."organization_id" = m."organization_id" and y."user_id" <> v_member and (select r."key"::text from "centrakit"."roles" r where r."id"::text = (y."role_id")::text) = 'owner'
+        select 1 from "large_app"."organization_users" y
+        where y."organization_id" = m."organization_id" and y."user_id" <> v_member and (select r."key"::text from "large_app"."roles" r where r."id"::text = (y."role_id")::text) = 'owner'
       )
   ), '{}');
   if not v_all and exists (
@@ -496,7 +496,7 @@ as $$
 declare
   me uuid := auth.uid();
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.member_can(auth.uid(), organization, 'organization.transfer_ownership'), false)) then
@@ -505,17 +505,17 @@ begin
   -- Only an owner hands ownership on, so the permission alone can't make its
   -- holder an owner.
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not exists (
-    select 1 from "centrakit"."organization_users" m where m."organization_id" = organization and m."user_id" = me and (select r."key"::text from "centrakit"."roles" r where r."id"::text = (m."role_id")::text) = 'owner'
+    select 1 from "large_app"."organization_users" m where m."organization_id" = organization and m."user_id" = me and (select r."key"::text from "large_app"."roles" r where r."id"::text = (m."role_id")::text) = 'owner'
   ) then
     raise exception 'Only an owner can transfer ownership' using errcode = '42501', hint = 'ORGANIZATION_FORBIDDEN';
   end if;
-  if not (exists (select 1 from "centrakit"."organizations" o where o."id" = organization and o."disabled_at" is null) and not better_supabase.tenant_disabled(organization)) then
+  if not (exists (select 1 from "large_app"."organizations" o where o."id" = organization and o."disabled_at" is null) and not better_supabase.tenant_disabled(organization)) then
     raise exception 'The organization is unavailable' using errcode = '42501', hint = 'ORGANIZATION_DISABLED';
   end if;
-  if not ((select r."id" from "centrakit"."roles" r where (r."id"::text = (former_role)::text or r."key"::text = (former_role)::text) and (r.scope = 'organization') order by (r."id"::text = (former_role)::text) desc limit 1) is not null) then
+  if not ((select r."id" from "large_app"."roles" r where (r."id"::text = (former_role)::text or r."key"::text = (former_role)::text) and (r.scope = 'organization') order by (r."id"::text = (former_role)::text) desc limit 1) is not null) then
     raise exception 'Unknown role %', former_role using errcode = '22023', hint = 'ORGANIZATION_ROLE_UNKNOWN';
   end if;
-  if not exists (select 1 from "centrakit"."organization_users" m where m."organization_id" = organization and m."user_id" = new_owner) then
+  if not exists (select 1 from "large_app"."organization_users" m where m."organization_id" = organization and m."user_id" = new_owner) then
     raise exception 'The new owner must be a member' using errcode = 'P0002', hint = 'ORGANIZATION_NOT_MEMBER';
   end if;
   if better_supabase.user_disabled(new_owner) then
@@ -523,15 +523,15 @@ begin
   end if;
   -- One statement for both rows, so a statement-level guard on the number of
   -- owners sees the transfer as a whole.
-  update "centrakit"."organization_users" m set "role_id" = case
-      when m."user_id" = new_owner then (select r."id" from "centrakit"."roles" r where (r."id"::text = ('owner')::text or r."key"::text = ('owner')::text) and (r.scope = 'organization') order by (r."id"::text = ('owner')::text) desc limit 1)
-      else (select r."id" from "centrakit"."roles" r where (r."id"::text = (former_role)::text or r."key"::text = (former_role)::text) and (r.scope = 'organization') order by (r."id"::text = (former_role)::text) desc limit 1)
+  update "large_app"."organization_users" m set "role_id" = case
+      when m."user_id" = new_owner then (select r."id" from "large_app"."roles" r where (r."id"::text = ('owner')::text or r."key"::text = ('owner')::text) and (r.scope = 'organization') order by (r."id"::text = ('owner')::text) desc limit 1)
+      else (select r."id" from "large_app"."roles" r where (r."id"::text = (former_role)::text or r."key"::text = (former_role)::text) and (r.scope = 'organization') order by (r."id"::text = (former_role)::text) desc limit 1)
     end
   where m."organization_id" = organization
     and (m."user_id" = new_owner
-      or (me is not null and me <> new_owner and m."user_id" = me and (select r."key"::text from "centrakit"."roles" r where r."id"::text = (m."role_id")::text) = 'owner'));
+      or (me is not null and me <> new_owner and m."user_id" = me and (select r."key"::text from "large_app"."roles" r where r."id"::text = (m."role_id")::text) = 'owner'));
   declare
-    v_hook regprocedure := to_regprocedure('"centrakit"."after_member_change"(uuid, uuid, text)');
+    v_hook regprocedure := to_regprocedure('"large_app"."after_member_change"(uuid, uuid, text)');
   begin
     if v_hook is not null then
       execute format('select %s($1::uuid, $2::uuid, $3::text)', v_hook::oid::regproc)
@@ -561,10 +561,10 @@ set search_path = ''
 as $$
 #variable_conflict use_variable
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  update "centrakit"."organization_users" set "last_used_at" = now()
+  update "large_app"."organization_users" set "last_used_at" = now()
   where "organization_id" = organization and "user_id" = auth.uid();
   return found;
 end;
@@ -616,17 +616,17 @@ as $$
 declare
   me uuid := auth.uid();
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  if me is null or not exists (select 1 from "centrakit"."organization_users" m where m."organization_id" = organization and m."user_id" = me) then
+  if me is null or not exists (select 1 from "large_app"."organization_users" m where m."organization_id" = organization and m."user_id" = me) then
     raise exception 'Not a member' using errcode = 'P0002', hint = 'ORGANIZATION_NOT_MEMBER';
   end if;
-  if not (exists (select 1 from "centrakit"."organizations" o where o."id" = organization and o."disabled_at" is null) and not better_supabase.tenant_disabled(organization)) then
+  if not (exists (select 1 from "large_app"."organizations" o where o."id" = organization and o."disabled_at" is null) and not better_supabase.tenant_disabled(organization)) then
     raise exception 'The organization is unavailable' using errcode = '42501', hint = 'ORGANIZATION_DISABLED';
   end if;
-  update "centrakit"."profiles" set "active_organization_id" = organization where "user_id" = me;
-  update "centrakit"."organization_users" set "last_used_at" = now() where "organization_id" = organization and "user_id" = me;
+  update "large_app"."profiles" set "active_organization_id" = organization where "user_id" = me;
+  update "large_app"."organization_users" set "last_used_at" = now() where "organization_id" = organization and "user_id" = me;
   perform "better_supabase".emit_event('organization.switched', jsonb_build_object('organizationId', organization::text, 'userId', me), 'organizations/' || organization::text, (organization)::text, null, 'domain');
   return jsonb_build_object('organization_id', organization, 'refresh', false);
 end;
@@ -645,8 +645,8 @@ security definer
 set search_path = ''
 as $$
   select o."id", o."name", o."slug", m."role_id"::text, jsonb_build_object('website', o."website", 'logo_path', o."logo_path", 'default_currency', o."default_currency")
-  from "centrakit"."organization_users" m
-  join "centrakit"."organizations" o on o."id" = m."organization_id"
+  from "large_app"."organization_users" m
+  join "large_app"."organizations" o on o."id" = m."organization_id"
   where m."user_id" = (select auth.uid()) and o."disabled_at" is null
     and not better_supabase.tenant_disabled(o."id")
   order by o."name"
@@ -664,7 +664,7 @@ begin
   end if;
   return query
   select m."user_id", m."role_id"::text
-  from "centrakit"."organization_users" m
+  from "large_app"."organization_users" m
   where m."organization_id" = organization
   order by m."user_id";
 end;
@@ -710,7 +710,7 @@ begin
     end if;
     with s as (
       select (case v_facet when 'role' then (m."role_id"::text)::text end) as v
-      from "centrakit"."organization_users" m
+      from "large_app"."organization_users" m
       where m."organization_id" = page_organization_members.tenant
         and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or m."role_id"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
       limit v_total_cap + 1
@@ -725,7 +725,7 @@ begin
   end if;
   if v_count then
     select count(*) into v_total from (
-      select 1 from "centrakit"."organization_users" m
+      select 1 from "large_app"."organization_users" m
       where m."organization_id" = page_organization_members.tenant
         and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or m."role_id"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
       limit v_total_cap + 1
@@ -749,7 +749,7 @@ begin
   from (
     select row_number() over () as n, jsonb_build_object('user_id', m."user_id", 'role', m."role_id"::text) as j, jsonb_build_array((m."role_id"::text)::text, (m."user_id")::text) as k
     from (
-      select * from "centrakit"."organization_users" m
+      select * from "large_app"."organization_users" m
       where m."organization_id" = page_organization_members.tenant
         and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or m."role_id"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
         and (v_after is null or (m."role_id"::text, m."user_id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
@@ -768,7 +768,7 @@ begin
   from (
     select row_number() over () as n, jsonb_build_object('user_id', m."user_id", 'role', m."role_id"::text) as j, jsonb_build_array((m."role_id"::text)::text, (m."user_id")::text) as k
     from (
-      select * from "centrakit"."organization_users" m
+      select * from "large_app"."organization_users" m
       where m."organization_id" = page_organization_members.tenant
         and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or m."role_id"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
         and (v_after is null or (m."role_id"::text <= (v_after ->> 0)::text and ((m."role_id"::text < (v_after ->> 0)::text) or (m."role_id"::text = (v_after ->> 0)::text and m."user_id" > (v_after ->> 1)::uuid))))
@@ -787,7 +787,7 @@ begin
   from (
     select row_number() over () as n, jsonb_build_object('user_id', m."user_id", 'role', m."role_id"::text) as j, jsonb_build_array((m."role_id"::text)::text, (m."user_id")::text) as k
     from (
-      select * from "centrakit"."organization_users" m
+      select * from "large_app"."organization_users" m
       where m."organization_id" = page_organization_members.tenant
         and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or m."role_id"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
         and (v_after is null or (m."role_id"::text, m."user_id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
@@ -806,7 +806,7 @@ begin
   from (
     select row_number() over () as n, jsonb_build_object('user_id', m."user_id", 'role', m."role_id"::text) as j, jsonb_build_array((m."role_id"::text)::text, (m."user_id")::text) as k
     from (
-      select * from "centrakit"."organization_users" m
+      select * from "large_app"."organization_users" m
       where m."organization_id" = page_organization_members.tenant
         and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or m."role_id"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
         and (v_after is null or (m."role_id"::text <= (v_after ->> 0)::text and ((m."role_id"::text < (v_after ->> 0)::text) or (m."role_id"::text = (v_after ->> 0)::text and m."user_id" > (v_after ->> 1)::uuid))))
@@ -825,7 +825,7 @@ begin
   from (
     select row_number() over () as n, jsonb_build_object('user_id', m."user_id", 'role', m."role_id"::text) as j, jsonb_build_array((m."user_id")::text) as k
     from (
-      select * from "centrakit"."organization_users" m
+      select * from "large_app"."organization_users" m
       where m."organization_id" = page_organization_members.tenant
         and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or m."role_id"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
         and (v_after is null or (m."user_id") > ((v_after ->> 0)::uuid))
@@ -844,7 +844,7 @@ begin
   from (
     select row_number() over () as n, jsonb_build_object('user_id', m."user_id", 'role', m."role_id"::text) as j, jsonb_build_array((m."user_id")::text) as k
     from (
-      select * from "centrakit"."organization_users" m
+      select * from "large_app"."organization_users" m
       where m."organization_id" = page_organization_members.tenant
         and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or m."role_id"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
         and (v_after is null or (m."user_id") < ((v_after ->> 0)::uuid))
@@ -858,7 +858,7 @@ begin
   end if;
   if coalesce((v_filters ->> 'total')::boolean, false) then
     select count(*) into v_total from (
-      select 1 from "centrakit"."organization_users" m
+      select 1 from "large_app"."organization_users" m
       where m."organization_id" = page_organization_members.tenant
         and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or m."role_id"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
       limit v_total_cap + 1
@@ -888,7 +888,7 @@ begin
   end if;
   return query
   select i."id", i."email", i."role_id"::text, i."expires_at"
-  from "centrakit"."organization_invitations" i
+  from "large_app"."organization_invitations" i
   where i."organization_id" = organization and i."accepted_at" is null and i."declined_at" is null and i."expires_at" >= now()
   order by i."expires_at" desc;
 end;
@@ -936,7 +936,7 @@ begin
     end if;
     with s as (
       select (case v_facet when 'role' then (i."role_id"::text)::text end) as v
-      from "centrakit"."organization_invitations" i
+      from "large_app"."organization_invitations" i
       where i."organization_id" = page_organization_invitations.tenant
         and i."accepted_at" is null and i."declined_at" is null
         and i."expires_at" >= now()
@@ -954,7 +954,7 @@ begin
   end if;
   if v_count then
     select count(*) into v_total from (
-      select 1 from "centrakit"."organization_invitations" i
+      select 1 from "large_app"."organization_invitations" i
       where i."organization_id" = page_organization_invitations.tenant
         and i."accepted_at" is null and i."declined_at" is null
         and i."expires_at" >= now()
@@ -981,7 +981,7 @@ begin
   from (
     select row_number() over () as n, jsonb_build_object('id', i."id", 'email', i."email", 'role', i."role_id"::text, 'expiresAt', i."expires_at") as j, jsonb_build_array((coalesce(i."expires_at", 'infinity'::timestamptz))::text, (i."id")::text) as k
     from (
-      select * from "centrakit"."organization_invitations" i
+      select * from "large_app"."organization_invitations" i
       where i."organization_id" = page_organization_invitations.tenant
         and i."accepted_at" is null and i."declined_at" is null
         and i."expires_at" >= now()
@@ -1003,7 +1003,7 @@ begin
   from (
     select row_number() over () as n, jsonb_build_object('id', i."id", 'email', i."email", 'role', i."role_id"::text, 'expiresAt', i."expires_at") as j, jsonb_build_array((coalesce(i."expires_at", 'infinity'::timestamptz))::text, (i."id")::text) as k
     from (
-      select * from "centrakit"."organization_invitations" i
+      select * from "large_app"."organization_invitations" i
       where i."organization_id" = page_organization_invitations.tenant
         and i."accepted_at" is null and i."declined_at" is null
         and i."expires_at" >= now()
@@ -1025,7 +1025,7 @@ begin
   from (
     select row_number() over () as n, jsonb_build_object('id', i."id", 'email', i."email", 'role', i."role_id"::text, 'expiresAt', i."expires_at") as j, jsonb_build_array((coalesce(i."expires_at", 'infinity'::timestamptz))::text, (i."id")::text) as k
     from (
-      select * from "centrakit"."organization_invitations" i
+      select * from "large_app"."organization_invitations" i
       where i."organization_id" = page_organization_invitations.tenant
         and i."accepted_at" is null and i."declined_at" is null
         and i."expires_at" >= now()
@@ -1047,7 +1047,7 @@ begin
   from (
     select row_number() over () as n, jsonb_build_object('id', i."id", 'email', i."email", 'role', i."role_id"::text, 'expiresAt', i."expires_at") as j, jsonb_build_array((coalesce(i."expires_at", 'infinity'::timestamptz))::text, (i."id")::text) as k
     from (
-      select * from "centrakit"."organization_invitations" i
+      select * from "large_app"."organization_invitations" i
       where i."organization_id" = page_organization_invitations.tenant
         and i."accepted_at" is null and i."declined_at" is null
         and i."expires_at" >= now()
@@ -1069,7 +1069,7 @@ begin
   from (
     select row_number() over () as n, jsonb_build_object('id', i."id", 'email', i."email", 'role', i."role_id"::text, 'expiresAt', i."expires_at") as j, jsonb_build_array((lower(i."email"))::text, (i."id")::text) as k
     from (
-      select * from "centrakit"."organization_invitations" i
+      select * from "large_app"."organization_invitations" i
       where i."organization_id" = page_organization_invitations.tenant
         and i."accepted_at" is null and i."declined_at" is null
         and i."expires_at" >= now()
@@ -1091,7 +1091,7 @@ begin
   from (
     select row_number() over () as n, jsonb_build_object('id', i."id", 'email', i."email", 'role', i."role_id"::text, 'expiresAt', i."expires_at") as j, jsonb_build_array((lower(i."email"))::text, (i."id")::text) as k
     from (
-      select * from "centrakit"."organization_invitations" i
+      select * from "large_app"."organization_invitations" i
       where i."organization_id" = page_organization_invitations.tenant
         and i."accepted_at" is null and i."declined_at" is null
         and i."expires_at" >= now()
@@ -1108,7 +1108,7 @@ begin
   end if;
   if coalesce((v_filters ->> 'total')::boolean, false) then
     select count(*) into v_total from (
-      select 1 from "centrakit"."organization_invitations" i
+      select 1 from "large_app"."organization_invitations" i
       where i."organization_id" = page_organization_invitations.tenant
         and i."accepted_at" is null and i."declined_at" is null
         and i."expires_at" >= now()

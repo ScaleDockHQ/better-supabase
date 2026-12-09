@@ -73,36 +73,36 @@ describe.skipIf(!live)(
 
         expect(
           await s.value<boolean>(
-            "centrakit.authz_can_in('members.invite', $1)",
+            "large_app.authz_can_in('members.invite', $1)",
             [organization],
           ),
         ).toBe(true);
         expect(
           await s.value<boolean>(
-            "centrakit.authz_can_in('members.invite', gen_random_uuid())",
+            "large_app.authz_can_in('members.invite', gen_random_uuid())",
           ),
         ).toBe(false);
         expect(
           await s.value<boolean>(
-            "centrakit.authz_is_approver('x', 'leave', $1, $2, null)",
+            "large_app.authz_is_approver('x', 'leave', $1, $2, null)",
             [organization, USERS.member],
           ),
         ).toBe(true);
         expect(
           await s.value<boolean>(
-            "centrakit.authz_is_approver('x', 'leave', $1, $2, null)",
+            "large_app.authz_is_approver('x', 'leave', $1, $2, null)",
             [organization, USERS.owner],
           ),
         ).toBe(false);
         expect(
           await s.value<boolean>(
-            "$1::uuid in (select centrakit.authz_approver_for(gen_random_uuid(), 'leave'))",
+            "$1::uuid in (select large_app.authz_approver_for(gen_random_uuid(), 'leave'))",
             [USERS.owner],
           ),
         ).toBe(true);
         expect(
           await s.value<number>(
-            "(select count(*)::int from centrakit.authz_managed_users())",
+            "(select count(*)::int from large_app.authz_managed_users())",
           ),
         ).toBe(0);
 
@@ -110,7 +110,7 @@ describe.skipIf(!live)(
 
         expect(
           await s.value<boolean>(
-            "centrakit.authz_can_in('members.invite', $1)",
+            "large_app.authz_can_in('members.invite', $1)",
             [organization],
           ),
         ).toBe(false);

@@ -1,11 +1,11 @@
 -- better-supabase module: incoming-webhooks
 -- @bsb-block incoming-webhooks@5 managed
--- @bsb-hash sha256:7035958545fdfb365a75ef4832004fc5c7c4ad02b69fe695198fd9a77a6a3b4f
+-- @bsb-hash sha256:bc22d21dfccc0007e1b74479c941db3d72655202cce1390db2c3c46a8d0294cc
 -- Per-tenant trigger URLs with a hashed token, optional Standard Webhooks or HMAC verification, a body size limit, receive counters and the last status; deliveries go to the webhook inbox with the endpoint's tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
--- Trigger URLs over the app's table "centrakit"."inbound_webhooks" (the app's table): the app owns its
+-- Trigger URLs over the app's table "large_app"."inbound_webhooks" (the app's table): the app owns its
 -- columns, indexes, grants and policies. Only the token's hash is kept.
 -- Deleting an endpoint (or its tenant or subject) deletes its Vault secret.
 create or replace function "better_supabase"."drop_incoming_webhook_secret"()
@@ -20,7 +20,7 @@ begin
 end;
 $$;
 revoke execute on function "better_supabase"."drop_incoming_webhook_secret"() from public, anon, authenticated;
-create trigger "bsb_incoming_webhook_vault" after delete on "centrakit"."inbound_webhooks"
+create trigger "bsb_incoming_webhook_vault" after delete on "large_app"."inbound_webhooks"
   for each row when (old."vault_secret_id" is not null) execute function "better_supabase"."drop_incoming_webhook_secret"();
 
 create or replace function "better_supabase"."incoming_webhook_tenant_ids"()
@@ -76,7 +76,7 @@ as $$
       'created_by', e."created_by",
       'created_at', e."created_at"
     ) as item, row_number() over (order by case when list_incoming_webhooks.newest_first then e."created_at" end desc, case when list_incoming_webhooks.newest_first then e."id" end desc, e."created_at", e."id") as n
-    from "centrakit"."inbound_webhooks" e
+    from "large_app"."inbound_webhooks" e
     where e."organization_id" = list_incoming_webhooks.tenant
     and list_incoming_webhooks.subject_type is null and list_incoming_webhooks.subject_id is null
     order by case when list_incoming_webhooks.newest_first then e."created_at" end desc, case when list_incoming_webhooks.newest_first then e."id" end desc, e."created_at", e."id"
@@ -111,9 +111,9 @@ declare
     when 'hmac-sha256' then encode(extensions.gen_random_bytes(32), 'hex')
     when 'shared-secret' then encode(extensions.gen_random_bytes(32), 'hex')
   end;
-  created "centrakit"."inbound_webhooks";
+  created "large_app"."inbound_webhooks";
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.member_can(auth.uid(), tenant, 'webhook.manage'), false)) then
@@ -131,7 +131,7 @@ begin
   if subject_type is not null and not (true) then
     raise exception 'No such subject in this tenant' using errcode = '22023', hint = 'INCOMING_WEBHOOK_SUBJECT_INVALID';
   end if;
-  insert into "centrakit"."inbound_webhooks" ("id", "organization_id", "name", "token_digest", "verification", "vault_secret_id", "signature_header", "settings", "created_by")
+  insert into "large_app"."inbound_webhooks" ("id", "organization_id", "name", "token_digest", "verification", "vault_secret_id", "signature_header", "settings", "created_by")
   values (v_id,
     tenant,
     name,
@@ -171,13 +171,13 @@ as $$
 declare
   token text := encode(extensions.gen_random_bytes(24), 'hex');
   v_secret text;
-  updated "centrakit"."inbound_webhooks";
-  previous "centrakit"."inbound_webhooks";
+  updated "large_app"."inbound_webhooks";
+  previous "large_app"."inbound_webhooks";
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  select * into previous from "centrakit"."inbound_webhooks" e where e."id" = endpoint for update;
+  select * into previous from "large_app"."inbound_webhooks" e where e."id" = endpoint for update;
   if previous."id" is null or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.member_can(auth.uid(), previous."organization_id", 'webhook.manage'), false)) then
     raise exception 'No incoming webhook %', endpoint using errcode = 'P0002', hint = 'INCOMING_WEBHOOK_NOT_FOUND';
   end if;
@@ -188,7 +188,7 @@ begin
     when 'shared-secret' then encode(extensions.gen_random_bytes(32), 'hex')
   end;
   end if;
-  update "centrakit"."inbound_webhooks" e set "token_digest" = encode(extensions.digest(token, 'sha256'), 'hex'),
+  update "large_app"."inbound_webhooks" e set "token_digest" = encode(extensions.digest(token, 'sha256'), 'hex'),
     "vault_secret_id" = case when rotate_secret then case when v_secret is null then null else vault.create_secret(v_secret, 'webhook-in:' || e."id"::text || ':' || gen_random_uuid()::text, 'better-supabase incoming webhook secret') end else e."vault_secret_id" end
   where e."id" = endpoint
   returning * into updated;
@@ -216,15 +216,15 @@ set search_path = ''
 as $$
 #variable_conflict use_variable
 declare
-  previous "centrakit"."inbound_webhooks";
-  updated "centrakit"."inbound_webhooks";
+  previous "large_app"."inbound_webhooks";
+  updated "large_app"."inbound_webhooks";
   v_secret text;
   v_keep boolean := coalesce(grace > interval '0', false);
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  select * into previous from "centrakit"."inbound_webhooks" e where e."id" = endpoint for update;
+  select * into previous from "large_app"."inbound_webhooks" e where e."id" = endpoint for update;
   if previous."id" is null or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.member_can(auth.uid(), previous."organization_id", 'webhook.manage'), false)) then
     raise exception 'No incoming webhook %', endpoint using errcode = 'P0002', hint = 'INCOMING_WEBHOOK_NOT_FOUND';
   end if;
@@ -239,7 +239,7 @@ begin
   if v_keep then
     raise exception 'This endpoints table has no previous-secret columns, so a rotation can''t keep the old secret' using errcode = '22023', hint = 'WEBHOOK_IN_NO_GRACE';
   end if;
-  update "centrakit"."inbound_webhooks" e set
+  update "large_app"."inbound_webhooks" e set
     "vault_secret_id" = case when v_secret is null then null else vault.create_secret(v_secret, 'webhook-in:' || e."id"::text || ':' || gen_random_uuid()::text, 'better-supabase incoming webhook secret') end
   where e."id" = endpoint
   returning * into updated;
@@ -271,15 +271,15 @@ set search_path = ''
 as $$
 #variable_conflict use_variable
 declare
-  previous "centrakit"."inbound_webhooks";
-  updated "centrakit"."inbound_webhooks";
+  previous "large_app"."inbound_webhooks";
+  updated "large_app"."inbound_webhooks";
   v_verify text;
   v_secret text;
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  select * into previous from "centrakit"."inbound_webhooks" e where e."id" = endpoint for update;
+  select * into previous from "large_app"."inbound_webhooks" e where e."id" = endpoint for update;
   if previous."id" is null or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.member_can(auth.uid(), previous."organization_id", 'webhook.manage'), false)) then
     raise exception 'No incoming webhook %', endpoint using errcode = 'P0002', hint = 'INCOMING_WEBHOOK_NOT_FOUND';
   end if;
@@ -300,7 +300,7 @@ begin
     when 'shared-secret' then encode(extensions.gen_random_bytes(32), 'hex')
   end;
   end if;
-  update "centrakit"."inbound_webhooks" e set
+  update "large_app"."inbound_webhooks" e set
     "name" = coalesce(update_incoming_webhook.name, e."name"),
     "settings" = coalesce(update_incoming_webhook.metadata, e."settings"),
     "verification" = v_verify,
@@ -339,14 +339,14 @@ as $$
 declare
   tenant uuid;
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  select e."organization_id" into tenant from "centrakit"."inbound_webhooks" e where e."id" = endpoint;
+  select e."organization_id" into tenant from "large_app"."inbound_webhooks" e where e."id" = endpoint;
   if tenant is null or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.member_can(auth.uid(), tenant, 'webhook.manage'), false)) then
     return false;
   end if;
-  update "centrakit"."inbound_webhooks" e set "enabled" = set_incoming_webhook_enabled.enabled where e."id" = endpoint;
+  update "large_app"."inbound_webhooks" e set "enabled" = set_incoming_webhook_enabled.enabled where e."id" = endpoint;
   perform "better_supabase".emit_event('incoming_webhook.enabled_changed', jsonb_build_object('organizationId', tenant::text, 'endpointId', endpoint, 'enabled', set_incoming_webhook_enabled.enabled), 'organizations/' || tenant::text || '/incoming-webhooks/' || endpoint::text, (tenant)::text, null, 'domain');
   perform better_supabase.audit_event(
     event_type => 'incoming_webhook.enabled_changed',
@@ -370,14 +370,14 @@ as $$
 declare
   tenant uuid;
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  select e."organization_id" into tenant from "centrakit"."inbound_webhooks" e where e."id" = endpoint;
+  select e."organization_id" into tenant from "large_app"."inbound_webhooks" e where e."id" = endpoint;
   if tenant is null or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.member_can(auth.uid(), tenant, 'webhook.manage'), false)) then
     return false;
   end if;
-  delete from "centrakit"."inbound_webhooks" e where e."id" = endpoint;
+  delete from "large_app"."inbound_webhooks" e where e."id" = endpoint;
   perform "better_supabase".emit_event('incoming_webhook.deleted', jsonb_build_object('organizationId', tenant::text, 'endpointId', endpoint), 'organizations/' || tenant::text || '/incoming-webhooks/' || endpoint::text, (tenant)::text, null, 'domain');
   perform better_supabase.audit_event(
     event_type => 'incoming_webhook.deleted',
@@ -403,7 +403,7 @@ set search_path = ''
 as $$
   select e."id", e."organization_id"::text, e."enabled", e."verification", ds.decrypted_secret, e."signature_header", 1048576,
     null::text, e."settings"
-  from "centrakit"."inbound_webhooks" e
+  from "large_app"."inbound_webhooks" e
   left join vault.decrypted_secrets ds on ds.id = e."vault_secret_id"
   where e."token_digest" = encode(extensions.digest(incoming_webhook_by_token.token, 'sha256'), 'hex')
 $$;

@@ -31,12 +31,12 @@ const EXTRA: Extra = {
   },
   subjects: {
     customer: {
-      table: "centrakit.customers",
+      table: "large_app.customers",
       idType: "bigint",
       title: "company_name",
     },
     customer_contact: {
-      table: "centrakit.customer_contacts",
+      table: "large_app.customer_contacts",
       idType: "bigint",
       title: "name",
     },
@@ -68,7 +68,7 @@ async function organization(s: Session): Promise<string> {
   await s.as("service");
 
   const { rows } = await s.client.query<{ id: string }>(
-    "insert into centrakit.organizations (name, slug) values ('Acme', $1) returning id",
+    "insert into large_app.organizations (name, slug) values ('Acme', $1) returning id",
     [`acme-${crypto.randomUUID().slice(0, 8)}`],
   );
 
@@ -91,14 +91,14 @@ describe.skipIf(!live)("CRM and work records on CentraKit", () => {
 
         const customer = (
           await s.rows<{ id: string }>(
-            "insert into centrakit.customers (organization_id, company_name) values ($1, 'Bakery Jansen') returning id::text as id",
+            "insert into large_app.customers (organization_id, company_name) values ($1, 'Bakery Jansen') returning id::text as id",
             [org],
           )
         )[0]!.id;
 
         const contact = (
           await s.rows<{ id: string }>(
-            "insert into centrakit.customer_contacts (organization_id, customer_id, name) values ($1, $2, 'Els') returning id::text as id",
+            "insert into large_app.customer_contacts (organization_id, customer_id, name) values ($1, $2, 'Els') returning id::text as id",
             [org, customer],
           )
         )[0]!.id;
@@ -154,7 +154,7 @@ describe.skipIf(!live)("CRM and work records on CentraKit", () => {
 
         const customer = (
           await s.rows<{ id: string }>(
-            "insert into centrakit.customers (organization_id, company_name) values ($1, 'Garage De Vries') returning id::text as id",
+            "insert into large_app.customers (organization_id, company_name) values ($1, 'Garage De Vries') returning id::text as id",
             [org],
           )
         )[0]!.id;

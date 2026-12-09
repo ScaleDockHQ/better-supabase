@@ -1,6 +1,6 @@
 -- better-supabase module: impersonation
 -- @bsb-block impersonation@4 managed
--- @bsb-hash sha256:f4d3cbdee1a0f4b4c51ddebd05da313863a985d213940b80faf3be96ab4c78eb
+-- @bsb-hash sha256:6759dd62cd8b0e5697b542d0450d930856b3c33dce0f47f1a4299abd70c6e44c
 -- Lets platform staff view the app as a user: time-limited, read-only by default, gated by is_platform() and a second admin's approval, recorded in the audit log, with the target's claims built by your access token hook.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -121,7 +121,7 @@ declare
   new_id uuid;
   requested jsonb;
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if service then
@@ -194,7 +194,7 @@ declare
   approver uuid;
   v_row "better_supabase"."support_requests";
 begin
-  perform better_supabase.raise_actor_readonly() where not (centrakit.authz_actor_may_write());
+  perform better_supabase.raise_actor_readonly() where not (large_app.authz_actor_may_write());
   if service then
     approver := approver_id;
     if approver is null then
@@ -213,7 +213,7 @@ begin
   if v_row."admin_id" = approver then
     raise exception 'An admin cannot approve their own support session' using errcode = '42501', hint = 'IMPERSONATION_SELF_APPROVAL';
   end if;
-  if not service and not coalesce((centrakit.authz_is_approver(v_row."id"::text, 'support-session', v_row."tenant_id", v_row."admin_id", null::jsonb)), false) then
+  if not service and not coalesce((large_app.authz_is_approver(v_row."id"::text, 'support-session', v_row."tenant_id", v_row."admin_id", null::jsonb)), false) then
     raise exception 'Not allowed to approve this support session' using errcode = '42501', hint = 'IMPERSONATION_FORBIDDEN';
   end if;
   return "better_supabase"."apply_support_approval"(request_id, approver);
@@ -310,7 +310,7 @@ as $$
   )
   from "better_supabase"."support_requests" x
   where x."id" = $1
-    and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or x."admin_id" = auth.uid() or coalesce((centrakit.authz_is_approver(x."id"::text, 'support-session', x."tenant_id", x."admin_id", null::jsonb)), false))
+    and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or x."admin_id" = auth.uid() or coalesce((large_app.authz_is_approver(x."id"::text, 'support-session', x."tenant_id", x."admin_id", null::jsonb)), false))
 $$;
 
 -- The approved request a start would use, or null; the caller is the admin,
@@ -457,8 +457,8 @@ begin
     where u.id = target and jsonb_typeof(u.raw_app_meta_data -> 'platform_permissions') = 'array'
       and jsonb_array_length(u.raw_app_meta_data -> 'platform_permissions') > 0
   ) or exists (
-    select 1 from "centrakit"."user_roles" a
-    join "centrakit"."roles" r on r."id"::text = a."role_id"::text
+    select 1 from "large_app"."user_roles" a
+    join "large_app"."roles" r on r."id"::text = a."role_id"::text
     where a."user_id" = target and (r.scope = 'system')
   )) then
     raise exception 'A support session cannot target platform staff' using errcode = '42501', hint = 'IMPERSONATION_TARGET_PLATFORM';

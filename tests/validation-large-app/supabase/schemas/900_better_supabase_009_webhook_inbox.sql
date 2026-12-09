@@ -1,11 +1,11 @@
 -- better-supabase module: webhook-inbox
 -- @bsb-block webhook-inbox@11 managed
--- @bsb-hash sha256:7ceafffb356611436b80ff07d37f461e6000097e9655ea554f7edf7afc2b4f21
+-- @bsb-hash sha256:f8217af027909d4decc05dcceacd7665e23c2bd9e27997eccad088e4f188ce49
 -- Stores verified webhooks once per message id, per tenant when given, then processes them with leases, retries and checkpoints, in its own table or one of the app's.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
--- The webhook inbox over an app's table: "centrakit"."inbound_webhook_events".
+-- The webhook inbox over an app's table: "large_app"."inbound_webhook_events".
 -- The app owns its columns, a unique key per source, tenant and message id,
 -- and its indexes.
 
@@ -33,7 +33,7 @@ begin
   -- The adopted table's unique constraint is unknown, so a lock per
   -- message serializes the lookup and the insert.
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('webhook-inbox'), pg_catalog.hashtext(concat_ws(':', source, receive_webhook.tenant, message_id)));
-  select w."id" into inbox_id from "centrakit"."inbound_webhook_events" w
+  select w."id" into inbox_id from "large_app"."inbound_webhook_events" w
   where w."source" = receive_webhook.source
     and w."organization_id"::text is not distinct from receive_webhook.tenant
     and w."external_id" = receive_webhook.message_id
@@ -41,8 +41,8 @@ begin
   if inbox_id is not null then
     return jsonb_build_object('id', inbox_id, 'duplicate', true);
   end if;
-  insert into "centrakit"."inbound_webhook_events" ("source", "external_id", "event_kind", "payload", "organization_id")
-  values (source, message_id, event_type, payload, (jsonb_populate_record(null::"centrakit"."inbound_webhook_events", jsonb_build_object('organization_id', receive_webhook.tenant)))."organization_id")
+  insert into "large_app"."inbound_webhook_events" ("source", "external_id", "event_kind", "payload", "organization_id")
+  values (source, message_id, event_type, payload, (jsonb_populate_record(null::"large_app"."inbound_webhook_events", jsonb_build_object('organization_id', receive_webhook.tenant)))."organization_id")
   returning "id" into inbox_id;
   return jsonb_build_object('id', inbox_id, 'duplicate', false);
 end;
@@ -55,7 +55,7 @@ stable
 set search_path = ''
 as $$
   select exists (
-    select 1 from "centrakit"."inbound_webhook_events" c
+    select 1 from "large_app"."inbound_webhook_events" c
     where (c."status" = 'pending' and c."available_at" <= now())
       or (c."status" = 'processing' and c."locked_until" < now())
   )
@@ -74,12 +74,12 @@ returns jsonb
 language sql
 set search_path = ''
 as $$
-  update "centrakit"."inbound_webhook_events" d
+  update "large_app"."inbound_webhook_events" d
   set "status" = 'dead', "last_error" = 'The lease ran out on the last attempt', "locked_by" = null, "locked_until" = null
   where d."source" = claim_webhooks.source and d."status" = 'processing'
     and d."locked_until" < now() and d."attempts" >= 8;
   with next as materialized (
-    select c."id" from "centrakit"."inbound_webhook_events" c
+    select c."id" from "large_app"."inbound_webhook_events" c
     where c."source" = claim_webhooks.source
       and (
         (c."status" = 'pending' and c."available_at" <= now())
@@ -90,7 +90,7 @@ as $$
     limit batch
   ),
   claimed as (
-    update "centrakit"."inbound_webhook_events" w
+    update "large_app"."inbound_webhook_events" w
     set "status" = 'processing', "attempts" = w."attempts" + 1, "locked_by" = worker, "locked_until" = now() + lease
     from next
     where w."id" = next."id"
@@ -109,7 +109,7 @@ language sql
 set search_path = ''
 as $$
   with done as (
-    update "centrakit"."inbound_webhook_events"
+    update "large_app"."inbound_webhook_events"
     set "status" = 'processed', "processed_at" = now(), "locked_by" = null, "locked_until" = null, "last_error" = null
     where "id" = inbox_id and "locked_by" = worker and "status" = 'processing'
       and (attempt is null or "attempts" = attempt)
@@ -130,7 +130,7 @@ returns text
 language sql
 set search_path = ''
 as $$
-  update "centrakit"."inbound_webhook_events"
+  update "large_app"."inbound_webhook_events"
   set "status" = case when permanent or "attempts" >= 8 then 'dead' else 'pending' end,
       "available_at" = now() + coalesce(retry_in, least(interval '1 hour', interval '1 second' * power(2, "attempts"))),
       "last_error" = left(error, 4000),
@@ -153,7 +153,7 @@ returns double precision
 language sql
 set search_path = ''
 as $$
-  update "centrakit"."inbound_webhook_events"
+  update "large_app"."inbound_webhook_events"
   set "locked_until" = now() + lease
   where "id" = inbox_id and "locked_by" = worker and "status" = 'processing'
     and "attempts" = attempt
@@ -168,7 +168,7 @@ language sql
 set search_path = ''
 as $$
   with saved as (
-    update "centrakit"."inbound_webhook_events"
+    update "large_app"."inbound_webhook_events"
     set "locked_by" = "locked_by"
     where "id" = inbox_id and "locked_by" = worker and "status" = 'processing'
       and (attempt is null or "attempts" = attempt)
@@ -193,7 +193,7 @@ as $$
   select coalesce(jsonb_agg(x.message order by x.n), '[]'::jsonb)
   from (
     select jsonb_build_object('id', w."id", 'source', w."source", 'message_id', w."external_id", 'event_type', w."event_kind", 'payload', w."payload", 'headers', '{}'::jsonb, 'status', w."status", 'attempts', w."attempts", 'max_attempts', 8, 'available_at', w."available_at", 'locked_by', w."locked_by", 'lock_expires_at', w."locked_until", 'last_error', w."last_error", 'received_at', w."received_at", 'processed_at', w."processed_at", 'tenant', w."organization_id"::text, 'checkpoint', '{}'::jsonb) as message, row_number() over (order by w."received_at" desc, w."id" desc) as n
-    from "centrakit"."inbound_webhook_events" w
+    from "large_app"."inbound_webhook_events" w
     where w."organization_id"::text = for_tenant
       and (for_source is null or w."source" = for_source)
       and (for_status is null or w."status" = for_status)
@@ -222,9 +222,9 @@ declare
   v_purged integer;
 begin
   with purged as (
-    delete from "centrakit"."inbound_webhook_events"
+    delete from "large_app"."inbound_webhook_events"
     where "id" in (
-      select w."id" from "centrakit"."inbound_webhook_events" w
+      select w."id" from "large_app"."inbound_webhook_events" w
       where ((w."status" = 'processed' and (w."processed_at" < now() - least(older_than, "better_supabase"."retention_floor"('webhooks'))
       and w."processed_at" < now() - coalesce("better_supabase"."retention_for_memo"('webhooks', (w."organization_id")::text), older_than)
       and not "better_supabase"."is_held_memo"('webhooks', (w."organization_id")::text)))
@@ -257,7 +257,7 @@ end;
 $$;
 revoke all on function better_supabase.webhook_inbox_notify() from public;
 create or replace trigger bsb_notify_work
-  after insert on "centrakit"."inbound_webhook_events"
+  after insert on "large_app"."inbound_webhook_events"
   referencing new table as new_rows
   for each statement execute function better_supabase.webhook_inbox_notify();
 

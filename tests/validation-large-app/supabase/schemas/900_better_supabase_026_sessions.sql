@@ -1,6 +1,6 @@
 -- better-supabase module: sessions
 -- @bsb-block sessions@1 managed
--- @bsb-hash sha256:7849f436fb77f302465c6fd17fbe40c5718c0380a9e77aee8c248a8d7308a955
+-- @bsb-hash sha256:141287133f22aa021987494c741f7182606f21a7e87c317b3070dafc7c08275d
 -- session_active() for restrictive policies: false once the caller's session was signed out or expired, or the user was banned or deleted, so revoked access tokens stop working before they expire. options.policies writes the policy on every table.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -164,7 +164,7 @@ security definer
 set search_path = ''
 as $$
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   delete from auth.sessions s
@@ -206,183 +206,183 @@ grant execute on function better_supabase.sessions_overview() to authenticated;
 
 -- blocks['sessions'].options.policies: every table in the schema files,
 -- except blocks['sessions'].options.exclude. `upgrade` rewrites these.
-create policy bsb_session_active on "centrakit"."organizations" as restrictive
+create policy bsb_session_active on "large_app"."organizations" as restrictive
   for all to authenticated
   using ((select better_supabase.session_active()))
   with check ((select better_supabase.session_active()));
-create policy bsb_session_active on "centrakit"."user_roles" as restrictive
+create policy bsb_session_active on "large_app"."user_roles" as restrictive
   for all to authenticated
   using ((select better_supabase.session_active()))
   with check ((select better_supabase.session_active()));
-create policy bsb_session_active on "centrakit"."organization_users" as restrictive
+create policy bsb_session_active on "large_app"."organization_users" as restrictive
   for all to authenticated
   using ((select better_supabase.session_active()))
   with check ((select better_supabase.session_active()));
-create policy bsb_session_active on "centrakit"."organization_invitations" as restrictive
+create policy bsb_session_active on "large_app"."organization_invitations" as restrictive
   for all to authenticated
   using ((select better_supabase.session_active()))
   with check ((select better_supabase.session_active()));
-create policy bsb_session_active on "centrakit"."profiles" as restrictive
+create policy bsb_session_active on "large_app"."profiles" as restrictive
   for all to authenticated
   using ((select better_supabase.session_active()))
   with check ((select better_supabase.session_active()));
-create policy bsb_session_active on "centrakit"."contact_profiles" as restrictive
+create policy bsb_session_active on "large_app"."contact_profiles" as restrictive
   for all to authenticated
   using ((select better_supabase.session_active()))
   with check ((select better_supabase.session_active()));
-create policy bsb_session_active on "centrakit"."audit_logs" as restrictive
+create policy bsb_session_active on "large_app"."audit_logs" as restrictive
   for all to authenticated
   using ((select better_supabase.session_active()))
   with check ((select better_supabase.session_active()));
-create policy bsb_session_active on "centrakit"."audit_log_restricted_details" as restrictive
+create policy bsb_session_active on "large_app"."audit_log_restricted_details" as restrictive
   for all to authenticated
   using ((select better_supabase.session_active()))
   with check ((select better_supabase.session_active()));
-create policy bsb_session_active on "centrakit"."workflow_events" as restrictive
+create policy bsb_session_active on "large_app"."workflow_events" as restrictive
   for all to authenticated
   using ((select better_supabase.session_active()))
   with check ((select better_supabase.session_active()));
-create policy bsb_session_active on "centrakit"."workflow_runs" as restrictive
+create policy bsb_session_active on "large_app"."workflow_runs" as restrictive
   for all to authenticated
   using ((select better_supabase.session_active()))
   with check ((select better_supabase.session_active()));
-create policy bsb_session_active on "centrakit"."notification_events" as restrictive
+create policy bsb_session_active on "large_app"."notification_events" as restrictive
   for all to authenticated
   using ((select better_supabase.session_active()))
   with check ((select better_supabase.session_active()));
-create policy bsb_session_active on "centrakit"."notification_recipients" as restrictive
+create policy bsb_session_active on "large_app"."notification_recipients" as restrictive
   for all to authenticated
   using ((select better_supabase.session_active()))
   with check ((select better_supabase.session_active()));
-create policy bsb_session_active on "centrakit"."notification_subscriptions" as restrictive
+create policy bsb_session_active on "large_app"."notification_subscriptions" as restrictive
   for all to authenticated
   using ((select better_supabase.session_active()))
   with check ((select better_supabase.session_active()));
-create policy bsb_session_active on "centrakit"."notification_preferences" as restrictive
+create policy bsb_session_active on "large_app"."notification_preferences" as restrictive
   for all to authenticated
   using ((select better_supabase.session_active()))
   with check ((select better_supabase.session_active()));
-create policy bsb_session_active on "centrakit"."notification_deliveries" as restrictive
+create policy bsb_session_active on "large_app"."notification_deliveries" as restrictive
   for all to authenticated
   using ((select better_supabase.session_active()))
   with check ((select better_supabase.session_active()));
-create policy bsb_session_active on "centrakit"."webhook_destinations" as restrictive
+create policy bsb_session_active on "large_app"."webhook_destinations" as restrictive
   for all to authenticated
   using ((select better_supabase.session_active()))
   with check ((select better_supabase.session_active()));
-create policy bsb_session_active on "centrakit"."webhook_destination_secrets" as restrictive
+create policy bsb_session_active on "large_app"."webhook_destination_secrets" as restrictive
   for all to authenticated
   using ((select better_supabase.session_active()))
   with check ((select better_supabase.session_active()));
-create policy bsb_session_active on "centrakit"."webhook_deliveries" as restrictive
+create policy bsb_session_active on "large_app"."webhook_deliveries" as restrictive
   for all to authenticated
   using ((select better_supabase.session_active()))
   with check ((select better_supabase.session_active()));
-create policy bsb_session_active on "centrakit"."integration_credentials" as restrictive
+create policy bsb_session_active on "large_app"."integration_credentials" as restrictive
   for all to authenticated
   using ((select better_supabase.session_active()))
   with check ((select better_supabase.session_active()));
-create policy bsb_session_active on "centrakit"."inbound_webhooks" as restrictive
+create policy bsb_session_active on "large_app"."inbound_webhooks" as restrictive
   for all to authenticated
   using ((select better_supabase.session_active()))
   with check ((select better_supabase.session_active()));
-create policy bsb_session_active on "centrakit"."inbound_webhook_events" as restrictive
+create policy bsb_session_active on "large_app"."inbound_webhook_events" as restrictive
   for all to authenticated
   using ((select better_supabase.session_active()))
   with check ((select better_supabase.session_active()));
-create policy bsb_session_active on "centrakit"."organization_number_sequences" as restrictive
+create policy bsb_session_active on "large_app"."organization_number_sequences" as restrictive
   for all to authenticated
   using ((select better_supabase.session_active()))
   with check ((select better_supabase.session_active()));
-create policy bsb_session_active on "centrakit"."teams" as restrictive
+create policy bsb_session_active on "large_app"."teams" as restrictive
   for all to authenticated
   using ((select better_supabase.session_active()))
   with check ((select better_supabase.session_active()));
-create policy bsb_session_active on "centrakit"."team_members" as restrictive
+create policy bsb_session_active on "large_app"."team_members" as restrictive
   for all to authenticated
   using ((select better_supabase.session_active()))
   with check ((select better_supabase.session_active()));
-create policy bsb_session_active on "centrakit"."organization_tags" as restrictive
+create policy bsb_session_active on "large_app"."organization_tags" as restrictive
   for all to authenticated
   using ((select better_supabase.session_active()))
   with check ((select better_supabase.session_active()));
-create policy bsb_session_active on "centrakit"."task_tags" as restrictive
+create policy bsb_session_active on "large_app"."task_tags" as restrictive
   for all to authenticated
   using ((select better_supabase.session_active()))
   with check ((select better_supabase.session_active()));
-create policy bsb_session_active on "centrakit"."status_history" as restrictive
+create policy bsb_session_active on "large_app"."status_history" as restrictive
   for all to authenticated
   using ((select better_supabase.session_active()))
   with check ((select better_supabase.session_active()));
-create policy bsb_session_active on "centrakit"."field_definitions" as restrictive
+create policy bsb_session_active on "large_app"."field_definitions" as restrictive
   for all to authenticated
   using ((select better_supabase.session_active()))
   with check ((select better_supabase.session_active()));
-create policy bsb_session_active on "centrakit"."field_options" as restrictive
+create policy bsb_session_active on "large_app"."field_options" as restrictive
   for all to authenticated
   using ((select better_supabase.session_active()))
   with check ((select better_supabase.session_active()));
-create policy bsb_session_active on "centrakit"."field_values" as restrictive
+create policy bsb_session_active on "large_app"."field_values" as restrictive
   for all to authenticated
   using ((select better_supabase.session_active()))
   with check ((select better_supabase.session_active()));
-create policy bsb_session_active on "centrakit"."share_links" as restrictive
+create policy bsb_session_active on "large_app"."share_links" as restrictive
   for all to authenticated
   using ((select better_supabase.session_active()))
   with check ((select better_supabase.session_active()));
-create policy bsb_session_active on "centrakit"."subject_views" as restrictive
+create policy bsb_session_active on "large_app"."subject_views" as restrictive
   for all to authenticated
   using ((select better_supabase.session_active()))
   with check ((select better_supabase.session_active()));
-create policy bsb_session_active on "centrakit"."subject_user_state" as restrictive
+create policy bsb_session_active on "large_app"."subject_user_state" as restrictive
   for all to authenticated
   using ((select better_supabase.session_active()))
   with check ((select better_supabase.session_active()));
-create policy bsb_session_active on "centrakit"."recurrence_rules" as restrictive
+create policy bsb_session_active on "large_app"."recurrence_rules" as restrictive
   for all to authenticated
   using ((select better_supabase.session_active()))
   with check ((select better_supabase.session_active()));
-create policy bsb_session_active on "centrakit"."reminders" as restrictive
+create policy bsb_session_active on "large_app"."reminders" as restrictive
   for all to authenticated
   using ((select better_supabase.session_active()))
   with check ((select better_supabase.session_active()));
-create policy bsb_session_active on "centrakit"."reminder_deliveries" as restrictive
+create policy bsb_session_active on "large_app"."reminder_deliveries" as restrictive
   for all to authenticated
   using ((select better_supabase.session_active()))
   with check ((select better_supabase.session_active()));
-create policy bsb_session_active on "centrakit"."import_runs" as restrictive
+create policy bsb_session_active on "large_app"."import_runs" as restrictive
   for all to authenticated
   using ((select better_supabase.session_active()))
   with check ((select better_supabase.session_active()));
-create policy bsb_session_active on "centrakit"."file_node" as restrictive
+create policy bsb_session_active on "large_app"."file_node" as restrictive
   for all to authenticated
   using ((select better_supabase.session_active()))
   with check ((select better_supabase.session_active()));
-create policy bsb_session_active on "centrakit"."file_node_grant" as restrictive
+create policy bsb_session_active on "large_app"."file_node_grant" as restrictive
   for all to authenticated
   using ((select better_supabase.session_active()))
   with check ((select better_supabase.session_active()));
-create policy bsb_session_active on "centrakit"."customers" as restrictive
+create policy bsb_session_active on "large_app"."customers" as restrictive
   for all to authenticated
   using ((select better_supabase.session_active()))
   with check ((select better_supabase.session_active()));
-create policy bsb_session_active on "centrakit"."customer_contacts" as restrictive
+create policy bsb_session_active on "large_app"."customer_contacts" as restrictive
   for all to authenticated
   using ((select better_supabase.session_active()))
   with check ((select better_supabase.session_active()));
-create policy bsb_session_active on "centrakit"."employees" as restrictive
+create policy bsb_session_active on "large_app"."employees" as restrictive
   for all to authenticated
   using ((select better_supabase.session_active()))
   with check ((select better_supabase.session_active()));
-create policy bsb_session_active on "centrakit"."projects" as restrictive
+create policy bsb_session_active on "large_app"."projects" as restrictive
   for all to authenticated
   using ((select better_supabase.session_active()))
   with check ((select better_supabase.session_active()));
-create policy bsb_session_active on "centrakit"."project_members" as restrictive
+create policy bsb_session_active on "large_app"."project_members" as restrictive
   for all to authenticated
   using ((select better_supabase.session_active()))
   with check ((select better_supabase.session_active()));
-create policy bsb_session_active on "centrakit"."tasks" as restrictive
+create policy bsb_session_active on "large_app"."tasks" as restrictive
   for all to authenticated
   using ((select better_supabase.session_active()))
   with check ((select better_supabase.session_active()));

@@ -1,6 +1,6 @@
 -- better-supabase module: drive
 -- @bsb-block drive@2 managed
--- @bsb-hash sha256:a3f97452f6a5ed46c77cc91bf138950578a6a5b50b01ac7662a1d275b56d2f4a
+-- @bsb-hash sha256:83f650268b66be0224ee0b36135c50d87f2874966f9f5208f892194e3000659a
 -- Folders and files on the attachments module: access granted to users, teams or roles and inherited down the tree, enforced by storage policies too; moves and renames with a name-conflict policy; revisions through versions, a bin through trash, starred and recent items through share-links' user state, and folder share links.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -14,9 +14,9 @@ security definer
 set search_path = ''
 as $$
   with recursive up (id, parent, depth) as (
-    select x."id", x."parent_id", 0 from "centrakit"."file_node" x where x."id" = drive_ancestors.node
+    select x."id", x."parent_id", 0 from "large_app"."file_node" x where x."id" = drive_ancestors.node
     union all
-    select x."id", x."parent_id", up.depth + 1 from "centrakit"."file_node" x join up on x."id" = up.parent where up.depth < 256
+    select x."id", x."parent_id", up.depth + 1 from "large_app"."file_node" x join up on x."id" = up.parent where up.depth < 256
   )
   select array_agg(up.id order by up.depth desc) from up
 $$;
@@ -31,9 +31,9 @@ security definer
 set search_path = ''
 as $$
   with recursive down (id, depth) as (
-    select x."id", 0 from "centrakit"."file_node" x where x."id" = drive_subtree.node
+    select x."id", 0 from "large_app"."file_node" x where x."id" = drive_subtree.node
     union all
-    select x."id", down.depth + 1 from "centrakit"."file_node" x join down on x."parent_id" = down.id where down.depth < 256
+    select x."id", down.depth + 1 from "large_app"."file_node" x join down on x."parent_id" = down.id where down.depth < 256
   )
   select down.id, down.depth from down
 $$;
@@ -49,7 +49,7 @@ security definer
 set search_path = ''
 as $$
   select exists (
-    select 1 from "centrakit"."file_node" h
+    select 1 from "large_app"."file_node" h
     where (h."id" in (select s.node_id from "better_supabase"."drive_subtree"(drive_node_held.node) s)
         or h."id" = any ("better_supabase"."drive_ancestors"(drive_node_held.node)))
       and false
@@ -78,7 +78,7 @@ begin
   if coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
     return 'editor';
   end if;
-  select x."organization_id" into v_tenant from "centrakit"."file_node" x where x."id" = drive_role.node;
+  select x."organization_id" into v_tenant from "large_app"."file_node" x where x."id" = drive_role.node;
   if v_tenant is null or v_uid is null or not coalesce(better_supabase.can('tenant', v_tenant, 'drive.read'), false) then
     return null;
   end if;
@@ -86,9 +86,9 @@ begin
     return 'editor';
   end if;
   
-  select greatest(coalesce(v_rank, 0), coalesce(max(coalesce(array_position(array['viewer', 'commenter', 'editor']::text[], dg."role"::text), 0)), 0)) into v_rank from "centrakit"."file_node_grant" dg
+  select greatest(coalesce(v_rank, 0), coalesce(max(coalesce(array_position(array['viewer', 'commenter', 'editor']::text[], dg."role"::text), 0)), 0)) into v_rank from "large_app"."file_node_grant" dg
   where dg."file_node_id" = any ("better_supabase"."drive_ancestors"(drive_role.node))
-    and (dg."user_id" = v_uid or (dg."team_id" is not null and exists (select 1 from "centrakit"."team_members" tm where tm."team_id"::text = dg."team_id"::text and tm."user_id" = v_uid)));
+    and (dg."user_id" = v_uid or (dg."team_id" is not null and exists (select 1 from "large_app"."team_members" tm where tm."team_id"::text = dg."team_id"::text and tm."user_id" = v_uid)));
   
   if coalesce(v_rank, 0) = 0 then
     return null;
@@ -136,7 +136,7 @@ set search_path = ''
 as $$
   select coalesce((
     select "better_supabase"."drive_can"(x."id", 'editor') and not (false or false)
-    from "centrakit"."file_node" x where x."id" = drive_node_writable.node
+    from "large_app"."file_node" x where x."id" = drive_node_writable.node
   ), false)
 $$;
 revoke execute on function "better_supabase"."drive_node_writable"(uuid) from public, anon;
@@ -196,7 +196,7 @@ set search_path = ''
 as $$
   select coalesce((
     select x."kind" = 'folder' and not (false or false) and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."drive_can"(x."id", 'editor'))
-    from "centrakit"."file_node" x where x."id" = drive_can_upload.folder
+    from "large_app"."file_node" x where x."id" = drive_can_upload.folder
   ), false)
 $$;
 revoke execute on function "better_supabase"."drive_can_upload"(uuid) from public, anon;
@@ -236,12 +236,12 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 declare
-  v_node "centrakit"."file_node"%rowtype;
+  v_node "large_app"."file_node"%rowtype;
 begin
   if drive_share_link_allowed.node !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
     return false;
   end if;
-  select * into v_node from "centrakit"."file_node" x
+  select * into v_node from "large_app"."file_node" x
   where x."id" = drive_share_link_allowed.node::uuid and x."organization_id"::text = drive_share_link_allowed.tenant::text;
   if not found or not "better_supabase"."drive_can"(v_node."id", 'editor') then
     return false;
@@ -268,25 +268,25 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x."id" from "centrakit"."file_node" x
+  select x."id" from "large_app"."file_node" x
   where coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')
     or (auth.uid() is not null
       and x."organization_id" in (select better_supabase.tenant_ids_with('drive.read'))
       and (x."organization_id" in (select better_supabase.tenant_ids_with('drive.manage'))))
   union
-  select s.node_id from "centrakit"."file_node_grant" dg
+  select s.node_id from "large_app"."file_node_grant" dg
   cross join lateral "better_supabase"."drive_subtree"(dg."file_node_id") s
-  join "centrakit"."file_node" x on x."id" = s.node_id
+  join "large_app"."file_node" x on x."id" = s.node_id
   where auth.uid() is not null
     and coalesce(array_position(array['viewer', 'commenter', 'editor']::text[], dg."role"::text), 0) >= coalesce(array_position(array['viewer', 'commenter', 'editor']::text[], 'viewer'::text), 0)
     and coalesce(array_position(array['viewer', 'commenter', 'editor']::text[], 'viewer'::text), 0) > 0
     and x."organization_id" in (select better_supabase.tenant_ids_with('drive.read'))
-    and (dg."user_id" = auth.uid() or (dg."team_id" is not null and exists (select 1 from "centrakit"."team_members" tm where tm."team_id"::text = dg."team_id"::text and tm."user_id" = auth.uid())))
+    and (dg."user_id" = auth.uid() or (dg."team_id" is not null and exists (select 1 from "large_app"."team_members" tm where tm."team_id"::text = dg."team_id"::text and tm."user_id" = auth.uid())))
 $$;
 revoke execute on function "better_supabase"."drive_readable_ids"() from public, anon;
 grant execute on function "better_supabase"."drive_readable_ids"() to authenticated, service_role;
 
-create or replace function "better_supabase"."drive_node_json"(node "centrakit"."file_node")
+create or replace function "better_supabase"."drive_node_json"(node "large_app"."file_node")
 returns jsonb
 language sql
 stable
@@ -295,9 +295,9 @@ set search_path = ''
 as $$
   select jsonb_build_object('id', ($1)."id", 'organizationId', ($1)."organization_id", 'driveId', null, 'parentId', ($1)."parent_id", 'kind', ($1)."kind", 'name', ($1)."name", 'rank', null, 'source', null, 'externalId', null, 'externalMetadata', null, 'legalHoldUntil', null, 'lockedBy', null, 'lockedUntil', null, 'lockNote', null, 'downloadBlocked', false, 'previewPages', null, 'createdBy', ($1)."created_by", 'createdAt', ($1)."created_at", 'updatedAt', ($1)."updated_at", 'deletedAt', null)
 $$;
-revoke execute on function "better_supabase"."drive_node_json"("centrakit"."file_node") from public, anon, authenticated;
+revoke execute on function "better_supabase"."drive_node_json"("large_app"."file_node") from public, anon, authenticated;
 
-create policy bsb_file_node_select on "centrakit"."file_node"
+create policy bsb_file_node_select on "large_app"."file_node"
   for select to authenticated
   using ("id" = any(array(select "better_supabase"."drive_readable_ids"())));
 
@@ -362,7 +362,7 @@ begin
   perform "better_supabase"."drive_lock_siblings"(drive_free_name.tenant, drive_free_name.drive, drive_free_name.parent);
   loop
     exit when not exists (
-      select 1 from "centrakit"."file_node" x
+      select 1 from "large_app"."file_node" x
       where x."organization_id" = drive_free_name.tenant and x."parent_id" is not distinct from drive_free_name.parent
         and lower(x."name") = lower(v_try) and x."id" is distinct from drive_free_name.exclude
     );
@@ -393,7 +393,7 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 declare
-  v_parent "centrakit"."file_node"%rowtype;
+  v_parent "large_app"."file_node"%rowtype;
 begin
   if coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
     return;
@@ -404,7 +404,7 @@ begin
     end if;
     return;
   end if;
-  select * into v_parent from "centrakit"."file_node" x
+  select * into v_parent from "large_app"."file_node" x
   where x."id" = drive_check_parent.parent and x."organization_id" = drive_check_parent.tenant;
   if not found or not "better_supabase"."drive_can"(v_parent."id", 'viewer') then
     raise exception 'drive item not found' using errcode = 'P0002', hint = 'DRIVE_NOT_FOUND';
@@ -429,23 +429,23 @@ revoke execute on function "better_supabase"."drive_check_parent"(uuid, uuid, uu
 -- from the parent. At the root, the creator gets editor. source 'request' marks a
 -- file request upload, which has no creator.
 create or replace function "better_supabase"."drive_insert_node"(tenant uuid, drive uuid, parent uuid, kind text, name text, conflict text, fields jsonb, source text default 'internal')
-returns "centrakit"."file_node"
+returns "large_app"."file_node"
 language plpgsql
 security definer
 set search_path = ''
 as $$
 #variable_conflict use_column
 declare
-  v_node "centrakit"."file_node"%rowtype;
-  v_parent "centrakit"."file_node"%rowtype;
-  v_fields "centrakit"."file_node"%rowtype;
+  v_node "large_app"."file_node"%rowtype;
+  v_parent "large_app"."file_node"%rowtype;
+  v_fields "large_app"."file_node"%rowtype;
   v_drive uuid := drive_insert_node.drive;
   v_name text;
   v_last text;
 begin
-  select * into v_parent from "centrakit"."file_node" x where x."id" = drive_insert_node.parent;
+  select * into v_parent from "large_app"."file_node" x where x."id" = drive_insert_node.parent;
   v_name := "better_supabase"."drive_free_name"(drive_insert_node.tenant, v_drive, drive_insert_node.parent, drive_insert_node.name, null, drive_insert_node.conflict);
-  v_fields := jsonb_populate_record(null::"centrakit"."file_node", coalesce(drive_insert_node.fields, '{}'::jsonb));
+  v_fields := jsonb_populate_record(null::"large_app"."file_node", coalesce(drive_insert_node.fields, '{}'::jsonb));
   declare
     v_hook regprocedure := to_regprocedure('"public"."before_drive_node_create"(uuid, uuid, text, text)');
   begin
@@ -454,13 +454,13 @@ begin
         using drive_insert_node.tenant, drive_insert_node.parent, drive_insert_node.kind, v_name;
     end if;
   end;
-  insert into "centrakit"."file_node" ("organization_id", "parent_id", "kind", "name", "created_by")
-  values (drive_insert_node.tenant, drive_insert_node.parent, better_supabase.as_column_type(drive_insert_node.kind, (null::"centrakit"."file_node")."kind"), v_name, case when drive_insert_node.source = 'request' then null else auth.uid() end)
+  insert into "large_app"."file_node" ("organization_id", "parent_id", "kind", "name", "created_by")
+  values (drive_insert_node.tenant, drive_insert_node.parent, better_supabase.as_column_type(drive_insert_node.kind, (null::"large_app"."file_node")."kind"), v_name, case when drive_insert_node.source = 'request' then null else auth.uid() end)
   returning * into v_node;
   if drive_insert_node.parent is null and auth.uid() is not null then
-    delete from "centrakit"."file_node_grant" dg where dg."file_node_id" = v_node."id" and dg."user_id" = auth.uid();
-    insert into "centrakit"."file_node_grant" ("organization_id", "file_node_id", "user_id", "role")
-    values (v_node."organization_id", v_node."id", auth.uid(), better_supabase.as_column_type('editor', (null::"centrakit"."file_node_grant")."role"));
+    delete from "large_app"."file_node_grant" dg where dg."file_node_id" = v_node."id" and dg."user_id" = auth.uid();
+    insert into "large_app"."file_node_grant" ("organization_id", "file_node_id", "user_id", "role")
+    values (v_node."organization_id", v_node."id", auth.uid(), better_supabase.as_column_type('editor', (null::"large_app"."file_node_grant")."role"));
   end if;
   perform "better_supabase".emit_event('drive_node.created', jsonb_build_object('organizationId', v_node."organization_id"::text, 'subjectType', 'drive_node', 'subjectId', v_node."id"::text, 'kind', v_node."kind", 'name', v_node."name", 'parentId', v_node."parent_id", 'source', drive_insert_node.source), 'drive-nodes/' || v_node."id"::text, (v_node."organization_id")::text, null, 'domain');
   perform better_supabase.audit_event(
@@ -496,9 +496,9 @@ as $$
 declare
   v_name text := "better_supabase"."drive_clean_name"(drive_create_folder.name);
   v_conflict text := "better_supabase"."drive_conflict"(drive_create_folder.conflict);
-  v_node "centrakit"."file_node"%rowtype;
+  v_node "large_app"."file_node"%rowtype;
 begin
-  perform better_supabase.raise_actor_readonly() where not (centrakit.authz_actor_may_write());
+  perform better_supabase.raise_actor_readonly() where not (large_app.authz_actor_may_write());
   perform "better_supabase"."drive_check_parent"(drive_create_folder.tenant, drive_create_folder.parent, drive_create_folder.drive);
   v_node := "better_supabase"."drive_insert_node"(drive_create_folder.tenant, drive_create_folder.drive, drive_create_folder.parent, 'folder', v_name,
     case when v_conflict = 'replace' then 'fail' else v_conflict end, drive_create_folder.fields);
@@ -516,9 +516,9 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 declare
-  v_node "centrakit"."file_node"%rowtype;
+  v_node "large_app"."file_node"%rowtype;
 begin
-  select * into v_node from "centrakit"."file_node" x where x."id" = drive_get.node;
+  select * into v_node from "large_app"."file_node" x where x."id" = drive_get.node;
   if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."drive_can"(v_node."id", 'viewer')) then
     raise exception 'drive item not found' using errcode = 'P0002', hint = 'DRIVE_NOT_FOUND';
   end if;
@@ -543,7 +543,7 @@ begin
     raise exception 'not allowed to read this organization''s drive' using errcode = '42501', hint = 'DRIVE_FORBIDDEN';
   end if;
   if drive_list.parent is not null and not exists (
-    select 1 from "centrakit"."file_node" p where p."id" = drive_list.parent and p."organization_id" = drive_list.tenant
+    select 1 from "large_app"."file_node" p where p."id" = drive_list.parent and p."organization_id" = drive_list.tenant
       and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."drive_can"(p."id", 'viewer'))
   ) then
     raise exception 'drive item not found' using errcode = 'P0002', hint = 'DRIVE_NOT_FOUND';
@@ -551,7 +551,7 @@ begin
   return (
     select coalesce(jsonb_agg(("better_supabase"."drive_node_json"(c.r) || jsonb_build_object('role', "better_supabase"."drive_role"((c.r)."id"), 'readOnly', (false or false), 'held', "better_supabase"."drive_node_held"((c.r)."id"))) order by ((c.r)."kind" = 'folder') desc, lower((c.r)."name"), (c.r)."id"), '[]'::jsonb)
     from (
-      select x as r from "centrakit"."file_node" x
+      select x as r from "large_app"."file_node" x
       where x."organization_id" = drive_list.tenant and x."parent_id" is not distinct from drive_list.parent
         and (drive_list.parent is not null or coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."drive_can"(x."id", 'viewer'))
       order by (x."kind" = 'folder') desc, lower(x."name"), x."id"
@@ -586,7 +586,7 @@ begin
   return (
     select coalesce(jsonb_agg(("better_supabase"."drive_node_json"(c.r) || jsonb_build_object('role', "better_supabase"."drive_role"((c.r)."id"), 'readOnly', (false or false), 'held', "better_supabase"."drive_node_held"((c.r)."id"))) order by (c.r)."kind" <> 'folder', (c.r)."name", (c.r)."id"), '[]'::jsonb)
     from (
-      select x as r from "centrakit"."file_node" x
+      select x as r from "large_app"."file_node" x
       where x."organization_id" = drive_search.tenant
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."drive_can"(x."id", 'viewer'))
         and (x."name" ilike v_like escape '\')
@@ -612,13 +612,13 @@ begin
   return (
   select coalesce(jsonb_agg(("better_supabase"."drive_node_json"(c.r) || jsonb_build_object('role', "better_supabase"."drive_role"((c.r)."id"), 'readOnly', (false or false), 'held', "better_supabase"."drive_node_held"((c.r)."id"))) order by (c.r)."name", (c.r)."id"), '[]'::jsonb)
   from (
-    select x as r from "centrakit"."file_node" x
+    select x as r from "large_app"."file_node" x
     where x."organization_id" = drive_shared.tenant
       and auth.uid() is not null
       and exists (
-        select 1 from "centrakit"."file_node_grant" dg
+        select 1 from "large_app"."file_node_grant" dg
         where dg."file_node_id" = x."id"
-          and (dg."user_id" = auth.uid() or (dg."team_id" is not null and exists (select 1 from "centrakit"."team_members" tm where tm."team_id"::text = dg."team_id"::text and tm."user_id" = auth.uid())))
+          and (dg."user_id" = auth.uid() or (dg."team_id" is not null and exists (select 1 from "large_app"."team_members" tm where tm."team_id"::text = dg."team_id"::text and tm."user_id" = auth.uid())))
       )
       and (x."parent_id" is null or not "better_supabase"."drive_can"(x."parent_id", 'viewer'))
       and "better_supabase"."drive_can"(x."id", 'viewer')
@@ -647,7 +647,7 @@ begin
   return (
     select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'name', x."name", 'kind', x."kind") order by p.ord), '[]'::jsonb)
     from unnest("better_supabase"."drive_ancestors"(drive_path.node)) with ordinality p (id, ord)
-    join "centrakit"."file_node" x on x."id" = p.id
+    join "large_app"."file_node" x on x."id" = p.id
     where coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."drive_can"(x."id", 'viewer')
   );
 end;
@@ -663,14 +663,14 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 declare
-  v_node "centrakit"."file_node"%rowtype;
+  v_node "large_app"."file_node"%rowtype;
   v_previous text;
   v_name text := "better_supabase"."drive_clean_name"(drive_rename.name);
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  select * into v_node from "centrakit"."file_node" x where x."id" = drive_rename.node for update;
+  select * into v_node from "large_app"."file_node" x where x."id" = drive_rename.node for update;
   if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."drive_can"(v_node."id", 'viewer')) then
     raise exception 'drive item not found' using errcode = 'P0002', hint = 'DRIVE_NOT_FOUND';
   end if;
@@ -695,7 +695,7 @@ begin
     end if;
   end;
   v_previous := v_node."name";
-  update "centrakit"."file_node" x set "name" = v_name, "updated_at" = now()
+  update "large_app"."file_node" x set "name" = v_name, "updated_at" = now()
   where x."id" = v_node."id"
   returning * into v_node;
   perform "better_supabase".emit_event('drive_node.renamed', jsonb_build_object('organizationId', v_node."organization_id"::text, 'subjectType', 'drive_node', 'subjectId', v_node."id"::text, 'name', v_node."name", 'previousName', v_previous), 'drive-nodes/' || v_node."id"::text, (v_node."organization_id")::text, null, 'domain');
@@ -734,17 +734,17 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 declare
-  v_node "centrakit"."file_node"%rowtype;
+  v_node "large_app"."file_node"%rowtype;
   v_previous uuid;
   v_target uuid;
   v_name text;
   v_role text;
   v_last text;
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  select * into v_node from "centrakit"."file_node" x where x."id" = drive_move.node for update;
+  select * into v_node from "large_app"."file_node" x where x."id" = drive_move.node for update;
   if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."drive_can"(v_node."id", 'viewer')) then
     raise exception 'drive item not found' using errcode = 'P0002', hint = 'DRIVE_NOT_FOUND';
   end if;
@@ -780,11 +780,11 @@ begin
       case when "better_supabase"."drive_conflict"(drive_move.conflict) = 'rename' then 'rename' else 'fail' end);
     if drive_move.parent is null and auth.uid() is not null then
       v_role := "better_supabase"."drive_role"(v_node."id");
-      delete from "centrakit"."file_node_grant" dg where dg."file_node_id" = v_node."id" and dg."user_id" = auth.uid();
-    insert into "centrakit"."file_node_grant" ("organization_id", "file_node_id", "user_id", "role")
-    values (v_node."organization_id", v_node."id", auth.uid(), better_supabase.as_column_type(v_role, (null::"centrakit"."file_node_grant")."role"));
+      delete from "large_app"."file_node_grant" dg where dg."file_node_id" = v_node."id" and dg."user_id" = auth.uid();
+    insert into "large_app"."file_node_grant" ("organization_id", "file_node_id", "user_id", "role")
+    values (v_node."organization_id", v_node."id", auth.uid(), better_supabase.as_column_type(v_role, (null::"large_app"."file_node_grant")."role"));
     end if;
-    update "centrakit"."file_node" x set "parent_id" = drive_move.parent, "name" = v_name, "updated_at" = now()
+    update "large_app"."file_node" x set "parent_id" = drive_move.parent, "name" = v_name, "updated_at" = now()
     where x."id" = v_node."id"
     returning * into v_node;
     perform "better_supabase".emit_event('drive_node.moved', jsonb_build_object('organizationId', v_node."organization_id"::text, 'subjectType', 'drive_node', 'subjectId', v_node."id"::text, 'parentId', v_node."parent_id", 'previousParentId', v_previous), 'drive-nodes/' || v_node."id"::text, (v_node."organization_id")::text, null, 'domain');
@@ -824,12 +824,12 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 declare
-  v_node "centrakit"."file_node"%rowtype;
+  v_node "large_app"."file_node"%rowtype;
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  select * into v_node from "centrakit"."file_node" x where x."id" = drive_delete.node;
+  select * into v_node from "large_app"."file_node" x where x."id" = drive_delete.node;
   if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."drive_can"(v_node."id", 'viewer')) then
     raise exception 'drive item not found' using errcode = 'P0002', hint = 'DRIVE_NOT_FOUND';
   end if;
@@ -843,7 +843,7 @@ begin
     raise exception 'this item is under a legal hold' using errcode = '42501', hint = 'DRIVE_HELD';
   end if;
   
-  delete from "centrakit"."file_node" x where x."id" in (select s.node_id from "better_supabase"."drive_subtree"(v_node."id") s);
+  delete from "large_app"."file_node" x where x."id" in (select s.node_id from "better_supabase"."drive_subtree"(v_node."id") s);
   return true;
 end;
 $$;
@@ -861,14 +861,14 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 declare
-  v_node "centrakit"."file_node"%rowtype;
+  v_node "large_app"."file_node"%rowtype;
   v_type text := lower(drive_share.principal_type);
   v_id uuid;
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  select * into v_node from "centrakit"."file_node" x where x."id" = drive_share.node;
+  select * into v_node from "large_app"."file_node" x where x."id" = drive_share.node;
   if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."drive_can"(v_node."id", 'viewer')) then
     raise exception 'drive item not found' using errcode = 'P0002', hint = 'DRIVE_NOT_FOUND';
   end if;
@@ -885,10 +885,10 @@ begin
     raise exception 'principal_type must be user, team or role' using errcode = '22023', hint = 'DRIVE_PRINCIPAL_INVALID';
   end if;
   if (v_type = 'user' and (drive_share.principal_id !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' or not exists (
-      select 1 from "centrakit"."organization_users" mu
+      select 1 from "large_app"."organization_users" mu
       where mu."organization_id" = v_node."organization_id" and mu."user_id" = drive_share.principal_id::uuid
     )))
-    or (v_type = 'team' and not exists (select 1 from "centrakit"."teams" t where t."id"::text = drive_share.principal_id and t."tenant_id" = v_node."organization_id")) then
+    or (v_type = 'team' and not exists (select 1 from "large_app"."teams" t where t."id"::text = drive_share.principal_id and t."tenant_id" = v_node."organization_id")) then
     raise exception 'no member or team of this organization has that id' using errcode = 'P0002', hint = 'DRIVE_PRINCIPAL_NOT_FOUND';
   end if;
   declare
@@ -899,9 +899,9 @@ begin
         using v_node."id", v_type, drive_share.principal_id, drive_share.role;
     end if;
   end;
-  delete from "centrakit"."file_node_grant" dg where dg."file_node_id" = v_node."id" and case when dg."user_id" is not null then 'user' else 'team' end = v_type and coalesce(dg."user_id"::text, dg."team_id"::text) = drive_share.principal_id;
-  insert into "centrakit"."file_node_grant" ("organization_id", "file_node_id", "user_id", "team_id", "role")
-  values (v_node."organization_id", v_node."id", case when v_type = 'user' then drive_share.principal_id::uuid end, case when v_type = 'team' then (select t."id" from "centrakit"."teams" t where t."id"::text = drive_share.principal_id) end, better_supabase.as_column_type(drive_share.role, (null::"centrakit"."file_node_grant")."role"))
+  delete from "large_app"."file_node_grant" dg where dg."file_node_id" = v_node."id" and case when dg."user_id" is not null then 'user' else 'team' end = v_type and coalesce(dg."user_id"::text, dg."team_id"::text) = drive_share.principal_id;
+  insert into "large_app"."file_node_grant" ("organization_id", "file_node_id", "user_id", "team_id", "role")
+  values (v_node."organization_id", v_node."id", case when v_type = 'user' then drive_share.principal_id::uuid end, case when v_type = 'team' then (select t."id" from "large_app"."teams" t where t."id"::text = drive_share.principal_id) end, better_supabase.as_column_type(drive_share.role, (null::"large_app"."file_node_grant")."role"))
   returning "id" into v_id;
   perform "better_supabase".emit_event('drive_node.shared', jsonb_build_object('organizationId', v_node."organization_id"::text, 'subjectType', 'drive_node', 'subjectId', v_node."id"::text, 'principalType', v_type, 'principalId', drive_share.principal_id, 'role', drive_share.role), 'drive-nodes/' || v_node."id"::text, (v_node."organization_id")::text, null, 'domain');
   perform better_supabase.audit_event(
@@ -936,13 +936,13 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 declare
-  v_node "centrakit"."file_node"%rowtype;
+  v_node "large_app"."file_node"%rowtype;
   v_type text := lower(drive_unshare.principal_type);
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  select * into v_node from "centrakit"."file_node" x where x."id" = drive_unshare.node;
+  select * into v_node from "large_app"."file_node" x where x."id" = drive_unshare.node;
   if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."drive_can"(v_node."id", 'viewer')) then
     raise exception 'drive item not found' using errcode = 'P0002', hint = 'DRIVE_NOT_FOUND';
   end if;
@@ -952,7 +952,7 @@ begin
   if (false or false) then
     raise exception 'this item mirrors an external account and is read-only' using errcode = '42501', hint = 'DRIVE_READ_ONLY';
   end if;
-  delete from "centrakit"."file_node_grant" dg where dg."file_node_id" = v_node."id"
+  delete from "large_app"."file_node_grant" dg where dg."file_node_id" = v_node."id"
     and case when dg."user_id" is not null then 'user' else 'team' end = v_type and coalesce(dg."user_id"::text, dg."team_id"::text) = drive_unshare.principal_id;
   if not found then
     return false;
@@ -990,7 +990,7 @@ begin
   end if;
   return (
     select coalesce(jsonb_agg(jsonb_build_object('id', dg."id", 'nodeId', dg."file_node_id", 'principalType', case when dg."user_id" is not null then 'user' else 'team' end, 'principalId', coalesce(dg."user_id"::text, dg."team_id"::text), 'role', dg."role", 'expiresAt', null, 'inherited', dg."file_node_id" <> drive_grants.node) order by dg."file_node_id" = drive_grants.node, coalesce(array_position(array['viewer', 'commenter', 'editor']::text[], dg."role"::text), 0) desc, dg."id"), '[]'::jsonb)
-    from "centrakit"."file_node_grant" dg
+    from "large_app"."file_node_grant" dg
     where dg."file_node_id" = any ("better_supabase"."drive_ancestors"(drive_grants.node))
   );
 end;
@@ -1005,7 +1005,7 @@ grant execute on function "better_supabase"."drive_grants"(uuid) to authenticate
 -- Each node's name and the start of its text, for the drive_node search subject.
 create or replace view "better_supabase"."file_node_search" with (security_invoker = true) as
   select s."id" as id, s."name" as name, null::text as content
-  from "centrakit"."file_node" s;
+  from "large_app"."file_node" s;
 revoke all on "better_supabase"."file_node_search" from public, anon, authenticated;
 grant select on "better_supabase"."file_node_search" to service_role;
 
@@ -1024,13 +1024,13 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 declare
-  v_grant "centrakit"."file_node_grant"%rowtype;
-  v_node "centrakit"."file_node"%rowtype;
+  v_grant "large_app"."file_node_grant"%rowtype;
+  v_node "large_app"."file_node"%rowtype;
   v_drive_ids uuid[] := '{}';
   v_nodes integer := 0;
   v_drives integer := 0;
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', drive_transfer_ownership.tenant, 'drive.manage'), false)) then
@@ -1044,19 +1044,19 @@ begin
     raise exception 'name two different users to transfer between' using errcode = '22023', hint = 'DRIVE_TRANSFER_INVALID';
   end if;
   if not exists (
-    select 1 from "centrakit"."organization_users" mu
+    select 1 from "large_app"."organization_users" mu
     where mu."organization_id" = drive_transfer_ownership.tenant and mu."user_id" = drive_transfer_ownership.to_user
   ) then
     raise exception 'the new owner is not an active member of this organization' using errcode = 'P0002', hint = 'DRIVE_PRINCIPAL_NOT_FOUND';
   end if;
   for v_grant in
-    select gr.* from "centrakit"."file_node_grant" gr
+    select gr.* from "large_app"."file_node_grant" gr
     where gr."organization_id" = drive_transfer_ownership.tenant and gr."role"::text = 'editor'
       and gr."user_id" = drive_transfer_ownership.from_user
   loop
-    delete from "centrakit"."file_node_grant" gr where gr."file_node_id" = v_grant."file_node_id" and gr."user_id" = drive_transfer_ownership.to_user;
-    update "centrakit"."file_node_grant" set "user_id" = drive_transfer_ownership.to_user where "id" = v_grant."id";
-    select * into v_node from "centrakit"."file_node" x where x."id" = v_grant."file_node_id";
+    delete from "large_app"."file_node_grant" gr where gr."file_node_id" = v_grant."file_node_id" and gr."user_id" = drive_transfer_ownership.to_user;
+    update "large_app"."file_node_grant" set "user_id" = drive_transfer_ownership.to_user where "id" = v_grant."id";
+    select * into v_node from "large_app"."file_node" x where x."id" = v_grant."file_node_id";
     v_nodes := v_nodes + 1;
     perform "better_supabase".emit_event('drive_node.ownership_transferred', jsonb_build_object('organizationId', v_node."organization_id"::text, 'subjectType', 'drive_node', 'subjectId', v_node."id"::text, 'fromUserId', drive_transfer_ownership.from_user::text, 'toUserId', drive_transfer_ownership.to_user::text), 'drive-nodes/' || v_node."id"::text, (v_node."organization_id")::text, null, 'domain');
   perform better_supabase.audit_event(
@@ -1092,19 +1092,19 @@ revoke execute on function "better_supabase"."drive_sharing"(uuid) from public, 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "centrakit"."file_node" as restrictive
+create policy bsb_tenant_scope_select on "large_app"."file_node" as restrictive
   for select to public
   using (
     "organization_id" in (select better_supabase.member_organization_ids())
     or ("id" = any(array(select "better_supabase"."drive_readable_ids"())))
   );
-create policy bsb_tenant_scope_insert on "centrakit"."file_node" as restrictive
+create policy bsb_tenant_scope_insert on "large_app"."file_node" as restrictive
   for insert to public
   with check ("organization_id" in (select better_supabase.member_organization_ids()));
-create policy bsb_tenant_scope_update on "centrakit"."file_node" as restrictive
+create policy bsb_tenant_scope_update on "large_app"."file_node" as restrictive
   for update to public
   using ("organization_id" in (select better_supabase.member_organization_ids()))
   with check ("organization_id" in (select better_supabase.member_organization_ids()));
-create policy bsb_tenant_scope_delete on "centrakit"."file_node" as restrictive
+create policy bsb_tenant_scope_delete on "large_app"."file_node" as restrictive
   for delete to public
   using ("organization_id" in (select better_supabase.member_organization_ids()));

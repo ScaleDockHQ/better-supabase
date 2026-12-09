@@ -1,30 +1,30 @@
 -- better-supabase module: share-links
 -- @bsb-block share-links@1 managed
--- @bsb-hash sha256:4024e6a0441c0ca21ea845390f62434e8e0dec32ce48b3ff94b8aac8d04cb120
+-- @bsb-hash sha256:fa3a951889edabaa59684496d9863a2090d385b449cdb973c4e2fd04e60b5626
 -- Hashed share links, view counts and per-user state. The token is returned once. Resolving a link hashes the token the caller presents, so a stored plaintext token keeps working after it is hashed. A link can take a password, checked with bcrypt and rate-limited per link, and turn off downloads.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
--- centrakit.share_links is the app's table, and it has every column this block needs.
-alter table "centrakit"."share_links" add column if not exists "use_count" integer not null default 0;
-alter table "centrakit"."share_links" add column if not exists "last_used_at" timestamptz;
-alter table "centrakit"."share_links" add column if not exists "password_hash" text;
-alter table "centrakit"."share_links" add column if not exists "download_allowed" boolean not null default true;
-alter table "centrakit"."share_links" enable row level security;
-grant select on "centrakit"."share_links" to authenticated;
-grant all on "centrakit"."share_links" to service_role;
-create index if not exists "share_links_subject_idx" on "centrakit"."share_links" ("tenant_id", "subject_type", "subject_id");
-create index if not exists "share_links_subject_lookup_idx" on "centrakit"."share_links" ("subject_type", "subject_id");
--- centrakit.subject_views is the app's table, and it has every column this block needs.
-alter table "centrakit"."subject_views" enable row level security;
-grant select on "centrakit"."subject_views" to authenticated;
-grant all on "centrakit"."subject_views" to service_role;
+-- large_app.share_links is the app's table, and it has every column this block needs.
+alter table "large_app"."share_links" add column if not exists "use_count" integer not null default 0;
+alter table "large_app"."share_links" add column if not exists "last_used_at" timestamptz;
+alter table "large_app"."share_links" add column if not exists "password_hash" text;
+alter table "large_app"."share_links" add column if not exists "download_allowed" boolean not null default true;
+alter table "large_app"."share_links" enable row level security;
+grant select on "large_app"."share_links" to authenticated;
+grant all on "large_app"."share_links" to service_role;
+create index if not exists "share_links_subject_idx" on "large_app"."share_links" ("tenant_id", "subject_type", "subject_id");
+create index if not exists "share_links_subject_lookup_idx" on "large_app"."share_links" ("subject_type", "subject_id");
+-- large_app.subject_views is the app's table, and it has every column this block needs.
+alter table "large_app"."subject_views" enable row level security;
+grant select on "large_app"."subject_views" to authenticated;
+grant all on "large_app"."subject_views" to service_role;
 
--- centrakit.subject_user_state is the app's table, and it has every column this block needs.
-create index if not exists "subject_user_state_user_idx" on "centrakit"."subject_user_state" ("user_id", "subject_type");
-alter table "centrakit"."subject_user_state" enable row level security;
-grant select on "centrakit"."subject_user_state" to authenticated;
-grant all on "centrakit"."subject_user_state" to service_role;
+-- large_app.subject_user_state is the app's table, and it has every column this block needs.
+create index if not exists "subject_user_state_user_idx" on "large_app"."subject_user_state" ("user_id", "subject_type");
+alter table "large_app"."subject_user_state" enable row level security;
+grant select on "large_app"."subject_user_state" to authenticated;
+grant all on "large_app"."subject_user_state" to service_role;
 -- fields: the extra columns (columns your schema files add) to set.
 
 -- password: at least 8 characters; resolve_share_link then needs it.
@@ -42,7 +42,7 @@ declare
   v_subject_ok boolean;
   v_password_hash text;
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', create_share_link.tenant, 'share_links.create'), false)) then
@@ -70,10 +70,10 @@ begin
     else case create_share_link.subject_type
     when 'message' then exists (select 1 from "better_supabase"."messages" s where s."id" = (create_share_link.subject_id)::uuid and s."tenant_id" = create_share_link.tenant) and coalesce(better_supabase.can('tenant', create_share_link.tenant, 'comments.read'), false)
     when 'conversation' then exists (select 1 from "better_supabase"."conversations" s where s."id" = (create_share_link.subject_id)::uuid and s."tenant_id" = create_share_link.tenant) and coalesce(better_supabase.can('tenant', create_share_link.tenant, 'comments.read'), false)
-    when 'file_node' then exists (select 1 from "centrakit"."file_node" s where s."id" = (create_share_link.subject_id)::uuid and s."organization_id" = create_share_link.tenant and (coalesce(better_supabase.can('tenant', create_share_link.tenant, 'fileNode.read'), false) or s."id"::text in (select r.id::text from centrakit.authz_file_node_rows('fileNode.read', array[s."id"::text]) as r(id))))
-    when 'task' then exists (select 1 from "centrakit"."tasks" s where s."id" = (create_share_link.subject_id)::uuid and s."organization_id" = create_share_link.tenant)
-    when 'project' then exists (select 1 from "centrakit"."projects" s where s."id" = (create_share_link.subject_id)::uuid and s."organization_id" = create_share_link.tenant)
-    when 'customer' then exists (select 1 from "centrakit"."customers" s where s."id" = (create_share_link.subject_id)::bigint and s."organization_id" = create_share_link.tenant)
+    when 'file_node' then exists (select 1 from "large_app"."file_node" s where s."id" = (create_share_link.subject_id)::uuid and s."organization_id" = create_share_link.tenant and (coalesce(better_supabase.can('tenant', create_share_link.tenant, 'fileNode.read'), false) or s."id"::text in (select r.id::text from large_app.authz_file_node_rows('fileNode.read', array[s."id"::text]) as r(id))))
+    when 'task' then exists (select 1 from "large_app"."tasks" s where s."id" = (create_share_link.subject_id)::uuid and s."organization_id" = create_share_link.tenant)
+    when 'project' then exists (select 1 from "large_app"."projects" s where s."id" = (create_share_link.subject_id)::uuid and s."organization_id" = create_share_link.tenant)
+    when 'customer' then exists (select 1 from "large_app"."customers" s where s."id" = (create_share_link.subject_id)::bigint and s."organization_id" = create_share_link.tenant)
     else null
   end
   end;
@@ -90,7 +90,7 @@ begin
   if create_share_link.password is not null then
     v_password_hash := extensions.crypt(create_share_link.password, extensions.gen_salt('bf'));
   end if;
-  insert into "centrakit"."share_links" ("tenant_id", "subject_type", "subject_id", "token_hash", "role", "expires_at", "max_uses", "created_by", "password_hash", "download_allowed")
+  insert into "large_app"."share_links" ("tenant_id", "subject_type", "subject_id", "token_hash", "role", "expires_at", "max_uses", "created_by", "password_hash", "download_allowed")
   values (create_share_link.tenant, create_share_link.subject_type, create_share_link.subject_id, encode(extensions.digest(convert_to(v_token, 'utf8'), 'sha256'), 'hex'), coalesce(create_share_link.role, 'view'), create_share_link.expires_at, create_share_link.max_uses, auth.uid(), v_password_hash, coalesce(create_share_link.download_allowed, true))
   returning "id" into v_id;
   perform "better_supabase".emit_event('share_link.created', jsonb_build_object('organizationId', create_share_link.tenant, 'id', v_id, 'subjectType', create_share_link.subject_type, 'subjectId', create_share_link.subject_id), 'share-links/' || v_id::text, (create_share_link.tenant)::text, null, 'domain');
@@ -113,11 +113,11 @@ declare
   v_tenant uuid;
   v_creator uuid;
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select "tenant_id", "created_by" into v_tenant, v_creator
-  from "centrakit"."share_links"
+  from "large_app"."share_links"
   where "id" = revoke_share_link.id and "revoked_at" is null
   for update;
   if not found or not (
@@ -127,7 +127,7 @@ begin
   ) then
     raise exception 'share link not found' using errcode = 'P0002', hint = 'SHARE_NOT_FOUND';
   end if;
-  update "centrakit"."share_links" set "revoked_at" = now()
+  update "large_app"."share_links" set "revoked_at" = now()
   where "id" = revoke_share_link.id;
   perform "better_supabase".emit_event('share_link.revoked', jsonb_build_object('organizationId', v_tenant, 'id', revoke_share_link.id), 'share-links/' || revoke_share_link.id::text, (v_tenant)::text, null, 'domain');
   return true;
@@ -150,13 +150,13 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_link "centrakit"."share_links"%rowtype;
+  v_link "large_app"."share_links"%rowtype;
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_link
-  from "centrakit"."share_links" l
+  from "large_app"."share_links" l
   where l."token_hash" = encode(extensions.digest(convert_to(resolve_share_link.token, 'utf8'), 'sha256'), 'hex')
     and l."revoked_at" is null
     and (l."expires_at" is null or l."expires_at" > now())
@@ -173,7 +173,7 @@ begin
       return jsonb_build_object('passwordRequired', true);
     end if;
   end if;
-  update "centrakit"."share_links" set "use_count" = "use_count" + 1, "last_used_at" = now() where "id" = v_link."id";
+  update "large_app"."share_links" set "use_count" = "use_count" + 1, "last_used_at" = now() where "id" = v_link."id";
   return jsonb_build_object('id', v_link."id", 'organizationId', v_link."tenant_id", 'subjectType', v_link."subject_type", 'subjectId', v_link."subject_id", 'role', v_link."role", 'versionId', null, 'expiresAt', v_link."expires_at", 'maxUses', v_link."max_uses", 'downloadAllowed', v_link."download_allowed", 'passwordRequired', v_link."password_hash" is not null);
 end;
 $$;
@@ -188,16 +188,16 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (auth.role() = 'service_role' or record_view.tenant in (select better_supabase.member_organization_ids())) then
     raise exception 'not a member of this organization' using errcode = '42501', hint = 'SHARE_FORBIDDEN';
   end if;
-  insert into "centrakit"."subject_views" ("tenant_id", "subject_type", "subject_id", "viewer_kind", "viewer")
+  insert into "large_app"."subject_views" ("tenant_id", "subject_type", "subject_id", "viewer_kind", "viewer")
   values (record_view.tenant, record_view.subject_type, record_view.subject_id, record_view.viewer_kind, record_view.viewer)
   on conflict ("tenant_id", "subject_type", "subject_id", "viewer_kind", "viewer")
-  do update set "last_viewed_at" = now(), "view_count" = "centrakit"."subject_views"."view_count" + 1;
+  do update set "last_viewed_at" = now(), "view_count" = "large_app"."subject_views"."view_count" + 1;
   perform "better_supabase".emit_event('subject.viewed', jsonb_build_object('organizationId', record_view.tenant, 'subjectType', record_view.subject_type, 'subjectId', record_view.subject_id), 'views/' || record_view.subject_type || '/' || record_view.subject_id, (record_view.tenant)::text, null, 'domain');
   return true;
 end;
@@ -213,7 +213,7 @@ security definer
 set search_path = ''
 as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', l."id", 'role', l."role", 'expiresAt', l."expires_at", 'revokedAt', l."revoked_at", 'downloadAllowed', l."download_allowed", 'passwordRequired', l."password_hash" is not null)), '[]'::jsonb)
-  from "centrakit"."share_links" l
+  from "large_app"."share_links" l
   where l."subject_type" = list_share_links.subject_type
     and l."subject_id" = list_share_links.subject_id
     and (
@@ -233,10 +233,10 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  insert into "centrakit"."subject_user_state" ("subject_type", "subject_id", "user_id", "starred_at", "last_opened_at")
+  insert into "large_app"."subject_user_state" ("subject_type", "subject_id", "user_id", "starred_at", "last_opened_at")
   values (set_user_state.subject_type, set_user_state.subject_id, auth.uid(), case when set_user_state.starred then now() else null end, now())
   on conflict ("subject_type", "subject_id", "user_id")
   do update set "starred_at" = excluded."starred_at", "last_opened_at" = now();
@@ -249,16 +249,16 @@ grant execute on function "better_supabase"."set_user_state"(text, text, boolean
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "centrakit"."share_links" as restrictive
+create policy bsb_tenant_scope_select on "large_app"."share_links" as restrictive
   for select to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_insert on "centrakit"."share_links" as restrictive
+create policy bsb_tenant_scope_insert on "large_app"."share_links" as restrictive
   for insert to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "centrakit"."share_links" as restrictive
+create policy bsb_tenant_scope_update on "large_app"."share_links" as restrictive
   for update to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "centrakit"."share_links" as restrictive
+create policy bsb_tenant_scope_delete on "large_app"."share_links" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));

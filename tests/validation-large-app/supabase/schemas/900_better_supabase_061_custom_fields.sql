@@ -1,6 +1,6 @@
 -- better-supabase module: custom-fields
 -- @bsb-block custom-fields@4 managed
--- @bsb-hash sha256:aa077b494ca45fe78a28a831334c22f480a2fc2ff6efff6ab5c2a2bba701aabb
+-- @bsb-hash sha256:6d58fe78642d2fa345d4446a21b28f32783f7bd5c7fa8028958fc0ffb6ba79c5
 -- Field definitions, options and typed values. A sensitive value is readable only with the field's permission. Inline layout stores the definition on the value row.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -43,15 +43,15 @@ revoke execute on function "better_supabase"."bsb_valid_iban"(text) from public,
 grant execute on function "better_supabase"."bsb_valid_iban"(text) to authenticated, service_role;
 -- A sensitive value is returned only when the caller holds the field's
 -- permission, or custom_fields.sensitive.read when the field names none.
--- centrakit.field_definitions is the app's table, and it has every column this block needs.
-alter table "centrakit"."field_definitions" enable row level security;
-grant select on "centrakit"."field_definitions" to authenticated;
-grant all on "centrakit"."field_definitions" to service_role;
--- centrakit.field_values is the app's table, and it has every column this block needs.
-alter table "centrakit"."field_values" enable row level security;
-grant select on "centrakit"."field_values" to authenticated;
-grant all on "centrakit"."field_values" to service_role;
-create index if not exists field_values_definition_idx on "centrakit"."field_values" ("definition_id");
+-- large_app.field_definitions is the app's table, and it has every column this block needs.
+alter table "large_app"."field_definitions" enable row level security;
+grant select on "large_app"."field_definitions" to authenticated;
+grant all on "large_app"."field_definitions" to service_role;
+-- large_app.field_values is the app's table, and it has every column this block needs.
+alter table "large_app"."field_values" enable row level security;
+grant select on "large_app"."field_values" to authenticated;
+grant all on "large_app"."field_values" to service_role;
+create index if not exists field_values_definition_idx on "large_app"."field_values" ("definition_id");
 
 create or replace function "better_supabase"."upsert_field_definition"(tenant uuid, entity text, key text, label text, type text, sensitive boolean)
 returns jsonb
@@ -66,7 +66,7 @@ declare
   v_last text;
   v_rank text;
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', upsert_field_definition.tenant, 'custom_fields.manage'), false)) then
@@ -75,7 +75,7 @@ begin
   if upsert_field_definition.entity is null or upsert_field_definition.entity <> all (array['message', 'conversation', 'file_node', 'task', 'project', 'customer']::text[]) then
     raise exception 'the entity is not a registered subject type' using errcode = '22023', hint = 'CUSTOM_FIELD_ENTITY_UNKNOWN';
   end if;
-  insert into "centrakit"."field_definitions" ("tenant_id", "entity", "key", "label", "type", "sensitive")
+  insert into "large_app"."field_definitions" ("tenant_id", "entity", "key", "label", "type", "sensitive")
   values (upsert_field_definition.tenant, upsert_field_definition.entity, upsert_field_definition.key, upsert_field_definition.label, upsert_field_definition.type, coalesce(upsert_field_definition.sensitive, false))
   on conflict ("tenant_id", "entity", "key")
   do update set "label" = excluded."label", "sensitive" = excluded."sensitive"
@@ -102,8 +102,8 @@ declare
 begin
   select coalesce(jsonb_agg(jsonb_build_object('id', v."id", 'text', v."value_text")), '[]'::jsonb)
   into v_values
-  from "centrakit"."field_values" v
-  left join "centrakit"."field_definitions" d on d."id" = v."definition_id"
+  from "large_app"."field_values" v
+  left join "large_app"."field_definitions" d on d."id" = v."definition_id"
   where v."tenant_id" = get_field_values.tenant
     and v."subject_type" = get_field_values.subject_type
     and v."subject_id" = get_field_values.subject_id
@@ -125,16 +125,16 @@ as $$
 declare
   v_id uuid;
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', set_field_value.tenant, 'custom_fields.manage'), false)) then
     raise exception 'not allowed to set custom fields' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
   end if;
-  if exists (select 1 from "centrakit"."field_definitions" d where d."id" = set_field_value.definition and not (case d."type" when 'bsn' then "better_supabase"."bsb_valid_bsn"(set_field_value.value) when 'iban' then "better_supabase"."bsb_valid_iban"(set_field_value.value) when 'phone_e164' then set_field_value.value ~* '^\+[1-9][0-9]{1,14}$' else true end)) then
+  if exists (select 1 from "large_app"."field_definitions" d where d."id" = set_field_value.definition and not (case d."type" when 'bsn' then "better_supabase"."bsb_valid_bsn"(set_field_value.value) when 'iban' then "better_supabase"."bsb_valid_iban"(set_field_value.value) when 'phone_e164' then set_field_value.value ~* '^\+[1-9][0-9]{1,14}$' else true end)) then
     raise exception 'the value doesn''t match the field''s format' using errcode = '22023', hint = 'CUSTOM_FIELD_VALUE_INVALID';
   end if;
-  insert into "centrakit"."field_values" ("tenant_id", "definition_id", "subject_type", "subject_id", "value_text")
+  insert into "large_app"."field_values" ("tenant_id", "definition_id", "subject_type", "subject_id", "value_text")
   values (set_field_value.tenant, set_field_value.definition, set_field_value.subject_type, set_field_value.subject_id, set_field_value.value)
   on conflict ("tenant_id", "subject_type", "subject_id", "definition_id")
   do update set "value_text" = excluded."value_text"
@@ -159,22 +159,22 @@ declare
   v_subject text;
   v_definition uuid;
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select v."tenant_id", v."subject_type", v."subject_id", v."definition_id"
   into v_tenant, v_type, v_subject, v_definition
-  from "centrakit"."field_values" v where v."id" = update_field_value.value_id;
+  from "large_app"."field_values" v where v."id" = update_field_value.value_id;
   if not found then
     raise exception 'field value not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_VALUE_NOT_FOUND';
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)) then
     raise exception 'not allowed to set custom fields' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
   end if;
-  if exists (select 1 from "centrakit"."field_definitions" d where d."id" = v_definition and not (case d."type" when 'bsn' then "better_supabase"."bsb_valid_bsn"(update_field_value.value) when 'iban' then "better_supabase"."bsb_valid_iban"(update_field_value.value) when 'phone_e164' then update_field_value.value ~* '^\+[1-9][0-9]{1,14}$' else true end)) then
+  if exists (select 1 from "large_app"."field_definitions" d where d."id" = v_definition and not (case d."type" when 'bsn' then "better_supabase"."bsb_valid_bsn"(update_field_value.value) when 'iban' then "better_supabase"."bsb_valid_iban"(update_field_value.value) when 'phone_e164' then update_field_value.value ~* '^\+[1-9][0-9]{1,14}$' else true end)) then
     raise exception 'the value doesn''t match the field''s format' using errcode = '22023', hint = 'CUSTOM_FIELD_VALUE_INVALID';
   end if;
-  update "centrakit"."field_values" set "value_text" = update_field_value.value
+  update "large_app"."field_values" set "value_text" = update_field_value.value
   where "id" = update_field_value.value_id;
   perform "better_supabase".emit_event('field_value.set', jsonb_build_object('organizationId', v_tenant, 'id', update_field_value.value_id, 'subjectType', v_type, 'subjectId', v_subject), 'field-values/' || update_field_value.value_id::text, (v_tenant)::text, null, 'domain');
   return jsonb_build_object('id', update_field_value.value_id);
@@ -195,19 +195,19 @@ declare
   v_type text;
   v_subject text;
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select v."tenant_id", v."subject_type", v."subject_id"
   into v_tenant, v_type, v_subject
-  from "centrakit"."field_values" v where v."id" = delete_field_value.value_id;
+  from "large_app"."field_values" v where v."id" = delete_field_value.value_id;
   if not found then
     raise exception 'field value not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_VALUE_NOT_FOUND';
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)) then
     raise exception 'not allowed to delete this field value' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
   end if;
-  delete from "centrakit"."field_values" where "id" = delete_field_value.value_id;
+  delete from "large_app"."field_values" where "id" = delete_field_value.value_id;
   perform "better_supabase".emit_event('field_value.deleted', jsonb_build_object('organizationId', v_tenant, 'id', delete_field_value.value_id, 'subjectType', v_type, 'subjectId', v_subject), 'field-values/' || delete_field_value.value_id::text, (v_tenant)::text, null, 'domain');
   return true;
 end;
@@ -227,17 +227,17 @@ as $$
 declare
   v_tenant uuid;
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  select "tenant_id" into v_tenant from "centrakit"."field_definitions" where "id" = purge_field_definition.definition;
+  select "tenant_id" into v_tenant from "large_app"."field_definitions" where "id" = purge_field_definition.definition;
   if not found then
     raise exception 'field not found' using errcode = 'P0002', hint = 'CUSTOM_FIELD_NOT_FOUND';
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)) then
     raise exception 'not allowed to purge custom fields' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
   end if;
-  delete from "centrakit"."field_definitions" where "id" = purge_field_definition.definition;
+  delete from "large_app"."field_definitions" where "id" = purge_field_definition.definition;
   perform "better_supabase".emit_event('field_definition.purged', jsonb_build_object('organizationId', v_tenant, 'id', purge_field_definition.definition), 'custom-fields/' || purge_field_definition.definition::text, (v_tenant)::text, null, 'domain');
   return true;
 end;
@@ -268,7 +268,7 @@ as $$
     'packVersion', d."pack_version",
     'rank', null
   ) order by d."key"), '[]'::jsonb)
-  from "centrakit"."field_definitions" d
+  from "large_app"."field_definitions" d
   where d."tenant_id" = list_field_definitions.tenant
     and d."entity" = list_field_definitions.entity
     and (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', list_field_definitions.tenant, 'custom_fields.read'), false))
@@ -320,7 +320,7 @@ begin
     end if;
     with s as (
       select (case v_facet when 'entity' then (d."entity")::text when 'type' then (d."type"::text)::text end) as v
-      from "centrakit"."field_definitions" d
+      from "large_app"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
         and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
         and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
@@ -339,7 +339,7 @@ begin
   end if;
   if v_count then
     select count(*) into v_total from (
-      select 1 from "centrakit"."field_definitions" d
+      select 1 from "large_app"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
         and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
         and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
@@ -379,7 +379,7 @@ begin
     'rank', null
   ) as j, jsonb_build_array((d."entity")::text, (d."key")::text, (d."id")::text) as k
     from (
-      select * from "centrakit"."field_definitions" d
+      select * from "large_app"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
         and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
         and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
@@ -414,7 +414,7 @@ begin
     'rank', null
   ) as j, jsonb_build_array((d."entity")::text, (d."key")::text, (d."id")::text) as k
     from (
-      select * from "centrakit"."field_definitions" d
+      select * from "large_app"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
         and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
         and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
@@ -449,7 +449,7 @@ begin
     'rank', null
   ) as j, jsonb_build_array((d."entity")::text, (d."key")::text, (d."id")::text) as k
     from (
-      select * from "centrakit"."field_definitions" d
+      select * from "large_app"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
         and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
         and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
@@ -484,7 +484,7 @@ begin
     'rank', null
   ) as j, jsonb_build_array((d."entity")::text, (d."key")::text, (d."id")::text) as k
     from (
-      select * from "centrakit"."field_definitions" d
+      select * from "large_app"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
         and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
         and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
@@ -519,7 +519,7 @@ begin
     'rank', null
   ) as j, jsonb_build_array((lower(d."label"))::text, (d."id")::text) as k
     from (
-      select * from "centrakit"."field_definitions" d
+      select * from "large_app"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
         and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
         and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
@@ -554,7 +554,7 @@ begin
     'rank', null
   ) as j, jsonb_build_array((lower(d."label"))::text, (d."id")::text) as k
     from (
-      select * from "centrakit"."field_definitions" d
+      select * from "large_app"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
         and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
         and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
@@ -589,7 +589,7 @@ begin
     'rank', null
   ) as j, jsonb_build_array((d."type"::text)::text, (d."id")::text) as k
     from (
-      select * from "centrakit"."field_definitions" d
+      select * from "large_app"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
         and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
         and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
@@ -624,7 +624,7 @@ begin
     'rank', null
   ) as j, jsonb_build_array((d."type"::text)::text, (d."id")::text) as k
     from (
-      select * from "centrakit"."field_definitions" d
+      select * from "large_app"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
         and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
         and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
@@ -642,7 +642,7 @@ begin
   end if;
   if coalesce((v_filters ->> 'total')::boolean, false) then
     select count(*) into v_total from (
-      select 1 from "centrakit"."field_definitions" d
+      select 1 from "large_app"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
         and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
         and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
@@ -669,9 +669,9 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_row "centrakit"."field_definitions"%rowtype;
+  v_row "large_app"."field_definitions"%rowtype;
 begin
-  select * into v_row from "centrakit"."field_definitions" d where d."id" = get_field_definition.id;
+  select * into v_row from "large_app"."field_definitions" d where d."id" = get_field_definition.id;
   if not found then
     return null;
   end if;
@@ -726,7 +726,7 @@ declare
   v_updated integer := 0;
   v_unchanged integer := 0;
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', install_field_pack.tenant, 'custom_fields.manage'), false)) then
@@ -780,11 +780,11 @@ begin
       select d."id" as id, d."pack" as pack, d."pack_version" as version, d."label" as label, d."type" as type,
         d."required" as required, d."sensitive" as sensitive, d."permission" as permission
       into v_row
-      from "centrakit"."field_definitions" d
+      from "large_app"."field_definitions" d
       where d."tenant_id" = install_field_pack.tenant and d."entity" = v_entity and d."key" = v_field_key;
 
       if not found then
-        insert into "centrakit"."field_definitions" ("tenant_id", "entity", "key", "label", "type", "required", "sensitive", "permission", "pack", "pack_version")
+        insert into "large_app"."field_definitions" ("tenant_id", "entity", "key", "label", "type", "required", "sensitive", "permission", "pack", "pack_version")
         values (install_field_pack.tenant, v_entity, v_field_key, v_label, v_type, v_required, v_sensitive, v_permission, v_key, v_version)
         returning "id" into v_id;
         v_created := v_created + 1;
@@ -795,7 +795,7 @@ begin
         and v_row.permission is not distinct from v_permission and v_row.version is not distinct from v_version then
         v_unchanged := v_unchanged + 1;
       else
-        update "centrakit"."field_definitions" set "label" = v_label, "type" = v_type, "required" = v_required, "sensitive" = v_sensitive,
+        update "large_app"."field_definitions" set "label" = v_label, "type" = v_type, "required" = v_required, "sensitive" = v_sensitive,
           "permission" = v_permission, "pack_version" = v_version
         where "id" = v_row.id;
         v_updated := v_updated + 1;
@@ -852,7 +852,7 @@ begin
     end if;
     select x."subject_type", x."subject_id" into v_type, v_subject
     from "better_supabase"."import_records" x
-    join "centrakit"."import_runs" u on u."id" = import_field_value.run
+    join "large_app"."import_runs" u on u."id" = import_field_value.run
     where x."tenant_id" = v_tenant and x."source" = u."source"
       and x."scope" = v_scope
       and x."entity" = v_reference ->> 'entity' and x."external_key" = v_reference ->> 'key'
@@ -868,7 +868,7 @@ begin
     raise exception 'the entity is not a registered subject type' using errcode = '22023', hint = 'CUSTOM_FIELD_ENTITY_UNKNOWN';
   end if;
   select d."id", d."type" into v_definition, v_field_type
-  from "centrakit"."field_definitions" d
+  from "large_app"."field_definitions" d
   where d."tenant_id" = v_tenant and d."entity" = v_type and d."key" = v_field;
   if not found then
     raise exception 'no field definition with this key on the subject type' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
@@ -877,12 +877,12 @@ begin
     raise exception 'the value doesn''t match the field''s format' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
   end if;
 
-  select y."id" into v_row from "centrakit"."field_values" y
+  select y."id" into v_row from "large_app"."field_values" y
   where y."tenant_id" = v_tenant and y."subject_type" = v_type and y."subject_id" = v_subject and y."definition_id" = v_definition;
   if found then
-    update "centrakit"."field_values" set "value_text" = v_value where "id" = v_row;
+    update "large_app"."field_values" set "value_text" = v_value where "id" = v_row;
   else
-    insert into "centrakit"."field_values" ("tenant_id", "definition_id", "subject_type", "subject_id", "value_text")
+    insert into "large_app"."field_values" ("tenant_id", "definition_id", "subject_type", "subject_id", "value_text")
     values (v_tenant, v_definition, v_type, v_subject, v_value)
     returning "id" into v_row;
   end if;
@@ -896,29 +896,29 @@ grant execute on function "better_supabase"."import_field_value"(uuid, jsonb, te
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "centrakit"."field_definitions" as restrictive
+create policy bsb_tenant_scope_select on "large_app"."field_definitions" as restrictive
   for select to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_insert on "centrakit"."field_definitions" as restrictive
+create policy bsb_tenant_scope_insert on "large_app"."field_definitions" as restrictive
   for insert to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "centrakit"."field_definitions" as restrictive
+create policy bsb_tenant_scope_update on "large_app"."field_definitions" as restrictive
   for update to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "centrakit"."field_definitions" as restrictive
+create policy bsb_tenant_scope_delete on "large_app"."field_definitions" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "centrakit"."field_values" as restrictive
+create policy bsb_tenant_scope_select on "large_app"."field_values" as restrictive
   for select to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
-create policy bsb_tenant_scope_insert on "centrakit"."field_values" as restrictive
+create policy bsb_tenant_scope_insert on "large_app"."field_values" as restrictive
   for insert to public
   with check ("tenant_id" in (select better_supabase.member_organization_ids()));
-create policy bsb_tenant_scope_update on "centrakit"."field_values" as restrictive
+create policy bsb_tenant_scope_update on "large_app"."field_values" as restrictive
   for update to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()))
   with check ("tenant_id" in (select better_supabase.member_organization_ids()));
-create policy bsb_tenant_scope_delete on "centrakit"."field_values" as restrictive
+create policy bsb_tenant_scope_delete on "large_app"."field_values" as restrictive
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));

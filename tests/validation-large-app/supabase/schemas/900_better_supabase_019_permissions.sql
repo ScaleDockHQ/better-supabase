@@ -1,6 +1,6 @@
 -- better-supabase module: permissions
 -- @bsb-block permissions@1 managed
--- @bsb-hash sha256:1e6802eb9e155be4263375d252ea43fbc25214901b7ac76143a3fea22d1b7586
+-- @bsb-hash sha256:12d5a40a286882f81870cf3ca436fe076bb8894fe955d891c0204f6b1d50294b
 -- can(), tenant_ids_with() and is_platform(): one permission contract for policies and SQL modules, over a roles list, a role and permission catalog, an authorization provider or the app's own functions (blocks.permissions.model).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -17,7 +17,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select not exists (select 1 from "centrakit"."organizations" t where t."id" = tenant_disabled.tenant and t."disabled_at" is null)
+  select not exists (select 1 from "large_app"."organizations" t where t."id" = tenant_disabled.tenant and t."disabled_at" is null)
 $$;
 
 create or replace function better_supabase.user_disabled(user_id uuid)
@@ -27,7 +27,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select not exists (select 1 from "centrakit"."profiles" u where u."user_id" = user_disabled.user_id and u."disabled_at" is null)
+  select not exists (select 1 from "large_app"."profiles" u where u."user_id" = user_disabled.user_id and u."disabled_at" is null)
 $$;
 
 revoke execute on function better_supabase.tenant_disabled(uuid) from public, anon, authenticated;
@@ -226,7 +226,7 @@ as $$
   end
 $$;
 
--- The provider model: the authorization provider (centrakit-authz) decides,
+-- The provider model: the authorization provider (large-app-authz) decides,
 -- through authorization.functions in better-supabase.config.ts. Its caller
 -- functions read auth.uid(), so member_can() and can_user() answer for
 -- another user through its idsWithFor and isPlatformFor.
@@ -242,13 +242,13 @@ begin
       return not better_supabase.user_disabled(member)
       and not better_supabase.tenant_disabled(tenant)
       and (select better_supabase.support_kind_allows_permission(permission))
-      and tenant::text in (select t.id::text from centrakit.authz_organization_ids_with_for(member, permission) as t(id));
+      and tenant::text in (select t.id::text from large_app.authz_organization_ids_with_for(member, permission) as t(id));
   end if;
   return not better_supabase.user_disabled(member)
     and not better_supabase.tenant_disabled(tenant)
     and better_supabase.cap_allows(permission)
     and (select better_supabase.support_kind_allows_permission(permission))
-    and tenant::text in (select t.id::text from centrakit.authz_organization_ids_with(permission) as t(id));
+    and tenant::text in (select t.id::text from large_app.authz_organization_ids_with(permission) as t(id));
 end;
 $$;
 
@@ -265,12 +265,12 @@ begin
   if member is distinct from auth.uid() then
       return not better_supabase.user_disabled(member)
       and (select better_supabase.support_kind_allows_permission(permission))
-      and tenant::text in (select t.id::text from centrakit.authz_organization_ids_with_for(member, permission) as t(id));
+      and tenant::text in (select t.id::text from large_app.authz_organization_ids_with_for(member, permission) as t(id));
   end if;
   return not better_supabase.user_disabled(member)
     and better_supabase.cap_allows(permission)
     and (select better_supabase.support_kind_allows_permission(permission))
-    and tenant::text in (select t.id::text from centrakit.authz_organization_ids_with(permission) as t(id));
+    and tenant::text in (select t.id::text from large_app.authz_organization_ids_with(permission) as t(id));
 end;
 $$;
 
@@ -286,7 +286,7 @@ as $$
     when member is not null
       and not better_supabase.user_disabled(member)
       and not better_supabase.tenant_disabled(tenant)
-    then coalesce(array(select k from unnest(coalesce((centrakit.authz_permissions_for(member, tenant)), '{}'::text[])) as k where k = any(array['timeline.read', 'api_keys.manage', 'api_keys.own', 'attachments.manage', 'attachments.read', 'attachments.upload', 'audit.revert', 'audit.view', 'comments.create', 'comments.moderate', 'comments.read', 'crm.read', 'custom_fields.manage', 'custom_fields.read', 'custom_fields.read_sensitive', 'deals.manage', 'deals.read', 'deals.write', 'drive.create', 'drive.manage', 'drive.read', 'imports.manage', 'members.invite', 'members.remove', 'members.update_role', 'notifications.read', 'notifications.send', 'numbering.assign', 'numbering.read', 'organization.delete', 'data_lifecycle.export', 'organization.transfer_ownership', 'organization.update', 'people.manage', 'people.read', 'people.view-sensitive', 'pipelines.manage', 'pipelines.read', 'platform.invite', 'platform.users.manage', 'reminders.manage', 'reminders.read', 'settings.manage', 'settings.read', 'settings.update', 'share_links.create', 'share_links.read', 'impersonation.revoke', 'tags.manage', 'tags.read', 'teams.manage', 'teams.read', 'webhook.manage', 'webhook.view', 'tasks.manage', 'tasks.read', 'tasks.write']::text[])), '{}'::text[])
+    then coalesce(array(select k from unnest(coalesce((large_app.authz_permissions_for(member, tenant)), '{}'::text[])) as k where k = any(array['timeline.read', 'api_keys.manage', 'api_keys.own', 'attachments.manage', 'attachments.read', 'attachments.upload', 'audit.revert', 'audit.view', 'comments.create', 'comments.moderate', 'comments.read', 'crm.read', 'custom_fields.manage', 'custom_fields.read', 'custom_fields.read_sensitive', 'deals.manage', 'deals.read', 'deals.write', 'drive.create', 'drive.manage', 'drive.read', 'imports.manage', 'members.invite', 'members.remove', 'members.update_role', 'notifications.read', 'notifications.send', 'numbering.assign', 'numbering.read', 'organization.delete', 'data_lifecycle.export', 'organization.transfer_ownership', 'organization.update', 'people.manage', 'people.read', 'people.view-sensitive', 'pipelines.manage', 'pipelines.read', 'platform.invite', 'platform.users.manage', 'reminders.manage', 'reminders.read', 'settings.manage', 'settings.read', 'settings.update', 'share_links.create', 'share_links.read', 'impersonation.revoke', 'tags.manage', 'tags.read', 'teams.manage', 'teams.read', 'webhook.manage', 'webhook.view', 'tasks.manage', 'tasks.read', 'tasks.write']::text[])), '{}'::text[])
     else '{}'::text[]
   end
 $$;
@@ -300,7 +300,7 @@ security definer
 set search_path = ''
 as $$
   select coalesce(jsonb_object_agg(t.id::text, to_jsonb(better_supabase.member_permissions(permission_claims.user_id, t.id::uuid))), '{}'::jsonb)
-  from centrakit.authz_organization_member_ids_for(permission_claims.user_id) as t(id)
+  from large_app.authz_organization_member_ids_for(permission_claims.user_id) as t(id)
   where not better_supabase.user_disabled(permission_claims.user_id)
     and not better_supabase.tenant_disabled(t.id::uuid)
 $$;
@@ -313,8 +313,8 @@ security definer
 set search_path = ''
 as $$
   select case
-    when member = auth.uid() then (platform_can.member is distinct from auth.uid() or auth.jwt() -> 'act' is null) and not (select better_supabase.support_platform_suppressed()) and not better_supabase.user_disabled(member) and better_supabase.cap_allows(permission) and (select better_supabase.support_kind_allows_permission(permission)) and coalesce((centrakit.authz_is_platform(permission)), false)
-    when member is not null then (platform_can.member is distinct from auth.uid() or auth.jwt() -> 'act' is null) and not (select better_supabase.support_platform_suppressed()) and not better_supabase.user_disabled(member) and (select better_supabase.support_kind_allows_permission(permission)) and coalesce((centrakit.authz_is_platform_for(member, permission)), false)
+    when member = auth.uid() then (platform_can.member is distinct from auth.uid() or auth.jwt() -> 'act' is null) and not (select better_supabase.support_platform_suppressed()) and not better_supabase.user_disabled(member) and better_supabase.cap_allows(permission) and (select better_supabase.support_kind_allows_permission(permission)) and coalesce((large_app.authz_is_platform(permission)), false)
+    when member is not null then (platform_can.member is distinct from auth.uid() or auth.jwt() -> 'act' is null) and not (select better_supabase.support_platform_suppressed()) and not better_supabase.user_disabled(member) and (select better_supabase.support_kind_allows_permission(permission)) and coalesce((large_app.authz_is_platform_for(member, permission)), false)
     else false
   end
 $$;
@@ -330,7 +330,7 @@ set search_path = ''
 as $$
   select member is not null
     and not better_supabase.user_disabled(member)
-    and coalesce((centrakit.authz_can_assign_for(can_assign_as.member, can_assign_as.tenant, can_assign_as.role)), false)
+    and coalesce((large_app.authz_can_assign_for(can_assign_as.member, can_assign_as.tenant, can_assign_as.role)), false)
 $$;
 revoke execute on function better_supabase.can_assign_as(uuid, uuid, text) from public, anon, authenticated;
 
@@ -342,7 +342,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select t.id::uuid from centrakit.authz_organization_ids_with(tenant_ids_with.permission) as t(id)
+  select t.id::uuid from large_app.authz_organization_ids_with(tenant_ids_with.permission) as t(id)
   where better_supabase.cap_allows(tenant_ids_with.permission)
     and (select better_supabase.support_kind_allows_permission(tenant_ids_with.permission))
     and not better_supabase.user_disabled(auth.uid())
@@ -364,7 +364,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select coalesce(auth.jwt() ->> 'role', '') = 'service_role' or ((better_supabase.interactive_session() or not better_supabase.interactive_only_role(can_assign.role)) and coalesce((centrakit.authz_can_assign(can_assign.tenant, can_assign.role)), false))
+  select coalesce(auth.jwt() ->> 'role', '') = 'service_role' or ((better_supabase.interactive_session() or not better_supabase.interactive_only_role(can_assign.role)) and coalesce((large_app.authz_can_assign(can_assign.tenant, can_assign.role)), false))
 $$;
 
 -- The access contract. Policies and SQL modules call these, never a model's

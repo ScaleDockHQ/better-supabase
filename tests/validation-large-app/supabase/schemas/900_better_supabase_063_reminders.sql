@@ -1,28 +1,28 @@
 -- better-supabase module: reminders
 -- @bsb-block reminders@1 managed
--- @bsb-hash sha256:85650cb3bf37f26674e809c4fd8ea55e4d2717e69a4b26926847b97fd215e4f9
+-- @bsb-hash sha256:d2274c5da6b8d9a41a2b775c6d2a33efc09a6fe6fa6e8cf0ac286a90c7cb2c25
 -- Recurrence rules and reminders. Expansion follows RFC 5545 in TypeScript. Delivery is a job that records reminder.sent once per occurrence.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
--- centrakit.recurrence_rules is the app's table, and it has every column this block needs.
-alter table "centrakit"."recurrence_rules" enable row level security;
-grant select on "centrakit"."recurrence_rules" to authenticated;
-grant all on "centrakit"."recurrence_rules" to service_role;
-create index if not exists "recurrence_rules_subject_idx" on "centrakit"."recurrence_rules" ("subject_type", "subject_id");
--- centrakit.reminders is the app's table, and it has every column this block needs.
-alter table "centrakit"."reminders" add column if not exists "remind_at" timestamptz;
-alter table "centrakit"."reminders" enable row level security;
-grant select on "centrakit"."reminders" to authenticated;
-grant all on "centrakit"."reminders" to service_role;
-create index if not exists "reminders_subject_idx" on "centrakit"."reminders" ("subject_type", "subject_id");
-create index if not exists "reminders_tenant_idx" on "centrakit"."reminders" ("tenant_id");
-create index if not exists "reminders_user_idx" on "centrakit"."reminders" ("tenant_id", "user_id");
+-- large_app.recurrence_rules is the app's table, and it has every column this block needs.
+alter table "large_app"."recurrence_rules" enable row level security;
+grant select on "large_app"."recurrence_rules" to authenticated;
+grant all on "large_app"."recurrence_rules" to service_role;
+create index if not exists "recurrence_rules_subject_idx" on "large_app"."recurrence_rules" ("subject_type", "subject_id");
+-- large_app.reminders is the app's table, and it has every column this block needs.
+alter table "large_app"."reminders" add column if not exists "remind_at" timestamptz;
+alter table "large_app"."reminders" enable row level security;
+grant select on "large_app"."reminders" to authenticated;
+grant all on "large_app"."reminders" to service_role;
+create index if not exists "reminders_subject_idx" on "large_app"."reminders" ("subject_type", "subject_id");
+create index if not exists "reminders_tenant_idx" on "large_app"."reminders" ("tenant_id");
+create index if not exists "reminders_user_idx" on "large_app"."reminders" ("tenant_id", "user_id");
 -- A negative offset fires after the occurrence; a year either way bounds it.
--- centrakit.reminder_deliveries is the app's table, and it has every column this block needs.
-alter table "centrakit"."reminder_deliveries" enable row level security;
-grant select on "centrakit"."reminder_deliveries" to authenticated;
-grant all on "centrakit"."reminder_deliveries" to service_role;
+-- large_app.reminder_deliveries is the app's table, and it has every column this block needs.
+alter table "large_app"."reminder_deliveries" enable row level security;
+grant select on "large_app"."reminder_deliveries" to authenticated;
+grant all on "large_app"."reminder_deliveries" to service_role;
 create or replace function "better_supabase"."upsert_reminder"(tenant uuid, subject_type text, subject_id text, offset_minutes integer, remind_at timestamptz default null)
 returns jsonb
 language plpgsql
@@ -32,7 +32,7 @@ as $$
 declare
   v_id uuid;
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', upsert_reminder.tenant, 'reminders.manage'), false)) then
@@ -43,15 +43,15 @@ begin
     and not (case upsert_reminder.subject_type
     when 'message' then exists (select 1 from "better_supabase"."messages" s where s."id" = (upsert_reminder.subject_id)::uuid and s."tenant_id" = upsert_reminder.tenant) and coalesce(better_supabase.can('tenant', upsert_reminder.tenant, 'comments.read'), false)
     when 'conversation' then exists (select 1 from "better_supabase"."conversations" s where s."id" = (upsert_reminder.subject_id)::uuid and s."tenant_id" = upsert_reminder.tenant) and coalesce(better_supabase.can('tenant', upsert_reminder.tenant, 'comments.read'), false)
-    when 'file_node' then exists (select 1 from "centrakit"."file_node" s where s."id" = (upsert_reminder.subject_id)::uuid and s."organization_id" = upsert_reminder.tenant and (coalesce(better_supabase.can('tenant', upsert_reminder.tenant, 'fileNode.read'), false) or s."id"::text in (select r.id::text from centrakit.authz_file_node_rows('fileNode.read', array[s."id"::text]) as r(id))))
-    when 'task' then exists (select 1 from "centrakit"."tasks" s where s."id" = (upsert_reminder.subject_id)::uuid and s."organization_id" = upsert_reminder.tenant)
-    when 'project' then exists (select 1 from "centrakit"."projects" s where s."id" = (upsert_reminder.subject_id)::uuid and s."organization_id" = upsert_reminder.tenant)
-    when 'customer' then exists (select 1 from "centrakit"."customers" s where s."id" = (upsert_reminder.subject_id)::bigint and s."organization_id" = upsert_reminder.tenant)
+    when 'file_node' then exists (select 1 from "large_app"."file_node" s where s."id" = (upsert_reminder.subject_id)::uuid and s."organization_id" = upsert_reminder.tenant and (coalesce(better_supabase.can('tenant', upsert_reminder.tenant, 'fileNode.read'), false) or s."id"::text in (select r.id::text from large_app.authz_file_node_rows('fileNode.read', array[s."id"::text]) as r(id))))
+    when 'task' then exists (select 1 from "large_app"."tasks" s where s."id" = (upsert_reminder.subject_id)::uuid and s."organization_id" = upsert_reminder.tenant)
+    when 'project' then exists (select 1 from "large_app"."projects" s where s."id" = (upsert_reminder.subject_id)::uuid and s."organization_id" = upsert_reminder.tenant)
+    when 'customer' then exists (select 1 from "large_app"."customers" s where s."id" = (upsert_reminder.subject_id)::bigint and s."organization_id" = upsert_reminder.tenant)
     else false
   end) then
     raise exception 'the record was not found in this organization' using errcode = 'P0002', hint = 'REMINDER_SUBJECT_NOT_FOUND';
   end if;
-  insert into "centrakit"."reminders" ("tenant_id", "subject_type", "subject_id", "user_id", "offset_minutes", "remind_at")
+  insert into "large_app"."reminders" ("tenant_id", "subject_type", "subject_id", "user_id", "offset_minutes", "remind_at")
   values (upsert_reminder.tenant, upsert_reminder.subject_type, upsert_reminder.subject_id, auth.uid(), coalesce(upsert_reminder.offset_minutes, 0), upsert_reminder.remind_at)
   returning "id" into v_id;
   return jsonb_build_object('id', v_id);
@@ -82,7 +82,7 @@ begin
       'offsetMinutes', r."offset_minutes",
       'remindAt', r."remind_at"
     ) order by r."offset_minutes" desc, r."id"), '[]'::jsonb)
-    from "centrakit"."reminders" r
+    from "large_app"."reminders" r
     where r."tenant_id" = list_my_reminders.tenant
       and (list_my_reminders.subject_type is null
         or r."subject_type" = list_my_reminders.subject_type)
@@ -136,7 +136,7 @@ begin
     end if;
     with s as (
       select (case v_facet when 'method' then (x."method")::text when 'subjectType' then (x."subject_type")::text end) as v
-      from "centrakit"."reminders" x
+      from "large_app"."reminders" x
       where x."tenant_id" = page_my_reminders.tenant
         and x."user_id" = auth.uid()
         and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
@@ -154,7 +154,7 @@ begin
   end if;
   if v_count then
     select count(*) into v_total from (
-      select 1 from "centrakit"."reminders" x
+      select 1 from "large_app"."reminders" x
       where x."tenant_id" = page_my_reminders.tenant
         and x."user_id" = auth.uid()
         and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
@@ -181,7 +181,7 @@ begin
   from (
     select row_number() over () as n, jsonb_build_object('id', x."id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'method', x."method", 'offsetMinutes', x."offset_minutes", 'remindAt', x."remind_at") as j, jsonb_build_array((x."offset_minutes")::text, (x."id")::text) as k
     from (
-      select * from "centrakit"."reminders" x
+      select * from "large_app"."reminders" x
       where x."tenant_id" = page_my_reminders.tenant
         and x."user_id" = auth.uid()
         and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
@@ -203,7 +203,7 @@ begin
   from (
     select row_number() over () as n, jsonb_build_object('id', x."id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'method', x."method", 'offsetMinutes', x."offset_minutes", 'remindAt', x."remind_at") as j, jsonb_build_array((x."offset_minutes")::text, (x."id")::text) as k
     from (
-      select * from "centrakit"."reminders" x
+      select * from "large_app"."reminders" x
       where x."tenant_id" = page_my_reminders.tenant
         and x."user_id" = auth.uid()
         and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
@@ -225,7 +225,7 @@ begin
   from (
     select row_number() over () as n, jsonb_build_object('id', x."id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'method', x."method", 'offsetMinutes', x."offset_minutes", 'remindAt', x."remind_at") as j, jsonb_build_array((x."offset_minutes")::text, (x."id")::text) as k
     from (
-      select * from "centrakit"."reminders" x
+      select * from "large_app"."reminders" x
       where x."tenant_id" = page_my_reminders.tenant
         and x."user_id" = auth.uid()
         and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
@@ -247,7 +247,7 @@ begin
   from (
     select row_number() over () as n, jsonb_build_object('id', x."id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'method', x."method", 'offsetMinutes', x."offset_minutes", 'remindAt', x."remind_at") as j, jsonb_build_array((x."offset_minutes")::text, (x."id")::text) as k
     from (
-      select * from "centrakit"."reminders" x
+      select * from "large_app"."reminders" x
       where x."tenant_id" = page_my_reminders.tenant
         and x."user_id" = auth.uid()
         and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
@@ -269,7 +269,7 @@ begin
   from (
     select row_number() over () as n, jsonb_build_object('id', x."id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'method', x."method", 'offsetMinutes', x."offset_minutes", 'remindAt', x."remind_at") as j, jsonb_build_array((x."subject_type")::text, (x."id")::text) as k
     from (
-      select * from "centrakit"."reminders" x
+      select * from "large_app"."reminders" x
       where x."tenant_id" = page_my_reminders.tenant
         and x."user_id" = auth.uid()
         and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
@@ -291,7 +291,7 @@ begin
   from (
     select row_number() over () as n, jsonb_build_object('id', x."id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'method', x."method", 'offsetMinutes', x."offset_minutes", 'remindAt', x."remind_at") as j, jsonb_build_array((x."subject_type")::text, (x."id")::text) as k
     from (
-      select * from "centrakit"."reminders" x
+      select * from "large_app"."reminders" x
       where x."tenant_id" = page_my_reminders.tenant
         and x."user_id" = auth.uid()
         and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
@@ -308,7 +308,7 @@ begin
   end if;
   if coalesce((v_filters ->> 'total')::boolean, false) then
     select count(*) into v_total from (
-      select 1 from "centrakit"."reminders" x
+      select 1 from "large_app"."reminders" x
       where x."tenant_id" = page_my_reminders.tenant
         and x."user_id" = auth.uid()
         and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
@@ -334,7 +334,7 @@ security definer
 set search_path = ''
 as $$
   select jsonb_build_object('id', r."id", 'subjectType', r."subject_type", 'subjectId', r."subject_id", 'method', r."method", 'offsetMinutes', r."offset_minutes", 'remindAt', r."remind_at")
-  from "centrakit"."reminders" r
+  from "large_app"."reminders" r
   where r."id" = get_my_reminder.reminder
     and r."user_id" = auth.uid()
     and coalesce(better_supabase.can('tenant', r."tenant_id", 'reminders.manage'), false);
@@ -352,11 +352,11 @@ as $$
 declare
   v_tenant uuid;
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select r."tenant_id" into v_tenant
-    from "centrakit"."reminders" r
+    from "large_app"."reminders" r
     where r."id" = delete_reminder.reminder
       and (auth.role() = 'service_role' or r."user_id" = auth.uid());
   if not found then
@@ -365,7 +365,7 @@ begin
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'reminders.manage'), false)) then
     raise exception 'not allowed to manage reminders' using errcode = '42501', hint = 'REMINDER_FORBIDDEN';
   end if;
-  delete from "centrakit"."reminders" r where r."id" = delete_reminder.reminder;
+  delete from "large_app"."reminders" r where r."id" = delete_reminder.reminder;
   return true;
 end;
 $$;
@@ -387,11 +387,11 @@ declare
 begin
   select "tenant_id", "subject_type", "subject_id", "user_id"
     into v_tenant, v_subject_type, v_subject_id, v_user
-    from "centrakit"."reminders" where "id" = mark_reminder_sent.reminder;
+    from "large_app"."reminders" where "id" = mark_reminder_sent.reminder;
   if not found then
     raise exception 'reminder not found' using errcode = 'P0002', hint = 'REMINDER_NOT_FOUND';
   end if;
-  insert into "centrakit"."reminder_deliveries" ("reminder_id", "occurrence_at", "sent_at")
+  insert into "large_app"."reminder_deliveries" ("reminder_id", "occurrence_at", "sent_at")
   values (mark_reminder_sent.reminder, mark_reminder_sent.occurrence_at, now())
   on conflict ("reminder_id", "occurrence_at") do nothing;
   -- A second delivery of the same occurrence records nothing.
@@ -434,8 +434,8 @@ as $$
     r."subject_type",
     r."subject_id",
     r."user_id"
-  from "centrakit"."reminders" r
-  join "centrakit"."recurrence_rules" u
+  from "large_app"."reminders" r
+  join "large_app"."recurrence_rules" u
     on u."tenant_id" = r."tenant_id"
    and u."subject_type" = r."subject_type"
    and u."subject_id" = r."subject_id"
@@ -444,7 +444,7 @@ as $$
   select r."id", r."remind_at", 'UTC'::text, 'FREQ=DAILY;COUNT=1'::text, 0,
     r."tenant_id", r."subject_type",
     r."subject_id", r."user_id"
-  from "centrakit"."reminders" r
+  from "large_app"."reminders" r
   where r."remind_at" is not null;
 $$;
 revoke execute on function "better_supabase"."list_reminder_schedule"() from public, anon, authenticated;
@@ -453,29 +453,29 @@ grant execute on function "better_supabase"."list_reminder_schedule"() to servic
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "centrakit"."recurrence_rules" as restrictive
+create policy bsb_tenant_scope_select on "large_app"."recurrence_rules" as restrictive
   for select to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_insert on "centrakit"."recurrence_rules" as restrictive
+create policy bsb_tenant_scope_insert on "large_app"."recurrence_rules" as restrictive
   for insert to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "centrakit"."recurrence_rules" as restrictive
+create policy bsb_tenant_scope_update on "large_app"."recurrence_rules" as restrictive
   for update to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "centrakit"."recurrence_rules" as restrictive
+create policy bsb_tenant_scope_delete on "large_app"."recurrence_rules" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "centrakit"."reminders" as restrictive
+create policy bsb_tenant_scope_select on "large_app"."reminders" as restrictive
   for select to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_insert on "centrakit"."reminders" as restrictive
+create policy bsb_tenant_scope_insert on "large_app"."reminders" as restrictive
   for insert to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "centrakit"."reminders" as restrictive
+create policy bsb_tenant_scope_update on "large_app"."reminders" as restrictive
   for update to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "centrakit"."reminders" as restrictive
+create policy bsb_tenant_scope_delete on "large_app"."reminders" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));

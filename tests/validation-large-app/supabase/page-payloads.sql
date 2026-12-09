@@ -12,7 +12,7 @@ returns setof uuid
 language sql
 stable
 as $$
-  select centrakit.authz_organization_ids_with(key)
+  select large_app.authz_organization_ids_with(key)
 $$;
 grant execute on function app_auth.allowed_org_ids(text) to authenticated;
 
@@ -26,12 +26,12 @@ as $$
   select jsonb_build_object(
     'customers', (
       select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'name', c.company_name) order by c.company_name), '[]')
-      from centrakit.customers c
+      from large_app.customers c
       where c.organization_id = org
     ),
     'starred', (
       select coalesce(jsonb_agg(s.subject_id order by s.subject_id), '[]')
-      from centrakit.subject_user_state s
+      from large_app.subject_user_state s
       where s.subject_type = 'customer'
         and s.user_id = (select auth.uid())
         and s.starred_at is not null
@@ -47,7 +47,7 @@ language sql
 stable
 as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'name', c.company_name) order by c.company_name), '[]')
-  from centrakit.customers c
+  from large_app.customers c
   where c.organization_id = org
     and c.organization_id in (select app_auth.allowed_org_ids('crm.read'))
 $$;
@@ -60,8 +60,8 @@ language sql
 stable
 as $$
   select coalesce(jsonb_agg(s.subject_id order by s.subject_id), '[]')
-  from centrakit.subject_user_state s
-  join centrakit.customers c on c.id::text = s.subject_id
+  from large_app.subject_user_state s
+  join large_app.customers c on c.id::text = s.subject_id
   where s.subject_type = 'customer'
     and s.user_id = (select auth.uid())
     and s.starred_at is not null

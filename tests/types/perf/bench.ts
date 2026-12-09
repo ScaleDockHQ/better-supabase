@@ -738,10 +738,10 @@ function benchUpgrade(): UpgradeTimes {
   upgradeRun(directory);
   const warm = upgradeRun(directory);
 
-  const app = join(directory, "supabase", "schemas", "000_centrakit.sql");
+  const app = join(directory, "supabase", "schemas", "000_large_app.sql");
   writeFileSync(
     app,
-    `${readFileSync(app, "utf-8")}\ncomment on schema centrakit is 'bench';\n`,
+    `${readFileSync(app, "utf-8")}\ncomment on schema large_app is 'bench';\n`,
   );
   const edit = upgradeRun(directory);
 
@@ -750,7 +750,7 @@ function benchUpgrade(): UpgradeTimes {
   // answers the rest without rendering them again.
   writeFileSync(
     app,
-    `${readFileSync(app, "utf-8")}\ncreate table centrakit.bench_note (id uuid primary key);\nselect better_supabase.audit('centrakit.bench_note');\n`,
+    `${readFileSync(app, "utf-8")}\ncreate table large_app.bench_note (id uuid primary key);\nselect better_supabase.audit('large_app.bench_note');\n`,
   );
   const audit = upgradeRun(directory);
 
@@ -761,7 +761,7 @@ function benchUpgrade(): UpgradeTimes {
   const addOwnedColumn = (column: string): void => {
     writeFileSync(
       app,
-      `${readFileSync(app, "utf-8")}\nalter table centrakit.teams add column ${column} text;\n`,
+      `${readFileSync(app, "utf-8")}\nalter table large_app.teams add column ${column} text;\n`,
     );
   };
 

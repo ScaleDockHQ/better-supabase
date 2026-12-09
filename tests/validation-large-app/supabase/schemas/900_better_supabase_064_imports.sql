@@ -1,30 +1,30 @@
 -- better-supabase module: imports
 -- @bsb-block imports@4 managed
--- @bsb-hash sha256:3112c6e945e7503f509206e3f4e428a73ccc2543aef78f0f75d1ce2ae4586316
+-- @bsb-hash sha256:746df38b7547bb4011fd39377af766b81ee32125020a77742ab0d084b863eb68
 -- Import runs and the external record map. import_upsert_batch writes items through the targets blocks and the app register, skips equal content, reports rows a user changed since the last import and marks missing keys on full runs. The dry run, parsing and mapping live in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
--- centrakit.import_runs is the app's table, and it has every column this block needs.
-alter table "centrakit"."import_runs" add column if not exists "dry_run" boolean not null default false;
-alter table "centrakit"."import_runs" add column if not exists "diff" jsonb not null default '[]'::jsonb;
-alter table "centrakit"."import_runs" add column if not exists "full" boolean not null default false;
-alter table "centrakit"."import_runs" add column if not exists "input_checksum" text;
-alter table "centrakit"."import_runs" add column if not exists "correlation_id" text;
-alter table "centrakit"."import_runs" add column if not exists "mapper_version" text;
-alter table "centrakit"."import_runs" add column if not exists "scope_aliases" jsonb not null default '[]'::jsonb;
-alter table "centrakit"."import_runs" add column if not exists "started_at" timestamptz;
-alter table "centrakit"."import_runs" add column if not exists "finished_at" timestamptz;
-alter table "centrakit"."import_runs" add column if not exists "plan" jsonb;
-alter table "centrakit"."import_runs" add column if not exists "outcome" text;
-alter table "centrakit"."import_runs" add column if not exists "lease_expires_at" timestamptz;
-alter table "centrakit"."import_runs" add column if not exists "heartbeat_at" timestamptz;
-alter table "centrakit"."import_runs" enable row level security;
-grant select on "centrakit"."import_runs" to authenticated;
-grant all on "centrakit"."import_runs" to service_role;
-create index if not exists "import_runs_tenant_idx" on "centrakit"."import_runs" ("tenant_id");
+-- large_app.import_runs is the app's table, and it has every column this block needs.
+alter table "large_app"."import_runs" add column if not exists "dry_run" boolean not null default false;
+alter table "large_app"."import_runs" add column if not exists "diff" jsonb not null default '[]'::jsonb;
+alter table "large_app"."import_runs" add column if not exists "full" boolean not null default false;
+alter table "large_app"."import_runs" add column if not exists "input_checksum" text;
+alter table "large_app"."import_runs" add column if not exists "correlation_id" text;
+alter table "large_app"."import_runs" add column if not exists "mapper_version" text;
+alter table "large_app"."import_runs" add column if not exists "scope_aliases" jsonb not null default '[]'::jsonb;
+alter table "large_app"."import_runs" add column if not exists "started_at" timestamptz;
+alter table "large_app"."import_runs" add column if not exists "finished_at" timestamptz;
+alter table "large_app"."import_runs" add column if not exists "plan" jsonb;
+alter table "large_app"."import_runs" add column if not exists "outcome" text;
+alter table "large_app"."import_runs" add column if not exists "lease_expires_at" timestamptz;
+alter table "large_app"."import_runs" add column if not exists "heartbeat_at" timestamptz;
+alter table "large_app"."import_runs" enable row level security;
+grant select on "large_app"."import_runs" to authenticated;
+grant all on "large_app"."import_runs" to service_role;
+create index if not exists "import_runs_tenant_idx" on "large_app"."import_runs" ("tenant_id");
 -- One pending or running run per organization and source.
-create unique index if not exists "import_runs_active_idx" on "centrakit"."import_runs" ("tenant_id", "source") where "status" in ('pending', 'running');
+create unique index if not exists "import_runs_active_idx" on "large_app"."import_runs" ("tenant_id", "source") where "status" in ('pending', 'running');
 
 create table "better_supabase"."import_records" (
   "id" uuid primary key default gen_random_uuid(),
@@ -64,7 +64,7 @@ revoke all on "better_supabase".import_refs from public, anon, authenticated;
 grant all on "better_supabase".import_refs to service_role;
 
 create table "better_supabase"."import_chunks" (
-  "run_id" uuid not null references "centrakit"."import_runs" ("id") on delete cascade,
+  "run_id" uuid not null references "large_app"."import_runs" ("id") on delete cascade,
   "tenant_id" uuid not null,
   "entity" text not null,
   "chunk" integer not null,
@@ -140,7 +140,7 @@ declare
   v_id uuid;
   v_options jsonb := coalesce(start_import_run.options, '{}'::jsonb);
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', start_import_run.tenant, 'imports.manage'), false)) then
@@ -153,7 +153,7 @@ begin
     raise exception 'scopeAliases must be an array of { scope, of, entities }' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
   end if;
   begin
-    insert into "centrakit"."import_runs" as r ("tenant_id", "source", "mapping", "dry_run", "full", "input_checksum", "correlation_id", "mapper_version", "scope_aliases", "plan", "lease_expires_at", "created_by")
+    insert into "large_app"."import_runs" as r ("tenant_id", "source", "mapping", "dry_run", "full", "input_checksum", "correlation_id", "mapper_version", "scope_aliases", "plan", "lease_expires_at", "created_by")
     values (
       start_import_run.tenant,
       start_import_run.source,
@@ -199,9 +199,9 @@ set search_path = ''
 as $$
 #variable_conflict use_variable
 declare
-  v_run "centrakit"."import_runs";
+  v_run "large_app"."import_runs";
 begin
-  select * into v_run from "centrakit"."import_runs" r where r."id" = get_import_run.id;
+  select * into v_run from "large_app"."import_runs" r where r."id" = get_import_run.id;
   if not found then
     raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
   end if;
@@ -272,7 +272,7 @@ begin
     end if;
     with s as (
       select (case v_facet when 'source' then (r."source")::text when 'status' then (r."status")::text end) as v
-      from "centrakit"."import_runs" r
+      from "large_app"."import_runs" r
       where r."tenant_id" = list_import_runs.tenant
         and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (r."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or r."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
@@ -288,7 +288,7 @@ begin
   end if;
   if v_count then
     select count(*) into v_total from (
-      select 1 from "centrakit"."import_runs" r
+      select 1 from "large_app"."import_runs" r
       where r."tenant_id" = list_import_runs.tenant
         and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (r."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or r."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
@@ -331,7 +331,7 @@ begin
     where k."run_id" = r."id"
   )) as j, jsonb_build_array((r."created_at")::text, (r."id")::text) as k
     from (
-      select * from "centrakit"."import_runs" r
+      select * from "large_app"."import_runs" r
       where r."tenant_id" = list_import_runs.tenant
         and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (r."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or r."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
@@ -369,7 +369,7 @@ begin
     where k."run_id" = r."id"
   )) as j, jsonb_build_array((r."created_at")::text, (r."id")::text) as k
     from (
-      select * from "centrakit"."import_runs" r
+      select * from "large_app"."import_runs" r
       where r."tenant_id" = list_import_runs.tenant
         and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (r."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or r."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
@@ -407,7 +407,7 @@ begin
     where k."run_id" = r."id"
   )) as j, jsonb_build_array((r."created_at")::text, (r."id")::text) as k
     from (
-      select * from "centrakit"."import_runs" r
+      select * from "large_app"."import_runs" r
       where r."tenant_id" = list_import_runs.tenant
         and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (r."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or r."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
@@ -445,7 +445,7 @@ begin
     where k."run_id" = r."id"
   )) as j, jsonb_build_array((r."created_at")::text, (r."id")::text) as k
     from (
-      select * from "centrakit"."import_runs" r
+      select * from "large_app"."import_runs" r
       where r."tenant_id" = list_import_runs.tenant
         and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (r."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or r."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
@@ -460,7 +460,7 @@ begin
   end if;
   if coalesce((v_filters ->> 'total')::boolean, false) then
     select count(*) into v_total from (
-      select 1 from "centrakit"."import_runs" r
+      select 1 from "large_app"."import_runs" r
       where r."tenant_id" = list_import_runs.tenant
         and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (r."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or r."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
@@ -483,12 +483,12 @@ set search_path = ''
 as $$
 #variable_conflict use_variable
 declare
-  v_run "centrakit"."import_runs";
+  v_run "large_app"."import_runs";
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  select * into v_run from "centrakit"."import_runs" r where r."id" = cancel_import_run.id for update;
+  select * into v_run from "large_app"."import_runs" r where r."id" = cancel_import_run.id for update;
   if not found then
     raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
   end if;
@@ -498,7 +498,7 @@ begin
   if v_run."status" not in ('pending', 'running') then
     raise exception 'this import already finished' using errcode = 'PT409', hint = 'IMPORT_RUN_NOT_RUNNING';
   end if;
-  update "centrakit"."import_runs" r set "status" = better_supabase.as_column_type('canceled', (null::"centrakit"."import_runs")."status"), "finished_at" = now()
+  update "large_app"."import_runs" r set "status" = better_supabase.as_column_type('canceled', (null::"large_app"."import_runs")."status"), "finished_at" = now()
   where r."id" = cancel_import_run.id;
 
   if v_run."dry_run" then
@@ -522,7 +522,7 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 begin
-  update "centrakit"."import_runs" set "status" = 'running', "started_at" = now()
+  update "large_app"."import_runs" set "status" = 'running', "started_at" = now()
   where "id" = mark_import_running.id and "status" = 'pending';
   if not found then
     raise exception 'no pending import with this id' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
@@ -546,7 +546,7 @@ declare
   v_tenant uuid;
   v_source text;
 begin
-  update "centrakit"."import_runs" set "status" = better_supabase.as_column_type(finish_import.status, (null::"centrakit"."import_runs")."status"),
+  update "large_app"."import_runs" set "status" = better_supabase.as_column_type(finish_import.status, (null::"large_app"."import_runs")."status"),
     "finished_at" = now(),
     "counts" = case when finish_import.status = 'completed' then jsonb_build_object("source", jsonb_build_object('inserted', finish_import.count, 'updated', 0, 'unchanged', 0, 'conflicted', 0, 'missing', 0)) else "counts" end,
     "errors" = case when finish_import.error is null then "errors" else "errors" || jsonb_build_array(jsonb_build_object('entity', "source", 'key', null, 'code', 'IMPORT_ITEM_INVALID', 'message', finish_import.error)) end
@@ -577,7 +577,7 @@ declare
   v_source text;
 begin
   select r."tenant_id", r."source" into v_tenant, v_source
-  from "centrakit"."import_runs" r where r."id" = import_note_issue.run;
+  from "large_app"."import_runs" r where r."id" = import_note_issue.run;
   if v_tenant is null or import_note_issue.key is null or import_note_issue.key = '' then
     return;
   end if;
@@ -628,7 +628,7 @@ declare
   v_source text;
 begin
   select r."tenant_id", r."source" into v_tenant, v_source
-  from "centrakit"."import_runs" r where r."id" = import_clear_issues.run;
+  from "large_app"."import_runs" r where r."id" = import_clear_issues.run;
   if v_tenant is null then
     return;
   end if;
@@ -660,7 +660,7 @@ declare
   v_next text;
   v_found integer;
 begin
-  select r."tenant_id" into v_tenant from "centrakit"."import_runs" r where r."id" = list_import_issues.run;
+  select r."tenant_id" into v_tenant from "large_app"."import_runs" r where r."id" = list_import_issues.run;
   if v_tenant is null then
     raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
   end if;
@@ -728,7 +728,7 @@ declare
   v_found integer;
   v_next text;
 begin
-  select r."tenant_id" into v_tenant from "centrakit"."import_runs" r where r."id" = list_import_conflicts.run;
+  select r."tenant_id" into v_tenant from "large_app"."import_runs" r where r."id" = list_import_conflicts.run;
   if v_tenant is null then
     raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
   end if;
@@ -783,7 +783,7 @@ declare
   v_found integer;
   v_next text;
 begin
-  select r."counts", r."diff" into v_counts, v_diff from "centrakit"."import_runs" r where r."id" = list_import_diff.run;
+  select r."counts", r."diff" into v_counts, v_diff from "large_app"."import_runs" r where r."id" = list_import_diff.run;
   if v_counts is null then
     raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
   end if;
@@ -828,7 +828,7 @@ as $$
 declare
   v_resolved integer;
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', resolve_import_conflict.tenant, 'imports.manage'), false)) then
@@ -966,7 +966,7 @@ as $$
   select coalesce(jsonb_agg(jsonb_build_object(
     'id', r."id", 'source', r."source", 'status', r."status", 'createdAt', r."created_at"
   ) order by r."created_at" desc), '[]'::jsonb)
-  from "centrakit"."import_runs" r
+  from "large_app"."import_runs" r
   where r."tenant_id" = list_import_source_runs.tenant
     and (list_import_source_runs.source is null or r."source" = list_import_source_runs.source)
 $$;
@@ -988,7 +988,7 @@ declare
   v_run_id uuid := import_apply_batch.run;
   v_entity text := import_apply_batch.entity;
   v_items jsonb := import_apply_batch.items;
-  v_run "centrakit"."import_runs";
+  v_run "large_app"."import_runs";
   v_item jsonb;
   v_call jsonb;
   v_key text;
@@ -1025,7 +1025,7 @@ declare
   v_seen text[] := '{}';
   v_slot text;
 begin
-  select * into v_run from "centrakit"."import_runs" r where r."id" = v_run_id;
+  select * into v_run from "large_app"."import_runs" r where r."id" = v_run_id;
   if v_entity <> all (array['organization_profile', 'attachment', 'data_lifecycle_row', 'field_value']::text[]) then
     raise exception 'no import target for this entity' using errcode = '22023', hint = 'IMPORT_TARGET_UNKNOWN';
   end if;
@@ -1269,7 +1269,7 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
     raise exception 'only the service role can begin an import session' using errcode = '42501', hint = 'IMPORT_FORBIDDEN';
   end if;
-  select r."status"::text into v_status from "centrakit"."import_runs" r where r."id" = begin_import_session.run;
+  select r."status"::text into v_status from "large_app"."import_runs" r where r."id" = begin_import_session.run;
   if not found then
     raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
   end if;
@@ -1299,7 +1299,7 @@ as $$
 declare
   v_run_id uuid := import_upsert_batch.run;
   v_entity text := import_upsert_batch.entity;
-  v_run "centrakit"."import_runs";
+  v_run "large_app"."import_runs";
   v_result jsonb;
   v_row jsonb;
   v_name text;
@@ -1312,7 +1312,7 @@ declare
 begin
   -- No row lock here: two batches of one run write at the same time, and the
   -- counts update at the end is the only statement that locks the run row.
-  select * into v_run from "centrakit"."import_runs" r where r."id" = v_run_id;
+  select * into v_run from "large_app"."import_runs" r where r."id" = v_run_id;
   if not found then
     raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
   end if;
@@ -1441,7 +1441,7 @@ begin
   end loop;
 
   if not v_hold then
-    update "centrakit"."import_runs" r set
+    update "large_app"."import_runs" r set
     "counts" = jsonb_set(r."counts", array[v_entity], jsonb_build_object(
       'inserted', coalesce(r."counts" -> v_entity ->> 'inserted', '0')::integer + coalesce((v_result ->> 'inserted')::integer, 0),
       'updated', coalesce(r."counts" -> v_entity ->> 'updated', '0')::integer + coalesce((v_result ->> 'updated')::integer, 0),
@@ -1472,9 +1472,9 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 declare
-  v_run "centrakit"."import_runs";
+  v_run "large_app"."import_runs";
 begin
-  select * into v_run from "centrakit"."import_runs" r where r."id" = import_resolve.run;
+  select * into v_run from "large_app"."import_runs" r where r."id" = import_resolve.run;
   if not found then
     raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
   end if;
@@ -1528,7 +1528,7 @@ as $$
 #variable_conflict use_column
 declare
   v_run_id uuid := finish_import_run.run;
-  v_run "centrakit"."import_runs";
+  v_run "large_app"."import_runs";
   v_entity text;
   v_missing integer;
   v_total integer := 0;
@@ -1537,7 +1537,7 @@ declare
   v_expected integer;
   v_applied integer;
 begin
-  select * into v_run from "centrakit"."import_runs" r where r."id" = v_run_id for update;
+  select * into v_run from "large_app"."import_runs" r where r."id" = v_run_id for update;
   if not found then
     raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
   end if;
@@ -1588,7 +1588,7 @@ begin
     v_outcome := 'completed_with_issues';
   end if;
 
-  update "centrakit"."import_runs" r set "status" = better_supabase.as_column_type('completed', (null::"centrakit"."import_runs")."status"), "outcome" = v_outcome, "finished_at" = now(), "counts" = v_counts
+  update "large_app"."import_runs" r set "status" = better_supabase.as_column_type('completed', (null::"large_app"."import_runs")."status"), "outcome" = v_outcome, "finished_at" = now(), "counts" = v_counts
   where r."id" = v_run_id;
 
   if not v_run."dry_run" then
@@ -1618,7 +1618,7 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
     raise exception 'only the service role can heartbeat an import' using errcode = '42501', hint = 'IMPORT_FORBIDDEN';
   end if;
-  update "centrakit"."import_runs" r set "heartbeat_at" = now(), "lease_expires_at" = now() + make_interval(secs => greatest(heartbeat_import_run.seconds, 1))
+  update "large_app"."import_runs" r set "heartbeat_at" = now(), "lease_expires_at" = now() + make_interval(secs => greatest(heartbeat_import_run.seconds, 1))
   where r."id" = heartbeat_import_run.run and r."status" = 'running'
   returning r."lease_expires_at" into v_until;
   if v_until is null then
@@ -1718,11 +1718,11 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 declare
-  v_run "centrakit"."import_runs";
+  v_run "large_app"."import_runs";
   v_chunk integer;
   v_failed integer[];
 begin
-  select * into v_run from "centrakit"."import_runs" r where r."id" = enqueue_import_chunks.run;
+  select * into v_run from "large_app"."import_runs" r where r."id" = enqueue_import_chunks.run;
   if not found then
     raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
   end if;
@@ -1762,9 +1762,9 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 declare
-  v_run "centrakit"."import_runs";
+  v_run "large_app"."import_runs";
 begin
-  select * into v_run from "centrakit"."import_runs" r where r."id" = store_import_chunk.run;
+  select * into v_run from "large_app"."import_runs" r where r."id" = store_import_chunk.run;
   if not found then
     raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
   end if;
@@ -1805,7 +1805,7 @@ begin
     return false;
   end if;
   if coalesce(fail_import_chunk.final, false) then
-    update "centrakit"."import_runs" r set "status" = better_supabase.as_column_type('failed', (null::"centrakit"."import_runs")."status"), "outcome" = 'failed', "finished_at" = now(),
+    update "large_app"."import_runs" r set "status" = better_supabase.as_column_type('failed', (null::"large_app"."import_runs")."status"), "outcome" = 'failed', "finished_at" = now(),
       "errors" = r."errors" || jsonb_build_array(jsonb_build_object(
         'entity', fail_import_chunk.entity, 'key', null, 'code', 'IMPORT_CHUNK_FAILED',
         'message', 'chunk ' || fail_import_chunk.chunk::text || ': ' || v_message))
@@ -1947,7 +1947,7 @@ as $$
 #variable_conflict use_column
 declare
   v_run_id uuid := process_import_dry_run.run;
-  v_run "centrakit"."import_runs";
+  v_run "large_app"."import_runs";
   v_entity text;
   v_chunk record;
   v_result jsonb;
@@ -1961,7 +1961,7 @@ declare
   v_failed integer := 0;
   v_previous text := coalesce(current_setting('better_supabase.import_dry_run_hold', true), '');
 begin
-  select * into v_run from "centrakit"."import_runs" r where r."id" = v_run_id for update;
+  select * into v_run from "large_app"."import_runs" r where r."id" = v_run_id for update;
   if not found then
     raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
   end if;
@@ -2056,7 +2056,7 @@ begin
     end loop;
     perform "better_supabase"."import_note_warnings"(v_run_id, v_entity, v_result -> 'warnings');
   end if;
-    update "centrakit"."import_runs" r set
+    update "large_app"."import_runs" r set
     "counts" = jsonb_set(r."counts", array[v_entity], jsonb_build_object(
       'inserted', coalesce(r."counts" -> v_entity ->> 'inserted', '0')::integer + coalesce((v_result ->> 'inserted')::integer, 0),
       'updated', coalesce(r."counts" -> v_entity ->> 'updated', '0')::integer + coalesce((v_result ->> 'updated')::integer, 0),
@@ -2073,7 +2073,7 @@ begin
   end loop;
 
   return jsonb_build_object('processed', v_processed, 'failed', v_failed,
-    'counts', (select r."counts" from "centrakit"."import_runs" r where r."id" = v_run_id));
+    'counts', (select r."counts" from "large_app"."import_runs" r where r."id" = v_run_id));
 end;
 $$;
 revoke execute on function "better_supabase"."process_import_dry_run"(uuid) from public, anon, authenticated;
@@ -2094,7 +2094,7 @@ begin
   update "better_supabase"."import_chunks" x set "items" = null
   where x."items" is not null
     and (x."run_id" in (
-        select r."id" from "centrakit"."import_runs" r
+        select r."id" from "large_app"."import_runs" r
         where r."status" in ('completed', 'canceled')
           or (r."status" = 'failed' and r."finished_at" < now() - interval '7 days'))
       or (x."status" = 'failed' and x."done_at" < now() - interval '7 days'));
@@ -2123,7 +2123,7 @@ begin
   where x."tenant_id" = reapply_import_records.tenant and x."source" = reapply_import_records.source
     and (reapply_import_records.entity is null or x."entity" = reapply_import_records.entity)
     and x."content_hash" <> ''
-    and (select r."mapper_version" from "centrakit"."import_runs" r where r."id" = x."last_run_id") is distinct from reapply_import_records.mapper_version;
+    and (select r."mapper_version" from "large_app"."import_runs" r where r."id" = x."last_run_id") is distinct from reapply_import_records.mapper_version;
   get diagnostics v_count = row_count;
   return v_count;
 end;
@@ -2154,17 +2154,17 @@ grant execute on function "better_supabase"."export_import_hashes"(uuid, text, t
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "centrakit"."import_runs" as restrictive
+create policy bsb_tenant_scope_select on "large_app"."import_runs" as restrictive
   for select to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_insert on "centrakit"."import_runs" as restrictive
+create policy bsb_tenant_scope_insert on "large_app"."import_runs" as restrictive
   for insert to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "centrakit"."import_runs" as restrictive
+create policy bsb_tenant_scope_update on "large_app"."import_runs" as restrictive
   for update to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "centrakit"."import_runs" as restrictive
+create policy bsb_tenant_scope_delete on "large_app"."import_runs" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."import_records" as restrictive

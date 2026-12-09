@@ -36,14 +36,14 @@ describe.skipIf(!live)("doctor on the installed fixture", () => {
   afterAll(() => pool.end());
 
   it("reports only findings about the fixture's own schema and config", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "centrakit-doctor-"));
+    const dir = await mkdtemp(join(tmpdir(), "large-app-doctor-"));
 
     try {
       await withLargeApp(pool, async (s) => {
         await s.as("service");
 
         const snapshot = await introspect(s.client, [
-          "centrakit",
+          "large_app",
           "better_supabase",
         ]);
 
@@ -126,7 +126,7 @@ describe.skipIf(!live)("doctor on the installed fixture", () => {
             finding.message.includes("file_node.bsb_tenant_scope_select")
           ) &&
           // The same replacement, seen by BS722: the drive module and
-          // 990_centrakit_policies.sql both create that policy, and the
+          // 990_large_app_policies.sql both create that policy, and the
           // policies file loads last on purpose.
           !(
             finding.code === "BS722" &&
@@ -149,77 +149,77 @@ describe.skipIf(!live)("doctor on the installed fixture", () => {
         // CentraKit's member policies on customers and their contacts allow
         // update on a read permission; its column groups are not set up.
         "warning BS362": [
-          "centrakit.customer_contacts.customer_contacts_member",
-          "centrakit.customers.customers_member",
+          "large_app.customer_contacts.customer_contacts_member",
+          "large_app.customers.customers_member",
         ],
         // CentraKit's schema grants select on every table, including ones it keeps
         // closed to authenticated with no policy.
         "warning BS115": [
-          "centrakit.audit_log_restricted_details",
-          "centrakit.contact_profiles",
-          "centrakit.employees",
-          "centrakit.field_definitions",
-          "centrakit.field_options",
-          "centrakit.field_values",
-          "centrakit.file_node_grant",
-          "centrakit.import_runs",
-          "centrakit.inbound_webhook_events",
-          "centrakit.inbound_webhooks",
-          "centrakit.integration_credentials",
-          "centrakit.organization_number_sequences",
-          "centrakit.organization_tags",
-          "centrakit.recurrence_rules",
-          "centrakit.reminder_deliveries",
-          "centrakit.reminders",
-          "centrakit.roles",
-          "centrakit.share_links",
-          "centrakit.subject_user_state",
-          "centrakit.subject_views",
-          "centrakit.task_tags",
-          "centrakit.user_roles",
-          "centrakit.webhook_destination_secrets",
-          "centrakit.workflow_events",
-          "centrakit.workflow_runs",
+          "large_app.audit_log_restricted_details",
+          "large_app.contact_profiles",
+          "large_app.employees",
+          "large_app.field_definitions",
+          "large_app.field_options",
+          "large_app.field_values",
+          "large_app.file_node_grant",
+          "large_app.import_runs",
+          "large_app.inbound_webhook_events",
+          "large_app.inbound_webhooks",
+          "large_app.integration_credentials",
+          "large_app.organization_number_sequences",
+          "large_app.organization_tags",
+          "large_app.recurrence_rules",
+          "large_app.reminder_deliveries",
+          "large_app.reminders",
+          "large_app.roles",
+          "large_app.share_links",
+          "large_app.subject_user_state",
+          "large_app.subject_views",
+          "large_app.task_tags",
+          "large_app.user_roles",
+          "large_app.webhook_destination_secrets",
+          "large_app.workflow_events",
+          "large_app.workflow_runs",
         ],
         // CentraKit's functions keep the default execute for public, and its schema
         // grants usage to anon and authenticated, with no grant naming them.
         "warning BS118": [
-          "centrakit.authz_actor_may_write()",
-          "centrakit.authz_can_assign(p_organization uuid, p_role text)",
-          "centrakit.authz_is_platform(p_permission text)",
-          "centrakit.authz_organization_ids_with(p_permission text)",
-          "centrakit.authz_organization_member_ids()",
-          "centrakit.authz_project_ids_with(p_permission text)",
-          "centrakit.authz_role_grants(role_scope centrakit.scope_type, role_key text)",
-          "centrakit.authz_role_rank(role_key text)",
-          "centrakit.create_contact_profile(profile_user uuid)",
-          "centrakit.seed_organization(organization uuid, creator uuid)",
+          "large_app.authz_actor_may_write()",
+          "large_app.authz_can_assign(p_organization uuid, p_role text)",
+          "large_app.authz_is_platform(p_permission text)",
+          "large_app.authz_organization_ids_with(p_permission text)",
+          "large_app.authz_organization_member_ids()",
+          "large_app.authz_project_ids_with(p_permission text)",
+          "large_app.authz_role_grants(role_scope large_app.scope_type, role_key text)",
+          "large_app.authz_role_rank(role_key text)",
+          "large_app.create_contact_profile(profile_user uuid)",
+          "large_app.seed_organization(organization uuid, creator uuid)",
         ],
         // CentraKit's own tables whose tenant column has no index. Adopted
         // block tables are left to the module.
         "warning BS204": [
-          "centrakit.customer_contacts.organization_id",
-          "centrakit.customers.organization_id",
-          "centrakit.employees.organization_id",
-          "centrakit.projects.organization_id",
-          "centrakit.tasks.organization_id",
-          "centrakit.workflow_runs.organization_id",
+          "large_app.customer_contacts.organization_id",
+          "large_app.customers.organization_id",
+          "large_app.employees.organization_id",
+          "large_app.projects.organization_id",
+          "large_app.tasks.organization_id",
+          "large_app.workflow_runs.organization_id",
         ],
         // CentraKit's int8 ids, with no `int8` codec in the config.
         "warning BS222": [
-          "centrakit.customer_contacts",
-          "centrakit.customers",
-          "centrakit.field_values",
-          "centrakit.inbound_webhook_events",
-          "centrakit.workflow_events",
+          "large_app.customer_contacts",
+          "large_app.customers",
+          "large_app.field_values",
+          "large_app.inbound_webhook_events",
+          "large_app.workflow_events",
         ],
         // CentraKit's own policies that test membership with `in (select ...)` on a
         // column an index leads with.
         "warning BS246": [
-          "centrakit.webhook_destinations.webhook_destinations_delete.organization_id",
-          "centrakit.webhook_destinations.webhook_destinations_insert.organization_id",
-          "centrakit.webhook_destinations.webhook_destinations_select.organization_id",
-          "centrakit.webhook_destinations.webhook_destinations_update.organization_id",
+          "large_app.webhook_destinations.webhook_destinations_delete.organization_id",
+          "large_app.webhook_destinations.webhook_destinations_insert.organization_id",
+          "large_app.webhook_destinations.webhook_destinations_select.organization_id",
+          "large_app.webhook_destinations.webhook_destinations_update.organization_id",
         ],
         // The adopt options that keep CentraKit's own token storage, secret column,
         // audit values and event sources.
@@ -232,31 +232,31 @@ describe.skipIf(!live)("doctor on the installed fixture", () => {
         ],
         // Block columns on tables CentraKit creates itself, left undeclared.
         "warning BS622": [
-          "centrakit.import_runs.diff",
-          "centrakit.import_runs.heartbeat_at",
-          "centrakit.import_runs.lease_expires_at",
-          "centrakit.import_runs.outcome",
-          "centrakit.import_runs.plan",
-          "centrakit.notification_recipients.snoozed_until",
+          "large_app.import_runs.diff",
+          "large_app.import_runs.heartbeat_at",
+          "large_app.import_runs.lease_expires_at",
+          "large_app.import_runs.outcome",
+          "large_app.import_runs.plan",
+          "large_app.notification_recipients.snoozed_until",
         ],
         // Two foreign keys to one table whose first columns differ.
         "warning BS630": [
-          "centrakit.employees",
-          "centrakit.notification_events",
+          "large_app.employees",
+          "large_app.notification_events",
         ],
         // CentraKit's tables without the audit trigger.
         "error BS315": [
-          "centrakit.contact_profiles",
-          "centrakit.customer_contacts",
-          "centrakit.customers",
-          "centrakit.employees",
-          "centrakit.project_members",
-          "centrakit.projects",
-          "centrakit.roles",
-          "centrakit.task_tags",
-          "centrakit.tasks",
-          "centrakit.user_roles",
-          "centrakit.workflow_runs",
+          "large_app.contact_profiles",
+          "large_app.customer_contacts",
+          "large_app.customers",
+          "large_app.employees",
+          "large_app.project_members",
+          "large_app.projects",
+          "large_app.roles",
+          "large_app.task_tags",
+          "large_app.tasks",
+          "large_app.user_roles",
+          "large_app.workflow_runs",
         ],
       });
     } finally {

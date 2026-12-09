@@ -28,16 +28,16 @@ tables that carry user data without a lifecycle rule.
 CentraKit's authorization library exports (`AuthorizationProvider`,
 `apiVersion: 1`). `src/provider.ts` reads it, so the fixture needs no
 dependency on that library. The functions its templates name are defined at
-the end of `supabase/schemas/000_centrakit.sql`, with hard-coded role grants.
+the end of `supabase/schemas/000_large_app.sql`, with hard-coded role grants.
 
 To refresh it, export the provider document from CentraKit, then sanitize it
 before committing:
 
-- Rename every function to `centrakit.authz_*` and keep the template
+- Rename every function to `large_app.authz_*` and keep the template
   placeholders (`{scope}`, `{user}`, `{permission}`, `{tenant}`, `{role}`).
 - Remove the library's name, its key prefixes and its helper names. The
   repo check for invariant 15 in `AGENTS.md` fails on any of them.
-- Keep `permissions` sorted, and update the functions in `000_centrakit.sql`
+- Keep `permissions` sorted, and update the functions in `000_large_app.sql`
   when a key or a role grant changes.
 
 The snapshot also names the 0.82 fields `isApprover`, `approverFor`, `managedUsers` and `canIn`.

@@ -6,8 +6,8 @@ import { dbUrl, reachable, USERS, withLargeApp } from "./stack.ts";
 const live = await reachable();
 
 // Comments and attachments on projects name the provider's project scope
-// (better-supabase.config.ts): centrakit.authz_project_ids_with answers for
-// the members of centrakit.project_members, without an organization role.
+// (better-supabase.config.ts): large_app.authz_project_ids_with answers for
+// the members of large_app.project_members, without an organization role.
 describe.skipIf(!live)("provider subject scopes on CentraKit's tables", () => {
   const pool = new Pool({ connectionString: dbUrl, max: 2 });
 
@@ -23,13 +23,13 @@ describe.skipIf(!live)("provider subject scopes on CentraKit's tables", () => {
       );
 
       const [granted, hidden] = await s.rows<{ id: string }>(
-        `insert into centrakit.projects (organization_id, name)
+        `insert into large_app.projects (organization_id, name)
          values ($1, 'Granted'), ($1, 'Hidden') returning id::text`,
         [organization],
       );
 
       await s.client.query(
-        "insert into centrakit.project_members values ($1, $2)",
+        "insert into large_app.project_members values ($1, $2)",
         [granted?.id, USERS.member],
       );
       const subjects = [granted?.id, hidden?.id];

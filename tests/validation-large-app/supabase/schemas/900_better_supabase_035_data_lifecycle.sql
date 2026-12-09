@@ -1,6 +1,6 @@
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@9 managed
--- @bsb-hash sha256:adaa5d89eb4021d41d48c2771a08b4e658341a78d58e522d4037f99e14bcc925
+-- @bsb-hash sha256:3f6d5ae2f1f84f38a66dce1ab3bd15bdf7fa048ba71f881fbaea3eb15026307e
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -416,7 +416,7 @@ as $$
 declare
   v_row "better_supabase"."data_subject_requests";
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', open_data_subject_request.tenant, 'data_lifecycle.export'), false)) then
@@ -459,7 +459,7 @@ as $$
 declare
   v_row "better_supabase"."data_subject_requests";
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_row from "better_supabase"."data_subject_requests" x where x."id" = verify_data_subject_request.id for update;
@@ -503,7 +503,7 @@ as $$
 declare
   v_row "better_supabase"."data_subject_requests";
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_row from "better_supabase"."data_subject_requests" x where x."id" = extend_data_subject_request.id for update;
@@ -555,7 +555,7 @@ declare
   v_export jsonb;
   v_export_id uuid;
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_row from "better_supabase"."data_subject_requests" x where x."id" = fulfil_data_subject_request.id for update;
@@ -613,7 +613,7 @@ as $$
 declare
   v_row "better_supabase"."data_subject_requests";
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_row from "better_supabase"."data_subject_requests" x where x."id" = refuse_data_subject_request.id for update;
@@ -1018,7 +1018,7 @@ begin
     select t.name, t.tbl, t.col, t.omit, to_regclass(t.tbl) as oid
     from "better_supabase"."data_lifecycle_tables"() t
     where t.subject = 'organization' and t.exported and to_regclass(t.tbl) is not null
-      and t.name <> all (array['better_supabase.api_keys', 'better_supabase.conversation_members', 'better_supabase.drive_drive_grants', 'better_supabase.import_chunks', 'better_supabase.import_dry_run_keys', 'better_supabase.import_records', 'better_supabase.permission_overrides', 'better_supabase.subject_members', 'better_supabase.support_requests', 'better_supabase.support_sessions', 'centrakit.audit_logs', 'centrakit.file_node_grant', 'centrakit.import_runs', 'centrakit.organization_invitations', 'centrakit.organization_users', 'centrakit.share_links', 'centrakit.team_members', 'centrakit.teams', 'centrakit.webhook_destination_secrets', 'centrakit.workflow_events']::text[])
+      and t.name <> all (array['better_supabase.api_keys', 'better_supabase.conversation_members', 'better_supabase.drive_drive_grants', 'better_supabase.import_chunks', 'better_supabase.import_dry_run_keys', 'better_supabase.import_records', 'better_supabase.permission_overrides', 'better_supabase.subject_members', 'better_supabase.support_requests', 'better_supabase.support_sessions', 'large_app.audit_logs', 'large_app.file_node_grant', 'large_app.import_runs', 'large_app.organization_invitations', 'large_app.organization_users', 'large_app.share_links', 'large_app.team_members', 'large_app.teams', 'large_app.webhook_destination_secrets', 'large_app.workflow_events']::text[])
   )
   select coalesce(jsonb_agg(jsonb_build_object(
     'name', l.name,
@@ -1083,7 +1083,7 @@ begin
     raise exception 'Only the service role restores data' using errcode = '42501', hint = 'DATA_RESTORE_FORBIDDEN';
   end if;
   select r."created_by"::uuid into v_creator
-  from "centrakit"."import_runs" r where r."id" = restore_data_row.run;
+  from "large_app"."import_runs" r where r."id" = restore_data_row.run;
   if not found then
     raise exception 'a restore runs inside an import run' using errcode = '42501', hint = 'DATA_RESTORE_FORBIDDEN';
   end if;
@@ -1171,55 +1171,55 @@ as $$
     t.exported
   from (
   select * from (values
-    ('user', 'centrakit.audit_logs', '"centrakit"."audit_logs"', 'actor_id', false, '{}'::text[], true),
-    ('user', 'centrakit.organization_users', '"centrakit"."organization_users"', 'user_id', true, '{}'::text[], true),
+    ('user', 'large_app.audit_logs', '"large_app"."audit_logs"', 'actor_id', false, '{}'::text[], true),
+    ('user', 'large_app.organization_users', '"large_app"."organization_users"', 'user_id', true, '{}'::text[], true),
     ('user', 'better_supabase.platform_roles', '"better_supabase"."platform_roles"', 'user_id', true, '{}'::text[], true),
-    ('user', 'centrakit.profiles', '"centrakit"."profiles"', 'user_id', true, '{}'::text[], true),
-    ('user', 'centrakit.notification_recipients', '"centrakit"."notification_recipients"', 'recipient_user_id', true, '{}'::text[], true),
-    ('user', 'centrakit.notification_subscriptions', '"centrakit"."notification_subscriptions"', 'user_id', true, '{}'::text[], true),
-    ('user', 'centrakit.notification_preferences', '"centrakit"."notification_preferences"', 'user_id', true, '{}'::text[], true),
+    ('user', 'large_app.profiles', '"large_app"."profiles"', 'user_id', true, '{}'::text[], true),
+    ('user', 'large_app.notification_recipients', '"large_app"."notification_recipients"', 'recipient_user_id', true, '{}'::text[], true),
+    ('user', 'large_app.notification_subscriptions', '"large_app"."notification_subscriptions"', 'user_id', true, '{}'::text[], true),
+    ('user', 'large_app.notification_preferences', '"large_app"."notification_preferences"', 'user_id', true, '{}'::text[], true),
     ('user', 'better_supabase.notification_digests', '"better_supabase"."notification_digests"', 'user_id', true, '{}'::text[], true),
     ('user', 'better_supabase.notification_suppressions', '"better_supabase"."notification_suppressions"', 'user_id', true, '{}'::text[], true),
     ('user', 'better_supabase.user_settings', '"better_supabase"."user_settings"', 'user_id', true, '{}'::text[], true),
-    ('user', 'centrakit.file_node', '"centrakit"."file_node"', 'created_by', true, '{}'::text[], true),
+    ('user', 'large_app.file_node', '"large_app"."file_node"', 'created_by', true, '{}'::text[], true),
     ('user', 'better_supabase.drive_drives', '"better_supabase"."drive_drives"', 'owner_id', true, '{}'::text[], true),
     ('user', 'better_supabase.drive_connections', '"better_supabase"."drive_connections"', 'user_id', true, '{}'::text[], true),
     ('user', 'better_supabase.attachments', '"better_supabase"."attachments"', 'uploaded_by', true, '{}'::text[], true),
     ('user', 'better_supabase.attachment_versions', '"better_supabase"."attachment_versions"', 'uploaded_by', true, '{}'::text[], true),
-    ('user', 'centrakit.teams', '"centrakit"."teams"', 'created_by', true, '{}'::text[], true),
-    ('user', 'centrakit.team_members', '"centrakit"."team_members"', 'user_id', true, '{}'::text[], true),
-    ('user', 'centrakit.status_history', '"centrakit"."status_history"', 'actor_user_id', true, '{}'::text[], true),
-    ('user', 'centrakit.share_links', '"centrakit"."share_links"', 'created_by', true, array['token_hash', 'password_hash']::text[], true),
-    ('user', 'centrakit.reminders', '"centrakit"."reminders"', 'user_id', true, '{}'::text[], true),
-    ('user', 'centrakit.import_runs', '"centrakit"."import_runs"', 'created_by', true, '{}'::text[], true),
+    ('user', 'large_app.teams', '"large_app"."teams"', 'created_by', true, '{}'::text[], true),
+    ('user', 'large_app.team_members', '"large_app"."team_members"', 'user_id', true, '{}'::text[], true),
+    ('user', 'large_app.status_history', '"large_app"."status_history"', 'actor_user_id', true, '{}'::text[], true),
+    ('user', 'large_app.share_links', '"large_app"."share_links"', 'created_by', true, array['token_hash', 'password_hash']::text[], true),
+    ('user', 'large_app.reminders', '"large_app"."reminders"', 'user_id', true, '{}'::text[], true),
+    ('user', 'large_app.import_runs', '"large_app"."import_runs"', 'created_by', true, '{}'::text[], true),
     ('user', 'better_supabase.subject_members', '"better_supabase"."subject_members"', 'user_id', true, '{}'::text[], true),
     ('user', 'better_supabase.conversations', '"better_supabase"."conversations"', 'created_by', true, '{}'::text[], true),
     ('user', 'better_supabase.conversation_members', '"better_supabase"."conversation_members"', 'user_id', true, '{}'::text[], true),
     ('user', 'better_supabase.messages', '"better_supabase"."messages"', 'author_id', true, '{}'::text[], true),
     ('user', 'better_supabase.message_edits', '"better_supabase"."message_edits"', 'edited_by', true, '{}'::text[], true),
     ('user', 'better_supabase.thread_reads', '"better_supabase"."thread_reads"', 'user_id', true, '{}'::text[], true),
-    ('organization', 'centrakit.audit_logs', '"centrakit"."audit_logs"', 'organization_id', false, '{}'::text[], true),
-    ('organization', 'centrakit.organization_users', '"centrakit"."organization_users"', 'organization_id', true, '{}'::text[], true),
-    ('organization', 'centrakit.organization_invitations', '"centrakit"."organization_invitations"', 'organization_id', true, array['token']::text[], true),
+    ('organization', 'large_app.audit_logs', '"large_app"."audit_logs"', 'organization_id', false, '{}'::text[], true),
+    ('organization', 'large_app.organization_users', '"large_app"."organization_users"', 'organization_id', true, '{}'::text[], true),
+    ('organization', 'large_app.organization_invitations', '"large_app"."organization_invitations"', 'organization_id', true, array['token']::text[], true),
     ('organization', 'better_supabase.permission_overrides', '"better_supabase"."permission_overrides"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.support_sessions', '"better_supabase"."support_sessions"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.support_requests', '"better_supabase"."support_requests"', 'tenant_id', true, '{}'::text[], true),
-    ('organization', 'centrakit.workflow_events', '"centrakit"."workflow_events"', 'organization_id', true, '{}'::text[], true),
-    ('organization', 'centrakit.notification_events', '"centrakit"."notification_events"', 'organization_id', true, '{}'::text[], true),
-    ('organization', 'centrakit.notification_recipients', '"centrakit"."notification_recipients"', 'organization_id', true, '{}'::text[], true),
-    ('organization', 'centrakit.notification_deliveries', '"centrakit"."notification_deliveries"', 'organization_id', true, '{}'::text[], true),
+    ('organization', 'large_app.workflow_events', '"large_app"."workflow_events"', 'organization_id', true, '{}'::text[], true),
+    ('organization', 'large_app.notification_events', '"large_app"."notification_events"', 'organization_id', true, '{}'::text[], true),
+    ('organization', 'large_app.notification_recipients', '"large_app"."notification_recipients"', 'organization_id', true, '{}'::text[], true),
+    ('organization', 'large_app.notification_deliveries', '"large_app"."notification_deliveries"', 'organization_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.notification_delivery_events', '"better_supabase"."notification_delivery_events"', 'tenant_id', true, '{}'::text[], true),
-    ('organization', 'centrakit.notification_subscriptions', '"centrakit"."notification_subscriptions"', 'organization_id', true, '{}'::text[], true),
-    ('organization', 'centrakit.notification_preferences', '"centrakit"."notification_preferences"', 'organization_id', true, '{}'::text[], true),
+    ('organization', 'large_app.notification_subscriptions', '"large_app"."notification_subscriptions"', 'organization_id', true, '{}'::text[], true),
+    ('organization', 'large_app.notification_preferences', '"large_app"."notification_preferences"', 'organization_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.notification_digests', '"better_supabase"."notification_digests"', 'tenant_id', true, '{}'::text[], true),
-    ('organization', 'centrakit.webhook_destinations', '"centrakit"."webhook_destinations"', 'organization_id', true, '{}'::text[], true),
-    ('organization', 'centrakit.webhook_destination_secrets', '"centrakit"."webhook_destination_secrets"', 'organization_id', true, '{}'::text[], false),
-    ('organization', 'centrakit.webhook_deliveries', '"centrakit"."webhook_deliveries"', 'organization_id', true, '{}'::text[], true),
-    ('organization', 'centrakit.inbound_webhooks', '"centrakit"."inbound_webhooks"', 'organization_id', true, array['token_digest', 'vault_secret_id']::text[], true),
+    ('organization', 'large_app.webhook_destinations', '"large_app"."webhook_destinations"', 'organization_id', true, '{}'::text[], true),
+    ('organization', 'large_app.webhook_destination_secrets', '"large_app"."webhook_destination_secrets"', 'organization_id', true, '{}'::text[], false),
+    ('organization', 'large_app.webhook_deliveries', '"large_app"."webhook_deliveries"', 'organization_id', true, '{}'::text[], true),
+    ('organization', 'large_app.inbound_webhooks', '"large_app"."inbound_webhooks"', 'organization_id', true, array['token_digest', 'vault_secret_id']::text[], true),
     ('organization', 'better_supabase.api_keys', '"better_supabase"."api_keys"', 'tenant_id', true, '{}'::text[], false),
     ('organization', 'better_supabase.organization_settings', '"better_supabase"."organization_settings"', 'tenant_id', true, '{}'::text[], true),
-    ('organization', 'centrakit.file_node', '"centrakit"."file_node"', 'organization_id', true, '{}'::text[], true),
-    ('organization', 'centrakit.file_node_grant', '"centrakit"."file_node_grant"', 'organization_id', true, '{}'::text[], true),
+    ('organization', 'large_app.file_node', '"large_app"."file_node"', 'organization_id', true, '{}'::text[], true),
+    ('organization', 'large_app.file_node_grant', '"large_app"."file_node_grant"', 'organization_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.drive_drives', '"better_supabase"."drive_drives"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.drive_drive_grants', '"better_supabase"."drive_drive_grants"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.drive_connections', '"better_supabase"."drive_connections"', 'tenant_id', true, '{}'::text[], true),
@@ -1230,19 +1230,19 @@ as $$
     ('organization', 'better_supabase.attachment_versions', '"better_supabase"."attachment_versions"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.retention_policies', '"better_supabase"."retention_policies"', 'tenant_id', true, '{}'::text[], false),
     ('organization', 'better_supabase.data_subject_requests', '"better_supabase"."data_subject_requests"', 'tenant_id', true, '{}'::text[], false),
-    ('organization', 'centrakit.organization_number_sequences', '"centrakit"."organization_number_sequences"', 'tenant_id', true, '{}'::text[], true),
-    ('organization', 'centrakit.teams', '"centrakit"."teams"', 'tenant_id', true, '{}'::text[], true),
-    ('organization', 'centrakit.team_members', '"centrakit"."team_members"', 'tenant_id', true, '{}'::text[], true),
-    ('organization', 'centrakit.organization_tags', '"centrakit"."organization_tags"', 'tenant_id', true, '{}'::text[], true),
-    ('organization', 'centrakit.status_history', '"centrakit"."status_history"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'large_app.organization_number_sequences', '"large_app"."organization_number_sequences"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'large_app.teams', '"large_app"."teams"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'large_app.team_members', '"large_app"."team_members"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'large_app.organization_tags', '"large_app"."organization_tags"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'large_app.status_history', '"large_app"."status_history"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.status_stages', '"better_supabase"."status_stages"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.subject_lifecycles', '"better_supabase"."subject_lifecycles"', 'tenant_id', true, '{}'::text[], true),
-    ('organization', 'centrakit.field_definitions', '"centrakit"."field_definitions"', 'tenant_id', true, '{}'::text[], true),
-    ('organization', 'centrakit.field_values', '"centrakit"."field_values"', 'tenant_id', true, '{}'::text[], true),
-    ('organization', 'centrakit.share_links', '"centrakit"."share_links"', 'tenant_id', true, array['token_hash', 'password_hash']::text[], true),
-    ('organization', 'centrakit.recurrence_rules', '"centrakit"."recurrence_rules"', 'tenant_id', true, '{}'::text[], true),
-    ('organization', 'centrakit.reminders', '"centrakit"."reminders"', 'tenant_id', true, '{}'::text[], true),
-    ('organization', 'centrakit.import_runs', '"centrakit"."import_runs"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'large_app.field_definitions', '"large_app"."field_definitions"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'large_app.field_values', '"large_app"."field_values"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'large_app.share_links', '"large_app"."share_links"', 'tenant_id', true, array['token_hash', 'password_hash']::text[], true),
+    ('organization', 'large_app.recurrence_rules', '"large_app"."recurrence_rules"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'large_app.reminders', '"large_app"."reminders"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'large_app.import_runs', '"large_app"."import_runs"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.import_records', '"better_supabase"."import_records"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.import_chunks', '"better_supabase"."import_chunks"', 'tenant_id', true, '{}'::text[], false),
     ('organization', 'better_supabase.import_dry_run_keys', '"better_supabase"."import_dry_run_keys"', 'tenant_id', true, '{}'::text[], true),
@@ -1261,24 +1261,24 @@ as $$
   join pg_catalog.pg_namespace n on n.oid = c.relnamespace
   join pg_catalog.pg_attribute a on a.attrelid = c.oid and a.attname = 'organization_id' and not a.attisdropped
   where c.relkind in ('r', 'p')
-    and n.nspname in ('centrakit')
+    and n.nspname in ('large_app')
     and not c.relispartition
-    and n.nspname || '.' || c.relname not in ('centrakit.audit_logs', 'centrakit.organization_users', 'better_supabase.platform_roles', 'centrakit.profiles', 'centrakit.notification_recipients', 'centrakit.notification_subscriptions', 'centrakit.notification_preferences', 'better_supabase.notification_digests', 'better_supabase.notification_suppressions', 'better_supabase.user_settings', 'centrakit.file_node', 'better_supabase.drive_drives', 'better_supabase.drive_connections', 'better_supabase.attachments', 'better_supabase.attachment_versions', 'centrakit.teams', 'centrakit.team_members', 'centrakit.status_history', 'centrakit.share_links', 'centrakit.reminders', 'centrakit.import_runs', 'better_supabase.subject_members', 'better_supabase.conversations', 'better_supabase.conversation_members', 'better_supabase.messages', 'better_supabase.message_edits', 'better_supabase.thread_reads', 'centrakit.organization_invitations', 'better_supabase.permission_overrides', 'better_supabase.support_sessions', 'better_supabase.support_requests', 'centrakit.workflow_events', 'centrakit.notification_events', 'centrakit.notification_deliveries', 'better_supabase.notification_delivery_events', 'centrakit.webhook_destinations', 'centrakit.webhook_destination_secrets', 'centrakit.webhook_deliveries', 'centrakit.inbound_webhooks', 'better_supabase.api_keys', 'better_supabase.organization_settings', 'centrakit.file_node_grant', 'better_supabase.drive_drive_grants', 'better_supabase.drive_node_texts', 'better_supabase.comment_tasks', 'better_supabase.attachment_document_types', 'better_supabase.retention_policies', 'better_supabase.data_subject_requests', 'centrakit.organization_number_sequences', 'centrakit.organization_tags', 'better_supabase.status_stages', 'better_supabase.subject_lifecycles', 'centrakit.field_definitions', 'centrakit.field_values', 'centrakit.recurrence_rules', 'better_supabase.import_records', 'better_supabase.import_chunks', 'better_supabase.import_dry_run_keys', 'better_supabase.message_record_mentions', 'better_supabase.thread_summaries')
-    and not (n.nspname || '.' || c.relname like 'centrakit.audit\_%')
-    and not (n.nspname || '.' || c.relname like 'centrakit.roles')
-    and not (n.nspname || '.' || c.relname like 'centrakit.user\_roles')
+    and n.nspname || '.' || c.relname not in ('large_app.audit_logs', 'large_app.organization_users', 'better_supabase.platform_roles', 'large_app.profiles', 'large_app.notification_recipients', 'large_app.notification_subscriptions', 'large_app.notification_preferences', 'better_supabase.notification_digests', 'better_supabase.notification_suppressions', 'better_supabase.user_settings', 'large_app.file_node', 'better_supabase.drive_drives', 'better_supabase.drive_connections', 'better_supabase.attachments', 'better_supabase.attachment_versions', 'large_app.teams', 'large_app.team_members', 'large_app.status_history', 'large_app.share_links', 'large_app.reminders', 'large_app.import_runs', 'better_supabase.subject_members', 'better_supabase.conversations', 'better_supabase.conversation_members', 'better_supabase.messages', 'better_supabase.message_edits', 'better_supabase.thread_reads', 'large_app.organization_invitations', 'better_supabase.permission_overrides', 'better_supabase.support_sessions', 'better_supabase.support_requests', 'large_app.workflow_events', 'large_app.notification_events', 'large_app.notification_deliveries', 'better_supabase.notification_delivery_events', 'large_app.webhook_destinations', 'large_app.webhook_destination_secrets', 'large_app.webhook_deliveries', 'large_app.inbound_webhooks', 'better_supabase.api_keys', 'better_supabase.organization_settings', 'large_app.file_node_grant', 'better_supabase.drive_drive_grants', 'better_supabase.drive_node_texts', 'better_supabase.comment_tasks', 'better_supabase.attachment_document_types', 'better_supabase.retention_policies', 'better_supabase.data_subject_requests', 'large_app.organization_number_sequences', 'large_app.organization_tags', 'better_supabase.status_stages', 'better_supabase.subject_lifecycles', 'large_app.field_definitions', 'large_app.field_values', 'large_app.recurrence_rules', 'better_supabase.import_records', 'better_supabase.import_chunks', 'better_supabase.import_dry_run_keys', 'better_supabase.message_record_mentions', 'better_supabase.thread_summaries')
+    and not (n.nspname || '.' || c.relname like 'large\_app.audit\_%')
+    and not (n.nspname || '.' || c.relname like 'large\_app.roles')
+    and not (n.nspname || '.' || c.relname like 'large\_app.user\_roles')
   union all
   select 'user'::text, n.nspname || '.' || c.relname, format('%I.%I', n.nspname, c.relname), a.attname::text, true, '{}'::text[], true
   from pg_catalog.pg_class c
   join pg_catalog.pg_namespace n on n.oid = c.relnamespace
   join pg_catalog.pg_attribute a on a.attrelid = c.oid and a.attname = 'created_by' and not a.attisdropped
   where c.relkind in ('r', 'p')
-    and n.nspname in ('centrakit')
+    and n.nspname in ('large_app')
     and not c.relispartition
-    and n.nspname || '.' || c.relname not in ('centrakit.audit_logs', 'centrakit.organization_users', 'better_supabase.platform_roles', 'centrakit.profiles', 'centrakit.notification_recipients', 'centrakit.notification_subscriptions', 'centrakit.notification_preferences', 'better_supabase.notification_digests', 'better_supabase.notification_suppressions', 'better_supabase.user_settings', 'centrakit.file_node', 'better_supabase.drive_drives', 'better_supabase.drive_connections', 'better_supabase.attachments', 'better_supabase.attachment_versions', 'centrakit.teams', 'centrakit.team_members', 'centrakit.status_history', 'centrakit.share_links', 'centrakit.reminders', 'centrakit.import_runs', 'better_supabase.subject_members', 'better_supabase.conversations', 'better_supabase.conversation_members', 'better_supabase.messages', 'better_supabase.message_edits', 'better_supabase.thread_reads', 'centrakit.organization_invitations', 'better_supabase.permission_overrides', 'better_supabase.support_sessions', 'better_supabase.support_requests', 'centrakit.workflow_events', 'centrakit.notification_events', 'centrakit.notification_deliveries', 'better_supabase.notification_delivery_events', 'centrakit.webhook_destinations', 'centrakit.webhook_destination_secrets', 'centrakit.webhook_deliveries', 'centrakit.inbound_webhooks', 'better_supabase.api_keys', 'better_supabase.organization_settings', 'centrakit.file_node_grant', 'better_supabase.drive_drive_grants', 'better_supabase.drive_node_texts', 'better_supabase.comment_tasks', 'better_supabase.attachment_document_types', 'better_supabase.retention_policies', 'better_supabase.data_subject_requests', 'centrakit.organization_number_sequences', 'centrakit.organization_tags', 'better_supabase.status_stages', 'better_supabase.subject_lifecycles', 'centrakit.field_definitions', 'centrakit.field_values', 'centrakit.recurrence_rules', 'better_supabase.import_records', 'better_supabase.import_chunks', 'better_supabase.import_dry_run_keys', 'better_supabase.message_record_mentions', 'better_supabase.thread_summaries')
-    and not (n.nspname || '.' || c.relname like 'centrakit.audit\_%')
-    and not (n.nspname || '.' || c.relname like 'centrakit.roles')
-    and not (n.nspname || '.' || c.relname like 'centrakit.user\_roles')
+    and n.nspname || '.' || c.relname not in ('large_app.audit_logs', 'large_app.organization_users', 'better_supabase.platform_roles', 'large_app.profiles', 'large_app.notification_recipients', 'large_app.notification_subscriptions', 'large_app.notification_preferences', 'better_supabase.notification_digests', 'better_supabase.notification_suppressions', 'better_supabase.user_settings', 'large_app.file_node', 'better_supabase.drive_drives', 'better_supabase.drive_connections', 'better_supabase.attachments', 'better_supabase.attachment_versions', 'large_app.teams', 'large_app.team_members', 'large_app.status_history', 'large_app.share_links', 'large_app.reminders', 'large_app.import_runs', 'better_supabase.subject_members', 'better_supabase.conversations', 'better_supabase.conversation_members', 'better_supabase.messages', 'better_supabase.message_edits', 'better_supabase.thread_reads', 'large_app.organization_invitations', 'better_supabase.permission_overrides', 'better_supabase.support_sessions', 'better_supabase.support_requests', 'large_app.workflow_events', 'large_app.notification_events', 'large_app.notification_deliveries', 'better_supabase.notification_delivery_events', 'large_app.webhook_destinations', 'large_app.webhook_destination_secrets', 'large_app.webhook_deliveries', 'large_app.inbound_webhooks', 'better_supabase.api_keys', 'better_supabase.organization_settings', 'large_app.file_node_grant', 'better_supabase.drive_drive_grants', 'better_supabase.drive_node_texts', 'better_supabase.comment_tasks', 'better_supabase.attachment_document_types', 'better_supabase.retention_policies', 'better_supabase.data_subject_requests', 'large_app.organization_number_sequences', 'large_app.organization_tags', 'better_supabase.status_stages', 'better_supabase.subject_lifecycles', 'large_app.field_definitions', 'large_app.field_values', 'large_app.recurrence_rules', 'better_supabase.import_records', 'better_supabase.import_chunks', 'better_supabase.import_dry_run_keys', 'better_supabase.message_record_mentions', 'better_supabase.thread_summaries')
+    and not (n.nspname || '.' || c.relname like 'large\_app.audit\_%')
+    and not (n.nspname || '.' || c.relname like 'large\_app.roles')
+    and not (n.nspname || '.' || c.relname like 'large\_app.user\_roles')
   ) as t(subject, name, tbl, col, purge, omit, exported)
 $$;
 
@@ -1393,7 +1393,7 @@ as $$
 declare
   v_row "better_supabase"."data_exports";
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if auth.uid() is null then
@@ -1473,7 +1473,7 @@ declare
   v_fields jsonb;
   v_parts jsonb := '{}'::jsonb;
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if auth.uid() is null then
@@ -1497,28 +1497,28 @@ begin
       v_reveal_schema := 'better_supabase';
     when 'file_node' then
       select to_jsonb(s.*), s."organization_id" into v_record, v_tenant
-      from "centrakit"."file_node" s where s."id" = (request_subject_export.subject_id)::uuid;
-      v_name := 'centrakit.file_node';
+      from "large_app"."file_node" s where s."id" = (request_subject_export.subject_id)::uuid;
+      v_name := 'large_app.file_node';
       v_reveal := 'file_node_reveal';
-      v_reveal_schema := 'centrakit';
+      v_reveal_schema := 'large_app';
     when 'task' then
       select to_jsonb(s.*), s."organization_id" into v_record, v_tenant
-      from "centrakit"."tasks" s where s."id" = (request_subject_export.subject_id)::uuid;
-      v_name := 'centrakit.tasks';
+      from "large_app"."tasks" s where s."id" = (request_subject_export.subject_id)::uuid;
+      v_name := 'large_app.tasks';
       v_reveal := 'tasks_reveal';
-      v_reveal_schema := 'centrakit';
+      v_reveal_schema := 'large_app';
     when 'project' then
       select to_jsonb(s.*), s."organization_id" into v_record, v_tenant
-      from "centrakit"."projects" s where s."id" = (request_subject_export.subject_id)::uuid;
-      v_name := 'centrakit.projects';
+      from "large_app"."projects" s where s."id" = (request_subject_export.subject_id)::uuid;
+      v_name := 'large_app.projects';
       v_reveal := 'projects_reveal';
-      v_reveal_schema := 'centrakit';
+      v_reveal_schema := 'large_app';
     when 'customer' then
       select to_jsonb(s.*), s."organization_id" into v_record, v_tenant
-      from "centrakit"."customers" s where s."id" = (request_subject_export.subject_id)::bigint;
-      v_name := 'centrakit.customers';
+      from "large_app"."customers" s where s."id" = (request_subject_export.subject_id)::bigint;
+      v_name := 'large_app.customers';
       v_reveal := 'customers_reveal';
-      v_reveal_schema := 'centrakit';
+      v_reveal_schema := 'large_app';
     else
       raise exception 'subject_type is not a record type in config.recordTypes' using errcode = '22023', hint = 'DATA_EXPORT_SUBJECT';
   end case;
@@ -1552,14 +1552,14 @@ begin
   end if;
   v_parts := jsonb_build_object(v_name, jsonb_build_array(v_record));
   select coalesce(jsonb_agg((to_jsonb(t.*)) order by t.ctid), '[]'::jsonb) into v_rows
-  from "centrakit"."notification_events" t where t."subject_type"::text = request_subject_export.subject_type and t."subject_id"::text = request_subject_export.subject_id and (v_tenant is null or t."organization_id"::text = v_tenant::text);
+  from "large_app"."notification_events" t where t."subject_type"::text = request_subject_export.subject_type and t."subject_id"::text = request_subject_export.subject_id and (v_tenant is null or t."organization_id"::text = v_tenant::text);
   if jsonb_array_length(v_rows) > 0 then
-    v_parts := v_parts || jsonb_build_object('centrakit.notification_events', v_rows);
+    v_parts := v_parts || jsonb_build_object('large_app.notification_events', v_rows);
   end if;
   select coalesce(jsonb_agg((to_jsonb(t.*)) order by t.ctid), '[]'::jsonb) into v_rows
-  from "centrakit"."notification_subscriptions" t where t."subject_type"::text = request_subject_export.subject_type and t."subject_id"::text = request_subject_export.subject_id and (v_tenant is null or t."organization_id"::text = v_tenant::text);
+  from "large_app"."notification_subscriptions" t where t."subject_type"::text = request_subject_export.subject_type and t."subject_id"::text = request_subject_export.subject_id and (v_tenant is null or t."organization_id"::text = v_tenant::text);
   if jsonb_array_length(v_rows) > 0 then
-    v_parts := v_parts || jsonb_build_object('centrakit.notification_subscriptions', v_rows);
+    v_parts := v_parts || jsonb_build_object('large_app.notification_subscriptions', v_rows);
   end if;
   select coalesce(jsonb_agg((to_jsonb(t.*)) order by t.ctid), '[]'::jsonb) into v_rows
   from "better_supabase"."attachments" t where t."subject_type"::text = request_subject_export.subject_type and t."subject_id"::text = request_subject_export.subject_id and (v_tenant is null or t."tenant_id"::text = v_tenant::text);
@@ -1567,9 +1567,9 @@ begin
     v_parts := v_parts || jsonb_build_object('better_supabase.attachments', v_rows);
   end if;
   select coalesce(jsonb_agg((to_jsonb(t.*)) order by t.ctid), '[]'::jsonb) into v_rows
-  from "centrakit"."status_history" t where t."subject_type"::text = request_subject_export.subject_type and t."subject_id"::text = request_subject_export.subject_id and (v_tenant is null or t."tenant_id"::text = v_tenant::text);
+  from "large_app"."status_history" t where t."subject_type"::text = request_subject_export.subject_type and t."subject_id"::text = request_subject_export.subject_id and (v_tenant is null or t."tenant_id"::text = v_tenant::text);
   if jsonb_array_length(v_rows) > 0 then
-    v_parts := v_parts || jsonb_build_object('centrakit.status_history', v_rows);
+    v_parts := v_parts || jsonb_build_object('large_app.status_history', v_rows);
   end if;
   select coalesce(jsonb_agg((to_jsonb(t.*)) order by t.ctid), '[]'::jsonb) into v_rows
   from "better_supabase"."status_stages" t where t."subject_type"::text = request_subject_export.subject_type and t."subject_id"::text = request_subject_export.subject_id and (v_tenant is null or t."tenant_id"::text = v_tenant::text);
@@ -1584,27 +1584,27 @@ begin
   if v_tenant is not null then
     v_fields := coalesce("better_supabase"."get_field_values"(v_tenant, request_subject_export.subject_type, request_subject_export.subject_id), '[]'::jsonb);
     select coalesce(jsonb_agg(((to_jsonb(t.*)) || jsonb_build_object('value_text', f.value ->> 'text')) order by t.ctid), '[]'::jsonb) into v_rows
-    from "centrakit"."field_values" t
+    from "large_app"."field_values" t
     join jsonb_array_elements(v_fields) f on f.value ->> 'id' = t."id"::text
     where t."subject_type"::text = request_subject_export.subject_type and t."subject_id"::text = request_subject_export.subject_id and (v_tenant is null or t."tenant_id"::text = v_tenant::text);
     if jsonb_array_length(v_rows) > 0 then
-      v_parts := v_parts || jsonb_build_object('centrakit.field_values', v_rows);
+      v_parts := v_parts || jsonb_build_object('large_app.field_values', v_rows);
     end if;
   end if;
   select coalesce(jsonb_agg((to_jsonb(t.*) - array['token_hash', 'password_hash']::text[]) order by t.ctid), '[]'::jsonb) into v_rows
-  from "centrakit"."share_links" t where t."subject_type"::text = request_subject_export.subject_type and t."subject_id"::text = request_subject_export.subject_id and (v_tenant is null or t."tenant_id"::text = v_tenant::text);
+  from "large_app"."share_links" t where t."subject_type"::text = request_subject_export.subject_type and t."subject_id"::text = request_subject_export.subject_id and (v_tenant is null or t."tenant_id"::text = v_tenant::text);
   if jsonb_array_length(v_rows) > 0 then
-    v_parts := v_parts || jsonb_build_object('centrakit.share_links', v_rows);
+    v_parts := v_parts || jsonb_build_object('large_app.share_links', v_rows);
   end if;
   select coalesce(jsonb_agg((to_jsonb(t.*)) order by t.ctid), '[]'::jsonb) into v_rows
-  from "centrakit"."recurrence_rules" t where t."subject_type"::text = request_subject_export.subject_type and t."subject_id"::text = request_subject_export.subject_id and (v_tenant is null or t."tenant_id"::text = v_tenant::text);
+  from "large_app"."recurrence_rules" t where t."subject_type"::text = request_subject_export.subject_type and t."subject_id"::text = request_subject_export.subject_id and (v_tenant is null or t."tenant_id"::text = v_tenant::text);
   if jsonb_array_length(v_rows) > 0 then
-    v_parts := v_parts || jsonb_build_object('centrakit.recurrence_rules', v_rows);
+    v_parts := v_parts || jsonb_build_object('large_app.recurrence_rules', v_rows);
   end if;
   select coalesce(jsonb_agg((to_jsonb(t.*)) order by t.ctid), '[]'::jsonb) into v_rows
-  from "centrakit"."reminders" t where t."subject_type"::text = request_subject_export.subject_type and t."subject_id"::text = request_subject_export.subject_id and (v_tenant is null or t."tenant_id"::text = v_tenant::text);
+  from "large_app"."reminders" t where t."subject_type"::text = request_subject_export.subject_type and t."subject_id"::text = request_subject_export.subject_id and (v_tenant is null or t."tenant_id"::text = v_tenant::text);
   if jsonb_array_length(v_rows) > 0 then
-    v_parts := v_parts || jsonb_build_object('centrakit.reminders', v_rows);
+    v_parts := v_parts || jsonb_build_object('large_app.reminders', v_rows);
   end if;
   select coalesce(jsonb_agg((to_jsonb(t.*)) order by t.ctid), '[]'::jsonb) into v_rows
   from "better_supabase"."import_records" t where t."subject_type"::text = request_subject_export.subject_type and t."subject_id"::text = request_subject_export.subject_id and (v_tenant is null or t."tenant_id"::text = v_tenant::text);
@@ -1842,7 +1842,7 @@ declare
   v_row "better_supabase"."organization_deletions";
   v_disabled boolean;
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not coalesce(better_supabase.can('tenant', request_organization_deletion.tenant, 'organization.delete'), false) then
@@ -1854,8 +1854,8 @@ begin
   if exists (select 1 from "better_supabase"."organization_deletions" x where x."tenant_id" = request_organization_deletion.tenant and x."purged_at" is not null) then
     raise exception 'The organization was already purged' using errcode = 'P0002', hint = 'ORGANIZATION_PURGED';
   end if;
-  select "disabled_at" is not null into v_disabled from "centrakit"."organizations" where "id" = request_organization_deletion.tenant;
-  update "centrakit"."organizations" set "disabled_at" = coalesce("disabled_at", now()) where "id" = request_organization_deletion.tenant;
+  select "disabled_at" is not null into v_disabled from "large_app"."organizations" where "id" = request_organization_deletion.tenant;
+  update "large_app"."organizations" set "disabled_at" = coalesce("disabled_at", now()) where "id" = request_organization_deletion.tenant;
   insert into "better_supabase"."organization_deletions" as x ("tenant_id", "requested_by", "purge_at", "previously_disabled")
   values (request_organization_deletion.tenant, auth.uid(), now() + request_organization_deletion.grace, coalesce(v_disabled, false))
   on conflict ("tenant_id") do update set
@@ -1890,7 +1890,7 @@ as $$
 declare
   v_row "better_supabase"."organization_deletions";
 begin
-  if not (centrakit.authz_actor_may_write()) then
+  if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_row from "better_supabase"."organization_deletions" x
@@ -1906,7 +1906,7 @@ begin
   where x."tenant_id" = v_row."tenant_id"
   returning * into v_row;
   if not v_row."previously_disabled" then
-    update "centrakit"."organizations" set "disabled_at" = null where "id" = cancel_organization_deletion.tenant;
+    update "large_app"."organizations" set "disabled_at" = null where "id" = cancel_organization_deletion.tenant;
   end if;
   perform "better_supabase".emit_event('organization.deletion_cancelled', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'userId', auth.uid(), 'purgeAfter', v_row."purge_at"), 'organizations/' || v_row."tenant_id"::text, (v_row."tenant_id")::text, null, 'domain');
   perform better_supabase.audit_event(
@@ -1932,7 +1932,7 @@ as $$
   select to_jsonb(x.*) from "better_supabase"."organization_deletions" x
   where x."tenant_id" = organization_deletion.tenant
     and x."cancelled_at" is null
-    and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or exists (select 1 from "centrakit"."organization_users" mm where mm."organization_id" = organization_deletion.tenant and mm."user_id" = auth.uid()))
+    and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or exists (select 1 from "large_app"."organization_users" mm where mm."organization_id" = organization_deletion.tenant and mm."user_id" = auth.uid()))
 $$;
 
 -- The pending deletions of several organizations in one call, for their
@@ -2018,7 +2018,7 @@ begin
   v_pending := array(
     select t.name from "better_supabase"."data_lifecycle_tables"() t
     where t.subject = 'organization' and t.purge and to_regclass(t.tbl) is not null
-      and to_regclass(t.tbl) <> to_regclass('"better_supabase"."organization_deletions"') and to_regclass(t.tbl) is distinct from to_regclass('"centrakit"."organizations"')
+      and to_regclass(t.tbl) <> to_regclass('"better_supabase"."organization_deletions"') and to_regclass(t.tbl) is distinct from to_regclass('"large_app"."organizations"')
     order by (row_number() over ()) desc
   );
   perform set_config('better_supabase.purge_tenant', purge_organization.tenant::text, true);
@@ -2051,7 +2051,7 @@ begin
   perform set_config('better_supabase.purge_tenant', '', true);
   update "better_supabase"."organization_deletions" x set "purged_at" = now() where x."tenant_id" = v_row."tenant_id" returning * into v_row;
   begin
-    delete from "centrakit"."organizations" where "id" = purge_organization.tenant;
+    delete from "large_app"."organizations" where "id" = purge_organization.tenant;
   exception when foreign_key_violation or restrict_violation then
     raise exception 'Rows still reference the organization: %', sqlerrm
       using errcode = '23503', hint = 'ORGANIZATION_PURGE_BLOCKED';
@@ -2123,21 +2123,21 @@ begin
     raise exception 'Only the service role anonymizes rows' using errcode = '42501', hint = 'DATA_ANONYMIZE_FORBIDDEN';
   end if;
   with due as (
-    select r.ctid from "centrakit"."employees" r
+    select r.ctid from "large_app"."employees" r
     where r."anonymized_at" is null
       and r."archived_at" is not null
       and r."archived_at" <= now() - '365 days'::interval
     limit v_max
     for update skip locked
   ), done as (
-    update "centrakit"."employees" r
+    update "large_app"."employees" r
     set "first_name" = 'Anonymized', "last_name" = null, "work_email" = null, "job_title" = null, "anonymized_at" = now()
     from due
     where r.ctid = due.ctid
     returning 1
   )
   select count(*) into v_count from done;
-  v_done := v_done || jsonb_build_object('centrakit.employees', v_count);
+  v_done := v_done || jsonb_build_object('large_app.employees', v_count);
   return v_done;
 end;
 $$;

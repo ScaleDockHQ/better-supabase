@@ -30,11 +30,11 @@ describe.skipIf(!live)("SaaS blocks on CentraKit tables", () => {
 
   afterAll(() => pool.end());
 
-  it.each(TABLES)("adopts centrakit.%s", async (table) => {
+  it.each(TABLES)("adopts large_app.%s", async (table) => {
     await withLargeApp(pool, async (s) => {
       expect(
-        await s.value<string | null>("to_regclass($1)", [`centrakit.${table}`]),
-      ).toBe(`centrakit.${table}`);
+        await s.value<string | null>("to_regclass($1)", [`large_app.${table}`]),
+      ).toBe(`large_app.${table}`);
     });
   });
 
@@ -42,7 +42,7 @@ describe.skipIf(!live)("SaaS blocks on CentraKit tables", () => {
     await s.as("service");
 
     const { rows } = await s.client.query<{ id: string }>(
-      "insert into centrakit.organizations (name, slug) values ('Acme', $1) returning id",
+      "insert into large_app.organizations (name, slug) values ('Acme', $1) returning id",
       [`acme-${crypto.randomUUID().slice(0, 8)}`],
     );
 

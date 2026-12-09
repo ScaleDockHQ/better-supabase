@@ -23,7 +23,7 @@ describe.skipIf(!live)(
 
         await s.as("service");
         await s.rows(
-          "insert into centrakit.organization_users (organization_id, user_id, role_id) values ($1, $2, $3)",
+          "insert into large_app.organization_users (organization_id, user_id, role_id) values ($1, $2, $3)",
           [organization, USERS.member, ROLES.member],
         );
 
@@ -53,7 +53,7 @@ describe.skipIf(!live)(
         await s.as("service");
         expect(
           await s.rows(
-            "select channel, status from centrakit.notification_deliveries where organization_id = $1 order by channel",
+            "select channel, status from large_app.notification_deliveries where organization_id = $1 order by channel",
             [organization],
           ),
         ).toEqual([
@@ -62,7 +62,7 @@ describe.skipIf(!live)(
         ]);
 
         await s.client.query(
-          "update centrakit.notification_deliveries set created_at = now() - interval '2 days' where organization_id = $1 and channel = 'email'",
+          "update large_app.notification_deliveries set created_at = now() - interval '2 days' where organization_id = $1 and channel = 'email'",
           [organization],
         );
 
@@ -74,7 +74,7 @@ describe.skipIf(!live)(
 
         expect(
           await s.rows(
-            "select status from centrakit.notification_deliveries where organization_id = $1 and channel = 'email'",
+            "select status from large_app.notification_deliveries where organization_id = $1 and channel = 'email'",
             [organization],
           ),
         ).toEqual([{ status: "digested" }]);

@@ -1,11 +1,11 @@
 -- better-supabase module: outbox
 -- @bsb-block outbox@7 managed
--- @bsb-hash sha256:2a5af69fe425218a7f14a3f58678e131630168e5f147edce15f4814c494ba0d1
+-- @bsb-hash sha256:dbc52fcabde553bd44a8b622d5f5f16cc03c5ed2bcfa94d1da5f40859ebb0f8a
 -- Events written in the same transaction as the change, read by named consumers with their own cursor and lease, kept for history and relayed as CloudEvents.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
--- centrakit.workflow_events already has an index on (position), so this block adds none.
+-- large_app.workflow_events already has an index on (position), so this block adds none.
 create table "better_supabase"."outbox_consumers" (
   "name" text primary key,
   -- The last event passed, ordered by (transaction id, position). Without
@@ -87,19 +87,19 @@ begin
     end if;
   end if;
   if key is not null then
-    select e."id"::text into found_id from "centrakit"."workflow_events" e
+    select e."id"::text into found_id from "large_app"."workflow_events" e
     where e."idempotency_key" = key and (e."organization_id" = tenant::uuid or (e."organization_id" is null and tenant::uuid is null));
     if found_id is not null then
       return found_id;
     end if;
   end if;
-  insert into "centrakit"."workflow_events" ("kind", "payload", "source", "organization_id", "idempotency_key")
+  insert into "large_app"."workflow_events" ("kind", "payload", "source", "organization_id", "idempotency_key")
   values (event_type, coalesce(payload, '{}'), coalesce(source, 'domain'), tenant::uuid, key)
   on conflict do nothing
   returning "id"::text into found_id;
   if found_id is null then
     -- Another transaction emitted the same key first.
-    select e."id"::text into found_id from "centrakit"."workflow_events" e
+    select e."id"::text into found_id from "large_app"."workflow_events" e
     where e."idempotency_key" = key and (e."organization_id" = tenant::uuid or (e."organization_id" is null and tenant::uuid is null));
   end if;
   return found_id;
@@ -125,7 +125,7 @@ as $$
   select consumer, start.xid, start.position, types
   from (select 1) one
   left join lateral (
-    select '0'::xid8 as xid, e."position" as position from "centrakit"."workflow_events" e
+    select '0'::xid8 as xid, e."position" as position from "large_app"."workflow_events" e
     where not from_start
     order by e."position" desc
     limit 1
@@ -149,7 +149,7 @@ as $$
   select exists (
     select 1 from "better_supabase"."outbox_consumers" c
     where (c."retry_at" is null or c."retry_at" <= now())
-      and exists (select 1 from "centrakit"."workflow_events" e where e."position" > c."cursor_position")
+      and exists (select 1 from "large_app"."workflow_events" e where e."position" > c."cursor_position")
   )
 $$;
 
@@ -208,7 +208,7 @@ begin
     'tenant', e."organization_id",
     'key', e."idempotency_key"
   ) as event, row_number() over (order by e."position") as n
-    from "centrakit"."workflow_events" e
+    from "large_app"."workflow_events" e
     where e."position" > c."cursor_position"
       and e."created_at" < now() - '5 seconds'::interval
       and (c."types" is null or exists (
@@ -222,13 +222,13 @@ begin
   if events is null then
     update "better_supabase"."outbox_consumers" k
     set ("cursor_xid", "cursor_position") = (
-      select '0'::xid8, e."position" from "centrakit"."workflow_events" e
+      select '0'::xid8, e."position" from "large_app"."workflow_events" e
       where e."position" > c."cursor_position" and e."created_at" < now() - '5 seconds'::interval
       order by e."position" desc
       limit 1
     )
     where k."name" = consumer
-      and exists (select 1 from "centrakit"."workflow_events" e where e."position" > c."cursor_position" and e."created_at" < now() - '5 seconds'::interval);
+      and exists (select 1 from "large_app"."workflow_events" e where e."position" > c."cursor_position" and e."created_at" < now() - '5 seconds'::interval);
   end if;
   return coalesce(events, '[]');
 end;
@@ -246,13 +246,13 @@ as $$
 begin
   update "better_supabase"."outbox_consumers" k
   set ("cursor_xid", "cursor_position") = (
-      select '0'::xid8, e."position" from "centrakit"."workflow_events" e where e."position" = upto
+      select '0'::xid8, e."position" from "large_app"."workflow_events" e where e."position" = upto
     ),
     "attempts" = 0, "last_error" = null, "retry_at" = null,
     "lease_owner" = null, "lease_expires_at" = null, "updated_at" = now()
   where k."name" = consumer and k."lease_owner" = owner
     and upto is not null
-    and exists (select 1 from "centrakit"."workflow_events" e where e."position" = upto and e."position" > k."cursor_position");
+    and exists (select 1 from "large_app"."workflow_events" e where e."position" = upto and e."position" > k."cursor_position");
   if found then
     return true;
   end if;
@@ -306,16 +306,16 @@ begin
     'tenant', e."organization_id",
     'key', e."idempotency_key"
   ), c."attempts", c."last_error"
-    from "centrakit"."workflow_events" e
+    from "large_app"."workflow_events" e
     where e."position" = failed and e."position" > c."cursor_position"
     on conflict do nothing;
     update "better_supabase"."outbox_consumers" k
     set ("cursor_xid", "cursor_position") = (
-        select '0'::xid8, e."position" from "centrakit"."workflow_events" e where e."position" = failed
+        select '0'::xid8, e."position" from "large_app"."workflow_events" e where e."position" = failed
       ),
       "attempts" = 0, "retry_at" = null
     where k."name" = consumer
-      and exists (select 1 from "centrakit"."workflow_events" e where e."position" = failed and e."position" > k."cursor_position");
+      and exists (select 1 from "large_app"."workflow_events" e where e."position" = failed and e."position" > k."cursor_position");
     if found then
       return 'dead';
     end if;
@@ -374,7 +374,7 @@ as $$
     'tenant', e."organization_id",
     'key', e."idempotency_key"
   ) as event, e."position" as position
-    from "centrakit"."workflow_events" e
+    from "large_app"."workflow_events" e
     where e."position" > "outbox_history".after
       and "outbox_history".subject is null
       and ("outbox_history".event_type is null or e."kind" = "outbox_history".event_type)
@@ -408,9 +408,9 @@ begin
       and not "better_supabase"."is_held_memo"('outbox', (null)::text))
   ),
   gone as (
-    delete from "centrakit"."workflow_events" e
+    delete from "large_app"."workflow_events" e
     where e."id" in (
-      select d."id" from "centrakit"."workflow_events" d
+      select d."id" from "large_app"."workflow_events" d
       where (d."created_at" < now() - least(coalesce(older_than, '30 days'::interval), "better_supabase"."retention_floor"('outbox'))
       and d."created_at" < now() - coalesce("better_supabase"."retention_for_memo"('outbox', (d."organization_id")::text), coalesce(older_than, '30 days'::interval))
       and not "better_supabase"."is_held_memo"('outbox', (d."organization_id")::text))
@@ -511,6 +511,6 @@ end;
 $$;
 revoke all on function "better_supabase"."outbox_notify"() from public;
 create or replace trigger bsb_notify_work
-  after insert on "centrakit"."workflow_events"
+  after insert on "large_app"."workflow_events"
   referencing new table as new_rows
   for each statement execute function "better_supabase"."outbox_notify"();

@@ -1,11 +1,11 @@
 -- better-supabase module: credentials
 -- @bsb-block credentials@1 managed
--- @bsb-hash sha256:142c49a254de2fa529f49a8567178fdbbfa3b1222b114150af16f6eb5d9dfc73
+-- @bsb-hash sha256:5efaa604903f81733d4ce38b3e1a6efbf6dbbb5167694d539c95a48deb0a06fb
 -- Third-party tokens and API keys in Supabase Vault as bs:cred:<provider>:<name>, behind security definer credential_get, credential_set and credential_delete functions only the service role may call. vaultCredentials() in better-supabase/credentials resolves credential references through them.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
--- Third-party credentials live in the app's "centrakit"."integration_credentials", each row naming its Vault secret. Only the service role reads or writes them.
+-- Third-party credentials live in the app's "large_app"."integration_credentials", each row naming its Vault secret. Only the service role reads or writes them.
 create or replace function "better_supabase"."credential_get"(provider text, name text)
 returns text
 language plpgsql
@@ -36,7 +36,7 @@ begin
     v_name := substr(v_name, length(v_provider) + 2);
   end if;
   return (
-    select ds.decrypted_secret from "centrakit"."integration_credentials" s
+    select ds.decrypted_secret from "large_app"."integration_credentials" s
     join vault.decrypted_secrets ds on ds.id = s."vault_secret_id"
     where s."provider"::text = v_provider and s."key"::text = v_name and s."organization_id"::text is not distinct from v_tenant
     limit 1
@@ -61,7 +61,7 @@ declare
   v_scope text;
   v_found boolean;
   v_vault uuid;
-  v_row "centrakit"."integration_credentials";
+  v_row "large_app"."integration_credentials";
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
     raise exception 'only the service role reads and writes credentials'
@@ -85,7 +85,7 @@ begin
   end if;
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(
     'bs:cred:' || v_provider || ':' || v_name || ':' || coalesce(v_tenant, '') || ':' || coalesce(v_scope, ''), 0));
-  select true, s."vault_secret_id" into v_found, v_vault from "centrakit"."integration_credentials" s where s."provider"::text = v_provider and s."key"::text = v_name and s."organization_id"::text is not distinct from v_tenant limit 1;
+  select true, s."vault_secret_id" into v_found, v_vault from "large_app"."integration_credentials" s where s."provider"::text = v_provider and s."key"::text = v_name and s."organization_id"::text is not distinct from v_tenant limit 1;
   if v_vault is null then
     v_vault := vault.create_secret(
       credential_set.secret,
@@ -96,14 +96,14 @@ begin
     perform vault.update_secret(v_vault, credential_set.secret);
   end if;
   if v_found then
-    update "centrakit"."integration_credentials" s set "vault_secret_id" = v_vault, "updated_at" = now() where s."provider"::text = v_provider and s."key"::text = v_name and s."organization_id"::text is not distinct from v_tenant;
+    update "large_app"."integration_credentials" s set "vault_secret_id" = v_vault, "updated_at" = now() where s."provider"::text = v_provider and s."key"::text = v_name and s."organization_id"::text is not distinct from v_tenant;
   else
-    v_row := jsonb_populate_record(null::"centrakit"."integration_credentials", jsonb_build_object(
+    v_row := jsonb_populate_record(null::"large_app"."integration_credentials", jsonb_build_object(
       'provider', v_provider,
       'key', v_name,
       'organization_id', v_tenant
     ));
-    insert into "centrakit"."integration_credentials" ("provider", "key", "organization_id", "vault_secret_id", "updated_at")
+    insert into "large_app"."integration_credentials" ("provider", "key", "organization_id", "vault_secret_id", "updated_at")
     values (v_row."provider", v_row."key", v_row."organization_id", v_vault, now());
   end if;
   perform "better_supabase".emit_event('credential.updated', jsonb_build_object('provider', credential_set.provider, 'name', credential_set.name), 'credentials/' || credential_set.provider || '/' || credential_set.name, null, null, 'domain');
@@ -149,7 +149,7 @@ begin
     v_provider := split_part(v_name, ':', 1);
     v_name := substr(v_name, length(v_provider) + 2);
   end if;
-  delete from "centrakit"."integration_credentials" s where s."provider"::text = v_provider and s."key"::text = v_name and s."organization_id"::text is not distinct from v_tenant;
+  delete from "large_app"."integration_credentials" s where s."provider"::text = v_provider and s."key"::text = v_name and s."organization_id"::text is not distinct from v_tenant;
   if not found then
     return false;
   end if;
@@ -181,5 +181,5 @@ begin
 end;
 $$;
 revoke execute on function "better_supabase"."drop_credential_vault_secret"() from public, anon, authenticated;
-create trigger "bsb_credential_vault" after delete or update of "vault_secret_id" on "centrakit"."integration_credentials"
+create trigger "bsb_credential_vault" after delete or update of "vault_secret_id" on "large_app"."integration_credentials"
   for each row execute function "better_supabase"."drop_credential_vault_secret"();
