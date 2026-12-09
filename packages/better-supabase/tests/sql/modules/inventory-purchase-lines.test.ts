@@ -1,9 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import type { PgliteConnection } from "../../../src/lite/runtime.ts";
 import type { BlockSqlLayout } from "../../../src/sql/module-types.ts";
 
+import { getLite, migrateLite } from "../../../src/lite/runtime.ts";
 import { renderBlocks } from "../../../src/sql/render.ts";
-import { liteStack } from "../../../src/testing/lite.ts";
 
 const sqlOf = (
   names: readonly string[],
@@ -32,6 +33,79 @@ end $$;`;
 
 /** Lite migrates and seeds PGlite in process; booting takes a second or more. */
 const BOOT = { timeout: 60_000 };
+
+/**
+ * One database for a describe: `migrations` and the data files of `files` are
+ * applied once in `beforeAll`, so the boot doesn't count against a test's own
+ * limit, and each check runs in a transaction that is rolled back.
+ */
+function database(
+  migrations: () => readonly string[],
+  seed: () => readonly string[],
+): { readonly run: (check: string) => Promise<void> } {
+  let connection: PgliteConnection | undefined;
+
+  beforeAll(async () => {
+    const lite = await getLite();
+
+    if (!lite) {
+      throw new Error("@supabase/lite is a devDependency of these tests");
+    }
+
+    connection = await lite.createPgliteConnection();
+    await new lite.App({
+      connection,
+      auth: {
+        enabled: true,
+        jwt_secret: "x".repeat(32),
+        publishable_key: "sb_publishable_test",
+        secret_key: "sb_secret_test",
+      },
+    }).init();
+
+    await migrateLite(connection, [...migrations()]);
+
+    for (const sql of seed()) {
+      await connection.driver.exec(sql);
+    }
+  }, 120_000);
+
+  afterAll(async () => {
+    await connection?.close();
+  });
+
+  return {
+    run: async (check) => {
+      const driver = connection?.driver;
+
+      if (!driver) {
+        throw new Error("the database did not boot");
+      }
+
+      await driver.exec("begin");
+
+      try {
+        await driver.exec(check);
+      } finally {
+        await driver.exec("rollback");
+      }
+    },
+  };
+}
+
+/** The schema files of `files`, without btree_gist, which PGlite lacks. */
+const schemaOf = (files: ReturnType<typeof renderBlocks>): string[] =>
+  files
+    .filter((file) => file.kind === "schema")
+    .map((file) =>
+      file.contents.replaceAll(
+        /^create extension[^;]*btree_gist[^;]*;$/gimu,
+        "",
+      ),
+    );
+
+const dataOf = (files: ReturnType<typeof renderBlocks>): string[] =>
+  files.filter((file) => file.kind === "data").map((file) => file.contents);
 
 /**
  * Purchase order tables an app keeps itself: no location, supplier type or text
@@ -279,21 +353,26 @@ create table public.bill_lines (
 `;
 
 describe("the three-way match over the app's purchase orders", BOOT, () => {
-  it("sums a repeated variant and keys bill lines by their variant column", async () => {
-    const layout: BlockSqlLayout = {
-      ...appOrders,
-      modules: {
-        ...appOrders.modules,
-        invoices: {
-          tables: { lines: "public.bill_lines" },
-          options: { matchVariantColumn: "variant_id" },
-        },
+  const layout: BlockSqlLayout = {
+    ...appOrders,
+    modules: {
+      ...appOrders.modules,
+      invoices: {
+        tables: { lines: "public.bill_lines" },
+        options: { matchVariantColumn: "variant_id" },
       },
-      ownTables: { ...appOrders.ownTables, "public.bill_lines": "app.sql" },
-    };
+    },
+    ownTables: { ...appOrders.ownTables, "public.bill_lines": "app.sql" },
+  };
 
-    const files = renderBlocks([...stock, "invoices"], layout);
+  const files = () => renderBlocks([...stock, "invoices"], layout);
 
+  const app = database(
+    () => [ROLES, APP, ...schemaOf(files())],
+    () => dataOf(files()),
+  );
+
+  it("sums a repeated variant and keys bill lines by their variant column", async () => {
     const check = `do $$
 declare
   v_product uuid;
@@ -327,38 +406,22 @@ begin
   end if;
 end $$;`;
 
-    await using stack = await liteStack({
-      driver: "pglite",
-      migrations: [
-        ROLES,
-        APP,
-        ...files
-          .filter((file) => file.kind === "schema")
-          .map((file) =>
-            file.contents.replaceAll(
-              /^create extension[^;]*btree_gist[^;]*;$/gimu,
-              "",
-            ),
-          ),
-      ],
-      seed: [
-        ...files
-          .filter((file) => file.kind === "data")
-          .map((file) => file.contents),
-        check,
-      ],
-    });
-
-    expect(stack.url).not.toBe("");
+    await expect(app.run(check)).resolves.toBeUndefined();
   });
 });
 
 describe("repeated variants through the block's functions", BOOT, () => {
-  it("counts every line as incoming and takes back what is still owed", async () => {
-    const files = renderBlocks(stock, {
+  const files = () =>
+    renderBlocks(stock, {
       modules: { inventory: { options: { repeatPurchaseVariants: true } } },
     });
 
+  const blocks = database(
+    () => [ROLES, ...schemaOf(files())],
+    () => dataOf(files()),
+  );
+
+  it("counts every line as incoming and takes back what is still owed", async () => {
     const check = `do $$
 declare
   v_product uuid;
@@ -389,27 +452,6 @@ begin
   end if;
 end $$;`;
 
-    await using stack = await liteStack({
-      driver: "pglite",
-      migrations: [
-        ROLES,
-        ...files
-          .filter((file) => file.kind === "schema")
-          .map((file) =>
-            file.contents.replaceAll(
-              /^create extension[^;]*btree_gist[^;]*;$/gimu,
-              "",
-            ),
-          ),
-      ],
-      seed: [
-        ...files
-          .filter((file) => file.kind === "data")
-          .map((file) => file.contents),
-        check,
-      ],
-    });
-
-    expect(stack.url).not.toBe("");
+    await expect(blocks.run(check)).resolves.toBeUndefined();
   });
 });

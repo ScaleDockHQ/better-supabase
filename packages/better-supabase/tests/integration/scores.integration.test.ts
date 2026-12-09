@@ -371,11 +371,10 @@ describe.skipIf(!live)("scores module in Postgres", () => {
     expect((await scoresFor(tenant).model(model!.id)).error?.kind).toBe(
       "not_found",
     );
-    expect((await scoresFor(tenant).purgeModel(model!.id)).error?.hint).toBe(
-      "SCORES_FORBIDDEN",
-    );
+    // A model the caller can't read answers as a missing one.
+    expect(await scoresFor(tenant).purgeModel(model!.id).orThrow()).toBe(false);
     expect((await scoresFor(tenant).archiveModel(model!.id)).error?.hint).toBe(
-      "SCORES_FORBIDDEN",
+      "SCORES_MODEL_NOT_FOUND",
     );
 
     await session.as(owner);

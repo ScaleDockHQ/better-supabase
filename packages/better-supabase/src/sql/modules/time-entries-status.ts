@@ -1,6 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
+import { recordGuard } from "../record-guard.ts";
 import {
   fail,
   pageSize,
@@ -178,6 +179,20 @@ export function statusTimesheetFunctions(
       ? `(${owner.sheetUser ? `coalesce(${row}.${t("user")} = auth.uid(), false) or ` : ""}${row}.${owner.timesheets} = ${owner.mine(`${row}.${t("tenant")}`)})`
       : `coalesce(${row}.${t("user")} = auth.uid(), false)`;
 
+  // Runs timesheetNotFound unless the caller sees the week in v_sheet as
+  // timesheets_read decides: their own week, or the read permission.
+  const hidden = recordGuard({
+    scope: ctx.scope,
+    tenant: `v_sheet.${t("tenant")}`,
+    read: {
+      test: (tenant) =>
+        `(${sheetMine("v_sheet")} or ${ctx.can("tenant", tenant, read)})`,
+    },
+    missing: timesheetNotFound,
+    forbidden: timesheetNotFound,
+    service: SERVICE_CALLER,
+  });
+
   // Whether week row `row` belongs to `user`.
   const sheetOf = (row: string, user: string): string =>
     by
@@ -245,6 +260,7 @@ begin
   if not found then
     ${timesheetNotFound}
   end if;
+  ${hidden}
   if not (${SERVICE_CALLER} or ${ctx.can("tenant", `v_sheet.${t("tenant")}`, approve)}) then
     ${forbidden("not allowed to decide timesheets")}
   end if;
@@ -489,6 +505,7 @@ begin
   if not found then
     ${timesheetNotFound}
   end if;
+  ${hidden}
   if not (${SERVICE_CALLER} or ${ctx.can("tenant", `v_sheet.${t("tenant")}`, manage)}) then
     ${forbidden("not allowed to reopen timesheets")}
   end if;
@@ -520,6 +537,7 @@ begin
   if not found then
     ${timesheetNotFound}
   end if;
+  ${hidden}
   if not (${SERVICE_CALLER} or ${sheetMine("v_sheet")} or ${ctx.can("tenant", `v_sheet.${t("tenant")}`, manage)}${deciderCall(ctx, "blocks.time-entries.options", `v_sheet.${t("id")}`, { requester: owner.sheetUser ? `v_sheet.${t("user")}` : owner.userOf(`v_sheet.${owner.timesheets}`), tenant: `v_sheet.${t("tenant")}` })}${writerCall(ctx, "blocks.time-entries.options", `v_sheet.${t("tenant")}`, `v_sheet.${owner.timesheets}`)}) then
     ${forbidden("not allowed to withdraw this timesheet")}
   end if;

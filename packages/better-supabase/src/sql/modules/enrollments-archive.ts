@@ -1,6 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 
-import { fail, userGrant } from "../shared.ts";
+import { recordGuard } from "../record-guard.ts";
+import { fail, SERVICE_CALLER, userGrant } from "../shared.ts";
 
 interface ProgramLifecycle {
   readonly allowed: (tenant: string, permission: string) => string;
@@ -34,6 +35,18 @@ export function programLifecycleFunctions(
   const idType = ctx.idType;
   const { archivable } = h;
 
+  // A program the caller can't read answers as a missing one (the programs
+  // select policy), before the manage or purge check.
+  const hide = (missing: string): string =>
+    recordGuard({
+      scope: ctx.scope,
+      tenant: `v_row.${p("tenant")}`,
+      read: h.read,
+      missing,
+      forbidden: missing,
+      service: SERVICE_CALLER,
+    });
+
   const toggle = (verb: "archive" | "restore"): string => {
     const name = `${verb}_enrollment_program`;
     const archiving = verb === "archive";
@@ -51,6 +64,7 @@ begin
   if v_row.${p("id")} is null then
     ${h.programMissing}
   end if;
+  ${hide(h.programMissing)}
   if not ${h.allowed(`v_row.${p("tenant")}`, h.manage)} then
     ${h.forbidden("not allowed to manage enrollment programs")}
   end if;
@@ -104,6 +118,7 @@ begin
   if v_row.${p("id")} is null then
     return false;
   end if;
+  ${hide("return false;")}
   if not ${h.allowed(`v_row.${p("tenant")}`, h.purge)} then
     ${h.forbidden("not allowed to purge enrollment programs")}
   end if;${
