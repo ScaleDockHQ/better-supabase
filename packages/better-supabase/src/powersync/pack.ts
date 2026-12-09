@@ -172,7 +172,7 @@ export type PackTables<T extends Readonly<Record<string, PackTable>>> = {
 };
 
 /**
- * A declared offline pack (ADR 1326): the block tables a device holds for one
+ * A declared offline pack (ADR 1327): the block tables a device holds for one
  * job of work, how their rows join, and how device changes meet server changes.
  * `better-supabase powersync streams` compiles it to one sync stream.
  */

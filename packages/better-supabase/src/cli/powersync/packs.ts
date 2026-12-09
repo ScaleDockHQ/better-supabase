@@ -297,7 +297,7 @@ interface Resolved {
 }
 
 /**
- * Compiles a pack to one PowerSync sync stream (ADR 1326). Each table's rows
+ * Compiles a pack to one PowerSync sync stream (ADR 1327). Each table's rows
  * are the ones its select policy lets the user read, stated by the policy's own
  * terms: a tenant read check becomes membership in the organizations whose
  * roles grant the key, and a user column becomes `auth.user_id()`. The pack's

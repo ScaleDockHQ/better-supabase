@@ -257,7 +257,7 @@ export interface EntitySurface {
    * The entity is available offline: `true`, the rules that pick the rows a
    * device holds, from which `powersync streams` writes the stream query (ADR
    * 0926), or `"pack"` when its rows sync only as part of an offline pack the
-   * app declares with `definePack` (ADR 1326).
+   * app declares with `definePack` (ADR 1327).
    */
   readonly offline?: boolean | "pack" | EntityOffline;
   /** `true` when every change keeps a version. */

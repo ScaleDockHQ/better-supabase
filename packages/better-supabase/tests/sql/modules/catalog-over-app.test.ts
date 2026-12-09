@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import type { AnyBlocksConfig } from "../../../src/config/blocks.ts";
+import type { LiteLayout } from "../../support/lite-layouts.ts";
 
-import { liteStack } from "../../../src/testing/lite.ts";
+import { liteLayouts } from "../../support/lite-layouts.ts";
 import { renderBlocks } from "../app-columns.ts";
 
 const contentsOf = (
@@ -162,21 +163,129 @@ const VARIANT_OWN = {
   "public.item_categories": "app.sql",
 };
 
+const VARIANT_CATALOG = VARIANT_BLOCKS["catalog"];
+
+const EXTRA_BLOCKS: AnyBlocksConfig = {
+  catalog: {
+    ...VARIANT_CATALOG,
+    columns: {
+      ...VARIANT_CATALOG?.columns,
+      products: {
+        ...VARIANT_CATALOG?.columns?.["products"],
+        description: "description",
+      },
+      variants: {
+        ...VARIANT_CATALOG?.columns?.["variants"],
+        barcode: "ean",
+        status: "status",
+      },
+    },
+    values: {
+      ...VARIANT_CATALOG?.values,
+      variants: { status: { archived: ["archived", "discontinued"] } },
+    },
+    options: {
+      ...VARIANT_CATALOG?.options,
+      extraColumns: { digital_delivery: "text" },
+      variantInUse: "public.variant_in_use",
+    },
+  },
+};
+
+const STATUS_BLOCKS: AnyBlocksConfig = {
+  catalog: {
+    ...VARIANT_CATALOG,
+    columns: {
+      ...VARIANT_CATALOG?.columns,
+      variants: { ...VARIANT_CATALOG?.columns?.["variants"], status: "status" },
+    },
+    values: {
+      ...VARIANT_CATALOG?.values,
+      variants: { status: { discontinued: "discontinued" } },
+    },
+    permissions: {
+      update: "product.update",
+      categoryCreate: "category.create",
+      categoryDelete: "category.delete",
+    },
+  },
+};
+
+const DEFAULT_BLOCKS: AnyBlocksConfig = {
+  catalog: {
+    ...VARIANT_CATALOG,
+    columns: {
+      ...VARIANT_CATALOG?.columns,
+      products: {
+        ...VARIANT_CATALOG?.columns?.["products"],
+        description: "description",
+      },
+      variants: {
+        ...VARIANT_CATALOG?.columns?.["variants"],
+        title: "title",
+        barcode: "ean",
+      },
+    },
+  },
+};
+
+const EXTRA_APP = `${VARIANT_APP}
+alter table public.items add column description text;
+alter table public.items add column digital_delivery text;
+alter table public.items add constraint items_digital check ((item_type = 'digital') = (digital_delivery is not null));
+alter table public.item_variants alter column sku drop not null;
+alter table public.item_variants add column ean text;
+alter table public.item_variants add column status public.item_status not null default 'active';
+create table public.order_lines (id uuid primary key default gen_random_uuid(), variant_id uuid not null references public.item_variants (id));
+create table public.pinned_variants (variant_id uuid primary key);
+create function public.variant_in_use(variant uuid) returns boolean language sql stable as $$
+  select exists (select 1 from public.pinned_variants p where p.variant_id = variant);
+$$;`;
+
+const STATUS_APP = `${VARIANT_APP}
+alter table public.item_variants add column status public.item_status not null default 'active';`;
+
+const DEFAULT_APP = `${VARIANT_APP}
+alter table public.items add column description text not null default '';
+alter table public.items add column ean text;
+create unique index items_org_ean_key on public.items (org_id, ean);
+alter table public.item_variants alter column sku drop not null;
+alter table public.item_variants add column title text not null default '';
+alter table public.item_variants add column ean text;
+create unique index item_variants_org_ean_key on public.item_variants (org_id, lower(ean));
+alter table public.item_categories alter column description set default '' ;
+alter table public.item_categories alter column description set not null;`;
+
+const layoutOf = (
+  modules: AnyBlocksConfig,
+  ownTables: Record<string, string>,
+  app: string,
+): LiteLayout => {
+  const files = renderBlocks(["catalog"], { modules, ownTables });
+
+  return {
+    migrations: [app, ...contentsOf(files, "schema")],
+    seed: contentsOf(files, "data"),
+  };
+};
+
+const PLAIN = layoutOf(BLOCKS, { "public.items": "app.sql" }, APP);
+const VARIANTS = layoutOf(VARIANT_BLOCKS, VARIANT_OWN, VARIANT_APP);
+const EXTRAS = layoutOf(EXTRA_BLOCKS, VARIANT_OWN, EXTRA_APP);
+const VARIANT_STATUS = layoutOf(STATUS_BLOCKS, VARIANT_OWN, STATUS_APP);
+const DEFAULTS = layoutOf(DEFAULT_BLOCKS, VARIANT_OWN, DEFAULT_APP);
+
+// One database per layout for the file; each check is rolled back.
+const db = liteLayouts([PLAIN, VARIANTS, EXTRAS, VARIANT_STATUS, DEFAULTS]);
+
 describe("catalog over the app's products", () => {
   it(
     "writes enum kinds and moves statuses through a value map",
     { timeout: 60_000 },
     async () => {
-      const files = renderBlocks(["catalog"], {
-        modules: BLOCKS,
-        ownTables: { "public.items": "app.sql" },
-      });
-
-      await using stack = await liteStack({
-        driver: "pglite",
-        migrations: [APP, ...contentsOf(files, "schema")],
-        seed: [
-          ...contentsOf(files, "data"),
+      await expect(
+        db.run(
+          PLAIN,
           `do $$
 declare
   v_product jsonb;
@@ -208,10 +317,8 @@ begin
   end if;
 end;
 $$;`,
-        ],
-      });
-
-      expect(stack.url).not.toBe("");
+        ),
+      ).resolves.toBeUndefined();
     },
   );
 
@@ -219,16 +326,9 @@ $$;`,
     "ranks by integer positions and prices variants from their own columns",
     { timeout: 60_000 },
     async () => {
-      const files = renderBlocks(["catalog"], {
-        modules: VARIANT_BLOCKS,
-        ownTables: VARIANT_OWN,
-      });
-
-      await using stack = await liteStack({
-        driver: "pglite",
-        migrations: [VARIANT_APP, ...contentsOf(files, "schema")],
-        seed: [
-          ...contentsOf(files, "data"),
+      await expect(
+        db.run(
+          VARIANTS,
           `do $$
 declare
   v_product uuid;
@@ -311,10 +411,8 @@ begin
   end if;
 end;
 $$;`,
-        ],
-      });
-
-      expect(stack.url).not.toBe("");
+        ),
+      ).resolves.toBeUndefined();
     },
   );
 
@@ -322,16 +420,9 @@ $$;`,
     "clears product settings, adds options over a default variant and patches variants",
     { timeout: 60_000 },
     async () => {
-      const files = renderBlocks(["catalog"], {
-        modules: VARIANT_BLOCKS,
-        ownTables: VARIANT_OWN,
-      });
-
-      await using stack = await liteStack({
-        driver: "pglite",
-        migrations: [VARIANT_APP, ...contentsOf(files, "schema")],
-        seed: [
-          ...contentsOf(files, "data"),
+      await expect(
+        db.run(
+          VARIANTS,
           `do $$
 declare
   v_product uuid;
@@ -357,10 +448,8 @@ begin
   end if;
 end;
 $$;`,
-        ],
-      });
-
-      expect(stack.url).not.toBe("");
+        ),
+      ).resolves.toBeUndefined();
     },
   );
 
@@ -368,59 +457,9 @@ $$;`,
     "inserts extra columns with the row, patches with clears, reorders options and retires referenced variants",
     { timeout: 60_000 },
     async () => {
-      const catalog = VARIANT_BLOCKS["catalog"];
-
-      const blocks: AnyBlocksConfig = {
-        catalog: {
-          ...catalog,
-          columns: {
-            ...catalog?.columns,
-            products: {
-              ...catalog?.columns?.["products"],
-              description: "description",
-            },
-            variants: {
-              ...catalog?.columns?.["variants"],
-              barcode: "ean",
-              status: "status",
-            },
-          },
-          values: {
-            ...catalog?.values,
-            variants: { status: { archived: ["archived", "discontinued"] } },
-          },
-          options: {
-            ...catalog?.options,
-            extraColumns: { digital_delivery: "text" },
-            variantInUse: "public.variant_in_use",
-          },
-        },
-      };
-
-      const files = renderBlocks(["catalog"], {
-        modules: blocks,
-        ownTables: VARIANT_OWN,
-      });
-
-      await using stack = await liteStack({
-        driver: "pglite",
-        migrations: [
-          `${VARIANT_APP}
-alter table public.items add column description text;
-alter table public.items add column digital_delivery text;
-alter table public.items add constraint items_digital check ((item_type = 'digital') = (digital_delivery is not null));
-alter table public.item_variants alter column sku drop not null;
-alter table public.item_variants add column ean text;
-alter table public.item_variants add column status public.item_status not null default 'active';
-create table public.order_lines (id uuid primary key default gen_random_uuid(), variant_id uuid not null references public.item_variants (id));
-create table public.pinned_variants (variant_id uuid primary key);
-create function public.variant_in_use(variant uuid) returns boolean language sql stable as $$
-  select exists (select 1 from public.pinned_variants p where p.variant_id = variant);
-$$;`,
-          ...contentsOf(files, "schema"),
-        ],
-        seed: [
-          ...contentsOf(files, "data"),
+      await expect(
+        db.run(
+          EXTRAS,
           `do $$
 declare
   v_digital uuid;
@@ -509,10 +548,8 @@ begin
   end if;
 end;
 $$;`,
-        ],
-      });
-
-      expect(stack.url).not.toBe("");
+        ),
+      ).resolves.toBeUndefined();
     },
   );
 
@@ -520,7 +557,6 @@ $$;`,
     "sets a mapped variant status and checks the category keys",
     { timeout: 60_000 },
     async () => {
-      const catalog = VARIANT_BLOCKS["catalog"];
       const member = "55555555-5555-4555-8555-555555555555";
 
       const asMember = `perform set_config('request.jwt.claims', '{"sub":"${member}","role":"authenticated"}', true);
@@ -536,39 +572,9 @@ $$;`,
     end if;
   end;`;
 
-      const blocks: AnyBlocksConfig = {
-        catalog: {
-          ...catalog,
-          columns: {
-            ...catalog?.columns,
-            variants: { ...catalog?.columns?.["variants"], status: "status" },
-          },
-          values: {
-            ...catalog?.values,
-            variants: { status: { discontinued: "discontinued" } },
-          },
-          permissions: {
-            update: "product.update",
-            categoryCreate: "category.create",
-            categoryDelete: "category.delete",
-          },
-        },
-      };
-
-      const files = renderBlocks(["catalog"], {
-        modules: blocks,
-        ownTables: VARIANT_OWN,
-      });
-
-      await using stack = await liteStack({
-        driver: "pglite",
-        migrations: [
-          `${VARIANT_APP}
-alter table public.item_variants add column status public.item_status not null default 'active';`,
-          ...contentsOf(files, "schema"),
-        ],
-        seed: [
-          ...contentsOf(files, "data"),
+      await expect(
+        db.run(
+          VARIANT_STATUS,
           `create table public.denied (permission text primary key);
 insert into public.denied values ('category.delete');
 create or replace function better_supabase.can(scope text, scope_id uuid, permission text)
@@ -612,10 +618,8 @@ begin
   ${refused("better_supabase.set_variant_status(v_small, 'archived')")}
 end;
 $$;`,
-        ],
-      });
-
-      expect(stack.url).not.toBe("");
+        ),
+      ).resolves.toBeUndefined();
 
       const sql = renderBlocks(["catalog"], { modules: { catalog: {} } })
         .filter((file) => file.module === "catalog")
@@ -644,48 +648,9 @@ $$;`,
     "keeps column defaults for omitted values and names the violated unique index",
     { timeout: 60_000 },
     async () => {
-      const catalog = VARIANT_BLOCKS["catalog"];
-
-      const blocks: AnyBlocksConfig = {
-        catalog: {
-          ...catalog,
-          columns: {
-            ...catalog?.columns,
-            products: {
-              ...catalog?.columns?.["products"],
-              description: "description",
-            },
-            variants: {
-              ...catalog?.columns?.["variants"],
-              title: "title",
-              barcode: "ean",
-            },
-          },
-        },
-      };
-
-      const files = renderBlocks(["catalog"], {
-        modules: blocks,
-        ownTables: VARIANT_OWN,
-      });
-
-      await using stack = await liteStack({
-        driver: "pglite",
-        migrations: [
-          `${VARIANT_APP}
-alter table public.items add column description text not null default '';
-alter table public.items add column ean text;
-create unique index items_org_ean_key on public.items (org_id, ean);
-alter table public.item_variants alter column sku drop not null;
-alter table public.item_variants add column title text not null default '';
-alter table public.item_variants add column ean text;
-create unique index item_variants_org_ean_key on public.item_variants (org_id, lower(ean));
-alter table public.item_categories alter column description set default '' ;
-alter table public.item_categories alter column description set not null;`,
-          ...contentsOf(files, "schema"),
-        ],
-        seed: [
-          ...contentsOf(files, "data"),
+      await expect(
+        db.run(
+          DEFAULTS,
           `do $$
 declare
   v_product uuid;
@@ -757,10 +722,8 @@ begin
   end;
 end;
 $$;`,
-        ],
-      });
-
-      expect(stack.url).not.toBe("");
+        ),
+      ).resolves.toBeUndefined();
     },
   );
 

@@ -1,4 +1,4 @@
-# 1326: Offline packs compile to policy-bound sync streams
+# 1327: Offline packs compile to policy-bound sync streams
 
 - Status: accepted
 - Date: 2026-12-09

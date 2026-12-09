@@ -205,7 +205,7 @@ export interface PowerSyncGenConfig {
   /**
    * Offline packs (`definePack` from `better-supabase/powersync`), each
    * compiled to one sync stream that keeps to the rows the tables' select
-   * policies let the user read (ADR 1326).
+   * policies let the user read (ADR 1327).
    */
   readonly packs?: readonly OfflinePack[];
   /**

@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import type { AnyBlocksConfig } from "../../../src/config/blocks.ts";
+import type { LiteLayout } from "../../support/lite-layouts.ts";
 
 import { renderBlocks } from "../../../src/sql/render.ts";
-import { liteStack } from "../../../src/testing/lite.ts";
+import { liteLayouts } from "../../support/lite-layouts.ts";
 
 const TENANT = "11111111-1111-4111-8111-111111111111";
 const STAFF = "22222222-2222-4222-8222-222222222222";
@@ -54,7 +55,7 @@ const SERVICE = `perform set_config('request.jwt.claims', '{"role":"service_role
 
 const BOOT = { timeout: 60_000 };
 
-async function run(check: string): Promise<void> {
+const layoutOf = (): LiteLayout => {
   const files = renderBlocks(["invoices", "state-machine"], {
     modules: MACHINE,
   });
@@ -64,8 +65,7 @@ async function run(check: string): Promise<void> {
     ...files.filter((file) => file.module === "state-machine"),
   ];
 
-  await using stack = await liteStack({
-    driver: "pglite",
+  return {
     migrations: [
       ROLES,
       ...invoicesFirst
@@ -76,18 +76,20 @@ async function run(check: string): Promise<void> {
       ...files
         .filter((file) => file.kind === "data")
         .map((file) => file.contents),
-      check,
     ],
-  });
-
-  expect(stack.url).not.toBe("");
-}
+  };
+};
 
 const ACTOR = `'{"id": "${STAFF}", "name": "Sam", "email": "sam@example.com"}'::jsonb`;
 
 const issued = (title: string): string =>
   `(better_supabase.issue_invoice((better_supabase.create_invoice('${TENANT}', '{"title": "${title}", "currency": "EUR"}'::jsonb,
     '[{"description": "Work", "quantity": 1, "unitAmount": "10000"}]'::jsonb) ->> 'id')::uuid, current_date) ->> 'id')::uuid`;
+
+// One database per layout for the file; each check is rolled back.
+const db = liteLayouts([layoutOf()]);
+
+const run = (check: string): Promise<void> => db.run(layoutOf(), check);
 
 describe("invoice status history from the block's own writes", BOOT, () => {
   it("keeps the reason and actor of a void, write-off, reversal and charge", async () => {
