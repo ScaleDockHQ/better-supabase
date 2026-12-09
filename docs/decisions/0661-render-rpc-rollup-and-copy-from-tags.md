@@ -7,7 +7,7 @@
 ## Context
 
 ADR 0637 rendered `access`, `list` and `idempotency` from `@bsb` tags and listed `rpc`, `rollup stored`
-and `copy` as not done. CentraKit writes the same three shapes by hand: a function that loads rows by
+and `copy` as not done. An adopting app writes the same three shapes by hand: a function that loads rows by
 a list of ids, a trigger that keeps a count on a parent row, and a function that duplicates a row.
 
 ## Decision

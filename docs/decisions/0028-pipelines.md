@@ -9,8 +9,8 @@ Deals, quotes, invoices, orders, job applications, tickets and work items
 all move through stages, and an organization names and orders those stages
 itself: HubSpot, Pipedrive and Salesforce keep several pipelines per
 organization, Linear and Jira let each team define its workflow states, and
-CentraKit hand-builds the same thing twice (`hiring_stages` and
-`workflow_lifecycles`). The `state-machine` module can't serve: its states
+an adopting app can end up hand-building the same thing twice (hiring stages and
+workflow lifecycles, for example). The `state-machine` module can't serve: its states
 and edges are config compiled into one trigger per subject type, and its
 history stores the status text, so a renamed state loses its past.
 

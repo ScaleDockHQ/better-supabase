@@ -8,7 +8,7 @@
 The orders block made two kinds of order. A cart checkout starts at `pending_payment`, and an order
 staff enter from lines or from an accepted quote starts `confirmed` and allocates its stock at once.
 Staff had no way to prepare an order before it claimed stock, and no way to pause one while a person
-sorted out a credit check or a customer question. CentraKit kept both in its own status column and
+sorted out a credit check or a customer question. An adopting app kept both in its own status column and
 worked around the block's transitions.
 
 ## Decision
