@@ -515,6 +515,61 @@ describe("durableChat resume", () => {
     expect(body).not.toContain('"delta":"Hi"');
   });
 
+  it("sends a client the same error chunks as the response that started the turn", async () => {
+    const failing = [
+      { type: "text-start", id: "t1" },
+      { type: "text-delta", id: "t1", text: "Hi" },
+      {
+        type: "tool-error",
+        toolCallId: "c1",
+        toolName: "lookup",
+        input: {},
+        error: new Error("row 42 is locked"),
+      },
+      { type: "error", error: new Error("connection to db-7 refused") },
+    ];
+
+    const errors = (body: string): unknown[] =>
+      body
+        .split("\n\n")
+        .filter((event) => event.startsWith("data: {"))
+        .map((event) => JSON.parse(event.slice("data: ".length)) as object)
+        .filter((chunk) => "error" in chunk);
+
+    api.start.mockResolvedValue({ runId: "wrun" });
+    api.getRun.mockReturnValue({
+      getReadable: () =>
+        Object.assign(readable(failing), { getTailIndex: async () => 3 }),
+    });
+
+    const started = setup();
+
+    const first = errors(
+      await (
+        await started.durable.respond(post({ id: "c1" }), started.context)
+      ).text(),
+    );
+
+    await Promise.all(started.pending);
+
+    const s = setup({ chat: record("c1", { activeRunId: "run1" }) });
+
+    const resumed = errors(
+      await (await s.durable.resume("c1", s.context)).text(),
+    );
+
+    // This file stubs the AI SDK's transform, so the parts arrive as the
+    // transform gets them: with the error already turned into its text.
+    expect(first).toEqual([
+      expect.objectContaining({
+        type: "tool-error",
+        error: "An error occurred.",
+      }),
+      { type: "error", error: "An error occurred." },
+    ]);
+    expect(resumed).toEqual(first);
+  });
+
   it("sends the tail header when it starts a turn", async () => {
     api.start.mockResolvedValue({ runId: "wrun" });
 
