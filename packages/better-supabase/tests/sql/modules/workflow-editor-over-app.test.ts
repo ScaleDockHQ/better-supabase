@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import type { AnyBlocksConfig } from "../../../src/config/blocks.ts";
+import type { LiteLayout } from "../../support/lite-layouts.ts";
 
 import { renderBlocks } from "../../../src/sql/render.ts";
-import { liteStack } from "../../../src/testing/lite.ts";
+import { liteLayouts } from "../../support/lite-layouts.ts";
 
 const TENANT = "11111111-1111-4111-8111-111111111111";
 
@@ -266,19 +267,17 @@ const GRAPH = `'{"nodes": [{"id": "start", "kind": "trigger"}], "edges": []}'::j
 /** Lite migrates and seeds PGlite in process; booting takes a second or more. */
 const BOOT = { timeout: 60_000 };
 
-async function run(
-  check: string,
+const layoutOf = (
   app = APP,
   modules = BLOCKS,
   ownTables: Readonly<Record<string, string>> = OWN_TABLES,
-): Promise<void> {
+): LiteLayout => {
   const files = renderBlocks(
     ["memberships", "permissions", "workflows", "workflow-editor"],
     { modules, ownTables },
   );
 
-  await using stack = await liteStack({
-    driver: "pglite",
+  return {
     migrations: [
       ROLES,
       app,
@@ -290,12 +289,22 @@ async function run(
       ...files
         .filter((file) => file.kind === "data")
         .map((file) => file.contents),
-      check,
     ],
-  });
+  };
+};
 
-  expect(stack.url).not.toBe("");
-}
+// One database per layout for the file; each check is rolled back.
+const db = liteLayouts([
+  layoutOf(),
+  layoutOf(`${APP}${BUILDER}`, BUILDER_BLOCKS, BUILDER_TABLES),
+]);
+
+const run = (
+  check: string,
+  app = APP,
+  modules = BLOCKS,
+  ownTables: Readonly<Record<string, string>> = OWN_TABLES,
+): Promise<void> => db.run(layoutOf(app, modules, ownTables), check);
 
 describe("workflow-editor over the app's tables", BOOT, () => {
   it("saves, publishes, starts, records and lists a run, then opts out", async () => {

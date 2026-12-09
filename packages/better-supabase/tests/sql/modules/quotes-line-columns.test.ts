@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import type { AnyBlocksConfig } from "../../../src/config/blocks.ts";
+import type { LiteLayout } from "../../support/lite-layouts.ts";
 
-import { liteStack } from "../../../src/testing/lite.ts";
+import { liteLayouts } from "../../support/lite-layouts.ts";
 import { renderBlocks } from "../app-columns.ts";
 
 const TENANT = "11111111-1111-4111-8111-111111111111";
@@ -187,15 +188,14 @@ const OWN = { "public.quotes": "app.sql", "public.quote_lines": "app.sql" };
 
 const BOOT = { timeout: 60_000 };
 
-async function run(check: string, setup = ""): Promise<void> {
+const layoutOf = (): LiteLayout => {
   const files = renderBlocks(["quotes", "invoices"], {
     modules: BLOCKS,
     subjects: SUBJECTS,
     ownTables: OWN,
   });
 
-  await using stack = await liteStack({
-    driver: "pglite",
+  return {
     migrations: [
       ROLES,
       PGCRYPTO,
@@ -209,13 +209,15 @@ async function run(check: string, setup = ""): Promise<void> {
         .filter((file) => file.kind === "data")
         .map((file) => file.contents),
       DATA,
-      setup,
-      check,
     ],
-  });
+  };
+};
 
-  expect(stack.url).not.toBe("");
-}
+// One database for the file; each check, after its setup, is rolled back.
+const db = liteLayouts([layoutOf()]);
+
+const run = (check: string, setup = ""): Promise<void> =>
+  db.run(layoutOf(), `${setup}\n${check}`);
 
 const fixed = `{"description": "Callout", "quantity": 1, "unitAmount": "9000", "taxRateBps": 2100, "fields": {"pricing_mode": "fixed"}}`;
 const hours = `{"description": "Hours", "quantity": 3, "unitAmount": "5000", "taxRateBps": 2100, "fields": {"pricing_mode": "hourly"}}`;
