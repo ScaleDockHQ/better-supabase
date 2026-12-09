@@ -288,6 +288,11 @@ export function updateInvitation(ctx: BlockSqlContext): string {
         ${fail("INVITATION_ON_ACCEPT_INVALID", "A platform invitation grants no roles or teams on accept")}
       end if;`
     }
+      -- A caller who can't read the platform invitation, as its select
+      -- policy decides, gets the answer an id that doesn't exist gets.
+      if not service and not (select ${ctx.fn("platform_invitations_readable")}()) then
+        ${fail("INVITATION_INVALID", "No open invitation %", "invitation_id")}
+      end if;
       if platform_current.${pc("expiresAt")} < now() then
         ${fail("INVITATION_EXPIRED", "The invitation has expired; resend it to renew it")}
       end if;

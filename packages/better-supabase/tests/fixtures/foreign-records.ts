@@ -18,7 +18,7 @@ const OUTSIDER = "00000000-0000-4000-8000-0000000000a1";
 export const READER = "00000000-0000-4000-8000-0000000000b1";
 
 /** The user who holds every permission in `OTHER`. */
-const HOLDER = "00000000-0000-4000-8000-0000000000c1";
+export const HOLDER = "00000000-0000-4000-8000-0000000000c1";
 
 /** Migrating and seeding PGlite in process takes several seconds, once per file. */
 export const BOOT = { timeout: 120_000 };

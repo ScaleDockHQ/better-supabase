@@ -3,6 +3,7 @@ import { describe } from "vitest";
 import {
   BOOT,
   foreignRecordTests,
+  HOLDER,
   OTHER,
   seed,
 } from "../../fixtures/foreign-records.ts";
@@ -43,3 +44,33 @@ describe("invitations of another organization, with many roles", BOOT, () => {
     ...suite,
   });
 });
+
+// An expired platform invitation, with platform roles from the catalog model.
+// Its select policy and its edit both need platform.invite, which only the
+// holder has here: everyone else must get the missing answer, not the expiry.
+describe(
+  "platform invitations, for a caller without platform.invite",
+  BOOT,
+  () => {
+    foreignRecordTests({
+      blocks: ["invitations"],
+      layout: { modules: { permissions: { model: "catalog" } } },
+      setup: `  create or replace function better_supabase.platform_can(member uuid, permission text)
+  returns boolean language sql stable as $stub$
+    select member = '${HOLDER}' and permission = 'platform.invite'
+  $stub$;
+${seed(
+  "invitation",
+  `insert into better_supabase.platform_invitations (email, role, token_hash, expires_at) values ('admin@example.com', 'platform_admin', md5('invite-2'), now() - interval '1 day')`,
+)}`,
+      read: "members.invite",
+      calls: { invitation: ["update_invitation($id)"] },
+      missing: { update_invitation: "P0002 INVITATION_INVALID %" },
+      // No tenant permission reads a platform invitation, so the reader gets the
+      // missing answer as well.
+      reads: new Set(["update_invitation"]),
+      forbidden: "42501 INVITATION_FORBIDDEN %",
+      holder: true,
+    });
+  },
+);
