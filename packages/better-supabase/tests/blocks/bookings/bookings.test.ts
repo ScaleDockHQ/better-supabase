@@ -531,6 +531,156 @@ describe("bookings client", () => {
     expect(calls[0]?.args).toMatchObject({ party: 2, resource: null });
   });
 
+  it("reads policy defaults, lists and the public waitlist", async () => {
+    const entry = {
+      id: "w1",
+      serviceId: "s1",
+      resourceId: "r1",
+      startsAt: "2030-03-04T08:00:00+00:00",
+      status: "withdrawn",
+      createdAt: "2030-03-04T07:00:00+00:00",
+    };
+
+    const { calls, bookings } = recorder({
+      get_booking_policy: {
+        serviceId: "s1",
+        confirmation: "auto",
+        unpaidHoldFor: "24:00:00",
+        cancelWindow: "00:00:00",
+        offerFor: "02:00:00",
+        waitlistLock: "01:00:00",
+        currency: null,
+      },
+      leave_booking_waitlist: entry,
+      list_booking_waitlist: [entry],
+      public_join_booking_waitlist: { ...entry, status: "waiting" },
+      list_booking_services: [
+        {
+          id: "s1",
+          name: "Class",
+          duration: "01:00:00",
+          bufferBefore: "00:00:00",
+          bufferAfter: "00:00:00",
+          resourceKinds: null,
+          horizon: "30 days",
+          maxParty: 6,
+          active: true,
+        },
+      ],
+      list_booking_resources: [
+        {
+          id: "r1",
+          name: "Arena A",
+          kind: "arena",
+          capacity: 3,
+          tz: "UTC",
+          active: true,
+          linkedResourceIds: ["r2"],
+        },
+        { id: "r2", name: "Arena B", kind: "arena", capacity: 3, tz: "UTC" },
+      ],
+      available_slots: [SLOT],
+      hold_booking: {
+        ...BOOKING,
+        partySize: 2,
+        awaiting: "elsewhere",
+        accessToken: "t",
+      },
+    });
+
+    const policy = await bookings.policy("s1").orThrow();
+
+    expect(policy).toMatchObject({
+      autoConfirmPercent: 100,
+      depositAmount: 0,
+      lateCancel: "fee",
+      waitlist: false,
+    });
+    expect(policy.currency).toBeUndefined();
+
+    expect((await bookings.waitlist.leave("w1").orThrow()).status).toBe(
+      "withdrawn",
+    );
+
+    const [listed] = await bookings.waitlist
+      .list({ serviceId: "s1", startsAt: at(SLOT.startsAt) })
+      .orThrow();
+
+    expect(listed).toMatchObject({ resourceId: "r1", partySize: 1 });
+
+    await bookings.public
+      .joinWaitlist({
+        token: "t",
+        startsAt: at(SLOT.startsAt),
+        customer: { name: "Bo", email: "bo@example.test" },
+        resourceId: "r1",
+      })
+      .orThrow();
+
+    const [service] = await bookings
+      .services({ organizationId: "o1" })
+      .orThrow();
+
+    expect(service?.horizon?.days).toBe(30);
+    expect(service?.maxParty).toBe(6);
+    expect(service?.resourceKinds).toEqual([]);
+
+    const [linked, alone] = await bookings
+      .resources({ organizationId: "o1" })
+      .orThrow();
+
+    expect(linked?.linkedResourceIds).toEqual(["r2"]);
+    expect(alone?.linkedResourceIds).toEqual([]);
+
+    const booked = await bookings
+      .book({ serviceId: "s1", startsAt: at(SLOT.startsAt), partySize: 2 })
+      .orThrow();
+
+    expect(booked.partySize).toBe(2);
+    expect(booked.awaiting).toBeUndefined();
+
+    const [slot] = await bookings
+      .availableSlots({ serviceId: "s1", range })
+      .orThrow();
+
+    expect(slot?.combinedResourceIds).toEqual([]);
+    expect(
+      calls.find((call) => call.fn === "public_join_booking_waitlist")?.args,
+    ).toMatchObject({ party: 1, resource: "r1" });
+    expect(
+      calls.find((call) => call.fn === "list_booking_waitlist")?.args[
+        "starts_at"
+      ],
+    ).toBe("2030-03-04T08:00:00Z");
+    expect(
+      calls.find((call) => call.fn === "hold_booking")?.args["party"],
+    ).toBe(2);
+  });
+
+  it("keeps a null currency in a policy change", async () => {
+    const { calls, bookings } = recorder({
+      save_booking_policy: {
+        serviceId: "s1",
+        unpaidHoldFor: "24:00:00",
+        cancelWindow: "00:00:00",
+        offerFor: "02:00:00",
+        waitlistLock: "01:00:00",
+      },
+    });
+
+    await bookings
+      .savePolicy({
+        serviceId: "s1",
+        policy: { currency: null, cancelWindow: "P1D" },
+      })
+      .orThrow();
+
+    expect(calls[0]?.args["policy"]).toEqual({
+      currency: null,
+      cancelWindow: "P1D",
+    });
+  });
+
   it("returns database errors as results", async () => {
     const { bookings } = recorder({
       hold_booking: Object.assign(new Error("slot taken"), {
