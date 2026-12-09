@@ -29,17 +29,12 @@ const api = vi.hoisted(() => ({
   start: vi.fn(),
   getRun: vi.fn(),
   resumeHook: vi.fn(),
-  uiStarts: [] as (number | undefined)[],
 }));
 
 vi.mock("workflow/api", () => api);
 
 vi.mock("@ai-sdk/workflow", () => ({
-  createModelCallToUIChunkTransform: (options?: { uiStartIndex?: number }) => {
-    api.uiStarts.push(options?.uiStartIndex);
-
-    return new TransformStream();
-  },
+  createModelCallToUIChunkTransform: () => new TransformStream(),
   async *normalizeUIMessageStreamParts(source: AsyncIterable<unknown>) {
     yield* source;
   },
@@ -500,8 +495,6 @@ describe("durableChat resume", () => {
   });
 
   it("counts a negative startIndex back from the newest UI chunk", async () => {
-    api.uiStarts.length = 0;
-
     api.getRun.mockReturnValue({
       getReadable: () =>
         Object.assign(readable(), { getTailIndex: async () => 4 }),
@@ -514,8 +507,12 @@ describe("durableChat resume", () => {
     });
 
     expect(response.headers.get(STREAM_TAIL_INDEX_HEADER)).toBe("4");
-    expect(api.uiStarts).toContain(3);
-    await response.text();
+
+    const body = await response.text();
+
+    // From UI chunk 3: the text end and the finish, not the delta before it.
+    expect(body).toContain('"type":"text-end"');
+    expect(body).not.toContain('"delta":"Hi"');
   });
 
   it("sends the tail header when it starts a turn", async () => {

@@ -199,11 +199,18 @@ response headers. A run whose stream can't be read answers `missingStatus`,
 `createUIMessageStreamResponse` and returns once the stream's tail is known,
 without waiting for the run to write its next chunk.
 
-| Option            | What it does                                                                                                                                                                                         |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `messageMetadata` | Called with each chunk, as in `toUIMessageStream`. Its value goes on a `start` or `finish` chunk, and after any other chunk it is sent as a `message-metadata` chunk.                                |
-| `onError`         | Maps the text of each `error` chunk the run wrote, and turns a failed read of the World's stream into a closing `error` chunk. Without it the text passes through and a failed read aborts the body. |
-| `keepAliveMs`     | Sends an SSE comment at once and again whenever the stream is idle this long, so a proxy keeps the connection open. The AI SDK's client skips comments.                                              |
+The response holds exactly the UI chunks from `startIndex` on. The stream is
+read from its start and normalized with the AI SDK's
+`normalizeUIMessageStreamParts` as a whole, so a `text-start` or
+`reasoning-start` that came before `startIndex` is not sent again, and the
+chunks the client already read plus the resumed ones build the same message as
+the uninterrupted stream.
+
+| Option            | What it does                                                                                                                                                                                                                                                                                                        |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `messageMetadata` | Called with each chunk, as in `toUIMessageStream`. Its value goes on a `start` or `finish` chunk, and after any other chunk it is sent as a `message-metadata` chunk.                                                                                                                                               |
+| `onError`         | Called with each error the run wrote, as the World returns it, before the AI SDK turns it into text; its return value is the `errorText` the client gets. A failed read of the World's stream becomes a closing `error` chunk. Without it the run's error message passes through and a failed read aborts the body. |
+| `keepAliveMs`     | Sends an SSE comment at once and again whenever the stream is idle this long, so a proxy keeps the connection open. The AI SDK's client skips comments.                                                                                                                                                             |
 
 A client that resumes after the run's last chunk gets one `finish` chunk, with
 the metadata `messageMetadata` returns for it, so `useChat` closes the message.

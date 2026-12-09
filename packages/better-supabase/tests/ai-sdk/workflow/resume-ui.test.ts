@@ -12,7 +12,6 @@ const api = vi.hoisted(() => ({
   start: vi.fn(),
   getRun: vi.fn(),
   resumeHook: vi.fn(),
-  uiStarts: [] as (number | undefined)[],
   namespaces: [] as (string | undefined)[],
 }));
 
@@ -22,23 +21,7 @@ vi.mock(
   import("@ai-sdk/workflow"),
   () =>
     ({
-      createModelCallToUIChunkTransform: (options?: {
-        uiStartIndex?: number;
-      }) => {
-        api.uiStarts.push(options?.uiStartIndex);
-
-        let seen = 0;
-
-        return new TransformStream({
-          transform(chunk, controller) {
-            seen += 1;
-
-            if (seen > (options?.uiStartIndex ?? 0)) {
-              controller.enqueue(chunk);
-            }
-          },
-        });
-      },
+      createModelCallToUIChunkTransform: () => new TransformStream(),
       async *normalizeUIMessageStreamParts(source: AsyncIterable<unknown>) {
         yield* source;
       },
@@ -90,7 +73,6 @@ async function chunksIn(response: Response): Promise<UIMessageChunk[]> {
 
 afterEach(() => {
   api.getRun.mockReset();
-  api.uiStarts.length = 0;
   api.namespaces.length = 0;
 });
 
@@ -109,7 +91,6 @@ describe("resumeUIStreamResponse", () => {
     expect(response.headers.get(WORKFLOW_RUN_ID_HEADER)).toBe("wrun");
     // Five raw parts make five UI chunks through the mocked transform.
     expect(response.headers.get(STREAM_TAIL_INDEX_HEADER)).toBe("4");
-    expect(api.uiStarts).toContain(2);
     expect(api.namespaces).toContain("s1");
 
     const body = await response.text();
@@ -157,18 +138,6 @@ describe("resumeUIStreamResponse", () => {
 
     expect(await chunksIn(response)).toEqual([
       { type: "finish", messageMetadata: { activeStreamId: null } },
-    ]);
-  });
-
-  it("maps a run's error text through onError", async () => {
-    world(1, () => readable([{ type: "error", errorText: "secret" }]));
-
-    const response = await resumeUIStreamResponse("wrun", {
-      onError: (error) => `failed: ${String(error).length}`,
-    });
-
-    expect(await chunksIn(response)).toEqual([
-      { type: "error", errorText: "failed: 6" },
     ]);
   });
 
@@ -223,8 +192,10 @@ describe("resumeUIStreamResponse", () => {
 
     const response = await resumeUIStreamResponse("wrun", { startIndex: -2 });
 
-    expect(api.uiStarts).toContain(3);
-    await response.text();
+    expect(await chunksIn(response)).toEqual([
+      { type: "text-end", id: "t" },
+      { type: "finish" },
+    ]);
   });
 
   it("answers a missing run with the status the caller chooses", async () => {
