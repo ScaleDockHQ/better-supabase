@@ -23,6 +23,7 @@ import {
   CONTROL_RESERVED,
   evidenceAttachments,
   FRAMEWORK_KINDS,
+  hideRecord,
   optionalField,
 } from "./compliance-shared.ts";
 import { moduleOperations } from "./permissions-model.ts";
@@ -356,6 +357,7 @@ begin
   if not found then
     ${fail("CONTROL_FRAMEWORK_NOT_FOUND", "framework not found", "P0002")}
   end if;
+  ${hideRecord(ctx, `v_framework.${f("tenant")}`, fail("CONTROL_FRAMEWORK_NOT_FOUND", "framework not found", "P0002"))}
   if not ${allowed(`v_framework.${f("tenant")}`, manage)} then
     ${forbidden("not allowed to manage controls")}
   end if;
@@ -474,6 +476,7 @@ begin
   if not found then
     ${controlNotFound}
   end if;
+  ${hideRecord(ctx, `v_control.${k("tenant")}`, controlNotFound, assignee ? `exists (select 1 from ${tasks} y where y.${t("id")} = create_control_evidence.task_id and y.${t("control")} = v_control.${k("id")} and y.${t("assignee")} = auth.uid())` : undefined)}
   if create_control_evidence.task_id is not null then
     select * into v_task from ${tasks} x
       where x.${t("id")} = create_control_evidence.task_id and x.${t("control")} = v_control.${k("id")}
@@ -535,6 +538,7 @@ begin
   if not found then
     ${fail("CONTROL_EVIDENCE_NOT_FOUND", "evidence not found", "P0002")}
   end if;
+  ${hideRecord(ctx, `v_row.${e("tenant")}`, fail("CONTROL_EVIDENCE_NOT_FOUND", "evidence not found", "P0002"))}
   if not ${allowed(`v_row.${e("tenant")}`, manage)} then
     ${forbidden("not allowed to manage controls")}
   end if;
@@ -561,6 +565,7 @@ begin
   if not found then
     ${controlNotFound}
   end if;
+  ${hideRecord(ctx, `v_control.${k("tenant")}`, controlNotFound)}
   if not ${allowed(`v_control.${k("tenant")}`, manage)} then
     ${forbidden("not allowed to manage controls")}
   end if;

@@ -348,9 +348,10 @@ describe.skipIf(!live)("incidents", () => {
         "Runbook",
       ]);
 
+      // Another organization's records answer as if they didn't exist.
       await s.asRole(outsider);
       expect(await incidents.removePostmortemAction(action.id).then(hint)).toBe(
-        "INCIDENTS_FORBIDDEN",
+        "INCIDENT_POSTMORTEM_ACTION_NOT_FOUND",
       );
       expect(
         await incidents
@@ -359,7 +360,7 @@ describe.skipIf(!live)("incidents", () => {
             input: { title: "Sneaky" },
           })
           .then(hint),
-      ).toBe("INCIDENTS_FORBIDDEN");
+      ).toBe("INCIDENT_POSTMORTEM_NOT_FOUND");
 
       await s.asRole(owner);
       const after = await incidents.removePostmortemAction(action.id).orThrow();

@@ -1,6 +1,6 @@
 -- better-supabase module: facilities
 -- @bsb-block facilities@10 managed tasks
--- @bsb-hash sha256:8f48bfbe8be29292d2f27789efcb25846a2c494951cb15c35adcc85eed7c19e2
+-- @bsb-hash sha256:cd6ff438f7fb9f56676d89737efdc00a9488c41fc5c48dcb0a3e76a9a0e9ba0d
 -- @bsb-names facilities task=maintenance_request/maintenance_requests project=maintenance_project/maintenance_projects
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -1426,6 +1426,9 @@ begin
   if not found then
     raise exception 'no such work item' using errcode = 'P0002', hint = 'TASK_NOT_FOUND';
   end if;
+  if not ((auth.role() = 'service_role') or (coalesce(better_supabase.can('tenant', v_src."tenant_id", 'facilities.read'), false) or false)) then
+    raise exception 'no such work item' using errcode = 'P0002', hint = 'TASK_NOT_FOUND';
+  end if;
   v_tenant := coalesce(nullif(coalesce(clone_maintenance_request.overrides, '{}'::jsonb) ->> 'tenantId', '')::uuid, v_src."tenant_id");
   if v_tenant is distinct from v_src."tenant_id" and not ((auth.role() = 'service_role') or false) then
     raise exception 'not allowed to change work items' using errcode = '42501', hint = 'TASK_FORBIDDEN';
@@ -1572,6 +1575,9 @@ begin
   select * into v_original from "better_supabase"."maintenance_requests" x where x."id" = facilities_mark_duplicate.original;
   select * into v_row from "better_supabase"."maintenance_requests" x where x."id" = facilities_mark_duplicate.task and x."tenant_id" = v_original."tenant_id";
   if v_row."id" is null or v_original."id" is null then
+    raise exception 'no such work item' using errcode = 'P0002', hint = 'TASK_NOT_FOUND';
+  end if;
+  if not ((auth.role() = 'service_role') or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'facilities.read'), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'facilities.manage'), false))) then
     raise exception 'no such work item' using errcode = 'P0002', hint = 'TASK_NOT_FOUND';
   end if;
   if not ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'facilities.manage'), false)) then
@@ -1938,6 +1944,9 @@ begin
   if not found then
     raise exception 'no such work item' using errcode = 'P0002', hint = 'TASK_NOT_FOUND';
   end if;
+  if not ((auth.role() = 'service_role') or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'facilities.read'), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'facilities.write'), false))) then
+    raise exception 'no such work item' using errcode = 'P0002', hint = 'TASK_NOT_FOUND';
+  end if;
   if not ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'facilities.write'), false)) then
     raise exception 'not allowed to change this work item' using errcode = '42501', hint = 'TASK_FORBIDDEN';
   end if;
@@ -2070,6 +2079,9 @@ begin
   end if;
   select * into v_row from "better_supabase"."maintenance_requests" x where x."id" = claim_maintenance_request.task and x."archived_at" is null for update;
   if not found then
+    raise exception 'no such work item' using errcode = 'P0002', hint = 'TASK_NOT_FOUND';
+  end if;
+  if not ((auth.role() = 'service_role') or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'facilities.read'), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'facilities.write'), false))) then
     raise exception 'no such work item' using errcode = 'P0002', hint = 'TASK_NOT_FOUND';
   end if;
   if not ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'facilities.write'), false)) then
@@ -2256,6 +2268,9 @@ begin
   if not found then
     raise exception 'no such work item' using errcode = 'P0002', hint = 'TASK_NOT_FOUND';
   end if;
+  if not ((auth.role() = 'service_role') or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'facilities.read'), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'facilities.write'), false))) then
+    raise exception 'no such work item' using errcode = 'P0002', hint = 'TASK_NOT_FOUND';
+  end if;
   if not ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'facilities.write'), false)) then
     raise exception 'not allowed to change this work item' using errcode = '42501', hint = 'TASK_FORBIDDEN';
   end if;
@@ -2350,6 +2365,9 @@ begin
   if not found then
     raise exception 'no such work item' using errcode = 'P0002', hint = 'TASK_NOT_FOUND';
   end if;
+  if not ((auth.role() = 'service_role') or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'facilities.read'), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'facilities.write'), false))) then
+    raise exception 'no such work item' using errcode = 'P0002', hint = 'TASK_NOT_FOUND';
+  end if;
   if not ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'facilities.write'), false)) then
     raise exception 'not allowed to change this work item' using errcode = '42501', hint = 'TASK_FORBIDDEN';
   end if;
@@ -2398,6 +2416,9 @@ begin
   if not found then
     raise exception 'no such work item' using errcode = 'P0002', hint = 'TASK_NOT_FOUND';
   end if;
+  if not ((auth.role() = 'service_role') or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'facilities.read'), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'facilities.write'), false))) then
+    raise exception 'no such work item' using errcode = 'P0002', hint = 'TASK_NOT_FOUND';
+  end if;
   if not ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'facilities.write'), false)) then
     raise exception 'not allowed to change this work item' using errcode = '42501', hint = 'TASK_FORBIDDEN';
   end if;
@@ -2440,6 +2461,9 @@ begin
   end if;
   select * into v_row from "better_supabase"."maintenance_requests" x where x."id" = close_maintenance_request.task and x."archived_at" is null for update;
   if not found then
+    raise exception 'no such work item' using errcode = 'P0002', hint = 'TASK_NOT_FOUND';
+  end if;
+  if not ((auth.role() = 'service_role') or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'facilities.read'), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'facilities.write'), false))) then
     raise exception 'no such work item' using errcode = 'P0002', hint = 'TASK_NOT_FOUND';
   end if;
   if not ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'facilities.write'), false)) then
@@ -2512,6 +2536,9 @@ begin
   end if;
   select * into v_row from "better_supabase"."maintenance_requests" x where x."id" = move_maintenance_request.task and x."archived_at" is null for update;
   if not found then
+    raise exception 'no such work item' using errcode = 'P0002', hint = 'TASK_NOT_FOUND';
+  end if;
+  if not ((auth.role() = 'service_role') or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'facilities.read'), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'facilities.write'), false))) then
     raise exception 'no such work item' using errcode = 'P0002', hint = 'TASK_NOT_FOUND';
   end if;
   if not ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'facilities.write'), false)) then

@@ -769,10 +769,11 @@ describe.skipIf(!live)("task coordination", () => {
         ).toBe("TASK_FILTER_FORBIDDEN");
 
         // The test session's act claim carries no permissions, so these
-        // meet the permission check before the assignment check. Either way
-        // an agent never gets a claim on a task that is not its user's.
+        // meet the read or permission check before the assignment check, and
+        // a task the session can't read answers as missing. Either way an
+        // agent never gets a claim on a task that is not its user's.
         expect(hint(await tasks.claim({ taskId: free.id }))).toMatch(
-          /^TASK_(NOT_ASSIGNED|FORBIDDEN)$/,
+          /^TASK_(NOT_ASSIGNED|FORBIDDEN|NOT_FOUND)$/,
         );
 
         expect(hint(await tasks.claimNext({ organizationId: org }))).toMatch(

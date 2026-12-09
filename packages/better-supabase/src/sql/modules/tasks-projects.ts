@@ -4,7 +4,17 @@ import type { TaskNames } from "./tasks-functions.ts";
 import { sqlString } from "../../core/template.ts";
 import { entityType } from "../resolved-names.ts";
 import { fail, userGrant } from "../shared.ts";
-import { actorPayload } from "./tasks-coordination-shared.ts";
+import {
+  actorPayload,
+  hiddenTaskGuard,
+  TASK_MISSING,
+} from "./tasks-coordination-shared.ts";
+
+const PROJECT_MISSING = fail(
+  "TASK_PROJECT_NOT_FOUND",
+  "project not found",
+  "P0002",
+);
 
 /** Tables and columns a project page adds on top of the task row. */
 export function projectWorkSql(ctx: BlockSqlContext): string {
@@ -207,11 +217,9 @@ begin
   where p.${c("projects", "id")} = (save_milestone.attrs ->> 'projectId')::uuid
     and p.${c("projects", "tenant")} = save_milestone.tenant;
   if v_project.${c("projects", "id")} is null then
-    ${fail("TASK_PROJECT_NOT_FOUND", "project not found", "P0002")}
+    ${PROJECT_MISSING}
   end if;
-  if not (${can(`v_project.${c("projects", "tenant")}`)}) then
-    ${fail("TASK_FORBIDDEN", "not allowed to change the project", "42501")}
-  end if;
+  ${hiddenTaskGuard(ctx, n, `v_project.${c("projects", "tenant")}`, n.manage, PROJECT_MISSING, "not allowed to change the project")}
   if save_milestone.id is null then
     insert into ${t("milestones")} (${m("tenant")}, ${m("project")}, ${m("name")}, ${m("description")}, ${m("targetOn")}, ${m("rank")})
     values (save_milestone.tenant, v_project.${c("projects", "id")}, save_milestone.attrs ->> 'name', nullif(save_milestone.attrs ->> 'description', ''), nullif(save_milestone.attrs ->> 'targetOn', '')::date, coalesce(nullif(save_milestone.attrs ->> 'rank', ''), 'V'))
@@ -395,11 +403,9 @@ begin
   select * into v_original from ${t("items")} x where x.${w("id")} = mark_duplicate.original;
   select * into v_row from ${t("items")} x where x.${w("id")} = mark_duplicate.task and x.${w("tenant")} = v_original.${w("tenant")};
   if v_row.${w("id")} is null or v_original.${w("id")} is null then
-    ${fail("TASK_NOT_FOUND", "no such work item", "P0002")}
+    ${TASK_MISSING}
   end if;
-  if not (${can(`v_row.${w("tenant")}`)}) then
-    ${fail("TASK_FORBIDDEN", "not allowed to change work items", "42501")}
-  end if;
+  ${hiddenTaskGuard(ctx, n, `v_row.${w("tenant")}`, n.manage, TASK_MISSING, "not allowed to change work items")}
   update ${t("items")} x set ${w("state")} = ${ctx.value("items", "state", "canceled")}, ${w("closeReason")} = 'duplicate', ${w("duplicateOf")} = v_original.${w("id")}, ${w("closedAt")} = now(), ${w("updatedAt")} = now()
   where x.${w("id")} = v_row.${w("id")}
   returning * into v_row;${copy}
@@ -425,11 +431,9 @@ declare
 begin
   select * into v_src from ${t("projects")} x where x.${c("projects", "id")} = clone_project.source;
   if v_src.${c("projects", "id")} is null then
-    ${fail("TASK_PROJECT_NOT_FOUND", "project not found", "P0002")}
+    ${PROJECT_MISSING}
   end if;
-  if not (${can(`v_src.${c("projects", "tenant")}`)}) then
-    ${fail("TASK_FORBIDDEN", "not allowed to change the project", "42501")}
-  end if;
+  ${hiddenTaskGuard(ctx, n, `v_src.${c("projects", "tenant")}`, n.manage, PROJECT_MISSING, "not allowed to change the project")}
   insert into ${t("projects")} (${c("projects", "tenant")}, ${c("projects", "key")}, ${c("projects", "name")}, ${c("projects", "status")}${ctx.has("projects", "description") ? `, ${c("projects", "description")}` : ""}${ctx.has("projects", "template") ? `, ${c("projects", "template")}` : ""}${ctx.has("projects", "startOn") ? `, ${c("projects", "startOn")}` : ""}${ctx.has("projects", "targetOn") ? `, ${c("projects", "targetOn")}` : ""})
   values (v_src.${c("projects", "tenant")}, v_src.${c("projects", "key")} || 'C', v_src.${c("projects", "name")}, 'planned'${ctx.has("projects", "description") ? `, v_src.${c("projects", "description")}` : ""}${ctx.has("projects", "template") ? ", false" : ""}${ctx.has("projects", "startOn") ? `, v_src.${c("projects", "startOn")} + clone_project.shift_days` : ""}${ctx.has("projects", "targetOn") ? `, v_src.${c("projects", "targetOn")} + clone_project.shift_days` : ""})
   returning * into v_row;

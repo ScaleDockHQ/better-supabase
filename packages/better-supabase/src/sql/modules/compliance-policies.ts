@@ -11,7 +11,7 @@ import {
 import { entityType } from "../resolved-names.ts";
 import { fail, SERVICE_CALLER, userGrant } from "../shared.ts";
 import { ALL_MEMBERS } from "./acknowledgements-shared.ts";
-import { optionalField } from "./compliance-shared.ts";
+import { hideRecord, optionalField } from "./compliance-shared.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
 /**
@@ -255,6 +255,7 @@ begin
   if not found then
     ${notFound}
   end if;
+  ${hideRecord(ctx, `v_row.${p("tenant")}`, notFound)}
   if not ${allowed(`v_row.${p("tenant")}`, manage)} then
     ${forbidden("not allowed to manage policies")}
   end if;
@@ -297,6 +298,7 @@ begin
   if not found then
     ${notFound}
   end if;
+  ${hideRecord(ctx, `v_row.${p("tenant")}`, notFound)}
   if not ${allowed(`v_row.${p("tenant")}`, manage)} then
     ${forbidden("not allowed to manage policies")}
   end if;
@@ -324,6 +326,7 @@ begin
   if not found then
     ${notFound}
   end if;
+  ${hideRecord(ctx, `v_row.${p("tenant")}`, notFound)}
   if not ${allowed(`v_row.${p("tenant")}`, manage)} then
     ${forbidden("not allowed to manage policies")}
   end if;
@@ -400,11 +403,9 @@ declare
 begin
   select * into v_row from ${policies} x where x.${p("id")} = get_compliance_policy.policy_id;
   if not found then
-    ${fail("COMPLIANCE_POLICY_NOT_FOUND", "policy not found", "P0002")}
+    ${notFound}
   end if;
-  if not ${allowed(`v_row.${p("tenant")}`, read)} then
-    ${forbidden("not allowed to read policies")}
-  end if;
+  ${hideRecord(ctx, `v_row.${p("tenant")}`, notFound)}
   return ${policyJson("v_row")};
 end;
 $$;
