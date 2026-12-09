@@ -364,6 +364,7 @@ begin
   if not found then
     ${q.missing}
   end if;
+  ${q.hide(`v_row.${r("tenant")}`)}
   if not ${q.allowed(`v_row.${r("tenant")}`, q.write)} then
     ${q.forbidden("not allowed to write risks")}
   end if;

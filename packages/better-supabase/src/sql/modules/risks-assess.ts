@@ -34,6 +34,7 @@ function load(
   if not found then
     ${q.missing}
   end if;
+  ${q.hide(`v_row.${r("tenant")}`)}
   if not ${q.allowed(`v_row.${r("tenant")}`, permission)} then
     ${q.forbidden(`not allowed to ${what}`)}
   end if;
@@ -238,6 +239,7 @@ begin
   if not found then
     ${q.missing}
   end if;
+  ${q.hide(`v_row.${r("tenant")}`)}
   if not ${q.allowed(`v_row.${r("tenant")}`, q.manage)} then
     ${q.forbidden(`not allowed to ${verb} risks`)}
   end if;
