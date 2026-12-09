@@ -109,6 +109,16 @@ docs cite them. The ledger below says what each number decided.
   `list_import_conflicts` pages all of them by `(created_at, id)`, up to
   1,000 a page ([0613](archive/0613-import-batches-report-conflicts.md),
   [1223](archive/1223-import-chunks-drop-their-items-when-done.md)).
+- The inventory block contributes `stock_serial`, written by
+  `import_stock_serial`. It moves no stock, because the level, its bin and
+  lot buckets and the ledger follow movements only. An `out` or `scrapped`
+  row is history and is written with its lot, without a location or bin. An
+  `in_stock` row only checks a serial already in stock at that variant and
+  location, in the bin and lot it names, and answers unchanged; anything else
+  is `IMPORT_SERIAL_NOT_IN_STOCK` or `IMPORT_SERIAL_MOVED`. Taking an in-stock
+  serial out is `IMPORT_SERIAL_IN_STOCK`, a rename onto another row's number
+  is `IMPORT_SERIAL_TAKEN`, and a variant change is refused. It depends on
+  `stock_count`, which puts serials in stock.
 - `list_import_issues` and `list_import_diff` take `after` and return
   `next_cursor`. Issues page by `(created_at, id)` with a total capped at
   10,000; the diff pages by position in its jsonb array. The offset

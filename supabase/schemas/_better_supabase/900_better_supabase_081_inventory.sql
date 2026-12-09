@@ -1,6 +1,6 @@
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:3e8bb209f6d1f2800ffa3e26e26b86d4535bda394faedf41711ea3fb635c6306
+-- @bsb-hash sha256:b7e2bb359e42a438ed83387ae7de5e780a8581fe495c8d5e144349e981237da9
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2799,6 +2799,156 @@ as $$
 $$;
 revoke execute on function "better_supabase"."stock_count_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."stock_count_updated_at"(text) to service_role;
+
+-- The import target of the stock_serial entity: item.data is { variantId or
+-- sku, serial, status? (in_stock, out or scrapped; in_stock by default),
+-- locationId or location (a code), binId or bin (a code)?, lotId or lot (a
+-- code)?, lotExpiresOn? }. It moves no stock. An out or scrapped row is
+-- history: it is written with its lot and without a location or bin, as a
+-- movement leaves it. An in_stock row is a check: the serial must already be in
+-- stock at that variant and location, and a bin or lot it names must be the
+-- serial's own; it then answers unchanged. Opening stock or a count puts
+-- serials in stock, and must come first.
+create or replace function "better_supabase"."import_stock_serial"(run uuid, item jsonb, subject_id text)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_tenant uuid := (import_stock_serial.item ->> 'tenant')::uuid;
+  v_data jsonb := import_stock_serial.item -> 'data';
+  v_serial text := btrim(coalesce(v_data ->> 'serial', ''));
+  v_status text := coalesce(nullif(v_data ->> 'status', ''), 'in_stock');
+  v_variant uuid;
+  v_location uuid;
+  v_bin uuid;
+  v_lot uuid;
+  v_expires date;
+  v_row record;
+  v_subject uuid;
+  v_subject_variant uuid;
+  v_id uuid;
+  v_updated timestamptz;
+begin
+  begin
+    v_variant := nullif(v_data ->> 'variantId', '')::uuid;
+    v_location := nullif(v_data ->> 'locationId', '')::uuid;
+    v_bin := nullif(v_data ->> 'binId', '')::uuid;
+    v_lot := nullif(v_data ->> 'lotId', '')::uuid;
+    v_expires := nullif(v_data ->> 'lotExpiresOn', '')::date;
+  exception when invalid_text_representation or invalid_datetime_format or datetime_field_overflow then
+    raise exception 'ids are uuids and lotExpiresOn is a date' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end;
+  if length(v_serial) not between 1 and 100 then
+    raise exception 'a serial number is 1 to 100 characters' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if v_status not in ('in_stock', 'out', 'scrapped') then
+    raise exception 'status is in_stock, out or scrapped' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if v_variant is null then
+    select y."id" into v_variant from "better_supabase"."product_variants" y where y."tenant_id" = v_tenant and y."sku" = v_data ->> 'sku';
+  end if;
+  if v_variant is null or not exists (select 1 from "better_supabase"."product_variants" y where y."id" = v_variant and y."tenant_id" = v_tenant) then
+    raise exception 'the serial''s variant isn''t in this organization' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if coalesce((select x."tracking" from "better_supabase"."stock_items" x where x."variant_id" = v_variant), 'none') <> 'serial' then
+    raise exception 'the variant doesn''t track serial numbers' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if v_lot is not null and not exists (select 1 from "better_supabase"."stock_lots" x where x."id" = v_lot and x."variant_id" = v_variant) then
+    raise exception 'the lot isn''t a lot of this variant' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+
+  if import_stock_serial.subject_id is not null then
+    select x."id", x."variant_id" into v_subject, v_subject_variant
+    from "better_supabase"."stock_serials" x where x."id" = import_stock_serial.subject_id::uuid and x."tenant_id" = v_tenant;
+    if v_subject is not null and v_subject_variant <> v_variant then
+      raise exception 'a serial keeps its variant; import the other variant''s serial under its own key' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+    end if;
+  end if;
+
+  select x."id" as id, x."status" as status, x."location_id" as location, x."bin_id" as bin,
+    x."lot_id" as lot, x."updated_at" as updated_at
+  into v_row from "better_supabase"."stock_serials" x
+  where x."variant_id" = v_variant and x."serial" = v_serial for update;
+  if v_row.id is not null and v_subject is not null and v_row.id <> v_subject then
+    raise exception 'another serial row of this variant already has this serial number' using errcode = '23505', hint = 'IMPORT_SERIAL_TAKEN';
+  end if;
+
+  if v_status = 'in_stock' then
+    if v_location is null then
+      select x."id" into v_location from "better_supabase"."inventory_locations" x where x."tenant_id" = v_tenant and x."code" = v_data ->> 'location';
+    elsif not exists (select 1 from "better_supabase"."inventory_locations" x where x."id" = v_location and x."tenant_id" = v_tenant) then
+      v_location := null;
+    end if;
+    if v_location is null then
+      raise exception 'an in-stock serial names a location of this organization' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+    end if;
+    if v_row.id is null or v_row.status <> 'in_stock' or v_row.location is distinct from v_location then
+      raise exception 'the serial isn''t in stock at this location; import opening stock or a count first, which puts it there' using errcode = 'P0002', hint = 'IMPORT_SERIAL_NOT_IN_STOCK';
+    end if;
+    if v_bin is null and nullif(v_data ->> 'bin', '') is not null then
+      select x."id" into v_bin from "better_supabase"."stock_bins" x where x."location_id" = v_location and x."code" = v_data ->> 'bin';
+      v_bin := coalesce(v_bin, '00000000-0000-0000-0000-000000000000'::uuid);
+    end if;
+    if v_lot is null and nullif(v_data ->> 'lot', '') is not null then
+      select x."id" into v_lot from "better_supabase"."stock_lots" x where x."variant_id" = v_variant and x."code" = v_data ->> 'lot';
+      v_lot := coalesce(v_lot, '00000000-0000-0000-0000-000000000000'::uuid);
+    end if;
+    if (v_bin is not null and v_bin is distinct from v_row.bin) or (v_lot is not null and v_lot is distinct from v_row.lot) then
+      raise exception 'the serial is in stock in another bin or lot; a stock movement or transfer moves it' using errcode = '55000', hint = 'IMPORT_SERIAL_MOVED';
+    end if;
+    return jsonb_build_object('subjectId', v_row.id::text, 'updatedAt', v_row.updated_at, 'unchanged', true);
+  end if;
+
+  if v_row.status = 'in_stock' then
+    raise exception 'the serial is in stock; only a stock movement takes it out' using errcode = '55000', hint = 'IMPORT_SERIAL_IN_STOCK';
+  end if;
+  if v_lot is null and nullif(v_data ->> 'lot', '') is not null then
+    if length(v_data ->> 'lot') > 100 then
+      raise exception 'a lot code is 1 to 100 characters' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+    end if;
+    insert into "better_supabase"."stock_lots" as x ("tenant_id", "variant_id", "code", "expires_on")
+    values (v_tenant, v_variant, v_data ->> 'lot', v_expires)
+    on conflict ("variant_id", "code") do update
+      set "expires_on" = coalesce(excluded."expires_on", x."expires_on")
+    returning x."id" into v_lot;
+  end if;
+  if v_row.id is not null then
+    update "better_supabase"."stock_serials" x set "serial" = v_serial, "status" = v_status, "lot_id" = coalesce(v_lot, x."lot_id"),
+      "updated_at" = now()
+    where x."id" = v_row.id
+    returning x."id", x."updated_at" into v_id, v_updated;
+  elsif v_subject is not null then
+    update "better_supabase"."stock_serials" x set "serial" = v_serial, "status" = v_status, "lot_id" = coalesce(v_lot, x."lot_id"),
+      "updated_at" = now()
+    where x."id" = v_subject and x."status" <> 'in_stock'
+    returning x."id", x."updated_at" into v_id, v_updated;
+    if v_id is null then
+      raise exception 'the serial is in stock; only a stock movement takes it out' using errcode = '55000', hint = 'IMPORT_SERIAL_IN_STOCK';
+    end if;
+  else
+    insert into "better_supabase"."stock_serials" as x ("tenant_id", "variant_id", "serial", "lot_id", "location_id", "bin_id", "status")
+    values (v_tenant, v_variant, v_serial, v_lot, null, null, v_status)
+    returning x."id", x."updated_at" into v_id, v_updated;
+  end if;
+  return jsonb_build_object('subjectId', v_id::text, 'updatedAt', v_updated);
+end;
+$$;
+revoke execute on function "better_supabase"."import_stock_serial"(uuid, jsonb, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."import_stock_serial"(uuid, jsonb, text) to service_role;
+
+create or replace function "better_supabase"."stock_serial_updated_at"(subject_id text)
+returns timestamptz
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select x."updated_at" from "better_supabase"."stock_serials" x where x."id" = $1::uuid
+$$;
+revoke execute on function "better_supabase"."stock_serial_updated_at"(text) from public, anon, authenticated;
+grant execute on function "better_supabase"."stock_serial_updated_at"(text) to service_role;
 
 -- Holds stock for a cart or an order until expires_at (15 minutes by default).
 -- Releases the level's expired reservations first. Returns the reservation id,
@@ -6473,6 +6623,25 @@ set search_path = ''
 as $$ select "better_supabase"."stock_count_updated_at"($1) $$;
 revoke execute on function "api"."stock_count_updated_at"(text) from public, anon, authenticated;
 grant execute on function "api"."stock_count_updated_at"(text) to service_role;
+
+create or replace function "api"."import_stock_serial"(run uuid, item jsonb, subject_id text)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."import_stock_serial"($1, $2, $3) $$;
+revoke execute on function "api"."import_stock_serial"(uuid, jsonb, text) from public, anon, authenticated;
+grant execute on function "api"."import_stock_serial"(uuid, jsonb, text) to service_role;
+
+create or replace function "api"."stock_serial_updated_at"(subject_id text)
+returns timestamptz
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."stock_serial_updated_at"($1) $$;
+revoke execute on function "api"."stock_serial_updated_at"(text) from public, anon, authenticated;
+grant execute on function "api"."stock_serial_updated_at"(text) to service_role;
 
 create or replace function "api"."reserve_stock"(variant uuid, location uuid, quantity numeric, reference_type text, reference_id text, expires_at timestamptz)
 returns jsonb
