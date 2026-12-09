@@ -1,7 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import type { PgliteConnection } from "../../../src/lite/runtime.ts";
+
+import { getLite, migrateLite } from "../../../src/lite/runtime.ts";
 import { renderBlocks } from "../../../src/sql/render.ts";
-import { liteStack } from "../../../src/testing/lite.ts";
 
 const TENANT = "11111111-1111-4111-8111-111111111111";
 const OTHER = "22222222-2222-4222-8222-222222222222";
@@ -15,7 +17,7 @@ const ROLES = `do $$ begin
 end $$;
 create table public.suppliers (id uuid primary key, organization_id uuid not null);`;
 
-/** Lite migrates and seeds PGlite in process; booting takes a second or more. */
+/** Migrating and seeding PGlite in process takes several seconds, once per file. */
 const BOOT = { timeout: 120_000 };
 
 /** Every function a signed-in caller reaches with a record id, called on `$id`. */
@@ -180,71 +182,104 @@ const bind = (call: string, id: string): string =>
     .replaceAll("$id", `''' || ${id} || '''::uuid`)
     .replaceAll("v.variant", "''' || v_variant || '''::uuid")}`;
 
-describe("inventory records of another organization", BOOT, () => {
-  it("answers a caller who can't read the organization as if the record didn't exist", async () => {
-    const { schema, data } = files();
-
-    const checks = Object.entries(CALLS).flatMap(([kind, calls]) =>
-      calls.map(
-        (call) => `
-  v_foreign := public.answer('${bind(call, `(select id from public.foreign_ids where kind = '${kind}')`)}');
-  v_missing := public.answer('${bind(call, "gen_random_uuid()")}');
-  if v_foreign is distinct from v_missing
-      or v_missing not like (case when '${nameOf(call)}' in ('delete_location', 'release_reservation') then 'returned' else 'P0002 INVENTORY_%_NOT_FOUND %' end) then
-    raise exception '${nameOf(call)}: another organization''s ${kind} answered "%", a missing one "%"', v_foreign, v_missing;
-  end if;`,
-      ),
-    );
-
-    const check = `do $$
+/** A PL/pgSQL block that runs `checks` as `user`, with the other variant bound. */
+const asUser = (user: string, checks: readonly string[]): string => `do $$
 declare
   v_variant uuid := (select id from public.foreign_ids where kind = 'variant');
   v_foreign text;
   v_missing text;
-begin
-${signIn(OUTSIDER)}
-${checks.join("\n")}
-end $$;`;
-
-    await using stack = await liteStack({
-      driver: "pglite",
-      migrations: [ROLES, ...schema],
-      seed: [...data, STUB, SETUP, check],
-    });
-
-    expect(stack.url).not.toBe("");
-  });
-
-  it("answers a reader without the write permission with INVENTORY_FORBIDDEN", async () => {
-    const { schema, data } = files();
-
-    const checks = Object.entries(CALLS).flatMap(([kind, calls]) =>
-      calls
-        .filter((call) => !READS.has(nameOf(call)))
-        .map(
-          (call) => `
-  v_answer := public.answer('${bind(call, `(select id from public.foreign_ids where kind = '${kind}')`)}');
-  if v_answer not like '42501 INVENTORY_FORBIDDEN %' then
-    raise exception '${nameOf(call)}: a reader got "%"', v_answer;
-  end if;`,
-        ),
-    );
-
-    const check = `do $$
-declare
-  v_variant uuid := (select id from public.foreign_ids where kind = 'variant');
   v_answer text;
 begin
-${signIn(READER)}
+${signIn(user)}
 ${checks.join("\n")}
 end $$;`;
 
-    await using stack = await liteStack({
-      driver: "pglite",
-      migrations: [ROLES, ...schema],
-      seed: [...data, STUB, SETUP, check],
-    });
+const foreignId = (kind: string): string =>
+  `(select id from public.foreign_ids where kind = '${kind}')`;
 
-    expect(stack.url).not.toBe("");
+/** Fails unless another organization's record and a random id answer alike. */
+const hides = (kind: string, call: string): string => `
+  v_foreign := public.answer('${bind(call, foreignId(kind))}');
+  v_missing := public.answer('${bind(call, "gen_random_uuid()")}');
+  if v_foreign is distinct from v_missing
+      or v_missing not like (case when '${nameOf(call)}' in ('delete_location', 'release_reservation') then 'returned' else 'P0002 INVENTORY_%_NOT_FOUND %' end) then
+    raise exception '${nameOf(call)}: another organization''s ${kind} answered "%", a missing one "%"', v_foreign, v_missing;
+  end if;`;
+
+/** Fails unless a reader of the organization gets INVENTORY_FORBIDDEN. */
+const forbids = (kind: string, call: string): string => `
+  v_answer := public.answer('${bind(call, foreignId(kind))}');
+  if v_answer not like '42501 INVENTORY_FORBIDDEN %' then
+    raise exception '${nameOf(call)}: a reader got "%"', v_answer;
+  end if;`;
+
+describe("inventory records of another organization", BOOT, () => {
+  let connection: PgliteConnection | undefined;
+
+  const run = async (sql: string): Promise<void> => {
+    await connection?.driver.exec(sql);
+  };
+
+  beforeAll(async () => {
+    const lite = await getLite();
+
+    if (!lite) {
+      throw new Error("@supabase/lite is a devDependency of these tests");
+    }
+
+    connection = await lite.createPgliteConnection();
+    await new lite.App({
+      connection,
+      auth: {
+        enabled: true,
+        jwt_secret: "x".repeat(32),
+        publishable_key: "sb_publishable_test",
+        secret_key: "sb_secret_test",
+      },
+    }).init();
+
+    const { schema, data } = files();
+
+    await migrateLite(connection, [ROLES, ...schema]);
+
+    for (const sql of [...data, STUB, SETUP]) {
+      await connection.driver.exec(sql);
+    }
+  }, BOOT.timeout);
+
+  afterAll(async () => {
+    await connection?.close();
   });
+
+  const kinds = Object.entries(CALLS);
+
+  it.each(kinds)(
+    "answers a caller who can't read the organization's %s as if it didn't exist",
+    async (kind, calls) => {
+      await run(
+        asUser(
+          OUTSIDER,
+          calls.map((call) => hides(kind, call)),
+        ),
+      );
+
+      expect(connection).toBeDefined();
+    },
+  );
+
+  it.each(kinds)(
+    "answers a reader without the write permission on a %s with INVENTORY_FORBIDDEN",
+    async (kind, calls) => {
+      await run(
+        asUser(
+          READER,
+          calls
+            .filter((call) => !READS.has(nameOf(call)))
+            .map((call) => forbids(kind, call)),
+        ),
+      );
+
+      expect(connection).toBeDefined();
+    },
+  );
 });
