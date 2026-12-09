@@ -179701,6 +179701,58 @@
         }
       },
       {
+        "id": 4662592756511189,
+        "schema": "better_supabase",
+        "name": "accrue_leave_plan",
+        "language": "plpgsql",
+        "definition": "\n#variable_conflict use_column\ndeclare\n  v_type \"better_supabase\".\"leave_types\"%rowtype;\n  v_member jsonb;\n  v_levels jsonb;\n  v_level jsonb;\n  v_id uuid;\n  v_start date;\n  v_elapsed integer;\n  v_step integer;\n  v_due date;\n  v_amount numeric;\n  v_cap numeric;\n  v_balance numeric;\n  v_period integer;\n  v_key text;\n  v_expiry date;\n  v_carried numeric;\n  v_unused numeric;\n  v_count integer := 0;\nbegin\n  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', accrue_leave_plan.tenant, 'leave.manage'), false)) then\n    raise exception 'not allowed to accrue leave' using errcode = '42501', hint = 'LEAVE_FORBIDDEN';\n  end if;\n  select * into v_type from \"better_supabase\".\"leave_types\" t where t.\"id\" = accrue_leave_plan.type_id and t.\"tenant_id\" = accrue_leave_plan.tenant;\n  if not found then\n    raise exception 'leave type not found' using errcode = 'P0002', hint = 'LEAVE_TYPE_NOT_FOUND';\n  end if;\n  v_levels := accrue_leave_plan.plan -> 'levels';\n  if jsonb_typeof(v_levels) is distinct from 'array' or jsonb_array_length(v_levels) = 0\n    or jsonb_typeof(accrue_leave_plan.members) is distinct from 'array'\n    or accrue_leave_plan.as_of is null then\n    raise exception 'name a plan with levels, the members and a date' using errcode = '22023', hint = 'LEAVE_INVALID';\n  end if;\n  if exists (select 1 from jsonb_array_elements(v_levels) l\n    where jsonb_typeof(l.value) is distinct from 'object'\n      or coalesce(l.value ->> 'startAfterMonths', '') !~ '^[0-9]{1,4}$'\n      or coalesce(l.value ->> 'amount', '') !~ '^[0-9]{1,6}(\\.[0-9]{1,2})?$'\n      or coalesce((l.value ->> 'amount')::numeric, 0) <= 0\n      or coalesce(l.value ->> 'frequency', '') not in ('monthly', 'yearly')\n      or (l.value ->> 'balanceCap' is not null and l.value ->> 'balanceCap' !~ '^[0-9]{1,6}(\\.[0-9]{1,2})?$')\n      or (l.value ->> 'carryoverCap' is not null and l.value ->> 'carryoverCap' !~ '^[0-9]{1,6}(\\.[0-9]{1,2})?$'))\n    or not exists (select 1 from jsonb_array_elements(v_levels) l where (l.value ->> 'startAfterMonths')::integer = 0) then\n    raise exception 'every level needs startAfterMonths, a positive amount and a frequency of monthly or yearly, and one level must start at 0' using errcode = '22023', hint = 'LEAVE_INVALID';\n  end if;\n  if accrue_leave_plan.plan ->> 'carryoverExpires' is not null then\n    begin\n      v_expiry := make_date(extract(year from accrue_leave_plan.as_of)::integer,\n        substr(accrue_leave_plan.plan ->> 'carryoverExpires', 1, 2)::integer, substr(accrue_leave_plan.plan ->> 'carryoverExpires', 4, 2)::integer);\n      if accrue_leave_plan.plan ->> 'carryoverExpires' !~ '^[0-9]{2}-[0-9]{2}$' then\n        raise exception using errcode = '22008';\n      end if;\n    exception when others then\n      raise exception 'carryoverExpires is a month and day such as 07-01' using errcode = '22023', hint = 'LEAVE_INVALID';\n    end;\n  end if;\n  for v_member in select m.value from jsonb_array_elements(accrue_leave_plan.members) m loop\n    v_id := (v_member ->> 'id')::uuid;\n    v_start := (v_member ->> 'startDate')::date;\n    if v_id is null or v_start is null then\n      raise exception 'every member needs an id and a startDate' using errcode = '22023', hint = 'LEAVE_INVALID';\n    end if;\n    v_elapsed := 0;\n    loop\n      select l.value into v_level from jsonb_array_elements(v_levels) l\n      where (l.value ->> 'startAfterMonths')::integer <= v_elapsed\n      order by (l.value ->> 'startAfterMonths')::integer desc limit 1;\n      v_step := case when v_level ->> 'frequency' = 'yearly' then 12 else 1 end;\n      v_due := (v_start + make_interval(months => v_elapsed))::date;\n      exit when v_due > accrue_leave_plan.as_of or v_elapsed > 1200;\n      v_key := 'plan:' || v_elapsed::text;\n      v_period := extract(year from v_due)::integer;\n      if not \"better_supabase\".\"leave_posted\"(accrue_leave_plan.tenant, v_id, v_type.\"id\", v_key) then\n        v_amount := (v_level ->> 'amount')::numeric;\n        v_cap := (v_level ->> 'balanceCap')::numeric;\n        if v_cap is not null then\n          select coalesce(sum(y.\"amount\"), 0)::numeric / 100 into v_balance\n          from \"better_supabase\".\"ledger_entries\" y\n    join \"better_supabase\".\"ledger_accounts\" x on x.\"id\" = y.\"account_id\" and x.\"managed_by\" = 'leave' and x.\"kind\" = 'leave'\n    join \"better_supabase\".\"ledger_transactions\" r on r.\"id\" = y.\"transaction_id\"\n          where x.\"tenant_id\" = accrue_leave_plan.tenant and x.\"code\" = 'leave:' || v_type.\"id\"::text || ':' || v_id::text || ':' || v_period::text;\n          v_amount := least(v_amount, greatest(0, v_cap - v_balance));\n        end if;\n        if v_amount > 0 then\n          perform \"better_supabase\".\"leave_post\"(accrue_leave_plan.tenant, v_id, v_type.\"id\", 'accrual', v_amount, v_period, null, null, v_key);\n          v_count := v_count + 1;\n        end if;\n      end if;\n      v_elapsed := v_elapsed + v_step;\n    end loop;\n    if v_expiry is not null and accrue_leave_plan.as_of >= v_expiry\n      and not \"better_supabase\".\"leave_posted\"(accrue_leave_plan.tenant, v_id, v_type.\"id\", 'plan-expiry:' || extract(year from v_expiry)::text) then\n      v_period := extract(year from v_expiry)::integer;\n      v_elapsed := greatest(0, (extract(year from age(v_expiry, v_start)) * 12 + extract(month from age(v_expiry, v_start)))::integer);\n      select l.value into v_level from jsonb_array_elements(v_levels) l\n      where (l.value ->> 'startAfterMonths')::integer <= v_elapsed\n      order by (l.value ->> 'startAfterMonths')::integer desc limit 1;\n      v_cap := coalesce((v_level ->> 'carryoverCap')::numeric, 0);\n      select coalesce(sum(y.\"amount\") filter (where r.\"kind\" in ('leave.carryover', 'leave.taken')), 0)::numeric / 100,\n        coalesce(sum(y.\"amount\"), 0)::numeric / 100\n      into v_carried, v_balance\n      from \"better_supabase\".\"ledger_entries\" y\n    join \"better_supabase\".\"ledger_accounts\" x on x.\"id\" = y.\"account_id\" and x.\"managed_by\" = 'leave' and x.\"kind\" = 'leave'\n    join \"better_supabase\".\"ledger_transactions\" r on r.\"id\" = y.\"transaction_id\"\n      where x.\"tenant_id\" = accrue_leave_plan.tenant and x.\"code\" = 'leave:' || v_type.\"id\"::text || ':' || v_id::text || ':' || v_period::text;\n      -- Carried days plus taken days (negative): what is left of the carryover.\n      v_unused := least(greatest(0, v_carried), v_balance) - v_cap;\n      if v_unused > 0 and v_level ->> 'carryoverCap' is not null then\n        perform \"better_supabase\".\"leave_post\"(accrue_leave_plan.tenant, v_id, v_type.\"id\", 'expiry', -v_unused, v_period, null, null,\n          'plan-expiry:' || v_period::text);\n        v_count := v_count + 1;\n      end if;\n    end if;\n  end loop;\n  return v_count;\nend;\n",
+        "complete_statement": "CREATE OR REPLACE FUNCTION better_supabase.accrue_leave_plan(tenant uuid, type_id uuid, plan jsonb, members jsonb, as_of date DEFAULT CURRENT_DATE)\n RETURNS integer\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO ''\nAS $function$\n#variable_conflict use_column\ndeclare\n  v_type \"better_supabase\".\"leave_types\"%rowtype;\n  v_member jsonb;\n  v_levels jsonb;\n  v_level jsonb;\n  v_id uuid;\n  v_start date;\n  v_elapsed integer;\n  v_step integer;\n  v_due date;\n  v_amount numeric;\n  v_cap numeric;\n  v_balance numeric;\n  v_period integer;\n  v_key text;\n  v_expiry date;\n  v_carried numeric;\n  v_unused numeric;\n  v_count integer := 0;\nbegin\n  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', accrue_leave_plan.tenant, 'leave.manage'), false)) then\n    raise exception 'not allowed to accrue leave' using errcode = '42501', hint = 'LEAVE_FORBIDDEN';\n  end if;\n  select * into v_type from \"better_supabase\".\"leave_types\" t where t.\"id\" = accrue_leave_plan.type_id and t.\"tenant_id\" = accrue_leave_plan.tenant;\n  if not found then\n    raise exception 'leave type not found' using errcode = 'P0002', hint = 'LEAVE_TYPE_NOT_FOUND';\n  end if;\n  v_levels := accrue_leave_plan.plan -> 'levels';\n  if jsonb_typeof(v_levels) is distinct from 'array' or jsonb_array_length(v_levels) = 0\n    or jsonb_typeof(accrue_leave_plan.members) is distinct from 'array'\n    or accrue_leave_plan.as_of is null then\n    raise exception 'name a plan with levels, the members and a date' using errcode = '22023', hint = 'LEAVE_INVALID';\n  end if;\n  if exists (select 1 from jsonb_array_elements(v_levels) l\n    where jsonb_typeof(l.value) is distinct from 'object'\n      or coalesce(l.value ->> 'startAfterMonths', '') !~ '^[0-9]{1,4}$'\n      or coalesce(l.value ->> 'amount', '') !~ '^[0-9]{1,6}(\\.[0-9]{1,2})?$'\n      or coalesce((l.value ->> 'amount')::numeric, 0) <= 0\n      or coalesce(l.value ->> 'frequency', '') not in ('monthly', 'yearly')\n      or (l.value ->> 'balanceCap' is not null and l.value ->> 'balanceCap' !~ '^[0-9]{1,6}(\\.[0-9]{1,2})?$')\n      or (l.value ->> 'carryoverCap' is not null and l.value ->> 'carryoverCap' !~ '^[0-9]{1,6}(\\.[0-9]{1,2})?$'))\n    or not exists (select 1 from jsonb_array_elements(v_levels) l where (l.value ->> 'startAfterMonths')::integer = 0) then\n    raise exception 'every level needs startAfterMonths, a positive amount and a frequency of monthly or yearly, and one level must start at 0' using errcode = '22023', hint = 'LEAVE_INVALID';\n  end if;\n  if accrue_leave_plan.plan ->> 'carryoverExpires' is not null then\n    begin\n      v_expiry := make_date(extract(year from accrue_leave_plan.as_of)::integer,\n        substr(accrue_leave_plan.plan ->> 'carryoverExpires', 1, 2)::integer, substr(accrue_leave_plan.plan ->> 'carryoverExpires', 4, 2)::integer);\n      if accrue_leave_plan.plan ->> 'carryoverExpires' !~ '^[0-9]{2}-[0-9]{2}$' then\n        raise exception using errcode = '22008';\n      end if;\n    exception when others then\n      raise exception 'carryoverExpires is a month and day such as 07-01' using errcode = '22023', hint = 'LEAVE_INVALID';\n    end;\n  end if;\n  for v_member in select m.value from jsonb_array_elements(accrue_leave_plan.members) m loop\n    v_id := (v_member ->> 'id')::uuid;\n    v_start := (v_member ->> 'startDate')::date;\n    if v_id is null or v_start is null then\n      raise exception 'every member needs an id and a startDate' using errcode = '22023', hint = 'LEAVE_INVALID';\n    end if;\n    v_elapsed := 0;\n    loop\n      select l.value into v_level from jsonb_array_elements(v_levels) l\n      where (l.value ->> 'startAfterMonths')::integer <= v_elapsed\n      order by (l.value ->> 'startAfterMonths')::integer desc limit 1;\n      v_step := case when v_level ->> 'frequency' = 'yearly' then 12 else 1 end;\n      v_due := (v_start + make_interval(months => v_elapsed))::date;\n      exit when v_due > accrue_leave_plan.as_of or v_elapsed > 1200;\n      v_key := 'plan:' || v_elapsed::text;\n      v_period := extract(year from v_due)::integer;\n      if not \"better_supabase\".\"leave_posted\"(accrue_leave_plan.tenant, v_id, v_type.\"id\", v_key) then\n        v_amount := (v_level ->> 'amount')::numeric;\n        v_cap := (v_level ->> 'balanceCap')::numeric;\n        if v_cap is not null then\n          select coalesce(sum(y.\"amount\"), 0)::numeric / 100 into v_balance\n          from \"better_supabase\".\"ledger_entries\" y\n    join \"better_supabase\".\"ledger_accounts\" x on x.\"id\" = y.\"account_id\" and x.\"managed_by\" = 'leave' and x.\"kind\" = 'leave'\n    join \"better_supabase\".\"ledger_transactions\" r on r.\"id\" = y.\"transaction_id\"\n          where x.\"tenant_id\" = accrue_leave_plan.tenant and x.\"code\" = 'leave:' || v_type.\"id\"::text || ':' || v_id::text || ':' || v_period::text;\n          v_amount := least(v_amount, greatest(0, v_cap - v_balance));\n        end if;\n        if v_amount > 0 then\n          perform \"better_supabase\".\"leave_post\"(accrue_leave_plan.tenant, v_id, v_type.\"id\", 'accrual', v_amount, v_period, null, null, v_key);\n          v_count := v_count + 1;\n        end if;\n      end if;\n      v_elapsed := v_elapsed + v_step;\n    end loop;\n    if v_expiry is not null and accrue_leave_plan.as_of >= v_expiry\n      and not \"better_supabase\".\"leave_posted\"(accrue_leave_plan.tenant, v_id, v_type.\"id\", 'plan-expiry:' || extract(year from v_expiry)::text) then\n      v_period := extract(year from v_expiry)::integer;\n      v_elapsed := greatest(0, (extract(year from age(v_expiry, v_start)) * 12 + extract(month from age(v_expiry, v_start)))::integer);\n      select l.value into v_level from jsonb_array_elements(v_levels) l\n      where (l.value ->> 'startAfterMonths')::integer <= v_elapsed\n      order by (l.value ->> 'startAfterMonths')::integer desc limit 1;\n      v_cap := coalesce((v_level ->> 'carryoverCap')::numeric, 0);\n      select coalesce(sum(y.\"amount\") filter (where r.\"kind\" in ('leave.carryover', 'leave.taken')), 0)::numeric / 100,\n        coalesce(sum(y.\"amount\"), 0)::numeric / 100\n      into v_carried, v_balance\n      from \"better_supabase\".\"ledger_entries\" y\n    join \"better_supabase\".\"ledger_accounts\" x on x.\"id\" = y.\"account_id\" and x.\"managed_by\" = 'leave' and x.\"kind\" = 'leave'\n    join \"better_supabase\".\"ledger_transactions\" r on r.\"id\" = y.\"transaction_id\"\n      where x.\"tenant_id\" = accrue_leave_plan.tenant and x.\"code\" = 'leave:' || v_type.\"id\"::text || ':' || v_id::text || ':' || v_period::text;\n      -- Carried days plus taken days (negative): what is left of the carryover.\n      v_unused := least(greatest(0, v_carried), v_balance) - v_cap;\n      if v_unused > 0 and v_level ->> 'carryoverCap' is not null then\n        perform \"better_supabase\".\"leave_post\"(accrue_leave_plan.tenant, v_id, v_type.\"id\", 'expiry', -v_unused, v_period, null, null,\n          'plan-expiry:' || v_period::text);\n        v_count := v_count + 1;\n      end if;\n    end if;\n  end loop;\n  return v_count;\nend;\n$function$\n",
+        "args": [
+          {
+            "mode": "in",
+            "name": "as_of",
+            "type_id": 330794115738006,
+            "has_default": true
+          },
+          {
+            "mode": "in",
+            "name": "members",
+            "type_id": 8227894881689444,
+            "has_default": false
+          },
+          {
+            "mode": "in",
+            "name": "plan",
+            "type_id": 8227894881689444,
+            "has_default": false
+          },
+          {
+            "mode": "in",
+            "name": "tenant",
+            "type_id": 2234752933116849,
+            "has_default": false
+          },
+          {
+            "mode": "in",
+            "name": "type_id",
+            "type_id": 2234752933116849,
+            "has_default": false
+          }
+        ],
+        "argument_types": "tenant uuid, type_id uuid, plan jsonb, members jsonb, as_of date DEFAULT CURRENT_DATE",
+        "identity_argument_types": "tenant uuid, type_id uuid, plan jsonb, members jsonb, as_of date",
+        "return_type_id": 1135353274569209,
+        "return_type": "integer",
+        "return_type_relation_id": null,
+        "is_set_returning_function": false,
+        "prorows": null,
+        "behavior": "VOLATILE",
+        "security_definer": true,
+        "config_params": {
+          "search_path": "\"\""
+        }
+      },
+      {
         "id": 2294681594533793,
         "schema": "better_supabase",
         "name": "acknowledge",
@@ -322318,6 +322370,74 @@
                 "format": "_uuid",
                 "type_schema": "pg_catalog",
                 "has_default": true,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 1135353274569209,
+              "format": "int4",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "accrue_leave_plan",
+        "overloads": [
+          {
+            "function_id": 4662592756511189,
+            "args": [
+              {
+                "name": "as_of",
+                "mode": "in",
+                "type_id": 330794115738006,
+                "format": "date",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              },
+              {
+                "name": "members",
+                "mode": "in",
+                "type_id": 8227894881689444,
+                "format": "jsonb",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "plan",
+                "mode": "in",
+                "type_id": 8227894881689444,
+                "format": "jsonb",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "tenant",
+                "mode": "in",
+                "type_id": 2234752933116849,
+                "format": "uuid",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "type_id",
+                "mode": "in",
+                "type_id": 2234752933116849,
+                "format": "uuid",
+                "type_schema": "pg_catalog",
+                "has_default": false,
                 "relation_id": null
               }
             ],
@@ -599134,6 +599254,20 @@
       },
       {
         "schema": "better_supabase",
+        "name": "accrue_leave_plan",
+        "signature": "tenant uuid, type_id uuid, plan jsonb, members jsonb, as_of date",
+        "language": "plpgsql",
+        "volatility": "volatile",
+        "securityDefiner": true,
+        "settings": {
+          "search_path": "\"\""
+        },
+        "execute": [
+          "authenticated"
+        ]
+      },
+      {
+        "schema": "better_supabase",
         "name": "acknowledge",
         "signature": "subject_type text, subject_id text, version_id uuid, signature_id uuid",
         "language": "plpgsql",
@@ -634477,6 +634611,17 @@
         "schema": "better_supabase",
         "name": "accrue_leave",
         "signature": "tenant uuid, type_id uuid, amount numeric, period integer, user_ids uuid[], idempotency_key text, note text",
+        "execute": [
+          "authenticated",
+          "service_role"
+        ],
+        "policy": false,
+        "trigger": false
+      },
+      {
+        "schema": "better_supabase",
+        "name": "accrue_leave_plan",
+        "signature": "tenant uuid, type_id uuid, plan jsonb, members jsonb, as_of date",
         "execute": [
           "authenticated",
           "service_role"
