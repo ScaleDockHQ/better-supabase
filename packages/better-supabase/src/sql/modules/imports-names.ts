@@ -55,6 +55,7 @@ export const IMPORT_NAMES: BlockSqlNames = {
         outcome: "outcome",
         leaseUntil: "lease_expires_at",
         heartbeatAt: "heartbeat_at",
+        stagingClosedAt: "staging_closed_at",
         createdBy: "created_by",
         createdAt: "created_at",
         startedAt: "started_at",

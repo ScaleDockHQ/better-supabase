@@ -29,12 +29,20 @@ export type ImportsSqlOptions = {
   /**
    * How long stored chunks keep their items, as intervals such as `"7 days"`. A
    * done chunk drops them at once; a failed one after `keepFailedItems`
-   * (default 7 days). With `staleAfter` set, `maintenance()` cancels a run
-   * whose heartbeat is older and drops its chunks' items (ADR 1223).
+   * (default 7 days). With `staleAfter` set, `maintenance()` ends a pending or
+   * running run whose lease ran out and that showed no sign of life (start,
+   * heartbeat or chunk activity) for that long: `onStale` `"cancel"` (the
+   * default) cancels it as `cancel_import_run` does, `"fail"` fails it and
+   * records `import.failed`. Either way the run's outcome is `stale` and it
+   * gets an `IMPORT_RUN_STALE` issue row (ADR 1223). `requireClosedStaging:
+   * true` makes `finish_import_run` refuse with `IMPORT_STAGING_OPEN` until
+   * `close_import_staging` ran for the run.
    */
   readonly chunks?: {
     readonly keepFailedItems?: string;
     readonly staleAfter?: string;
+    readonly onStale?: "cancel" | "fail";
+    readonly requireClosedStaging?: boolean;
   };
   /**
    * `true` stores an item's own `hash` (a string up to 256 characters) as its
@@ -68,6 +76,8 @@ export const importsSqlOptions: BlockOptionsSchema<ImportsSqlOptions> =
     chunks: option.unknown<{
       readonly keepFailedItems?: string;
       readonly staleAfter?: string;
+      readonly onStale?: "cancel" | "fail";
+      readonly requireClosedStaging?: boolean;
     }>(),
     clientHash: option.boolean(),
     pulls: option.string<"cursor">(),

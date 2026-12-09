@@ -109,6 +109,7 @@ describe("import chunks", () => {
       claimed: 1,
       done: 5,
       failed: 1,
+      stagingClosed: false,
     });
   });
 
