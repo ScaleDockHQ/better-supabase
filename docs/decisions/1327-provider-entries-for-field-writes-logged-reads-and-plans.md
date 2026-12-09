@@ -1,4 +1,4 @@
-# 1326: Add provider entries for field writes, logged reads and plans
+# 1327: Add provider entries for field writes, logged reads and plans
 
 - Status: accepted
 - Date: 2026-12-09
