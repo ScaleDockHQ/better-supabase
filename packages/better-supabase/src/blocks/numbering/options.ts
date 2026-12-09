@@ -29,6 +29,11 @@ export type NumberSequenceEntityOptions = {
   readonly periodColumn?: string;
   readonly assignOn?: string;
   readonly permission?: string;
+  /**
+   * Numbers a document by the tenant's `number_rules` first (priority order,
+   * filter and pattern), then by `format`. Needs `table` and `column`.
+   */
+  readonly rules?: boolean;
 };
 
 /** `blocks.numbering.options`. */

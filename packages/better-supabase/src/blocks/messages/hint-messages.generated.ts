@@ -1231,6 +1231,8 @@ export const BLOCK_HINT_MESSAGES: Readonly<Record<BlockHint, string>> = {
   "NUMBER_FIXED_INVALID": "A fixed number is 1 to 200 characters.",
   "NUMBER_FORBIDDEN": "Not allowed to number documents in this tenant.",
   "NUMBER_PERIOD_INVALID": "The tenant's number period must be none, year, month or format.",
+  "NUMBER_RULE_FIELD_INVALID": "A field the number pattern uses is empty or holds a brace.",
+  "NUMBER_RULE_INVALID": "A rule pattern is 1 to 80 characters with exactly one counter, such as INV-{YYYY}-#####.",
   "OAUTH_CLIENT_INVALID": "The client is unknown, can't use codes, or didn't register the redirect URI.",
   "OAUTH_SERVER_FORBIDDEN": "Only the service role calls the oauth-server functions.",
   "OBSERVATION_DEFINITION_ARCHIVED": "The observation definition is archived.",

@@ -1674,8 +1674,9 @@ export interface BlockNameRegistry {
   readonly "numbering": {
     readonly tables: {
       readonly "sequences": "tenant" | "entity" | "scope" | "period" | "lastNumber" | "createdAt" | "updatedAt";
+      readonly "rules": "id" | "tenant" | "entity" | "priority" | "name" | "scope" | "conditions" | "format" | "period" | "enabled" | "createdAt" | "updatedAt";
     };
-    readonly functions: "next_number" | "number_format" | "number_period" | "number_scope" | "preview_number" | "register_fixed_number" | "set_fixed_number" | "sync_number_sequences";
+    readonly functions: "delete_number_rule" | "next_number" | "next_rule_number" | "number_format" | "number_period" | "number_rule_for" | "number_scope" | "preview_number" | "put_number_rule" | "register_fixed_number" | "set_fixed_number" | "sync_number_sequences";
     readonly actions: "read" | "assign";
     readonly hooks: "before_number_assign" | "after_number_assign";
     readonly entities: {};
