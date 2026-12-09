@@ -18,6 +18,7 @@ import {
 } from "../shared.ts";
 import { tenantRefGuard } from "./credentials.ts";
 import { moduleOperations } from "./permissions-model.ts";
+import { definitionHidden } from "./workflow-editor-hidden.ts";
 
 export type BuilderAction = keyof BlockSqlOperations<"workflow-editor">;
 
@@ -111,6 +112,8 @@ export interface BuilderSql {
   readonly callable: (value: string) => string;
   readonly readable: (value: string) => string;
   readonly definitionReadable: (value: string) => string;
+  /** See `definitionHidden`. */
+  readonly hidden: ReturnType<typeof definitionHidden>;
   readonly definitionJson: (value: string) => string;
   readonly versionJson: (alias: string, full: boolean) => string;
   /**
@@ -274,6 +277,13 @@ grant execute on function ${signature} to authenticated, service_role;`;
 
   const definitionReadable = (column: string): string =>
     `${column} in (select x.${cd("id")} from ${d} x)`;
+
+  const hidden = definitionHidden(ctx, {
+    definitions: d,
+    id: cd("id"),
+    scope: scoped ? cd("scope") : undefined,
+    read: permission("read"),
+  });
 
   const tenant = ctx.of("memberships");
   const m = (column: string): string => tenant.col("memberships", column);
@@ -494,6 +504,7 @@ grant execute on function ${signature} to authenticated, service_role;`;
     callable,
     readable,
     definitionReadable,
+    hidden,
     definitionJson,
     versionJson,
     draftColumn,
@@ -620,6 +631,7 @@ export function builderRuntimeSql(s: BuilderSql): string {
     allowed,
     granted,
     forbidden,
+    hidden,
     serviceOnly: serviceGrant,
     callable,
     triggerJson,
@@ -664,6 +676,7 @@ begin
   if not found then
     ${fail("WORKFLOW_NOT_FOUND", "No such workflow", "P0002")}
   end if;
+  ${hidden("definition", "v_tenant", fail("WORKFLOW_NOT_FOUND", "No such workflow", "P0002"))}
   if not (${allowed("v_tenant", "write")} and ${granted("definition", "v_tenant", "edit")}) then
     ${forbidden("You may not edit this workflow")}
   end if;
@@ -741,6 +754,7 @@ begin
   if not found then
     ${fail("WORKFLOW_NOT_FOUND", "No such trigger", "P0002")}
   end if;
+  ${hidden("v_definition", "v_tenant", fail("WORKFLOW_NOT_FOUND", "No such trigger", "P0002"))}
   if not (${allowed("v_tenant", "write")} and ${granted("v_definition", "v_tenant", "edit")}) then
     ${forbidden("You may not edit this workflow")}
   end if;
@@ -1009,6 +1023,7 @@ begin
   if not found then
     ${fail("WORKFLOW_NOT_FOUND", "No such workflow", "P0002")}
   end if;
+  ${hidden("definition", "v_tenant", fail("WORKFLOW_NOT_FOUND", "No such workflow", "P0002"))}
   if not ${allowed("v_tenant", "manage")} then
     ${forbidden("You may not manage alerts for this workflow")}
   end if;

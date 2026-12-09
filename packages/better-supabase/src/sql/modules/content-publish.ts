@@ -46,12 +46,15 @@ function publishing(ctx: BlockSqlContext): string {
   const { fn, e, entries, invalid, forbidden, missing, json } = q;
   const gated = q.approval && q.approvals !== undefined;
 
+  // The caller's functions hide an entry the caller can't read; go-live runs
+  // for the approval and the scheduler, which have settled access already.
   const load = (
     func: string,
+    hide = true,
   ): string => `select * into v_row from ${entries} x where x.${e("id")} = ${func}.entry_id for update;
   if not found then
     ${missing}
-  end if;`;
+  end if;${hide ? `\n  ${q.hidden("v_row")}` : ""}`;
 
   const publisher = q.allowed(`v_row.${e("tenant")}`, q.publish);
 
@@ -68,7 +71,7 @@ as $$
 declare
   v_row ${entries};
 begin
-  ${load("content_entry_go_live")}
+  ${load("content_entry_go_live", false)}
   ${ctx.hook("before_content_entry_publish", [
     ["uuid", `v_row.${e("id")}`],
     [ctx.idType, `v_row.${e("tenant")}`],
