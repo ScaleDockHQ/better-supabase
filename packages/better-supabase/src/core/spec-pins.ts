@@ -64,6 +64,11 @@ export const SPEC_PINS: {
    * writes.
    */
   readonly pain001v09: "pain.001.001.09";
+  /**
+   * ISO 20022 customer direct debit initiation `sepaDirectDebitXml` writes
+   * (SEPA Core and B2B).
+   */
+  readonly pain008v08: "pain.008.001.08";
   /** SWIFT MT940 customer statement layout `parseMt940` reads. */
   readonly mt940: "SR2025";
   /** ISO 11649 creditor references the banking block matches on. */
@@ -299,6 +304,7 @@ export const SPEC_PINS: {
   camt053v02: "camt.053.001.02",
   camt053v08: "camt.053.001.08",
   pain001v09: "pain.001.001.09",
+  pain008v08: "pain.008.001.08",
   mt940: "SR2025",
   iso11649: "2009",
   fhirR4: "4.0.1",

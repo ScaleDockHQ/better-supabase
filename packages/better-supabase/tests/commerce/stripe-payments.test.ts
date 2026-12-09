@@ -4,6 +4,7 @@ import { describe, expect, expectTypeOf, it } from "vitest";
 import type {
   Payment,
   PaymentProvider,
+  PaymentProviderV2,
   StripePaymentIntent,
   StripePaymentsClient,
   StripeRefund,
@@ -39,6 +40,10 @@ const missing = (id: string) =>
 
 const invalid = (message: string) =>
   new Stripe.errors.StripeInvalidRequestError({ message, statusCode: 400 });
+
+const unused = (): never => {
+  throw new Error("not used by this test");
+};
 
 /** PaymentIntents and refunds in memory, as far as `stripePayments` uses them. */
 function fakeStripe() {
@@ -153,6 +158,11 @@ function fakeStripe() {
           return refund;
         }),
     },
+    // The saved-method calls are covered in stripe-mandates.test.ts.
+    setupIntents: { create: unused },
+    mandates: { retrieve: unused },
+    paymentMethods: { retrieve: unused, list: unused },
+    customers: { retrieve: unused, update: unused },
   };
 
   const authorize = (payment: Payment): void => {
@@ -419,10 +429,16 @@ describe("stripePayments", () => {
     expect(made).toBe(1);
   });
 
+  it("accepts both provider versions and refuses others", () => {
+    const { provider } = setup();
+    const v1 = { ...provider, apiVersion: 1 } as unknown as PaymentProvider;
+    expect(paymentProviderOf(v1)).toBe(v1);
+  });
+
   it("checks its apiVersion", () => {
     const { provider } = setup();
     expect(paymentProviderOf(provider)).toBe(provider);
-    const old = { ...provider, apiVersion: 0 } as unknown as PaymentProvider;
+    const old = { ...provider, apiVersion: 0 } as unknown as PaymentProviderV2;
     expect(() => paymentProviderOf(old)).toThrow(/payment provider API 0/);
   });
 });
@@ -651,7 +667,7 @@ describe("testPaymentProvider", () => {
   it("fails a provider that loses the reference", async () => {
     const { provider } = setup();
 
-    const lossy: PaymentProvider = {
+    const lossy: PaymentProviderV2 = {
       ...provider,
       createPayment: (input, options) =>
         provider

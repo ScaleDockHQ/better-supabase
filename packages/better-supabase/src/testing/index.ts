@@ -216,7 +216,10 @@ export type { TestEventSinkOptions } from "./kits/event-sink.ts";
 
 export type { TestExecutorOptions } from "./kits/executor.ts";
 
-export type { TestPaymentProviderOptions } from "./kits/payment-provider.ts";
+export type {
+  TestPaymentProviderOptions,
+  TestSavedMethodsOptions,
+} from "./kits/payment-provider.ts";
 
 export type { TestFieldPackOptions } from "./kits/field-pack.ts";
 

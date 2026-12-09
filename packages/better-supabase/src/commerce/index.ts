@@ -26,27 +26,67 @@ export {
 } from "./money.ts";
 
 export {
+  type AnyPaymentProvider,
+  type ChargeSavedMethodInput,
+  type CreateMandateInput,
   type CreatePaymentInput,
   invalidPaymentAmount,
+  type Mandate,
+  type MandateScheme,
+  type MandateStatus,
   type Payment,
   type PaymentCallOptions,
   type PaymentEvent,
   type PaymentEventType,
+  type PaymentDecline,
+  type PaymentFailureReason,
+  type PaymentMethod,
+  type PaymentMethodType,
   type PaymentProvider,
   paymentProviderOf,
+  type PaymentProviderV2,
+  type PaymentReversal,
+  type PaymentReversalReason,
   type PaymentStatus,
   type Refund,
   type RefundInput,
   type RefundStatus,
+  retryAfter,
+  type RetrySchedule,
+  type SavedCharge,
+  type SequenceType,
+  supportsSavedMethods,
 } from "./payments.ts";
 
 export {
+  type SepaDirectDebit,
+  type SepaDirectDebitFile,
+  sepaDirectDebitXml,
+} from "./pain008.ts";
+
+export {
+  SEPA_PRE_NOTIFICATION_DAYS,
+  sepaPreNotificationDate,
+  sepaRefundDeadline,
+  sepaRefundRights,
+  type SepaRefundRights,
+  sepaSequenceType,
+} from "./sepa.ts";
+
+export {
+  type StripeCustomer,
+  type StripeMandate,
+  type StripePaymentError,
   type StripePaymentIntent,
+  type StripePaymentMethod,
+  stripeFailure,
   stripePaymentEvents,
   stripePayments,
   type StripePaymentsClient,
   type StripePaymentsOptions,
   type StripeRefund,
+  stripeReversal,
+  type StripeSetupIntent,
 } from "./stripe-payments.ts";
 
 export { fromStripeAmount, toStripeAmount } from "./stripe-shared.ts";

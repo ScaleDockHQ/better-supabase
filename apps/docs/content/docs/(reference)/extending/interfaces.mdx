@@ -305,8 +305,12 @@ Turns a `credential_ref` into a token. It has `apiVersion: 1`, a `name`,
 ## PaymentProvider
 
 Takes payments for orders in [commerce](/docs/concepts/commerce#payments). It
-has `apiVersion: 1`, a `name`, `createPayment`, `capture`, `refund` and
-`parseWebhook`, and optionally `cancel` and `get`. Amounts are `Money` in
+has `apiVersion: 1` or `2`, a `name`, `createPayment`, `capture`, `refund` and
+`parseWebhook`, and optionally `cancel` and `get`. Version 2
+(`PaymentProviderV2`) adds `createMandate`, `listPaymentMethods`,
+`setDefaultMethod` and `chargeSavedMethod`, with normalized failure and
+reversal reasons; version 1 providers keep working, and `stripePayments` is
+version 2. Amounts are `Money` in
 bigint minor units. Every method returns a `Result`: `invalid_input` for an
 amount the provider can't charge or a refund above what was captured,
 `not_found` for an unknown payment, `unauthorized` for a bad webhook
