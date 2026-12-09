@@ -15,14 +15,14 @@ import { RANK_KEY_PATTERN } from "../rank-sql.ts";
 import { lockTable, schemaPreamble } from "../shared.ts";
 import { carePlanFlowFunctions } from "./care-plans-flow.ts";
 import { carePlanFunctions } from "./care-plans-functions.ts";
+import { carePlansSql } from "./care-plans-sql.ts";
 import {
   CARE_PLAN_ACTION_KINDS,
   CARE_PLAN_ACTION_STATUSES,
   CARE_PLAN_GOAL_STATUSES,
   CARE_PLAN_PROBLEM_STATUSES,
   CARE_PLAN_STATUSES,
-  carePlansSql,
-} from "./care-plans-sql.ts";
+} from "./care-plans-statuses.ts";
 
 const PLAN = [
   "organizationId",
