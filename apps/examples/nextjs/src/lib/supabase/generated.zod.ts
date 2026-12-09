@@ -1741,12 +1741,16 @@ export const segmentInput: z.ZodType<{ id?: string; subjectType?: string; name?:
   conditions: z.json().meta({ description: "A FilterQuery over the subject type's rule fields." }).exactOptional(),
 }).meta({ title: "SegmentInput" });
 
-export const assignmentQueueInput: z.ZodType<{ id?: string; name?: string; subjectType?: string; strategy?: "round_robin" | "weighted"; conditions?: Json; rank?: number; enabled?: boolean }> = z.object({
+export const assignmentQueueInput: z.ZodType<{ id?: string; name?: string; subjectType?: string; strategy?: "round_robin" | "weighted" | "load" | "field"; conditions?: Json; field?: string; dailyCap?: number; weeklyCap?: number; hours?: Json; rank?: number; enabled?: boolean }> = z.object({
   id: z.guid().exactOptional(),
   name: z.string().min(1).max(200).exactOptional(),
   subjectType: z.string().min(1).max(63).exactOptional(),
-  strategy: z.enum(["round_robin", "weighted"]).exactOptional(),
+  strategy: z.enum(["round_robin", "weighted", "load", "field"]).exactOptional(),
   conditions: z.json().meta({ description: "The territory, a FilterQuery over the rule fields." }).exactOptional(),
+  field: z.string().min(1).max(63).meta({ description: "The record field of a field queue, holding a user id." }).exactOptional(),
+  dailyCap: z.int().min(1).exactOptional(),
+  weeklyCap: z.int().min(1).exactOptional(),
+  hours: z.json().meta({ description: "Working hours: { timeZone, start, end, days }." }).exactOptional(),
   rank: z.int().exactOptional(),
   enabled: z.boolean().exactOptional(),
 }).meta({ title: "AssignmentQueueInput" });
