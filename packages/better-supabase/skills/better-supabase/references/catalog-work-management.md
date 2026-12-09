@@ -109,7 +109,7 @@ Approval requests with steps per subject type and action: approvers by permissio
 - Client: `approvalsBlock` from `better-supabase/blocks/approvals`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `housekeeping`
-- Works with: `outbox`, `audit`, `notifications`, `queue`, `drive`, `teams`, `state-machine`, `employees`, `automations`, `housekeeping`, `subjects`
+- Works with: `outbox`, `audit`, `notifications`, `queue`, `drive`, `teams`, `state-machine`, `employees`, `automations`, `mfa`, `housekeeping`, `subjects`
 - Entities: `approval`
 - Tables: `approval_requests`
 - Permission keys: `approvals.read`, `approvals.request`, `approvals.manage`
