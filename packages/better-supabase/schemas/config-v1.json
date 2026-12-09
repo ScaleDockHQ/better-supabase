@@ -6124,7 +6124,8 @@
                 "type": "string",
                 "default": "tenant"
               },
-              "packs": {}
+              "packs": {},
+              "scopes": {}
             }
           }
         }
