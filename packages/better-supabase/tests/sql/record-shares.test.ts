@@ -80,7 +80,7 @@ describe("record-shares", () => {
   it("keeps the share inside its tenant", () => {
     expect(sql).toContain("RECORD_SHARE_RECORD_NOT_FOUND");
     expect(sql).toContain("RECORD_SHARE_NOT_A_MEMBER");
-    expect(sql).toContain("create trigger bsb_record_shares_guard");
+    expect(sql).toMatch(/create trigger "?bsb_record_shares_guard/);
   });
 
   it("refuses a share that is already past, a bad level and a share with oneself", () => {

@@ -865,7 +865,7 @@
     "brotli": 403958
   },
   "/[locale]/(app)/projects/[id]/page": {
-    "raw": 1456937,
+    "raw": 1457888,
     "gzip": 472302,
     "brotli": 411372
   },

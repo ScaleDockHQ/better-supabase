@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_188_record_shares.sql
 -- better-supabase module: record-shares
 -- @bsb-block record-shares@1 managed
--- @bsb-hash sha256:c3f9403f1dfcb5d43eccdd3e088dfbcfaf3b6dbb4c947d04e51fc37d4514d204
+-- @bsb-hash sha256:64189e864293290e16dcc177337ebe3f993ab864f6c971c9f9e3b1dd8969f512
 -- Internal per-record shares: a member of the organization reads or changes one record without holding the role that would let them, never deletes it, and never across organizations. Works with the built-in permissions and with any authorization provider.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -57,7 +57,7 @@ begin
   return new;
 end;
 $$;
-create trigger bsb_record_shares_guard before insert or update of "tenant_id", "subject_type", "subject_id", "user_id" on "better_supabase"."record_shares"
+create trigger "bsb_record_shares_guard" before insert or update of "tenant_id", "subject_type", "subject_id", "user_id" on "better_supabase"."record_shares"
   for each row execute function "better_supabase"."record_share_guard"();
 revoke execute on function "better_supabase"."record_share_guard"() from public, anon, authenticated;
 
@@ -289,7 +289,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_188_record_shares.sql
 -- better-supabase module: record-shares
 -- @bsb-block record-shares@1 managed
--- @bsb-hash sha256:5efdc7a898dc5ebf123c153535f605e3b0d0564c9cbad37d2227f2aec2f0a61a
+-- @bsb-hash sha256:c7d294cff2ded91a32e6159c11667cfed21c7abd2536e18055ef9581f027bbef
 -- Internal per-record shares: a member of the organization reads or changes one record without holding the role that would let them, never deletes it, and never across organizations. Works with the built-in permissions and with any authorization provider.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -345,7 +345,7 @@ begin
   return new;
 end;
 $$;
-create trigger bsb_record_shares_guard before insert or update of "tenant_id", "subject_type", "subject_id", "user_id" on "better_supabase"."record_shares"
+create trigger "bsb_record_shares_guard" before insert or update of "tenant_id", "subject_type", "subject_id", "user_id" on "better_supabase"."record_shares"
   for each row execute function "better_supabase"."record_share_guard"();
 revoke execute on function "better_supabase"."record_share_guard"() from public, anon, authenticated;
 
@@ -598,7 +598,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_188_record_shares.sql
 -- better-supabase module: record-shares
 -- @bsb-block record-shares@1 managed
--- @bsb-hash sha256:2cb1c8abc64c9c3f320450cb8d62a15feaaaa07bcc5a887ac91f6db7c9b167b2
+-- @bsb-hash sha256:fe9f699a42a3632b533cf40c27aa5f6fe754c757d7e08043256228917faebb1a
 -- Internal per-record shares: a member of the organization reads or changes one record without holding the role that would let them, never deletes it, and never across organizations. Works with the built-in permissions and with any authorization provider.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -654,7 +654,7 @@ begin
   return new;
 end;
 $$;
-create trigger bsb_record_shares_guard before insert or update of "tenant_id", "subject_type", "subject_id", "user_id" on "app_private"."record_shares"
+create trigger "bsb_record_shares_guard" before insert or update of "tenant_id", "subject_type", "subject_id", "user_id" on "app_private"."record_shares"
   for each row execute function "app_private"."record_share_guard"();
 revoke execute on function "app_private"."record_share_guard"() from public, anon, authenticated;
 
@@ -886,7 +886,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_188_record_shares.sql
 -- better-supabase module: record-shares
 -- @bsb-block record-shares@1 managed
--- @bsb-hash sha256:8399fd1f549093a66f83c4302c995a43e4eca8615abf9b33cbffcd1075bcbfff
+-- @bsb-hash sha256:399ae3b6ca543c82d77c831d932ae360954d1a5efcf93a0e635d10bb1fdae977
 -- Internal per-record shares: a member of the organization reads or changes one record without holding the role that would let them, never deletes it, and never across organizations. Works with the built-in permissions and with any authorization provider.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -942,7 +942,7 @@ begin
   return new;
 end;
 $$;
-create trigger bsb_record_shares_guard before insert or update of "tenant_id", "subject_type", "subject_id", "user_id" on "better_supabase"."record_shares"
+create trigger "bsb_record_shares_guard" before insert or update of "tenant_id", "subject_type", "subject_id", "user_id" on "better_supabase"."record_shares"
   for each row execute function "better_supabase"."record_share_guard"();
 revoke execute on function "better_supabase"."record_share_guard"() from public, anon, authenticated;
 
@@ -1236,7 +1236,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_188_record_shares.sql
 -- better-supabase module: record-shares
 -- @bsb-block record-shares@1 managed
--- @bsb-hash sha256:a89d3c8bc3ec220fe1cd2f54cd964461225232d1cb1a4ce0faf46386950ab9ce
+-- @bsb-hash sha256:592ffaab1870d16273769209bf33360196ccf44481e9b84143d692b9dc2303fb
 -- Internal per-record shares: a member of the organization reads or changes one record without holding the role that would let them, never deletes it, and never across organizations. Works with the built-in permissions and with any authorization provider.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1289,7 +1289,7 @@ begin
   return new;
 end;
 $$;
-create trigger bsb_record_shares_guard before insert or update of "tenant_id", "subject_type", "subject_id", "user_id" on "better_supabase"."record_shares"
+create trigger "bsb_record_shares_guard" before insert or update of "tenant_id", "subject_type", "subject_id", "user_id" on "better_supabase"."record_shares"
   for each row execute function "better_supabase"."record_share_guard"();
 revoke execute on function "better_supabase"."record_share_guard"() from public, anon, authenticated;
 
@@ -1521,7 +1521,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_188_record_shares.sql
 -- better-supabase module: record-shares
 -- @bsb-block record-shares@1 managed
--- @bsb-hash sha256:4144d979c83dec7cca1c5be3ba2decc8f097beed3a5a20c73e817d8312a90fb4
+-- @bsb-hash sha256:3d3a7cf616a8675a3ad0b2b1138cf81f7020073b05a59c11d3b82505164770c3
 -- Internal per-record shares: a member of the organization reads or changes one record without holding the role that would let them, never deletes it, and never across organizations. Works with the built-in permissions and with any authorization provider.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1577,7 +1577,7 @@ begin
   return new;
 end;
 $$;
-create trigger bsb_record_shares_guard before insert or update of "org_id", "subject_type", "subject_id", "user_id" on "better_supabase"."record_shares"
+create trigger "bsb_record_shares_guard" before insert or update of "org_id", "subject_type", "subject_id", "user_id" on "better_supabase"."record_shares"
   for each row execute function "better_supabase"."record_share_guard"();
 revoke execute on function "better_supabase"."record_share_guard"() from public, anon, authenticated;
 

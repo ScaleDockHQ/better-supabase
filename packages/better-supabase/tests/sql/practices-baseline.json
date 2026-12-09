@@ -450,6 +450,10 @@
   "realtime-tables": {
     "security-definer-functions": 8
   },
+  "record-shares": {
+    "security-definer-functions": 42,
+    "row-triggers": 6
+  },
   "referrals": {
     "security-definer-functions": 42
   },

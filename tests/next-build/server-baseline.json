@@ -6,7 +6,7 @@
     "raw": 1401246
   },
   "/.well-known/oauth-protected-resource/[...path]/route": {
-    "raw": 837697
+    "raw": 839149
   },
   "/.well-known/vercel/flags/route": {
     "raw": 1358068
@@ -1239,10 +1239,10 @@
     "raw": 2897209
   },
   "/api/v1/[...path]/route": {
-    "raw": 1158607
+    "raw": 1159789
   },
   "/api/v1/openapi.json/route": {
-    "raw": 1238464
+    "raw": 1239646
   },
   "/api/warranty/list/route": {
     "raw": 2897005

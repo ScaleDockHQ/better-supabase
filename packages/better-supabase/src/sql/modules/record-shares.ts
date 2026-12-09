@@ -180,8 +180,8 @@ begin
   return new;
 end;
 $$;
-drop trigger if exists bsb_record_shares_guard on ${shares};
-create trigger bsb_record_shares_guard before insert or update of ${s("tenant")}, ${s("subjectType")}, ${s("subjectId")}, ${s("user")} on ${shares}
+drop trigger if exists ${ctx.trigger("record_shares_guard")} on ${shares};
+create trigger ${ctx.trigger("record_shares_guard")} before insert or update of ${s("tenant")}, ${s("subjectType")}, ${s("subjectId")}, ${s("user")} on ${shares}
   for each row execute function ${fn("record_share_guard")}();
 revoke execute on function ${fn("record_share_guard")}() from public, anon, authenticated;
 
