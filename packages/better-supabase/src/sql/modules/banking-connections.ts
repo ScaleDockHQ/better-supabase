@@ -1,7 +1,6 @@
 import type { BlockSqlContext } from "../context.ts";
 
 import { sqlIdent } from "../../core/template.ts";
-import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import {
   fail,
   lockTable,
@@ -75,18 +74,6 @@ create table if not exists ${connections} (
 create index if not exists ${name("account_idx")} on ${connections} (${c("tenant")}, ${c("account")});
 create index if not exists ${name("expiry_idx")} on ${connections} (${c("consentExpiresAt")}) where ${c("status")} = 'active' and ${c("renewalNotifiedAt")} is null and ${c("consentExpiresAt")} is not null;
 ${lockTable(connections, { read: false })}
-${renderPolicy(
-  makePolicy({
-    table: ctx.table("connections"),
-    name: ctx.owns("connections")
-      ? name("read")
-      : sqlIdent(`bsb_${ctx.tableName("connections").name}_read`),
-    command: "select",
-    roles: ["authenticated"],
-    using: ctx.scope.check(c("tenant"), q.import),
-  }),
-  { target: ctx.table("connections") },
-)}
 `;
 }
 

@@ -1196,38 +1196,6 @@ CREATE CONSTRAINT TRIGGER bsb_audit
   WHEN (((better_supabase.import_run() IS NULL) OR (current_setting('better_supabase.import_audit'::text, true) IS DISTINCT FROM 'summary'::text)))
   EXECUTE FUNCTION better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"bank_connection","event_prefix":"bank_connection"}');
 
-CREATE POLICY "bsb_bank_connections_read" ON "better_supabase"."bank_connections"
-  FOR SELECT
-  TO "authenticated"
-  USING ((tenant_id = ANY (ARRAY( SELECT better_supabase.tenant_ids_with('banking.import'::text) AS tenant_ids_with))));
-
-CREATE POLICY "bsb_tenant_scope_delete" ON "better_supabase"."bank_connections"
-  AS RESTRICTIVE
-  FOR DELETE
-  TO PUBLIC
-  USING ((tenant_id = ANY (ARRAY( SELECT better_supabase.member_organization_ids() AS member_organization_ids))));
-
-CREATE POLICY "bsb_tenant_scope_insert" ON "better_supabase"."bank_connections"
-  AS RESTRICTIVE
-  FOR INSERT
-  TO PUBLIC
-  WITH CHECK ((tenant_id = ANY (ARRAY( SELECT better_supabase.member_organization_ids() AS member_organization_ids))));
-
-CREATE POLICY "bsb_tenant_scope_select" ON "better_supabase"."bank_connections"
-  AS RESTRICTIVE
-  FOR SELECT
-  TO PUBLIC
-  USING
-    (((tenant_id = ANY (ARRAY( SELECT better_supabase.member_organization_ids() AS member_organization_ids))) OR (tenant_id = ANY (ARRAY( SELECT
-    better_supabase.tenant_ids_with('banking.import'::text) AS tenant_ids_with)))));
-
-CREATE POLICY "bsb_tenant_scope_update" ON "better_supabase"."bank_connections"
-  AS RESTRICTIVE
-  FOR UPDATE
-  TO PUBLIC
-  USING ((tenant_id = ANY (ARRAY( SELECT better_supabase.member_organization_ids() AS member_organization_ids))))
-  WITH CHECK ((tenant_id = ANY (ARRAY( SELECT better_supabase.member_organization_ids() AS member_organization_ids))));
-
 REVOKE ALL ON FUNCTION "api"."delete_bank_connection"(uuid) FROM PUBLIC;
 
 GRANT EXECUTE ON FUNCTION "api"."delete_bank_connection"(uuid) TO "authenticated", "service_role";

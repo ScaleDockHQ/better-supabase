@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_155_banking.sql
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
--- @bsb-hash sha256:bd910006f9f6ec7033c4a12243576bb3d8dfa1108857935dcab203d18fcda6a1
+-- @bsb-hash sha256:4bbe0825e8cc7011c06da01fdef17db99f33b1a138fec72d093a103e725977a1
 -- Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each transaction to invoices, expense reports and accounting entries with suggestions from RF and Dutch payment references, bank rules that book or set aside what they match, and a reconciliation status per account against the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -207,9 +207,6 @@ create index "bank_connections_expiry_idx" on "better_supabase"."bank_connection
 alter table "better_supabase"."bank_connections" enable row level security;
 revoke all on "better_supabase"."bank_connections" from public, anon, authenticated;
 grant all on "better_supabase"."bank_connections" to service_role;
-create policy bsb_bank_connections_read on "better_supabase"."bank_connections"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('banking.import'))));
 
 
 -- The ISO 7064 MOD 97-10 remainder of letters and digits, letters counting as
@@ -1814,22 +1811,6 @@ create policy bsb_tenant_scope_update on "better_supabase"."bank_matches" as res
 create policy bsb_tenant_scope_delete on "better_supabase"."bank_matches" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."bank_connections" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('banking.import'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."bank_connections" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."bank_connections" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."bank_connections" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_155_banking.sql
 -- better-supabase module: banking
@@ -1848,7 +1829,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_155_banking.sql
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
--- @bsb-hash sha256:d6ce36e57007dbc292b012839b3b6d7c00f106ccaeeb5179f0de37ff394268d6
+-- @bsb-hash sha256:f8a4da4f29c2848f9af980b3cadcbcb7d8cb002106dbb0d3f0a051d9ec747e3a
 -- Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each transaction to invoices, expense reports and accounting entries with suggestions from RF and Dutch payment references, bank rules that book or set aside what they match, and a reconciliation status per account against the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2122,9 +2103,6 @@ create index "bank_connections_expiry_idx" on "better_supabase"."bank_connection
 alter table "better_supabase"."bank_connections" enable row level security;
 revoke all on "better_supabase"."bank_connections" from public, anon, authenticated;
 grant all on "better_supabase"."bank_connections" to service_role;
-create policy bsb_bank_connections_read on "better_supabase"."bank_connections"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('banking.import'))));
 
 
 -- The ISO 7064 MOD 97-10 remainder of letters and digits, letters counting as
@@ -4473,22 +4451,6 @@ create policy bsb_tenant_scope_update on "better_supabase"."bank_matches" as res
 create policy bsb_tenant_scope_delete on "better_supabase"."bank_matches" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."bank_connections" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('banking.import'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."bank_connections" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."bank_connections" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."bank_connections" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."payment_batches" as restrictive
   for select to public
   using (
@@ -4547,7 +4509,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_155_banking.sql
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
--- @bsb-hash sha256:e06ebb395998a1f2851ad90b3ce8d13c26027549e912c503d0a0ca8b303881f6
+-- @bsb-hash sha256:68aaa826c2c6f0a5f7faa2587e57dff7314552f91110f1a4343addc67d20af57
 -- Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each transaction to invoices, expense reports and accounting entries with suggestions from RF and Dutch payment references, bank rules that book or set aside what they match, and a reconciliation status per account against the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4758,9 +4720,6 @@ create index "bank_connections_expiry_idx" on "app_private"."bank_connections" (
 alter table "app_private"."bank_connections" enable row level security;
 revoke all on "app_private"."bank_connections" from public, anon, authenticated;
 grant all on "app_private"."bank_connections" to service_role;
-create policy bsb_bank_connections_read on "app_private"."bank_connections"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('banking.import'))));
 
 
 -- The ISO 7064 MOD 97-10 remainder of letters and digits, letters counting as
@@ -6365,22 +6324,6 @@ create policy bsb_tenant_scope_update on "app_private"."bank_matches" as restric
 create policy bsb_tenant_scope_delete on "app_private"."bank_matches" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "app_private"."bank_connections" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('banking.import'))))
-  );
-create policy bsb_tenant_scope_insert on "app_private"."bank_connections" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "app_private"."bank_connections" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "app_private"."bank_connections" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_155_banking.sql
 -- better-supabase module: banking
@@ -6399,7 +6342,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_155_banking.sql
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
--- @bsb-hash sha256:b02ed2fc43d15b984f5b69de5f048d62cfcae04c37b08beac5bba9f1fc9b8178
+-- @bsb-hash sha256:8ec97eab1b210a998cf79f8dc7c703d00328a3c5db4f32604ff0b8c0e5aaa958
 -- Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each transaction to invoices, expense reports and accounting entries with suggestions from RF and Dutch payment references, bank rules that book or set aside what they match, and a reconciliation status per account against the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6605,9 +6548,6 @@ create index "bank_connections_expiry_idx" on "better_supabase"."bank_connection
 alter table "better_supabase"."bank_connections" enable row level security;
 revoke all on "better_supabase"."bank_connections" from public, anon, authenticated;
 grant all on "better_supabase"."bank_connections" to service_role;
-create policy bsb_bank_connections_read on "better_supabase"."bank_connections"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('banking.import'))));
 
 
 -- The ISO 7064 MOD 97-10 remainder of letters and digits, letters counting as
@@ -8210,22 +8150,6 @@ create policy bsb_tenant_scope_update on "better_supabase"."bank_matches" as res
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."bank_matches" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."bank_connections" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('banking.import'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."bank_connections" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."bank_connections" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."bank_connections" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
@@ -8458,7 +8382,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_155_banking.sql
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
--- @bsb-hash sha256:c3dd1a6c3bac87a1569bdb81aa3dbe2152ab59ad98186bc00434fe4f91c28be1
+-- @bsb-hash sha256:3c3285547dbd93e887a3c67a71a7bce1eda29b6e0968201cf2e48c33bdf00cb4
 -- Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each transaction to invoices, expense reports and accounting entries with suggestions from RF and Dutch payment references, bank rules that book or set aside what they match, and a reconciliation status per account against the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8614,9 +8538,6 @@ create index if not exists "bank_connections_account_idx" on "better_supabase"."
 create index if not exists "bank_connections_expiry_idx" on "better_supabase"."bank_connections" ("consent_expires_at") where "status" = 'active' and "renewal_notified_at" is null and "consent_expires_at" is not null;
 alter table "better_supabase"."bank_connections" enable row level security;
 grant all on "better_supabase"."bank_connections" to service_role;
-create policy bsb_bank_connections_read on "better_supabase"."bank_connections"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('banking.import'))));
 
 
 -- The ISO 7064 MOD 97-10 remainder of letters and digits, letters counting as
@@ -10221,22 +10142,6 @@ create policy bsb_tenant_scope_update on "better_supabase"."bank_matches" as res
 create policy bsb_tenant_scope_delete on "better_supabase"."bank_matches" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."bank_connections" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('banking.import'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."bank_connections" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."bank_connections" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."bank_connections" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_155_banking.sql
 -- better-supabase module: banking
@@ -10255,7 +10160,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_155_banking.sql
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
--- @bsb-hash sha256:462b190854d06f4b20490d195b220245af1430ff800fad022050ef786fe84a07
+-- @bsb-hash sha256:fc616ec053e59b5083cc68c195617e68d853a9cadfa8c4047ed17d734ab268db
 -- Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each transaction to invoices, expense reports and accounting entries with suggestions from RF and Dutch payment references, bank rules that book or set aside what they match, and a reconciliation status per account against the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10461,9 +10366,6 @@ create index "bank_connections_expiry_idx" on "better_supabase"."bank_connection
 alter table "better_supabase"."bank_connections" enable row level security;
 revoke all on "better_supabase"."bank_connections" from public, anon, authenticated;
 grant all on "better_supabase"."bank_connections" to service_role;
-create policy bsb_bank_connections_read on "better_supabase"."bank_connections"
-  for select to authenticated
-  using ("org_id" = any(array(select better_supabase.tenant_ids_with('banking.import'))));
 
 
 -- The ISO 7064 MOD 97-10 remainder of letters and digits, letters counting as
@@ -12066,22 +11968,6 @@ create policy bsb_tenant_scope_update on "better_supabase"."bank_matches" as res
   using ("org_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."bank_matches" as restrictive
-  for delete to public
-  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."bank_connections" as restrictive
-  for select to public
-  using (
-    "org_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("org_id" = any(array(select better_supabase.tenant_ids_with('banking.import'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."bank_connections" as restrictive
-  for insert to public
-  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."bank_connections" as restrictive
-  for update to public
-  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."bank_connections" as restrictive
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
