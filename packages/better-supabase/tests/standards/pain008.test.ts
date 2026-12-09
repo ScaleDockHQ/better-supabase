@@ -419,6 +419,13 @@ describe("sepaDirectDebitXml", () => {
     expect(withDebits([{ ...first, mandateSignedOn: "01/02/2026" }])).toThrow(
       /YYYY-MM-DD/,
     );
+    expect(withDebits([{ ...first, debtorName: "###" }])).toThrow(
+      /at least one SEPA character/,
+    );
+    expect(withDebits([{ ...first, debtorBic: "nope" }])).toThrow(/not a BIC/);
+    expect(withDebits([{ ...first, endToEndId: "has space" }])).toThrow(
+      /1 to 35 characters/,
+    );
     expect(() =>
       sepaDirectDebitXml({ ...FILE, collectionOn: "tomorrow" }),
     ).toThrow(/YYYY-MM-DD/);

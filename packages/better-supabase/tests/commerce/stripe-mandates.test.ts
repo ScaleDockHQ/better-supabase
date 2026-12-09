@@ -72,6 +72,21 @@ function fakeStripeHttp() {
         card: { brand: "visa", last4: "0069", exp_month: 1, exp_year: 2020 },
       },
     ],
+    ["pm_ideal", { id: "pm_ideal", type: "ideal", customer: "cus_1" }],
+    ["pm_bank", { id: "pm_bank", type: "us_bank_account", customer: "cus_1" }],
+    [
+      "pm_bare_card",
+      { id: "pm_bare_card", type: "card", customer: "cus_1", card: {} },
+    ],
+    [
+      "pm_bare_sepa",
+      {
+        id: "pm_bare_sepa",
+        type: "sepa_debit",
+        customer: "cus_1",
+        sepa_debit: {},
+      },
+    ],
     [
       "pm_other_customer",
       {
@@ -144,6 +159,20 @@ function fakeStripeHttp() {
 
     if (method === "POST" && path === "/v1/setup_intents") {
       next += 1;
+      const iban = form.get("payment_method_data[sepa_debit][iban]") ?? "";
+
+      if (iban.startsWith("XX")) {
+        return json(200, {
+          id: `seti_${next}`,
+          status: "requires_action",
+          last_setup_error: { message: "The bank refused the mandate" },
+        });
+      }
+
+      if (iban.startsWith("YY")) {
+        return json(200, { id: `seti_${next}`, status: "requires_action" });
+      }
+
       const methodId = form.get("payment_method") ?? `pm_sepa_${next}`;
 
       methods.set(methodId, {
@@ -158,18 +187,24 @@ function fakeStripeHttp() {
         },
       });
 
+      const inactive = iban.startsWith("FR");
+
       const mandate = {
         id: `mandate_${next}`,
-        status: "active",
+        status: inactive ? "inactive" : "active",
         payment_method: methodId,
-        customer_acceptance: {
-          accepted_at: Number(
-            form.get("mandate_data[customer_acceptance][accepted_at]"),
-          ),
-        },
-        payment_method_details: {
-          sepa_debit: { reference: `STRIPE-MNDT-${next}` },
-        },
+        ...(inactive
+          ? {}
+          : {
+              customer_acceptance: {
+                accepted_at: Number(
+                  form.get("mandate_data[customer_acceptance][accepted_at]"),
+                ),
+              },
+              payment_method_details: {
+                sepa_debit: { reference: `STRIPE-MNDT-${next}` },
+              },
+            }),
       };
 
       mandates.set(mandate.id, mandate);
@@ -247,6 +282,42 @@ function fakeStripeHttp() {
         intent["last_payment_error"] = error;
 
         return json(402, { error: { ...error, payment_intent: intent } });
+      }
+
+      if (id === "pm_status_fail") {
+        const intent = intentFor(form, "requires_payment_method");
+
+        intent["last_payment_error"] = {
+          code: "card_declined",
+          decline_code: "stolen_card",
+          message: "Stolen",
+        };
+
+        return json(200, intent);
+      }
+
+      const plain: Record<string, [number, string]> = {
+        pm_3ds: [200, "requires_action"],
+        pm_bare_fail: [200, "requires_payment_method"],
+        pm_canceled: [200, "canceled"],
+      };
+
+      if (plain[id]) {
+        return json(200, intentFor(form, plain[id][1]));
+      }
+
+      if (id === "pm_server") {
+        return json(500, { error: { type: "api_error", message: "boom" } });
+      }
+
+      if (id === "pm_hard_error") {
+        return json(402, {
+          error: {
+            type: "card_error",
+            code: "card_declined",
+            message: "no intent",
+          },
+        });
       }
 
       return json(
@@ -712,5 +783,206 @@ describe("failure and reversal vocabulary", () => {
     expect(retryAfter(soft, 3, { afterDays: [2, 4] }, now)).toBeUndefined();
     expect(retryAfter(soft, 1, undefined, now)).toBeUndefined();
     expect(retryAfter(hard, 1, { afterDays: [2] }, now)).toBeUndefined();
+  });
+});
+
+describe("saved methods: edge cases (faked Stripe HTTP)", () => {
+  const charge = (paymentMethod: string, extra = {}) => ({
+    amount: money(100n, "EUR"),
+    reference: "r",
+    customer: "cus_1",
+    paymentMethod,
+    ...extra,
+  });
+
+  it("skips methods it can't map and fills missing card and debit details", async () => {
+    const { provider } = setup();
+    const listed = await provider.listPaymentMethods("cus_1").orThrow();
+
+    expect(listed.find((entry) => entry.id === "pm_ideal")).toBeUndefined();
+    expect(listed.find((entry) => entry.id === "pm_bare_card")).toMatchObject({
+      type: "card",
+      last4: "",
+    });
+    expect(
+      listed.find((entry) => entry.id === "pm_bare_card")?.expires,
+    ).toBeUndefined();
+    expect(listed.find((entry) => entry.id === "pm_bare_sepa")).toMatchObject({
+      type: "sepa_debit",
+      last4: "",
+    });
+  });
+
+  it("refuses a default of a type it can't charge", async () => {
+    const { provider } = setup();
+    const result = await provider.setDefaultMethod("cus_1", "pm_bank");
+
+    expect(!result.ok && result.error.hint).toBe("PAYMENT_METHOD_UNSUPPORTED");
+  });
+
+  it("creates a mandate for a method that is already saved", async () => {
+    const { provider, requests } = setup();
+    const { iban: _iban, ...rest } = MANDATE_INPUT;
+
+    const mandate = await provider
+      .createMandate({ ...rest, paymentMethod: "pm_card" })
+      .orThrow();
+
+    expect(mandate.paymentMethodId).toBe("pm_card");
+    expect(
+      requests
+        .find((entry) => entry.path === "/v1/setup_intents")
+        ?.body.get("payment_method"),
+    ).toBe("pm_card");
+  });
+
+  it("reads an inactive mandate without acceptance details", async () => {
+    const { provider } = setup();
+
+    const mandate = await provider
+      .createMandate({ ...MANDATE_INPUT, iban: "FR1420041010050500013M02606" })
+      .orThrow();
+
+    expect(mandate.status).toBe("inactive");
+    expect(mandate.reference).toBe(mandate.id);
+  });
+
+  it("refuses a mandate the bank did not set up", async () => {
+    const { provider } = setup();
+
+    const refused = await provider.createMandate({
+      ...MANDATE_INPUT,
+      iban: "XX00",
+    });
+
+    const silent = await provider.createMandate({
+      ...MANDATE_INPUT,
+      iban: "YY00",
+    });
+
+    expect(!refused.ok && refused.error.hint).toBe("MANDATE_REFUSED");
+    expect(!refused.ok && refused.error.message).toContain(
+      "refused the mandate",
+    );
+    expect(!silent.ok && silent.error.message).toContain("requires_action");
+  });
+
+  it("reports a decline that comes back as an intent, not an error", async () => {
+    const { provider } = setup();
+
+    const hard = await provider
+      .chargeSavedMethod(
+        charge("pm_status_fail", { retry: { afterDays: [1] } }),
+      )
+      .orThrow();
+
+    const bare = await provider
+      .chargeSavedMethod(charge("pm_bare_fail"))
+      .orThrow();
+
+    const action = await provider.chargeSavedMethod(charge("pm_3ds")).orThrow();
+
+    const canceled = await provider
+      .chargeSavedMethod(charge("pm_canceled"))
+      .orThrow();
+
+    expect(hard.failure).toMatchObject({
+      reason: "card_declined",
+      code: "stolen_card",
+      retryable: false,
+    });
+    expect(hard.nextAttemptAt).toBeUndefined();
+    expect(bare.failure).toMatchObject({ reason: "other", retryable: false });
+    expect(action.failure?.reason).toBe("authentication_required");
+    expect(canceled.failure?.reason).toBe("other");
+    expect(canceled.payment.status).toBe("failed");
+  });
+
+  it("charges a card that succeeds at once", async () => {
+    const { provider } = setup();
+
+    const result = await provider
+      .chargeSavedMethod(charge("pm_card", { description: "March" }))
+      .orThrow();
+
+    expect(result.payment.status).toBe("succeeded");
+    expect(result.failure).toBeUndefined();
+  });
+
+  it("returns errors that are not declines", async () => {
+    const { provider } = setup();
+    const server = await provider.chargeSavedMethod(charge("pm_server"));
+    const noIntent = await provider.chargeSavedMethod(charge("pm_hard_error"));
+
+    const { paymentMethod: _method, ...noMethod } = charge("pm_card");
+
+    const missing = await provider.chargeSavedMethod({
+      ...noMethod,
+      customer: "cus_nope",
+    });
+
+    const precision = await provider.chargeSavedMethod(
+      charge("pm_card", { amount: money(5n, "KWD") }),
+    );
+
+    expect(server.ok).toBe(false);
+    expect(!noIntent.ok && noIntent.error.kind).toBe("raised");
+    expect(!missing.ok && missing.error.kind).toBe("not_found");
+    expect(!precision.ok && precision.error.hint).toBe(
+      "STRIPE_AMOUNT_PRECISION",
+    );
+  });
+
+  it("maps a failed debit without an error body and a dispute without an amount", async () => {
+    const { provider } = setup();
+
+    const failed = await provider
+      .parseWebhook(
+        await delivery("payment_intent.payment_failed", { id: "pi_1" }),
+      )
+      .orThrow();
+
+    expect(failed[0]?.failure).toMatchObject({ reason: "other" });
+    expect(failed[0]?.amount).toBeUndefined();
+
+    const dispute = await provider
+      .parseWebhook(
+        await delivery("charge.dispute.created", {
+          id: "dp",
+          payment_intent: "pi_1",
+        }),
+      )
+      .orThrow();
+
+    expect(dispute[0]).toMatchObject({
+      type: "payment.reversed",
+      reversal: { reason: "other" },
+    });
+    expect(dispute[0]?.amount).toBeUndefined();
+  });
+
+  it("covers the rest of the code vocabulary", () => {
+    const reason = (code: string) =>
+      stripeFailure({ decline_code: code }).reason;
+
+    expect(reason("authentication_not_supported")).toBe(
+      "authentication_required",
+    );
+    expect(reason("bank_account_closed")).toBe("account_closed");
+    expect(reason("mandate_not_found")).toBe("mandate_invalid");
+    expect(reason("invalid_number")).toBe("invalid_account");
+    expect(reason("try_again_later")).toBe("processing_error");
+    expect(stripeFailure({ code: "x", message: "m" })).toMatchObject({
+      message: "m",
+      code: "x",
+    });
+    expect(stripeReversal("bank_cannot_process", "m")).toEqual({
+      reason: "account_closed",
+      code: "bank_cannot_process",
+      message: "m",
+    });
+    expect(stripeReversal("customer_initiated").reason).toBe(
+      "refund_requested",
+    );
   });
 });
