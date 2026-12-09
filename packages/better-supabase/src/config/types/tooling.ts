@@ -1,4 +1,5 @@
 import type { EntityPage } from "../../list/entity-page.ts";
+import type { OfflinePack } from "../../powersync/pack.ts";
 import type { GEN_TASKS, INTEGRATION_NAMES, SKILLS_AGENTS } from "../names.ts";
 
 /** A docs UI `spec emit --ui` writes next to an OpenAPI document. */
@@ -200,7 +201,13 @@ export interface PowerSyncGenConfig {
    * only). A care instance needs the roles access model: its rows sync to the
    * roles that hold its `read` permission.
    */
-  readonly instances: readonly string[];
+  readonly instances?: readonly string[];
+  /**
+   * Offline packs (`definePack` from `better-supabase/powersync`), each
+   * compiled to one sync stream that keeps to the rows the tables' select
+   * policies let the user read (ADR 1332).
+   */
+  readonly packs?: readonly OfflinePack[];
   /**
    * The folder for `sync-streams.yaml` and `schema.ts`. Defaults to
    * `powersync`.

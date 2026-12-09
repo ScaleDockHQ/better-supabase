@@ -101,6 +101,20 @@ call that names a projected table instead of its view. The command syncs only th
 instances in `gen.powersync.instances` or `--instance`, so installing a block
 adds no stream.
 
+### Offline packs
+
+`gen.powersync.packs` lists the packs `definePack` declares. Each compiles to
+one stream named after the pack, with a query per table that keeps to the
+rows the table's select policies let the user read, and `schema.ts` adds
+`packTables` for `packRoutes`. `instances` can stay empty when the app syncs
+only packs. See [Offline packs](/docs/frontend/offline-packs).
+
+```ts title="better-supabase.config.ts"
+gen: {
+  powersync: { instances: ["memberships"], packs: [technicianDay] },
+},
+```
+
 ### Files of a subject, and child tables
 
 When a projection keeps one `subject_type` (`where subject_type = 'job'`) and

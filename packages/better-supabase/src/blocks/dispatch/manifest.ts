@@ -33,11 +33,13 @@ export const dispatchBlock: BlockOf<
     work_order: {
       ...workOrderListSurface,
       mutability: "editable",
+      offline: "pack",
       emits: { create: true, update: true },
     },
     dispatch_route: { mutability: "state-machine" },
     work_order_part: {
       mutability: "append-only",
+      offline: "pack",
       emits: { create: false, delete: false },
     },
   },

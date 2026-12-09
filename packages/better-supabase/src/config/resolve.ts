@@ -149,7 +149,7 @@ function withNotifications(
   config: Pick<FlatConfig, "gen">,
 ): FlatConfig["blocks"] {
   const named =
-    config.gen?.powersync?.instances.includes("notifications") === true ||
+    config.gen?.powersync?.instances?.includes("notifications") === true ||
     config.gen?.clientBlocks?.includes("notifications") === true;
 
   return named ? withBlock(blocks, "notifications") : blocks;

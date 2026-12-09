@@ -706,6 +706,7 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1329](1329-bank-feed-provider-port-and-consent-renewal.md)                          | A versioned bank feed provider port links accounts, renews consents and pages transactions; the dedupe also spans files and feeds                                                          |
 | [1330](1330-custom-fields-scope-filters-and-imports.md)                              | Custom fields scope to a parent, filter and sort lists, and map from import columns                                                                                                        |
 | [1331](1331-exchange-differences-settle-at-the-issue-rate.md)                        | Foreign currency documents settle at their issue rate; period-end revaluation reverses on the next period's first day                                                                      |
+| [1332](1332-offline-packs-compile-to-policy-bound-sync-streams.md)                   | Offline packs compile to one sync stream each, filtered by the tables' own select policies, and upload under a conflict rule per table                                                     |
 
 ## Archive
 
