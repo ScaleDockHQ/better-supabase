@@ -382,10 +382,11 @@ export interface BlockNameRegistry {
       readonly "statements": "id" | "tenant" | "account" | "reference" | "fromOn" | "untilOn" | "openingBalance" | "closingBalance" | "format" | "attachment" | "importedBy" | "createdAt";
       readonly "transactions": "id" | "tenant" | "account" | "statement" | "bookedOn" | "valueOn" | "amount" | "currency" | "counterpartyName" | "counterpartyIban" | "remittance" | "structuredReference" | "endToEndId" | "externalId" | "status" | "rule" | "matchedAt" | "matchedBy" | "createdAt" | "updatedAt";
       readonly "matches": "id" | "tenant" | "transaction" | "targetType" | "targetId" | "amount" | "createdBy" | "createdAt";
+      readonly "connections": "id" | "tenant" | "account" | "provider" | "providerRef" | "credentialRef" | "consentExpiresAt" | "renewalNotifiedAt" | "cursor" | "lastSyncedAt" | "status" | "createdAt" | "updatedAt";
       readonly "batches": "id" | "tenant" | "account" | "reference" | "messageId" | "currency" | "dueBy" | "executionOn" | "total" | "itemCount" | "status" | "transaction" | "createdBy" | "createdAt" | "postedAt" | "reconciledAt";
       readonly "batchItems": "id" | "tenant" | "batch" | "invoice" | "party" | "creditorName" | "creditorIban" | "creditorBic" | "amount" | "discount" | "currency" | "endToEndId" | "remittance" | "status";
     };
-    readonly functions: "apply_bank_rules" | "bank_mod97" | "bank_reconciliation_board" | "bank_reconciliation_status" | "bank_reference" | "bank_rule_condition" | "delete_bank_rule" | "get_bank_transaction" | "ignore_bank_transaction" | "import_bank_statement" | "list_bank_accounts" | "list_bank_rules" | "list_bank_statements" | "list_bank_transactions" | "match_bank_transaction" | "page_bank_accounts" | "reconcile_bank_account" | "suggest_bank_matches" | "unmatch_bank_transaction" | "upsert_bank_account" | "upsert_bank_rule";
+    readonly functions: "apply_bank_rules" | "bank_mod97" | "bank_reconciliation_board" | "bank_reconciliation_status" | "bank_reference" | "bank_rule_condition" | "delete_bank_connection" | "delete_bank_rule" | "get_bank_connection" | "get_bank_transaction" | "ignore_bank_transaction" | "import_bank_statement" | "list_bank_accounts" | "list_bank_rules" | "list_bank_statements" | "list_bank_transactions" | "match_bank_transaction" | "notify_bank_consents" | "page_bank_accounts" | "reconcile_bank_account" | "suggest_bank_matches" | "unmatch_bank_transaction" | "upsert_bank_account" | "upsert_bank_connection" | "upsert_bank_rule";
     readonly actions: "read" | "import" | "reconcile" | "manage" | "createBatch" | "postBatch" | "cancelBatch";
     readonly hooks: "after_bank_statement_import" | "before_bank_transaction_match" | "after_bank_transaction_match";
     readonly entities: {
@@ -394,6 +395,7 @@ export interface BlockNameRegistry {
       readonly "bank_statement": "id" | "tenant_id" | "account_id" | "reference" | "from_on" | "until_on" | "opening_balance" | "closing_balance" | "format" | "attachment_id" | "imported_by" | "created_at";
       readonly "bank_match": "id" | "tenant_id" | "transaction_id" | "target_type" | "target_id" | "amount" | "created_by" | "created_at";
       readonly "bank_rule": "id" | "tenant_id" | "name" | "conditions" | "account_id" | "party_id" | "dimensions" | "priority" | "active" | "created_at" | "updated_at";
+      readonly "bank_connection": "id" | "tenant_id" | "account_id" | "provider" | "provider_ref" | "credential_ref" | "consent_expires_at" | "renewal_notified_at" | "cursor" | "last_synced_at" | "status" | "created_at" | "updated_at";
     };
     readonly primary: "bank_transaction";
   };

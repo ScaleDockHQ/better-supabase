@@ -35,6 +35,7 @@ audited.
 | `bank_transactions` | A booked line with its amount, counterparty, remittance, references and status         |
 | `bank_matches`      | What a transaction is matched to: an invoice, an accounting entry or an expense report |
 | `bank_rules`        | Conditions on a transaction, the account and party they book to, and a priority        |
+| `bank_connections`  | The link of a bank account to a feed provider: its consent end, cursor and credential  |
 
 Members with `banking.read` read every table. Writes go through the
 functions below. Bank accounts are subjects of type `bank_account`, so
@@ -245,30 +246,37 @@ another `apiVersion`.
 
 ## Methods
 
-| Method                                  | Returns                                                     |
-| --------------------------------------- | ----------------------------------------------------------- |
-| `saveAccount(input, accountId)`         | the bank account                                            |
-| `accountPage(options)`                  | one page of the bank accounts by name                       |
-| `importStatement(accountId, statement)` | the statement and how many transactions were imported       |
-| `statements(accountId)`                 | the account's statements, the latest first                  |
-| `transactions(accountId, options)`      | the transactions by status and date, the latest first       |
-| `getTransaction(transactionId)`         | the transaction with its matches, or `undefined`            |
-| `suggestMatches(transactionId)`         | the open invoices it may pay, best first                    |
-| `match(transactionId, matches)`         | the matched transaction                                     |
-| `unmatch(transactionId)`                | the unmatched transaction                                   |
-| `ignore(transactionId, ignored)`        | the ignored or unmatched transaction                        |
-| `saveRule(input, ruleId)`               | the bank rule                                               |
-| `rules()`                               | the bank rules by priority                                  |
-| `deleteRule(ruleId)`                    | nothing                                                     |
-| `applyRules(accountId)`                 | how many transactions the rules matched and ignored         |
-| `reconciliation(accountId, asOf)`       | the reconciliation status                                   |
-| `createPaymentBatch(input)`             | the draft payment batch                                     |
-| `batchPage(options)`                    | one page of the payment batches, the latest first           |
-| `getPaymentBatch(batchId)`              | the batch with its items                                    |
-| `postPaymentBatch(batchId)`             | the posted batch                                            |
-| `cancelPaymentBatch(batchId)`           | the cancelled batch                                         |
-| `exportSepaCreditTransfer(batchId)`     | the pain.001.001.09 XML as a string                         |
-| `syncFeed(accountId, feed, sync)`       | the imported statement and how many transactions were added |
+| Method                                   | Returns                                                      |
+| ---------------------------------------- | ------------------------------------------------------------ |
+| `saveAccount(input, accountId)`          | the bank account                                             |
+| `accountPage(options)`                   | one page of the bank accounts by name                        |
+| `importStatement(accountId, statement)`  | the statement and how many transactions were imported        |
+| `statements(accountId)`                  | the account's statements, the latest first                   |
+| `transactions(accountId, options)`       | the transactions by status and date, the latest first        |
+| `getTransaction(transactionId)`          | the transaction with its matches, or `undefined`             |
+| `suggestMatches(transactionId)`          | the open invoices it may pay, best first                     |
+| `match(transactionId, matches)`          | the matched transaction                                      |
+| `unmatch(transactionId)`                 | the unmatched transaction                                    |
+| `ignore(transactionId, ignored)`         | the ignored or unmatched transaction                         |
+| `saveRule(input, ruleId)`                | the bank rule                                                |
+| `rules()`                                | the bank rules by priority                                   |
+| `deleteRule(ruleId)`                     | nothing                                                      |
+| `applyRules(accountId)`                  | how many transactions the rules matched and ignored          |
+| `reconciliation(accountId, asOf)`        | the reconciliation status                                    |
+| `createPaymentBatch(input)`              | the draft payment batch                                      |
+| `batchPage(options)`                     | one page of the payment batches, the latest first            |
+| `getPaymentBatch(batchId)`               | the batch with its items                                     |
+| `postPaymentBatch(batchId)`              | the posted batch                                             |
+| `cancelPaymentBatch(batchId)`            | the cancelled batch                                          |
+| `exportSepaCreditTransfer(batchId)`      | the pain.001.001.09 XML as a string                          |
+| `syncFeed(accountId, feed, sync)`        | the imported statement and how many transactions were added  |
+| `startLink({ provider, ... })`           | the consent URL to redirect the account holder to            |
+| `finishLink({ accountId, ... })`         | the saved bank connection and the accounts the holder shared |
+| `renewConsent({ accountId, ... })`       | the consent URL for a new consent                            |
+| `syncConnection({ accountId, ... })`     | the pages read, and how many transactions were added         |
+| `notifyExpiringConsents({ withinDays })` | the connections whose renewal notice went out                |
+| `connection(accountId)`                  | the account's bank connection, or undefined                  |
+| `disconnect(accountId)`                  | nothing                                                      |
 
 ## Block options
 
@@ -302,12 +310,16 @@ returns.
 | `BANK_TRANSACTION_STATUS_INVALID` | the call doesn't fit the status, such as matching it twice |
 | `BANK_RULE_INVALID`               | a condition names an unknown field or operator             |
 | `BANK_RULE_NOT_FOUND`             | no bank rule with this id that the caller sees             |
+| `BANK_CONNECTION_INVALID`         | a connection lacks its provider, account or credential ref |
+| `BANK_CONNECTION_NOT_FOUND`       | the bank account has no connection                         |
+| `BANK_CONSENT_EXPIRED`            | the consent ended: renew it before syncing                 |
+| `BANK_LINK_ACCOUNT_AMBIGUOUS`     | the holder shared several accounts: pass `accountRef`      |
 
 ## Events
 
 `bank_statement.imported`, `bank_transaction.matched`,
-`bank_transaction.unmatched`, `payment_batch.created`, `payment_batch.posted`
-and `payment_batch.cancelled`. The payment batch events also write an audit
+`bank_transaction.unmatched`, `bank_connection.renewal_due`,
+`payment_batch.created`, `payment_batch.posted` and `payment_batch.cancelled`. The payment batch events also write an audit
 entry. The [events page](/docs/extending/events) lists their payloads.
 
 ## Berlin Group feed
@@ -342,6 +354,106 @@ it through the bank's flow and pass its id. Banks that require message
 signing take the `Digest`, `Signature` and certificate headers through
 `headers`. A transaction without an amount, currency or date is skipped, and
 HTTP 401, 403 and 429 answers become `unauthorized` and `rate_limited` errors.
+
+## Linked accounts and consent renewal
+
+`syncFeed` needs a consent you made elsewhere. For an aggregator, the
+versioned `BankFeedProvider` port (`apiVersion: 1`) covers the whole life of
+the link: starting a consent, finishing it from the callback, renewing it, and
+reading transactions one page at a time with a cursor.
+
+```ts
+interface BankFeedProvider {
+  readonly apiVersion: 1;
+  readonly name: string;
+  startLink(input): AsyncResult<BankLinkStart>; // { redirectUrl, state, session }
+  finishLink(input): AsyncResult<BankLinkResult>; // { accounts, consentExpiresAt, ... }
+  renewConsent(input): AsyncResult<BankLinkStart>;
+  transactions(input): AsyncResult<BankFeedPage>; // { transactions, nextCursor? }
+}
+```
+
+`pontoProvider` is the adapter for Ponto (Isabel Group). It runs the OAuth 2
+authorization code flow with PKCE and reads `GET /accounts` and `GET
+/accounts/{id}/transactions` newest first. Its client secret and each holder's
+refresh token live in a credential provider such as `vaultCredentials`: Ponto
+refresh tokens work once, so the adapter stores the new one before it uses the
+access token. A connection holds only the `credential_ref` that names the
+token, never the token.
+
+```ts
+import { createBanking, pontoProvider } from "better-supabase/blocks/banking";
+import { tenantCredentialRef } from "better-supabase/credentials";
+
+const ponto = pontoProvider({
+  clientId: env.PONTO_CLIENT_ID,
+  clientSecret: { provider: "vault", secret: "ponto-client-secret" },
+  credentials: vault,
+});
+
+// 1. Send the account holder to the bank's consent page.
+const credentialRef = tenantCredentialRef(organizationId, {
+  provider: "vault",
+  secret: `ponto/${accountId}`,
+});
+
+const link = await banking
+  .startLink({
+    provider: ponto,
+    credentialRef,
+    redirectUri: "https://app.example/banking/callback",
+  })
+  .orThrow();
+// Keep link.session and link.state server-side, then redirect to link.redirectUrl.
+
+// 2. In the callback route, save the connection.
+await banking
+  .finishLink({
+    accountId,
+    provider: ponto,
+    credentialRef,
+    callback: request.url,
+    session: link.session,
+    state: link.state,
+  })
+  .orThrow();
+
+// 3. Sync on a schedule.
+const { imported, skipped } = await banking
+  .syncConnection({ accountId, provider: ponto })
+  .orThrow();
+```
+
+`syncConnection` reads pages until the feed ends or reaches `since`, imports
+each page into one `feed` statement and stores the cursor after each, so an
+interrupted sync resumes. Without `since` it reads back `overlapDays` (default 7) from the last sync.
+
+**No duplicates across feeds and files.** An import skips a transaction the
+account already holds under the same `externalId`. It also skips one that an
+earlier statement holds under a different id: the same account, booking day
+and amount, and the same end-to-end id or structured reference, or, when
+neither side has a reference, the same counterparty IBAN and remittance. A
+feed over a day that a CAMT.053 file covered, or the reverse, adds nothing, and
+importing either again adds nothing. `skipped` counts them.
+
+**Consent renewal.** PSD2 consents end after 180 days. Run
+`notifyExpiringConsents({ withinDays: 14 })` as the service role, on a
+schedule. It records `bank_connection.renewal_due` once for each active
+connection whose consent ends within that window, and marks ended ones
+`expired`; `syncConnection` then fails with `BANK_CONSENT_EXPIRED`. To renew,
+call `renewConsent`, redirect the holder, and call `finishLink` with the same
+`credentialRef`: the new end clears the notice, and the next window announces
+the new consent. Subscribe to the event to email the account owner.
+
+**What to check live.** The adapter was written against Ponto's documented
+API and tested with recorded answers only. Before the first release, run it
+once against Ponto's sandbox and check: the authorization host, the
+`ai offline_access` scope and the token endpoint, whether an account carries
+its own authorization expiry (the adapter assumes 180 days from the consent),
+that `page[before]` pages older transactions and `links.next` is absent on the
+last page, that `executionDate` matches the booking day a CAMT.053 file shows
+for the same booking, and whether Ponto needs a synchronization request before
+fresh transactions appear.
 
 ## Without the client
 

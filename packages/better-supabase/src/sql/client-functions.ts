@@ -47,7 +47,7 @@ const CLIENT_FUNCTIONS: Readonly<Record<string, string>> = {
   automations:
     "delete_rule install_default_rules matching_rules rank_rule record_rule_evaluation reset_default_rule rule_evaluations_list rule_fields_list rule_get rule_versions_list rules_list run_rules set_rule_enabled sync_rule_fields upsert_rule",
   banking:
-    "apply_bank_rules bank_reconciliation_board bank_reconciliation_status delete_bank_rule get_bank_transaction ignore_bank_transaction import_bank_statement list_bank_accounts list_bank_rules list_bank_statements list_bank_transactions match_bank_transaction page_bank_accounts reconcile_bank_account suggest_bank_matches unmatch_bank_transaction upsert_bank_account upsert_bank_rule",
+    "apply_bank_rules bank_reconciliation_board bank_reconciliation_status delete_bank_connection delete_bank_rule get_bank_connection get_bank_transaction ignore_bank_transaction import_bank_statement list_bank_accounts list_bank_rules list_bank_statements list_bank_transactions match_bank_transaction notify_bank_consents page_bank_accounts reconcile_bank_account suggest_bank_matches unmatch_bank_transaction upsert_bank_account upsert_bank_connection upsert_bank_rule",
   "payroll-export":
     "create_payroll_run delete_payroll_run get_payroll_run list_payroll_runs mark_payroll_run_exported page_payroll_runs refresh_payroll_run",
   "document-templates":
