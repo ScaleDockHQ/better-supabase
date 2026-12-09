@@ -106,7 +106,10 @@ export interface BlockSqlTableSpec {
    * option is not that value, so the table stays off until the app turns the
    * option on.
    */
-  readonly omitUnless?: { readonly option: string; readonly value: string };
+  readonly omitUnless?: {
+    readonly option: string;
+    readonly value: string | boolean;
+  };
   /**
    * How the table can be a table the app already has (ADR 0098). Without it the
    * module always creates the table.

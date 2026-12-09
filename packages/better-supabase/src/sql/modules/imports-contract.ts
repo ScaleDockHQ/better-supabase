@@ -2,6 +2,7 @@ import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
 
 import { CHUNK_CONTRACT } from "./imports-chunks.ts";
 import { HASH_CONTRACT } from "./imports-hashes.ts";
+import { mappingContract } from "./imports-mappings.ts";
 import { pullContract } from "./imports-pulls.ts";
 
 /** The functions the imports module grants. */
@@ -88,5 +89,6 @@ export function importContract(
     ...CHUNK_CONTRACT,
     ...HASH_CONTRACT,
     ...pullContract(ctx),
+    ...mappingContract(ctx),
   ];
 }
