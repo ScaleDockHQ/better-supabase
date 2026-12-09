@@ -143,6 +143,9 @@ describe("probeRestated by kind", () => {
       },
       [],
     ],
+    // `sql.api` gives each block an API schema, so `api: false` changes the
+    // generated block config even where the SQL stays the same.
+    [{ blocks: { "updated-at": { api: false } }, sql: { api: "api" } }, []],
     [
       {
         recordTypes: {

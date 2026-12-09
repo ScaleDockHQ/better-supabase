@@ -7,6 +7,7 @@ import type {
 import { subjectsOf } from "../config/index.ts";
 import { renderBlocks, SQL_MODULES } from "../sql/index.ts";
 import { withHeldRenders } from "./cache/memo-backend.ts";
+import { blockConfigEntries } from "./gen/blocks.ts";
 import { forgettingNewTexts } from "./schema-reader/index.ts";
 import { withLayoutSession } from "./sql-layout.ts";
 import { layoutFor } from "./sql/providers.ts";
@@ -250,11 +251,25 @@ function patched(
     return result as T;
   };
 
+  // A block without `api` takes the project's `sql.api`, as resolving the
+  // config file would give it.
+  const fallbackApi = config.sql.blockDefaults?.api;
+
   const blocks = Object.fromEntries(
-    Object.entries(config.blocks).map(([name, entry]) => [
-      name,
-      entry === undefined ? entry : patch("blocks", name, entry),
-    ]),
+    Object.entries(config.blocks).map(([name, entry]) => {
+      if (entry === undefined) {
+        return [name, entry];
+      }
+
+      const result = patch("blocks", name, entry);
+
+      return [
+        name,
+        result.api === undefined && fallbackApi !== undefined
+          ? { ...result, api: fallbackApi }
+          : result,
+      ];
+    }),
   );
 
   // The record types a block registers were resolved from its entry, so a
@@ -297,17 +312,25 @@ function patched(
   };
 }
 
+/** The key the generated block config takes among the rendered files. */
+const BLOCK_CONFIG = "\0block-config";
+
+/**
+ * The module files the config renders, and the block config `gen` writes for
+ * it: an entry such as `api: false` can leave the SQL alone and still change
+ * the generated config.
+ */
 async function renderOf(
   config: ResolvedConfig,
 ): Promise<ReadonlyMap<string, string>> {
   const layout = await layoutFor(config, {}, config.blockNames);
 
-  return new Map(
-    renderBlocks(config.blockNames, layout).map((file) => [
-      file.path,
-      file.contents,
-    ]),
-  );
+  return new Map([
+    ...renderBlocks(config.blockNames, layout).map(
+      (file) => [file.path, file.contents] as const,
+    ),
+    [BLOCK_CONFIG, JSON.stringify(blockConfigEntries(config))],
+  ]);
 }
 
 const sameRender = (
