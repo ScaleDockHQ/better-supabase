@@ -6,6 +6,7 @@ import {
   memoized,
   moduleBody,
   moduleContext,
+  renderKey,
   SQL_MODULES,
 } from "../sql/index.ts";
 import { qualified } from "../sql/text-edit.ts";
@@ -71,24 +72,68 @@ const writesOf = (
 const defaultText = (name: string): string =>
   rendered(() => SQL_MODULES[name]?.sql);
 
-/** The default render of every module, the text the default writes come from. */
-const defaultTexts = (): string[] => Object.keys(SQL_MODULES).map(defaultText);
+/**
+ * The modules whose default render can write into `module`'s tables: itself and
+ * the modules that require or integrate it, the only ones whose context can
+ * name its tables. `tests/cli/adopted-columns.test.ts` checks that no other
+ * module's default render writes into them.
+ */
+export function defaultWritersOf(module: string): readonly string[] {
+  return Object.values(SQL_MODULES)
+    .filter((other) => {
+      const named = new Set([
+        ...other.requires,
+        ...(other.providerRequires ?? []),
+        ...(other.integrates ?? []),
+        ...(other.dependencies?.({}) ?? []),
+      ]);
 
-/** Every configured module's body, the text the writes on app tables come from. */
+      return other.name === module || named.has(module) || named.has("*");
+    })
+    .map((other) => other.name);
+}
+
+/** The writes of one module's default render, kept per module. */
+const moduleWrites = (name: string): WriteEntries =>
+  memoized("module-writes", [name], isWriteEntries, () =>
+    entriesOf(computedWrites([defaultText(name)])),
+  );
+
+const configured = new Map<string, readonly string[]>();
+
+/**
+ * Every configured module's body, the text the writes on app tables come from.
+ * The adoption check runs once per layout a command builds, so the bodies are
+ * kept for the command, by the layout they render.
+ */
 const configuredTexts = (
   modules: AnyBlocksConfig,
   ownTables: Readonly<Record<string, string>> | undefined,
   subjects: BlockSqlLayout["subjects"],
-): string[] =>
-  Object.keys(modules).map((name) =>
-    rendered(() =>
-      moduleBody(name, {
-        modules,
-        ...(ownTables === undefined ? {} : { ownTables }),
-        ...(subjects === undefined ? {} : { subjects }),
-      }),
-    ),
+): readonly string[] => {
+  const layout = {
+    modules,
+    ...(ownTables === undefined ? {} : { ownTables }),
+    ...(subjects === undefined ? {} : { subjects }),
+  };
+
+  const key = renderKey(Object.keys(modules), layout, "adoption");
+  const known = key === undefined ? undefined : configured.get(key);
+
+  if (known !== undefined) {
+    return known;
+  }
+
+  const texts = Object.keys(modules).map((name) =>
+    rendered(() => moduleBody(name, layout)),
   );
+
+  if (key !== undefined) {
+    configured.set(key, texts);
+  }
+
+  return texts;
+};
 
 /**
  * Reads the module SQL the adoption functions below look at, so they can run
@@ -105,12 +150,23 @@ export async function primeAdoption(
   subjects?: BlockSqlLayout["subjects"],
 ): Promise<void> {
   await primeModuleDefaults(Object.keys(modules));
-  await primeSchemaTexts(configuredTexts(modules, ownTables, subjects));
+
+  // The bodies are read only to find their writes.
+  if (
+    !isMemoized(
+      "configured-writes",
+      [modules, ownTables, subjects],
+      isWriteEntries,
+    )
+  ) {
+    await primeSchemaTexts(configuredTexts(modules, ownTables, subjects));
+  }
 }
 
 /**
  * Reads the default module SQL that `moduleWritesText` and `adoptedTables` look
- * at for `names`, only where their results are not memoized yet.
+ * at for `names`, only where their results are not memoized yet: each module's
+ * own render, and the renders of the modules that can write into its tables.
  *
  * @param names - The modules that will be asked about.
  */
@@ -128,26 +184,38 @@ export async function primeModuleDefaults(
     return;
   }
 
-  if (
-    defaults === undefined &&
-    !isMemoized("default-writes", [], isWriteEntries)
-  ) {
-    await primeStatements(defaultTexts());
-  }
-
-  await primeSchemaTexts(missing.map(defaultText));
-}
-
-let defaults: ReadonlyMap<string, ReadonlySet<string>> | undefined;
-
-function defaultWrites(): ReadonlyMap<string, ReadonlySet<string>> {
-  defaults ??= writesOf(
-    memoized("default-writes", [], isWriteEntries, () =>
-      entriesOf(computedWrites(defaultTexts())),
-    ),
+  const writers = [...new Set(missing.flatMap(defaultWritersOf))].filter(
+    (name) => !isMemoized("module-writes", [name], isWriteEntries),
   );
 
-  return defaults;
+  await primeStatements(writers.map(defaultText));
+  await primeSchemaTexts(missing.map(defaultText));
+
+  // Kept now, so a later run that asks about another module renders no writer.
+  for (const name of missing) {
+    managedTextColumns(name);
+  }
+}
+
+/** What the default renders write into `module`'s tables, by table. */
+function defaultWritesInto(
+  module: string,
+): ReadonlyMap<string, ReadonlySet<string>> {
+  const writes = new Map<string, Set<string>>();
+
+  for (const writer of defaultWritersOf(module)) {
+    for (const [table, columns] of moduleWrites(writer)) {
+      const into = writes.get(table) ?? new Set<string>();
+
+      for (const column of columns) {
+        into.add(column);
+      }
+
+      writes.set(table, into);
+    }
+  }
+
+  return writes;
 }
 
 function configuredWrites(
@@ -195,6 +263,8 @@ function computeManagedText(module: string): TextColumns {
   const tables = new Map<string, readonly (readonly [string, boolean])[]>();
 
   if (definition?.names !== undefined) {
+    const defaults = defaultWritesInto(module);
+
     const types = declaredColumnTypes(
       [{ text: rendered(() => definition.sql) }],
       [ctx.schemaName],
@@ -208,7 +278,7 @@ function computeManagedText(module: string): TextColumns {
 
       const { schema, name } = ctx.tableName(logical);
       const declared = types.get(`${schema}.${name}`);
-      const written = defaultWrites().get(`${schema}.${name}`);
+      const written = defaults.get(`${schema}.${name}`);
 
       if (declared === undefined) {
         continue;

@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
+import { defaultWritersOf } from "../../src/cli/adopted-columns.ts";
 import { computedWrites } from "../../src/cli/plpgsql-text-writes.ts";
 import { primeSchemaTexts } from "../../src/cli/sql-facts.ts";
+import { moduleContext, SQL_MODULES } from "../../src/sql/index.ts";
 
 const written = async (sql: string): Promise<Record<string, string[]>> => {
   await primeSchemaTexts([sql]);
@@ -40,4 +42,49 @@ on conflict (id) do update set status = excluded.status, kind = 'x';
 -- update public.items set status = p_status;`),
     ).toEqual({});
   });
+});
+
+describe("defaultWritersOf", () => {
+  // The adoption check renders only these modules to find what is written
+  // into a module's tables by default, so no other module may write there.
+  it("names every module whose default render writes into a module's tables", async () => {
+    const names = Object.keys(SQL_MODULES);
+
+    const texts = names.map((name) => {
+      try {
+        return SQL_MODULES[name]!.sql;
+      } catch {
+        return "";
+      }
+    });
+
+    await primeSchemaTexts(texts);
+
+    const writes = texts.map((text) => computedWrites([text]));
+
+    const strays = names.flatMap((name) => {
+      const tables = SQL_MODULES[name]!.names?.tables ?? {};
+      const ctx = moduleContext(name, {});
+
+      const own = Object.keys(tables)
+        .filter((logical) => ctx.hasTable(logical))
+        .map((logical) => {
+          const { schema, name: table } = ctx.tableName(logical);
+
+          return `${schema}.${table}`;
+        });
+
+      const writers = new Set(defaultWritersOf(name));
+
+      return names.flatMap((other, index) =>
+        !writers.has(other) && own.some((table) => writes[index]!.has(table))
+          ? [`${other} writes into ${name}`]
+          : [],
+      );
+    });
+
+    expect(strays).toEqual([]);
+    expect(defaultWritersOf("memberships")).toContain("sso");
+    expect(defaultWritersOf("attachments")).toContain("inbox");
+  }, 30_000);
 });
