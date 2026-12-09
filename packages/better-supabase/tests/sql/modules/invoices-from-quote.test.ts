@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import type { AnyBlocksConfig } from "../../../src/config/blocks.ts";
+import type { LiteLayout } from "../../support/lite-layouts.ts";
 
-import { liteStack } from "../../../src/testing/lite.ts";
+import { liteLayouts } from "../../support/lite-layouts.ts";
 import { renderBlocks } from "../app-columns.ts";
 
 const TENANT = "11111111-1111-4111-8111-111111111111";
@@ -38,16 +39,13 @@ const BOOT = { timeout: 60_000 };
 
 const NAMES = ["quotes", "invoices"] as const;
 
-async function run(
-  check: string,
+const layoutOf = (
   modules: AnyBlocksConfig,
-  setup = "",
   names: readonly string[] = NAMES,
-): Promise<void> {
+): LiteLayout => {
   const files = renderBlocks(names, { modules });
 
-  await using stack = await liteStack({
-    driver: "pglite",
+  return {
     migrations: [
       ROLES,
       PGCRYPTO,
@@ -55,17 +53,11 @@ async function run(
         .filter((file) => file.kind === "schema")
         .map((file) => file.contents),
     ],
-    seed: [
-      ...files
-        .filter((file) => file.kind === "data")
-        .map((file) => file.contents),
-      setup,
-      check,
-    ],
-  });
-
-  expect(stack.url).not.toBe("");
-}
+    seed: files
+      .filter((file) => file.kind === "data")
+      .map((file) => file.contents),
+  };
+};
 
 const sqlOf = (modules: AnyBlocksConfig): string =>
   renderBlocks(NAMES, { modules })
@@ -102,6 +94,37 @@ const accepted = (
     '[{"description": "Work", "quantity": 2, "unitAmount": "5000", "taxRateBps": 2100, "fields": {"line_type": "labor", "uom": "hour"}}]'::jsonb) ->> 'id')::uuid;
   perform better_supabase.send_quote(v_quote);
   perform better_supabase.decide_quote(v_quote, 'accepted', null, 'Ann');`;
+
+const SHARED_ARCHIVED: AnyBlocksConfig = {
+  ...SHARED,
+  invoices: {
+    ...SHARED["invoices"],
+    columns: { invoices: { ...OPT_IN, archivedAt: "archived_at" } },
+  },
+};
+
+const DEPOSIT_KIND: AnyBlocksConfig = {
+  invoices: {
+    columns: { invoices: { depositBps: null } },
+    options: { depositKind: "deposit" },
+    values: { invoices: { kind: { invoice: ["invoice", "deposit"] } } },
+  },
+};
+
+const LINE_COLUMNS: AnyBlocksConfig = {
+  quotes: SHARED["quotes"] ?? {},
+  invoices: {
+    columns: { invoices: OPT_IN },
+    options: {
+      lineExtraColumns: {
+        discount_kind:
+          "text not null default 'none' check (discount_kind in ('none', 'percent', 'fixed'))",
+        unit: "text",
+      },
+      quoteLineValues: { discount_kind: { percentage: "percent" } },
+    },
+  },
+};
 
 describe("invoices from quotes with the app's columns", BOOT, () => {
   it("keeps the document discount on the header and copies the line and header columns", async () => {
@@ -211,13 +234,7 @@ begin
   end if;
 end;
 $$;`,
-        {
-          ...SHARED,
-          invoices: {
-            ...SHARED["invoices"],
-            columns: { invoices: { ...OPT_IN, archivedAt: "archived_at" } },
-          },
-        },
+        SHARED_ARCHIVED,
       ),
     ).resolves.toBeUndefined();
   });
@@ -250,13 +267,7 @@ begin
   end if;
 end;
 $$;`,
-        {
-          invoices: {
-            columns: { invoices: { depositBps: null } },
-            options: { depositKind: "deposit" },
-            values: { invoices: { kind: { invoice: ["invoice", "deposit"] } } },
-          },
-        },
+        DEPOSIT_KIND,
       ),
     ).resolves.toBeUndefined();
   });
@@ -351,20 +362,7 @@ begin
   end if;
 end;
 $$;`,
-        {
-          quotes: SHARED["quotes"] ?? {},
-          invoices: {
-            columns: { invoices: OPT_IN },
-            options: {
-              lineExtraColumns: {
-                discount_kind:
-                  "text not null default 'none' check (discount_kind in ('none', 'percent', 'fixed'))",
-                unit: "text",
-              },
-              quoteLineValues: { discount_kind: { percentage: "percent" } },
-            },
-          },
-        },
+        LINE_COLUMNS,
       ),
     ).resolves.toBeUndefined();
   });
@@ -415,6 +413,25 @@ const ADDS_UP = `v_final := better_supabase.invoice_from_quote(v_quote, null);
   if (v_final ->> 'total')::bigint + v_deposits <> v_total then
     raise exception 'final % and deposits % for a quote of % (%)', v_final ->> 'total', v_deposits, v_total, v_final;
   end if;`;
+
+// One database per layout for the file; each check, after its setup, is
+// rolled back.
+const db = liteLayouts([
+  layoutOf(SHARED),
+  layoutOf(SHARED_ARCHIVED),
+  layoutOf(DEPOSIT_KIND),
+  layoutOf({}),
+  layoutOf(LINE_COLUMNS),
+  layoutOf(FIXED),
+  layoutOf(FIXED, [...NAMES, "tax"]),
+]);
+
+const run = (
+  check: string,
+  modules: AnyBlocksConfig,
+  setup = "",
+  names: readonly string[] = NAMES,
+): Promise<void> => db.run(layoutOf(modules, names), `${setup}\n${check}`);
 
 describe("deposits with a fixed tax per line", BOOT, () => {
   it.each([false, true])(

@@ -13,7 +13,7 @@ export interface FieldValueMapping {
 }
 
 /**
- * The `field_value` import items for a table of rows (ADR 1326): each mapped
+ * The `field_value` import items for a table of rows (ADR 1327): each mapped
  * column becomes one item per row, keyed `<record key>/<field key>`, that sets
  * the field on the record `entity`/`keyColumn` names in the import record map.
  * Import the records first (or in an earlier wave), then upsert these items as

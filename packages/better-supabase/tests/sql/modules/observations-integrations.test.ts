@@ -4,9 +4,10 @@ import type {
   AnyBlocksConfig,
   SubjectsConfig,
 } from "../../../src/config/index.ts";
+import type { LiteLayout } from "../../support/lite-layouts.ts";
 
 import { renderBlocks } from "../../../src/sql/render.ts";
-import { liteStack } from "../../../src/testing/lite.ts";
+import { liteLayouts } from "../../support/lite-layouts.ts";
 
 const TENANT = "11111111-1111-4111-8111-111111111111";
 const OTHER = "55555555-5555-4555-8555-555555555555";
@@ -79,30 +80,31 @@ const refused = (call: string, hint: string): string => `begin
 /** Lite migrates and seeds PGlite in process; booting takes a second or more. */
 const BOOT = { timeout: 120_000 };
 
-async function run(
-  check: string,
-  modules: AnyBlocksConfig = BLOCKS,
-): Promise<void> {
+const PARTITIONED: AnyBlocksConfig = {
+  observations: { options: { defaults: "vitals", partitioned: true } },
+};
+
+const layoutOf = (modules: AnyBlocksConfig): LiteLayout => {
   const files = renderBlocks(MODULES, { subjects: SUBJECTS, modules });
 
-  await using stack = await liteStack({
-    driver: "pglite",
+  return {
     migrations: [
       ROLES,
       ...files
         .filter((file) => file.kind === "schema")
         .map((file) => file.contents),
     ],
-    seed: [
-      ...files
-        .filter((file) => file.kind === "data")
-        .map((file) => file.contents),
-      check,
-    ],
-  });
+    seed: files
+      .filter((file) => file.kind === "data")
+      .map((file) => file.contents),
+  };
+};
 
-  expect(stack.url).not.toBe("");
-}
+// One database per layout for the file; each check is rolled back.
+const db = liteLayouts([layoutOf(BLOCKS), layoutOf(PARTITIONED)]);
+
+const run = (check: string, modules: AnyBlocksConfig = BLOCKS): Promise<void> =>
+  db.run(layoutOf(modules), check);
 
 describe("observations with notifications", BOOT, () => {
   it("records, flags, alerts, amends and summarizes vital signs", async () => {
@@ -237,9 +239,7 @@ begin
   end if;
 end;
 $$;`,
-        {
-          observations: { options: { defaults: "vitals", partitioned: true } },
-        },
+        PARTITIONED,
       ),
     ).resolves.toBeUndefined();
   });

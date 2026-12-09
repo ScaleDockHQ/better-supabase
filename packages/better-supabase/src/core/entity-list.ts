@@ -28,7 +28,7 @@ export interface EntityListSurface {
   readonly filters?: readonly string[];
   readonly search?: boolean | readonly string[];
   /**
-   * The list reads custom field values (ADR 1326): `filters` takes
+   * The list reads custom field values (ADR 1327): `filters` takes
    * `field.<key>` and `sort.by` takes `field.<key>` (text order) or
    * `fieldNumber.<key>` (numeric order). The SQL list function filters on the
    * values of the entity's custom fields and needs the `custom-fields` block.

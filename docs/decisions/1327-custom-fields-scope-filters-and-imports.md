@@ -1,4 +1,4 @@
-# 1326: Custom fields scope to a parent, filter and sort lists, and map from import columns
+# 1327: Custom fields scope to a parent, filter and sort lists, and map from import columns
 
 - Status: accepted
 - Date: 2026-12-09

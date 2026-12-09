@@ -11,7 +11,7 @@ import { scopeMatch } from "./custom-fields-scope.ts";
 /** The sort names a list that takes custom fields adds. */
 const FIELD_SORTS = ["field", "fieldNumber"] as const;
 
-/** The helpers a list calls to read custom field values (ADR 1326). */
+/** The helpers a list calls to read custom field values (ADR 1327). */
 export const FIELD_LIST_FUNCTIONS = [
   { name: "field_filter_subjects", args: ["{id}", "text", "jsonb"] },
   { name: "field_sort_definition", args: ["{id}", "text", "text"] },
@@ -148,7 +148,7 @@ ${userGrant(`${ctx.fn("field_sort_value")}(${ctx.idType}, text, text, uuid)`)}
 `;
 }
 
-/** What a list function adds to read custom field values (ADR 1326). */
+/** What a list function adds to read custom field values (ADR 1327). */
 export interface FieldListParts {
   /** Declarations for the function's `declare` section. */
   readonly declare: string;

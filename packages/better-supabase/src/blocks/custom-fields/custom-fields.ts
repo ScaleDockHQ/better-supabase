@@ -73,7 +73,7 @@ export interface FieldEntityScope {
   readonly legalEntity?: string;
 }
 
-/** A parent record a field is scoped to (ADR 1326). */
+/** A parent record a field is scoped to (ADR 1327). */
 export interface FieldScope {
   /** The scope type the record type declares in `on.<type>.scopes`. */
   readonly type: string;

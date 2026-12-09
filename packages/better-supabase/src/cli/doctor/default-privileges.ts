@@ -3,7 +3,13 @@ import type { DoctorContext, FindingInput, Rule } from "./rules.ts";
 
 import { withoutComments } from "../schema-reader/index.ts";
 import { RECORD_LEAK_RULES } from "./record-leaks.ts";
-import { exposed, exposedSchemas, qualified, tableObject } from "./shared.ts";
+import {
+  deniesAll,
+  exposed,
+  exposedSchemas,
+  qualified,
+  tableObject,
+} from "./shared.ts";
 
 /** The Data API roles whose access Supabase grants by default today. */
 const API_ROLES = ["anon", "authenticated"] as const;
@@ -215,6 +221,54 @@ function defaultPrivilegeFindings(context: DoctorContext): FindingInput[] {
   return [...tables, ...functions];
 }
 
+/** Whether `role` holds any privilege on `table`, on the table or a column. */
+const holdsPrivilege = (table: CatalogTable, role: ApiRole): boolean =>
+  table.grants.some(
+    (grant) =>
+      (grant.role === role || grant.role === "PUBLIC") &&
+      grant.privileges.length > 0,
+  ) ||
+  (table.columnGrants ?? []).some(
+    (grant) =>
+      (grant.role === role || grant.role === "PUBLIC") &&
+      grant.privileges.length > 0,
+  );
+
+/**
+ * Tables with row level security whose permissive policies name `anon` or
+ * `authenticated`, while that role holds no privilege on the table. Postgres
+ * checks the grant before it runs a policy, so the request fails with `42501`.
+ */
+function ungrantedPolicyFindings(context: DoctorContext): FindingInput[] {
+  return exposed(context).flatMap((table): FindingInput[] => {
+    if (table.kind !== "table" || !table.rls) {
+      return [];
+    }
+
+    const named = new Set(
+      table.policies
+        .filter((policy) => policy.permissive && !deniesAll(policy))
+        .flatMap((policy) => policy.roles),
+    );
+
+    const missing = API_ROLES.filter(
+      (role) => named.has(role) && !holdsPrivilege(table, role),
+    );
+
+    if (missing.length === 0) {
+      return [];
+    }
+
+    return [
+      {
+        message: `${qualified(table)} has row level security and a policy for ${missing.join(" and ")}, but ${missing.length === 1 ? "that role holds" : "those roles hold"} no grant on it. Postgres checks the grant before the policy, so the Data API answers with a permission error, and Supabase no longer grants new tables in \`public\` to the API roles by default. Grant what the policy allows next to the table, for example: grant select on ${qualified(table)} to ${missing.join(", ")};`,
+        target: qualified(table),
+        object: tableObject(table),
+      },
+    ];
+  });
+}
+
 export const DEFAULT_PRIVILEGE_RULES: readonly Rule[] = [
   {
     code: "BS118",
@@ -223,6 +277,14 @@ export const DEFAULT_PRIVILEGE_RULES: readonly Rule[] = [
     description:
       "A table, view or function in an exposed schema (`[api] schemas`) that `anon` or `authenticated` reach, while no file in `supabase/schemas` or `supabase/migrations` grants it to them: not by name, not with `grant ... on all ... in schema`, and not through the project's own `alter default privileges`. The access comes from Supabase's default privileges, or from Postgres's default `execute` for `public` on functions. Supabase is moving new objects in `public` to opt-in Data API exposure, so the object stops answering the API on a project or branch created without those defaults. Grant each object explicitly next to its definition. Needs the project's SQL files; trigger functions are skipped.",
     check: defaultPrivilegeFindings,
+  },
+  {
+    code: "BS126",
+    severity: "warning",
+    title: "Policy for a role with no Data API grant",
+    description:
+      "A table in an exposed schema (`[api] schemas`) with row level security and a permissive policy that names `anon` or `authenticated`, while that role holds no table or column privilege on it, directly or through `PUBLIC`. Postgres checks the grant before the policy, so the request fails with a permission error and the policy never runs. Supabase stopped granting new tables in `public` to the API roles by default on 2026-04-28, so a table created without its own grants answers no API request. Grant what the policy allows next to the table. Policies for `public` and denial policies are skipped.",
+    check: ungrantedPolicyFindings,
   },
   // A function authenticated may run that tells a foreign record from a missing one.
   ...RECORD_LEAK_RULES,

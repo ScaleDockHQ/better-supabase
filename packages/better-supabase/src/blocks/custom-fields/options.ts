@@ -32,7 +32,7 @@ export type CustomFieldsSqlOptions = {
    * Normalized layout: the parents a field can be scoped to, as record type to
    * scope type to the column of the record's table that holds the parent's id,
    * for example `{ deal: { pipeline: "pipeline_id" } }`. A field scoped to a
-   * pipeline applies only to the deals of that pipeline (ADR 1326).
+   * pipeline applies only to the deals of that pipeline (ADR 1327).
    */
   readonly scopes?: Readonly<Record<string, Readonly<Record<string, string>>>>;
 };

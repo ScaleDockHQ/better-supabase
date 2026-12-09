@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 
+import type { LiteLayout } from "../support/lite-layouts.ts";
+
 import { filterFirst, filterFlag } from "../../src/sql/list-template.ts";
 import { renderBlocks } from "../../src/sql/render.ts";
-import { liteStack } from "../../src/testing/lite.ts";
+import { liteLayouts } from "../support/lite-layouts.ts";
 
 /** Lite migrates and seeds PGlite in process; booting takes a second or more. */
 const BOOT = { timeout: 60_000 };
@@ -23,30 +25,30 @@ const SERVICE = `perform set_config('request.jwt.claims', '{"role":"service_role
   perform set_config('request.jwt.claim.role', 'service_role', true);
   perform set_config('request.jwt.claim.sub', '', true);`;
 
-async function onPostgres(
-  blocks: readonly string[],
-  check: string,
-): Promise<void> {
+const layoutOf = (blocks: readonly string[]): LiteLayout => {
   const files = renderBlocks(blocks, {});
 
-  await using stack = await liteStack({
-    driver: "pglite",
+  return {
     migrations: [
       ROLES,
       ...files
         .filter((file) => file.kind === "schema")
         .map((file) => file.contents),
     ],
-    seed: [
-      ...files
-        .filter((file) => file.kind === "data")
-        .map((file) => file.contents),
-      check,
-    ],
-  });
+    seed: files
+      .filter((file) => file.kind === "data")
+      .map((file) => file.contents),
+  };
+};
 
-  expect(stack.url).not.toBe("");
-}
+const NO_BLOCKS: readonly string[] = [];
+const INVOICES: readonly string[] = ["invoices"];
+
+// One database per layout for the file; each check is rolled back.
+const db = liteLayouts([layoutOf(NO_BLOCKS), layoutOf(INVOICES)]);
+
+const onPostgres = (blocks: readonly string[], check: string): Promise<void> =>
+  db.run(layoutOf(blocks), check);
 
 describe("an empty list filter on Postgres", BOOT, () => {
   it("reads no first value from an empty list, and the first value from a list or a scalar", async () => {
@@ -64,7 +66,7 @@ describe("an empty list filter on Postgres", BOOT, () => {
 
     await expect(
       onPostgres(
-        [],
+        NO_BLOCKS,
         `do $$
 declare
   v_filters jsonb;
@@ -95,7 +97,7 @@ $$;`,
 
     await expect(
       onPostgres(
-        ["invoices"],
+        INVOICES,
         `do $$
 declare
   v_all jsonb;

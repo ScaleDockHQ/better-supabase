@@ -22,6 +22,6 @@ export const dealListSurface: EntityListSurface = {
     "companyId",
   ],
   search: ["name", "identifier"],
-  // `field.<key>` filters and sorts by a custom field (ADR 1326).
+  // `field.<key>` filters and sorts by a custom field (ADR 1327).
   customFields: true,
 };
