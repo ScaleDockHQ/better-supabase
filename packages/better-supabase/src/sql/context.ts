@@ -39,6 +39,7 @@ import {
   instanceEntityNames,
 } from "./instance-area.ts";
 import { resourcePermissionKey } from "./permission-key.ts";
+import { untracked } from "./pipeline/read-tracking.ts";
 import { resolveNames } from "./resolved-names.ts";
 import { moduleScope } from "./scope.ts";
 import { NOTHING, SERVICE_CALLER } from "./shared.ts";
@@ -105,7 +106,10 @@ export interface BlockSqlTableSpec {
    * option is not that value, so the table stays off until the app turns the
    * option on.
    */
-  readonly omitUnless?: { readonly option: string; readonly value: string };
+  readonly omitUnless?: {
+    readonly option: string;
+    readonly value: string | boolean;
+  };
   /**
    * How the table can be a table the app already has (ADR 0098). Without it the
    * module always creates the table.
@@ -902,6 +906,46 @@ function omitTables(
  * Builds the context for `module`. `namesOf` looks up a module's names, so a
  * module can name another module's tables through `of()`.
  */
+/**
+ * Throws on an option `module` does not declare, or one its option schema
+ * refuses.
+ */
+export function checkOptions(
+  where: string,
+  module: string,
+  names: BlockSqlNames,
+  options: Readonly<Record<string, unknown>>,
+): void {
+  const declared = new Set(names.options);
+
+  for (const key of Object.keys(options)) {
+    if (key === "auditCategory" && !declared.has(key)) {
+      throw new TypeError(
+        `${where}.options.auditCategory was removed: map the module's audit categories in blocks.audit.options.values.category instead`,
+      );
+    }
+
+    if (!declared.has(key)) {
+      throw new TypeError(
+        `${where}.options: unknown option "${key}". Options: ${[...declared].join(", ") || "none"}`,
+      );
+    }
+  }
+
+  const optionsSchema = optionSchemaOf(module);
+
+  if (optionsSchema !== undefined) {
+    const outcome = optionsSchema["~standard"].validate(options);
+
+    if (!(outcome instanceof Promise) && outcome.issues !== undefined) {
+      const [issue] = outcome.issues;
+      throw new TypeError(
+        `${where}.options: ${issue?.message ?? "invalid options"}`,
+      );
+    }
+  }
+}
+
 export function createModuleContext(
   module: string,
   namesOf: (name: string) => BlockSqlNames | undefined,
@@ -983,32 +1027,10 @@ export function createModuleContext(
   checkFormerPermissionKeys(where, module, config.permissions);
   const declared = new Set(names.options);
 
-  for (const key of Object.keys(config.options)) {
-    if (key === "auditCategory" && !declared.has(key)) {
-      throw new TypeError(
-        `${where}.options.auditCategory was removed: map the module's audit categories in blocks.audit.options.values.category instead`,
-      );
-    }
-
-    if (!declared.has(key)) {
-      throw new TypeError(
-        `${where}.options: unknown option "${key}". Options: ${[...declared].join(", ") || "none"}`,
-      );
-    }
-  }
-
-  const optionsSchema = optionSchemaOf(module);
-
-  if (optionsSchema !== undefined) {
-    const outcome = optionsSchema["~standard"].validate(config.options);
-
-    if (!(outcome instanceof Promise) && outcome.issues !== undefined) {
-      const [issue] = outcome.issues;
-      throw new TypeError(
-        `${where}.options: ${issue?.message ?? "invalid options"}`,
-      );
-    }
-  }
+  // A render checks every block's options before it starts (`checkOptions`),
+  // so here the check reads them untracked: tracked, each module that builds
+  // another module's context would depend on every option of that module.
+  checkOptions(where, module, names, untracked(config.options));
 
   const option = (name: string): unknown => {
     if (!declared.has(name)) {

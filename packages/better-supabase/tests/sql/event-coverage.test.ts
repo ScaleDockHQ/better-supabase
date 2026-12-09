@@ -19,6 +19,10 @@ const NOT_LITERAL = [
   "state-machine: status.resumed",
   "state-machine: status.flagged",
   "custom-fields: field_value.viewed",
+  // Recorded only with blocks.imports.options.mappingProfiles.
+  "imports: import_mapping.created",
+  "imports: import_mapping.updated",
+  "imports: import_mapping.deleted",
   "subjects: subject.accessed",
   "calendar: calendar.updated",
   "bookings: booking.rescheduled",

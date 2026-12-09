@@ -1,0 +1,371 @@
+-- better-supabase module: numbering
+-- @bsb-block numbering@1 managed
+-- @bsb-hash sha256:82c6fb07a82665701ef2fc33f0cedae0faf13a27e9782ca60de8427d06dbfae7
+-- Gapless numbers per tenant, entity and period. next_number locks the row in the caller's transaction, and a trigger fills the document column so a separate round trip cannot open a gap.
+-- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
+-- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
+
+-- Gapless numbers. next_number locks the sequence row inside the caller's
+-- transaction, so a rollback releases the number. Clients get a number
+-- only through a trigger: the function is service-only.
+-- large_app.organization_number_sequences is the app's table, and it has every column this block needs.
+alter table "large_app"."organization_number_sequences" enable row level security;
+grant all on "large_app"."organization_number_sequences" to service_role;
+create unique index if not exists number_sequences_series_key on "large_app"."organization_number_sequences" ("tenant_id", "entity", "scope", "period");
+
+create or replace function better_supabase.format_assigned_number(template text, n bigint, at timestamptz)
+returns text
+language plpgsql
+immutable
+security invoker
+set search_path = ''
+as $$
+declare
+  v text := template;
+  width text[];
+begin
+  v := replace(v, '{yyyy}', to_char(at at time zone 'utc', 'YYYY'));
+  v := replace(v, '{yy}', to_char(at at time zone 'utc', 'YY'));
+  v := replace(v, '{mm}', to_char(at at time zone 'utc', 'MM'));
+  v := replace(v, '{dd}', to_char(at at time zone 'utc', 'DD'));
+  while v ~ '\{n:[0-9]+\}' loop
+    width := regexp_match(v, '\{n:([0-9]+)\}');
+    v := regexp_replace(v, '\{n:[0-9]+\}', lpad(n::text, greatest(width[1]::int, length(n::text)), '0'));
+  end loop;
+  return replace(v, '{n}', n::text);
+end;
+$$;
+revoke execute on function better_supabase.format_assigned_number(text, bigint, timestamptz) from public, anon, authenticated;
+grant execute on function better_supabase.format_assigned_number(text, bigint, timestamptz) to service_role;
+
+create or replace function better_supabase.number_at(value timestamptz)
+returns timestamptz
+language sql
+immutable
+set search_path = ''
+as $$ select value $$;
+create or replace function better_supabase.number_at(value timestamp)
+returns timestamptz
+language sql
+immutable
+set search_path = ''
+as $$ select value at time zone 'utc' $$;
+create or replace function better_supabase.number_at(value date)
+returns timestamptz
+language sql
+immutable
+set search_path = ''
+as $$ select value::timestamp at time zone 'utc' $$;
+revoke execute on function better_supabase.number_at(timestamptz) from public, anon, authenticated;
+grant execute on function better_supabase.number_at(timestamptz) to service_role;
+revoke execute on function better_supabase.number_at(timestamp) from public, anon, authenticated;
+grant execute on function better_supabase.number_at(timestamp) to service_role;
+revoke execute on function better_supabase.number_at(date) from public, anon, authenticated;
+grant execute on function better_supabase.number_at(date) to service_role;
+
+create or replace function better_supabase.number_format_period(p_format text, p_at timestamptz)
+returns text
+language sql
+immutable
+set search_path = ''
+as $$
+  select case
+    when p_format ~ '\{yy(yy)?\}' and p_format ~ '\{mm\}' then to_char(p_at at time zone 'utc', 'YYYY-MM')
+    when p_format ~ '\{yy(yy)?\}' then to_char(p_at at time zone 'utc', 'YYYY')
+    else ''
+  end
+$$;
+revoke execute on function better_supabase.number_format_period(text, timestamptz) from public, anon, authenticated;
+grant execute on function better_supabase.number_format_period(text, timestamptz) to service_role;
+
+create or replace function better_supabase.number_period_kind(p_period text, p_format text)
+returns text
+language sql
+immutable
+set search_path = ''
+as $$
+  select case
+    when p_period <> 'format' then p_period
+    when p_format ~ '\{yy(yy)?\}' and p_format ~ '\{mm\}' then 'month'
+    when p_format ~ '\{yy(yy)?\}' then 'year'
+    else 'none'
+  end
+$$;
+revoke execute on function better_supabase.number_period_kind(text, text) from public, anon, authenticated;
+grant execute on function better_supabase.number_period_kind(text, text) to service_role;
+
+create or replace function better_supabase.number_format_pattern(p_format text)
+returns text
+language sql
+immutable
+set search_path = ''
+as $$
+  select '^' || replace(replace(replace(
+    regexp_replace(
+      regexp_replace(
+        replace(replace(replace(replace(p_format, '{yyyy}', chr(1)), '{yy}', chr(2)), '{mm}', chr(2)), '{dd}', chr(2)),
+        '\{n(:[0-9]+)?\}', chr(3), 'g'),
+      '([^[:alnum:]\x01-\x03])', '\\\1', 'g'),
+    chr(1), '[0-9]{4}'), chr(2), '[0-9]{2}'), chr(3), '([0-9]+)') || '$'
+$$;
+revoke execute on function better_supabase.number_format_pattern(text) from public, anon, authenticated;
+grant execute on function better_supabase.number_format_pattern(text) to service_role;
+
+-- PostgreSQL refuses CREATE OR REPLACE when an argument is renamed.
+
+create or replace function "better_supabase"."next_number"(tenant uuid, p_entity text, at timestamptz default now(), p_scope text default '')
+returns bigint
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_period text;
+  v_n bigint;
+begin
+  if not ((large_app.authz_actor_may_write())) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  v_period := '';
+  if v_period is null then
+    raise exception 'unknown number sequence' using errcode = '22023', hint = 'NUMBER_ENTITY_UNKNOWN';
+  end if;
+  declare
+    v_hook regprocedure := to_regprocedure('"public"."before_number_assign"(uuid, text, text)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid, $2::text, $3::text)', v_hook::oid::regproc)
+        using next_number.tenant, p_entity, v_period;
+    end if;
+  end;
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(next_number.tenant::text || ':' || p_entity || ':' || coalesce(p_scope, '') || ':' || v_period, 0));
+  insert into "large_app"."organization_number_sequences" ("tenant_id", "entity", "scope", "period", "last_number")
+  values (next_number.tenant, better_supabase.as_column_type(p_entity, (null::"large_app"."organization_number_sequences")."entity"), coalesce(p_scope, ''), v_period, 1)
+  on conflict ("tenant_id", "entity", "scope", "period")
+  do update set "last_number" = "large_app"."organization_number_sequences"."last_number" + 1, "updated_at" = now()
+  returning "last_number" into v_n;
+  perform "better_supabase".emit_event('number.assigned', jsonb_build_object('organizationId', next_number.tenant, 'entity', p_entity, 'period', v_period, 'number', v_n), 'number-sequences/' || p_entity, (next_number.tenant)::text, null, 'domain');
+  perform better_supabase.audit_event(
+    event_type => 'number.assigned',
+    category => 'data',
+    target_type => 'number_sequence',
+    record_id => p_entity,
+    summary => 'assigned ' || v_n::text,
+    tenant => (next_number.tenant)::uuid,
+    metadata => jsonb_build_object('organizationId', next_number.tenant, 'entity', p_entity, 'period', v_period, 'number', v_n)
+  );
+  declare
+    v_hook regprocedure := to_regprocedure('"public"."after_number_assign"(uuid, text, bigint)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid, $2::text, $3::bigint)', v_hook::oid::regproc)
+        using next_number.tenant, p_entity, v_n;
+    end if;
+  end;
+  return v_n;
+end;
+$$;
+revoke execute on function "better_supabase"."next_number"(uuid, text, timestamptz, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."next_number"(uuid, text, timestamptz, text) to service_role;
+
+-- The series scope of a legal entity: the empty text for the default entity.
+create or replace function "better_supabase"."number_scope"(p_tenant uuid, p_legal_entity uuid)
+returns text
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if p_legal_entity is null then
+    return '';
+  end if;
+  return p_legal_entity::text;
+end;
+$$;
+revoke execute on function "better_supabase"."number_scope"(uuid, uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."number_scope"(uuid, uuid) to service_role;
+
+-- Takes a historical number as is. Only an import (better_supabase.import_run()
+-- is set) may do it; anything else gets NUMBER_FIXED_FORBIDDEN. Raises the
+-- counter of the entity, scope and period to the number when it matches the
+-- current format and returns the number's sequence part. A number in another
+-- format is kept: it returns the digits it ends with and sync_number_sequences
+-- lists it.
+create or replace function "better_supabase"."register_fixed_number"(p_tenant uuid, p_entity text, p_number text, p_at timestamptz default now(), p_scope text default '')
+returns bigint
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_format text;
+  v_period text;
+  v_parts text[];
+  v_n bigint;
+begin
+  if better_supabase.import_run() is null then
+    raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
+  end if;
+  if nullif(btrim(p_number), '') is null or length(p_number) > 200 then
+    raise exception 'a fixed number is 1 to 200 characters' using errcode = '22023', hint = 'NUMBER_FIXED_INVALID';
+  end if;
+  v_format := null;
+  v_period := '';
+  if v_format is null or v_period is null then
+    raise exception 'unknown number sequence' using errcode = '22023', hint = 'NUMBER_ENTITY_UNKNOWN';
+  end if;
+  v_parts := regexp_match(p_number, better_supabase.number_format_pattern(v_format));
+  if v_parts is null or v_parts[1] is null or length(v_parts[1]) > 18 then
+    return case
+      when p_number ~ '[0-9]{1,18}$' then substring(p_number from '([0-9]{1,18})$')::bigint
+      else 0
+    end;
+  end if;
+  v_n := v_parts[1]::bigint;
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_tenant::text || ':' || p_entity || ':' || coalesce(p_scope, '') || ':' || v_period, 0));
+  insert into "large_app"."organization_number_sequences" ("tenant_id", "entity", "scope", "period", "last_number")
+  values (p_tenant, better_supabase.as_column_type(p_entity, (null::"large_app"."organization_number_sequences")."entity"), coalesce(p_scope, ''), v_period, v_n)
+  on conflict ("tenant_id", "entity", "scope", "period")
+  do update set "last_number" = greatest("large_app"."organization_number_sequences"."last_number", excluded."last_number"), "updated_at" = now();
+  return v_n;
+end;
+$$;
+revoke execute on function "better_supabase"."register_fixed_number"(uuid, text, text, timestamptz, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."register_fixed_number"(uuid, text, text, timestamptz, text) to service_role;
+
+-- Names the number the next document of an entity takes, for the entities
+-- that have no argument for it (quotes, orders, cases and the rest). Import
+-- mode only; the creating function uses the number once and clears it.
+-- p_on_taken 'next_free' lets a creating function that knows its table take
+-- the next number when the fixed one is taken, and note the fixed number in
+-- better_supabase.number_reassigned; 'fail' (the default) keeps the error.
+
+create or replace function "better_supabase"."set_fixed_number"(p_entity text, p_number text, p_on_taken text default 'fail')
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if better_supabase.import_run() is null then
+    raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
+  end if;
+  if nullif(btrim(p_entity), '') is null or nullif(btrim(p_number), '') is null then
+    raise exception 'name the entity and its number' using errcode = '22023', hint = 'NUMBER_FIXED_INVALID';
+  end if;
+  if coalesce(p_on_taken, 'fail') not in ('fail', 'next_free') then
+    raise exception 'p_on_taken is fail or next_free' using errcode = '22023', hint = 'NUMBER_FIXED_INVALID';
+  end if;
+  perform set_config('better_supabase.fixed_number', p_entity || chr(31) || p_number || chr(31) || coalesce(p_on_taken, 'fail'), true);
+end;
+$$;
+revoke execute on function "better_supabase"."set_fixed_number"(text, text, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."set_fixed_number"(text, text, text) to service_role;
+
+create or replace function "better_supabase"."number_format"(p_tenant uuid, p_entity text)
+returns text
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_format text;
+begin
+  v_format := null;
+  return v_format;
+end;
+$$;
+revoke execute on function "better_supabase"."number_format"(uuid, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."number_format"(uuid, text) to service_role;
+
+create or replace function "better_supabase"."number_period"(p_tenant uuid, p_entity text)
+returns text
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_period text;
+begin
+  v_period := null;
+  if v_period is not null and v_period not in ('none', 'year', 'month', 'format') then
+    raise exception 'the tenant''s number period must be none, year, month or format' using errcode = '22023', hint = 'NUMBER_PERIOD_INVALID';
+  end if;
+  return v_period;
+end;
+$$;
+revoke execute on function "better_supabase"."number_period"(uuid, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."number_period"(uuid, text) to service_role;
+create or replace function "better_supabase"."preview_number"(p_tenant uuid, p_entity text, p_at timestamptz default now(), p_scope text default '')
+returns text
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_format text;
+  v_period text;
+  v_last bigint;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', p_tenant, 'numbering.assign'), false)) then
+    raise exception 'not allowed to number documents in this tenant' using errcode = '42501', hint = 'NUMBER_FORBIDDEN';
+  end if;
+  v_format := '{n}';
+  v_period := '';
+  if v_format is null or v_period is null then
+    raise exception 'unknown number sequence' using errcode = '22023', hint = 'NUMBER_ENTITY_UNKNOWN';
+  end if;
+  select s."last_number" into v_last
+  from "large_app"."organization_number_sequences" s
+  where s."tenant_id" = p_tenant
+    and s."entity" = better_supabase.as_column_type(p_entity, (null::"large_app"."organization_number_sequences")."entity")
+    and s."scope" = coalesce(p_scope, '')
+    and s."period" = v_period;
+  return better_supabase.format_assigned_number(v_format, coalesce(v_last, 0) + 1, p_at);
+end;
+$$;
+revoke execute on function "better_supabase"."preview_number"(uuid, text, timestamptz, text) from public, anon;
+grant execute on function "better_supabase"."preview_number"(uuid, text, timestamptz, text) to authenticated, service_role;
+
+-- Raises each sequence to the highest number its table already holds, per
+-- tenant, scope (legal entity) and period, for rows numbered outside
+-- next_number: seeds, imports and restores. A null tenant, entity or scope
+-- syncs every one. Returns { synced, mismatched }: the numbers that don't
+-- match the current format are listed (and added to the import run as
+-- warnings), never rejected.
+
+create or replace function "better_supabase"."sync_number_sequences"(p_tenant uuid default null, p_entity text default null, p_scope text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_rows integer := 0;
+  v_count integer;
+  v_bad jsonb := '[]'::jsonb;
+begin
+  if not ((large_app.authz_actor_may_write())) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if p_entity is not null and not (false) then
+    raise exception 'no numbered table for this sequence' using errcode = '22023', hint = 'NUMBER_ENTITY_UNKNOWN';
+  end if;
+
+  if better_supabase.import_run() is not null and jsonb_array_length(v_bad) > 0 then
+    update "large_app"."import_runs" r
+    set "errors" = r."errors" || (
+      select jsonb_agg(jsonb_build_object('entity', b ->> 'entity', 'key', b ->> 'number', 'code', 'NUMBER_FORMAT_MISMATCH', 'severity', 'warning', 'message', 'the number does not match the current format of ' || (b ->> 'entity')))
+      from jsonb_array_elements(v_bad) b
+    )
+    where r."id" = better_supabase.import_run();
+  end if;
+  return jsonb_build_object('synced', v_rows, 'mismatched', v_bad);
+end;
+$$;
+revoke execute on function "better_supabase"."sync_number_sequences"(uuid, text, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."sync_number_sequences"(uuid, text, text) to service_role;

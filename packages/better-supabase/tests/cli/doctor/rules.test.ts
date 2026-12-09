@@ -2926,7 +2926,7 @@ describe("attachments subject on block-wide keys (BS345)", () => {
 
   it("passes provider membership helpers, a wider or branch and a table no client inserts into", async () => {
     const provider =
-      "(organization_id IN ( SELECT centrakit.authz_organization_member_ids() AS authz_organization_member_ids))";
+      "(organization_id IN ( SELECT large_app.authz_organization_member_ids() AS authz_organization_member_ids))";
 
     const wider = `(${provider} OR (id IN ( SELECT pm.note_id FROM project_members pm WHERE (pm.user_id = ( SELECT auth.uid() AS uid)))))`;
 
@@ -3267,7 +3267,7 @@ describe("block policy widens an app table's access (BS347)", () => {
 
   it("passes a block condition that adds an and operand to the app's", async () => {
     const mayWrite =
-      "( SELECT centrakit.authz_actor_may_write() AS authz_actor_may_write)";
+      "( SELECT large_app.authz_actor_may_write() AS authz_actor_may_write)";
 
     const run347 = (block: string) =>
       run(

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  forgettingNewTexts,
   codeStatementsOf,
   primeCodeStatements,
   primeStatements,
@@ -82,5 +83,24 @@ describe("statementsOf", () => {
 
   it("splits after an unclosed parenthesis so later statements stay", async () => {
     expect(await split("select (1;\nselect 2;")).toHaveLength(2);
+  });
+});
+
+describe("forgettingNewTexts", () => {
+  it("forgets the texts read inside it and keeps the ones read before", async () => {
+    const before = "select 1 as kept_before;";
+    const inside = "select 2 as forgotten_after;";
+
+    await primeStatements([before]);
+
+    const read = await forgettingNewTexts(async () => {
+      await primeStatements([inside, before]);
+
+      return statementsOf(inside).length;
+    });
+
+    expect(read).toBe(1);
+    expect(statementsOf(before)).toHaveLength(1);
+    expect(() => statementsOf(inside)).toThrow("has not split this text yet");
   });
 });

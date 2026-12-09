@@ -7,8 +7,8 @@
 
 A cached read that needs a tenant and a permission repeated the same ladder:
 resolve the tenant record, check the session, check membership, check the
-permission, and return `null` at each step. CentraKit has 453 of those `null`
-checks, and the example app copies a `Loaded` and `settle` pair into 25 files.
+permission, and return `null` at each step. An adopting app repeats those `null`
+checks many times, and the example app copies a `Loaded` and `settle` pair into 25 files.
 
 ## Decision
 

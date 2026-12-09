@@ -24,7 +24,7 @@ A table the app owns keeps its `null` entries. There the block adds a missing
 optional column with `add column if not exists`, so the entry says "do not add
 it" and the catalog does not imply it. Turning that default around (the block
 never adds a column to the app's table) is a separate change: it would remove
-`install_field_pack` and most of the notifications module from CentraKit until
+`install_field_pack` and most of the notifications module from an adopting app until
 its files add the columns, so it needs its own migration path.
 
 A config the view context can't validate alone (a provider option) leaves its
@@ -33,7 +33,7 @@ block to the full render.
 ## Alternatives considered
 
 Inferring the feature off for every table the app owns follows the plan's
-"a missing column turns its feature off", and it was tried: the CentraKit
+"a missing column turns its feature off", and it was tried: the large app
 fixture lost 460 lines of module SQL for columns the block used to add. That
 change waits for the codemod that writes those columns into app files.
 

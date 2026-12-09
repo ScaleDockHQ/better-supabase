@@ -5,7 +5,7 @@
 
 ## Context
 
-CentraKit keeps a shell script that squashes its migrations (it calls `sql data`, which no longer
+An adopting app kept a shell script that squashes its migrations (it calls `sql data`, which no longer
 exists), a wrapper that renames the variables `dev env` writes, a PostgREST fake of its own, a
 test user that signs in through Auth and two pgTAP helpers. The second audit listed all five.
 

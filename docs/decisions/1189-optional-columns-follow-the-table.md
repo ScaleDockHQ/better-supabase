@@ -8,7 +8,7 @@
 A block over a table the app owns used to learn which optional features to turn
 on from the config. `blocks.leave.columns.requests.startPart` was a switch, not
 a rename: mapping it to its own default name (`start_part`) turned the parts of
-the day on. About 90 CentraKit entries are such identities, and every `null`
+the day on. Many entries in a large adopter's config are such identities, and every `null`
 for a column the table lacks restated what the render already did. ADR 0580
 made `ctx.has` consult the columns the app's files declare, but the leave
 module and a dozen others still read `ctx.config.columns` directly.
@@ -38,7 +38,7 @@ The table decides, and the config only renames.
 ## Alternatives considered
 
 - Convert every module at once: each switch has its own default and tests, and
-  the leave module covers the CentraKit entries that matter. The list keeps the
+  the leave module covers the adopter entries that matter. The list keeps the
   rest visible.
 - Refuse a column entry on a block's own table: the old leave errors did, but a
   harmless entry is better pruned than refused.

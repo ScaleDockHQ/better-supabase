@@ -30,7 +30,7 @@ can be closed and states, with measurements, why the remainder stays open.
 - `tests/types/perf` measures a server program (`createServer` over the generated
   schema, a context per request, 40 tables read through `ctx.db`) next to the client
   program. Default profile, TypeScript 7: 38,842 instantiations and 17,036 types.
-  CentraKit profile: 42,966 and 23,288. Both have a baseline with the 10% gate.
+  composite profile: 42,966 and 23,288. Both have a baseline with the 10% gate.
 
 ### Not done, with the reason
 

@@ -18,7 +18,7 @@ open, and the plan names several items without saying where they live.
   user) and the company columns `legal_name`, `registration_id` and `phone`.
   All are optional columns an app can map to null. The plan says "person modes"
   and "company fields"; the simplest reading is one mode column and the three
-  fields a CentraKit company table added.
+  fields an adopter's company table added.
 - Lines of a document (quote lines, so quote versions too): `periods` may be
   null for a subscription line with no end, `unit` says what a unit is (the
   plan's "rate units"), and `discount_kind` (`percentage` or `fixed`) is the

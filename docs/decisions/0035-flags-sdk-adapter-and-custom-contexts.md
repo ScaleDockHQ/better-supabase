@@ -12,7 +12,7 @@ OpenFeature provider with the same rules, so an adapter only has to put the
 SDK's `Adapter` contract over that provider.
 
 Apps also need to target flags by something other than a tenant or a user.
-A white-label product such as Centrakit serves several brands, and wants a
+A white-label product serves several brands, and wants a
 flag on for one brand. better-supabase has no brand concept; brands live in
 the app.
 
@@ -39,7 +39,7 @@ TypeScript evaluator mirrors it. Flags also gain `description` and
 
 ## Alternatives considered
 
-A first-class `brands` table would fit Centrakit and nobody else, and every
+A first-class `brands` table would fit one white-label app and nobody else, and every
 other dimension (region, channel, partner) would need its own. Tenant
 parents (an organization hierarchy) are a different feature: memberships,
 billing and settings inherit down the tree. They need their own ADR, and a

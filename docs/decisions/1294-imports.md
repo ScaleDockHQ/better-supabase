@@ -154,6 +154,15 @@ docs cite them. The ledger below says what each number decided.
   `fail_import_pull`, `due_import_pulls` and `import_hashes` (the stored hash
   of up to 1,000 keys) come with it. A claim whose lease ran out is taken over
   by the next claim, so no housekeeping job is needed.
+- `options.mappingProfiles: true` adds `import_mappings`, one row per tenant
+  and source with the mapping a user confirmed and a `version` that rises on
+  each save. `get_import_mapping`, `save_import_mapping` and
+  `delete_import_mapping` check `imports.manage` for the named tenant before
+  any lookup, so a caller without it gets `IMPORT_FORBIDDEN` for a stored and
+  a missing mapping alike. A save or delete at another version is
+  `IMPORT_MAPPING_CHANGED` (409). Each one records `import_mapping.*` with a
+  `configuration` audit entry, the audit module's row trigger covers the table
+  when `blockTables` is `all`, and the rows go with a tenant export and purge.
 
 ### Triggers during an import: audit, search, document freeze, numbering
 
@@ -195,8 +204,38 @@ docs cite them. The ledger below says what each number decided.
 - A quote or invoice whose number is taken fails by default. With
   `data.onTaken: 'next_free'` the import issues the next free number and
   warns `IMPORT_NUMBER_REASSIGNED`; any other value is
-  `IMPORT_ITEM_INVALID`. Orders and other numbered entities still fail
+  `IMPORT_ITEM_INVALID`
   ([0432](archive/0432-imports-reissue-a-taken-number-on-request.md)).
+  `set_fixed_number(entity, number, 'next_free')` does the same for an
+  entity that counts its own numbers without a numbering sequence (work
+  items, cases, deals and the rest of `assignNumberSql`'s callers): a taken
+  number falls back to the next one, the replaced number goes to
+  `better_supabase.number_reassigned`, and `import_apply_batch` turns it into
+  the item warning. An entity with a numbering sequence and orders still
+  fail, because a sequence number may repeat across periods.
+- `list_import_source_runs` checks the permission that lists a tenant's
+  runs, like `list_import_runs`.
+- The functions that load a run by id (`get_import_run`, `cancel_import_run`,
+  `list_import_issues`, `list_import_conflicts`, `list_import_diff`) share one
+  `recordGuard`: outside the run's organization the answer is
+  `IMPORT_NOT_FOUND`, as for a missing run; a member without `imports.manage`
+  gets `IMPORT_FORBIDDEN`.
+- The batch resolves `refs` with the item's scope and the primary role, as
+  `import_resolve` does: the record of the item's own scope first, then of a
+  scope the run's `scopeAliases` allows. It matched any scope and role before,
+  so a key that exists in two scopes linked to either.
+- The `open_item` target builds its one balance line itself, so
+  `invoices.options.openItemLine` (`{ description?, fields? }`, the shape of
+  `depositLine`) sets the line's description and the columns the app adds to
+  the line table. It is the only import target that builds its own line;
+  `invoice`, `quote` and `order` items carry their lines.
+- A write result with `unchanged: true` on its primary subject counts the item
+  as unchanged; the import record still takes the new hash and run and loses
+  its went-missing mark. A changed `accounting_entry` item whose entry is
+  posted uses it: the entry stays as it is, with the warning
+  `IMPORT_ENTRY_POSTED`. A draft entry is still replaced.
+- The batch target's "one result per item" refusal carries the hint
+  `IMPORT_ITEM_INVALID`, like the other item errors.
 
 ### Import targets and built-in entities
 
