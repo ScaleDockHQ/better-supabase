@@ -903,6 +903,43 @@ create policy "notes read" on public.tags for select using (false);`);
     expect(await run(withUsing(IN_FORM, false), "BS247")).toEqual([]);
   });
 
+  describe("a negated set test (BS246)", () => {
+    const CALL =
+      "SELECT better_supabase.tenant_ids_with('notes.read'::text) AS tenant_ids_with";
+
+    const withUsing = (using: string) =>
+      context(
+        snapshot((tables) => {
+          table(tables, "notes").policies = [policy({ using })];
+        }),
+      );
+
+    it.each([
+      // Postgres stores `col not in (select ...)` in this form.
+      `(NOT (organization_id IN ( ${CALL})))`,
+      `NOT (organization_id IN (${CALL}))`,
+      `(organization_id <> ALL (ARRAY( ${CALL})))`,
+      `(NOT ((owner_id = auth.uid()) AND (organization_id IN ( ${CALL}))))`,
+      `(NOT organization_id IN ( ${CALL}))`,
+    ])("is not reported: %s", async (using) => {
+      expect(await run(withUsing(using), "BS246")).toEqual([]);
+    });
+
+    it.each([
+      `(organization_id IN ( ${CALL}))`,
+      `((deleted_at IS NOT NULL) OR (organization_id IN ( ${CALL})))`,
+      `((NOT archived) AND (organization_id IN ( ${CALL})))`,
+      `((NOT (archived)) OR (organization_id IN ( ${CALL})))`,
+    ])("still reports the positive form: %s", async (using) => {
+      expect(await run(withUsing(using), "BS246")).toMatchObject([
+        {
+          target: "public.notes.notes_extra.organization_id",
+          message: expect.stringContaining("organization_id = any(array("),
+        },
+      ]);
+    });
+  });
+
   it("reports user_metadata in the policy text unless splinter does (BS114)", async () => {
     const snap = snapshot((tables) => {
       table(tables, "notes").policies = [

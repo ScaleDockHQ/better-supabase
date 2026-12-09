@@ -37,6 +37,90 @@ const ARRAY_MEMBERSHIP = new RegExp(
 /** Words that can stand before `in` and are not a column. */
 const NOT_A_COLUMN = new Set(["not", "and", "or", "when", "then", "else"]);
 
+const NOT_WORD = /\bnot\b/gi;
+
+/** Where the group that opens at `open` closes, or the end of `text`. */
+function groupEnd(text: string, open: number): number {
+  let depth = 0;
+
+  for (let at = open; at < text.length; at += 1) {
+    const char = text[at];
+
+    if (char === "'") {
+      at = text.indexOf("'", at + 1);
+
+      if (at === -1) {
+        return text.length;
+      }
+    } else if (char === "(") {
+      depth += 1;
+    } else if (char === ")") {
+      depth -= 1;
+
+      if (depth === 0) {
+        return at;
+      }
+    }
+  }
+
+  return text.length;
+}
+
+/**
+ * Where the operand of a `not` that ends at `from` stops: its parenthesized
+ * group, or, for a bare operand, the next `and`, `or` or closing parenthesis at
+ * its own depth (`not` binds looser than `in`).
+ */
+function notScope(text: string, from: number): number {
+  const rest = text.slice(from);
+  const lead = rest.length - rest.trimStart().length;
+
+  if (rest[lead] === "(") {
+    return groupEnd(text, from + lead);
+  }
+
+  let depth = 0;
+
+  for (let at = from; at < text.length; at += 1) {
+    const char = text[at];
+
+    if (char === "(") {
+      depth += 1;
+    } else if (char === ")") {
+      if (depth === 0) {
+        return at;
+      }
+
+      depth -= 1;
+    } else if (
+      depth === 0 &&
+      /^(?:and|or)\b/i.test(text.slice(at)) &&
+      /\W/.test(text[at - 1] ?? " ")
+    ) {
+      return at;
+    }
+  }
+
+  return text.length;
+}
+
+/**
+ * Whether the test at `index` sits under a `not`, as Postgres stores `col not
+ * in (...)`: `(NOT (col IN (...)))`. A negated test reads every row in either
+ * form, and the array rewrite would not help it.
+ */
+function negated(text: string, index: number): boolean {
+  for (const match of text.slice(0, index).matchAll(NOT_WORD)) {
+    const after = match.index + match[0].length;
+
+    if (index < notScope(text, after)) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
 /** One `col in (select fn(...))` found in a policy expression. */
 export interface SetMembership {
   /** The column, as written. */
@@ -52,13 +136,17 @@ export interface SetMembership {
 /**
  * Each `col in (select fn(...))` in `expression` whose sub-select is a single
  * function call. A sub-select with `from`, a cast or a `where` is left out: the
- * rewrite would not keep its meaning.
+ * rewrite would not keep its meaning. A test under a `not` is left out too: no
+ * index narrows a negated set test in either form.
  */
 export function setMemberships(expression: string): SetMembership[] {
   return [...expression.matchAll(SET_MEMBERSHIP)].flatMap((match) => {
     const column = match[1]!;
 
-    if (NOT_A_COLUMN.has(column.toLowerCase())) {
+    if (
+      NOT_A_COLUMN.has(column.toLowerCase()) ||
+      negated(expression, match.index)
+    ) {
       return [];
     }
 
@@ -88,8 +176,8 @@ export function arrayMemberships(expression: string): SetMembership[] {
 export function indexFriendlyPolicy(expression: string): string {
   return expression.replaceAll(
     SET_MEMBERSHIP,
-    (found, column: string, call: string) =>
-      NOT_A_COLUMN.has(column.toLowerCase())
+    (found, column: string, call: string, offset: number) =>
+      NOT_A_COLUMN.has(column.toLowerCase()) || negated(expression, offset)
         ? found
         : `${column} = any(array(select ${call}))`,
   );
