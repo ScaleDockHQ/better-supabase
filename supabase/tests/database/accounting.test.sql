@@ -143,9 +143,9 @@ select throws_ok(
     $$select better_supabase.upsert_accounting_entry(%L::uuid, '2026-04-01', '[{"accountCode":"1200","debit":"1"},{"accountCode":"4000","credit":"1"}]')$$,
     current_setting('test.journal')
   ),
-  '42501',
-  null,
-  'a member without accounting.write can''t save entries'
+  'P0002',
+  'journal not found',
+  'a member who can''t read accounting gets the journal as missing'
 );
 
 select set_config(
