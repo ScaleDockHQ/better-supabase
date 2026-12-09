@@ -1467,6 +1467,7 @@
       "packages/better-supabase/tests/sql/credential-columns.test.ts": 10599,
       "packages/better-supabase/tests/sql/data-files.test.ts": 18998,
       "packages/better-supabase/tests/sql/declared-defaults.test.ts": 95,
+      "packages/better-supabase/tests/sql/default-writers.test.ts": 10830,
       "packages/better-supabase/tests/sql/discounts-counts-adopted.test.ts": 3770,
       "packages/better-supabase/tests/sql/docs-drift.test.ts": 7511,
       "packages/better-supabase/tests/sql/duplicate-objects.test.ts": 1306,
@@ -2470,7 +2471,7 @@
       "tests/validation-centrakit/src/stats-parity.test.ts": 2697,
       "tests/validation-centrakit/src/subject-scope.test.ts": 1773,
       "tests/validation-centrakit/src/support-audit.test.ts": 2632,
-      "tests/validation-centrakit/src/sync-check.test.ts": 41922,
+      "tests/validation-centrakit/src/sync-check.test.ts": 32073,
       "tests/validation-crm/src/adopt.test.ts": 13171,
       "tests/validation-crm/src/customer-detail.test.ts": 628,
       "tests/validation-crm/src/customers.live.test.ts": 452,
@@ -2510,7 +2511,6 @@
       "tests/eve-world/tests/encryption.test.ts > run data on the Supabase World > keeps the canary out of every workflow table when a key is set": 11417,
       "tests/eve-world/tests/lifecycle.test.ts > a parked hook survives a restart > answers an approval on a second server process": 10044,
       "tests/validation-centrakit/src/sync-check.test.ts > doctor on the installed fixture > reports only findings about CentraKit's own schema and config": 28939,
-      "tests/validation-centrakit/src/sync-check.test.ts > the committed module files > are what upgrade writes for the config and the provider snapshot": 10523,
       "tests/validation-declarative/src/doctor.test.ts > doctor on the declarative fixture > has no ownership or coverage finding on the committed app": 8043,
       "tests/validation-presets/src/presets.test.ts > installing a named preset > everything applies as one migration": 8739
     }
