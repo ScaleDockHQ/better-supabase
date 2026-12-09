@@ -15,7 +15,10 @@ interface Call {
   readonly args: Readonly<Record<string, unknown>>;
 }
 
-function recorder(results: Record<string, unknown>) {
+function recorder(
+  results: Record<string, unknown>,
+  extra: Partial<Parameters<typeof createBookings>[0]> = {},
+) {
   const calls: Call[] = [];
 
   const transport = {
@@ -30,7 +33,10 @@ function recorder(results: Record<string, unknown>) {
     },
   };
 
-  return { calls, bookings: createBookings({ transport, schema: "app" }) };
+  return {
+    calls,
+    bookings: createBookings({ transport, schema: "app", ...extra }),
+  };
 }
 
 const at = (text: string): Temporal.Instant => Temporal.Instant.from(text);
@@ -696,6 +702,299 @@ describe("bookings client", () => {
     });
 
     expect(result.ok ? undefined : result.error.kind).toBe("exclusion");
+  });
+});
+
+describe("bookings client edge cases", () => {
+  const SERVICE = {
+    id: "s1",
+    name: "Class",
+    duration: "01:00:00",
+    bufferBefore: "00:00:00",
+    bufferAfter: "00:00:00",
+    resourceKinds: null,
+    horizon: "30 days",
+    maxParty: 6,
+    active: true,
+  };
+
+  const RESOURCE = {
+    id: "r1",
+    name: "Arena A",
+    kind: "arena",
+    capacity: 3,
+    tz: "UTC",
+    active: true,
+  };
+
+  it("reads a slot's combined resources and drops undefined customer keys", async () => {
+    const { calls, bookings } = recorder({
+      available_slots: [{ ...SLOT, combinedResourceIds: ["r1", 2] }],
+      join_booking_waitlist: {},
+    });
+
+    const [slot] = await bookings
+      .availableSlots({ serviceId: "s1", range })
+      .orThrow();
+
+    expect(slot?.combinedResourceIds).toEqual(["r1", "2"]);
+
+    await bookings.waitlist.join({
+      serviceId: "s1",
+      startsAt: at(SLOT.startsAt),
+      // SAFETY: a caller may still pass undefined at runtime; the item drops it.
+      customer: { name: "Bo", notes: undefined } as never,
+    });
+
+    expect(calls[1]?.args).toMatchObject({
+      customer: { name: "Bo" },
+      party: 1,
+      resource: null,
+    });
+    expect(calls[1]?.args["customer"]).not.toHaveProperty("notes");
+  });
+
+  it("settles a charge without a reference", async () => {
+    const { calls, bookings } = recorder({ settle_booking_charge: {} });
+
+    await bookings.settleCharge({ chargeId: "c1", status: "waived" });
+
+    expect(calls[0]?.args).toEqual({
+      charge: "c1",
+      to_status: "waived",
+      reference: null,
+    });
+  });
+
+  it("archives and restores a booking", async () => {
+    const { calls, bookings } = recorder({
+      archive_booking: BOOKING,
+      restore_booking: BOOKING,
+    });
+
+    expect((await bookings.archive("b1").orThrow()).id).toBe("b1");
+    expect((await bookings.restore("b1").orThrow()).id).toBe("b1");
+    expect(calls.map((call) => [call.fn, call.args])).toEqual([
+      ["archive_booking", { booking: "b1" }],
+      ["restore_booking", { booking: "b1" }],
+    ]);
+  });
+
+  it("lists a customer's bookings for the tenant", async () => {
+    const { calls, bookings } = recorder(
+      { list_bookings_for_customer: [BOOKING] },
+      { tenant: () => "o1" },
+    );
+
+    const rows = await bookings
+      .forCustomer({ subject: { type: "user", id: "u1" }, limit: 5 })
+      .orThrow();
+
+    expect(rows.map((row) => row.id)).toEqual(["b1"]);
+    expect(calls[0]?.args).toEqual({
+      tenant: "o1",
+      customer: "u1",
+      page_size: 5,
+    });
+  });
+
+  it("builds a booking page, asking for slots only when a service and range are given", async () => {
+    const { calls, bookings } = recorder({
+      list_booking_services: [SERVICE],
+      list_booking_resources: [RESOURCE],
+      available_slots: [SLOT],
+    });
+
+    const bare = await bookings.page({ organizationId: "o1" }).orThrow();
+
+    expect(bare.slots).toEqual([]);
+    expect(bare.services[0]?.id).toBe("s1");
+    expect(bare.resources[0]?.id).toBe("r1");
+    expect(calls.map((call) => call.fn)).not.toContain("available_slots");
+
+    const full = await bookings
+      .page({
+        organizationId: "o1",
+        serviceId: "s1",
+        range,
+        tz: "Europe/Amsterdam",
+        resourceId: "r1",
+      })
+      .orThrow();
+
+    expect(full.slots).toHaveLength(1);
+    expect(calls.find((call) => call.fn === "available_slots")?.args).toEqual({
+      service: "s1",
+      range_start: String(range.from),
+      range_end: String(range.until),
+      tz: "Europe/Amsterdam",
+      resource: "r1",
+      party: 1,
+    });
+  });
+
+  it.each([
+    [
+      "list_booking_services",
+      { list_booking_resources: [], available_slots: [] },
+    ],
+    [
+      "list_booking_resources",
+      { list_booking_services: [], available_slots: [] },
+    ],
+    [
+      "available_slots",
+      { list_booking_services: [], list_booking_resources: [] },
+    ],
+  ])("fails the page when %s fails", async (failing, rest) => {
+    const { bookings } = recorder({
+      ...rest,
+      [failing]: new Error(`${failing} down`),
+    });
+
+    const result = await bookings.page({
+      organizationId: "o1",
+      serviceId: "s1",
+      range,
+    });
+
+    expect(result.ok).toBe(false);
+    expect(!result.ok && result.error.message).toContain(`${failing} down`);
+  });
+
+  it("joins the public waitlist with and without a resource", async () => {
+    const { calls, bookings } = recorder({ public_join_booking_waitlist: {} });
+
+    const input = {
+      token: "tok",
+      startsAt: at(SLOT.startsAt),
+      customer: { name: "Guest", email: "g@example.test" },
+    };
+
+    await bookings.public.joinWaitlist({ ...input, resourceId: "r1" });
+    await bookings.public.joinWaitlist(input);
+
+    expect(calls.map((call) => call.args["resource"])).toEqual(["r1", null]);
+  });
+
+  it("holds and confirms in one public call, and stops when the hold fails", async () => {
+    const token = "a".repeat(48);
+
+    const { calls, bookings } = recorder({
+      public_hold_booking: { ...BOOKING, accessToken: token },
+      public_change_booking: { ...BOOKING, status: "confirmed" },
+    });
+
+    const confirmed = await bookings.public
+      .book({
+        token: "tok",
+        resourceId: "r1",
+        startsAt: at(SLOT.startsAt),
+        customer: { name: "Guest", email: "g@example.test" },
+      })
+      .orThrow();
+
+    expect(confirmed.status).toBe("confirmed");
+    expect(calls[1]?.args).toMatchObject({ to_status: "confirmed" });
+
+    const failing = recorder({ public_hold_booking: new Error("taken") });
+
+    const result = await failing.bookings.public.book({
+      token: "tok",
+      resourceId: "r1",
+      startsAt: at(SLOT.startsAt),
+      customer: { name: "Guest", email: "g@example.test" },
+    });
+
+    expect(result.ok).toBe(false);
+    expect(failing.calls.map((call) => call.fn)).toEqual([
+      "public_hold_booking",
+    ]);
+  });
+
+  it("books the free resource for a slot, or fails when none is free", async () => {
+    const { calls, bookings } = recorder({
+      available_slots: [{ ...SLOT, resourceId: "r9" }],
+      hold_booking: { ...BOOKING, accessToken: "t" },
+    });
+
+    await bookings
+      .book({ serviceId: "s1", startsAt: at(SLOT.startsAt) })
+      .orThrow();
+
+    expect(calls[1]?.args).toMatchObject({ resource: "r9", confirm: true });
+
+    const none = await bookings.book({
+      serviceId: "s1",
+      startsAt: at("2030-03-04T12:00:00Z"),
+    });
+
+    expect(!none.ok && none.error.kind).toBe("not_found");
+
+    const down = await recorder({
+      available_slots: new Error("slots down"),
+    }).bookings.book({ serviceId: "s1", startsAt: at(SLOT.startsAt) });
+
+    expect(!down.ok && down.error.message).toContain("slots down");
+  });
+
+  it("reads the reminder's extra fields, and books a named resource without looking up slots", async () => {
+    const { calls, bookings } = recorder({
+      book_with_reminder: {
+        booking: { ...BOOKING, accessToken: "t".repeat(48) },
+        reminder: { id: "rem1", fields: { channel: "sms" } },
+      },
+      hold_booking: { ...BOOKING, accessToken: "t" },
+    });
+
+    const result = await bookings
+      .holdWithReminder({
+        serviceId: "s1",
+        resourceId: "r1",
+        startsAt: at(SLOT.startsAt),
+        customer: { name: "Bo" },
+        reminder: 30,
+      })
+      .orThrow();
+
+    expect(result.reminder.fields).toEqual({ channel: "sms" });
+
+    await bookings
+      .book({ serviceId: "s1", startsAt: at(SLOT.startsAt), resourceId: "r1" })
+      .orThrow();
+
+    expect(calls.map((call) => call.fn)).toEqual([
+      "book_with_reminder",
+      "hold_booking",
+    ]);
+  });
+
+  it("gives an after hook's error to the logger", async () => {
+    const errors: string[] = [];
+
+    const logger = {
+      debug: () => {},
+      info: () => {},
+      warn: () => {},
+      error: (message: string) => errors.push(message),
+    };
+
+    const { bookings } = recorder(
+      { archive_booking: BOOKING },
+      {
+        logger,
+        hooks: {
+          archive: {
+            after: () => {
+              throw new Error("hook broke");
+            },
+          },
+        },
+      },
+    );
+
+    expect((await bookings.archive("b1").orThrow()).id).toBe("b1");
+    expect(errors).toEqual(["bookings.archive after hook threw"]);
   });
 });
 
