@@ -574,19 +574,21 @@ describe.skipIf(!live)("inventory module in Postgres", () => {
   });
 
   it("lets only permitted members write or read", async () => {
+    // The member can't read the organization's inventory, so its location
+    // answers as one that doesn't exist.
     await session.as(member);
     expect(
       await session.hint(
         "better_supabase.adjust_stock($1, $2, 1, 'receipt', null)",
         [tee, warehouse],
       ),
-    ).toBe("INVENTORY_FORBIDDEN");
+    ).toBe("INVENTORY_LOCATION_NOT_FOUND");
     expect(
       await session.hint(
         "better_supabase.reserve_stock($1, $2, 1, 'cart', 'm1', null)",
         [tee, warehouse],
       ),
-    ).toBe("INVENTORY_FORBIDDEN");
+    ).toBe("INVENTORY_LOCATION_NOT_FOUND");
     await session.asRole(member);
     expect(
       await session.rows("select 1 from better_supabase.stock_levels"),
