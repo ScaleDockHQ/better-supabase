@@ -22,10 +22,9 @@ import {
   variantThreshold,
 } from "./inventory-reorder.ts";
 
-const INVENTORY_FORBIDDEN = fail(
-  "INVENTORY_FORBIDDEN",
-  "not allowed to change this inventory",
-);
+/** A function, so a client bundle that never renders SQL drops the call. */
+const forbidden = (): string =>
+  fail("INVENTORY_FORBIDDEN", "not allowed to change this inventory");
 
 export interface InventoryNames {
   /** The block's scope checks. */
@@ -65,7 +64,7 @@ export function guard(
     scope,
     tenant,
     permission,
-    refused: INVENTORY_FORBIDDEN,
+    refused: forbidden(),
     service: AUTH_ROLE_SERVICE,
   });
 }
@@ -87,7 +86,7 @@ export function recordAccess(
     read: names.read,
     write: permission,
     missing,
-    forbidden: INVENTORY_FORBIDDEN,
+    forbidden: forbidden(),
     service: AUTH_ROLE_SERVICE,
   });
 }
