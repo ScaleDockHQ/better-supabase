@@ -36,6 +36,22 @@ describe("createProfiles", () => {
     ).toBe(true);
   });
 
+  it("reads an organization's member emails", async () => {
+    const profiles = createProfiles({
+      transport: fake({
+        profile_emails: [
+          { userId: "u1", email: "ada@example.com" },
+          { userId: "u2", email: null },
+        ],
+      }),
+    });
+
+    expect(await profiles.memberEmails("org-1").orThrow()).toEqual([
+      { userId: "u1", email: "ada@example.com" },
+      { userId: "u2", email: null },
+    ]);
+  });
+
   it("types, parses and validates the fields the app adds", async () => {
     const calls: unknown[] = [];
 

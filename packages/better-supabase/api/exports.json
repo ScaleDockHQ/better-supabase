@@ -3465,6 +3465,7 @@
       "BlockTransport",
       "BlockTransportMiddleware",
       "Profile",
+      "ProfileEmail",
       "Profiles",
       "ProfilesOptions",
       "RpcClient"

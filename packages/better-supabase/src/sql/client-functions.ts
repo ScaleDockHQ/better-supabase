@@ -232,7 +232,7 @@ const CLIENT_FUNCTIONS: Readonly<Record<string, string>> = {
     "archive_pipeline archive_pipeline_stage get_pipeline list_pipelines page_pipelines pipeline_board pipeline_health pipeline_stats rank_pipeline_stage restore_pipeline restore_pipeline_stage set_pipeline_transitions upsert_pipeline upsert_pipeline_stage",
   posts:
     "archive_post create_post get_post list_posts merge_posts page_post_boards page_posts purge_post restore_post set_post_state update_post upsert_post_board vote_on_post",
-  profiles: "my_profile update_my_profile",
+  profiles: "my_profile profile_emails update_my_profile",
   projects:
     "link_initiative_project page_initiatives page_project_updates save_initiative save_project_update",
   promotions:

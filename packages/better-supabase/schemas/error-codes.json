@@ -4764,6 +4764,10 @@
     "message": "These profile columns are managed by the service"
   },
   {
+    "code": "PROFILE_FORBIDDEN",
+    "message": "Not allowed to read the members"
+  },
+  {
     "code": "PROJECT_NOT_FOUND",
     "message": "project not found"
   },

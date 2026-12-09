@@ -7977,10 +7977,19 @@
               "columnGrants": {
                 "type": "boolean"
               },
+              "emailReadPermission": {
+                "type": "string"
+              },
               "metadata": {},
               "mirrorEmail": {
                 "type": "boolean",
                 "default": true
+              },
+              "privateColumns": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
               },
               "readPolicy": {},
               "reservedUsernames": {

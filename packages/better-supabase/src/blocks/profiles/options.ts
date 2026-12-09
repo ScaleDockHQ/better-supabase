@@ -7,8 +7,20 @@ export type ProfilesSqlOptions = {
   /** Which avatar column authors read: `url` (default) or `path`. */
   readonly avatarSource?: "path" | "url";
   readonly columnGrants?: boolean;
+  /**
+   * A permission key: `profile_emails(organization)` returns the emails of the
+   * organization's members to a caller who holds it there. Pair it with
+   * `privateColumns: ["email"]`.
+   */
+  readonly emailReadPermission?: string;
   readonly metadata?: unknown;
   readonly mirrorEmail?: boolean;
+  /**
+   * Profile columns, such as `email`, that the `authenticated` role can't
+   * select, so other users never read them through the table. The user reads
+   * their own through `my_profile()`. Default none: the whole row is granted.
+   */
+  readonly privateColumns?: readonly string[];
   readonly readPolicy?: unknown;
   readonly reservedUsernames?: readonly string[];
   readonly serviceColumns?: readonly string[];
@@ -25,8 +37,10 @@ export const profilesSqlOptions: BlockOptionsSchema<ProfilesSqlOptions> =
   blockOptions<ProfilesSqlOptions>({
     avatarSource: option.string({ default: "url" }),
     columnGrants: option.boolean(),
+    emailReadPermission: option.string(),
     metadata: option.unknown(),
     mirrorEmail: option.boolean({ default: true }),
+    privateColumns: option.strings(),
     readPolicy: option.unknown(),
     reservedUsernames: option.strings(),
     serviceColumns: option.strings(),
