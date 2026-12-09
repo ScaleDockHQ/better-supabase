@@ -1343,7 +1343,8 @@ fills (`timestamps`, `actor` or `softDelete`) gets one more finding per column,
 at the column's line. The extension refuses a value for that column unless the
 call passes `{ override: true }`, so the type sends every caller into a runtime
 `invalid_request`. Modules from earlier releases have this on insertable views,
-which report no column defaults, and under `stamp: "trigger"`. After `gen`, drop
+which have no column defaults, on actor columns without a default and under
+`stamp: "trigger"`. After `gen`, drop
 the value from the calls that pass it, or pass `{ override: true }` where the
 value is meant.
 

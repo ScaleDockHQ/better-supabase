@@ -776,6 +776,30 @@ describe("buildModel comments", () => {
     ).toEqual({ createdAt: true, updatedAt: true });
   });
 
+  it("leaves an actor column without a default out of Insert", async () => {
+    const required: Edit = (generator) => ({
+      columns: generator.columns.map((column) =>
+        column.table === "customers" &&
+        (column.name === "created_by" || column.name === "updated_by")
+          ? { ...column, default_value: null, is_nullable: false }
+          : column,
+      ),
+    });
+
+    const optional = (built: Awaited<ReturnType<typeof model>>) =>
+      built.tables
+        .find((table) => table.key === "customers")!
+        .columns.filter((column) =>
+          ["created_by", "updated_by"].includes(column.db),
+        )
+        .map((column) => column.optional);
+
+    expect(optional(await model(required))).toEqual([false, false]);
+    expect(
+      optional(await model(required, { blocks: { "created-by": {} } })),
+    ).toEqual([true, true]);
+  });
+
   it("types an encrypted app table column as its configured type", async () => {
     const built = await model(() => ({}), {
       appTables: {

@@ -1,7 +1,7 @@
 import type { ResolvedExtensions } from "../../config/index.ts";
 import type { FindingInput } from "./rules.ts";
 
-import { applyCasing } from "../../casing/index.ts";
+import { applyCasing } from "../gen/model-types.ts";
 
 /** The extension that fills a column, by its flag in the generated `Flags`. */
 const FILLERS = {

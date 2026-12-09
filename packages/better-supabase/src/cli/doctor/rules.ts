@@ -781,7 +781,7 @@ const OWN_RULES: readonly Rule[] = [
     severity: "error",
     title: "Generated code is out of date",
     description:
-      'The generated module no longer matches the database, so types and metadata are wrong. Same check as `gen --check`. A stale module whose Insert type still requires a column a repository extension fills (`timestamps`, `actor`, `softDelete`) gets one more finding per column: the extension refuses the value unless the call passes `{ override: true }`, so the type sends every caller into a runtime `invalid_request`. Modules from earlier releases have that on views, which report no column defaults, and under `stamp: "trigger"`.',
+      'The generated module no longer matches the database, so types and metadata are wrong. Same check as `gen --check`. A stale module whose Insert type still requires a column a repository extension fills (`timestamps`, `actor`, `softDelete`) gets one more finding per column: the extension refuses the value unless the call passes `{ override: true }`, so the type sends every caller into a runtime `invalid_request`. Modules from earlier releases have that on views, which have no column defaults, on actor columns without one and under `stamp: "trigger"`.',
     check: async (context) => {
       const stale: FindingInput[] = [];
 
