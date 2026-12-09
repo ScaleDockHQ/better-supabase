@@ -7,6 +7,7 @@ import {
   listDeclare,
   searchPattern,
 } from "../list-template.ts";
+import { recordGuard } from "../record-guard.ts";
 import {
   activeMembership,
   extraFieldsArg,
@@ -115,6 +116,7 @@ export function qualificationFunctions(ctx: BlockSqlContext): string {
   const permissions = moduleOperations("qualifications");
   const manage = ctx.permission("manage", permissions.manage);
   const grant = ctx.permission("grant", permissions.grant);
+  const read = ctx.permission("read", permissions.read);
   const members = ctx.of("memberships");
   const m = (column: string): string => members.col("memberships", column);
   const attachments = evidenceAttachments(ctx);
@@ -139,6 +141,37 @@ export function qualificationFunctions(ctx: BlockSqlContext): string {
 
   const forbidden = (message: string): string =>
     fail("QUALIFICATION_FORBIDDEN", message);
+
+  // After a lookup by id: a caller who can't see the record gets `missing`,
+  // as for an id that doesn't exist. Types and requirements are seen by
+  // members of their organization and holders of qualifications.read, as
+  // their select policies decide; a holding by its own member and readers.
+  const hide = (
+    tenant: string,
+    missing: string,
+    test: (scope: string) => string = (scope) =>
+      `(${ctx.can("tenant", scope, read)} or ${scope} in (select ${ctx.scope.members()}))`,
+  ): string =>
+    recordGuard({
+      scope: ctx.scope,
+      tenant,
+      read: { test },
+      missing,
+      forbidden: missing,
+      service: SERVICE_CALLER,
+    });
+
+  const requirementNotFound = fail(
+    "QUALIFICATION_REQUIREMENT_NOT_FOUND",
+    "requirement not found",
+    "P0002",
+  );
+
+  const holdingNotFound = fail(
+    "QUALIFICATION_NOT_FOUND",
+    "qualification not found",
+    "P0002",
+  );
 
   const typeInvalid = (message: string): string =>
     fail("QUALIFICATION_TYPE_INVALID", message, "22023");
@@ -409,6 +442,7 @@ begin
   if not found then
     ${typeNotFound}
   end if;
+  ${hide(`v_row.${t("tenant")}`, typeNotFound)}
   if not ${allowed(`v_row.${t("tenant")}`, manage)} then
     ${forbidden("not allowed to manage qualifications")}
   end if;
@@ -439,6 +473,7 @@ begin
   if not found then
     ${typeNotFound}
   end if;
+  ${hide(`v_row.${t("tenant")}`, typeNotFound)}
   if not ${allowed(`v_row.${t("tenant")}`, manage)} then
     ${forbidden("not allowed to manage qualifications")}
   end if;
@@ -529,6 +564,7 @@ begin
   if not found then
     ${typeNotFound}
   end if;
+  ${hide(`v_type.${t("tenant")}`, typeNotFound)}
   if not ${allowed(`v_type.${t("tenant")}`, manage)} then
     ${forbidden("not allowed to manage qualifications")}
   end if;
@@ -561,8 +597,9 @@ declare
 begin
   select * into v_row from ${requirements} x where x.${r("id")} = delete_qualification_requirement.requirement_id;
   if not found then
-    ${fail("QUALIFICATION_REQUIREMENT_NOT_FOUND", "requirement not found", "P0002")}
+    ${requirementNotFound}
   end if;
+  ${hide(`v_row.${r("tenant")}`, requirementNotFound)}
   if not ${allowed(`v_row.${r("tenant")}`, manage)} then
     ${forbidden("not allowed to manage qualifications")}
   end if;
@@ -656,8 +693,9 @@ declare
 begin
   select * into v_row from ${holdings} x where x.${q("id")} = revoke_qualification.qualification_id;
   if not found then
-    ${fail("QUALIFICATION_NOT_FOUND", "qualification not found", "P0002")}
+    ${holdingNotFound}
   end if;
+  ${hide(`v_row.${q("tenant")}`, holdingNotFound, (scope) => `(${ctx.can("tenant", scope, read)} or coalesce(v_row.${q("holderType")} = 'member' and v_row.${q("holderId")} = (select auth.uid())::text, false))`)}
   if not ${allowed(`v_row.${q("tenant")}`, grant)} then
     ${forbidden("not allowed to revoke qualifications")}
   end if;

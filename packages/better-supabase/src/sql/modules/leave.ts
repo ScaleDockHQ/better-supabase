@@ -12,6 +12,7 @@ import {
   searchPattern,
 } from "../list-template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { recordGuard } from "../record-guard.ts";
 import {
   extraFieldsArg,
   extraFieldsJson,
@@ -249,6 +250,28 @@ function build(ctx: BlockSqlContext): string {
     owner.employee
       ? `${fn("leave_is_mine")}(${row}.${q("tenant")}, ${row}.${q("employee")})`
       : `${row}.${q("user")} = auth.uid()`;
+
+  const requestNotFound = fail(
+    "LEAVE_REQUEST_NOT_FOUND",
+    "leave request not found",
+    "P0002",
+  );
+
+  // Runs requestNotFound unless the caller sees request `row` as
+  // leave_requests_read decides: their own (or their report's) request, or the
+  // read permission, which a confidential type narrows to its key holders.
+  const hideRequest = (row: string): string =>
+    recordGuard({
+      scope: ctx.scope,
+      tenant: `${row}.${q("tenant")}`,
+      read: {
+        test: (tenant) =>
+          `(coalesce(${mineRow(row)}, false) or (${ctx.can("tenant", tenant, read)}${leaveConfidentialFilter(ctx, `${row}.${q("type")}`, leaveConfidentialReader(ctx, tenant))}))`,
+      },
+      missing: requestNotFound,
+      forbidden: requestNotFound,
+      service: SERVICE_CALLER,
+    });
 
   // A request's note is the requester's, their manager's and the deciders'
   // to read; another member with the read permission gets null.
@@ -846,7 +869,8 @@ begin
   select * into v_row from ${requests} x where x.${q("id")} = update_leave_request.request_id for update;
   if not found then
     ${fail("LEAVE_REQUEST_NOT_FOUND", "leave request not found", "P0002")}
-  end if;${loadApproval}
+  end if;
+  ${hideRequest("v_row")}${loadApproval}
   v_old := v_row;
   v_manager := ${SERVICE_CALLER} or ${ctx.can("tenant", `v_row.${q("tenant")}`, manage)}${owner.employee ? ` or ${owner.manages(`v_row.${q("tenant")}`, `v_row.${q("employee")}`)}` : ""};
 ${reapproves ? `  v_holder := ${reapproveHolder};\n` : ""}  if not (v_manager${reapproves ? " or v_holder" : ""} or coalesce(${owner.requester("v_row")} = auth.uid(), false)) then
@@ -947,6 +971,7 @@ begin
   if not found then
     ${fail("LEAVE_REQUEST_NOT_FOUND", "leave request not found", "P0002")}
   end if;
+  ${hideRequest("v_old")}
   if not (${SERVICE_CALLER} or ${ctx.can("tenant", `v_old.${q("tenant")}`, manage)}${owner.employee ? ` or ${owner.manages(`v_old.${q("tenant")}`, `v_old.${q("employee")}`)}` : ""}) then
     ${forbidden("approved leave is split by a manager")}
   end if;
@@ -1151,7 +1176,7 @@ end;
 $$;
 ${userGrant(`${fn("upsert_leave_type")}(${idType}, text, text, text, boolean, boolean, numeric, numeric, text, boolean)`)}
 
-${typeArchiveFunctions({ ctx, fail, forbidden, manage, typeJson })}
+${typeArchiveFunctions({ ctx, fail, forbidden, manage, read, request, typeJson })}
 
 create or replace function ${fn("list_leave_types")}(tenant ${idType}, archived boolean default false)
 returns jsonb
@@ -1293,6 +1318,7 @@ begin
   if not found then
     ${fail("LEAVE_REQUEST_NOT_FOUND", "leave request not found", "P0002")}
   end if;
+  ${hideRequest("v_row")}
   v_manager := ${SERVICE_CALLER} or ${ctx.can("tenant", `v_row.${q("tenant")}`, manage)}${owner.employee ? ` or ${owner.manages(`v_row.${q("tenant")}`, `v_row.${q("employee")}`)}` : ""};
   if not (v_manager or coalesce(${owner.requester("v_row")} = auth.uid(), false)) then
     ${forbidden("not allowed to cancel this leave request")}

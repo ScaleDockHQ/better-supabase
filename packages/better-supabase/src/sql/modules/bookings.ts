@@ -10,6 +10,7 @@ import type { Parts } from "./bookings-public.ts";
 import { sqlIdent } from "../../core/template.ts";
 import { guestOr } from "../guest-sql.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { AUTH_ROLE_SERVICE, recordGuard } from "../record-guard.ts";
 import {
   fail,
   lockTable,
@@ -427,8 +428,9 @@ declare
 begin
   select ${r("tenant")} into v_tenant from ${p.resources} where ${r("id")} = set_booking_availability.resource;
   if not found then
-    ${fail("BOOKING_RESOURCE_NOT_FOUND", "resource not found", "P0002")}
+    ${resourceMissing}
   end if;
+  ${seen(p, "v_tenant", resourceMissing)}
   if not ${allowed(p.scope, "v_tenant", p.manage)} then
     ${fail("BOOKING_FORBIDDEN", "not allowed to manage bookings")}
   end if;
@@ -457,8 +459,9 @@ declare
 begin
   select ${r("tenant")} into v_tenant from ${p.resources} where ${r("id")} = create_booking_exception.resource;
   if not found then
-    ${fail("BOOKING_RESOURCE_NOT_FOUND", "resource not found", "P0002")}
+    ${resourceMissing}
   end if;
+  ${seen(p, "v_tenant", resourceMissing)}
   if not ${allowed(p.scope, "v_tenant", p.manage)} then
     ${fail("BOOKING_FORBIDDEN", "not allowed to manage bookings")}
   end if;
@@ -487,6 +490,7 @@ begin
   if not found then
     return false;
   end if;
+  ${seen(p, "v_tenant", "return false;", true)}
   if not ${allowed(p.scope, "v_tenant", p.manage)} then
     ${fail("BOOKING_FORBIDDEN", "not allowed to manage bookings")}
   end if;
@@ -621,11 +625,9 @@ declare
 begin
   select ${s("tenant")} into v_tenant from ${p.services} where ${s("id")} = available_slots.service;
   if not found then
-    ${fail("BOOKING_SERVICE_NOT_FOUND", "service not found", "P0002")}
+    ${serviceMissing}
   end if;
-  if not (${allowed(p.scope, "v_tenant", p.read)} or ${allowed(p.scope, "v_tenant", p.create)}) then
-    ${fail("BOOKING_FORBIDDEN", "not allowed to read bookings")}
-  end if;
+  ${seen(p, "v_tenant", serviceMissing)}
   if available_slots.tz is not null and not exists (select 1 from pg_catalog.pg_timezone_names z where z.name = available_slots.tz) then
     ${fail("BOOKING_TZ_INVALID", "tz must be an IANA time zone", "22023")}
   end if;
@@ -792,8 +794,9 @@ declare
 begin
   select ${s("tenant")} into v_tenant from ${p.services} where ${s("id")} = hold_booking.service;
   if not found then
-    ${fail("BOOKING_SERVICE_NOT_FOUND", "service not found", "P0002")}
+    ${serviceMissing}
   end if;
+  ${seen(p, "v_tenant", serviceMissing)}
   if ${allowed(p.scope, "v_tenant", p.manage)} then
     v_user := coalesce(nullif(v_customer ->> 'userId', '')::uuid, v_user);
   elsif not ${allowed(p.scope, "v_tenant", p.create)} then
@@ -937,6 +940,45 @@ function build(ctx: BlockSqlContext): string {
 
   return `${schemaPreamble(ctx)}
 ${tables(p)}${setup(p)}${slots(p)}${lifecycle(p)}${catalogLists(p)}${customerList(p)}${bookingPages(p)}${publicBooking(p)}${recurringOn(ctx) ? seriesFunctions(p) : ""}${bookWithReminder(ctx)}`;
+}
+
+const resourceMissing = fail(
+  "BOOKING_RESOURCE_NOT_FOUND",
+  "resource not found",
+  "P0002",
+);
+
+const serviceMissing = fail(
+  "BOOKING_SERVICE_NOT_FOUND",
+  "service not found",
+  "P0002",
+);
+
+/**
+ * After a lookup by id: a caller who can't see the record gets `missing`, as
+ * for an id that doesn't exist. Resources and services are seen with
+ * bookings.read or bookings.create, as their select policies decide; exceptions
+ * with bookings.read alone (`readOnly`).
+ */
+function seen(
+  p: Parts,
+  tenant: string,
+  missing: string,
+  readOnly = false,
+): string {
+  return recordGuard({
+    scope: p.scope,
+    tenant,
+    read: {
+      test: (scope) =>
+        readOnly
+          ? p.scope.can(scope, p.read)
+          : `(${p.scope.can(scope, p.read)} or ${p.scope.can(scope, p.create)})`,
+    },
+    missing,
+    forbidden: missing,
+    service: AUTH_ROLE_SERVICE,
+  });
 }
 
 export const BOOKINGS: BlockSqlDefinition = {

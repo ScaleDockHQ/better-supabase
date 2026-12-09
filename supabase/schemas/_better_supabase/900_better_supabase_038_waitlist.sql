@@ -1,6 +1,6 @@
 -- better-supabase module: waitlist
 -- @bsb-block waitlist@1 managed
--- @bsb-hash sha256:0e66ba3cf0cabe1f23d815e5e4c46c8b88fe3edac959e3d13e267bddc30d0f83
+-- @bsb-hash sha256:0571ff19285161c2f545e622a8f82a0278b927d912ae868723a42debe4de0b9d
 -- A waitlist with positions and approvals, and hashed invite codes with a use limit, an expiry and an optional organization and role. waitlist_admit() backs a before-user-created hook that only lets approved addresses or valid codes sign up.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -272,8 +272,10 @@ begin
   if not found then
     return false;
   end if;
+  -- Only an inviter of the code's organization sees its codes; anyone else
+  -- gets the answer of a code that doesn't exist.
   if not ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (select coalesce(better_supabase.is_platform('waitlist.manage'), false))) or (v_tenant is not null and coalesce(better_supabase.can('tenant', v_tenant, 'waitlist.invite'), false))) then
-    raise exception 'You may not revoke this invite code' using errcode = '42501', hint = 'WAITLIST_FORBIDDEN';
+    return false;
   end if;
   update "better_supabase"."invite_codes" x set "revoked_at" = now()
   where x."id" = revoke_invite_code.id and x."revoked_at" is null

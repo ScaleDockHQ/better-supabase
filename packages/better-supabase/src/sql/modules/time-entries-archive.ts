@@ -7,6 +7,8 @@ import { conflict, SERVICE_CALLER, userGrant } from "../shared.ts";
 /** What the archive functions borrow from the module's `build`. */
 export interface EntryArchiveHelpers {
   readonly entryNotFound: string;
+  /** Runs `entryNotFound` unless the caller sees the entry in `v_row`. */
+  readonly hidden: string;
   readonly forbidden: (message: string) => string;
   /** Who may change the entry in `v_row` without a permission of its own. */
   readonly ownerOrManage: string;
@@ -51,6 +53,7 @@ export function archiveSql(
   if not found then
     ${h.entryNotFound}
   end if;
+  ${h.hidden}
   if not (${SERVICE_CALLER} or ${h.ownerOrManage}) then
     ${h.forbidden("not allowed to change this entry")}
   end if;`,
@@ -86,6 +89,7 @@ begin
   if not found then
     ${h.entryNotFound}
   end if;
+  ${h.hidden}
   if not (${SERVICE_CALLER} or ${purgeGuard}) then
     ${h.forbidden("not allowed to purge this entry")}
   end if;

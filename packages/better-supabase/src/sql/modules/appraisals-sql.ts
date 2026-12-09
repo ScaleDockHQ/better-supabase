@@ -1,6 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { recordGuard } from "../record-guard.ts";
 import { fail, SERVICE_CALLER } from "../shared.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 
@@ -33,6 +34,12 @@ export interface AppraisalsSql {
   readonly review: string;
   readonly manage: string;
   readonly allowed: (tenant: string, permission: string) => string;
+  /**
+   * After a lookup by id: runs `missing`, what the function runs for an id that
+   * doesn't exist, unless `seen` holds for the caller or the caller is the
+   * service caller.
+   */
+  readonly hide: (tenant: string, seen: string, missing: string) => string;
   readonly invalid: (message: string) => string;
   readonly forbidden: (message: string) => string;
   readonly state: (message: string) => string;
@@ -86,6 +93,15 @@ export function appraisalsSql(ctx: BlockSqlContext): AppraisalsSql {
     review: ctx.permission("review", OPERATIONS["appraisals.review"]),
     manage: ctx.permission("manage", OPERATIONS["appraisals.manage"]),
     allowed,
+    hide: (tenant, seen, missing) =>
+      recordGuard({
+        scope: ctx.scope,
+        tenant,
+        read: { test: () => seen },
+        missing,
+        forbidden: missing,
+        service: SERVICE_CALLER,
+      }),
     invalid: (message) => fail("APPRAISALS_INVALID", message, "22023"),
     forbidden: (message) => fail("APPRAISALS_FORBIDDEN", message),
     state: (message) => fail("APPRAISALS_STATE", message, "55000"),
