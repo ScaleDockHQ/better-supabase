@@ -4364,6 +4364,9 @@
     "message": "this variant is not for sale"
   },
   {
+    "code": "ORGANIZATION_ATTRIBUTE_UNKNOWN"
+  },
+  {
     "code": "ORGANIZATION_DELETION_FORBIDDEN",
     "message": "Only the service role purges organizations"
   },

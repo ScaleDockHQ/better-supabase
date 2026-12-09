@@ -16,7 +16,7 @@
     "900_better_supabase_003_audit.sql": 1,
     "900_better_supabase_005_invitations.sql": 36,
     "900_better_supabase_019_permissions.sql": 4,
-    "900_better_supabase_021_organizations.sql": 20,
+    "900_better_supabase_021_organizations.sql": 24,
     "900_better_supabase_032_drive.sql": 1,
     "900_better_supabase_036_sso.sql": 6,
     "900_better_supabase_038_waitlist.sql": 2,
