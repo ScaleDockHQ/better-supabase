@@ -1045,15 +1045,16 @@ Tags reach the cache scope that stores the entry. A `"use cache"` or `"use cache
 `bsb.currentUser({ rpc })` tags its entry with the tables the `bootstrap_<rpc>` payload reads, so `bsb:<table>@<tenant>` invalidation reaches it. Declare them on the entry, as model keys:
 
 ```ts
-blocks: {
-  sessions: {
+blocks: [
+  {
+    block: "sessions",
     options: {
       bootstrap: {
         home: { function: "app.home_data", tables: ["customers", "notes"] },
       },
     },
   },
-},
+],
 ```
 
 Without `tables`, `gen` reads the function body (`pg_proc.prosrc`) and records the known tables it names after `from`, `join`, `update` or `into`. A table a function reaches through another function or a dynamic statement needs to be declared. `bsb.currentUser({ rpc, tables })` adds more tables for one call.

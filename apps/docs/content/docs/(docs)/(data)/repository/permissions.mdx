@@ -787,15 +787,16 @@ they are set, such as `disabled_at`. A disabled tenant or user gets no
 permissions, and `membership_claims()` leaves them out of the token.
 
 ```ts
-blocks: {
-  permissions: {
+blocks: [
+  {
+    block: "permissions",
     disabled: {
       tenant: "public.organizations.disabled_at",
       user: "public.profiles.disabled_at",
       userKey: "user_id",
     },
   },
-},
+],
 ```
 
 The tenant column is matched against the table's `id`. `userKey` names the
@@ -851,12 +852,13 @@ table of your own the block adds it when the table lacks it; map
 suspensions:
 
 ```ts
-blocks: {
-  memberships: {
+blocks: [
+  {
+    block: "memberships",
     tables: { memberships: "public.organization_users" },
     columns: { memberships: { disabledAt: "disabled_at" } },
   },
-},
+],
 ```
 
 Under the `provider` and `custom` models, `member_can` and `tenant_ids_with`

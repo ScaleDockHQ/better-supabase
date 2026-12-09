@@ -1,6 +1,6 @@
 -- better-supabase module: dam
 -- @bsb-block dam@1 managed
--- @bsb-hash sha256:a3c27bf928d1079ec826bcbf2274a83d8d28ae02d7442d646484ef2c91357eeb
+-- @bsb-hash sha256:df7f247bdbb6361a8ab063fa9ec839c02eb6373f5c9c6192dfc3686ca84d038e
 -- Renditions of drive files (thumbnails and web sizes made through the drive's preview renderers) and usage rights with a territory, a channel and an expiry date, with a reminder before a right ends.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -296,7 +296,7 @@ declare
   v_facet text := nullif(v_filters ->> 'facet', '');
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
-  v_expiring integer := nullif(coalesce(v_filters #>> '{expiringWithinDays,0}', v_filters ->> 'expiringWithinDays'), '')::integer;
+  v_expiring integer := nullif(case when jsonb_typeof(v_filters -> 'expiringWithinDays') = 'array' then v_filters #>> '{expiringWithinDays,0}' else v_filters ->> 'expiringWithinDays' end, '')::integer;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_usage_rights.tenant is not null and coalesce(better_supabase.can('tenant', list_usage_rights.tenant, 'dam.read'), false))) then
     raise exception 'not allowed to read usage rights' using errcode = '42501', hint = 'DAM_FORBIDDEN';

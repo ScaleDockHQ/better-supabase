@@ -18,6 +18,8 @@ import {
   moveStock,
   recordAccess,
 } from "./inventory-stock.ts";
+import { linked } from "./manufacturing-sql.ts";
+import { dropShipReceipts } from "./orders-procurement.ts";
 import { supplierBlockedSql } from "./procurement-sql.ts";
 
 export function transferFunctions(
@@ -232,10 +234,21 @@ export function purchaseOrderFunctions(
   const blocked = (id: string, tenant: string): string =>
     supplierBlockedSql(ctx, id, tenant);
 
+  // A drop-ship purchase order made from a sales order: the supplier ships to
+  // the customer, so its receipts fulfill the order and move no stock.
+  const dropShip =
+    linked(ctx, "orders") !== undefined && dropShipReceipts(ctx)
+      ? {
+          field: `,
+    x.${po("originType")} is not distinct from 'order' and x.${po("originId")} is not null as drop_ship`,
+          receive: ctx.of("orders").fn("receive_drop_ship"),
+        }
+      : undefined;
+
   const load = (
     name: string,
   ): string => `select x.${po("tenant")} as tenant, x.${po("location")} as location, ${ctx.label("purchaseOrders", "status", `x.${po("status")}`)} as status,
-    x.${po("supplierType")} as supplier_type, x.${po("supplierId")} as supplier_id, x.${po("currency")} as currency
+    x.${po("supplierType")} as supplier_type, x.${po("supplierId")} as supplier_id, x.${po("currency")} as currency${dropShip?.field ?? ""}
   into v_row from ${orders} x where x.${po("id")} = ${name}.purchase_order for update;
   if not found then
     ${fail("INVENTORY_PURCHASE_ORDER_NOT_FOUND", "purchase order not found", "P0002")}
@@ -469,7 +482,17 @@ begin
     update ${lines} y set ${pl("received")} = y.${pl("received")} + v_line.quantity where y.${pl("id")} = v_line.id;
     update ${levels} x set ${lv("incoming")} = greatest(x.${lv("incoming")} - v_line.quantity, 0), ${lv("updatedAt")} = now()
     where x.${lv("variant")} = v_line.variant and x.${lv("location")} = v_row.location;
-    perform ${moveStock(ctx, { tenant: "v_row.tenant", variant: "v_line.variant", location: "v_row.location", quantity: "v_line.quantity", reason: "'receipt'", referenceType: "'purchase_order'", referenceId: "receive_purchase_order.purchase_order::text", detail: "v_line.detail || jsonb_build_object('unitCost', v_line.unit_cost::text, 'currency', v_row.currency::text)" })};${receipt.line}
+    ${(() => {
+      const move = `perform ${moveStock(ctx, { tenant: "v_row.tenant", variant: "v_line.variant", location: "v_row.location", quantity: "v_line.quantity", reason: "'receipt'", referenceType: "'purchase_order'", referenceId: "receive_purchase_order.purchase_order::text", detail: "v_line.detail || jsonb_build_object('unitCost', v_line.unit_cost::text, 'currency', v_row.currency::text)" })};`;
+
+      return dropShip === undefined
+        ? move
+        : `if v_row.drop_ship then
+      perform ${dropShip.receive}(receive_purchase_order.purchase_order, v_line.variant, v_line.quantity);
+    else
+      ${move}
+    end if;`;
+    })()}${receipt.line}
   end loop;
   select coalesce(sum(y.${pl("quantity")}${canceled("y")} - y.${pl("received")}), 0) into v_backordered
   from ${lines} y where y.${pl("order")} = receive_purchase_order.purchase_order;

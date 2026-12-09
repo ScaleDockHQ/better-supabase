@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_048_ai_files.sql
 -- better-supabase module: ai-files
 -- @bsb-block ai-files@3 managed
--- @bsb-hash sha256:7280a076506bfbcdae0654c4d8d9aad88bba98fe01333f0b88231f35a071b416
+-- @bsb-hash sha256:3e9b9fec663122b03de8fd5b4fefc4582f08cd5280add4d33b71076404b1e863
 -- Files and documents for AI chats: a private bucket whose policies only accept an upload a reserved record expects, provider file references with expiry, versioned documents with suggested edits, and a purge that hands back the objects to remove.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -289,7 +289,7 @@ declare
   v_filters jsonb := coalesce(page_ai_files.filters, '{}'::jsonb);
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
-  v_chat text := nullif(coalesce(v_filters #>> '{chatId,0}', v_filters ->> 'chatId'), '');
+  v_chat text := nullif(case when jsonb_typeof(v_filters -> 'chatId') = 'array' then v_filters #>> '{chatId,0}' else v_filters ->> 'chatId' end, '');
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
   v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
@@ -1013,7 +1013,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_048_ai_files.sql
 -- better-supabase module: ai-files
 -- @bsb-block ai-files@3 managed
--- @bsb-hash sha256:c002a744e465a60fe4326a12c96ef6c8ad5c60683591b5948d19cd49c431a02d
+-- @bsb-hash sha256:a455c094d01cd97119e3bd740f41c419e904f0a0a92736ce0a514a0831a2f305
 -- Files and documents for AI chats: a private bucket whose policies only accept an upload a reserved record expects, provider file references with expiry, versioned documents with suggested edits, and a purge that hands back the objects to remove.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1301,7 +1301,7 @@ declare
   v_filters jsonb := coalesce(page_ai_files.filters, '{}'::jsonb);
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
-  v_chat text := nullif(coalesce(v_filters #>> '{chatId,0}', v_filters ->> 'chatId'), '');
+  v_chat text := nullif(case when jsonb_typeof(v_filters -> 'chatId') = 'array' then v_filters #>> '{chatId,0}' else v_filters ->> 'chatId' end, '');
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
   v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
@@ -2029,7 +2029,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_048_ai_files.sql
 -- better-supabase module: ai-files
 -- @bsb-block ai-files@3 managed
--- @bsb-hash sha256:fcc09c90b549273830b153c79ba4017b00c80edd2274eae4339ae5ef2c37319a
+-- @bsb-hash sha256:5f3212fa75afcb71d09d431ba94f4e72b47d8816d72a7eb7ae78884e6cd814a5
 -- Files and documents for AI chats: a private bucket whose policies only accept an upload a reserved record expects, provider file references with expiry, versioned documents with suggested edits, and a purge that hands back the objects to remove.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2322,7 +2322,7 @@ declare
   v_filters jsonb := coalesce(page_ai_files.filters, '{}'::jsonb);
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
-  v_chat text := nullif(coalesce(v_filters #>> '{chatId,0}', v_filters ->> 'chatId'), '');
+  v_chat text := nullif(case when jsonb_typeof(v_filters -> 'chatId') = 'array' then v_filters #>> '{chatId,0}' else v_filters ->> 'chatId' end, '');
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
   v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
@@ -3046,7 +3046,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_048_ai_files.sql
 -- better-supabase module: ai-files
 -- @bsb-block ai-files@3 managed
--- @bsb-hash sha256:431316de7dea14bef7195c96d5c92fec197afe2b25781c5d5a0cfb54f3757905
+-- @bsb-hash sha256:f44f7645c144a0f0ad13dcd33cdabf7e7c4b226d06bb1b6e0bcc6504845988c0
 -- Files and documents for AI chats: a private bucket whose policies only accept an upload a reserved record expects, provider file references with expiry, versioned documents with suggested edits, and a purge that hands back the objects to remove.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3334,7 +3334,7 @@ declare
   v_filters jsonb := coalesce(page_ai_files.filters, '{}'::jsonb);
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
-  v_chat text := nullif(coalesce(v_filters #>> '{chatId,0}', v_filters ->> 'chatId'), '');
+  v_chat text := nullif(case when jsonb_typeof(v_filters -> 'chatId') = 'array' then v_filters #>> '{chatId,0}' else v_filters ->> 'chatId' end, '');
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
   v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
@@ -4263,7 +4263,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_048_ai_files.sql
 -- better-supabase module: ai-files
 -- @bsb-block ai-files@3 managed
--- @bsb-hash sha256:d9af14b33cb47de0fa9f4254814d927e92f045cec1e4b29b8bcce6becf6b24bb
+-- @bsb-hash sha256:1d77de4abd92717e3b6ce323f2566c391e32c56c07a7424014622c4ed53d3f37
 -- Files and documents for AI chats: a private bucket whose policies only accept an upload a reserved record expects, provider file references with expiry, versioned documents with suggested edits, and a purge that hands back the objects to remove.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4543,7 +4543,7 @@ declare
   v_filters jsonb := coalesce(page_ai_files.filters, '{}'::jsonb);
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
-  v_chat text := nullif(coalesce(v_filters #>> '{chatId,0}', v_filters ->> 'chatId'), '');
+  v_chat text := nullif(case when jsonb_typeof(v_filters -> 'chatId') = 'array' then v_filters #>> '{chatId,0}' else v_filters ->> 'chatId' end, '');
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
   v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
@@ -5267,7 +5267,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_048_ai_files.sql
 -- better-supabase module: ai-files
 -- @bsb-block ai-files@3 managed
--- @bsb-hash sha256:d2d007283bf17041a61a55e5e485492b1456f9f2e820d94b5314d9ef42392000
+-- @bsb-hash sha256:8d2c0b0f39f8b7bb8bb861215d03c65cf9afe22b6ef933e38229c9a83a1553c5
 -- Files and documents for AI chats: a private bucket whose policies only accept an upload a reserved record expects, provider file references with expiry, versioned documents with suggested edits, and a purge that hands back the objects to remove.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5555,7 +5555,7 @@ declare
   v_filters jsonb := coalesce(page_ai_files.filters, '{}'::jsonb);
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
-  v_chat text := nullif(coalesce(v_filters #>> '{chatId,0}', v_filters ->> 'chatId'), '');
+  v_chat text := nullif(case when jsonb_typeof(v_filters -> 'chatId') = 'array' then v_filters #>> '{chatId,0}' else v_filters ->> 'chatId' end, '');
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
   v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';

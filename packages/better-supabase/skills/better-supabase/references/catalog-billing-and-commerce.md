@@ -64,7 +64,7 @@ Stock per catalog variant and location in a unit with decimals: movements posted
 - Client: `inventoryBlock` from `better-supabase/blocks/inventory`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `catalog`, `ledger`
-- Works with: `outbox`, `assets`, `accounting`, `contacts`, `approvals`, `inspections`, `templates`, `imports`
+- Works with: `outbox`, `assets`, `accounting`, `contacts`, `approvals`, `inspections`, `templates`, `orders`, `imports`
 - Entities: `inventory_location`, `purchase_order`, `purchase_requisition`, `inventory_receipt`
 - Tables: `inventory_locations`, `purchase_orders`, `purchase_requisitions`, `inventory_receipts`
 - Permission keys: `inventory.manage`, `inventory.read`, `inventory.reserve`, `inventory.purchase`

@@ -227,7 +227,7 @@ Set `audit: false` on a module to keep its actions and the row triggers on
 its tables out of the log; its events still reach the outbox:
 
 ```ts
-blocks: { "flags": { audit: false } },
+blocks: [{ block: "flags", audit: false }],
 ```
 
 `options.auditCategory` on `organizations`, `organizations-suspension` and

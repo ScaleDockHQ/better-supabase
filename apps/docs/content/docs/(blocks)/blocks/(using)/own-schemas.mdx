@@ -512,6 +512,8 @@ may be your own enum or domain.
   - `better_supabase.invoice_approvals`: `id`, `tenant_id`, `invoice_id`, `level`, `approver_id`, `comment`, `decided_at`
   - `better_supabase.e_invoice_endpoints`: `id`, `tenant_id`, `party_kind`, `party_id`, `scheme`, `endpoint_id`, `created_at`, `updated_at`
   - `better_supabase.e_invoice_deliveries`: `id`, `tenant_id`, `invoice_id`, `direction`, `format`, `channel`, `message_id`, `state`, `reason`, `document_hash`, `created_at`, `updated_at`
+  - `better_supabase.purchase_orders`, once mapped: `id`, `tenant_id`
+  - `better_supabase.purchase_order_lines`, once mapped: `purchase_order_id`, `variant_id`, `quantity_ordered`, `quantity_received`, `unit_cost`
 - `knowledge`
   - `better_supabase.knowledge_documents`: `id`, `tenant_id`, `owner_id`, `scope`, `scope_id`, `title`, `status`, `updated_at`; typed: `scope`, `status`
   - `better_supabase.knowledge_collections`: `id`, `tenant_id`, `name`, `description`, `visibility`, `priority`, `created_by`, `created_at`, `updated_at`; typed: `visibility`

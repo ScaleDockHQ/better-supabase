@@ -152,6 +152,70 @@ describe("toUbl", () => {
     expect(document.xml).toContain("<cac:OrderReference><cbc:ID>PO-7</cbc:ID>");
   });
 
+  it("states the tax the invoice counted, each line rounded on its own", () => {
+    // Five lines of 1.15 at 21%: 0.24 each, 1.20 in all; 5.75 at 21% is 1.21.
+    const document = toUbl(
+      invoice({
+        lines: Array.from({ length: 5 }, (_, index) =>
+          line(`Part ${index + 1}`, 1, 115, 2100),
+        ),
+        totals: {
+          listTotal: eur(575),
+          discountTotal: eur(0),
+          subtotal: eur(575),
+          taxTotal: eur(120),
+          total: eur(695),
+        },
+      }),
+      { seller, buyer },
+    );
+
+    expect(tags(document.xml, "cbc:TaxAmount")).toEqual(["1.20", "1.20"]);
+    expect(tags(document.xml, "cbc:TaxableAmount")).toEqual(["5.75"]);
+    expect(tags(document.xml, "cbc:TaxInclusiveAmount")).toEqual(["6.95"]);
+    expect(tags(document.xml, "cbc:PayableAmount")).toEqual(["6.95"]);
+    expect(document.xml).not.toContain("PayableRoundingAmount");
+  });
+
+  it("writes an invoice whose lines round their tax down many times", () => {
+    // Twenty lines of 1.15 at 21%: 4.80 counted per line, 4.83 over the sum.
+    const document = toUbl(
+      invoice({
+        lines: Array.from({ length: 20 }, (_, index) =>
+          line(`Part ${index + 1}`, 1, 115, 2100),
+        ),
+        totals: {
+          listTotal: eur(2300),
+          discountTotal: eur(0),
+          subtotal: eur(2300),
+          taxTotal: eur(480),
+          total: eur(2780),
+        },
+      }),
+      { seller, buyer },
+    );
+
+    expect(tags(document.xml, "cbc:TaxAmount")).toEqual(["4.80", "4.80"]);
+    expect(tags(document.xml, "cbc:PayableAmount")).toEqual(["27.80"]);
+  });
+
+  it("refuses an invoice with charges added after issue", () => {
+    const charged = invoice({
+      charges: [{ id: "fee-1", amount: eur(500), description: "Reminder fee" }],
+      chargedTotal: eur(500),
+    });
+
+    expect(() => toUbl(charged, { seller, buyer })).toThrow(
+      /charges added after issue/,
+    );
+    expect(() =>
+      toUbl(
+        { ...charged, charges: [], chargedTotal: eur(0) },
+        { seller, buyer },
+      ),
+    ).not.toThrow();
+  });
+
   it("writes a credit note with its billing reference and exemption reasons", () => {
     const document = toUbl(
       invoice({
