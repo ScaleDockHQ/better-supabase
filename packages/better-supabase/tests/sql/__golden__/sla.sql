@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block sla@1 managed
--- @bsb-hash sha256:142a542b148fa4582dd95fe2478305e42efd2ce9ac0ab9a996c79eeeb4a685a9
+-- @bsb-hash sha256:596a35b29642f119a630d17bead5a16015a4bbbeec55dc2da047801d5f340d2d
 -- Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -47,6 +47,7 @@ create table "better_supabase"."sla_policies" (
   "updated_at" timestamptz not null default now()
 );
 create unique index sla_policies_match_idx on "better_supabase"."sla_policies" ("tenant_id", "subject_type", coalesce("priority", '')) where "archived_at" is null and "criteria" is null;
+create index sla_policies_calendar_idx on "better_supabase"."sla_policies" ("calendar_id");
 alter table "better_supabase"."sla_policies" enable row level security;
 revoke all on "better_supabase"."sla_policies" from public, anon, authenticated;
 grant select on "better_supabase"."sla_policies" to authenticated;
@@ -692,7 +693,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block sla@1 managed
--- @bsb-hash sha256:0568d4da7877ab78b5c083e0dded6301320c526de1d1f10c5fd7b2f4e40f9115
+-- @bsb-hash sha256:5d402e1d44d071310a837a1cd04c3f71cf0b6a249cb025f47054f4011587bcbe
 -- Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -738,6 +739,7 @@ create table "better_supabase"."sla_policies" (
   "updated_at" timestamptz not null default now()
 );
 create unique index sla_policies_match_idx on "better_supabase"."sla_policies" ("tenant_id", "subject_type", coalesce("priority", '')) where "archived_at" is null and "criteria" is null;
+create index sla_policies_calendar_idx on "better_supabase"."sla_policies" ("calendar_id");
 alter table "better_supabase"."sla_policies" enable row level security;
 revoke all on "better_supabase"."sla_policies" from public, anon, authenticated;
 grant select on "better_supabase"."sla_policies" to authenticated;
@@ -1063,10 +1065,7 @@ security definer
 set search_path = ''
 as $$
 begin
-  return case sla_subject_row.subject_type
-
-    else null::jsonb
-  end;
+  return null::jsonb;
 end;
 $$;
 revoke execute on function "better_supabase"."sla_subject_row"(text, text) from public, anon, authenticated;
@@ -1467,7 +1466,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block sla@1 managed
--- @bsb-hash sha256:7a4960da13b4215e23de0d91239ca22527a28dd883e7a95968ad874d21d89b21
+-- @bsb-hash sha256:bbedc0d78411d3ec95ef152b851add5297fca3ee9a23034b64f2151da874524a
 -- Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1518,6 +1517,7 @@ create table "app_private"."sla_policies" (
   "updated_at" timestamptz not null default now()
 );
 create unique index sla_policies_match_idx on "app_private"."sla_policies" ("tenant_id", "subject_type", coalesce("priority", '')) where "archived_at" is null and "criteria" is null;
+create index sla_policies_calendar_idx on "app_private"."sla_policies" ("calendar_id");
 alter table "app_private"."sla_policies" enable row level security;
 revoke all on "app_private"."sla_policies" from public, anon, authenticated;
 grant select on "app_private"."sla_policies" to authenticated;
@@ -2163,7 +2163,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block sla@1 managed
--- @bsb-hash sha256:6dcb0ca43351d4a39926225eb1ffd2a872a2118c42ec9bffaacf61c181336ac0
+-- @bsb-hash sha256:eb24ee376e30bf559599e0242ba1a58229e9e8c147e06595370c452b3e23861e
 -- Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2209,6 +2209,7 @@ create table "better_supabase"."sla_policies" (
   "updated_at" timestamptz not null default now()
 );
 create unique index sla_policies_match_idx on "better_supabase"."sla_policies" ("tenant_id", "subject_type", coalesce("priority", '')) where "archived_at" is null and "criteria" is null;
+create index sla_policies_calendar_idx on "better_supabase"."sla_policies" ("calendar_id");
 alter table "better_supabase"."sla_policies" enable row level security;
 revoke all on "better_supabase"."sla_policies" from public, anon, authenticated;
 grant select on "better_supabase"."sla_policies" to authenticated;
@@ -2945,7 +2946,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block sla@1 managed
--- @bsb-hash sha256:bf729aa327b7d947d9a768f2081d0667d50a3f09a5e65bb38998003a1b52e5ce
+-- @bsb-hash sha256:6d12ac383714061b9a51438fd768b9113e78ce9cccaddfa17b93ed1d65c27db8
 -- Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2987,6 +2988,7 @@ alter table "better_supabase"."sla_policies" add column if not exists "archived_
 alter table "better_supabase"."sla_policies" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."sla_policies" add column if not exists "updated_at" timestamptz not null default now();
 create unique index if not exists sla_policies_match_idx on "better_supabase"."sla_policies" ("tenant_id", "subject_type", coalesce("priority", '')) where "archived_at" is null and "criteria" is null;
+create index if not exists sla_policies_calendar_idx on "better_supabase"."sla_policies" ("calendar_id");
 alter table "better_supabase"."sla_policies" enable row level security;
 grant select on "better_supabase"."sla_policies" to authenticated;
 grant all on "better_supabase"."sla_policies" to service_role;
@@ -3626,7 +3628,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block sla@1 managed
--- @bsb-hash sha256:67345b920f181826f5700e93d67ba44816401c8218936f65453e2d3588ee8c6b
+-- @bsb-hash sha256:7fecad0bc504515bb54902b2a8d1b29f99f09f0c93f2d4fac95b70e9e57d7420
 -- Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3672,6 +3674,7 @@ create table "better_supabase"."sla_policies" (
   "updated_at" timestamptz not null default now()
 );
 create unique index sla_policies_match_idx on "better_supabase"."sla_policies" ("org_id", "subject_type", coalesce("priority", '')) where "archived_at" is null and "criteria" is null;
+create index sla_policies_calendar_idx on "better_supabase"."sla_policies" ("calendar_id");
 alter table "better_supabase"."sla_policies" enable row level security;
 revoke all on "better_supabase"."sla_policies" from public, anon, authenticated;
 grant select on "better_supabase"."sla_policies" to authenticated;

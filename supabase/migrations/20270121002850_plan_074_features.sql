@@ -15211,6 +15211,8 @@ CREATE INDEX fiscal_retained_tenant_idx ON better_supabase.fiscal_retained USING
 
 CREATE INDEX record_shares_user_idx ON better_supabase.record_shares USING btree (user_id, subject_type, tenant_id);
 
+CREATE INDEX sla_policies_calendar_idx ON better_supabase.sla_policies USING btree (calendar_id);
+
 CREATE UNIQUE INDEX sla_policies_match_idx ON better_supabase.sla_policies USING btree (tenant_id, subject_type, COALESCE(priority, ''::text))
   WHERE ((archived_at IS NULL) AND (criteria IS NULL));
 
@@ -15520,9 +15522,9 @@ CREATE POLICY "bsb_tenant_scope_update" ON "better_supabase"."sla_calendars"
 CREATE POLICY "bsb_record_shares_write" ON "better_supabase"."work_items"
   FOR UPDATE
   TO "authenticated"
-  USING (((id = ANY (ARRAY( SELECT better_supabase.try_column_type(r.r, (NULL::better_supabase.work_items).id) AS try_column_type
+  USING (((id = ANY (ARRAY( SELECT better_supabase.try_column_type(r.r, NULL::uuid) AS try_column_type
    FROM better_supabase.shared_record_ids('work_item'::text, 'write'::text) r(r)))) AND ( SELECT better_supabase.actor_may_write() AS actor_may_write)))
-  WITH CHECK (((id = ANY (ARRAY( SELECT better_supabase.try_column_type(r.r, (NULL::better_supabase.work_items).id) AS try_column_type
+  WITH CHECK (((id = ANY (ARRAY( SELECT better_supabase.try_column_type(r.r, NULL::uuid) AS try_column_type
    FROM better_supabase.shared_record_ids('work_item'::text, 'write'::text) r(r)))) AND ( SELECT better_supabase.actor_may_write() AS actor_may_write)));
 
 CREATE POLICY "bsb_tenant_scope_select" ON "better_supabase"."work_items"

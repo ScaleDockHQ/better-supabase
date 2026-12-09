@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_188_record_shares.sql
 -- better-supabase module: record-shares
 -- @bsb-block record-shares@1 managed
--- @bsb-hash sha256:64189e864293290e16dcc177337ebe3f993ab864f6c971c9f9e3b1dd8969f512
+-- @bsb-hash sha256:457280826ac698d5259ef65d390e785fd2ebeae384494f9bffbb055e7d8b0d6f
 -- Internal per-record shares: a member of the organization reads or changes one record without holding the role that would let them, never deletes it, and never across organizations. Works with the built-in permissions and with any authorization provider.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -42,10 +42,7 @@ security definer
 set search_path = ''
 as $$
 begin
-  if (case new."subject_type"
-
-      else null
-    end) is null then
+  if (null::text) is null then
     raise exception 'this record type does not take shares' using errcode = '22023', hint = 'RECORD_SHARE_TYPE_UNSUPPORTED';
   end if;
   if null::text is distinct from new."tenant_id"::text then
@@ -116,10 +113,7 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 declare
-  v_key text := (case share_record.subject_type
-
-      else null
-    end);
+  v_key text := (null::text);
   v_row "better_supabase"."record_shares"%rowtype;
 begin
   if not (better_supabase.actor_may_write()) then
@@ -136,14 +130,8 @@ begin
   end if;
   -- Sharing never raises access: a write share needs the key that changes
   -- the record, as the sharer's own.
-  if share_record.level = 'write' and (case share_record.subject_type
-
-      else null
-    end) is not null
-    and not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', share_record.tenant, (case share_record.subject_type
-
-      else null
-    end)), false)) then
+  if share_record.level = 'write' and (null::text) is not null
+    and not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', share_record.tenant, (null::text)), false)) then
     raise exception 'not allowed to share write access to this record' using errcode = '42501', hint = 'RECORD_SHARE_FORBIDDEN';
   end if;
   if share_record.expires_at is not null and share_record.expires_at <= now() then
@@ -183,10 +171,7 @@ begin
   end if;
   select * into v_row from "better_supabase"."record_shares" x where x."id" = revoke_record_share.share_id for update;
   if not found or not (v_row."granted_by" is not distinct from auth.uid() and auth.uid() is not null
-    or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", (case v_row."subject_type"
-
-      else null
-    end)), false))) then
+    or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", (null::text)), false))) then
     return false;
   end if;
   delete from "better_supabase"."record_shares" x where x."id" = v_row."id";
@@ -208,10 +193,7 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 declare
-  v_key text := (case list_record_shares.subject_type
-
-      else null
-    end);
+  v_key text := (null::text);
   v_tenant text := null::text;
 begin
   if v_key is null or v_tenant is null or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant::uuid, v_key), false)) then
@@ -289,7 +271,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_188_record_shares.sql
 -- better-supabase module: record-shares
 -- @bsb-block record-shares@1 managed
--- @bsb-hash sha256:c7d294cff2ded91a32e6159c11667cfed21c7abd2536e18055ef9581f027bbef
+-- @bsb-hash sha256:e0d046cc0eb55b0891dc8da84fe97ec174b558483b438cd2c7adfcb3b101480f
 -- Internal per-record shares: a member of the organization reads or changes one record without holding the role that would let them, never deletes it, and never across organizations. Works with the built-in permissions and with any authorization provider.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -330,10 +312,7 @@ security definer
 set search_path = ''
 as $$
 begin
-  if (case new."subject_type"
-
-      else null
-    end) is null then
+  if (null::text) is null then
     raise exception 'this record type does not take shares' using errcode = '22023', hint = 'RECORD_SHARE_TYPE_UNSUPPORTED';
   end if;
   if null::text is distinct from new."tenant_id"::text then
@@ -404,10 +383,7 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 declare
-  v_key text := (case share_record.subject_type
-
-      else null
-    end);
+  v_key text := (null::text);
   v_row "better_supabase"."record_shares"%rowtype;
 begin
   if not (better_supabase.actor_may_write()) then
@@ -424,14 +400,8 @@ begin
   end if;
   -- Sharing never raises access: a write share needs the key that changes
   -- the record, as the sharer's own.
-  if share_record.level = 'write' and (case share_record.subject_type
-
-      else null
-    end) is not null
-    and not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', share_record.tenant, (case share_record.subject_type
-
-      else null
-    end)), false)) then
+  if share_record.level = 'write' and (null::text) is not null
+    and not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', share_record.tenant, (null::text)), false)) then
     raise exception 'not allowed to share write access to this record' using errcode = '42501', hint = 'RECORD_SHARE_FORBIDDEN';
   end if;
   if share_record.expires_at is not null and share_record.expires_at <= now() then
@@ -480,10 +450,7 @@ begin
   end if;
   select * into v_row from "better_supabase"."record_shares" x where x."id" = revoke_record_share.share_id for update;
   if not found or not (v_row."granted_by" is not distinct from auth.uid() and auth.uid() is not null
-    or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", (case v_row."subject_type"
-
-      else null
-    end)), false))) then
+    or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", (null::text)), false))) then
     return false;
   end if;
   delete from "better_supabase"."record_shares" x where x."id" = v_row."id";
@@ -514,10 +481,7 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 declare
-  v_key text := (case list_record_shares.subject_type
-
-      else null
-    end);
+  v_key text := (null::text);
   v_tenant text := null::text;
 begin
   if v_key is null or v_tenant is null or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant::uuid, v_key), false)) then
@@ -598,7 +562,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_188_record_shares.sql
 -- better-supabase module: record-shares
 -- @bsb-block record-shares@1 managed
--- @bsb-hash sha256:fe9f699a42a3632b533cf40c27aa5f6fe754c757d7e08043256228917faebb1a
+-- @bsb-hash sha256:50d56d596fe29f9ef37ec4977b51c1b747a4efd964f55974e84f085c8b960dee
 -- Internal per-record shares: a member of the organization reads or changes one record without holding the role that would let them, never deletes it, and never across organizations. Works with the built-in permissions and with any authorization provider.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -639,10 +603,7 @@ security definer
 set search_path = ''
 as $$
 begin
-  if (case new."subject_type"
-
-      else null
-    end) is null then
+  if (null::text) is null then
     raise exception 'this record type does not take shares' using errcode = '22023', hint = 'RECORD_SHARE_TYPE_UNSUPPORTED';
   end if;
   if null::text is distinct from new."tenant_id"::text then
@@ -713,10 +674,7 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 declare
-  v_key text := (case share_record.subject_type
-
-      else null
-    end);
+  v_key text := (null::text);
   v_row "app_private"."record_shares"%rowtype;
 begin
   if not (better_supabase.actor_may_write()) then
@@ -733,14 +691,8 @@ begin
   end if;
   -- Sharing never raises access: a write share needs the key that changes
   -- the record, as the sharer's own.
-  if share_record.level = 'write' and (case share_record.subject_type
-
-      else null
-    end) is not null
-    and not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', share_record.tenant, (case share_record.subject_type
-
-      else null
-    end)), false)) then
+  if share_record.level = 'write' and (null::text) is not null
+    and not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', share_record.tenant, (null::text)), false)) then
     raise exception 'not allowed to share write access to this record' using errcode = '42501', hint = 'RECORD_SHARE_FORBIDDEN';
   end if;
   if share_record.expires_at is not null and share_record.expires_at <= now() then
@@ -780,10 +732,7 @@ begin
   end if;
   select * into v_row from "app_private"."record_shares" x where x."id" = revoke_record_share.share_id for update;
   if not found or not (v_row."granted_by" is not distinct from auth.uid() and auth.uid() is not null
-    or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", (case v_row."subject_type"
-
-      else null
-    end)), false))) then
+    or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", (null::text)), false))) then
     return false;
   end if;
   delete from "app_private"."record_shares" x where x."id" = v_row."id";
@@ -805,10 +754,7 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 declare
-  v_key text := (case list_record_shares.subject_type
-
-      else null
-    end);
+  v_key text := (null::text);
   v_tenant text := null::text;
 begin
   if v_key is null or v_tenant is null or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant::uuid, v_key), false)) then
@@ -886,7 +832,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_188_record_shares.sql
 -- better-supabase module: record-shares
 -- @bsb-block record-shares@1 managed
--- @bsb-hash sha256:399ae3b6ca543c82d77c831d932ae360954d1a5efcf93a0e635d10bb1fdae977
+-- @bsb-hash sha256:86fa13b062a6a4734ca43edd14afc13ae3d936b64e6acb0d5148b6c4464dbc99
 -- Internal per-record shares: a member of the organization reads or changes one record without holding the role that would let them, never deletes it, and never across organizations. Works with the built-in permissions and with any authorization provider.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -927,10 +873,7 @@ security definer
 set search_path = ''
 as $$
 begin
-  if (case new."subject_type"
-
-      else null
-    end) is null then
+  if (null::text) is null then
     raise exception 'this record type does not take shares' using errcode = '22023', hint = 'RECORD_SHARE_TYPE_UNSUPPORTED';
   end if;
   if null::text is distinct from new."tenant_id"::text then
@@ -1001,10 +944,7 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 declare
-  v_key text := (case share_record.subject_type
-
-      else null
-    end);
+  v_key text := (null::text);
   v_row "better_supabase"."record_shares"%rowtype;
 begin
   if not (better_supabase.actor_may_write()) then
@@ -1021,14 +961,8 @@ begin
   end if;
   -- Sharing never raises access: a write share needs the key that changes
   -- the record, as the sharer's own.
-  if share_record.level = 'write' and (case share_record.subject_type
-
-      else null
-    end) is not null
-    and not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', share_record.tenant, (case share_record.subject_type
-
-      else null
-    end)), false)) then
+  if share_record.level = 'write' and (null::text) is not null
+    and not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', share_record.tenant, (null::text)), false)) then
     raise exception 'not allowed to share write access to this record' using errcode = '42501', hint = 'RECORD_SHARE_FORBIDDEN';
   end if;
   if share_record.expires_at is not null and share_record.expires_at <= now() then
@@ -1068,10 +1002,7 @@ begin
   end if;
   select * into v_row from "better_supabase"."record_shares" x where x."id" = revoke_record_share.share_id for update;
   if not found or not (v_row."granted_by" is not distinct from auth.uid() and auth.uid() is not null
-    or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", (case v_row."subject_type"
-
-      else null
-    end)), false))) then
+    or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", (null::text)), false))) then
     return false;
   end if;
   delete from "better_supabase"."record_shares" x where x."id" = v_row."id";
@@ -1093,10 +1024,7 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 declare
-  v_key text := (case list_record_shares.subject_type
-
-      else null
-    end);
+  v_key text := (null::text);
   v_tenant text := null::text;
 begin
   if v_key is null or v_tenant is null or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant::uuid, v_key), false)) then
@@ -1236,7 +1164,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_188_record_shares.sql
 -- better-supabase module: record-shares
 -- @bsb-block record-shares@1 managed
--- @bsb-hash sha256:592ffaab1870d16273769209bf33360196ccf44481e9b84143d692b9dc2303fb
+-- @bsb-hash sha256:04d67f7e8ec1665af785f14b6d4028f91e520fe312d13cd197d795d14f893067
 -- Internal per-record shares: a member of the organization reads or changes one record without holding the role that would let them, never deletes it, and never across organizations. Works with the built-in permissions and with any authorization provider.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1274,10 +1202,7 @@ security definer
 set search_path = ''
 as $$
 begin
-  if (case new."subject_type"
-
-      else null
-    end) is null then
+  if (null::text) is null then
     raise exception 'this record type does not take shares' using errcode = '22023', hint = 'RECORD_SHARE_TYPE_UNSUPPORTED';
   end if;
   if null::text is distinct from new."tenant_id"::text then
@@ -1348,10 +1273,7 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 declare
-  v_key text := (case share_record.subject_type
-
-      else null
-    end);
+  v_key text := (null::text);
   v_row "better_supabase"."record_shares"%rowtype;
 begin
   if not (better_supabase.actor_may_write()) then
@@ -1368,14 +1290,8 @@ begin
   end if;
   -- Sharing never raises access: a write share needs the key that changes
   -- the record, as the sharer's own.
-  if share_record.level = 'write' and (case share_record.subject_type
-
-      else null
-    end) is not null
-    and not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', share_record.tenant, (case share_record.subject_type
-
-      else null
-    end)), false)) then
+  if share_record.level = 'write' and (null::text) is not null
+    and not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', share_record.tenant, (null::text)), false)) then
     raise exception 'not allowed to share write access to this record' using errcode = '42501', hint = 'RECORD_SHARE_FORBIDDEN';
   end if;
   if share_record.expires_at is not null and share_record.expires_at <= now() then
@@ -1415,10 +1331,7 @@ begin
   end if;
   select * into v_row from "better_supabase"."record_shares" x where x."id" = revoke_record_share.share_id for update;
   if not found or not (v_row."granted_by" is not distinct from auth.uid() and auth.uid() is not null
-    or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", (case v_row."subject_type"
-
-      else null
-    end)), false))) then
+    or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", (null::text)), false))) then
     return false;
   end if;
   delete from "better_supabase"."record_shares" x where x."id" = v_row."id";
@@ -1440,10 +1353,7 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 declare
-  v_key text := (case list_record_shares.subject_type
-
-      else null
-    end);
+  v_key text := (null::text);
   v_tenant text := null::text;
 begin
   if v_key is null or v_tenant is null or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant::uuid, v_key), false)) then
@@ -1521,7 +1431,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_188_record_shares.sql
 -- better-supabase module: record-shares
 -- @bsb-block record-shares@1 managed
--- @bsb-hash sha256:3d3a7cf616a8675a3ad0b2b1138cf81f7020073b05a59c11d3b82505164770c3
+-- @bsb-hash sha256:eba16eb5a25a3c311ddb8b2da3b72b0f2c76652d7c33775050a7f7f2a0650c15
 -- Internal per-record shares: a member of the organization reads or changes one record without holding the role that would let them, never deletes it, and never across organizations. Works with the built-in permissions and with any authorization provider.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1562,10 +1472,7 @@ security definer
 set search_path = ''
 as $$
 begin
-  if (case new."subject_type"
-
-      else null
-    end) is null then
+  if (null::text) is null then
     raise exception 'this record type does not take shares' using errcode = '22023', hint = 'RECORD_SHARE_TYPE_UNSUPPORTED';
   end if;
   if null::text is distinct from new."org_id"::text then
@@ -1636,10 +1543,7 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 declare
-  v_key text := (case share_record.subject_type
-
-      else null
-    end);
+  v_key text := (null::text);
   v_row "better_supabase"."record_shares"%rowtype;
 begin
   if not (better_supabase.actor_may_write()) then
@@ -1656,14 +1560,8 @@ begin
   end if;
   -- Sharing never raises access: a write share needs the key that changes
   -- the record, as the sharer's own.
-  if share_record.level = 'write' and (case share_record.subject_type
-
-      else null
-    end) is not null
-    and not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', share_record.tenant, (case share_record.subject_type
-
-      else null
-    end)), false)) then
+  if share_record.level = 'write' and (null::text) is not null
+    and not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', share_record.tenant, (null::text)), false)) then
     raise exception 'not allowed to share write access to this record' using errcode = '42501', hint = 'RECORD_SHARE_FORBIDDEN';
   end if;
   if share_record.expires_at is not null and share_record.expires_at <= now() then
@@ -1703,10 +1601,7 @@ begin
   end if;
   select * into v_row from "better_supabase"."record_shares" x where x."id" = revoke_record_share.share_id for update;
   if not found or not (v_row."granted_by" is not distinct from auth.uid() and auth.uid() is not null
-    or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."org_id", (case v_row."subject_type"
-
-      else null
-    end)), false))) then
+    or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."org_id", (null::text)), false))) then
     return false;
   end if;
   delete from "better_supabase"."record_shares" x where x."id" = v_row."id";
@@ -1728,10 +1623,7 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 declare
-  v_key text := (case list_record_shares.subject_type
-
-      else null
-    end);
+  v_key text := (null::text);
   v_tenant text := null::text;
 begin
   if v_key is null or v_tenant is null or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant::uuid, v_key), false)) then

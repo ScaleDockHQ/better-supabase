@@ -27,12 +27,12 @@ import {
 } from "../shared.ts";
 import { subjectActionCheck, subjectReadable } from "../subjects.ts";
 import { archiveFunctions } from "./custom-fields-archive.ts";
-import { hideDefinition, hideValue } from "./custom-fields-guard.ts";
 import {
   FIELD_LIST_FUNCTIONS,
   fieldListFunctions,
   fieldListsOn,
 } from "./custom-fields-filter.ts";
+import { hideDefinition, hideValue } from "./custom-fields-guard.ts";
 import {
   checkSubjectColumns,
   fieldReadGate,

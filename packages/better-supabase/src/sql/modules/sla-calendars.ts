@@ -166,16 +166,7 @@ security definer
 set search_path = ''
 as $$
 begin
-  return case sla_subject_row.subject_type
-${registeredSubjects(ctx.subjects, ctx.naming)
-  .filter((subject) => subject.tenant !== undefined)
-  .map(
-    (subject) =>
-      `    when ${sqlString(subject.type)} then (select to_jsonb(s) from ${subject.qualified} s where ${registeredIdMatches(subject, "sla_subject_row.subject_id")})`,
-  )
-  .join("\n")}
-    else null::jsonb
-  end;
+${subjectRowBody(ctx)}
 end;
 $$;
 revoke execute on function ${fn("sla_subject_row")}(text, text) from public, anon, authenticated;
@@ -184,4 +175,24 @@ grant execute on function ${fn("sla_subject_row")}(text, text) to service_role;
 `
       : ""
   }-`;
+}
+
+/**
+ * The body of `sla_subject_row`: a case over the registered subjects with a
+ * tenant, or a plain null when there are none, since a case needs one when.
+ */
+function subjectRowBody(ctx: BlockSqlContext): string {
+  const whens = registeredSubjects(ctx.subjects, ctx.naming)
+    .filter((subject) => subject.tenant !== undefined)
+    .map(
+      (subject) =>
+        `    when ${sqlString(subject.type)} then (select to_jsonb(s) from ${subject.qualified} s where ${registeredIdMatches(subject, "sla_subject_row.subject_id")})`,
+    );
+
+  return whens.length === 0
+    ? "  return null::jsonb;"
+    : `  return case sla_subject_row.subject_type
+${whens.join("\n")}
+    else null::jsonb
+  end;`;
 }

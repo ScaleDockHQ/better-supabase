@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_134_assignment.sql
 -- better-supabase module: assignment
 -- @bsb-block assignment@1 managed
--- @bsb-hash sha256:6d4ac24bb1f7fe4700d47c4bfff5a72493f21a7949fdd739606152736346a81c
+-- @bsb-hash sha256:339ee6cde3596aab922fc599471a73bee478bf82ce1dc856f21dacb077a1db00
 -- Queues of members that pick an owner for new leads, deals or tickets: round robin, weighted, fewest open items or a record field, within a territory written as rule conditions, skipping members on leave, outside hours or at a daily or weekly cap, with a log of every pick.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -83,10 +83,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select case assignment_open_load.subject_type
-
-    else null::bigint
-  end
+  select null::bigint
 $$;
 revoke execute on function "better_supabase"."assignment_open_load"(uuid, text, uuid) from public, anon, authenticated;
 grant execute on function "better_supabase"."assignment_open_load"(uuid, text, uuid) to service_role;
@@ -1108,7 +1105,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_134_assignment.sql
 -- better-supabase module: assignment
 -- @bsb-block assignment@1 managed
--- @bsb-hash sha256:2506f7b8b0c4af7abb34284c9a25a05a3397078114e5ca5d3c8b16cc767bdd5f
+-- @bsb-hash sha256:8bec76f5508ada67f31b2e117ff2118122739cdb28f49c673cdb4bc3bb369c8f
 -- Queues of members that pick an owner for new leads, deals or tickets: round robin, weighted, fewest open items or a record field, within a territory written as rule conditions, skipping members on leave, outside hours or at a daily or weekly cap, with a log of every pick.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1195,10 +1192,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select case assignment_open_load.subject_type
-
-    else null::bigint
-  end
+  select null::bigint
 $$;
 revoke execute on function "app_private"."assignment_open_load"(uuid, text, uuid) from public, anon, authenticated;
 grant execute on function "app_private"."assignment_open_load"(uuid, text, uuid) to service_role;
@@ -1662,7 +1656,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_134_assignment.sql
 -- better-supabase module: assignment
 -- @bsb-block assignment@1 managed
--- @bsb-hash sha256:436c09e9a267be6bdac0306045cebfa63a0870c7950e977d0bd0d68b5d7143d9
+-- @bsb-hash sha256:72e72e5a66a26edf983802587df31ef19dcb804eef96e09727d0b762f320e855
 -- Queues of members that pick an owner for new leads, deals or tickets: round robin, weighted, fewest open items or a record field, within a territory written as rule conditions, skipping members on leave, outside hours or at a daily or weekly cap, with a log of every pick.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1744,10 +1738,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select case assignment_open_load.subject_type
-
-    else null::bigint
-  end
+  select null::bigint
 $$;
 revoke execute on function "better_supabase"."assignment_open_load"(uuid, text, uuid) from public, anon, authenticated;
 grant execute on function "better_supabase"."assignment_open_load"(uuid, text, uuid) to service_role;
@@ -2274,7 +2265,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_134_assignment.sql
 -- better-supabase module: assignment
 -- @bsb-block assignment@1 managed
--- @bsb-hash sha256:ebe7649960068c3046961b3be7f45b4d8ab72bd44073674bc6bbf13713e09546
+-- @bsb-hash sha256:bef96273e15289cdcc800c456b37f3c77480b22140bff612cc668527d6b2f4b6
 -- Queues of members that pick an owner for new leads, deals or tickets: round robin, weighted, fewest open items or a record field, within a territory written as rule conditions, skipping members on leave, outside hours or at a daily or weekly cap, with a log of every pick.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2349,10 +2340,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select case assignment_open_load.subject_type
-
-    else null::bigint
-  end
+  select null::bigint
 $$;
 revoke execute on function "better_supabase"."assignment_open_load"(uuid, text, uuid) from public, anon, authenticated;
 grant execute on function "better_supabase"."assignment_open_load"(uuid, text, uuid) to service_role;
@@ -2816,7 +2804,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_134_assignment.sql
 -- better-supabase module: assignment
 -- @bsb-block assignment@1 managed
--- @bsb-hash sha256:f7fbb1dfc11515ddc09345e9dd75671d62bcc3059bf7e07f748614b9f937fdc3
+-- @bsb-hash sha256:9db48912cd669ec483b6e6335a2199ec8787eb32280b719935f1dd2d974d37b5
 -- Queues of members that pick an owner for new leads, deals or tickets: round robin, weighted, fewest open items or a record field, within a territory written as rule conditions, skipping members on leave, outside hours or at a daily or weekly cap, with a log of every pick.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2898,10 +2886,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select case assignment_open_load.subject_type
-
-    else null::bigint
-  end
+  select null::bigint
 $$;
 revoke execute on function "better_supabase"."assignment_open_load"(uuid, text, uuid) from public, anon, authenticated;
 grant execute on function "better_supabase"."assignment_open_load"(uuid, text, uuid) to service_role;

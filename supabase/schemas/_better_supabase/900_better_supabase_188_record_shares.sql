@@ -1,6 +1,6 @@
 -- better-supabase module: record-shares
 -- @bsb-block record-shares@1 managed
--- @bsb-hash sha256:ad85eca952ff4c148757e16b81c78494a1dc2c262b6e81392576a856faf18157
+-- @bsb-hash sha256:1abbe855a7f0b61b0ccc31304973483c5c716c8203b22e9bd64ffaa2b2e1ecae
 -- Internal per-record shares: a member of the organization reads or changes one record without holding the role that would let them, never deletes it, and never across organizations. Works with the built-in permissions and with any authorization provider.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -403,8 +403,8 @@ grant execute on function "better_supabase"."list_shared_with_me"(text) to authe
 
 create policy bsb_record_shares_write on "better_supabase"."work_items"
   for update to authenticated
-  using (("id" = any(array(select better_supabase.try_column_type(r, (null::"better_supabase"."work_items")."id") from "better_supabase"."shared_record_ids"('work_item', 'write') r))) and (select better_supabase.actor_may_write()))
-  with check (("id" = any(array(select better_supabase.try_column_type(r, (null::"better_supabase"."work_items")."id") from "better_supabase"."shared_record_ids"('work_item', 'write') r))) and (select better_supabase.actor_may_write()));
+  using (("id" = any(array(select better_supabase.try_column_type(r, null::uuid) from "better_supabase"."shared_record_ids"('work_item', 'write') r))) and (select better_supabase.actor_may_write()))
+  with check (("id" = any(array(select better_supabase.try_column_type(r, null::uuid) from "better_supabase"."shared_record_ids"('work_item', 'write') r))) and (select better_supabase.actor_may_write()));
 
 -- Moves this module's rows from one subject record to another when
 -- better_supabase.merge_subject_refs merges them.

@@ -492,7 +492,7 @@ ${renderPolicy(makePolicy({ table: t("calendars"), name: ctx.naming.rename("sla_
   ${policyColumns.join(",\n  ")}
 );
 create unique index if not exists ${ctx.naming.rename("sla_policies_match_idx")} on ${t("policies")} (${p("tenant")}, ${p("subjectType")}, coalesce(${p("priority")}, ''))${matchWhere === "" ? "" : ` where ${matchWhere}`};
-${lockModuleTable(ctx, "policies", { read: true })}
+${policyHas("calendar") ? `create index if not exists ${ctx.naming.rename("sla_policies_calendar_idx")} on ${t("policies")} (${p("calendar")});\n` : ""}${lockModuleTable(ctx, "policies", { read: true })}
 ${renderPolicy(makePolicy({ table: t("policies"), name: ctx.naming.rename("sla_policies_read"), command: "select", roles: ["authenticated"], using: ctx.scope.check(p("tenant"), read) }), { target: t("policies") })}
 
 create table if not exists ${t("clocks")} (

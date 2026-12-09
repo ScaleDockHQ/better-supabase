@@ -363,10 +363,14 @@ stable
 security definer
 set search_path = ''
 as $$
-  select case assignment_open_load.subject_type
+${
+  loads.length === 0
+    ? "  select null::bigint"
+    : `  select case assignment_open_load.subject_type
 ${loads.join("\n")}
     else null::bigint
-  end
+  end`
+}
 $$;
 revoke execute on function ${fn("assignment_open_load")}(${ctx.idType}, text, uuid) from public, anon, authenticated;
 grant execute on function ${fn("assignment_open_load")}(${ctx.idType}, text, uuid) to service_role;

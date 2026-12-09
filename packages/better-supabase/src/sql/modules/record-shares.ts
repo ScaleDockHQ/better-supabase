@@ -74,18 +74,20 @@ function build(ctx: BlockSqlContext): string {
 
   // The permission key that shares one type, as a SQL case over the opted-in
   // types. Null for a type that did not opt in.
-  const keyOf = (type: string, pick: "key" | "writeKey" = "key"): string =>
-    `(case ${type}\n${shareable
-      .flatMap((each) => {
-        const key = each[pick];
+  const keyOf = (type: string, pick: "key" | "writeKey" = "key"): string => {
+    const whens = shareable.flatMap((each) => {
+      const key = each[pick];
 
-        return key === undefined
-          ? []
-          : [
-              `      when ${sqlString(each.subject.type)} then ${sqlString(key)}`,
-            ];
-      })
-      .join("\n")}\n      else null\n    end)`;
+      return key === undefined
+        ? []
+        : [`      when ${sqlString(each.subject.type)} then ${sqlString(key)}`];
+    });
+
+    // A case needs one when: with no opted-in type, every type has no key.
+    return whens.length === 0
+      ? "(null::text)"
+      : `(case ${type}\n${whens.join("\n")}\n      else null\n    end)`;
+  };
 
   const shareJson = (row: string): string =>
     `jsonb_build_object('id', ${row}.${s("id")}, 'organizationId', ${row}.${s("tenant")}::text, 'subjectType', ${row}.${s("subjectType")}, 'subjectId', ${row}.${s("subjectId")}, 'userId', ${row}.${s("user")}, 'level', ${row}.${s("level")}, 'grantedBy', ${row}.${s("grantedBy")}, 'expiresAt', ${row}.${s("expiresAt")}, 'createdAt', ${row}.${s("createdAt")})`;
@@ -121,8 +123,16 @@ function build(ctx: BlockSqlContext): string {
     .map(({ subject }) => {
       const target = subject.qualified;
 
-      const ids = (level: string): string =>
-        `${subject.id} = any(array(select better_supabase.try_column_type(r, (null::${target}).${subject.id}) from ${fn("shared_record_ids")}(${sqlString(subject.type)}, '${level}') r))`;
+      // A policy that names the table's row type, as `(null::table).id` does,
+      // blocks a later `alter table ... add column` on it, so the cast uses the
+      // registry's idType or compares the id as text.
+      const ids = (level: string): string => {
+        const shared = `${fn("shared_record_ids")}(${sqlString(subject.type)}, '${level}')`;
+
+        return subject.config.idType === undefined
+          ? `${subject.id}::text = any(array(select r from ${shared} r))`
+          : `${subject.id} = any(array(select better_supabase.try_column_type(r, null::${subject.config.idType}) from ${shared} r))`;
+      };
 
       const read = folded.has(subject.type)
         ? ""

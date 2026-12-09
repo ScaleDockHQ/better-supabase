@@ -1,6 +1,6 @@
 -- better-supabase module: sla
 -- @bsb-block sla@1 managed
--- @bsb-hash sha256:591dfcc13dcea650e1d604dcc0318f2559b5b238bb271190560f4064ab6d515d
+-- @bsb-hash sha256:0fce9a93deae78c89a0a3c3cf1fe0597cae6df8162d42c4eafc1d269bf372e55
 -- Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -46,6 +46,7 @@ create table "better_supabase"."sla_policies" (
   "updated_at" timestamptz not null default now()
 );
 create unique index sla_policies_match_idx on "better_supabase"."sla_policies" ("tenant_id", "subject_type", coalesce("priority", '')) where "archived_at" is null and "criteria" is null;
+create index sla_policies_calendar_idx on "better_supabase"."sla_policies" ("calendar_id");
 alter table "better_supabase"."sla_policies" enable row level security;
 revoke all on "better_supabase"."sla_policies" from public, anon, authenticated;
 grant select on "better_supabase"."sla_policies" to authenticated;
