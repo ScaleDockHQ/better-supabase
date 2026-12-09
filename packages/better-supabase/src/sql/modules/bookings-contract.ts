@@ -1,7 +1,6 @@
 import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
 
 import { archiveContract } from "./bookings-archive.ts";
-import { capacityContract } from "./bookings-capacity.ts";
 import { recurringOn } from "./bookings-public.ts";
 import { seriesContract } from "./bookings-series.ts";
 
@@ -98,5 +97,49 @@ export function contract(
       : []),
     ...capacityContract(ctx),
     ...(recurringOn(ctx) ? seriesContract() : []),
+  ];
+}
+
+/** The capacity, policy and waitlist functions the client calls. */
+function capacityContract(ctx: {
+  readonly installed: (name: string) => boolean;
+}): readonly BlockSqlContractFunction[] {
+  return [
+    {
+      name: "set_booking_resource_links",
+      args: ["uuid", "uuid[]"],
+      returns: "integer",
+    },
+    { name: "get_booking_policy", args: ["uuid"], returns: "jsonb" },
+    { name: "save_booking_policy", args: ["uuid", "jsonb"], returns: "jsonb" },
+    { name: "mark_booking_no_show", args: ["uuid"], returns: "jsonb" },
+    { name: "list_booking_charges", args: ["uuid"], returns: "jsonb" },
+    {
+      name: "settle_booking_charge",
+      args: ["uuid", "text", "text"],
+      returns: "jsonb",
+    },
+    {
+      name: "join_booking_waitlist",
+      args: ["uuid", "timestamptz", "jsonb", "integer", "uuid"],
+      returns: "jsonb",
+    },
+    { name: "leave_booking_waitlist", args: ["uuid"], returns: "jsonb" },
+    {
+      name: "list_booking_waitlist",
+      args: ["uuid", "timestamptz"],
+      returns: "jsonb",
+    },
+    { name: "issue_booking_waitlist_token", args: ["uuid"], returns: "text" },
+    { name: "claim_booking_waitlist_offer", args: ["text"], returns: "jsonb" },
+    ...(ctx.installed("share-links")
+      ? [
+          {
+            name: "public_join_booking_waitlist",
+            args: ["text", "timestamptz", "jsonb", "integer", "uuid"],
+            returns: "jsonb",
+          },
+        ]
+      : []),
   ];
 }

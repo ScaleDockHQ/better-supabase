@@ -1,9 +1,5 @@
 import type { BookingsEvents } from "../../blocks/bookings/events.ts";
-import type {
-  BlockSqlContractFunction,
-  BlockSqlEvents,
-  BlockSqlTableSpec,
-} from "../context.ts";
+import type { BlockSqlEvents, BlockSqlTableSpec } from "../context.ts";
 import type { Parts } from "./bookings-public.ts";
 
 import { sqlIdent } from "../../core/template.ts";
@@ -17,6 +13,7 @@ import {
   userGrant,
 } from "../shared.ts";
 import { allowed, bookingJson, live } from "./bookings-public.ts";
+import { seen } from "./bookings-slots.ts";
 
 /** The queue a hold enqueues to expire itself once `hold_expires_at` passes. */
 const BOOKING_EXPIRE_QUEUE = "bookings.expire-holds";
@@ -605,6 +602,7 @@ begin
   if not found then
     ${fail("BOOKING_SERVICE_NOT_FOUND", "service not found", "P0002")}
   end if;
+  ${seen(p, "v_tenant", fail("BOOKING_SERVICE_NOT_FOUND", "service not found", "P0002"))}
   if not ${manager("v_tenant")} then
     ${forbidden}
   end if;
@@ -645,6 +643,7 @@ begin
   if not found then
     ${fail("BOOKING_NOT_FOUND", "booking not found", "P0002")}
   end if;
+  ${seen(p, `v_booking.${b("tenant")}`, fail("BOOKING_NOT_FOUND", "booking not found", "P0002"))}
   if not ${manager(`v_booking.${b("tenant")}`)} then
     ${forbidden}
   end if;
@@ -705,6 +704,7 @@ begin
   if not found then
     ${fail("BOOKING_CHARGE_NOT_FOUND", "charge not found", "P0002")}
   end if;
+  ${seen(p, `v_charge.${ch("tenant")}`, fail("BOOKING_CHARGE_NOT_FOUND", "charge not found", "P0002"))}
   if not ${manager(`v_charge.${ch("tenant")}`)} then
     ${forbidden}
   end if;
@@ -805,6 +805,7 @@ begin
   if not found then
     ${fail("BOOKING_SERVICE_NOT_FOUND", "service not found", "P0002")}
   end if;
+  ${seen(p, "v_tenant", fail("BOOKING_SERVICE_NOT_FOUND", "service not found", "P0002"))}
   if ${manager("v_tenant")} then
     v_user := coalesce(nullif(v_customer ->> 'userId', '')::uuid, v_user);
   elsif not ${p.scope.can("v_tenant", p.create)} then
@@ -1037,48 +1038,4 @@ $$;
 revoke all on function ${fn("claim_booking_waitlist_offer")}(text) from public;
 grant execute on function ${fn("claim_booking_waitlist_offer")}(text) to anon, authenticated, service_role;
 `;
-}
-
-/** The capacity, policy and waitlist functions the client calls. */
-export function capacityContract(ctx: {
-  readonly installed: (name: string) => boolean;
-}): readonly BlockSqlContractFunction[] {
-  return [
-    {
-      name: "set_booking_resource_links",
-      args: ["uuid", "uuid[]"],
-      returns: "integer",
-    },
-    { name: "get_booking_policy", args: ["uuid"], returns: "jsonb" },
-    { name: "save_booking_policy", args: ["uuid", "jsonb"], returns: "jsonb" },
-    { name: "mark_booking_no_show", args: ["uuid"], returns: "jsonb" },
-    { name: "list_booking_charges", args: ["uuid"], returns: "jsonb" },
-    {
-      name: "settle_booking_charge",
-      args: ["uuid", "text", "text"],
-      returns: "jsonb",
-    },
-    {
-      name: "join_booking_waitlist",
-      args: ["uuid", "timestamptz", "jsonb", "integer", "uuid"],
-      returns: "jsonb",
-    },
-    { name: "leave_booking_waitlist", args: ["uuid"], returns: "jsonb" },
-    {
-      name: "list_booking_waitlist",
-      args: ["uuid", "timestamptz"],
-      returns: "jsonb",
-    },
-    { name: "issue_booking_waitlist_token", args: ["uuid"], returns: "text" },
-    { name: "claim_booking_waitlist_offer", args: ["text"], returns: "jsonb" },
-    ...(ctx.installed("share-links")
-      ? [
-          {
-            name: "public_join_booking_waitlist",
-            args: ["text", "timestamptz", "jsonb", "integer", "uuid"],
-            returns: "jsonb",
-          },
-        ]
-      : []),
-  ];
 }

@@ -1,6 +1,6 @@
 -- better-supabase module: bookings
 -- @bsb-block bookings@1 managed
--- @bsb-hash sha256:3584a54f21f642191aed21564a7a0379b078db654696807477fd89a636df88a4
+-- @bsb-hash sha256:e11fefaf6d0bb5671c664a9ae79ac8903c89486fd3b4856e35535796d8220b71
 -- Bookable resources with weekly hours and exceptions, services with durations and buffers, and bookings that a gist exclusion constraint (btree_gist) keeps from overlapping per seat. Parties take several seats and combine linked resources; a policy per service sets confirmation, deposits, a cancel window and fees; a waitlist offers freed slots. Holds expire; recurring series book every occurrence; a share link opens public booking; confirmed bookings mirror into the calendar and reminders.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1313,6 +1313,9 @@ begin
   if not found then
     raise exception 'service not found' using errcode = 'P0002', hint = 'BOOKING_SERVICE_NOT_FOUND';
   end if;
+  if not (auth.role() = 'service_role' or (coalesce(better_supabase.can('tenant', v_tenant, 'bookings.read'), false) or coalesce(better_supabase.can('tenant', v_tenant, 'bookings.create'), false))) then
+    raise exception 'service not found' using errcode = 'P0002', hint = 'BOOKING_SERVICE_NOT_FOUND';
+  end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'bookings.manage'), false)) then
     raise exception 'not allowed to manage bookings' using errcode = '42501', hint = 'BOOKING_FORBIDDEN';
   end if;
@@ -1355,6 +1358,9 @@ begin
   end if;
   select * into v_booking from "better_supabase"."bookings" bk where bk."id" = mark_booking_no_show.booking for update;
   if not found then
+    raise exception 'booking not found' using errcode = 'P0002', hint = 'BOOKING_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or (coalesce(better_supabase.can('tenant', v_booking."tenant_id", 'bookings.read'), false) or coalesce(better_supabase.can('tenant', v_booking."tenant_id", 'bookings.create'), false))) then
     raise exception 'booking not found' using errcode = 'P0002', hint = 'BOOKING_NOT_FOUND';
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_booking."tenant_id", 'bookings.manage'), false)) then
@@ -1417,6 +1423,9 @@ begin
   end if;
   select * into v_charge from "better_supabase"."booking_charges" x where x."id" = settle_booking_charge.charge for update;
   if not found then
+    raise exception 'charge not found' using errcode = 'P0002', hint = 'BOOKING_CHARGE_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or (coalesce(better_supabase.can('tenant', v_charge."tenant_id", 'bookings.read'), false) or coalesce(better_supabase.can('tenant', v_charge."tenant_id", 'bookings.create'), false))) then
     raise exception 'charge not found' using errcode = 'P0002', hint = 'BOOKING_CHARGE_NOT_FOUND';
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_charge."tenant_id", 'bookings.manage'), false)) then
@@ -1519,6 +1528,9 @@ declare
 begin
   select "tenant_id" into v_tenant from "better_supabase"."booking_services" where "id" = join_booking_waitlist.service;
   if not found then
+    raise exception 'service not found' using errcode = 'P0002', hint = 'BOOKING_SERVICE_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or (coalesce(better_supabase.can('tenant', v_tenant, 'bookings.read'), false) or coalesce(better_supabase.can('tenant', v_tenant, 'bookings.create'), false))) then
     raise exception 'service not found' using errcode = 'P0002', hint = 'BOOKING_SERVICE_NOT_FOUND';
   end if;
   if (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'bookings.manage'), false)) then
