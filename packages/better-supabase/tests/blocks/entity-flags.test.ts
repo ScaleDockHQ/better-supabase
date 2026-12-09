@@ -2,10 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { BlockContext } from "../../src/blocks/index.ts";
 
-import {
-  entityFlagHooks,
-  entityPlanHooks,
-} from "../../src/blocks/entity-flags.ts";
+import { entityFlagHooks } from "../../src/blocks/entity-flags.ts";
+import { entityPlanHooks } from "../../src/blocks/entity-plans.ts";
 import { createBlocks, defineBlock } from "../../src/blocks/index.ts";
 import { BLOCK_MANIFESTS } from "../../src/blocks/registry.ts";
 import { AsyncResult } from "../../src/core/result.ts";

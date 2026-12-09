@@ -1092,7 +1092,7 @@ over the provider's.
 | `fieldWrites`                                                                                        | tables whose writes the provider guards per column, so blocks skip their own column guards                                                              | 0.106   |
 | `fieldViews`                                                                                         | the masked read view of a table and the column that carries each row's `fields`, read by `providerReads()`                                              | 0.106   |
 | `readLogged`                                                                                         | the logged read function of a table, which `providerReads()` calls with `rpc()` and the request's purpose                                               | 0.106   |
-| `functions.tenantsWithPlan`                                                                          | the tenants on a plan, rendered by `@bsb access plan=` and answered by `createBlocks({ plans })`                                                        | 0.106   |
+| `functions.tenantsWithPlan`                                                                          | the tenants on a plan, rendered by `@bsb access plan=` and answered by `entityPlanHooks`                                                                | 0.106   |
 | `seed.tenant` (`AuthzSubjectSeed`)                                                                   | the tenant a seeded subject belongs to, so `accessOf` and `testAuthorizer` keep it out of other tenants                                                 | 0.58    |
 | `tables`                                                                                             | `share: "tenant"` or `"row"` per table, with the permissions its reads check, for shared cache entries                                                  | 0.85    |
 | `context.enforcement` on the authorizer's request                                                    | `rls` or `definer`, so the adapter can skip its live version read for a write RLS checks again ([Enforcement](/docs/extending/authorizers#enforcement)) | 0.85    |
@@ -1262,14 +1262,22 @@ organization_id = any(array(select authz.tenant_ids_with('orders.read')))
 ```
 
 The tag is refused when the provider has no `tenantsWithPlan`. An entity
-surface can declare `plan: "pro"`, and `createBlocks({ plans })` then returns
-`not_found` from each method in the entity's `methods` while the tenant is not
-on the plan, the way `flag` and `flags` do (ADR 0922). `plans` is a function
-from the plan name to a boolean; answer it with the same set:
+surface can declare `plan: "pro"`. `entityPlanHooks` from
+`better-supabase/blocks` turns it into hooks that return `not_found` from each
+method in the entity's `methods` while the tenant is not on the plan, the way
+`flag` does with `entityFlagHooks` (ADR 0922). Pass them to `createBlocks`
+under the block's key. The check is a function from the plan name to a boolean;
+answer it with the same set the policies use:
 
 ```ts
+import { createBlocks, entityPlanHooks } from "better-supabase/blocks";
+
 const blocks = createBlocks(set, {
-  plans: async (plan) => (await tenantPlans(context.tenant)).includes(plan),
+  hooks: {
+    reports: entityPlanHooks(reportsBlock.entities ?? {}, async (plan) =>
+      (await tenantPlans(context.tenant)).includes(plan),
+    ),
+  },
 });
 ```
 

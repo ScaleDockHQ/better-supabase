@@ -16,14 +16,14 @@ An authorization library can enforce more than a permission key per table. It ca
 - `readLogged`, by table: the logged read function, its permission key and its argument names. The caller's purpose is the new `RequestContext.purpose`.
 - `functions.tenantsWithPlan`: a set template over `{plan}` and `{scope}`.
 
-The `providerReads()` plugin (`src/core/provider-reads.ts`) applies `fieldViews` and `readLogged` to reads. A logged read becomes `SelectOp.source`, which the executors already send with `rpc()` as a POST, and it must name primary keys. A `subjects` record type on a `readLogged` table has `auditReads` turned off in the module context, so the read is logged once. `@bsb access` tags take `plan=`, and entities declare `plan`, which `createBlocks({ plans })` enforces like `flag`. `testAuthorizationProvider` checks the entries.
+The `providerReads()` plugin (`src/core/provider-reads.ts`) applies `fieldViews` and `readLogged` to reads. A logged read becomes `SelectOp.source`, which the executors already send with `rpc()` as a POST, and it must name primary keys. A `subjects` record type on a `readLogged` table has `auditReads` turned off in the module context, so the read is logged once. `@bsb access` tags take `plan=`, and entities declare `plan`, which `entityPlanHooks()` (`src/blocks/entity-plans.ts`) enforces like `flag`, through the existing `createBlocks({ hooks })`. `testAuthorizationProvider` checks the entries.
 
 ## Alternatives considered
 
 - **Bump `apiVersion` to 2.** Optional members break no provider; a bump would force every adapter to change for nothing.
 - **Route logged reads in the repository core.** A plugin keeps the core free of provider knowledge and reuses `SelectOp.source`; a core change would run for every read.
 - **Let a logged read run without ids.** The function writes one audit row per returned row, and filters and limits apply after it, so an open query would log rows the caller never saw. Refusing it fails closed.
-- **Resolve the plan in `createBlocks` from the provider.** The blocks have no connection to the provider's SQL at runtime; the app answers `plans` with the same set the policies use.
+- **A `plans` option on `createBlocks`.** It added about 100 bytes to the first-load JavaScript of every route of the Next.js example, which the baselines refuse and an update never raises. The hooks are a separate export that apps opt into, and the app answers the check with the same set the policies use.
 
 ## Consequences
 
