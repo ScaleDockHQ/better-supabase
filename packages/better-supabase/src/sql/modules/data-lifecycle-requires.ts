@@ -22,7 +22,7 @@ interface Required {
  * organization export leaves out a table whose key its requester doesn't hold
  * in the organization.
  */
-export function exportRequiresOf(ctx: BlockSqlContext): readonly Required[] {
+function exportRequiresOf(ctx: BlockSqlContext): readonly Required[] {
   const option = ctx.option("exportRequires");
 
   if (option === undefined) {
