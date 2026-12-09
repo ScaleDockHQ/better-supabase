@@ -342,6 +342,17 @@ without one, so edit the draft before placing it. Saving the draft needs
 `inventory.purchase`, and a blocked supplier fails with
 `PURCHASE_ORDER_SUPPLIER_BLOCKED`.
 
+Receiving the purchase order fulfills the order instead of adding stock.
+`receivePurchaseOrder` moves no stock for a purchase order whose origin is an
+order: each received quantity is fulfilled on the order's open lines of that
+variant, oldest line first, in a fulfillment that is already `shipped`, and
+the stock those lines held or had on backorder is released. Once every line
+is fulfilled, the order becomes `fulfilled` and records `order.fulfilled`.
+Each receipt records `fulfillment.shipped` with the `purchaseOrderId`. The
+order must be paid or confirmed (`ORDERS_NOT_PAID` otherwise), and a receipt
+of more than the order's lines of that variant still need fails with
+`ORDERS_FULFILLMENT_INVALID`.
+
 ### Staff order fields
 
 `fromLines` and `fromQuote` take the fields a back office records on an

@@ -724,8 +724,9 @@ the requisitions share.
 
 `db.orders.purchaseOrderFromOrder(orderId, supplier)` drafts a purchase order
 for an order's catalog lines with the order's shipping address as the purchase
-order's `ship_to`, so the supplier ships to the customer. See
-[orders](/docs/blocks/orders#drop-ship).
+order's `ship_to`, so the supplier ships to the customer. Receiving it moves
+no stock: with the orders block installed, the received quantities fulfill the
+order's lines instead. See [orders](/docs/blocks/orders#drop-ship).
 
 ## Stock counts
 

@@ -3053,6 +3053,7 @@ export const PRESET_CATALOG: PresetCatalog = {
         "approvals",
         "inspections",
         "templates",
+        "orders",
         "imports"
       ],
       "manifest": "inventory",

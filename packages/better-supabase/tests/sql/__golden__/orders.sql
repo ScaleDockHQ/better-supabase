@@ -2981,7 +2981,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_084_orders.sql
 -- better-supabase module: orders
 -- @bsb-block orders@5 managed
--- @bsb-hash sha256:3295ebf357e0dd546a87c9e04284181402fb4d726675710f1a571a9900326967
+-- @bsb-hash sha256:7c6ff6418601ba0f7a4a458bbbbfb2555b25aa76d833b39f4e2e80bc23ef9398
 -- Carts on anonymous or signed-in users, checkout priced from the catalog, confirmed orders from lines or an accepted quote with stock allocations, gapless order and invoice numbers, payments, fulfillments, returns and refunds, with an optional kitchen display. With invoices, a paid order gets an issued, paid invoice.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4903,6 +4903,88 @@ end;
 $$;
 revoke execute on function "better_supabase"."list_order_variants"(uuid) from public, anon;
 grant execute on function "better_supabase"."list_order_variants"(uuid) to authenticated, service_role;
+
+-- Records what a drop-ship purchase order received of a variant on the order
+-- it came from: the supplier shipped it to the customer, so the order's open
+-- lines of that variant are fulfilled, oldest first, by one shipped
+-- fulfillment, the stock they held is released, and no stock moves. Once
+-- every line is fulfilled, the order is. Only a paid or confirmed order takes
+-- a receipt. Inventory's receive_purchase_order calls it as the owner, so it
+-- runs with the caller's rights and no one else may call it.
+create or replace function "better_supabase"."receive_drop_ship"(purchase_order uuid, variant uuid, quantity numeric)
+returns uuid
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_order record;
+  v_line record;
+  v_allocation record;
+  v_left numeric := receive_drop_ship.quantity;
+  v_take numeric;
+  v_release numeric;
+  v_fulfillment uuid;
+  v_claims text;
+begin
+  select x."id" as id, x."tenant_id" as tenant, x."number" as number, x."customer_id" as customer, x."status" as status, x."currency" as currency, x."total" as total, x."paid_total" as paid_total, x."refunded_total" as refunded_total, x."tax_total" as tax_total, x."tax_inclusive" as tax_inclusive, x."invoice_number" as invoice_number, x."placed_at" as placed_at into v_order
+  from "better_supabase"."purchase_orders" p
+  join "better_supabase"."orders" x on x."id"::text = p."origin_id" and x."tenant_id" = p."tenant_id"
+  where p."id" = receive_drop_ship.purchase_order and p."origin_type" = 'order'
+  for update of x;
+  if not found then
+    return null;
+  end if;
+  if v_order.status::text not in ('paid', 'confirmed') then
+    raise exception 'a drop-ship receipt fulfills only a paid or confirmed order' using errcode = '55000', hint = 'ORDERS_NOT_PAID';
+  end if;
+  insert into "better_supabase"."order_fulfillments" ("tenant_id", "order_id", "status", "shipped_at")
+  values (v_order.tenant, v_order.id, 'shipped', now())
+  returning "id" into v_fulfillment;
+  for v_line in
+    select l."id" as id, l."quantity" - l."quantity_fulfilled" as open
+    from "better_supabase"."order_lines" l
+    where l."order_id" = v_order.id and l."variant_id" = receive_drop_ship.variant and l."quantity" > l."quantity_fulfilled"
+    order by l."position"
+    for update
+  loop
+    exit when v_left <= 0;
+    v_take := least(v_left, v_line.open);
+    update "better_supabase"."order_lines" x set "quantity_fulfilled" = x."quantity_fulfilled" + v_take where x."id" = v_line.id;
+    insert into "better_supabase"."order_fulfillment_lines" ("tenant_id", "fulfillment_id", "order_line_id", "quantity")
+    values (v_order.tenant, v_fulfillment, v_line.id, v_take);
+    v_release := v_take;
+    -- The line needs that much less from stock: its allocation lets it go,
+    -- backorder first.
+    for v_allocation in
+      select y."id" as id, y."quantity" - y."fulfilled" as open
+      from "better_supabase"."stock_allocations" y
+      where y."tenant_id" = v_order.tenant and y."document_type" = 'order' and y."document_id" = v_order.id::text
+        and y."line_id" = v_line.id::text and y."status" = 'open'
+      order by y."created_at"
+    loop
+      exit when v_release <= 0;
+      v_claims := current_setting('request.jwt.claims', true);
+  perform set_config('request.jwt.claims', '{"role": "service_role"}', true);
+  perform "better_supabase"."release_allocation"(v_allocation.id, least(v_release, v_allocation.open));
+  perform set_config('request.jwt.claims', coalesce(v_claims, ''), true);
+      v_release := v_release - least(v_release, v_allocation.open);
+    end loop;
+    v_left := v_left - v_take;
+  end loop;
+  if v_left > 0 then
+    raise exception 'the drop-ship receipt is more than the order still needs of this variant' using errcode = '22023', hint = 'ORDERS_FULFILLMENT_INVALID';
+  end if;
+  perform "better_supabase".emit_event('fulfillment.shipped', jsonb_build_object('organizationId', v_order.tenant, 'subjectType', 'order', 'subjectId', v_order.id::text, 'id', v_fulfillment, 'orderId', v_order.id, 'number', v_order.number, 'carrier', null, 'trackingNumber', null, 'purchaseOrderId', receive_drop_ship.purchase_order), 'orders/' || v_order.id::text, (v_order.tenant)::text, null, 'better-supabase/orders');
+  if not exists (select 1 from "better_supabase"."order_lines" l where l."order_id" = v_order.id and l."quantity_fulfilled" < l."quantity")
+    and not exists (select 1 from "better_supabase"."order_fulfillments" x where x."order_id" = v_order.id and x."status" = 'pending') then
+    perform "better_supabase"."order_transition"(v_order.id, 'fulfilled');
+    perform "better_supabase".emit_event('order.fulfilled', jsonb_build_object('organizationId', v_order.tenant, 'subjectType', 'order', 'subjectId', v_order.id::text, 'id', v_order.id, 'number', v_order.number, 'customerId', v_order.customer), 'orders/' || v_order.id::text, (v_order.tenant)::text, null, 'better-supabase/orders');
+  end if;
+  return v_fulfillment;
+end;
+$$;
+revoke execute on function "better_supabase"."receive_drop_ship"(uuid, uuid, numeric) from public, anon, authenticated;
 
 -- A draft purchase order for an order's lines, shipped by the supplier
 -- straight to the order's shipping address (drop ship): the supplier is a

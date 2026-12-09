@@ -2100,6 +2100,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "approvals",
         "inspections",
         "templates",
+        "orders",
         "imports"
       ],
       "modes": [

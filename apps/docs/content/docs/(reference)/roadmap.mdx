@@ -29,80 +29,76 @@ improvements, investigations and work that waits on someone outside the code.
 
 ### P2
 
-3. **Drop-ship receipts.** Receiving a drop-ship purchase order should fulfil
-   the sales order it came from. Purchase orders store `originType` and
-   `originId` (`src/sql/modules/inventory.ts`), but nothing reads them.
-   Library work, medium.
-4. **Adopted tables in `upgrade`.** An adopted inbox `contacts` table, an
+3. **Adopted tables in `upgrade`.** An adopted inbox `contacts` table, an
    adopted `members` table for sequences and an adopted
    `ai_document_versions` table are copied by hand today. `upgrade` should move
    them as it moves a block's own tables. CLI work, medium.
-5. **`purge` for deals and tasks.** Both have an archive but still name their
+4. **`purge` for deals and tasks.** Both have an archive but still name their
    hard delete `delete` (`delete_deal`, `delete_task`, `deal.deleted`,
    `task.deleted`). Rename them to `purge` as
    [ADR 1293](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/1293-archive-restore-and-purge.md) states, with a codemod
    and the old-to-new table in the changeset. Breaking, medium.
-6. **Funding on the ledger and approvals.** Awards and claims post to
+5. **Funding on the ledger and approvals.** Awards and claims post to
    `ledger`, registrations wait for an `approvals` request, and a funding
    recipe ships in the registry. Today registration approval is the block's
    own status. Library work, large.
-7. **Read logging for direct selects.** The care read log records reads
+6. **Read logging for direct selects.** The care read log records reads
    through the blocks' read functions only; a plain PostgREST select on a
    care table is not logged. This needs a design (a function or view read
    path, or pgaudit) and an ADR. Large; P1 if NEN 7513 compliance is a
    selling point.
-8. **Tenant shares for the permissions block.** ADR 1267 added app-declared
+7. **Tenant shares for the permissions block.** ADR 1267 added app-declared
    shares, but the permissions block has no `share` option, so an app cannot
    share permission rows across its tenants. Needs an ADR. Library work,
    large.
 
 ### P3
 
-9. **Write safety on every block.** `expectedVersion` and `STALE_WRITE` on
+8. **Write safety on every block.** `expectedVersion` and `STALE_WRITE` on
    every update, `idempotencyKey` on every create and optimistic controller
    handlers ship in a few blocks only (tasks, deals, ai-files and memory have
    `expectedVersion`; about 23 of 196 block folders take `idempotencyKey`).
    Decide the scope in an ADR before a rollout. Large.
-10. **Archive event gaps.** `archive_initiative` in the projects block records
-    `initiative.archived` when it clears the flag and has no restore event or
-    client method; shift templates, the medications catalog, compliance
-    policies and accounting accounts record no archive event; and
-    `blocks/name-registry.generated.ts` still lists dropped `delete_*` names.
-    [ADR 1293](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/1293-archive-restore-and-purge.md) has the details. Small
-    to medium.
-11. **Import checks.** The ordered-series import warning and chunk sort (scale
+9. **Archive event gaps.** `archive_initiative` in the projects block records
+   `initiative.archived` when it clears the flag and has no restore event or
+   client method; shift templates, the medications catalog, compliance
+   policies and accounting accounts record no archive event; and
+   `blocks/name-registry.generated.ts` still lists dropped `delete_*` names.
+   [ADR 1293](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/1293-archive-restore-and-purge.md) has the details. Small
+   to medium.
+10. **Import checks.** The ordered-series import warning and chunk sort (scale
     brief item 1.22), and a doctor check for a watched search table that has no
     watch trigger. See [ADR 1294](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/1294-imports.md). Small to medium each.
-12. **ERP follow-ups.** An invoices list function that returns the three-way
+11. **ERP follow-ups.** An invoices list function that returns the three-way
     match status of each purchase bill; `toUbl` for invoices whose prices
     include VAT and for charges added after issue; a pipeline stage move that
     runs through the record type's state machine. Medium each.
-13. **Payload filters on subscriptions.** A webhook endpoint or outbox consumer
+12. **Payload filters on subscriptions.** A webhook endpoint or outbox consumer
     that subscribes to `enrollment.*` gets every program's events; a filter on
     `data.program` would let it keep only `sequence:` runs. Medium.
-14. **Breaking renames for the next major cleanup.** `rule_id` in the
+13. **Breaking renames for the next major cleanup.** `rule_id` in the
     automation tables and `snapshot_id` in forecasts take their entity's name,
     and about 55 public exports that still say Tenant (`BlockTenant`,
     `NextTenants`) say Organization. Bundle them in one breaking release with
     a codemod. Large.
-15. **Optional care preset blocks.** `access-requests` and `invoices` as
+14. **Optional care preset blocks.** `access-requests` and `invoices` as
     optional additions to the `care` preset; presets have no optional blocks
     yet. Small to medium.
-16. **The project page in the example.** A tabbed project page (Overview,
+15. **The project page in the example.** A tabbed project page (Overview,
     Board, List, Table, Calendar, Timeline, Files, Activity and a tab per saved
     view) on one project model, then a project graph with a predicted
     completion date, a Pulse feed, triage rules and a rotation, view
     subscriptions, display defaults and undo for a task move. Example work,
     medium to large.
-17. **Example checks and investigations.** Run the header-sort checks in pull
+16. **Example checks and investigations.** Run the header-sort checks in pull
     request CI (Playwright runs only in the nightly workflow today), finish the
     `h1` sweep (the `/metrics/[key]` error path has none), and find out why the
     home page takes two waves when the kept shell is read from the store and
     why private cache entries miss five to eight times per load. Small each.
-18. **Bench follow-ups from ADR 0591.** Check whether `ownColumns` as a record
+17. **Bench follow-ups from ADR 0591.** Check whether `ownColumns` as a record
     and a memoized `maskSql` still pay off, then do them or close them in that
     ADR. Small.
-19. **Maintainer steps in the example.** A live Stripe Checkout run with keys
+18. **Maintainer steps in the example.** A live Stripe Checkout run with keys
     in Vercel (EX-1608), an `AI_GATEWAY_API_KEY` for the AI pages (EX-317,
     EX-104), WhatsApp, Slack, Gmail and Outlook accounts for the channel
     adapters (EX-404), and anonymous sign-ins with a captcha (EX-818). No code.
@@ -163,7 +159,7 @@ command per job in the CLI, designs instead of preset codes, record bindings,
 one UI path through registry items, one API layer, one automation model on the
 outbox and the queue, and local-first engines behind the same hooks all
 shipped. The organization-for-tenant rename is complete in config and the CLI;
-the remaining exported type names are P3 item 14. See
+the remaining exported type names are P3 item 13. See
 [ADR 0093](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/0093-block-instances-and-one-data-contract.md).
 
 ### Collaboration and SaaS parity
