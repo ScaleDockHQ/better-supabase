@@ -1,6 +1,6 @@
 import { globSync, readFileSync } from "node:fs";
 import { relative, resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 import { SQL_MODULES } from "../../src/sql/registry.ts";
 import { renderBlocks } from "../../src/sql/render.ts";
@@ -60,51 +60,81 @@ describe("removed @supabase/server adapters", () => {
   });
 });
 
+/** Supabase owns these schemas and grants its API roles itself. */
+const SUPABASE_SCHEMAS = ["storage.", "realtime."];
+
+/** Policies for `anon` or `authenticated` with no grant to that role. */
+function ungranted(text: string): string[] {
+  const missing = new Set<string>();
+
+  for (const match of text.matchAll(
+    /create policy\s+(?:"[^"]+"|\w+)\s+on\s+([\w."]+)([^;]*?);/gis,
+  )) {
+    const table = match[1]!.replaceAll('"', "");
+
+    if (SUPABASE_SCHEMAS.some((schema) => table.startsWith(schema))) {
+      continue;
+    }
+
+    const bare = table.split(".").pop()!;
+
+    const roles =
+      /\bto\s+([\w, ]+?)(?:\s+using|\s+with\s+check|$)/is
+        .exec(match[2]!)?.[1]
+        ?.split(",")
+        .map((role) => role.trim().toLowerCase()) ?? [];
+
+    for (const role of roles.filter(
+      (name) => name === "anon" || name === "authenticated",
+    )) {
+      const granted = new RegExp(
+        String.raw`grant [^;]*? on (?:table )?(?:"?\w+"?\.)?"?${bare}"? to [^;]*\b${role}\b`,
+        "i",
+      );
+
+      if (!granted.test(text)) {
+        missing.add(`${table} to ${role}`);
+      }
+    }
+  }
+
+  return [...missing];
+}
+
 describe("generated SQL grants every table a policy opens to the API", () => {
-  it("each anon or authenticated policy has a grant on its table", () => {
+  let text = "";
+
+  // Rendering every module takes a few seconds; the hook pays for it once.
+  beforeAll(() => {
     const names = Object.keys(SQL_MODULES).filter((name) => name !== "pgtap");
 
-    const text = renderBlocks(names, {
+    text = renderBlocks(names, {
       modules: { usage: { options: { history: true } } },
     })
       .filter((file) => file.kind === "schema")
       .map((file) => file.contents.replaceAll(/--[^\n]*/g, ""))
       .join("\n");
+  }, 120_000);
 
-    const missing = new Set<string>();
+  it("renders policies to check", () => {
+    expect(text.match(/create policy/gi)?.length).toBeGreaterThan(1000);
+  });
 
-    for (const match of text.matchAll(
-      /create policy\s+(?:"[^"]+"|\w+)\s+on\s+([\w."]+)([^;]*?);/gis,
-    )) {
-      const table = match[1]!.replaceAll('"', "");
+  it("each anon or authenticated policy has a grant on its table", () => {
+    expect(ungranted(text)).toEqual([]);
+  });
 
-      // Supabase owns storage and grants its API roles itself.
-      if (table.startsWith("storage.")) {
-        continue;
-      }
+  it("reports a policy whose table has no grant", () => {
+    expect(
+      ungranted(
+        'create policy "p" on public.notes for select to authenticated using (true);',
+      ),
+    ).toEqual(["public.notes to authenticated"]);
 
-      const bare = table.split(".").pop()!;
-
-      const roles =
-        /\bto\s+([\w, ]+?)(?:\s+using|\s+with\s+check|$)/is
-          .exec(match[2]!)?.[1]
-          ?.split(",")
-          .map((role) => role.trim().toLowerCase()) ?? [];
-
-      for (const role of roles.filter(
-        (name) => name === "anon" || name === "authenticated",
-      )) {
-        const granted = new RegExp(
-          String.raw`grant [^;]*? on (?:table )?(?:"?\w+"?\.)?"?${bare}"? to [^;]*\b${role}\b`,
-          "i",
-        );
-
-        if (!granted.test(text)) {
-          missing.add(`${table} to ${role}`);
-        }
-      }
-    }
-
-    expect([...missing]).toEqual([]);
+    expect(
+      ungranted(
+        'create policy "p" on public.notes for select to authenticated using (true);\ngrant select on public.notes to authenticated;',
+      ),
+    ).toEqual([]);
   });
 });
