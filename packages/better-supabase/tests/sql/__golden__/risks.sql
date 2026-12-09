@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_144_risks.sql
 -- better-supabase module: risks
 -- @bsb-block risks@1 managed
--- @bsb-hash sha256:90eb1e63ac49b3b866406fbca882e2f45908351eff0e51b37ec79568a6e96f52
+-- @bsb-hash sha256:ab75fdf7af953f64e99bcf6be382496a0c4e26a2151eb3b99d6ecff3684df379
 -- A risk register per organization: risks numbered RSK-0001, scored on a configurable likelihood by impact matrix before and after controls, with an assessment history snapshotted in versions, treatment, scheduled reviews, barriers linked through relations, and a heatmap.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -439,6 +439,9 @@ begin
   if not found then
     raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.read'), false)) then
+    raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.write'), false))) then
     raise exception 'not allowed to write risks' using errcode = '42501', hint = 'RISK_FORBIDDEN';
   end if;
@@ -531,6 +534,9 @@ begin
   if not found then
     raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.read'), false)) then
+    raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.assess'), false))) then
     raise exception 'not allowed to assess risks' using errcode = '42501', hint = 'RISK_FORBIDDEN';
   end if;
@@ -619,6 +625,9 @@ begin
   if not found then
     raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.read'), false)) then
+    raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.write'), false))) then
     raise exception 'not allowed to write risks' using errcode = '42501', hint = 'RISK_FORBIDDEN';
   end if;
@@ -667,6 +676,9 @@ begin
   if not found then
     raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.read'), false)) then
+    raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.assess'), false))) then
     raise exception 'not allowed to review risks' using errcode = '42501', hint = 'RISK_FORBIDDEN';
   end if;
@@ -706,6 +718,9 @@ begin
   end if;
   select * into v_row from "better_supabase"."risks" x where x."id" = close_risk.risk_id for update;
   if not found then
+    raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.read'), false)) then
     raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.manage'), false))) then
@@ -764,6 +779,9 @@ begin
   if not found then
     raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.read'), false)) then
+    raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.manage'), false))) then
     raise exception 'not allowed to archive risks' using errcode = '42501', hint = 'RISK_FORBIDDEN';
   end if;
@@ -798,6 +816,9 @@ begin
   end if;
   select * into v_row from "better_supabase"."risks" x where x."id" = restore_risk.risk_id for update;
   if not found then
+    raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.read'), false)) then
     raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.manage'), false))) then
@@ -1336,7 +1357,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_144_risks.sql
 -- better-supabase module: risks
 -- @bsb-block risks@1 managed
--- @bsb-hash sha256:b39645b147c9641aec45689614bffbd40a1626cfca0615c431e096ecb138269d
+-- @bsb-hash sha256:37217e73a19ee1d2879d3eb658df0e2edd0af08f3664e06687b6e68c8827f33d
 -- A risk register per organization: risks numbered RSK-0001, scored on a configurable likelihood by impact matrix before and after controls, with an assessment history snapshotted in versions, treatment, scheduled reviews, barriers linked through relations, and a heatmap.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1800,6 +1821,9 @@ begin
   if not found then
     raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.read'), false)) then
+    raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.write'), false))) then
     raise exception 'not allowed to write risks' using errcode = '42501', hint = 'RISK_FORBIDDEN';
   end if;
@@ -1902,6 +1926,9 @@ begin
   if not found then
     raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.read'), false)) then
+    raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.assess'), false))) then
     raise exception 'not allowed to assess risks' using errcode = '42501', hint = 'RISK_FORBIDDEN';
   end if;
@@ -2000,6 +2027,9 @@ begin
   if not found then
     raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.read'), false)) then
+    raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.write'), false))) then
     raise exception 'not allowed to write risks' using errcode = '42501', hint = 'RISK_FORBIDDEN';
   end if;
@@ -2058,6 +2088,9 @@ begin
   if not found then
     raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.read'), false)) then
+    raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.assess'), false))) then
     raise exception 'not allowed to review risks' using errcode = '42501', hint = 'RISK_FORBIDDEN';
   end if;
@@ -2107,6 +2140,9 @@ begin
   end if;
   select * into v_row from "better_supabase"."risks" x where x."id" = close_risk.risk_id for update;
   if not found then
+    raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.read'), false)) then
     raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.manage'), false))) then
@@ -2175,6 +2211,9 @@ begin
   if not found then
     raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.read'), false)) then
+    raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.manage'), false))) then
     raise exception 'not allowed to archive risks' using errcode = '42501', hint = 'RISK_FORBIDDEN';
   end if;
@@ -2219,6 +2258,9 @@ begin
   end if;
   select * into v_row from "better_supabase"."risks" x where x."id" = restore_risk.risk_id for update;
   if not found then
+    raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.read'), false)) then
     raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.manage'), false))) then
@@ -2844,7 +2886,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_144_risks.sql
 -- better-supabase module: risks
 -- @bsb-block risks@1 managed
--- @bsb-hash sha256:46cf3ef68e7596f8674bed7ba72b116747c4b056ce1f2b9f8fa7dc9725be6456
+-- @bsb-hash sha256:d7832c7990d41ceccbc26374dfaa7e7a100a2a3ab91bf0cc7d143ebe9bcf4625
 -- A risk register per organization: risks numbered RSK-0001, scored on a configurable likelihood by impact matrix before and after controls, with an assessment history snapshotted in versions, treatment, scheduled reviews, barriers linked through relations, and a heatmap.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3287,6 +3329,9 @@ begin
   if not found then
     raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.read'), false)) then
+    raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.write'), false))) then
     raise exception 'not allowed to write risks' using errcode = '42501', hint = 'RISK_FORBIDDEN';
   end if;
@@ -3379,6 +3424,9 @@ begin
   if not found then
     raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.read'), false)) then
+    raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.assess'), false))) then
     raise exception 'not allowed to assess risks' using errcode = '42501', hint = 'RISK_FORBIDDEN';
   end if;
@@ -3467,6 +3515,9 @@ begin
   if not found then
     raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.read'), false)) then
+    raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.write'), false))) then
     raise exception 'not allowed to write risks' using errcode = '42501', hint = 'RISK_FORBIDDEN';
   end if;
@@ -3515,6 +3566,9 @@ begin
   if not found then
     raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.read'), false)) then
+    raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.assess'), false))) then
     raise exception 'not allowed to review risks' using errcode = '42501', hint = 'RISK_FORBIDDEN';
   end if;
@@ -3554,6 +3608,9 @@ begin
   end if;
   select * into v_row from "app_private"."risks" x where x."id" = close_risk.risk_id for update;
   if not found then
+    raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.read'), false)) then
     raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.manage'), false))) then
@@ -3612,6 +3669,9 @@ begin
   if not found then
     raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.read'), false)) then
+    raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.manage'), false))) then
     raise exception 'not allowed to archive risks' using errcode = '42501', hint = 'RISK_FORBIDDEN';
   end if;
@@ -3646,6 +3706,9 @@ begin
   end if;
   select * into v_row from "app_private"."risks" x where x."id" = restore_risk.risk_id for update;
   if not found then
+    raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.read'), false)) then
     raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.manage'), false))) then
@@ -4184,7 +4247,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_144_risks.sql
 -- better-supabase module: risks
 -- @bsb-block risks@1 managed
--- @bsb-hash sha256:4dbe8800bab69cf4da265e90f878669fc749d52f10d141f2c548486862a89561
+-- @bsb-hash sha256:7f9fea161673530d681cb2a82b289fe438e0d66352bda7261ede105d7563ffa6
 -- A risk register per organization: risks numbered RSK-0001, scored on a configurable likelihood by impact matrix before and after controls, with an assessment history snapshotted in versions, treatment, scheduled reviews, barriers linked through relations, and a heatmap.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4622,6 +4685,9 @@ begin
   if not found then
     raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.read'), false)) then
+    raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.write'), false))) then
     raise exception 'not allowed to write risks' using errcode = '42501', hint = 'RISK_FORBIDDEN';
   end if;
@@ -4714,6 +4780,9 @@ begin
   if not found then
     raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.read'), false)) then
+    raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.assess'), false))) then
     raise exception 'not allowed to assess risks' using errcode = '42501', hint = 'RISK_FORBIDDEN';
   end if;
@@ -4802,6 +4871,9 @@ begin
   if not found then
     raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.read'), false)) then
+    raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.write'), false))) then
     raise exception 'not allowed to write risks' using errcode = '42501', hint = 'RISK_FORBIDDEN';
   end if;
@@ -4850,6 +4922,9 @@ begin
   if not found then
     raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.read'), false)) then
+    raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.assess'), false))) then
     raise exception 'not allowed to review risks' using errcode = '42501', hint = 'RISK_FORBIDDEN';
   end if;
@@ -4889,6 +4964,9 @@ begin
   end if;
   select * into v_row from "better_supabase"."risks" x where x."id" = close_risk.risk_id for update;
   if not found then
+    raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.read'), false)) then
     raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.manage'), false))) then
@@ -4947,6 +5025,9 @@ begin
   if not found then
     raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.read'), false)) then
+    raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.manage'), false))) then
     raise exception 'not allowed to archive risks' using errcode = '42501', hint = 'RISK_FORBIDDEN';
   end if;
@@ -4981,6 +5062,9 @@ begin
   end if;
   select * into v_row from "better_supabase"."risks" x where x."id" = restore_risk.risk_id for update;
   if not found then
+    raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.read'), false)) then
     raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.manage'), false))) then
@@ -5667,7 +5751,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_144_risks.sql
 -- better-supabase module: risks
 -- @bsb-block risks@1 managed
--- @bsb-hash sha256:54323c3278c63ed979df9a9faf5ab8f8a79375f49dd168456fd3d4ed556cc580
+-- @bsb-hash sha256:54545aee9da52bbdc9fd73adca4f2c986de0ed275f0325613a5be3b885d5dfad
 -- A risk register per organization: risks numbered RSK-0001, scored on a configurable likelihood by impact matrix before and after controls, with an assessment history snapshotted in versions, treatment, scheduled reviews, barriers linked through relations, and a heatmap.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6090,6 +6174,9 @@ begin
   if not found then
     raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.read'), false)) then
+    raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.write'), false))) then
     raise exception 'not allowed to write risks' using errcode = '42501', hint = 'RISK_FORBIDDEN';
   end if;
@@ -6182,6 +6269,9 @@ begin
   if not found then
     raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.read'), false)) then
+    raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.assess'), false))) then
     raise exception 'not allowed to assess risks' using errcode = '42501', hint = 'RISK_FORBIDDEN';
   end if;
@@ -6270,6 +6360,9 @@ begin
   if not found then
     raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.read'), false)) then
+    raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.write'), false))) then
     raise exception 'not allowed to write risks' using errcode = '42501', hint = 'RISK_FORBIDDEN';
   end if;
@@ -6318,6 +6411,9 @@ begin
   if not found then
     raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.read'), false)) then
+    raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.assess'), false))) then
     raise exception 'not allowed to review risks' using errcode = '42501', hint = 'RISK_FORBIDDEN';
   end if;
@@ -6357,6 +6453,9 @@ begin
   end if;
   select * into v_row from "better_supabase"."risks" x where x."id" = close_risk.risk_id for update;
   if not found then
+    raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.read'), false)) then
     raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.manage'), false))) then
@@ -6415,6 +6514,9 @@ begin
   if not found then
     raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.read'), false)) then
+    raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.manage'), false))) then
     raise exception 'not allowed to archive risks' using errcode = '42501', hint = 'RISK_FORBIDDEN';
   end if;
@@ -6449,6 +6551,9 @@ begin
   end if;
   select * into v_row from "better_supabase"."risks" x where x."id" = restore_risk.risk_id for update;
   if not found then
+    raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.read'), false)) then
     raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'risks.manage'), false))) then
@@ -6987,7 +7092,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_144_risks.sql
 -- better-supabase module: risks
 -- @bsb-block risks@1 managed
--- @bsb-hash sha256:12d5e2c21c21c842b7018d5c9707b95e447082d8885f399cca25aac064aa30db
+-- @bsb-hash sha256:e4837b006b80d6c45a741e6f8c4d2633999397e7d9f9fdc0e80ade37178f2b3a
 -- A risk register per organization: risks numbered RSK-0001, scored on a configurable likelihood by impact matrix before and after controls, with an assessment history snapshotted in versions, treatment, scheduled reviews, barriers linked through relations, and a heatmap.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7425,6 +7530,9 @@ begin
   if not found then
     raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."org_id", 'risks.read'), false)) then
+    raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."org_id" is not null and coalesce(better_supabase.can('tenant', v_row."org_id", 'risks.write'), false))) then
     raise exception 'not allowed to write risks' using errcode = '42501', hint = 'RISK_FORBIDDEN';
   end if;
@@ -7517,6 +7625,9 @@ begin
   if not found then
     raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."org_id", 'risks.read'), false)) then
+    raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."org_id" is not null and coalesce(better_supabase.can('tenant', v_row."org_id", 'risks.assess'), false))) then
     raise exception 'not allowed to assess risks' using errcode = '42501', hint = 'RISK_FORBIDDEN';
   end if;
@@ -7605,6 +7716,9 @@ begin
   if not found then
     raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."org_id", 'risks.read'), false)) then
+    raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."org_id" is not null and coalesce(better_supabase.can('tenant', v_row."org_id", 'risks.write'), false))) then
     raise exception 'not allowed to write risks' using errcode = '42501', hint = 'RISK_FORBIDDEN';
   end if;
@@ -7653,6 +7767,9 @@ begin
   if not found then
     raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."org_id", 'risks.read'), false)) then
+    raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."org_id" is not null and coalesce(better_supabase.can('tenant', v_row."org_id", 'risks.assess'), false))) then
     raise exception 'not allowed to review risks' using errcode = '42501', hint = 'RISK_FORBIDDEN';
   end if;
@@ -7692,6 +7809,9 @@ begin
   end if;
   select * into v_row from "better_supabase"."risks" x where x."id" = close_risk.risk_id for update;
   if not found then
+    raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."org_id", 'risks.read'), false)) then
     raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."org_id" is not null and coalesce(better_supabase.can('tenant', v_row."org_id", 'risks.manage'), false))) then
@@ -7750,6 +7870,9 @@ begin
   if not found then
     raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."org_id", 'risks.read'), false)) then
+    raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."org_id" is not null and coalesce(better_supabase.can('tenant', v_row."org_id", 'risks.manage'), false))) then
     raise exception 'not allowed to archive risks' using errcode = '42501', hint = 'RISK_FORBIDDEN';
   end if;
@@ -7784,6 +7907,9 @@ begin
   end if;
   select * into v_row from "better_supabase"."risks" x where x."id" = restore_risk.risk_id for update;
   if not found then
+    raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."org_id", 'risks.read'), false)) then
     raise exception 'no such risk' using errcode = 'P0002', hint = 'RISK_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."org_id" is not null and coalesce(better_supabase.can('tenant', v_row."org_id", 'risks.manage'), false))) then

@@ -1,0 +1,16 @@
+---
+"better-supabase": patch
+---
+
+Functions of the tasks, inspections, incidents, compliance, risks and forms blocks that take a record's id now answer a caller who can't read that record exactly as they answer for an id that doesn't exist, so no call tells a caller that an id exists in another organization. A caller who can read the record but lacks the action's permission still gets the block's forbidden hint.
+
+A caller without read access now gets these answers, with SQLSTATE `P0002`, where they used to get the block's forbidden hint with SQLSTATE `42501`:
+
+- `TASK_NOT_FOUND`: `clone_task`, `mark_duplicate`, `set_task_needs`, `claim_task`, `delegate_task`, `hold_task`, `release_task_hold`, `close_task`, `move_task`. `TASK_PROJECT_NOT_FOUND`: `clone_project`, `save_milestone`. The read test is `tasks.read`, as the tables' select policies use; `clone_task` still reaches a template-owned source, and a renamed install answers the same from its own function names.
+- `INSPECTION_PROGRAM_NOT_FOUND`: `approve_inspection_program`, `close_inspection_program` (read test `inspections.read`). `INSPECTION_NOT_FOUND`: `update_inspection`, `set_inspection_members`, `start_inspection`, `upsert_inspection_checklist`, `complete_inspection`, `close_inspection`, `cancel_inspection`, `create_inspection_finding`. `INSPECTION_FINDING_NOT_FOUND`: `update_inspection_finding`, `delete_inspection_finding`, `raise_inspection_finding_case`. Inspections and findings stay visible to a member of the inspection, as their select policies decide.
+- `STATUS_COMPONENT_NOT_FOUND`: `delete_status_component`. `INCIDENT_NOT_FOUND`: `update_incident`, `post_incident_update`, `set_incident_impacts`, `upsert_incident_postmortem`, `publish_incident_postmortem`, `upsert_incident_regulatory_profile`. `INCIDENT_POSTMORTEM_NOT_FOUND`: `create_incident_postmortem_action`. `INCIDENT_POSTMORTEM_ACTION_NOT_FOUND`: `delete_incident_postmortem_action`. `INCIDENT_FILING_NOT_FOUND`: `submit_incident_filing`. The read test is `incidents.read`.
+- `CONTROL_FRAMEWORK_NOT_FOUND`: `upsert_control`, `apply_oscal_profile`, `export_oscal_assessment_results`. `CONTROL_NOT_FOUND`: `create_control_evidence`, `upsert_evidence_task`. `CONTROL_EVIDENCE_NOT_FOUND`: `delete_control_evidence`. `COMPLIANCE_POLICY_NOT_FOUND`: `publish_compliance_policy`, `archive_compliance_policy`, `restore_compliance_policy`, `get_compliance_policy`, where they used to answer `COMPLIANCE_POLICY_FORBIDDEN`. The read test is `compliance.read`; `create_control_evidence` still lets the assignee of the evidence task through.
+- `RISK_NOT_FOUND`: `update_risk`, `assess_risk`, `set_risk_treatment`, `review_risk`, `close_risk`, `archive_risk`, `restore_risk`. The read test is `risks.read`.
+- `FORM_NOT_FOUND`: `update_form`, `publish_form_version`, `get_form`, `submit_form`, `form_nps`. `FORM_VERSION_NOT_FOUND`: `get_form_version`. `FORM_SUBMISSION_NOT_FOUND`: `review_form_submission`, `archive_form_submission`, `restore_form_submission`, `purge_form_submission`. Forms use `forms.read`, and `submit_form` also lets a holder of `forms.submit` through; submissions are seen by a holder of `forms.review` and by their respondent, as the select policy decides. The public share-link functions are unchanged.
+
+No option or signature changes.

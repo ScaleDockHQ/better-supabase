@@ -3,7 +3,7 @@ import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
 import { SPEC_PINS } from "../../core/spec-pins.ts";
 import { sqlString } from "../../core/template.ts";
 import { fail, SERVICE_CALLER, userGrant } from "../shared.ts";
-import { evidenceAttachments } from "./compliance-shared.ts";
+import { evidenceAttachments, hideRecord } from "./compliance-shared.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
 export const OSCAL_CONTRACT: readonly BlockSqlContractFunction[] = [
@@ -37,7 +37,6 @@ export function oscalFunctions(ctx: BlockSqlContext): string {
   const idType = ctx.idType;
   const permissions = moduleOperations("compliance");
   const manage = ctx.permission("manage", permissions.manage);
-  const read = ctx.permission("read", permissions.read);
   const attachments = evidenceAttachments(ctx);
 
   const has = (table: string, column: string): boolean =>
@@ -45,6 +44,12 @@ export function oscalFunctions(ctx: BlockSqlContext): string {
 
   const allowed = (tenant: string, permission: string): string =>
     `(${SERVICE_CALLER} or ${ctx.can("tenant", tenant, permission)})`;
+
+  const frameworkMissing = fail(
+    "CONTROL_FRAMEWORK_NOT_FOUND",
+    "framework not found",
+    "P0002",
+  );
 
   const invalid = (message: string): string =>
     fail("OSCAL_INVALID", message, "22023");
@@ -214,8 +219,9 @@ declare
 begin
   select * into v_framework from ${frameworks} x where x.${f("id")} = apply_oscal_profile.framework_id;
   if not found then
-    ${fail("CONTROL_FRAMEWORK_NOT_FOUND", "framework not found", "P0002")}
+    ${frameworkMissing}
   end if;
+  ${hideRecord(ctx, `v_framework.${f("tenant")}`, frameworkMissing)}
   if not ${allowed(`v_framework.${f("tenant")}`, manage)} then
     ${fail("CONTROL_FORBIDDEN", "not allowed to manage controls")}
   end if;
@@ -269,11 +275,9 @@ declare
 begin
   select * into v_framework from ${frameworks} x where x.${f("id")} = export_oscal_assessment_results.framework_id;
   if not found then
-    ${fail("CONTROL_FRAMEWORK_NOT_FOUND", "framework not found", "P0002")}
+    ${frameworkMissing}
   end if;
-  if not ${allowed(`v_framework.${f("tenant")}`, read)} then
-    ${fail("CONTROL_FORBIDDEN", "not allowed to read controls")}
-  end if;
+  ${hideRecord(ctx, `v_framework.${f("tenant")}`, frameworkMissing)}
   v_title := coalesce(nullif(trim(export_oscal_assessment_results.title), ''), v_framework.${f("name")} || ' assessment results');
   return jsonb_build_object('assessment-results', jsonb_build_object(
     'uuid', gen_random_uuid(),

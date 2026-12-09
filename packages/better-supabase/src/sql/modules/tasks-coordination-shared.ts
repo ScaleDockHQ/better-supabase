@@ -2,7 +2,15 @@ import type { BlockSqlContext } from "../context.ts";
 import type { TaskNames } from "./tasks-functions.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { recordGuard } from "../record-guard.ts";
 import { fail } from "../shared.ts";
+
+/** What a function that takes a task's id runs for one that doesn't exist. */
+export const TASK_MISSING: string = fail(
+  "TASK_NOT_FOUND",
+  "no such work item",
+  "P0002",
+);
 
 /** `, 'actorId', ..., 'actorKind', ..., 'actorName', ...` for an event payload. */
 export function actorPayload(n: TaskNames, profile = "null"): string {
@@ -34,6 +42,36 @@ export function taskRecord(
 }
 
 /**
+ * After a lookup by id: runs `missing` for a caller who can't read tasks in
+ * `tenant` (`tasks.read`, or `permission` when it isn't the read key, so a
+ * claimer without it still reaches the task), then refuses one without
+ * `permission`.
+ */
+export function hiddenTaskGuard(
+  ctx: BlockSqlContext,
+  n: TaskNames,
+  tenant: string,
+  permission: string,
+  missing: string,
+  message: string,
+): string {
+  return recordGuard({
+    scope: ctx.scope,
+    tenant,
+    read: {
+      test: (id) =>
+        permission === n.read
+          ? ctx.scope.can(id, n.read)
+          : `(${ctx.scope.can(id, n.read)} or ${ctx.scope.can(id, permission)})`,
+    },
+    write: permission,
+    missing,
+    forbidden: fail("TASK_FORBIDDEN", message, "42501"),
+    service: n.service,
+  });
+}
+
+/**
  * The common head of a function that changes one task: load it and check
  * access.
  */
@@ -48,11 +86,9 @@ export function load(
 
   return `select * into v_row from ${n.t("items")} x where x.${w("id")} = ${fnName}.task and x.${w("archivedAt")} is null${options.lock === false ? "" : " for update"};
   if not found then
-    ${fail("TASK_NOT_FOUND", "no such work item", "P0002")}
+    ${TASK_MISSING}
   end if;
-  if not (${n.service} or ${ctx.scope.can(`v_row.${w("tenant")}`, permission)}) then
-    ${fail("TASK_FORBIDDEN", "not allowed to change this work item")}
-  end if;`;
+  ${hiddenTaskGuard(ctx, n, `v_row.${w("tenant")}`, permission, TASK_MISSING, "not allowed to change this work item")}`;
 }
 
 function stageByKey(
