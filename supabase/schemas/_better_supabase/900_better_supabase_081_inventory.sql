@@ -1,6 +1,6 @@
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:b7e2bb359e42a438ed83387ae7de5e780a8581fe495c8d5e144349e981237da9
+-- @bsb-hash sha256:ca6612408824a352e2536eaa78dad0745fa521e1d8b2b80ac97cfe3afdd922be
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -892,7 +892,10 @@ begin
   return v_id;
 end;
 $$;
+-- service_role may call it: import_stock_serial is security invoker and only
+-- service_role calls it. No API role a user signs in with gets it.
 revoke execute on function "better_supabase"."stock_lot_for"(uuid, uuid, text, date) from public, anon, authenticated;
+grant execute on function "better_supabase"."stock_lot_for"(uuid, uuid, text, date) to service_role;
 
 -- Creates a lot of a variant or updates its expiry date. Returns the lot.
 create or replace function "better_supabase"."upsert_lot"(variant uuid, code text, expires_on date)
@@ -2905,14 +2908,7 @@ begin
     raise exception 'the serial is in stock; only a stock movement takes it out' using errcode = '55000', hint = 'IMPORT_SERIAL_IN_STOCK';
   end if;
   if v_lot is null and nullif(v_data ->> 'lot', '') is not null then
-    if length(v_data ->> 'lot') > 100 then
-      raise exception 'a lot code is 1 to 100 characters' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
-    end if;
-    insert into "better_supabase"."stock_lots" as x ("tenant_id", "variant_id", "code", "expires_on")
-    values (v_tenant, v_variant, v_data ->> 'lot', v_expires)
-    on conflict ("variant_id", "code") do update
-      set "expires_on" = coalesce(excluded."expires_on", x."expires_on")
-    returning x."id" into v_lot;
+    v_lot := "better_supabase"."stock_lot_for"(v_tenant, v_variant, v_data ->> 'lot', v_expires);
   end if;
   if v_row.id is not null then
     update "better_supabase"."stock_serials" x set "serial" = v_serial, "status" = v_status, "lot_id" = coalesce(v_lot, x."lot_id"),

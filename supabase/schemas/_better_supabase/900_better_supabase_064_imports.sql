@@ -1,6 +1,6 @@
 -- better-supabase module: imports
 -- @bsb-block imports@4 managed
--- @bsb-hash sha256:5ad61c52aa23dc4bffb4269b219d6cae6258f1f0e266023364075bd613ae4e76
+-- @bsb-hash sha256:25ce813054d95037a0f4df0e5ae6d6c0a6ce7cef06b4fb72bade11aff6f4c9a3
 -- Import runs and the external record map. import_upsert_batch writes items through the targets blocks and the app register, skips equal content, reports rows a user changed since the last import and marks missing keys on full runs. The dry run, parsing and mapping live in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3093,6 +3093,157 @@ $$;
 revoke execute on function "better_supabase"."import_hashes"(uuid, text, text, jsonb) from public, anon, authenticated;
 grant execute on function "better_supabase"."import_hashes"(uuid, text, text, jsonb) to service_role;
 
+create table "better_supabase"."import_mappings" (
+  "tenant_id" uuid not null,
+  "source" text not null constraint bsb_import_mappings_source_check check (length("source") >= 1 and length("source") <= 200),
+  "mapping" jsonb not null default '{}'::jsonb constraint bsb_import_mappings_mapping_check check (jsonb_typeof("mapping") = 'object'),
+  "version" integer not null default 1,
+  "updated_by" uuid,
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now(),
+  primary key ("tenant_id", "source")
+);
+alter table "better_supabase"."import_mappings" enable row level security;
+revoke all on "better_supabase"."import_mappings" from public, anon, authenticated;
+grant select on "better_supabase"."import_mappings" to authenticated;
+grant all on "better_supabase"."import_mappings" to service_role;
+create policy bsb_import_mappings_read on "better_supabase"."import_mappings"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('imports.manage'))));
+
+-- The stored mapping of a tenant's source, or null when none is saved.
+create or replace function "better_supabase"."get_import_mapping"(tenant uuid, source text)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."import_mappings";
+begin
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', get_import_mapping.tenant, 'imports.manage'), false)) then
+    raise exception 'not allowed to manage imports' using errcode = '42501', hint = 'IMPORT_FORBIDDEN';
+  end if;
+  select * into v_row from "better_supabase"."import_mappings" x
+  where x."tenant_id" = get_import_mapping.tenant and x."source" = get_import_mapping.source;
+  if not found then
+    return null;
+  end if;
+  return jsonb_build_object('organizationId', v_row."tenant_id", 'source', v_row."source", 'mapping', v_row."mapping", 'version', v_row."version", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."get_import_mapping"(uuid, text) from public, anon;
+grant execute on function "better_supabase"."get_import_mapping"(uuid, text) to authenticated, service_role;
+
+-- Saves the mapping of a tenant's source. expected_version is the version the
+-- caller read, or null for a source with no mapping yet; any other stored
+-- version is IMPORT_MAPPING_CHANGED (409). Returns the saved row.
+create or replace function "better_supabase"."save_import_mapping"(tenant uuid, source text, mapping jsonb, expected_version integer default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."import_mappings";
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', save_import_mapping.tenant, 'imports.manage'), false)) then
+    raise exception 'not allowed to manage imports' using errcode = '42501', hint = 'IMPORT_FORBIDDEN';
+  end if;
+  if coalesce(length(save_import_mapping.source), 0) not between 1 and 200 or jsonb_typeof(save_import_mapping.mapping) is distinct from 'object' then
+    raise exception 'a mapping needs a source of 1 to 200 characters and a mapping object' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if save_import_mapping.expected_version is null then
+    insert into "better_supabase"."import_mappings" as x ("tenant_id", "source", "mapping", "updated_by")
+    values (save_import_mapping.tenant, save_import_mapping.source, save_import_mapping.mapping, auth.uid())
+    on conflict ("tenant_id", "source") do nothing
+    returning x.* into v_row;
+    if v_row."source" is null then
+      raise exception 'the mapping changed since it was read; read it again' using errcode = 'PT409', hint = 'IMPORT_MAPPING_CHANGED';
+    end if;
+    perform "better_supabase".emit_event('import_mapping.created', jsonb_build_object('organizationId', save_import_mapping.tenant, 'source', save_import_mapping.source, 'version', v_row."version"), 'import-mappings/' || save_import_mapping.source, (save_import_mapping.tenant)::text, null, 'better-supabase/imports');
+  perform better_supabase.audit_event(
+    event_type => 'import_mapping.created',
+    category => 'configuration',
+    target_type => 'import_mapping',
+    record_id => save_import_mapping.source,
+    tenant => (save_import_mapping.tenant)::uuid,
+    metadata => jsonb_build_object('organizationId', save_import_mapping.tenant, 'source', save_import_mapping.source, 'version', v_row."version")
+  );
+  else
+    update "better_supabase"."import_mappings" x set "mapping" = save_import_mapping.mapping, "version" = x."version" + 1,
+      "updated_by" = auth.uid(), "updated_at" = now()
+    where x."tenant_id" = save_import_mapping.tenant and x."source" = save_import_mapping.source
+      and x."version" = save_import_mapping.expected_version
+    returning x.* into v_row;
+    if v_row."source" is null then
+      raise exception 'the mapping changed since it was read; read it again' using errcode = 'PT409', hint = 'IMPORT_MAPPING_CHANGED';
+    end if;
+    perform "better_supabase".emit_event('import_mapping.updated', jsonb_build_object('organizationId', save_import_mapping.tenant, 'source', save_import_mapping.source, 'version', v_row."version"), 'import-mappings/' || save_import_mapping.source, (save_import_mapping.tenant)::text, null, 'better-supabase/imports');
+  perform better_supabase.audit_event(
+    event_type => 'import_mapping.updated',
+    category => 'configuration',
+    target_type => 'import_mapping',
+    record_id => save_import_mapping.source,
+    tenant => (save_import_mapping.tenant)::uuid,
+    metadata => jsonb_build_object('organizationId', save_import_mapping.tenant, 'source', save_import_mapping.source, 'version', v_row."version")
+  );
+  end if;
+  return jsonb_build_object('organizationId', v_row."tenant_id", 'source', v_row."source", 'mapping', v_row."mapping", 'version', v_row."version", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."save_import_mapping"(uuid, text, jsonb, integer) from public, anon;
+grant execute on function "better_supabase"."save_import_mapping"(uuid, text, jsonb, integer) to authenticated, service_role;
+
+-- Deletes the mapping of a tenant's source at expected_version. False when
+-- none is stored; IMPORT_MAPPING_CHANGED (409) when another version is.
+create or replace function "better_supabase"."delete_import_mapping"(tenant uuid, source text, expected_version integer)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."import_mappings";
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', delete_import_mapping.tenant, 'imports.manage'), false)) then
+    raise exception 'not allowed to manage imports' using errcode = '42501', hint = 'IMPORT_FORBIDDEN';
+  end if;
+  delete from "better_supabase"."import_mappings" x
+  where x."tenant_id" = delete_import_mapping.tenant and x."source" = delete_import_mapping.source
+    and x."version" = delete_import_mapping.expected_version
+  returning x.* into v_row;
+  if v_row."source" is null then
+    if exists (select 1 from "better_supabase"."import_mappings" x where x."tenant_id" = delete_import_mapping.tenant and x."source" = delete_import_mapping.source) then
+      raise exception 'the mapping changed since it was read; read it again' using errcode = 'PT409', hint = 'IMPORT_MAPPING_CHANGED';
+    end if;
+    return false;
+  end if;
+  perform "better_supabase".emit_event('import_mapping.deleted', jsonb_build_object('organizationId', delete_import_mapping.tenant, 'source', delete_import_mapping.source, 'version', v_row."version"), 'import-mappings/' || delete_import_mapping.source, (delete_import_mapping.tenant)::text, null, 'better-supabase/imports');
+  perform better_supabase.audit_event(
+    event_type => 'import_mapping.deleted',
+    category => 'configuration',
+    target_type => 'import_mapping',
+    record_id => delete_import_mapping.source,
+    tenant => (delete_import_mapping.tenant)::uuid,
+    metadata => jsonb_build_object('organizationId', delete_import_mapping.tenant, 'source', delete_import_mapping.source, 'version', v_row."version")
+  );
+  return true;
+end;
+$$;
+revoke execute on function "better_supabase"."delete_import_mapping"(uuid, text, integer) from public, anon;
+grant execute on function "better_supabase"."delete_import_mapping"(uuid, text, integer) to authenticated, service_role;
+
 -- The imports job of maintenance(): drops the items of chunks whose run ended
 -- and of failed chunks older than keepFailedItems.
 create or replace function "better_supabase"."import_chunk_maintenance"()
@@ -3208,6 +3359,22 @@ create policy bsb_tenant_scope_update on "better_supabase"."import_pulls" as res
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."import_pulls" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."import_mappings" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('imports.manage'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."import_mappings" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."import_mappings" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."import_mappings" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
@@ -3587,6 +3754,34 @@ set search_path = ''
 as $$ select "better_supabase"."import_hashes"($1, $2, $3, $4) $$;
 revoke execute on function "api"."import_hashes"(uuid, text, text, jsonb) from public, anon, authenticated;
 grant execute on function "api"."import_hashes"(uuid, text, text, jsonb) to service_role;
+
+create or replace function "api"."get_import_mapping"(tenant uuid, source text)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."get_import_mapping"($1, $2) $$;
+revoke execute on function "api"."get_import_mapping"(uuid, text) from public, anon;
+grant execute on function "api"."get_import_mapping"(uuid, text) to authenticated, service_role;
+
+create or replace function "api"."save_import_mapping"(tenant uuid, source text, mapping jsonb, expected_version integer default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."save_import_mapping"($1, $2, $3, $4) $$;
+revoke execute on function "api"."save_import_mapping"(uuid, text, jsonb, integer) from public, anon;
+grant execute on function "api"."save_import_mapping"(uuid, text, jsonb, integer) to authenticated, service_role;
+
+create or replace function "api"."delete_import_mapping"(tenant uuid, source text, expected_version integer)
+returns boolean
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."delete_import_mapping"($1, $2, $3) $$;
+revoke execute on function "api"."delete_import_mapping"(uuid, text, integer) from public, anon;
+grant execute on function "api"."delete_import_mapping"(uuid, text, integer) to authenticated, service_role;
 
 create or replace function "api"."import_chunk_maintenance"()
 returns jsonb

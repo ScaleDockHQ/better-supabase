@@ -53,6 +53,13 @@ export type ImportsSqlOptions = {
    * `due_import_pulls` and `import_hashes`. Unset adds nothing.
    */
   readonly pulls?: "cursor";
+  /**
+   * `true` adds `import_mappings`: one row per tenant and source with the
+   * mapping a user confirmed and an optimistic `version`, read and written by
+   * members with `imports.manage` through `get_import_mapping`,
+   * `save_import_mapping` and `delete_import_mapping`. Default `false`.
+   */
+  readonly mappingProfiles?: boolean;
 };
 
 export const importsSqlOptions: BlockOptionsSchema<ImportsSqlOptions> =
@@ -71,4 +78,5 @@ export const importsSqlOptions: BlockOptionsSchema<ImportsSqlOptions> =
     }>(),
     clientHash: option.boolean(),
     pulls: option.string<"cursor">(),
+    mappingProfiles: option.boolean(),
   });

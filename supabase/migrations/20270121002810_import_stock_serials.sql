@@ -1120,14 +1120,7 @@ begin
     raise exception 'the serial is in stock; only a stock movement takes it out' using errcode = '55000', hint = 'IMPORT_SERIAL_IN_STOCK';
   end if;
   if v_lot is null and nullif(v_data ->> 'lot', '') is not null then
-    if length(v_data ->> 'lot') > 100 then
-      raise exception 'a lot code is 1 to 100 characters' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
-    end if;
-    insert into "better_supabase"."stock_lots" as x ("tenant_id", "variant_id", "code", "expires_on")
-    values (v_tenant, v_variant, v_data ->> 'lot', v_expires)
-    on conflict ("variant_id", "code") do update
-      set "expires_on" = coalesce(excluded."expires_on", x."expires_on")
-    returning x."id" into v_lot;
+    v_lot := "better_supabase"."stock_lot_for"(v_tenant, v_variant, v_data ->> 'lot', v_expires);
   end if;
   if v_row.id is not null then
     update "better_supabase"."stock_serials" x set "serial" = v_serial, "status" = v_status, "lot_id" = coalesce(v_lot, x."lot_id"),
@@ -1202,6 +1195,10 @@ GRANT EXECUTE ON FUNCTION "api"."stock_serial_updated_at"(text) TO "service_role
 REVOKE ALL ON FUNCTION "better_supabase"."import_stock_serial"(uuid, jsonb, text) FROM PUBLIC;
 
 GRANT EXECUTE ON FUNCTION "better_supabase"."import_stock_serial"(uuid, jsonb, text) TO "service_role";
+
+REVOKE ALL ON FUNCTION "better_supabase"."stock_lot_for"(uuid, uuid, text, date) FROM "service_role";
+
+GRANT EXECUTE ON FUNCTION "better_supabase"."stock_lot_for"(uuid, uuid, text, date) TO "service_role";
 
 REVOKE ALL ON FUNCTION "better_supabase"."stock_serial_updated_at"(text) FROM PUBLIC;
 

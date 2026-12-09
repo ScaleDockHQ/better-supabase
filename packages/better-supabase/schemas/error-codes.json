@@ -2674,6 +2674,10 @@
     "message": "the lines don"
   },
   {
+    "code": "IMPORT_MAPPING_CHANGED",
+    "message": "the mapping changed since it was read; read it again"
+  },
+  {
     "code": "IMPORT_NAME_FALLBACK",
     "message": "the party name came from a fallback"
   },

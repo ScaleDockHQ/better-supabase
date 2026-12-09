@@ -649,6 +649,42 @@ the rules of `upsert_location`. It works with inventory's own locations table
 only. Like `upsert_location`, it fires no event; the location is created under
 the imports manage key the run already checked, not inventory's.
 
+## Stored mappings
+
+A mapping screen asks a user which column of a file fills which field. With
+`imports.options.mappingProfiles: true`, the block keeps the confirmed answer
+in `import_mappings`, one row per tenant and source, so the next run of the
+source starts from it. Members with the imports manage permission read and
+write the rows through three functions, and a select policy on the same
+permission lets them read the table:
+
+```ts
+const stored = await imports.mappings.get({ organizationId, source: "legacy" });
+
+const saved = await imports.mappings.upsert({
+  organizationId,
+  source: "legacy",
+  mapping: { Klant: "displayName", Postcode: "postalCode" },
+  expectedVersion: stored.ok ? (stored.data?.version ?? null) : null,
+});
+```
+
+`mapping` is any JSON object; the block stores it as given. `version` starts at
+1 and rises by one on each save. `upsert` takes the version the caller read, or
+`null` for a source with no stored mapping, and a different stored version
+fails with `IMPORT_MAPPING_CHANGED` (409), so two editors never overwrite each
+other. `delete({ organizationId, source, expectedVersion })` follows the same
+rule and returns `false` when nothing is stored. A caller without the
+permission gets `IMPORT_FORBIDDEN` whether or not the tenant has a mapping.
+Each save and delete records `import_mapping.created`, `import_mapping.updated`
+or `import_mapping.deleted` with an audit entry under `configuration`, and
+the audit block's row trigger covers the table when its `blockTables` is
+`all`. The rows
+go with a tenant export and purge. The SQL functions are
+`get_import_mapping(tenant, source)`,
+`save_import_mapping(tenant, source, mapping, expected_version)` and
+`delete_import_mapping(tenant, source, expected_version)`.
+
 ## Pull state for API sources
 
 `advance_import_pull` stores a staged page in the block's chunk table
