@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_110_leave.sql
 -- better-supabase module: leave
 -- @bsb-block leave@3 managed
--- @bsb-hash sha256:4facb1ce004ab5b5dcb6a23452dcf075d983a65b0c9f2e29f9a70274d4b7a9ad
+-- @bsb-hash sha256:bff0d4fb0ba89650529336ece793564e930cf428eea71001f8cc2552194f54dd
 -- Leave types, requests that go through approvals, and a balance ledger per member and year with accruals, adjustments and a year-end carryover. With employees, requests carry the employee_id of their member, or belong to an employee with owner "employee". Balances can live in the app's own table of signed amounts instead of the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1001,11 +1001,11 @@ as $$
 declare
   v_filters jsonb := coalesce(page_leave_requests.filters, '{}'::jsonb);
   v_reader boolean := coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_leave_requests.tenant, 'leave.read'), false);
-  v_everyone boolean := coalesce(nullif(coalesce(v_filters #>> '{everyone,0}', v_filters ->> 'everyone'), '')::boolean, false);
-  v_user_arg uuid := nullif(coalesce(v_filters #>> '{userId,0}', v_filters ->> 'userId'), '')::uuid;
-  v_employee_arg uuid := nullif(coalesce(v_filters #>> '{employeeId,0}', v_filters ->> 'employeeId'), '')::uuid;
-  v_from date := nullif(coalesce(v_filters #>> '{from,0}', v_filters ->> 'from'), '')::date;
-  v_to date := nullif(coalesce(v_filters #>> '{to,0}', v_filters ->> 'to'), '')::date;
+  v_everyone boolean := coalesce(nullif(case when jsonb_typeof(v_filters -> 'everyone') = 'array' then v_filters #>> '{everyone,0}' else v_filters ->> 'everyone' end, '')::boolean, false);
+  v_user_arg uuid := nullif(case when jsonb_typeof(v_filters -> 'userId') = 'array' then v_filters #>> '{userId,0}' else v_filters ->> 'userId' end, '')::uuid;
+  v_employee_arg uuid := nullif(case when jsonb_typeof(v_filters -> 'employeeId') = 'array' then v_filters #>> '{employeeId,0}' else v_filters ->> 'employeeId' end, '')::uuid;
+  v_from date := nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '')::date;
+  v_to date := nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '')::date;
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 100), 1), 500);
@@ -1438,7 +1438,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_110_leave.sql
 -- better-supabase module: leave
 -- @bsb-block leave@3 managed
--- @bsb-hash sha256:fcab9e0c109b00db5d580a6256e267d3ca07b0930c05f2ab74148b6cc009c336
+-- @bsb-hash sha256:ed9256146fdc537591c8f51ffb432bf1f421ce69018d0ea8f19a01d8cccf11fa
 -- Leave types, requests that go through approvals, and a balance ledger per member and year with accruals, adjustments and a year-end carryover. With employees, requests carry the employee_id of their member, or belong to an employee with owner "employee". Balances can live in the app's own table of signed amounts instead of the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2679,11 +2679,11 @@ as $$
 declare
   v_filters jsonb := coalesce(page_leave_requests.filters, '{}'::jsonb);
   v_reader boolean := coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_leave_requests.tenant, 'leave.read'), false);
-  v_everyone boolean := coalesce(nullif(coalesce(v_filters #>> '{everyone,0}', v_filters ->> 'everyone'), '')::boolean, false);
-  v_user_arg uuid := nullif(coalesce(v_filters #>> '{userId,0}', v_filters ->> 'userId'), '')::uuid;
-  v_employee_arg uuid := nullif(coalesce(v_filters #>> '{employeeId,0}', v_filters ->> 'employeeId'), '')::uuid;
-  v_from date := nullif(coalesce(v_filters #>> '{from,0}', v_filters ->> 'from'), '')::date;
-  v_to date := nullif(coalesce(v_filters #>> '{to,0}', v_filters ->> 'to'), '')::date;
+  v_everyone boolean := coalesce(nullif(case when jsonb_typeof(v_filters -> 'everyone') = 'array' then v_filters #>> '{everyone,0}' else v_filters ->> 'everyone' end, '')::boolean, false);
+  v_user_arg uuid := nullif(case when jsonb_typeof(v_filters -> 'userId') = 'array' then v_filters #>> '{userId,0}' else v_filters ->> 'userId' end, '')::uuid;
+  v_employee_arg uuid := nullif(case when jsonb_typeof(v_filters -> 'employeeId') = 'array' then v_filters #>> '{employeeId,0}' else v_filters ->> 'employeeId' end, '')::uuid;
+  v_from date := nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '')::date;
+  v_to date := nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '')::date;
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 100), 1), 500);
@@ -3260,7 +3260,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_110_leave.sql
 -- better-supabase module: leave
 -- @bsb-block leave@3 managed
--- @bsb-hash sha256:4bed415338f1b042c8b49aca95457c5bf798157131b02c0dad253511482bcf21
+-- @bsb-hash sha256:432409db001e7eac60e686c7887777a337fc58a1b3741a4c51834dcc6a9da2bb
 -- Leave types, requests that go through approvals, and a balance ledger per member and year with accruals, adjustments and a year-end carryover. With employees, requests carry the employee_id of their member, or belong to an employee with owner "employee". Balances can live in the app's own table of signed amounts instead of the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4265,11 +4265,11 @@ as $$
 declare
   v_filters jsonb := coalesce(page_leave_requests.filters, '{}'::jsonb);
   v_reader boolean := coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_leave_requests.tenant, 'leave.read'), false);
-  v_everyone boolean := coalesce(nullif(coalesce(v_filters #>> '{everyone,0}', v_filters ->> 'everyone'), '')::boolean, false);
-  v_user_arg uuid := nullif(coalesce(v_filters #>> '{userId,0}', v_filters ->> 'userId'), '')::uuid;
-  v_employee_arg uuid := nullif(coalesce(v_filters #>> '{employeeId,0}', v_filters ->> 'employeeId'), '')::uuid;
-  v_from date := nullif(coalesce(v_filters #>> '{from,0}', v_filters ->> 'from'), '')::date;
-  v_to date := nullif(coalesce(v_filters #>> '{to,0}', v_filters ->> 'to'), '')::date;
+  v_everyone boolean := coalesce(nullif(case when jsonb_typeof(v_filters -> 'everyone') = 'array' then v_filters #>> '{everyone,0}' else v_filters ->> 'everyone' end, '')::boolean, false);
+  v_user_arg uuid := nullif(case when jsonb_typeof(v_filters -> 'userId') = 'array' then v_filters #>> '{userId,0}' else v_filters ->> 'userId' end, '')::uuid;
+  v_employee_arg uuid := nullif(case when jsonb_typeof(v_filters -> 'employeeId') = 'array' then v_filters #>> '{employeeId,0}' else v_filters ->> 'employeeId' end, '')::uuid;
+  v_from date := nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '')::date;
+  v_to date := nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '')::date;
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 100), 1), 500);
@@ -4702,7 +4702,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_110_leave.sql
 -- better-supabase module: leave
 -- @bsb-block leave@3 managed
--- @bsb-hash sha256:1cba23d6235d1264da9f3fb0e181ec019e70d3aa39241a05f821db0c4cc1e133
+-- @bsb-hash sha256:9aed5c8159fec7fa7c0cd37c2751eaa597f321d8c3cf1bdd28b8c085056dc9e2
 -- Leave types, requests that go through approvals, and a balance ledger per member and year with accruals, adjustments and a year-end carryover. With employees, requests carry the employee_id of their member, or belong to an employee with owner "employee". Balances can live in the app's own table of signed amounts instead of the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5702,11 +5702,11 @@ as $$
 declare
   v_filters jsonb := coalesce(page_leave_requests.filters, '{}'::jsonb);
   v_reader boolean := coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_leave_requests.tenant, 'leave.read'), false);
-  v_everyone boolean := coalesce(nullif(coalesce(v_filters #>> '{everyone,0}', v_filters ->> 'everyone'), '')::boolean, false);
-  v_user_arg uuid := nullif(coalesce(v_filters #>> '{userId,0}', v_filters ->> 'userId'), '')::uuid;
-  v_employee_arg uuid := nullif(coalesce(v_filters #>> '{employeeId,0}', v_filters ->> 'employeeId'), '')::uuid;
-  v_from date := nullif(coalesce(v_filters #>> '{from,0}', v_filters ->> 'from'), '')::date;
-  v_to date := nullif(coalesce(v_filters #>> '{to,0}', v_filters ->> 'to'), '')::date;
+  v_everyone boolean := coalesce(nullif(case when jsonb_typeof(v_filters -> 'everyone') = 'array' then v_filters #>> '{everyone,0}' else v_filters ->> 'everyone' end, '')::boolean, false);
+  v_user_arg uuid := nullif(case when jsonb_typeof(v_filters -> 'userId') = 'array' then v_filters #>> '{userId,0}' else v_filters ->> 'userId' end, '')::uuid;
+  v_employee_arg uuid := nullif(case when jsonb_typeof(v_filters -> 'employeeId') = 'array' then v_filters #>> '{employeeId,0}' else v_filters ->> 'employeeId' end, '')::uuid;
+  v_from date := nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '')::date;
+  v_to date := nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '')::date;
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 100), 1), 500);
@@ -6315,7 +6315,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_110_leave.sql
 -- better-supabase module: leave
 -- @bsb-block leave@3 managed
--- @bsb-hash sha256:dac19da0b6fd8476807125d699bd03aab7b7f53c98e5caf2d591375e5d9d5c32
+-- @bsb-hash sha256:007262ab69b06ea4a2198c634f6b6bccf205ad0ca420d95f2e36625706d42eab
 -- Leave types, requests that go through approvals, and a balance ledger per member and year with accruals, adjustments and a year-end carryover. With employees, requests carry the employee_id of their member, or belong to an employee with owner "employee". Balances can live in the app's own table of signed amounts instead of the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7291,11 +7291,11 @@ as $$
 declare
   v_filters jsonb := coalesce(page_leave_requests.filters, '{}'::jsonb);
   v_reader boolean := coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_leave_requests.tenant, 'leave.read'), false);
-  v_everyone boolean := coalesce(nullif(coalesce(v_filters #>> '{everyone,0}', v_filters ->> 'everyone'), '')::boolean, false);
-  v_user_arg uuid := nullif(coalesce(v_filters #>> '{userId,0}', v_filters ->> 'userId'), '')::uuid;
-  v_employee_arg uuid := nullif(coalesce(v_filters #>> '{employeeId,0}', v_filters ->> 'employeeId'), '')::uuid;
-  v_from date := nullif(coalesce(v_filters #>> '{from,0}', v_filters ->> 'from'), '')::date;
-  v_to date := nullif(coalesce(v_filters #>> '{to,0}', v_filters ->> 'to'), '')::date;
+  v_everyone boolean := coalesce(nullif(case when jsonb_typeof(v_filters -> 'everyone') = 'array' then v_filters #>> '{everyone,0}' else v_filters ->> 'everyone' end, '')::boolean, false);
+  v_user_arg uuid := nullif(case when jsonb_typeof(v_filters -> 'userId') = 'array' then v_filters #>> '{userId,0}' else v_filters ->> 'userId' end, '')::uuid;
+  v_employee_arg uuid := nullif(case when jsonb_typeof(v_filters -> 'employeeId') = 'array' then v_filters #>> '{employeeId,0}' else v_filters ->> 'employeeId' end, '')::uuid;
+  v_from date := nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '')::date;
+  v_to date := nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '')::date;
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 100), 1), 500);
@@ -7728,7 +7728,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_110_leave.sql
 -- better-supabase module: leave
 -- @bsb-block leave@3 managed
--- @bsb-hash sha256:1062b91bfcaf6ec7e32ac595965c55174bab95aae5bd2e1fac1d8949b2495e70
+-- @bsb-hash sha256:4f2217c81f344d7b17504efa0580bf418392b95ee5387fd76914f942d3c9228e
 -- Leave types, requests that go through approvals, and a balance ledger per member and year with accruals, adjustments and a year-end carryover. With employees, requests carry the employee_id of their member, or belong to an employee with owner "employee". Balances can live in the app's own table of signed amounts instead of the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8728,11 +8728,11 @@ as $$
 declare
   v_filters jsonb := coalesce(page_leave_requests.filters, '{}'::jsonb);
   v_reader boolean := coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_leave_requests.tenant, 'leave.read'), false);
-  v_everyone boolean := coalesce(nullif(coalesce(v_filters #>> '{everyone,0}', v_filters ->> 'everyone'), '')::boolean, false);
-  v_user_arg uuid := nullif(coalesce(v_filters #>> '{userId,0}', v_filters ->> 'userId'), '')::uuid;
-  v_employee_arg uuid := nullif(coalesce(v_filters #>> '{employeeId,0}', v_filters ->> 'employeeId'), '')::uuid;
-  v_from date := nullif(coalesce(v_filters #>> '{from,0}', v_filters ->> 'from'), '')::date;
-  v_to date := nullif(coalesce(v_filters #>> '{to,0}', v_filters ->> 'to'), '')::date;
+  v_everyone boolean := coalesce(nullif(case when jsonb_typeof(v_filters -> 'everyone') = 'array' then v_filters #>> '{everyone,0}' else v_filters ->> 'everyone' end, '')::boolean, false);
+  v_user_arg uuid := nullif(case when jsonb_typeof(v_filters -> 'userId') = 'array' then v_filters #>> '{userId,0}' else v_filters ->> 'userId' end, '')::uuid;
+  v_employee_arg uuid := nullif(case when jsonb_typeof(v_filters -> 'employeeId') = 'array' then v_filters #>> '{employeeId,0}' else v_filters ->> 'employeeId' end, '')::uuid;
+  v_from date := nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '')::date;
+  v_to date := nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '')::date;
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 100), 1), 500);

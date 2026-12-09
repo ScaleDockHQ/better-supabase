@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_046_inbox.sql
 -- better-supabase module: inbox
 -- @bsb-block inbox@11 managed
--- @bsb-hash sha256:ccbf13c1a21c8cd24fdca4696ccb2dd4928f9e05be17e7de27403ed163288874
+-- @bsb-hash sha256:eed3583bf4f6d9058dc46e80f81971a969ca314632fae1b3f58bf4ca9676447a
 -- Conversations with contacts across the in-app widget and chat channels, on the messaging core: inboxes, members and teams, contacts who are people of the contacts block, messages and internal notes with scanned files, mentions, assignment, bot hand-off, read state, delivery status, stored webhook events, message templates, scheduled replies and reply drafts, including ai drafts staff review. Staff read with inbox.read; contacts read their own conversations without the notes; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1442,7 +1442,7 @@ declare
   v_filters jsonb := coalesce(page_inbox_conversations.filters, '{}'::jsonb);
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
-  v_assignee text := nullif(coalesce(v_filters #>> '{assignee,0}', v_filters ->> 'assignee'), '');
+  v_assignee text := nullif(case when jsonb_typeof(v_filters -> 'assignee') = 'array' then v_filters #>> '{assignee,0}' else v_filters ->> 'assignee' end, '');
   v_sla_minutes integer;
   v_tags uuid[];
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
@@ -1470,11 +1470,11 @@ begin
     raise exception 'install the tags block to filter conversations by tag' using errcode = '22023', hint = 'INBOX_INVALID';
   end if;
   v_sla_minutes := 60;
-  if nullif(coalesce(v_filters #>> '{slaMinutes,0}', v_filters ->> 'slaMinutes'), '') is not null then
-    if nullif(coalesce(v_filters #>> '{slaMinutes,0}', v_filters ->> 'slaMinutes'), '') !~ '^[1-9][0-9]{0,5}$' then
+  if nullif(case when jsonb_typeof(v_filters -> 'slaMinutes') = 'array' then v_filters #>> '{slaMinutes,0}' else v_filters ->> 'slaMinutes' end, '') is not null then
+    if nullif(case when jsonb_typeof(v_filters -> 'slaMinutes') = 'array' then v_filters #>> '{slaMinutes,0}' else v_filters ->> 'slaMinutes' end, '') !~ '^[1-9][0-9]{0,5}$' then
       raise exception 'slaMinutes is a whole number of minutes, at least 1' using errcode = '22023', hint = 'INBOX_INVALID';
     end if;
-    v_sla_minutes := nullif(coalesce(v_filters #>> '{slaMinutes,0}', v_filters ->> 'slaMinutes'), '')::integer;
+    v_sla_minutes := nullif(case when jsonb_typeof(v_filters -> 'slaMinutes') = 'array' then v_filters #>> '{slaMinutes,0}' else v_filters ->> 'slaMinutes' end, '')::integer;
   end if;
   if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then v_filters -> 'inboxId' when jsonb_typeof(v_filters -> 'inboxId') in ('string', 'number') then jsonb_build_array(v_filters -> 'inboxId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'teamId') = 'array' then v_filters -> 'teamId' when jsonb_typeof(v_filters -> 'teamId') in ('string', 'number') then jsonb_build_array(v_filters -> 'teamId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'contactId') = 'array' then v_filters -> 'contactId' when jsonb_typeof(v_filters -> 'contactId') in ('string', 'number') then jsonb_build_array(v_filters -> 'contactId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
     raise exception 'inboxId, teamId and contactId are uuids' using errcode = '22023', hint = 'INBOX_INVALID';
@@ -3300,7 +3300,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_046_inbox.sql
 -- better-supabase module: inbox
 -- @bsb-block inbox@11 managed
--- @bsb-hash sha256:30eaeaecbd7ebe0c15677458ed6692ba4b5b09b4523de4aff1f6634a6caab3f1
+-- @bsb-hash sha256:e60a9016a8921462500cea3f493d01558708b65fcb3dc24c053b7803e1f5d182
 -- Conversations with contacts across the in-app widget and chat channels, on the messaging core: inboxes, members and teams, contacts who are people of the contacts block, messages and internal notes with scanned files, mentions, assignment, bot hand-off, read state, delivery status, stored webhook events, message templates, scheduled replies and reply drafts, including ai drafts staff review. Staff read with inbox.read; contacts read their own conversations without the notes; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4854,7 +4854,7 @@ declare
   v_filters jsonb := coalesce(page_inbox_conversations.filters, '{}'::jsonb);
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
-  v_assignee text := nullif(coalesce(v_filters #>> '{assignee,0}', v_filters ->> 'assignee'), '');
+  v_assignee text := nullif(case when jsonb_typeof(v_filters -> 'assignee') = 'array' then v_filters #>> '{assignee,0}' else v_filters ->> 'assignee' end, '');
   v_sla_minutes integer;
   v_tags uuid[];
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
@@ -4885,11 +4885,11 @@ begin
     v_tags := array(select jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'tagId') = 'array' then v_filters -> 'tagId' else jsonb_build_array(v_filters -> 'tagId') end))::uuid[];
   end if;
   v_sla_minutes := 60;
-  if nullif(coalesce(v_filters #>> '{slaMinutes,0}', v_filters ->> 'slaMinutes'), '') is not null then
-    if nullif(coalesce(v_filters #>> '{slaMinutes,0}', v_filters ->> 'slaMinutes'), '') !~ '^[1-9][0-9]{0,5}$' then
+  if nullif(case when jsonb_typeof(v_filters -> 'slaMinutes') = 'array' then v_filters #>> '{slaMinutes,0}' else v_filters ->> 'slaMinutes' end, '') is not null then
+    if nullif(case when jsonb_typeof(v_filters -> 'slaMinutes') = 'array' then v_filters #>> '{slaMinutes,0}' else v_filters ->> 'slaMinutes' end, '') !~ '^[1-9][0-9]{0,5}$' then
       raise exception 'slaMinutes is a whole number of minutes, at least 1' using errcode = '22023', hint = 'INBOX_INVALID';
     end if;
-    v_sla_minutes := nullif(coalesce(v_filters #>> '{slaMinutes,0}', v_filters ->> 'slaMinutes'), '')::integer;
+    v_sla_minutes := nullif(case when jsonb_typeof(v_filters -> 'slaMinutes') = 'array' then v_filters #>> '{slaMinutes,0}' else v_filters ->> 'slaMinutes' end, '')::integer;
   end if;
   if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then v_filters -> 'inboxId' when jsonb_typeof(v_filters -> 'inboxId') in ('string', 'number') then jsonb_build_array(v_filters -> 'inboxId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'teamId') = 'array' then v_filters -> 'teamId' when jsonb_typeof(v_filters -> 'teamId') in ('string', 'number') then jsonb_build_array(v_filters -> 'teamId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'contactId') = 'array' then v_filters -> 'contactId' when jsonb_typeof(v_filters -> 'contactId') in ('string', 'number') then jsonb_build_array(v_filters -> 'contactId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
     raise exception 'inboxId, teamId and contactId are uuids' using errcode = '22023', hint = 'INBOX_INVALID';
@@ -6760,7 +6760,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_046_inbox.sql
 -- better-supabase module: inbox
 -- @bsb-block inbox@11 managed
--- @bsb-hash sha256:ccfb747f791bbe588e39c7396c441d78b5d09d9be1401f26b9ac339683534cf9
+-- @bsb-hash sha256:f78f78218a15d75768877a2d81a705f209d5f270ccd4364f16ace22bed545ed5
 -- Conversations with contacts across the in-app widget and chat channels, on the messaging core: inboxes, members and teams, contacts who are people of the contacts block, messages and internal notes with scanned files, mentions, assignment, bot hand-off, read state, delivery status, stored webhook events, message templates, scheduled replies and reply drafts, including ai drafts staff review. Staff read with inbox.read; contacts read their own conversations without the notes; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8206,7 +8206,7 @@ declare
   v_filters jsonb := coalesce(page_inbox_conversations.filters, '{}'::jsonb);
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
-  v_assignee text := nullif(coalesce(v_filters #>> '{assignee,0}', v_filters ->> 'assignee'), '');
+  v_assignee text := nullif(case when jsonb_typeof(v_filters -> 'assignee') = 'array' then v_filters #>> '{assignee,0}' else v_filters ->> 'assignee' end, '');
   v_sla_minutes integer;
   v_tags uuid[];
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
@@ -8234,11 +8234,11 @@ begin
     raise exception 'install the tags block to filter conversations by tag' using errcode = '22023', hint = 'INBOX_INVALID';
   end if;
   v_sla_minutes := 60;
-  if nullif(coalesce(v_filters #>> '{slaMinutes,0}', v_filters ->> 'slaMinutes'), '') is not null then
-    if nullif(coalesce(v_filters #>> '{slaMinutes,0}', v_filters ->> 'slaMinutes'), '') !~ '^[1-9][0-9]{0,5}$' then
+  if nullif(case when jsonb_typeof(v_filters -> 'slaMinutes') = 'array' then v_filters #>> '{slaMinutes,0}' else v_filters ->> 'slaMinutes' end, '') is not null then
+    if nullif(case when jsonb_typeof(v_filters -> 'slaMinutes') = 'array' then v_filters #>> '{slaMinutes,0}' else v_filters ->> 'slaMinutes' end, '') !~ '^[1-9][0-9]{0,5}$' then
       raise exception 'slaMinutes is a whole number of minutes, at least 1' using errcode = '22023', hint = 'INBOX_INVALID';
     end if;
-    v_sla_minutes := nullif(coalesce(v_filters #>> '{slaMinutes,0}', v_filters ->> 'slaMinutes'), '')::integer;
+    v_sla_minutes := nullif(case when jsonb_typeof(v_filters -> 'slaMinutes') = 'array' then v_filters #>> '{slaMinutes,0}' else v_filters ->> 'slaMinutes' end, '')::integer;
   end if;
   if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then v_filters -> 'inboxId' when jsonb_typeof(v_filters -> 'inboxId') in ('string', 'number') then jsonb_build_array(v_filters -> 'inboxId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'teamId') = 'array' then v_filters -> 'teamId' when jsonb_typeof(v_filters -> 'teamId') in ('string', 'number') then jsonb_build_array(v_filters -> 'teamId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'contactId') = 'array' then v_filters -> 'contactId' when jsonb_typeof(v_filters -> 'contactId') in ('string', 'number') then jsonb_build_array(v_filters -> 'contactId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
     raise exception 'inboxId, teamId and contactId are uuids' using errcode = '22023', hint = 'INBOX_INVALID';
@@ -10064,7 +10064,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_046_inbox.sql
 -- better-supabase module: inbox
 -- @bsb-block inbox@11 managed
--- @bsb-hash sha256:0bd34596f67f4e734e00a71ffa76388af2e740df5abbaa649039606ec871fd4d
+-- @bsb-hash sha256:9a2a4b1b3452c298c5d327158f7c3b880342c5b0268b1d7149d2808eb22c5d4f
 -- Conversations with contacts across the in-app widget and chat channels, on the messaging core: inboxes, members and teams, contacts who are people of the contacts block, messages and internal notes with scanned files, mentions, assignment, bot hand-off, read state, delivery status, stored webhook events, message templates, scheduled replies and reply drafts, including ai drafts staff review. Staff read with inbox.read; contacts read their own conversations without the notes; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11505,7 +11505,7 @@ declare
   v_filters jsonb := coalesce(page_inbox_conversations.filters, '{}'::jsonb);
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
-  v_assignee text := nullif(coalesce(v_filters #>> '{assignee,0}', v_filters ->> 'assignee'), '');
+  v_assignee text := nullif(case when jsonb_typeof(v_filters -> 'assignee') = 'array' then v_filters #>> '{assignee,0}' else v_filters ->> 'assignee' end, '');
   v_sla_minutes integer;
   v_tags uuid[];
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
@@ -11533,11 +11533,11 @@ begin
     raise exception 'install the tags block to filter conversations by tag' using errcode = '22023', hint = 'INBOX_INVALID';
   end if;
   v_sla_minutes := 60;
-  if nullif(coalesce(v_filters #>> '{slaMinutes,0}', v_filters ->> 'slaMinutes'), '') is not null then
-    if nullif(coalesce(v_filters #>> '{slaMinutes,0}', v_filters ->> 'slaMinutes'), '') !~ '^[1-9][0-9]{0,5}$' then
+  if nullif(case when jsonb_typeof(v_filters -> 'slaMinutes') = 'array' then v_filters #>> '{slaMinutes,0}' else v_filters ->> 'slaMinutes' end, '') is not null then
+    if nullif(case when jsonb_typeof(v_filters -> 'slaMinutes') = 'array' then v_filters #>> '{slaMinutes,0}' else v_filters ->> 'slaMinutes' end, '') !~ '^[1-9][0-9]{0,5}$' then
       raise exception 'slaMinutes is a whole number of minutes, at least 1' using errcode = '22023', hint = 'INBOX_INVALID';
     end if;
-    v_sla_minutes := nullif(coalesce(v_filters #>> '{slaMinutes,0}', v_filters ->> 'slaMinutes'), '')::integer;
+    v_sla_minutes := nullif(case when jsonb_typeof(v_filters -> 'slaMinutes') = 'array' then v_filters #>> '{slaMinutes,0}' else v_filters ->> 'slaMinutes' end, '')::integer;
   end if;
   if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then v_filters -> 'inboxId' when jsonb_typeof(v_filters -> 'inboxId') in ('string', 'number') then jsonb_build_array(v_filters -> 'inboxId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'teamId') = 'array' then v_filters -> 'teamId' when jsonb_typeof(v_filters -> 'teamId') in ('string', 'number') then jsonb_build_array(v_filters -> 'teamId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'contactId') = 'array' then v_filters -> 'contactId' when jsonb_typeof(v_filters -> 'contactId') in ('string', 'number') then jsonb_build_array(v_filters -> 'contactId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
     raise exception 'inboxId, teamId and contactId are uuids' using errcode = '22023', hint = 'INBOX_INVALID';
@@ -13835,7 +13835,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_046_inbox.sql
 -- better-supabase module: inbox
 -- @bsb-block inbox@11 managed
--- @bsb-hash sha256:ea66cef8fea13a810e396dd6bc4069fdfc953c9cdc1f8d53282efaea9e84df4e
+-- @bsb-hash sha256:9d1c1af93051671785aa6402108a6e933de91c60225853c051f27b611aec4240
 -- Conversations with contacts across the in-app widget and chat channels, on the messaging core: inboxes, members and teams, contacts who are people of the contacts block, messages and internal notes with scanned files, mentions, assignment, bot hand-off, read state, delivery status, stored webhook events, message templates, scheduled replies and reply drafts, including ai drafts staff review. Staff read with inbox.read; contacts read their own conversations without the notes; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -15256,7 +15256,7 @@ declare
   v_filters jsonb := coalesce(page_inbox_conversations.filters, '{}'::jsonb);
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
-  v_assignee text := nullif(coalesce(v_filters #>> '{assignee,0}', v_filters ->> 'assignee'), '');
+  v_assignee text := nullif(case when jsonb_typeof(v_filters -> 'assignee') = 'array' then v_filters #>> '{assignee,0}' else v_filters ->> 'assignee' end, '');
   v_sla_minutes integer;
   v_tags uuid[];
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
@@ -15284,11 +15284,11 @@ begin
     raise exception 'install the tags block to filter conversations by tag' using errcode = '22023', hint = 'INBOX_INVALID';
   end if;
   v_sla_minutes := 60;
-  if nullif(coalesce(v_filters #>> '{slaMinutes,0}', v_filters ->> 'slaMinutes'), '') is not null then
-    if nullif(coalesce(v_filters #>> '{slaMinutes,0}', v_filters ->> 'slaMinutes'), '') !~ '^[1-9][0-9]{0,5}$' then
+  if nullif(case when jsonb_typeof(v_filters -> 'slaMinutes') = 'array' then v_filters #>> '{slaMinutes,0}' else v_filters ->> 'slaMinutes' end, '') is not null then
+    if nullif(case when jsonb_typeof(v_filters -> 'slaMinutes') = 'array' then v_filters #>> '{slaMinutes,0}' else v_filters ->> 'slaMinutes' end, '') !~ '^[1-9][0-9]{0,5}$' then
       raise exception 'slaMinutes is a whole number of minutes, at least 1' using errcode = '22023', hint = 'INBOX_INVALID';
     end if;
-    v_sla_minutes := nullif(coalesce(v_filters #>> '{slaMinutes,0}', v_filters ->> 'slaMinutes'), '')::integer;
+    v_sla_minutes := nullif(case when jsonb_typeof(v_filters -> 'slaMinutes') = 'array' then v_filters #>> '{slaMinutes,0}' else v_filters ->> 'slaMinutes' end, '')::integer;
   end if;
   if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then v_filters -> 'inboxId' when jsonb_typeof(v_filters -> 'inboxId') in ('string', 'number') then jsonb_build_array(v_filters -> 'inboxId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'teamId') = 'array' then v_filters -> 'teamId' when jsonb_typeof(v_filters -> 'teamId') in ('string', 'number') then jsonb_build_array(v_filters -> 'teamId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'contactId') = 'array' then v_filters -> 'contactId' when jsonb_typeof(v_filters -> 'contactId') in ('string', 'number') then jsonb_build_array(v_filters -> 'contactId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
     raise exception 'inboxId, teamId and contactId are uuids' using errcode = '22023', hint = 'INBOX_INVALID';
@@ -17119,7 +17119,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_046_inbox.sql
 -- better-supabase module: inbox
 -- @bsb-block inbox@11 managed
--- @bsb-hash sha256:0316c19eccbd206fe72c0ba74fad3fd94b9be4a8a6788c2c28fdb5196906d8ed
+-- @bsb-hash sha256:d61779be63ec002db7dfd766f9c7edb6f965ea911f227b7cb76de404aa1a4728
 -- Conversations with contacts across the in-app widget and chat channels, on the messaging core: inboxes, members and teams, contacts who are people of the contacts block, messages and internal notes with scanned files, mentions, assignment, bot hand-off, read state, delivery status, stored webhook events, message templates, scheduled replies and reply drafts, including ai drafts staff review. Staff read with inbox.read; contacts read their own conversations without the notes; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -18560,7 +18560,7 @@ declare
   v_filters jsonb := coalesce(page_inbox_conversations.filters, '{}'::jsonb);
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
-  v_assignee text := nullif(coalesce(v_filters #>> '{assignee,0}', v_filters ->> 'assignee'), '');
+  v_assignee text := nullif(case when jsonb_typeof(v_filters -> 'assignee') = 'array' then v_filters #>> '{assignee,0}' else v_filters ->> 'assignee' end, '');
   v_sla_minutes integer;
   v_tags uuid[];
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
@@ -18588,11 +18588,11 @@ begin
     raise exception 'install the tags block to filter conversations by tag' using errcode = '22023', hint = 'INBOX_INVALID';
   end if;
   v_sla_minutes := 60;
-  if nullif(coalesce(v_filters #>> '{slaMinutes,0}', v_filters ->> 'slaMinutes'), '') is not null then
-    if nullif(coalesce(v_filters #>> '{slaMinutes,0}', v_filters ->> 'slaMinutes'), '') !~ '^[1-9][0-9]{0,5}$' then
+  if nullif(case when jsonb_typeof(v_filters -> 'slaMinutes') = 'array' then v_filters #>> '{slaMinutes,0}' else v_filters ->> 'slaMinutes' end, '') is not null then
+    if nullif(case when jsonb_typeof(v_filters -> 'slaMinutes') = 'array' then v_filters #>> '{slaMinutes,0}' else v_filters ->> 'slaMinutes' end, '') !~ '^[1-9][0-9]{0,5}$' then
       raise exception 'slaMinutes is a whole number of minutes, at least 1' using errcode = '22023', hint = 'INBOX_INVALID';
     end if;
-    v_sla_minutes := nullif(coalesce(v_filters #>> '{slaMinutes,0}', v_filters ->> 'slaMinutes'), '')::integer;
+    v_sla_minutes := nullif(case when jsonb_typeof(v_filters -> 'slaMinutes') = 'array' then v_filters #>> '{slaMinutes,0}' else v_filters ->> 'slaMinutes' end, '')::integer;
   end if;
   if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then v_filters -> 'inboxId' when jsonb_typeof(v_filters -> 'inboxId') in ('string', 'number') then jsonb_build_array(v_filters -> 'inboxId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'teamId') = 'array' then v_filters -> 'teamId' when jsonb_typeof(v_filters -> 'teamId') in ('string', 'number') then jsonb_build_array(v_filters -> 'teamId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'contactId') = 'array' then v_filters -> 'contactId' when jsonb_typeof(v_filters -> 'contactId') in ('string', 'number') then jsonb_build_array(v_filters -> 'contactId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
     raise exception 'inboxId, teamId and contactId are uuids' using errcode = '22023', hint = 'INBOX_INVALID';

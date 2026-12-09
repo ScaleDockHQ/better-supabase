@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block assets@1 managed
--- @bsb-hash sha256:1587e5fcb632ba21ac61794352d8aef2deac4a37fca8f31f54ddebc329c9e80b
+-- @bsb-hash sha256:2edd29cf05c94733042a57608b4cb467dc0d0e28c6d5c05665c0a27cd860a4f3
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -759,7 +759,7 @@ begin
           select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "better_supabase"."asset_locations" y join below on y."parent_id" = below.id
-          where coalesce(nullif(coalesce(v_filters #>> '{includeSublocations,0}', v_filters ->> 'includeSublocations'), '') = 'true', false) and below.depth < 64
+          where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
         )
         select below.id from below))
         and (v_search is null or x."name" ilike v_search or x."tag" ilike v_search or x."serial_number" ilike v_search)
@@ -787,7 +787,7 @@ begin
           select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "better_supabase"."asset_locations" y join below on y."parent_id" = below.id
-          where coalesce(nullif(coalesce(v_filters #>> '{includeSublocations,0}', v_filters ->> 'includeSublocations'), '') = 'true', false) and below.depth < 64
+          where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
         )
         select below.id from below))
         and (v_search is null or x."name" ilike v_search or x."tag" ilike v_search or x."serial_number" ilike v_search)
@@ -824,7 +824,7 @@ begin
           select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "better_supabase"."asset_locations" y join below on y."parent_id" = below.id
-          where coalesce(nullif(coalesce(v_filters #>> '{includeSublocations,0}', v_filters ->> 'includeSublocations'), '') = 'true', false) and below.depth < 64
+          where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
         )
         select below.id from below))
         and (v_search is null or x."name" ilike v_search or x."tag" ilike v_search or x."serial_number" ilike v_search)
@@ -856,7 +856,7 @@ begin
           select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "better_supabase"."asset_locations" y join below on y."parent_id" = below.id
-          where coalesce(nullif(coalesce(v_filters #>> '{includeSublocations,0}', v_filters ->> 'includeSublocations'), '') = 'true', false) and below.depth < 64
+          where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
         )
         select below.id from below))
         and (v_search is null or x."name" ilike v_search or x."tag" ilike v_search or x."serial_number" ilike v_search)
@@ -888,7 +888,7 @@ begin
           select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "better_supabase"."asset_locations" y join below on y."parent_id" = below.id
-          where coalesce(nullif(coalesce(v_filters #>> '{includeSublocations,0}', v_filters ->> 'includeSublocations'), '') = 'true', false) and below.depth < 64
+          where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
         )
         select below.id from below))
         and (v_search is null or x."name" ilike v_search or x."tag" ilike v_search or x."serial_number" ilike v_search)
@@ -920,7 +920,7 @@ begin
           select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "better_supabase"."asset_locations" y join below on y."parent_id" = below.id
-          where coalesce(nullif(coalesce(v_filters #>> '{includeSublocations,0}', v_filters ->> 'includeSublocations'), '') = 'true', false) and below.depth < 64
+          where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
         )
         select below.id from below))
         and (v_search is null or x."name" ilike v_search or x."tag" ilike v_search or x."serial_number" ilike v_search)
@@ -952,7 +952,7 @@ begin
           select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "better_supabase"."asset_locations" y join below on y."parent_id" = below.id
-          where coalesce(nullif(coalesce(v_filters #>> '{includeSublocations,0}', v_filters ->> 'includeSublocations'), '') = 'true', false) and below.depth < 64
+          where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
         )
         select below.id from below))
         and (v_search is null or x."name" ilike v_search or x."tag" ilike v_search or x."serial_number" ilike v_search)
@@ -984,7 +984,7 @@ begin
           select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "better_supabase"."asset_locations" y join below on y."parent_id" = below.id
-          where coalesce(nullif(coalesce(v_filters #>> '{includeSublocations,0}', v_filters ->> 'includeSublocations'), '') = 'true', false) and below.depth < 64
+          where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
         )
         select below.id from below))
         and (v_search is null or x."name" ilike v_search or x."tag" ilike v_search or x."serial_number" ilike v_search)
@@ -1011,7 +1011,7 @@ begin
           select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "better_supabase"."asset_locations" y join below on y."parent_id" = below.id
-          where coalesce(nullif(coalesce(v_filters #>> '{includeSublocations,0}', v_filters ->> 'includeSublocations'), '') = 'true', false) and below.depth < 64
+          where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
         )
         select below.id from below))
         and (v_search is null or x."name" ilike v_search or x."tag" ilike v_search or x."serial_number" ilike v_search)
@@ -1725,7 +1725,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block assets@1 managed
--- @bsb-hash sha256:cacce5759f98ea75ba831bc22c280471d9f39ce1ea3c1c592b4643e811f80a46
+-- @bsb-hash sha256:9c92d17110ebddc93a279a0792422caaee2557e248682919340b717b9609feca
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2566,7 +2566,7 @@ begin
           select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "better_supabase"."asset_locations" y join below on y."parent_id" = below.id
-          where coalesce(nullif(coalesce(v_filters #>> '{includeSublocations,0}', v_filters ->> 'includeSublocations'), '') = 'true', false) and below.depth < 64
+          where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
         )
         select below.id from below))
         and (v_search is null or x."name" ilike v_search or x."tag" ilike v_search or x."serial_number" ilike v_search)
@@ -2594,7 +2594,7 @@ begin
           select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "better_supabase"."asset_locations" y join below on y."parent_id" = below.id
-          where coalesce(nullif(coalesce(v_filters #>> '{includeSublocations,0}', v_filters ->> 'includeSublocations'), '') = 'true', false) and below.depth < 64
+          where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
         )
         select below.id from below))
         and (v_search is null or x."name" ilike v_search or x."tag" ilike v_search or x."serial_number" ilike v_search)
@@ -2631,7 +2631,7 @@ begin
           select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "better_supabase"."asset_locations" y join below on y."parent_id" = below.id
-          where coalesce(nullif(coalesce(v_filters #>> '{includeSublocations,0}', v_filters ->> 'includeSublocations'), '') = 'true', false) and below.depth < 64
+          where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
         )
         select below.id from below))
         and (v_search is null or x."name" ilike v_search or x."tag" ilike v_search or x."serial_number" ilike v_search)
@@ -2663,7 +2663,7 @@ begin
           select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "better_supabase"."asset_locations" y join below on y."parent_id" = below.id
-          where coalesce(nullif(coalesce(v_filters #>> '{includeSublocations,0}', v_filters ->> 'includeSublocations'), '') = 'true', false) and below.depth < 64
+          where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
         )
         select below.id from below))
         and (v_search is null or x."name" ilike v_search or x."tag" ilike v_search or x."serial_number" ilike v_search)
@@ -2695,7 +2695,7 @@ begin
           select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "better_supabase"."asset_locations" y join below on y."parent_id" = below.id
-          where coalesce(nullif(coalesce(v_filters #>> '{includeSublocations,0}', v_filters ->> 'includeSublocations'), '') = 'true', false) and below.depth < 64
+          where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
         )
         select below.id from below))
         and (v_search is null or x."name" ilike v_search or x."tag" ilike v_search or x."serial_number" ilike v_search)
@@ -2727,7 +2727,7 @@ begin
           select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "better_supabase"."asset_locations" y join below on y."parent_id" = below.id
-          where coalesce(nullif(coalesce(v_filters #>> '{includeSublocations,0}', v_filters ->> 'includeSublocations'), '') = 'true', false) and below.depth < 64
+          where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
         )
         select below.id from below))
         and (v_search is null or x."name" ilike v_search or x."tag" ilike v_search or x."serial_number" ilike v_search)
@@ -2759,7 +2759,7 @@ begin
           select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "better_supabase"."asset_locations" y join below on y."parent_id" = below.id
-          where coalesce(nullif(coalesce(v_filters #>> '{includeSublocations,0}', v_filters ->> 'includeSublocations'), '') = 'true', false) and below.depth < 64
+          where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
         )
         select below.id from below))
         and (v_search is null or x."name" ilike v_search or x."tag" ilike v_search or x."serial_number" ilike v_search)
@@ -2791,7 +2791,7 @@ begin
           select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "better_supabase"."asset_locations" y join below on y."parent_id" = below.id
-          where coalesce(nullif(coalesce(v_filters #>> '{includeSublocations,0}', v_filters ->> 'includeSublocations'), '') = 'true', false) and below.depth < 64
+          where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
         )
         select below.id from below))
         and (v_search is null or x."name" ilike v_search or x."tag" ilike v_search or x."serial_number" ilike v_search)
@@ -2818,7 +2818,7 @@ begin
           select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "better_supabase"."asset_locations" y join below on y."parent_id" = below.id
-          where coalesce(nullif(coalesce(v_filters #>> '{includeSublocations,0}', v_filters ->> 'includeSublocations'), '') = 'true', false) and below.depth < 64
+          where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
         )
         select below.id from below))
         and (v_search is null or x."name" ilike v_search or x."tag" ilike v_search or x."serial_number" ilike v_search)
@@ -3639,7 +3639,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block assets@1 managed
--- @bsb-hash sha256:ba204ff7d0476d05e9811cfa884e38a5b9c3aa9a739d8fa14f923f69aa1af518
+-- @bsb-hash sha256:41ab1c05310a910f51fe6e7b40dcd38a0f1550351def9f1bc274339ddf067329
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4402,7 +4402,7 @@ begin
           select y."id" as id, 0 as depth from "app_private"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "app_private"."asset_locations" y join below on y."parent_id" = below.id
-          where coalesce(nullif(coalesce(v_filters #>> '{includeSublocations,0}', v_filters ->> 'includeSublocations'), '') = 'true', false) and below.depth < 64
+          where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
         )
         select below.id from below))
         and (v_search is null or x."name" ilike v_search or x."tag" ilike v_search or x."serial_number" ilike v_search)
@@ -4430,7 +4430,7 @@ begin
           select y."id" as id, 0 as depth from "app_private"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "app_private"."asset_locations" y join below on y."parent_id" = below.id
-          where coalesce(nullif(coalesce(v_filters #>> '{includeSublocations,0}', v_filters ->> 'includeSublocations'), '') = 'true', false) and below.depth < 64
+          where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
         )
         select below.id from below))
         and (v_search is null or x."name" ilike v_search or x."tag" ilike v_search or x."serial_number" ilike v_search)
@@ -4467,7 +4467,7 @@ begin
           select y."id" as id, 0 as depth from "app_private"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "app_private"."asset_locations" y join below on y."parent_id" = below.id
-          where coalesce(nullif(coalesce(v_filters #>> '{includeSublocations,0}', v_filters ->> 'includeSublocations'), '') = 'true', false) and below.depth < 64
+          where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
         )
         select below.id from below))
         and (v_search is null or x."name" ilike v_search or x."tag" ilike v_search or x."serial_number" ilike v_search)
@@ -4499,7 +4499,7 @@ begin
           select y."id" as id, 0 as depth from "app_private"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "app_private"."asset_locations" y join below on y."parent_id" = below.id
-          where coalesce(nullif(coalesce(v_filters #>> '{includeSublocations,0}', v_filters ->> 'includeSublocations'), '') = 'true', false) and below.depth < 64
+          where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
         )
         select below.id from below))
         and (v_search is null or x."name" ilike v_search or x."tag" ilike v_search or x."serial_number" ilike v_search)
@@ -4531,7 +4531,7 @@ begin
           select y."id" as id, 0 as depth from "app_private"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "app_private"."asset_locations" y join below on y."parent_id" = below.id
-          where coalesce(nullif(coalesce(v_filters #>> '{includeSublocations,0}', v_filters ->> 'includeSublocations'), '') = 'true', false) and below.depth < 64
+          where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
         )
         select below.id from below))
         and (v_search is null or x."name" ilike v_search or x."tag" ilike v_search or x."serial_number" ilike v_search)
@@ -4563,7 +4563,7 @@ begin
           select y."id" as id, 0 as depth from "app_private"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "app_private"."asset_locations" y join below on y."parent_id" = below.id
-          where coalesce(nullif(coalesce(v_filters #>> '{includeSublocations,0}', v_filters ->> 'includeSublocations'), '') = 'true', false) and below.depth < 64
+          where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
         )
         select below.id from below))
         and (v_search is null or x."name" ilike v_search or x."tag" ilike v_search or x."serial_number" ilike v_search)
@@ -4595,7 +4595,7 @@ begin
           select y."id" as id, 0 as depth from "app_private"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "app_private"."asset_locations" y join below on y."parent_id" = below.id
-          where coalesce(nullif(coalesce(v_filters #>> '{includeSublocations,0}', v_filters ->> 'includeSublocations'), '') = 'true', false) and below.depth < 64
+          where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
         )
         select below.id from below))
         and (v_search is null or x."name" ilike v_search or x."tag" ilike v_search or x."serial_number" ilike v_search)
@@ -4627,7 +4627,7 @@ begin
           select y."id" as id, 0 as depth from "app_private"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "app_private"."asset_locations" y join below on y."parent_id" = below.id
-          where coalesce(nullif(coalesce(v_filters #>> '{includeSublocations,0}', v_filters ->> 'includeSublocations'), '') = 'true', false) and below.depth < 64
+          where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
         )
         select below.id from below))
         and (v_search is null or x."name" ilike v_search or x."tag" ilike v_search or x."serial_number" ilike v_search)
@@ -4654,7 +4654,7 @@ begin
           select y."id" as id, 0 as depth from "app_private"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "app_private"."asset_locations" y join below on y."parent_id" = below.id
-          where coalesce(nullif(coalesce(v_filters #>> '{includeSublocations,0}', v_filters ->> 'includeSublocations'), '') = 'true', false) and below.depth < 64
+          where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
         )
         select below.id from below))
         and (v_search is null or x."name" ilike v_search or x."tag" ilike v_search or x."serial_number" ilike v_search)
@@ -5368,7 +5368,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block assets@1 managed
--- @bsb-hash sha256:21d519c6776b7f06284c87224a4322cad7603aa86f91017b9a1f1e24b036d0af
+-- @bsb-hash sha256:9f2979537deaaa7868f5dc74b7ae3862a2400ceb0a6a8fdc3f60a5732d06ce44
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6126,7 +6126,7 @@ begin
           select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "better_supabase"."asset_locations" y join below on y."parent_id" = below.id
-          where coalesce(nullif(coalesce(v_filters #>> '{includeSublocations,0}', v_filters ->> 'includeSublocations'), '') = 'true', false) and below.depth < 64
+          where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
         )
         select below.id from below))
         and (v_search is null or x."name" ilike v_search or x."tag" ilike v_search or x."serial_number" ilike v_search)
@@ -6154,7 +6154,7 @@ begin
           select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "better_supabase"."asset_locations" y join below on y."parent_id" = below.id
-          where coalesce(nullif(coalesce(v_filters #>> '{includeSublocations,0}', v_filters ->> 'includeSublocations'), '') = 'true', false) and below.depth < 64
+          where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
         )
         select below.id from below))
         and (v_search is null or x."name" ilike v_search or x."tag" ilike v_search or x."serial_number" ilike v_search)
@@ -6191,7 +6191,7 @@ begin
           select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "better_supabase"."asset_locations" y join below on y."parent_id" = below.id
-          where coalesce(nullif(coalesce(v_filters #>> '{includeSublocations,0}', v_filters ->> 'includeSublocations'), '') = 'true', false) and below.depth < 64
+          where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
         )
         select below.id from below))
         and (v_search is null or x."name" ilike v_search or x."tag" ilike v_search or x."serial_number" ilike v_search)
@@ -6223,7 +6223,7 @@ begin
           select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "better_supabase"."asset_locations" y join below on y."parent_id" = below.id
-          where coalesce(nullif(coalesce(v_filters #>> '{includeSublocations,0}', v_filters ->> 'includeSublocations'), '') = 'true', false) and below.depth < 64
+          where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
         )
         select below.id from below))
         and (v_search is null or x."name" ilike v_search or x."tag" ilike v_search or x."serial_number" ilike v_search)
@@ -6255,7 +6255,7 @@ begin
           select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "better_supabase"."asset_locations" y join below on y."parent_id" = below.id
-          where coalesce(nullif(coalesce(v_filters #>> '{includeSublocations,0}', v_filters ->> 'includeSublocations'), '') = 'true', false) and below.depth < 64
+          where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
         )
         select below.id from below))
         and (v_search is null or x."name" ilike v_search or x."tag" ilike v_search or x."serial_number" ilike v_search)
@@ -6287,7 +6287,7 @@ begin
           select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "better_supabase"."asset_locations" y join below on y."parent_id" = below.id
-          where coalesce(nullif(coalesce(v_filters #>> '{includeSublocations,0}', v_filters ->> 'includeSublocations'), '') = 'true', false) and below.depth < 64
+          where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
         )
         select below.id from below))
         and (v_search is null or x."name" ilike v_search or x."tag" ilike v_search or x."serial_number" ilike v_search)
@@ -6319,7 +6319,7 @@ begin
           select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "better_supabase"."asset_locations" y join below on y."parent_id" = below.id
-          where coalesce(nullif(coalesce(v_filters #>> '{includeSublocations,0}', v_filters ->> 'includeSublocations'), '') = 'true', false) and below.depth < 64
+          where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
         )
         select below.id from below))
         and (v_search is null or x."name" ilike v_search or x."tag" ilike v_search or x."serial_number" ilike v_search)
@@ -6351,7 +6351,7 @@ begin
           select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "better_supabase"."asset_locations" y join below on y."parent_id" = below.id
-          where coalesce(nullif(coalesce(v_filters #>> '{includeSublocations,0}', v_filters ->> 'includeSublocations'), '') = 'true', false) and below.depth < 64
+          where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
         )
         select below.id from below))
         and (v_search is null or x."name" ilike v_search or x."tag" ilike v_search or x."serial_number" ilike v_search)
@@ -6378,7 +6378,7 @@ begin
           select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "better_supabase"."asset_locations" y join below on y."parent_id" = below.id
-          where coalesce(nullif(coalesce(v_filters #>> '{includeSublocations,0}', v_filters ->> 'includeSublocations'), '') = 'true', false) and below.depth < 64
+          where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
         )
         select below.id from below))
         and (v_search is null or x."name" ilike v_search or x."tag" ilike v_search or x."serial_number" ilike v_search)
@@ -7351,7 +7351,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block assets@1 managed
--- @bsb-hash sha256:0b9c1b53991f25109bd02698a91a0b964afc43f66543ae5160bfc89ac0e40b64
+-- @bsb-hash sha256:9942fec55b931b50df7d6fa57fe4c21d8845d318b65b8678324783246c92b474
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8091,7 +8091,7 @@ begin
           select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "better_supabase"."asset_locations" y join below on y."parent_id" = below.id
-          where coalesce(nullif(coalesce(v_filters #>> '{includeSublocations,0}', v_filters ->> 'includeSublocations'), '') = 'true', false) and below.depth < 64
+          where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
         )
         select below.id from below))
         and (v_search is null or x."name" ilike v_search or x."tag" ilike v_search or x."serial_number" ilike v_search)
@@ -8119,7 +8119,7 @@ begin
           select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "better_supabase"."asset_locations" y join below on y."parent_id" = below.id
-          where coalesce(nullif(coalesce(v_filters #>> '{includeSublocations,0}', v_filters ->> 'includeSublocations'), '') = 'true', false) and below.depth < 64
+          where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
         )
         select below.id from below))
         and (v_search is null or x."name" ilike v_search or x."tag" ilike v_search or x."serial_number" ilike v_search)
@@ -8156,7 +8156,7 @@ begin
           select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "better_supabase"."asset_locations" y join below on y."parent_id" = below.id
-          where coalesce(nullif(coalesce(v_filters #>> '{includeSublocations,0}', v_filters ->> 'includeSublocations'), '') = 'true', false) and below.depth < 64
+          where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
         )
         select below.id from below))
         and (v_search is null or x."name" ilike v_search or x."tag" ilike v_search or x."serial_number" ilike v_search)
@@ -8188,7 +8188,7 @@ begin
           select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "better_supabase"."asset_locations" y join below on y."parent_id" = below.id
-          where coalesce(nullif(coalesce(v_filters #>> '{includeSublocations,0}', v_filters ->> 'includeSublocations'), '') = 'true', false) and below.depth < 64
+          where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
         )
         select below.id from below))
         and (v_search is null or x."name" ilike v_search or x."tag" ilike v_search or x."serial_number" ilike v_search)
@@ -8220,7 +8220,7 @@ begin
           select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "better_supabase"."asset_locations" y join below on y."parent_id" = below.id
-          where coalesce(nullif(coalesce(v_filters #>> '{includeSublocations,0}', v_filters ->> 'includeSublocations'), '') = 'true', false) and below.depth < 64
+          where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
         )
         select below.id from below))
         and (v_search is null or x."name" ilike v_search or x."tag" ilike v_search or x."serial_number" ilike v_search)
@@ -8252,7 +8252,7 @@ begin
           select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "better_supabase"."asset_locations" y join below on y."parent_id" = below.id
-          where coalesce(nullif(coalesce(v_filters #>> '{includeSublocations,0}', v_filters ->> 'includeSublocations'), '') = 'true', false) and below.depth < 64
+          where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
         )
         select below.id from below))
         and (v_search is null or x."name" ilike v_search or x."tag" ilike v_search or x."serial_number" ilike v_search)
@@ -8284,7 +8284,7 @@ begin
           select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "better_supabase"."asset_locations" y join below on y."parent_id" = below.id
-          where coalesce(nullif(coalesce(v_filters #>> '{includeSublocations,0}', v_filters ->> 'includeSublocations'), '') = 'true', false) and below.depth < 64
+          where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
         )
         select below.id from below))
         and (v_search is null or x."name" ilike v_search or x."tag" ilike v_search or x."serial_number" ilike v_search)
@@ -8316,7 +8316,7 @@ begin
           select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "better_supabase"."asset_locations" y join below on y."parent_id" = below.id
-          where coalesce(nullif(coalesce(v_filters #>> '{includeSublocations,0}', v_filters ->> 'includeSublocations'), '') = 'true', false) and below.depth < 64
+          where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
         )
         select below.id from below))
         and (v_search is null or x."name" ilike v_search or x."tag" ilike v_search or x."serial_number" ilike v_search)
@@ -8343,7 +8343,7 @@ begin
           select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "better_supabase"."asset_locations" y join below on y."parent_id" = below.id
-          where coalesce(nullif(coalesce(v_filters #>> '{includeSublocations,0}', v_filters ->> 'includeSublocations'), '') = 'true', false) and below.depth < 64
+          where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
         )
         select below.id from below))
         and (v_search is null or x."name" ilike v_search or x."tag" ilike v_search or x."serial_number" ilike v_search)
@@ -9051,7 +9051,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block assets@1 managed
--- @bsb-hash sha256:c175145321b1be26271f076a734e8e52cf9408829916635c5de6cd1ce290620c
+-- @bsb-hash sha256:d88d6cdf5805627a6f28b92cdc8ad29c6f337c3ca01b90a70faf556f58de2fed
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9809,7 +9809,7 @@ begin
           select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "better_supabase"."asset_locations" y join below on y."parent_id" = below.id
-          where coalesce(nullif(coalesce(v_filters #>> '{includeSublocations,0}', v_filters ->> 'includeSublocations'), '') = 'true', false) and below.depth < 64
+          where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
         )
         select below.id from below))
         and (v_search is null or x."name" ilike v_search or x."tag" ilike v_search or x."serial_number" ilike v_search)
@@ -9837,7 +9837,7 @@ begin
           select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "better_supabase"."asset_locations" y join below on y."parent_id" = below.id
-          where coalesce(nullif(coalesce(v_filters #>> '{includeSublocations,0}', v_filters ->> 'includeSublocations'), '') = 'true', false) and below.depth < 64
+          where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
         )
         select below.id from below))
         and (v_search is null or x."name" ilike v_search or x."tag" ilike v_search or x."serial_number" ilike v_search)
@@ -9874,7 +9874,7 @@ begin
           select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "better_supabase"."asset_locations" y join below on y."parent_id" = below.id
-          where coalesce(nullif(coalesce(v_filters #>> '{includeSublocations,0}', v_filters ->> 'includeSublocations'), '') = 'true', false) and below.depth < 64
+          where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
         )
         select below.id from below))
         and (v_search is null or x."name" ilike v_search or x."tag" ilike v_search or x."serial_number" ilike v_search)
@@ -9906,7 +9906,7 @@ begin
           select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "better_supabase"."asset_locations" y join below on y."parent_id" = below.id
-          where coalesce(nullif(coalesce(v_filters #>> '{includeSublocations,0}', v_filters ->> 'includeSublocations'), '') = 'true', false) and below.depth < 64
+          where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
         )
         select below.id from below))
         and (v_search is null or x."name" ilike v_search or x."tag" ilike v_search or x."serial_number" ilike v_search)
@@ -9938,7 +9938,7 @@ begin
           select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "better_supabase"."asset_locations" y join below on y."parent_id" = below.id
-          where coalesce(nullif(coalesce(v_filters #>> '{includeSublocations,0}', v_filters ->> 'includeSublocations'), '') = 'true', false) and below.depth < 64
+          where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
         )
         select below.id from below))
         and (v_search is null or x."name" ilike v_search or x."tag" ilike v_search or x."serial_number" ilike v_search)
@@ -9970,7 +9970,7 @@ begin
           select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "better_supabase"."asset_locations" y join below on y."parent_id" = below.id
-          where coalesce(nullif(coalesce(v_filters #>> '{includeSublocations,0}', v_filters ->> 'includeSublocations'), '') = 'true', false) and below.depth < 64
+          where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
         )
         select below.id from below))
         and (v_search is null or x."name" ilike v_search or x."tag" ilike v_search or x."serial_number" ilike v_search)
@@ -10002,7 +10002,7 @@ begin
           select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "better_supabase"."asset_locations" y join below on y."parent_id" = below.id
-          where coalesce(nullif(coalesce(v_filters #>> '{includeSublocations,0}', v_filters ->> 'includeSublocations'), '') = 'true', false) and below.depth < 64
+          where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
         )
         select below.id from below))
         and (v_search is null or x."name" ilike v_search or x."tag" ilike v_search or x."serial_number" ilike v_search)
@@ -10034,7 +10034,7 @@ begin
           select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "better_supabase"."asset_locations" y join below on y."parent_id" = below.id
-          where coalesce(nullif(coalesce(v_filters #>> '{includeSublocations,0}', v_filters ->> 'includeSublocations'), '') = 'true', false) and below.depth < 64
+          where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
         )
         select below.id from below))
         and (v_search is null or x."name" ilike v_search or x."tag" ilike v_search or x."serial_number" ilike v_search)
@@ -10061,7 +10061,7 @@ begin
           select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "better_supabase"."asset_locations" y join below on y."parent_id" = below.id
-          where coalesce(nullif(coalesce(v_filters #>> '{includeSublocations,0}', v_filters ->> 'includeSublocations'), '') = 'true', false) and below.depth < 64
+          where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
         )
         select below.id from below))
         and (v_search is null or x."name" ilike v_search or x."tag" ilike v_search or x."serial_number" ilike v_search)

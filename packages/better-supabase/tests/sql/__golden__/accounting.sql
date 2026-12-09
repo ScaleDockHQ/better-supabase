@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:c02e5f604b0b101d7a721f3e5823b360530ac228b54704989a88791aeb2ca0f7
+-- @bsb-hash sha256:aeaa9c458abc15ccb6d99131e5dbdd615905ca3267ba7222ac86ee5e7e35bfe3
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1691,8 +1691,8 @@ begin
       where x."tenant_id" = page_accounting_entries.tenant
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
-        and (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), '') is null or x."entry_date" >= (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), ''))::date)
-        and (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), '') is null or x."entry_date" <= (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
       limit v_total_cap + 1
     )
@@ -1710,8 +1710,8 @@ begin
       where x."tenant_id" = page_accounting_entries.tenant
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
-        and (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), '') is null or x."entry_date" >= (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), ''))::date)
-        and (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), '') is null or x."entry_date" <= (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1738,8 +1738,8 @@ begin
       where x."tenant_id" = page_accounting_entries.tenant
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
-        and (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), '') is null or x."entry_date" >= (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), ''))::date)
-        and (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), '') is null or x."entry_date" <= (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."entry_date" >= (v_after ->> 0)::date and ((x."entry_date" > (v_after ->> 0)::date) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid))))
       order by x."entry_date" asc, x."created_at" desc, x."id" desc
@@ -1761,8 +1761,8 @@ begin
       where x."tenant_id" = page_accounting_entries.tenant
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
-        and (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), '') is null or x."entry_date" >= (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), ''))::date)
-        and (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), '') is null or x."entry_date" <= (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."entry_date", x."created_at", x."id") < ((v_after ->> 0)::date, (v_after ->> 1)::timestamptz, (v_after ->> 2)::uuid))
       order by x."entry_date" desc, x."created_at" desc, x."id" desc
@@ -1784,8 +1784,8 @@ begin
       where x."tenant_id" = page_accounting_entries.tenant
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
-        and (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), '') is null or x."entry_date" >= (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), ''))::date)
-        and (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), '') is null or x."entry_date" <= (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."entry_date" >= (v_after ->> 0)::date and ((x."entry_date" > (v_after ->> 0)::date) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid))))
       order by x."entry_date" asc, x."created_at" desc, x."id" desc
@@ -1807,8 +1807,8 @@ begin
       where x."tenant_id" = page_accounting_entries.tenant
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
-        and (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), '') is null or x."entry_date" >= (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), ''))::date)
-        and (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), '') is null or x."entry_date" <= (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."entry_date", x."created_at", x."id") < ((v_after ->> 0)::date, (v_after ->> 1)::timestamptz, (v_after ->> 2)::uuid))
       order by x."entry_date" desc, x."created_at" desc, x."id" desc
@@ -1830,8 +1830,8 @@ begin
       where x."tenant_id" = page_accounting_entries.tenant
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
-        and (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), '') is null or x."entry_date" >= (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), ''))::date)
-        and (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), '') is null or x."entry_date" <= (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
@@ -1853,8 +1853,8 @@ begin
       where x."tenant_id" = page_accounting_entries.tenant
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
-        and (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), '') is null or x."entry_date" >= (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), ''))::date)
-        and (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), '') is null or x."entry_date" <= (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -1871,8 +1871,8 @@ begin
       where x."tenant_id" = page_accounting_entries.tenant
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
-        and (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), '') is null or x."entry_date" >= (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), ''))::date)
-        and (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), '') is null or x."entry_date" <= (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -4076,7 +4076,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:e8b1d71a0d8fc8c8964fd7d36931431f09beaa06f28e0be8cde34667eb41d081
+-- @bsb-hash sha256:a8814acd8e2dc158c231d7dae7eb3a1c5c29f930382bd46b73ad65155e97ff87
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5806,8 +5806,8 @@ begin
       where x."tenant_id" = page_accounting_entries.tenant
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
-        and (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), '') is null or x."entry_date" >= (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), ''))::date)
-        and (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), '') is null or x."entry_date" <= (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
       limit v_total_cap + 1
     )
@@ -5825,8 +5825,8 @@ begin
       where x."tenant_id" = page_accounting_entries.tenant
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
-        and (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), '') is null or x."entry_date" >= (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), ''))::date)
-        and (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), '') is null or x."entry_date" <= (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -5853,8 +5853,8 @@ begin
       where x."tenant_id" = page_accounting_entries.tenant
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
-        and (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), '') is null or x."entry_date" >= (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), ''))::date)
-        and (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), '') is null or x."entry_date" <= (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."entry_date" >= (v_after ->> 0)::date and ((x."entry_date" > (v_after ->> 0)::date) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid))))
       order by x."entry_date" asc, x."created_at" desc, x."id" desc
@@ -5876,8 +5876,8 @@ begin
       where x."tenant_id" = page_accounting_entries.tenant
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
-        and (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), '') is null or x."entry_date" >= (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), ''))::date)
-        and (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), '') is null or x."entry_date" <= (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."entry_date", x."created_at", x."id") < ((v_after ->> 0)::date, (v_after ->> 1)::timestamptz, (v_after ->> 2)::uuid))
       order by x."entry_date" desc, x."created_at" desc, x."id" desc
@@ -5899,8 +5899,8 @@ begin
       where x."tenant_id" = page_accounting_entries.tenant
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
-        and (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), '') is null or x."entry_date" >= (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), ''))::date)
-        and (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), '') is null or x."entry_date" <= (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."entry_date" >= (v_after ->> 0)::date and ((x."entry_date" > (v_after ->> 0)::date) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid))))
       order by x."entry_date" asc, x."created_at" desc, x."id" desc
@@ -5922,8 +5922,8 @@ begin
       where x."tenant_id" = page_accounting_entries.tenant
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
-        and (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), '') is null or x."entry_date" >= (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), ''))::date)
-        and (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), '') is null or x."entry_date" <= (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."entry_date", x."created_at", x."id") < ((v_after ->> 0)::date, (v_after ->> 1)::timestamptz, (v_after ->> 2)::uuid))
       order by x."entry_date" desc, x."created_at" desc, x."id" desc
@@ -5945,8 +5945,8 @@ begin
       where x."tenant_id" = page_accounting_entries.tenant
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
-        and (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), '') is null or x."entry_date" >= (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), ''))::date)
-        and (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), '') is null or x."entry_date" <= (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
@@ -5968,8 +5968,8 @@ begin
       where x."tenant_id" = page_accounting_entries.tenant
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
-        and (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), '') is null or x."entry_date" >= (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), ''))::date)
-        and (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), '') is null or x."entry_date" <= (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -5986,8 +5986,8 @@ begin
       where x."tenant_id" = page_accounting_entries.tenant
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
-        and (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), '') is null or x."entry_date" >= (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), ''))::date)
-        and (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), '') is null or x."entry_date" <= (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -8356,7 +8356,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:1d14d8085cf3748ca04e451edb89deb402929e6024d78ad575438b80adb54b0c
+-- @bsb-hash sha256:a6107055afaba2d2f70a2d3e678e98d64871d436c381a9a88f59881f5c5c8b89
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10051,8 +10051,8 @@ begin
       where x."tenant_id" = page_accounting_entries.tenant
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
-        and (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), '') is null or x."entry_date" >= (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), ''))::date)
-        and (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), '') is null or x."entry_date" <= (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
       limit v_total_cap + 1
     )
@@ -10070,8 +10070,8 @@ begin
       where x."tenant_id" = page_accounting_entries.tenant
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
-        and (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), '') is null or x."entry_date" >= (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), ''))::date)
-        and (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), '') is null or x."entry_date" <= (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -10098,8 +10098,8 @@ begin
       where x."tenant_id" = page_accounting_entries.tenant
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
-        and (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), '') is null or x."entry_date" >= (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), ''))::date)
-        and (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), '') is null or x."entry_date" <= (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."entry_date" >= (v_after ->> 0)::date and ((x."entry_date" > (v_after ->> 0)::date) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid))))
       order by x."entry_date" asc, x."created_at" desc, x."id" desc
@@ -10121,8 +10121,8 @@ begin
       where x."tenant_id" = page_accounting_entries.tenant
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
-        and (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), '') is null or x."entry_date" >= (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), ''))::date)
-        and (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), '') is null or x."entry_date" <= (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."entry_date", x."created_at", x."id") < ((v_after ->> 0)::date, (v_after ->> 1)::timestamptz, (v_after ->> 2)::uuid))
       order by x."entry_date" desc, x."created_at" desc, x."id" desc
@@ -10144,8 +10144,8 @@ begin
       where x."tenant_id" = page_accounting_entries.tenant
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
-        and (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), '') is null or x."entry_date" >= (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), ''))::date)
-        and (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), '') is null or x."entry_date" <= (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."entry_date" >= (v_after ->> 0)::date and ((x."entry_date" > (v_after ->> 0)::date) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid))))
       order by x."entry_date" asc, x."created_at" desc, x."id" desc
@@ -10167,8 +10167,8 @@ begin
       where x."tenant_id" = page_accounting_entries.tenant
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
-        and (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), '') is null or x."entry_date" >= (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), ''))::date)
-        and (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), '') is null or x."entry_date" <= (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."entry_date", x."created_at", x."id") < ((v_after ->> 0)::date, (v_after ->> 1)::timestamptz, (v_after ->> 2)::uuid))
       order by x."entry_date" desc, x."created_at" desc, x."id" desc
@@ -10190,8 +10190,8 @@ begin
       where x."tenant_id" = page_accounting_entries.tenant
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
-        and (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), '') is null or x."entry_date" >= (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), ''))::date)
-        and (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), '') is null or x."entry_date" <= (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
@@ -10213,8 +10213,8 @@ begin
       where x."tenant_id" = page_accounting_entries.tenant
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
-        and (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), '') is null or x."entry_date" >= (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), ''))::date)
-        and (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), '') is null or x."entry_date" <= (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -10231,8 +10231,8 @@ begin
       where x."tenant_id" = page_accounting_entries.tenant
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
-        and (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), '') is null or x."entry_date" >= (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), ''))::date)
-        and (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), '') is null or x."entry_date" <= (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -12436,7 +12436,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:99fb5ff4000185c1d868d3c9c4703c510c5fbfb1bf316aa7196eac08dfdc1e8c
+-- @bsb-hash sha256:8ba76422da70af359c3385589d1b95759d351117a133869137a8488d5a5c09c8
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -14126,8 +14126,8 @@ begin
       where x."tenant_id" = page_accounting_entries.tenant
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
-        and (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), '') is null or x."entry_date" >= (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), ''))::date)
-        and (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), '') is null or x."entry_date" <= (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
       limit v_total_cap + 1
     )
@@ -14145,8 +14145,8 @@ begin
       where x."tenant_id" = page_accounting_entries.tenant
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
-        and (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), '') is null or x."entry_date" >= (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), ''))::date)
-        and (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), '') is null or x."entry_date" <= (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -14173,8 +14173,8 @@ begin
       where x."tenant_id" = page_accounting_entries.tenant
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
-        and (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), '') is null or x."entry_date" >= (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), ''))::date)
-        and (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), '') is null or x."entry_date" <= (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."entry_date" >= (v_after ->> 0)::date and ((x."entry_date" > (v_after ->> 0)::date) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid))))
       order by x."entry_date" asc, x."created_at" desc, x."id" desc
@@ -14196,8 +14196,8 @@ begin
       where x."tenant_id" = page_accounting_entries.tenant
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
-        and (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), '') is null or x."entry_date" >= (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), ''))::date)
-        and (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), '') is null or x."entry_date" <= (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."entry_date", x."created_at", x."id") < ((v_after ->> 0)::date, (v_after ->> 1)::timestamptz, (v_after ->> 2)::uuid))
       order by x."entry_date" desc, x."created_at" desc, x."id" desc
@@ -14219,8 +14219,8 @@ begin
       where x."tenant_id" = page_accounting_entries.tenant
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
-        and (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), '') is null or x."entry_date" >= (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), ''))::date)
-        and (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), '') is null or x."entry_date" <= (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."entry_date" >= (v_after ->> 0)::date and ((x."entry_date" > (v_after ->> 0)::date) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid))))
       order by x."entry_date" asc, x."created_at" desc, x."id" desc
@@ -14242,8 +14242,8 @@ begin
       where x."tenant_id" = page_accounting_entries.tenant
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
-        and (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), '') is null or x."entry_date" >= (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), ''))::date)
-        and (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), '') is null or x."entry_date" <= (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."entry_date", x."created_at", x."id") < ((v_after ->> 0)::date, (v_after ->> 1)::timestamptz, (v_after ->> 2)::uuid))
       order by x."entry_date" desc, x."created_at" desc, x."id" desc
@@ -14265,8 +14265,8 @@ begin
       where x."tenant_id" = page_accounting_entries.tenant
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
-        and (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), '') is null or x."entry_date" >= (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), ''))::date)
-        and (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), '') is null or x."entry_date" <= (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
@@ -14288,8 +14288,8 @@ begin
       where x."tenant_id" = page_accounting_entries.tenant
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
-        and (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), '') is null or x."entry_date" >= (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), ''))::date)
-        and (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), '') is null or x."entry_date" <= (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -14306,8 +14306,8 @@ begin
       where x."tenant_id" = page_accounting_entries.tenant
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
-        and (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), '') is null or x."entry_date" >= (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), ''))::date)
-        and (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), '') is null or x."entry_date" <= (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -17018,7 +17018,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:2e46af22b27c39c0bfda913f09a7655079e1d29b8aa5799ec55614cff584d1ff
+-- @bsb-hash sha256:114652061d26846c919b563efdf477070ff819a72874b61fada4679c0c153a75
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -18659,8 +18659,8 @@ begin
       where x."tenant_id" = page_accounting_entries.tenant
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
-        and (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), '') is null or x."entry_date" >= (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), ''))::date)
-        and (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), '') is null or x."entry_date" <= (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
       limit v_total_cap + 1
     )
@@ -18678,8 +18678,8 @@ begin
       where x."tenant_id" = page_accounting_entries.tenant
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
-        and (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), '') is null or x."entry_date" >= (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), ''))::date)
-        and (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), '') is null or x."entry_date" <= (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -18706,8 +18706,8 @@ begin
       where x."tenant_id" = page_accounting_entries.tenant
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
-        and (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), '') is null or x."entry_date" >= (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), ''))::date)
-        and (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), '') is null or x."entry_date" <= (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."entry_date" >= (v_after ->> 0)::date and ((x."entry_date" > (v_after ->> 0)::date) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid))))
       order by x."entry_date" asc, x."created_at" desc, x."id" desc
@@ -18729,8 +18729,8 @@ begin
       where x."tenant_id" = page_accounting_entries.tenant
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
-        and (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), '') is null or x."entry_date" >= (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), ''))::date)
-        and (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), '') is null or x."entry_date" <= (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."entry_date", x."created_at", x."id") < ((v_after ->> 0)::date, (v_after ->> 1)::timestamptz, (v_after ->> 2)::uuid))
       order by x."entry_date" desc, x."created_at" desc, x."id" desc
@@ -18752,8 +18752,8 @@ begin
       where x."tenant_id" = page_accounting_entries.tenant
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
-        and (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), '') is null or x."entry_date" >= (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), ''))::date)
-        and (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), '') is null or x."entry_date" <= (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."entry_date" >= (v_after ->> 0)::date and ((x."entry_date" > (v_after ->> 0)::date) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid))))
       order by x."entry_date" asc, x."created_at" desc, x."id" desc
@@ -18775,8 +18775,8 @@ begin
       where x."tenant_id" = page_accounting_entries.tenant
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
-        and (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), '') is null or x."entry_date" >= (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), ''))::date)
-        and (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), '') is null or x."entry_date" <= (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."entry_date", x."created_at", x."id") < ((v_after ->> 0)::date, (v_after ->> 1)::timestamptz, (v_after ->> 2)::uuid))
       order by x."entry_date" desc, x."created_at" desc, x."id" desc
@@ -18798,8 +18798,8 @@ begin
       where x."tenant_id" = page_accounting_entries.tenant
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
-        and (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), '') is null or x."entry_date" >= (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), ''))::date)
-        and (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), '') is null or x."entry_date" <= (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
@@ -18821,8 +18821,8 @@ begin
       where x."tenant_id" = page_accounting_entries.tenant
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
-        and (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), '') is null or x."entry_date" >= (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), ''))::date)
-        and (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), '') is null or x."entry_date" <= (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -18839,8 +18839,8 @@ begin
       where x."tenant_id" = page_accounting_entries.tenant
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
-        and (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), '') is null or x."entry_date" >= (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), ''))::date)
-        and (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), '') is null or x."entry_date" <= (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -21031,7 +21031,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:b38c9fe0287e87caf763d126b900fddc4625ea8b5dfa79db35c6dbee9a64e287
+-- @bsb-hash sha256:255a620eb64e992efdcde9be26c574b988cf9a9d393b916c7ba0631b77728322
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -22721,8 +22721,8 @@ begin
       where x."org_id" = page_accounting_entries.tenant
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
-        and (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), '') is null or x."entry_date" >= (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), ''))::date)
-        and (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), '') is null or x."entry_date" <= (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
       limit v_total_cap + 1
     )
@@ -22740,8 +22740,8 @@ begin
       where x."org_id" = page_accounting_entries.tenant
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
-        and (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), '') is null or x."entry_date" >= (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), ''))::date)
-        and (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), '') is null or x."entry_date" <= (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -22768,8 +22768,8 @@ begin
       where x."org_id" = page_accounting_entries.tenant
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
-        and (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), '') is null or x."entry_date" >= (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), ''))::date)
-        and (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), '') is null or x."entry_date" <= (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."entry_date" >= (v_after ->> 0)::date and ((x."entry_date" > (v_after ->> 0)::date) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid))))
       order by x."entry_date" asc, x."created_at" desc, x."id" desc
@@ -22791,8 +22791,8 @@ begin
       where x."org_id" = page_accounting_entries.tenant
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
-        and (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), '') is null or x."entry_date" >= (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), ''))::date)
-        and (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), '') is null or x."entry_date" <= (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."entry_date", x."created_at", x."id") < ((v_after ->> 0)::date, (v_after ->> 1)::timestamptz, (v_after ->> 2)::uuid))
       order by x."entry_date" desc, x."created_at" desc, x."id" desc
@@ -22814,8 +22814,8 @@ begin
       where x."org_id" = page_accounting_entries.tenant
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
-        and (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), '') is null or x."entry_date" >= (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), ''))::date)
-        and (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), '') is null or x."entry_date" <= (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."entry_date" >= (v_after ->> 0)::date and ((x."entry_date" > (v_after ->> 0)::date) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid))))
       order by x."entry_date" asc, x."created_at" desc, x."id" desc
@@ -22837,8 +22837,8 @@ begin
       where x."org_id" = page_accounting_entries.tenant
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
-        and (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), '') is null or x."entry_date" >= (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), ''))::date)
-        and (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), '') is null or x."entry_date" <= (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."entry_date", x."created_at", x."id") < ((v_after ->> 0)::date, (v_after ->> 1)::timestamptz, (v_after ->> 2)::uuid))
       order by x."entry_date" desc, x."created_at" desc, x."id" desc
@@ -22860,8 +22860,8 @@ begin
       where x."org_id" = page_accounting_entries.tenant
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
-        and (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), '') is null or x."entry_date" >= (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), ''))::date)
-        and (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), '') is null or x."entry_date" <= (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
@@ -22883,8 +22883,8 @@ begin
       where x."org_id" = page_accounting_entries.tenant
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
-        and (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), '') is null or x."entry_date" >= (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), ''))::date)
-        and (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), '') is null or x."entry_date" <= (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -22901,8 +22901,8 @@ begin
       where x."org_id" = page_accounting_entries.tenant
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
-        and (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), '') is null or x."entry_date" >= (nullif(coalesce(v_filters #>> '{since,0}', v_filters ->> 'since'), ''))::date)
-        and (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), '') is null or x."entry_date" <= (nullif(coalesce(v_filters #>> '{until,0}', v_filters ->> 'until'), ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
+        and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
       limit v_total_cap + 1
     ) c;
