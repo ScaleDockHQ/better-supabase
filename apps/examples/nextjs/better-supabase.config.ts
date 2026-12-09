@@ -630,7 +630,7 @@ export default defineConfig({
     },
   },
   blocks: [
-    "updated-at",
+    { block: "updated-at", api: false },
     "read-sets",
     { block: "realtime-tables", api: false },
     { block: "rate-limit", api: false },
