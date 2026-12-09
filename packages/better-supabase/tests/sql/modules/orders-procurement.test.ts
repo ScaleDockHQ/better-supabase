@@ -1,7 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import type { PgliteConnection } from "../../../src/lite/runtime.ts";
+
+import { getLite, migrateLite } from "../../../src/lite/runtime.ts";
 import { renderBlocks } from "../../../src/sql/render.ts";
-import { liteStack } from "../../../src/testing/lite.ts";
 
 const TENANT = "11111111-1111-4111-8111-111111111111";
 const STAFF = "22222222-2222-4222-8222-222222222222";
@@ -82,15 +84,37 @@ const refused = (call: string, what: string): string => `
 /** Lite migrates and seeds PGlite in process; booting takes a second or more. */
 const BOOT = { timeout: 60_000 };
 
-async function run(
-  check: string,
-  blocks: readonly string[] = ["contacts", "orders"],
-): Promise<void> {
-  const files = renderBlocks(blocks, {});
+/**
+ * One database per describe: the blocks' schema, their data and the access
+ * stubs are applied once, and each test runs its block in a transaction that is
+ * rolled back, so the tests share the boot and not their rows.
+ */
+function database(blocks: readonly string[]): {
+  readonly run: (check: string) => Promise<void>;
+} {
+  let connection: PgliteConnection | undefined;
 
-  await using stack = await liteStack({
-    driver: "pglite",
-    migrations: [
+  beforeAll(async () => {
+    const lite = await getLite();
+
+    if (!lite) {
+      throw new Error("@supabase/lite is a devDependency of these tests");
+    }
+
+    connection = await lite.createPgliteConnection();
+    await new lite.App({
+      connection,
+      auth: {
+        enabled: true,
+        jwt_secret: "x".repeat(32),
+        publishable_key: "sb_publishable_test",
+        secret_key: "sb_secret_test",
+      },
+    }).init();
+
+    const files = renderBlocks(blocks, {});
+
+    await migrateLite(connection, [
       ROLES,
       // PGlite has no btree_gist; the inventory tables here don't need it.
       ...files
@@ -101,20 +125,41 @@ async function run(
             "",
           ),
         ),
-    ],
-    seed: [
-      ...files
-        .filter((file) => file.kind === "data")
-        .map((file) => file.contents),
-      ACCESS,
-      check,
-    ],
+    ]);
+
+    for (const file of files.filter((each) => each.kind === "data")) {
+      await connection.driver.exec(file.contents);
+    }
+
+    await connection.driver.exec(ACCESS);
+  }, 120_000);
+
+  afterAll(async () => {
+    await connection?.close();
   });
 
-  expect(stack.url).not.toBe("");
+  return {
+    run: async (check) => {
+      const driver = connection?.driver;
+
+      if (!driver) {
+        throw new Error("the database did not boot");
+      }
+
+      await driver.exec("begin");
+
+      try {
+        await driver.exec(check);
+      } finally {
+        await driver.exec("rollback");
+      }
+    },
+  };
 }
 
 describe("order credit limits", BOOT, () => {
+  const { run } = database(["contacts", "orders"]);
+
   it("checks a staff order against the customer it is for, not the staff member", async () => {
     await expect(
       run(`do $$
@@ -227,6 +272,8 @@ const receive = (quantity: number): string =>
     (select y.id from better_supabase.purchase_order_lines y where y.purchase_order_id = v_po), 'quantity', ${quantity})));`;
 
 describe("drop-ship receipts", BOOT, () => {
+  const { run } = database(["contacts", "orders", "inventory"]);
+
   it("fulfills the order a drop-ship purchase order came from, without moving stock", async () => {
     await expect(
       run(
@@ -284,7 +331,6 @@ begin
   end if;
 end;
 $$;`,
-        ["contacts", "orders", "inventory"],
       ),
     ).resolves.toBeUndefined();
   });

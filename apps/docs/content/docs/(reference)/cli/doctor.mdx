@@ -2908,21 +2908,42 @@ uses without it, so it is a second copy that goes stale. Doctor reports:
 - a `recordTypes.<type>.permissions.<action>` key equal to the provider's
   `actionKeys.recordTypes` entry;
 - a `permissions` key, an `options` entry or a `sameTenant` element of an
-  installed block whose removal leaves every rendered file unchanged: a key
-  the block would pick anyway, an option equal to its default, an entry the
-  schema already derives. The record types a block registers read their keys
-  from the block's `permissions`, then the provider's `actionKeys.blocks`, as
-  the block's own SQL does, so the probe resolves them again without the
-  entry: an entry equal to the provider's key is reported, and an entry that
-  changes a record type's key is not.
+  installed block that repeats its default: a key the block would pick
+  anyway, an option equal to its default, an entry the schema already
+  derives. The record types a block registers read their keys from the
+  block's `permissions`, then the provider's `actionKeys.blocks`, as the
+  block's own SQL does, so the probe resolves them again without the entry:
+  an entry equal to the provider's key is reported, and an entry that changes
+  a record type's key is not.
+
+The probe reports a set of entries that can go together: a render without all
+of them gives the same files. Each entry it leaves out either differs from its
+default, or changes the files when it is removed together with the entries the
+probe reported before it. It decides the entries in three steps:
+
+1. The first render notes the fallback each module reads an option or a
+   permission key with. An entry that differs from one of those fallbacks
+   differs from its default, so it is not reported, even when a render
+   without it would give the same files today.
+2. The entries equal to every fallback they are read with are confirmed with
+   one render without all of them. When that render differs, the probe
+   searches them by halves for the first entry that makes it differ, keeps
+   the entries before it and goes on after it.
+3. Each entry that no module reads with a fallback, such as a nested option, a
+   `sameTenant` element or a table name, is tried with one render without it
+   and the entries found so far.
+
+The keys of a record type a block registers come from the block's entry and
+no config file writes them, so the probe does not try them.
 
 When doctor cannot render the blocks for the probe, it reports one finding on
 `blocks` with the render's error instead of passing over the entries. When the
 probe reaches `tooling.doctor.probeBudgetMs` (20 seconds by default) or 400
 trial renders, it reports [BS252](#bs252) with how many entries it decided of
-how many, how many trial renders it ran and how long the first render of the
-blocks took. The budget counts that first render, so a project whose first
-render takes the whole budget gets a BS252 that says so.
+how many, how many of those the first render's fallbacks decided, how many
+trial renders it ran and how long the first render of the blocks took. The
+budget counts that first render, so a project whose first render takes the
+whole budget gets a BS252 that says so.
 
 Values are compared after they resolve, not as written: object key order, the
 order of `active` values, white space and the case of unquoted words in a SQL
