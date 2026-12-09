@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { createLeave } from "../../../src/blocks/leave/index.ts";
+import { temporal } from "../../../src/core/temporal-required.ts";
 
 function transport(results: Record<string, (args: unknown) => unknown>) {
   const calls: [string, unknown][] = [];
@@ -426,6 +427,45 @@ describe("leave client", () => {
       note: "Correction",
     });
     expect(entry?.requestId).toBeUndefined();
+  });
+
+  it("accrues by a plan through the ledger function", async () => {
+    const fake = transport({ accrue_leave_plan: () => 24 });
+    const leave = createLeave({ transport: fake });
+    const { PlainDate } = temporal();
+
+    expect(
+      await leave
+        .accruePlan({
+          organizationId: "o",
+          run: {
+            typeId: "t1",
+            plan: {
+              levels: [
+                { startAfterMonths: 0, amount: 2, frequency: "monthly" },
+                {
+                  startAfterMonths: 12,
+                  amount: 2.5,
+                  frequency: "monthly",
+                  balanceCap: 30,
+                  carryoverCap: 5,
+                },
+              ],
+              carryoverExpires: "07-01",
+            },
+            members: [{ id: "u1", startDate: PlainDate.from("2025-01-01") }],
+            asOf: PlainDate.from("2026-12-31"),
+          },
+        })
+        .orThrow(),
+    ).toBe(24);
+    expect(fake.calls[0]?.[0]).toBe("accrue_leave_plan");
+    expect(fake.calls[0]?.[1]).toMatchObject({
+      tenant: "o",
+      type_id: "t1",
+      members: [{ id: "u1", startDate: "2025-01-01" }],
+      as_of: "2026-12-31",
+    });
   });
 
   it("adjusts, accrues and closes a year", async () => {

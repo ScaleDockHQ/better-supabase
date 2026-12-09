@@ -263,6 +263,17 @@ export const SPEC_PINS: {
    * read and written.
    */
   readonly oscal: "1.2.3";
+  /**
+   * The Nmbrs variable wage components file import that `nmbrsPayrollFormat`
+   * writes. The public help center is the only source, and it does not print
+   * the column layout, so the value is the date the layout was assumed.
+   */
+  readonly nmbrsImport: "variable-components-2026-12";
+  /**
+   * The Loket.nl "variabele gegevens" file import that `loketPayrollFormat`
+   * writes. As for Nmbrs, the layout is assumed as of this date.
+   */
+  readonly loketImport: "variable-data-2026-12";
 } = {
   otelSemconv: "1.37.0",
   otlp: "1.7.0",
@@ -372,4 +383,6 @@ export const SPEC_PINS: {
   iabTcf: "2.2",
   iabGpp: "1.1",
   oscal: "1.2.3",
+  nmbrsImport: "variable-components-2026-12",
+  loketImport: "variable-data-2026-12",
 };

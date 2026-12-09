@@ -1,0 +1,5 @@
+EmployeeNumber;ComponentCode;Value;Description;Year;Period
+1001;H2100;152.50;worked hours;2026;10
+1001;V100;2.00;leave vacation days;2026;10
+1002;V900;8.00;leave unpaid (unpaid) hours;2026;10
+1002;H2200;0.50;scheduled hours;2026;10

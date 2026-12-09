@@ -324,6 +324,45 @@ export interface LeaveAccrual {
   readonly effectiveOn?: Temporal.PlainDate;
 }
 
+/** One step of an accrual plan, from `startAfterMonths` of service on. */
+export interface LeaveAccrualLevel {
+  /** Months of service before this level applies; the first level has 0. */
+  readonly startAfterMonths: number;
+  /** Granted each time the level accrues, in the leave type's unit. */
+  readonly amount: number;
+  /** `monthly` accrues each month of service, `yearly` each year. */
+  readonly frequency: "monthly" | "yearly";
+  /** An accrual stops at this balance of the period (it is cut short to it). */
+  readonly balanceCap?: number;
+  /**
+   * Days of carried-over leave that stay valid after `carryoverExpires`; the
+   * carried days above it expire. Without it nothing expires.
+   */
+  readonly carryoverCap?: number;
+}
+
+export interface LeaveAccrualPlan {
+  /** Sorted by `startAfterMonths`; one must start at 0. */
+  readonly levels: readonly LeaveAccrualLevel[];
+  /** The day, `"MM-DD"`, when carried-over days above the cap expire. */
+  readonly carryoverExpires?: string;
+}
+
+export interface LeaveAccrualPlanRun {
+  readonly typeId: string;
+  readonly plan: LeaveAccrualPlan;
+  /**
+   * The members on the plan and when their service started. `id` is the id the
+   * ledger keys on: the user, or the employee with `owner: "employee"`.
+   */
+  readonly members: readonly {
+    readonly id: string;
+    readonly startDate: Temporal.PlainDate;
+  }[];
+  /** Accrues what fell due up to this day. Default: today. */
+  readonly asOf?: Temporal.PlainDate;
+}
+
 export interface Leave<F extends object = Record<never, never>> {
   /**
    * The working days from `from` to `to`, inclusive, by the module's
@@ -485,6 +524,17 @@ export interface Leave<F extends object = Record<never, never>> {
   accrue(input: {
     organizationId: string;
     accrual: LeaveAccrual;
+  }): AsyncResult<number>;
+  /**
+   * Accrues by a plan with levels, through ledger entries with keys: each due
+   * month or year of service is written once, so a scheduled job can run it
+   * again or late. A level's `balanceCap` cuts an accrual short at the cap, and
+   * carried days above `carryoverCap` expire on `carryoverExpires`. Returns the
+   * entries written. Needs `leave.manage` and the ledger-backed balances.
+   */
+  accruePlan(input: {
+    organizationId: string;
+    run: LeaveAccrualPlanRun;
   }): AsyncResult<number>;
   /**
    * Carries balances into the next period and expires the rest; returns the
@@ -986,6 +1036,21 @@ export function createLeave<S extends StandardSchemaV1 | undefined = undefined>(
           note: accrual.note ?? null,
           ...optional("employee_ids", accrual.employeeIds),
           ...optional("effective_on", accrual.effectiveOn?.toString()),
+        },
+        numberOf,
+      ),
+    accruePlan: ({ organizationId, run }) =>
+      call(
+        "accrue_leave_plan",
+        {
+          tenant: organizationId,
+          type_id: run.typeId,
+          plan: run.plan,
+          members: run.members.map((member) => ({
+            id: member.id,
+            startDate: member.startDate.toString(),
+          })),
+          ...optional("as_of", run.asOf?.toString()),
         },
         numberOf,
       ),
