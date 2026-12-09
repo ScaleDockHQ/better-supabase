@@ -9,6 +9,11 @@ import type { CollectionHelpers } from "./invoices-collections.ts";
 import type { InvoiceNames } from "./invoices-names.ts";
 import type { BlockSqlOperations } from "./permissions-model.ts";
 
+import {
+  E_INVOICE_DELIVERY_STATES,
+  E_INVOICE_DELIVERY_TRANSITIONS,
+  E_INVOICE_REGISTRATION_STATES,
+} from "../../blocks/invoices/e-delivery-states.ts";
 import { hasLegalEntityColumn } from "../numbering-sql.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { fail, userGrant } from "../shared.ts";
@@ -39,7 +44,19 @@ export const E_DELIVERY_EVENTS: BlockSqlEvents<InvoicesEvents> = {
   },
   "invoice.e_invoice_rejected": { subject: "invoices", payload: [...DELIVERY] },
   "invoice.e_invoice_received": { subject: "invoices", payload: [...DELIVERY] },
+  "invoice.e_invoice_approved": { subject: "invoices", payload: [...DELIVERY] },
 };
+
+const sqlList = (values: readonly string[]): string =>
+  values.map((value) => `'${value}'`).join(", ");
+
+/** The transition check, as a SQL condition over `v_from` and `v_to`. */
+function transitionsSql(): string {
+  return Object.entries(E_INVOICE_DELIVERY_TRANSITIONS)
+    .filter(([, to]) => to.length > 0)
+    .map(([from, to]) => `(v_from = '${from}' and v_to in (${sqlList(to)}))`)
+    .join("\n    or ");
+}
 
 /** What e-invoice delivery adds to the invoice names. */
 export interface EDeliveryNames {
@@ -70,6 +87,9 @@ export const E_ENDPOINTS_TABLE: BlockSqlTableSpec = {
     partyId: "party_id",
     scheme: "scheme",
     endpoint: "endpoint_id",
+    registration: "registration",
+    registrationChannel: "registration_channel",
+    registrationReason: "registration_reason",
     createdAt: "created_at",
     updatedAt: "updated_at",
   },
@@ -77,7 +97,10 @@ export const E_ENDPOINTS_TABLE: BlockSqlTableSpec = {
 
 /**
  * The `e_invoice_deliveries` table: one row per e-invoice a channel took from
- * the app or delivered to it, unique per channel and message id.
+ * the app or delivered to it, unique per channel and message id. A `ready` row
+ * has no message id yet. `retention_required` turns on once a document crossed
+ * the network (it has a message id) and never turns off: it is the hook the
+ * data-lifecycle fiscal retention hold keys on, so a purge keeps these rows.
  */
 export const E_DELIVERIES_TABLE: BlockSqlTableSpec = {
   name: "e_invoice_deliveries",
@@ -99,6 +122,7 @@ export const E_DELIVERIES_TABLE: BlockSqlTableSpec = {
     state: "state",
     reason: "reason",
     documentHash: "document_hash",
+    retentionRequired: "retention_required",
     createdAt: "created_at",
     updatedAt: "updated_at",
   },
@@ -146,6 +170,10 @@ create table if not exists ${endpoints} (
   -- The Electronic Address Scheme code from the Peppol EAS list, such as 0106.
   ${p("scheme")} text not null check (${p("scheme")} ~ '^[0-9]{4}$'),
   ${p("endpoint")} text not null check (length(${p("endpoint")}) between 1 and 200),
+  -- Where the party stands at its access point's SMP; null until it registers.
+  ${p("registration")} text check (${p("registration")} is null or ${p("registration")} in (${sqlList(E_INVOICE_REGISTRATION_STATES)})),
+  ${p("registrationChannel")} text check (${p("registrationChannel")} is null or length(${p("registrationChannel")}) between 1 and 100),
+  ${p("registrationReason")} text check (${p("registrationReason")} is null or length(${p("registrationReason")}) <= 2000),
   ${p("createdAt")} timestamptz not null default now(),
   ${p("updatedAt")} timestamptz not null default now()
 );
@@ -161,16 +189,21 @@ create table if not exists ${deliveries} (
   ${d("direction")} text not null check (${d("direction")} in ('outbound', 'inbound')),
   ${d("format")} text check (${d("format")} is null or length(${d("format")}) between 1 and 100),
   ${d("channel")} text not null check (length(${d("channel")}) between 1 and 100),
-  ${d("messageId")} text not null check (length(${d("messageId")}) between 1 and 300),
-  ${d("state")} text not null check (${d("state")} in ('pending', 'delivered', 'rejected', 'received', 'unmatched')),
+  ${d("messageId")} text check (${d("messageId")} is null or length(${d("messageId")}) between 1 and 300),
+  ${d("state")} text not null check (${d("state")} in (${sqlList(E_INVOICE_DELIVERY_STATES)})),
   ${d("reason")} text check (${d("reason")} is null or length(${d("reason")}) <= 2000),
   ${d("documentHash")} text check (${d("documentHash")} is null or ${d("documentHash")} ~ '^[0-9a-f]{64}$'),
+  -- Kept for the fiscal retention period: set once the document has a message id.
+  ${d("retentionRequired")} boolean not null default false,
   ${d("createdAt")} timestamptz not null default now(),
-  ${d("updatedAt")} timestamptz not null default now()
+  ${d("updatedAt")} timestamptz not null default now(),
+  -- Only a document not yet handed to a channel has no message id.
+  constraint ${ctx.naming.rename("e_invoice_deliveries_message_check")} check (${d("messageId")} is not null or ${d("state")} = 'ready')
 );
 create unique index if not exists ${ctx.naming.rename("e_invoice_deliveries_message_key")} on ${deliveries} (${d("tenant")}, ${d("channel")}, ${d("messageId")});
 create index if not exists ${ctx.naming.rename("e_invoice_deliveries_invoice_idx")} on ${deliveries} (${d("invoice")}, ${d("tenant")});
 create index if not exists ${ctx.naming.rename("e_invoice_deliveries_state_idx")} on ${deliveries} (${d("tenant")}, ${d("direction")}, ${d("state")});
+create index if not exists ${ctx.naming.rename("e_invoice_deliveries_channel_message_idx")} on ${deliveries} (${d("channel")}, ${d("messageId")});
 ${lockModuleTable(ctx, "eDeliveries", { read: true })}
 ${readPolicy("e_invoice_deliveries_read", d("tenant"), deliveries)}
 `;
@@ -212,7 +245,10 @@ export function eDeliverySql(
     `jsonb_build_object('scheme', ${alias}.${p("scheme")}, 'id', ${alias}.${p("endpoint")})`;
 
   const deliveryJson = (alias: string): string =>
-    `jsonb_build_object('id', ${alias}.${d("id")}, 'organizationId', ${alias}.${d("tenant")}, 'invoiceId', ${alias}.${d("invoice")}, 'direction', ${alias}.${d("direction")}, 'format', ${alias}.${d("format")}, 'channel', ${alias}.${d("channel")}, 'messageId', ${alias}.${d("messageId")}, 'state', ${alias}.${d("state")}, 'reason', ${alias}.${d("reason")}, 'documentHash', ${alias}.${d("documentHash")}, 'createdAt', ${alias}.${d("createdAt")}, 'updatedAt', ${alias}.${d("updatedAt")})`;
+    `jsonb_build_object('id', ${alias}.${d("id")}, 'organizationId', ${alias}.${d("tenant")}, 'invoiceId', ${alias}.${d("invoice")}, 'direction', ${alias}.${d("direction")}, 'format', ${alias}.${d("format")}, 'channel', ${alias}.${d("channel")}, 'messageId', ${alias}.${d("messageId")}, 'state', ${alias}.${d("state")}, 'reason', ${alias}.${d("reason")}, 'documentHash', ${alias}.${d("documentHash")}, 'retentionRequired', ${alias}.${d("retentionRequired")}, 'createdAt', ${alias}.${d("createdAt")}, 'updatedAt', ${alias}.${d("updatedAt")})`;
+
+  const registrationJson = (alias: string): string =>
+    `jsonb_build_object('partyKind', ${alias}.${p("partyKind")}, 'partyId', ${alias}.${p("partyId")}, 'scheme', ${alias}.${p("scheme")}, 'id', ${alias}.${p("endpoint")}, 'registration', coalesce(${alias}.${p("registration")}, 'not_registered'), 'channel', ${alias}.${p("registrationChannel")}, 'reason', ${alias}.${p("registrationReason")}, 'updatedAt', ${alias}.${p("updatedAt")})`;
 
   const eventExtra = (alias: string): string =>
     `, 'channel', ${alias}.${d("channel")}, 'messageId', ${alias}.${d("messageId")}, 'status', ${alias}.${d("state")}, 'reason', ${alias}.${d("reason")}`;
@@ -290,8 +326,10 @@ end;
 $$;
 ${userGrant(`${fn("e_invoice_endpoints")}(uuid)`)}
 
--- The party that has a participant id: { partyKind, partyId }, or null. A
--- received document's supplier is found by it.
+-- The party that has a participant id: { organizationId, partyKind, partyId },
+-- or null. A received document's supplier is found by it. A null tenant
+-- searches every organization and needs the service role: a webhook finds the
+-- organization a document was sent to by its receiver's participant id.
 create or replace function ${fn("find_e_endpoint_party")}(tenant ${ctx.idType}, scheme text, endpoint_id text)
 returns jsonb
 language plpgsql
@@ -300,13 +338,13 @@ security definer
 set search_path = ''
 as $$
 begin
-  if not ${allowed("find_e_endpoint_party.tenant", n.read)} then
+  if not (${n.service} or (find_e_endpoint_party.tenant is not null and ${ctx.scope.can("find_e_endpoint_party.tenant", n.read)})) then
     ${fail("INVOICE_FORBIDDEN", "not allowed to read this organization's invoices", "42501")}
   end if;
   return (
-    select jsonb_build_object('partyKind', e.${p("partyKind")}, 'partyId', e.${p("partyId")})
+    select jsonb_build_object('organizationId', e.${p("tenant")}, 'partyKind', e.${p("partyKind")}, 'partyId', e.${p("partyId")})
     from ${endpoints} e
-    where e.${p("tenant")} = find_e_endpoint_party.tenant
+    where (find_e_endpoint_party.tenant is null or e.${p("tenant")} = find_e_endpoint_party.tenant)
       and e.${p("scheme")} = find_e_endpoint_party.scheme
       and lower(e.${p("endpoint")}) = lower(find_e_endpoint_party.endpoint_id)
     order by case e.${p("partyKind")} when 'company' then 0 else 1 end, e.${p("createdAt")}
@@ -316,11 +354,12 @@ end;
 $$;
 ${userGrant(`${fn("find_e_endpoint_party")}(${ctx.idType}, text, text)`)}
 
--- Records a document a channel took from the app (outbound, pending) or
--- delivered to it (inbound, received with an invoice, else unmatched). A repeat
--- of the same channel and message id changes nothing and returns created =
--- false. Needs invoices.send. Returns { created, delivery }.
-create or replace function ${fn("record_e_invoice_delivery")}(tenant ${ctx.idType}, direction text, channel text, message_id text, format text default null, state text default null, invoice uuid default null, reason text default null, document_hash text default null)
+-- Records a document a channel took from the app (outbound, queued by
+-- default; ready without a message id before the hand-over) or delivered to it
+-- (inbound, received with an invoice, else unmatched). A repeat of the same
+-- channel and message id changes nothing and returns created = false. Needs
+-- invoices.send. Returns { created, delivery }.
+create or replace function ${fn("record_e_invoice_delivery")}(tenant ${ctx.idType}, direction text, channel text, message_id text default null, format text default null, state text default null, invoice uuid default null, reason text default null, document_hash text default null)
 returns jsonb
 language plpgsql
 security definer
@@ -340,16 +379,17 @@ begin
     ${fail("E_INVOICE_DELIVERY_INVALID", "direction is outbound or inbound", "22023")}
   end if;
   v_state := coalesce(record_e_invoice_delivery.state, case
-    when record_e_invoice_delivery.direction = 'outbound' then 'pending'
+    when record_e_invoice_delivery.direction = 'outbound' and record_e_invoice_delivery.message_id is null then 'ready'
+    when record_e_invoice_delivery.direction = 'outbound' then 'queued'
     when record_e_invoice_delivery.invoice is null then 'unmatched'
     else 'received' end);
-  if v_state not in ('pending', 'delivered', 'rejected', 'received', 'unmatched')
+  if v_state not in (${sqlList(E_INVOICE_DELIVERY_STATES)})
     or (record_e_invoice_delivery.direction = 'outbound' and v_state in ('received', 'unmatched'))
-    or (record_e_invoice_delivery.direction = 'inbound' and v_state in ('pending', 'delivered', 'rejected'))
-    or (v_state in ('pending', 'delivered', 'rejected') and record_e_invoice_delivery.invoice is null)
+    or (record_e_invoice_delivery.direction = 'inbound' and v_state not in ('received', 'unmatched'))
+    or (record_e_invoice_delivery.direction = 'outbound' and record_e_invoice_delivery.invoice is null)
     or nullif(trim(record_e_invoice_delivery.channel), '') is null
-    or nullif(trim(record_e_invoice_delivery.message_id), '') is null then
-    ${fail("E_INVOICE_DELIVERY_INVALID", "a delivery needs a channel and a message id, and a state that fits its direction (an outbound one an invoice)", "22023")}
+    or (nullif(trim(record_e_invoice_delivery.message_id), '') is null and v_state <> 'ready') then
+    ${fail("E_INVOICE_DELIVERY_INVALID", "a delivery needs a channel, a message id unless it is ready, and a state that fits its direction (an outbound one an invoice)", "22023")}
   end if;
   if record_e_invoice_delivery.invoice is not null then
     select * into v_row from ${t("invoices")} x
@@ -358,8 +398,8 @@ begin
       ${fail("INVOICE_NOT_FOUND", "no such invoice in this organization", "P0002")}
     end if;
   end if;
-  insert into ${deliveries} (${d("tenant")}, ${d("invoice")}, ${d("direction")}, ${d("format")}, ${d("channel")}, ${d("messageId")}, ${d("state")}, ${d("reason")}, ${d("documentHash")})
-  values (record_e_invoice_delivery.tenant, record_e_invoice_delivery.invoice, record_e_invoice_delivery.direction, nullif(trim(record_e_invoice_delivery.format), ''), record_e_invoice_delivery.channel, record_e_invoice_delivery.message_id, v_state, nullif(trim(record_e_invoice_delivery.reason), ''), record_e_invoice_delivery.document_hash)
+  insert into ${deliveries} (${d("tenant")}, ${d("invoice")}, ${d("direction")}, ${d("format")}, ${d("channel")}, ${d("messageId")}, ${d("state")}, ${d("reason")}, ${d("documentHash")}, ${d("retentionRequired")})
+  values (record_e_invoice_delivery.tenant, record_e_invoice_delivery.invoice, record_e_invoice_delivery.direction, nullif(trim(record_e_invoice_delivery.format), ''), record_e_invoice_delivery.channel, nullif(trim(record_e_invoice_delivery.message_id), ''), v_state, nullif(trim(record_e_invoice_delivery.reason), ''), record_e_invoice_delivery.document_hash, nullif(trim(record_e_invoice_delivery.message_id), '') is not null)
   on conflict (${d("tenant")}, ${d("channel")}, ${d("messageId")}) do nothing
   returning * into v_delivery;
   if v_delivery.${d("id")} is null then
@@ -369,7 +409,7 @@ begin
   elsif v_row.${i("id")} is not null then
     if v_state = 'received' then
       ${h.record("invoice.e_invoice_received", "v_row", eventExtra("v_delivery"), true)}
-    else
+    elsif v_state <> 'ready' then
       ${h.record("invoice.e_invoice_sent", "v_row", eventExtra("v_delivery"), true)}
     end if;
   end if;
@@ -378,10 +418,14 @@ end;
 $$;
 ${userGrant(`${fn("record_e_invoice_delivery")}(${ctx.idType}, text, text, text, text, text, uuid, text, text)`)}
 
--- Moves a delivery on: a pending one to delivered or rejected, an unmatched
--- one to received (with the invoice it became) or unmatched again with a new
--- reason. Needs invoices.send. Returns the delivery.
-create or replace function ${fn("set_e_invoice_delivery_state")}(delivery uuid, state text, reason text default null, invoice uuid default null)
+-- Moves a delivery on along E_INVOICE_DELIVERY_TRANSITIONS: ready to queued
+-- (with the message id the channel gave it) or rejected; queued to pending,
+-- delivered or rejected; pending to delivered or rejected; delivered or
+-- received to approved or rejected by an invoice response; unmatched to
+-- received (with the invoice it became) or unmatched again with a new reason.
+-- Needs invoices.send. Returns the delivery.
+drop function if exists ${fn("set_e_invoice_delivery_state")}(uuid, text, text, uuid);
+create or replace function ${fn("set_e_invoice_delivery_state")}(delivery uuid, state text, reason text default null, invoice uuid default null, message_id text default null)
 returns jsonb
 language plpgsql
 security definer
@@ -391,20 +435,30 @@ declare
   v_delivery ${deliveries};
   v_row ${t("invoices")};
   v_target uuid;
+  v_from text;
+  v_to text := set_e_invoice_delivery_state.state;
+  v_message text := nullif(trim(set_e_invoice_delivery_state.message_id), '');
 begin
   select * into v_delivery from ${deliveries} x
   where x.${d("id")} = set_e_invoice_delivery_state.delivery and ${allowed(`x.${d("tenant")}`, n.send)} for update;
   if v_delivery.${d("id")} is null then
     ${fail("E_INVOICE_DELIVERY_NOT_FOUND", "no such delivery you can update", "P0002")}
   end if;
+  v_from := v_delivery.${d("state")};
   if not (
-    (v_delivery.${d("state")} = 'pending' and set_e_invoice_delivery_state.state in ('delivered', 'rejected'))
-    or (v_delivery.${d("state")} = 'unmatched' and set_e_invoice_delivery_state.state in ('received', 'unmatched'))
+    ${transitionsSql()}
   ) then
-    ${fail("E_INVOICE_DELIVERY_STATE", "a pending delivery becomes delivered or rejected, an unmatched one received or unmatched", "55000")}
+    ${fail("E_INVOICE_DELIVERY_STATE", "the delivery can't move from its state to that one; see the e-invoicing delivery states", "55000")}
+  end if;
+  if v_message is not null and v_delivery.${d("messageId")} is not null and v_message <> v_delivery.${d("messageId")} then
+    ${fail("E_INVOICE_DELIVERY_INVALID", "the delivery already has another message id", "22023")}
+  end if;
+  v_message := coalesce(v_delivery.${d("messageId")}, v_message);
+  if v_message is null and v_to <> 'rejected' then
+    ${fail("E_INVOICE_DELIVERY_INVALID", "a ready delivery is queued with the message id the channel gave it", "22023")}
   end if;
   v_target := coalesce(set_e_invoice_delivery_state.invoice, v_delivery.${d("invoice")});
-  if set_e_invoice_delivery_state.state = 'received' and v_target is null then
+  if v_to = 'received' and v_target is null then
     ${fail("E_INVOICE_DELIVERY_INVALID", "a received delivery names the invoice it became", "22023")}
   end if;
   if v_target is not null then
@@ -415,25 +469,121 @@ begin
     end if;
   end if;
   update ${deliveries} x set
-    ${d("state")} = set_e_invoice_delivery_state.state,
+    ${d("state")} = v_to,
     ${d("reason")} = nullif(trim(set_e_invoice_delivery_state.reason), ''),
     ${d("invoice")} = v_target,
+    ${d("messageId")} = v_message,
+    ${d("retentionRequired")} = x.${d("retentionRequired")} or v_message is not null,
     ${d("updatedAt")} = now()
   where x.${d("id")} = v_delivery.${d("id")}
   returning * into v_delivery;
-  if v_row.${i("id")} is not null and v_delivery.${d("state")} <> 'unmatched' then
-    if v_delivery.${d("state")} = 'delivered' then
+  if v_row.${i("id")} is not null then
+    if v_to = 'queued' then
+      ${h.record("invoice.e_invoice_sent", "v_row", eventExtra("v_delivery"), true)}
+    elsif v_to = 'delivered' then
       ${h.record("invoice.e_invoice_delivered", "v_row", eventExtra("v_delivery"), true)}
-    elsif v_delivery.${d("state")} = 'rejected' then
+    elsif v_to = 'rejected' then
       ${h.record("invoice.e_invoice_rejected", "v_row", eventExtra("v_delivery"), true)}
-    else
+    elsif v_to = 'approved' then
+      ${h.record("invoice.e_invoice_approved", "v_row", eventExtra("v_delivery"), true)}
+    elsif v_to = 'received' then
       ${h.record("invoice.e_invoice_received", "v_row", eventExtra("v_delivery"), true)}
     end if;
   end if;
   return ${deliveryJson("v_delivery")};
 end;
 $$;
-${userGrant(`${fn("set_e_invoice_delivery_state")}(uuid, text, text, uuid)`)}
+${userGrant(`${fn("set_e_invoice_delivery_state")}(uuid, text, text, uuid, text)`)}
+
+-- The delivery a channel knows by a message id, or null. A null tenant searches
+-- every organization and needs the service role: a status webhook names the
+-- message, not the organization.
+create or replace function ${fn("find_e_invoice_delivery")}(channel text, message_id text, tenant ${ctx.idType} default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (${n.service} or (find_e_invoice_delivery.tenant is not null and ${ctx.scope.can("find_e_invoice_delivery.tenant", n.read)})) then
+    ${fail("INVOICE_FORBIDDEN", "not allowed to read this organization's invoices", "42501")}
+  end if;
+  return (
+    select ${deliveryJson("x")}
+    from ${deliveries} x
+    where x.${d("channel")} = find_e_invoice_delivery.channel
+      and x.${d("messageId")} = find_e_invoice_delivery.message_id
+      and (find_e_invoice_delivery.tenant is null or x.${d("tenant")} = find_e_invoice_delivery.tenant)
+    order by x.${d("createdAt")}
+    limit 1
+  );
+end;
+$$;
+${userGrant(`${fn("find_e_invoice_delivery")}(text, text, ${ctx.idType})`)}
+
+-- Records where a party with a participant id stands at its access point's SMP:
+-- not_registered, sender, smp_registration, receiver or rejected. Needs
+-- invoices.manage and an endpoint set with set_invoice_e_endpoint. Returns the
+-- registration.
+create or replace function ${fn("set_e_invoice_registration")}(tenant ${ctx.idType}, party_kind text, party_id text, channel text, registration text, reason text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row ${endpoints};
+begin
+  if not ${allowed("set_e_invoice_registration.tenant", n.manage)} then
+    ${fail("INVOICE_FORBIDDEN", "not allowed to manage invoices in this organization", "42501")}
+  end if;
+  if set_e_invoice_registration.registration is null
+    or set_e_invoice_registration.registration not in (${sqlList(E_INVOICE_REGISTRATION_STATES)})
+    or nullif(trim(set_e_invoice_registration.channel), '') is null
+    or length(set_e_invoice_registration.channel) > 100 then
+    ${fail("E_INVOICE_REGISTRATION_INVALID", "a registration names its channel and is not_registered, sender, smp_registration, receiver or rejected", "22023")}
+  end if;
+  update ${endpoints} x set
+    ${p("registration")} = set_e_invoice_registration.registration,
+    ${p("registrationChannel")} = set_e_invoice_registration.channel,
+    ${p("registrationReason")} = left(nullif(trim(set_e_invoice_registration.reason), ''), 2000),
+    ${p("updatedAt")} = now()
+  where x.${p("tenant")} = set_e_invoice_registration.tenant
+    and x.${p("partyKind")} = set_e_invoice_registration.party_kind
+    and x.${p("partyId")} = set_e_invoice_registration.party_id
+  returning * into v_row;
+  if v_row.${p("id")} is null then
+    ${fail("E_INVOICE_ENDPOINT_MISSING", "set the party's participant id with set_invoice_e_endpoint first", "P0002")}
+  end if;
+  return ${registrationJson("v_row")};
+end;
+$$;
+${userGrant(`${fn("set_e_invoice_registration")}(${ctx.idType}, text, text, text, text, text)`)}
+
+-- The participant ids of an organization's own parties (the organization and
+-- its legal entities) with where each stands at its SMP.
+create or replace function ${fn("list_e_invoice_registrations")}(tenant ${ctx.idType})
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not ${allowed("list_e_invoice_registrations.tenant", n.read)} then
+    ${fail("INVOICE_FORBIDDEN", "not allowed to read this organization's invoices", "42501")}
+  end if;
+  return coalesce((
+    select jsonb_agg(${registrationJson("x")} order by x.${p("partyKind")} desc, x.${p("partyId")})
+    from ${endpoints} x
+    where x.${p("tenant")} = list_e_invoice_registrations.tenant
+      and x.${p("partyKind")} in ('organization', 'legal_entity')
+  ), '[]'::jsonb);
+end;
+$$;
+${userGrant(`${fn("list_e_invoice_registrations")}(${ctx.idType})`)}
 
 -- The deliveries of an organization, newest first, at most 500, filtered by
 -- direction, state or invoice.
@@ -503,9 +653,20 @@ export function eDeliveryContract(
     },
     {
       name: "set_e_invoice_delivery_state",
-      args: ["uuid", "text", "text", "uuid"],
+      args: ["uuid", "text", "text", "uuid", "text"],
       returns: "jsonb",
     },
+    {
+      name: "find_e_invoice_delivery",
+      args: ["text", "text", "{id}"],
+      returns: "jsonb",
+    },
+    {
+      name: "set_e_invoice_registration",
+      args: ["{id}", "text", "text", "text", "text", "text"],
+      returns: "jsonb",
+    },
+    { name: "list_e_invoice_registrations", args: ["{id}"], returns: "jsonb" },
     {
       name: "list_e_invoice_deliveries",
       args: ["{id}", "text", "text", "uuid"],

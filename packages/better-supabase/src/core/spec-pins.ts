@@ -102,6 +102,16 @@ export const SPEC_PINS: {
   /** The Peppol BIS Billing release in the documents' specification identifier. */
   readonly peppolBisBilling: "3.0";
   /**
+   * The OpenPeppol BIS Billing 3.0 validation artefact release whose rule ids
+   * `coreRulesValidator` checks (`E_INVOICE_ARTEFACTS.peppolBis`).
+   */
+  readonly peppolBisArtefacts: "3.0.22-hotfix";
+  /**
+   * The NPa release of the SI-UBL 2.0 (NLCIUS) validation artefacts, mandatory
+   * from 17 August 2026 (`E_INVOICE_ARTEFACTS.nlcius`).
+   */
+  readonly nlciusArtefacts: "2026-05";
+  /**
    * OECD Standard Audit File for Tax (SAF-T) schema that
    * `better-supabase/audit-files` reads and writes.
    */
@@ -329,6 +339,8 @@ export const SPEC_PINS: {
   ubl: "2.1",
   en16931: "EN 16931-1:2017",
   peppolBisBilling: "3.0",
+  peppolBisArtefacts: "3.0.22-hotfix",
+  nlciusArtefacts: "2026-05",
   saftOecd: "2.00",
   xaf: "3.2",
   rfc6902: "2013-04",

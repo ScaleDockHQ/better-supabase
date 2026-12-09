@@ -2784,6 +2784,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "invoice.discount_applied",
         "invoice.dunning_escalated",
         "invoice.dunning_paused",
+        "invoice.e_invoice_approved",
         "invoice.e_invoice_delivered",
         "invoice.e_invoice_received",
         "invoice.e_invoice_rejected",

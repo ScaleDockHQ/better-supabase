@@ -710,6 +710,8 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1333](1333-gen-api-writes-editable-routes-from-entity-declarations.md)              | `gen api` writes REST routes, an OpenAPI document and MCP tools from the `api` declaration of block entities, as code the app can edit                                                     |
 | [1334](1334-timed-automations-dedupe-by-occurrence-rows.md)                          | Timed automations dedupe by occurrence rows and start at activation                                                                                                                        |
 | [1335](1335-dispatch-routes-keep-travel-windows-and-source.md)                       | Dispatch routes keep travel, time windows and who ordered them                                                                                                                             |
+| [1336](1336-ship-econnect-as-the-first-peppol-access-point-adapter.md)               | Ship eConnect as the first Peppol access point adapter, in `better-supabase/e-invoicing/econnect`, behind the versioned `EInvoiceChannel`                                                  |
+| [1337](1337-validate-e-invoices-at-the-access-point-with-an-offline-rule-subset.md)  | Validate e-invoices with the access point's validator, and offline with a listed subset of the official EN 16931, BIS 3.0 and NLCIUS rules; no XSLT processor                              |
 
 ## Archive
 

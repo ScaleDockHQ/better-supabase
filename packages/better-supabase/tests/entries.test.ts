@@ -228,6 +228,7 @@ const PURE_BARRELS = [
   "eve",
   "flags-sdk",
   "e-invoicing",
+  "e-invoicing/econnect",
   "audit-files",
   "verifiable-credentials",
 ];

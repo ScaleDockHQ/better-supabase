@@ -4210,3 +4210,30 @@ blocks: [
 ```
 
 The finding names the entry by its instance name.
+
+### BS740
+
+**Warning: a newer e-invoice validation artefact set is due.** An
+[invoices](/docs/blocks/invoices) entry keeps its e-invoice delivery tables, and
+the date by which OpenPeppol or the Dutch Peppol Authority (NPa) usually
+publishes its next validation artefact set has passed. OpenPeppol and the NPa
+publish in May and November, and a set becomes mandatory on the network about
+three months later, so a document the older rules accept can be refused then.
+better-supabase pins the sets its offline rules follow in
+`SPEC_PINS.peppolBisArtefacts` and `SPEC_PINS.nlciusArtefacts`. Check the
+publisher's release notes, upgrade better-supabase once it pins the newer set,
+and until then validate with the access point, which follows the network:
+
+```ts
+import { channelValidator } from "better-supabase/e-invoicing";
+
+await invoices.sendEInvoice({
+  invoice,
+  format,
+  channel,
+  validator: channelValidator(channel),
+});
+```
+
+The finding names the artefact set (`e-invoicing.peppolBis` or
+`e-invoicing.nlcius`).

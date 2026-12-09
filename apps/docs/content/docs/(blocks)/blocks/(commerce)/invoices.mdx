@@ -700,15 +700,18 @@ one into a purchase bill.
 ### Send through a format and a channel
 
 `sendEInvoice` renders an issued invoice with an `EInvoiceFormat`, checks the
-buyer with the channel's `lookup`, hands the document to an `EInvoiceChannel`
-and logs the delivery as `pending` in `e_invoice_deliveries`. Both are
-versioned ports (`apiVersion: 1`). `peppolBis3Format` is the Peppol BIS
-Billing 3.0 format, and a channel package owns the access point credentials.
+buyer with the channel's `lookup`, checks the document with an optional
+`EInvoiceValidator`, logs it as `ready` in `e_invoice_deliveries`, hands it to
+an `EInvoiceChannel` and moves it to `queued`. All three are versioned ports
+(`apiVersion: 1`). `peppolBis3Format` is the Peppol BIS Billing 3.0 format,
+and [`econnectChannel`](/docs/concepts/e-invoicing-econnect) a channel for the
+eConnect access point.
 It needs `invoices.send` and a participant id on the buyer's company.
 Drafts and void invoices come back as `E_INVOICE_NOT_ISSUED`, a buyer without
 an id as `E_INVOICE_NO_RECIPIENT`, an unreachable buyer as
-`E_INVOICE_RECIPIENT_UNREACHABLE` and an invoice already sent as
-`E_INVOICE_ALREADY_SENT` unless you pass `resend`. A format or channel that
+`E_INVOICE_RECIPIENT_UNREACHABLE`, a document the validator refuses as
+`E_INVOICE_INVALID` and an invoice already sent as `E_INVOICE_ALREADY_SENT`
+unless you pass `resend`. A format or channel that
 throws comes back as an error result.
 
 ```ts
@@ -733,13 +736,20 @@ await invoices
   .orThrow();
 ```
 
-`syncEInvoices` moves pending deliveries to `delivered` or `rejected`, and
-`receiveEInvoices` turns documents from the channel into purchase bills of the
-company that owns the sender's participant id. Documents it can't match stay in
-the log as `unmatched`. Each step records an `invoice.e_invoice_sent`,
-`invoice.e_invoice_delivered`, `invoice.e_invoice_rejected` or
-`invoice.e_invoice_received` event. The [e-invoicing page](/docs/concepts/e-invoicing)
-has the details.
+`syncEInvoices` asks the channel about queued and pending deliveries, and
+`applyEInvoiceStatus` applies a status a webhook reports; both move a delivery
+only forward along the [delivery states](/docs/concepts/e-invoicing#delivery-states)
+(`ready`, `queued`, `pending`, `delivered`, `approved`, `rejected`, `received`,
+`unmatched`). `receiveEInvoices` turns documents from the channel into
+purchase bills of the company that owns the sender's participant id.
+Documents it can't match stay in the log as `unmatched`. Each step records an
+`invoice.e_invoice_sent`, `invoice.e_invoice_delivered`,
+`invoice.e_invoice_rejected`, `invoice.e_invoice_approved` or
+`invoice.e_invoice_received` event. `registerEInvoiceParticipant` registers
+the organization or a legal entity at the channel's SMP and records the
+registration on its endpoint, and every delivery with a message id carries
+`retentionRequired` for the fiscal retention period. The
+[e-invoicing page](/docs/concepts/e-invoicing) has the details.
 
 ## In the books
 
