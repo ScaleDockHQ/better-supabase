@@ -1,7 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 import type { InventoryNames } from "./inventory-stock.ts";
 
-import { fail, userGrant } from "../shared.ts";
+import { fail, serviceGrant, userGrant } from "../shared.ts";
 import {
   columns,
   guard,
@@ -403,7 +403,9 @@ begin
   return v_id;
 end;
 $$;
-revoke execute on function ${fn("stock_lot_for")}(${ctx.idType}, uuid, text, date) from public, anon, authenticated;
+-- service_role may call it: import_stock_serial is security invoker and only
+-- service_role calls it. No API role a user signs in with gets it.
+${serviceGrant(`${fn("stock_lot_for")}(${ctx.idType}, uuid, text, date)`)}
 
 -- Creates a lot of a variant or updates its expiry date. Returns the lot.
 create or replace function ${fn("upsert_lot")}(variant uuid, code text, expires_on date)

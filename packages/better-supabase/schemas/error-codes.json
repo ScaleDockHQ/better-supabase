@@ -3145,8 +3145,16 @@
     "message": "a serial number is already in stock"
   },
   {
+    "code": "INVENTORY_SERIAL_MOVED",
+    "message": "the serial is in stock in another bin or lot; a stock movement or transfer moves it"
+  },
+  {
     "code": "INVENTORY_SERIAL_NOT_IN_STOCK",
     "message": "a serial number isn"
+  },
+  {
+    "code": "INVENTORY_SERIAL_TAKEN",
+    "message": "another serial row of this variant already has this serial number"
   },
   {
     "code": "INVENTORY_SERIALS_REQUIRED",
