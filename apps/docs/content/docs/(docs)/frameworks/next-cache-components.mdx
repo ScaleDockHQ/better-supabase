@@ -651,7 +651,7 @@ listed names and refuses any other with `unknown read set`. When another call
 of the same request already ran the wrapper, such as the layout, a page call
 with a read set runs only `db.$many(readSet, params)`, so the session check
 is not repeated. The old one-argument wrapper is dropped when `gen` renders the
-new one, so run `db diff` after changing the option.
+new one, so run `db diff` (on a Supabase stack, `supabase db schema declarative sync` for now; see [the shadow baseline](/docs/cli/db#the-shadow-baseline)) after changing the option.
 
 `app.home_data(args jsonb)` receives `args` plus the tenant. The result is
 plain data (`session`, `sessionActive`, `authzVersion`, `tenant`, `data`, `reads`), so

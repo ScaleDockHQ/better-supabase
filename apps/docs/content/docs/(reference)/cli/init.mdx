@@ -383,7 +383,7 @@ pnpm better-supabase remove crm --with-parts
 `lib/blocks.ts`, and deletes the module files only they wrote. It refuses a
 block another installed block requires; remove both together. It writes no
 migration: [`db diff -f remove_comments`](/docs/cli/db#diff) writes the one
-that drops their tables, so you can read the `drop` statements before they
+that drops their tables (on a Supabase stack, `supabase db schema declarative sync` for now; see [the shadow baseline](/docs/cli/db#the-shadow-baseline)), so you can read the `drop` statements before they
 run. `--dry-run` prints what it would change, and `--check` exits 1 while
 the files still differ. A module file edited by hand stays, and the command
 exits 1 naming it; `--force` deletes it anyway.

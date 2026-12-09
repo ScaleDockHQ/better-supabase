@@ -6,7 +6,7 @@ description: Turn on row access policies, a keyset list function, an idempotency
 Seven `@bsb` tags in a table comment write SQL for you. `better-supabase table <name> enable <tag>`
 reads the tag's arguments from the comment and writes the statements into the table's own file, between
 `-- @bsb-tag <name> begin` and `-- @bsb-tag <name> end`. Running it again replaces the block, and
-`disable` removes it. Run `db diff` afterwards to write the migration.
+`disable` removes it. Run `db diff` afterwards to write the migration (on a Supabase stack, `supabase db schema declarative sync` for now; see [the shadow baseline](/docs/cli/db#the-shadow-baseline)).
 
 ```sql
 comment on table public.projects is

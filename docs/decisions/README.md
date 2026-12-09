@@ -699,6 +699,7 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1322](1322-allocation-releases-keep-what-was-fulfilled.md)                          | A release keeps what a part-fulfilled allocation delivered, a transfer leaves it on the old document, and options add unchecked entry points, row deletion, held-only and merged transfers |
 | [1323](1323-memberships-keep-their-user-and-organization.md)                         | Memberships keep their user and organization: clients never move one, insert one only with a named insert key, and the guarding trigger carries a guards comment for BS213                 |
 | [1324](1324-variant-wide-reorder-events-are-best-effort.md)                          | The variant-wide `stock.reorder_point_reached` event is best effort under concurrent changes at two locations; the low-variant reads are exact                                             |
+| [1325](1325-db-diff-refuses-what-the-co-located-shadow-invents.md)                   | `db diff` refuses default privilege changes, extension drops and grants in `public` that the co-located shadow invents, and `--prove` fails when the stack cannot be cloned                |
 
 ## Archive
 
