@@ -49,14 +49,26 @@ import { decodeOverview } from "./overview.ts";
 
 /**
  * Organization columns by database name: `name`, `slug`, the columns in
- * `blocks.organizations.options.attributes` and the ones the columns the app's
- * schema files add adds. Other keys are ignored.
+ * `blocks.organizations.options.attributes` and the ones the app's schema files
+ * add, plus the keys in `options.hookAttributes`. Any other key fails with
+ * `ORGANIZATION_ATTRIBUTE_UNKNOWN` instead of being dropped.
  */
 export interface OrganizationAttributes {
   readonly name?: string;
   readonly slug?: string;
   readonly [column: string]: unknown;
 }
+
+/**
+ * The attributes `create` and `update` take: with `options.fields`, only
+ * `name`, `slug` and the fields it describes, so a misspelled key fails to
+ * compile; without it, any key, which the database checks.
+ */
+export type OrganizationAttributesOf<F extends object> = [keyof F] extends [
+  never,
+]
+  ? OrganizationAttributes
+  : { readonly name?: string; readonly slug?: string } & Partial<F>;
 
 export interface CreateOrganizationOptions {
   /** The owner, when the transport runs as the service role. */
@@ -293,12 +305,12 @@ export interface Organizations<
 > {
   create(
     input: {
-      attributes: OrganizationAttributes & Partial<F>;
+      attributes: OrganizationAttributesOf<F>;
     } & CreateOrganizationOptions,
   ): AsyncResult<{ readonly id: string }>;
   update(input: {
     organizationId: string;
-    attributes: OrganizationAttributes & Partial<F>;
+    attributes: OrganizationAttributesOf<F>;
   }): AsyncResult<true>;
   /** `false` when it did not exist (or was already soft-deleted). */
   delete(organizationId: string): AsyncResult<boolean>;

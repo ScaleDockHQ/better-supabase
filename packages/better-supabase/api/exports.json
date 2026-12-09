@@ -3428,6 +3428,7 @@
       "MembersControllerOptions",
       "MembersSnapshot",
       "OrganizationAttributes",
+      "OrganizationAttributesOf",
       "OrganizationInvitationRow",
       "OrganizationMember",
       "OrganizationMembership",

@@ -7738,6 +7738,13 @@
                 "type": "string",
                 "default": "admin"
               },
+              "hookAttributes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": []
+              },
               "ownerInvariant": {
                 "type": "boolean",
                 "default": true

@@ -63,6 +63,7 @@ const NAMES: BlockSqlNames = {
     "assignmentGuard",
     "attributes",
     "attributesExclude",
+    "hookAttributes",
     "deleteMode",
     "formerOwnerRole",
     "ownerInvariant",
@@ -327,6 +328,34 @@ function attributeColumns(ctx: BlockSqlContext): readonly string[] {
 const unquoted = (ident: string): string =>
   ident.slice(1, -1).replaceAll('""', '"');
 
+/**
+ * Refuses an `attrs` key that is neither an attribute column nor in
+ * `options.hookAttributes`, so a key nothing stores fails instead of being
+ * dropped while the call succeeds.
+ */
+function unknownAttributes(
+  ctx: BlockSqlContext,
+  fn: string,
+  extra: readonly string[] = [],
+): string {
+  const allowed = [
+    ...new Set([
+      ...attributeColumns(ctx).map(unquoted),
+      ...ctx.list("hookAttributes", []),
+      ...extra,
+    ]),
+  ].map(sqlString);
+
+  return `
+  if jsonb_typeof(${fn}.attrs) = 'object' and exists (
+    select 1 from jsonb_object_keys(${fn}.attrs) k where k <> all (array[${allowed.join(", ")}]::text[])
+  ) then
+    raise exception 'Unknown organization attributes: %', (
+      select string_agg(k, ', ' order by k) from jsonb_object_keys(${fn}.attrs) k where k <> all (array[${allowed.join(", ")}]::text[])
+    ) using errcode = '22023', hint = 'ORGANIZATION_ATTRIBUTE_UNKNOWN';
+  end if;`;
+}
+
 const event = (organization: string, user: string, extra = ""): string =>
   `jsonb_build_object('organizationId', ${organization}::text, 'userId', ${user}${extra})`;
 
@@ -416,7 +445,7 @@ begin
   end if;
   if better_supabase.user_disabled(owner) then
     ${fail("ORGANIZATION_FORBIDDEN", "The user is disabled")}
-  end if;${createCheck}${slug ? raiseSlug(ctx, `attrs ->> ${slug}`, "null") : ""}
+  end if;${createCheck}${unknownAttributes(ctx, "create_organization", ["owner_id"])}${slug ? raiseSlug(ctx, `attrs ->> ${slug}`, "null") : ""}
   ${ctx.hook("before_organization_create", [
     ["jsonb", "attrs"],
     ["uuid", "owner"],
@@ -444,7 +473,7 @@ as $$
 begin
   if not (${SERVICE_CALLER}) and not coalesce(better_supabase.member_can(auth.uid(), organization, ${ctx.permission("update", OPERATIONS["organizations.update"])}), false)${platformOverride(ctx, "updatePlatform")} then
     ${fail("ORGANIZATION_FORBIDDEN", "Not allowed to update the organization")}
-  end if;${slug ? `\n  if attrs ? ${slug} then${raiseSlug(ctx, `attrs ->> ${slug}`, "organization").replaceAll("\n", "\n  ")}\n  end if;` : ""}
+  end if;${unknownAttributes(ctx, "update_organization")}${slug ? `\n  if attrs ? ${slug} then${raiseSlug(ctx, `attrs ->> ${slug}`, "organization").replaceAll("\n", "\n  ")}\n  end if;` : ""}
   ${ctx.hook("before_organization_update", [
     [id, "organization"],
     ["jsonb", "attrs"],

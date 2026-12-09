@@ -305,7 +305,12 @@ receives the invitation id, and `invited_by` is on the row).
 Columns from `options.attributes` and the ones you add come back from
 `mine()` (list a column in `options.attributesExclude` to keep it out) next to `id`, `name`, `slug` and `role`. Pass a Standard Schema for
 them as `fields` to type them, parse them on read and validate `create` and
-`update`, and `hooks` to refuse, rewrite or observe any method:
+`update`, and `hooks` to refuse, rewrite or observe any method. With
+`fields`, `create` and `update` take only `name`, `slug` and the schema's keys,
+so a misspelled attribute fails to compile. `create_organization` and
+`update_organization` refuse any `attrs` key that is not an attribute column or
+in `options.hookAttributes` with `ORGANIZATION_ATTRIBUTE_UNKNOWN`, naming the
+keys, instead of dropping it and reporting success:
 
 ```ts
 const organizations = createOrganizations({
@@ -526,6 +531,7 @@ them in the Next.js and Expo examples.
 | ------------------- | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `attributes`        | `[]`                                | extra columns `create_organization` and `update_organization` accept; a missing key keeps the column default                                                                                                                                                          |
 | `attributesExclude` | `[]`                                | columns your schema files add to the organizations table that stay out of `create_organization`, `update_organization` and `mine()`; every other column you add is an attribute without listing it; naming a column in both options is an error                       |
+| `hookAttributes`    | `[]`                                | keys `create_organization` and `update_organization` accept in `attrs` without a column, for a `before_organization_*` hook that reads them; any other key that is not an attribute fails with `ORGANIZATION_ATTRIBUTE_UNKNOWN`                                       |
 | `ownerRole`         | `owner`                             | the creator's role                                                                                                                                                                                                                                                    |
 | `formerOwnerRole`   | `admin`                             | the previous owner's role after a transfer                                                                                                                                                                                                                            |
 | `deleteMode`        | `hard`                              | `soft` sets `deleted_at` and keeps the memberships; `lifecycle` schedules the deletion with the data-lifecycle module's `request_organization_deletion` (grace period, then the purge job); `none` writes no `delete_organization`, so no entry point deletes at once |
