@@ -36659,6 +36659,9 @@ export const PRESET_CATALOG: PresetCatalog = {
       ],
       "entityTypes": [
         {
+          "name": "SlaCalendar"
+        },
+        {
           "name": "SlaPolicy",
           "fields": true
         },

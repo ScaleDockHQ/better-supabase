@@ -33,10 +33,6 @@ export const slaBlock: BlockOf<
   category: "work",
   entities: {
     sla_policy: { mutability: "editable", emits: { update: false } },
-    sla_calendar: {
-      mutability: "editable",
-      emits: { update: false, delete: false },
-    },
   },
   concerns: ["lifecycle"],
   description:
