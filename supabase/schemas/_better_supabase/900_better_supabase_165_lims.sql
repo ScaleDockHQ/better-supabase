@@ -1,6 +1,6 @@
 -- better-supabase module: lims
 -- @bsb-block lims@1 managed
--- @bsb-hash sha256:31e5a82cab52c6f970001439301523d6e24cd300ec0b236accefec045114aef0
+-- @bsb-hash sha256:b1a166017127ea0396526153aec998c65c894fa44b6c93a646c0925e14a16ad3
 -- Samples, test methods with specification limits, results through forms, a nonconformity case for every out of specification result and instruments from assets that must hold a valid qualification.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -580,7 +580,15 @@ begin
       raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
     end if;
     v_seq := coalesce(substring(v_number from '([0-9]+)$')::bigint, 0);
-    perform set_config('better_supabase.fixed_number', '', true);
+    if split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 3) = 'next_free' and exists (select 1 from "better_supabase"."lims_samples" x where x."tenant_id" = register_sample.tenant and x."sequence" = v_seq) then
+      perform set_config('better_supabase.number_reassigned', v_number, true);
+      perform set_config('better_supabase.fixed_number', '', true);
+      perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(register_sample.tenant::text || ':lims_sample', 0));
+      select coalesce(max(x."sequence"), 0) + 1 into v_seq from "better_supabase"."lims_samples" x where x."tenant_id" = register_sample.tenant;
+      v_number := 'SMP-' || v_seq::text;
+    else
+      perform set_config('better_supabase.fixed_number', '', true);
+    end if;
   else
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(register_sample.tenant::text || ':lims_sample', 0));
   select coalesce(max(x."sequence"), 0) + 1 into v_seq from "better_supabase"."lims_samples" x where x."tenant_id" = register_sample.tenant;
