@@ -397,40 +397,59 @@ async function restatedDefaults(
       ? context.config.authorization
       : undefined;
 
+  let failed: string | undefined;
+
   const probed = await probeRestated(context.config, {
     budgetMs: PROBE_BUDGET_MS,
-  }).catch(() => []);
+  }).catch((error: unknown) => {
+    failed = error instanceof Error ? error.message : String(error);
 
-  return mergeRestated(
-    restatedEntries({
-      blocks: context.config.blocks,
-      sqlTenantColumn: context.config.sql.tenantColumn,
-      subjects: context.config.subjects,
-      restatedDefaults: context.config.restatedDefaults,
-      shares: context.config.shares,
-      genFunctions: context.config.functions,
-      blockNotNull: (name) =>
-        Object.entries(context.config.blocks).flatMap(([key, entry]) => {
-          const declared = clientNotNull(entry?.block ?? key, name);
+    return [];
+  });
 
-          return declared === undefined ? [] : [declared];
-        })[0],
-      provider,
-      defaultColumns: (module) => SQL_MODULES[module]?.names?.tables,
-      // Without a snapshot there are no views, so no `null` can be redundant.
-      nulls: Reflect.has(context, "snapshot")
-        ? redundantNulls({
-            modules: context.config.blocks,
-            ...appViewsOf(context),
-            ...adoptionContext(context),
-          })
-        : [],
-    }),
-    probed,
-  ).map((entry) => ({
-    message: `${entry.path} ${entry.reason}. Remove it: the default is the same.`,
-    target: entry.path,
-  }));
+  const unprobed: FindingInput[] =
+    failed === undefined
+      ? []
+      : [
+          {
+            message: `Doctor could not render the blocks to check which block entries repeat a default, so it reports none of them: ${failed}`,
+            target: "blocks",
+          },
+        ];
+
+  return [
+    ...unprobed,
+    ...mergeRestated(
+      restatedEntries({
+        blocks: context.config.blocks,
+        sqlTenantColumn: context.config.sql.tenantColumn,
+        subjects: context.config.subjects,
+        restatedDefaults: context.config.restatedDefaults,
+        shares: context.config.shares,
+        genFunctions: context.config.functions,
+        blockNotNull: (name) =>
+          Object.entries(context.config.blocks).flatMap(([key, entry]) => {
+            const declared = clientNotNull(entry?.block ?? key, name);
+
+            return declared === undefined ? [] : [declared];
+          })[0],
+        provider,
+        defaultColumns: (module) => SQL_MODULES[module]?.names?.tables,
+        // Without a snapshot there are no views, so no `null` can be redundant.
+        nulls: Reflect.has(context, "snapshot")
+          ? redundantNulls({
+              modules: context.config.blocks,
+              ...appViewsOf(context),
+              ...adoptionContext(context),
+            })
+          : [],
+      }),
+      probed,
+    ).map((entry) => ({
+      message: `${entry.path} ${entry.reason}. Remove it: the default is the same.`,
+      target: entry.path,
+    })),
+  ];
 }
 
 /**

@@ -92,6 +92,25 @@ non-volatile function in the read schemas when the config has a provider:
 the root stack's snapshot grows from 38.71 MB to 39.12 MB, and the read takes
 the same time (443 ms against 416 ms).
 
+### Tenant id sets are not permission filters (0.103.1)
+
+Doctor BS213 also read `permissionFilters` as the helpers that pin a tenant
+column in a write policy. A provider's id-set helper, which returns every
+tenant where the caller holds a key and which policies use as `tenant_col =
+any(array(select helper('<key>')))` or `tenant_col in (select
+helper('<key>'))`, pins a tenant column well enough for BS213, so a provider
+could make BS213 see it only by listing it under `permissionFilters`. That
+admitted the helper inside shared functions too, against the contract above:
+its result spans the caller's tenants, so a cached entry could show one
+caller's other tenants to another.
+
+The provider now lists such helpers in `tenantIdSets`, by `schema.name`, with
+their argument types and the id type they return. BS213 reads them next to
+`permissionFilters`; nothing else does. BS430 does not admit a call to one in
+a shared function or a `shares.functions` entry, and BS428 does not take one
+as the tenant pin of a shared table. `permissionFilters` keeps its meaning and
+its checks.
+
 ## Alternatives considered
 
 - **A tenant function plus a per-user read.** Keep only the table reads shared

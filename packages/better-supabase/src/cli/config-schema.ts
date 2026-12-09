@@ -555,6 +555,12 @@ const authorization = v.strictObject({
       }),
     ),
   ),
+  tenantIdSets: v.optional(
+    v.record(
+      v.string(),
+      v.strictObject({ args: v.string(), idType: v.string() }),
+    ),
+  ),
   problems: v.optional(strings),
 });
 

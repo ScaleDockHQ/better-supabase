@@ -21,8 +21,13 @@ async function expiredFlags(context: DoctorContext): Promise<FindingInput[]> {
       },
       context.config.blockNames,
     );
-  } catch {
-    return [];
+  } catch (error) {
+    return [
+      {
+        message: `Doctor could not render the flags block to read the expiry column, so it checked no flag: ${error instanceof Error ? error.message : String(error)}`,
+        target: "blocks.flags",
+      },
+    ];
   }
 
   if (!query) {

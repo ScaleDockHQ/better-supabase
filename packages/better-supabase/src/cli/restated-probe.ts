@@ -4,6 +4,7 @@ import type {
   ResolvedConfig,
 } from "../config/index.ts";
 
+import { subjectsOf } from "../config/index.ts";
 import { renderBlocks, SQL_MODULES } from "../sql/index.ts";
 import { withLayoutSession } from "./sql-layout.ts";
 import { layoutFor } from "./sql/providers.ts";
@@ -247,14 +248,38 @@ function patched(
     return result as T;
   };
 
+  const blocks = Object.fromEntries(
+    Object.entries(config.blocks).map(([name, entry]) => [
+      name,
+      entry === undefined ? entry : patch("blocks", name, entry),
+    ]),
+  );
+
+  // The record types a block registers were resolved from its entry, so a
+  // removal from the entry resolves them again: without it, a permission key
+  // the subjects read would stay in the render and the entry look restated.
+  const rederived = Object.fromEntries(
+    [
+      ...new Set(
+        removed
+          .filter((each) => each.scope === "blocks")
+          .map((each) => each.block),
+      ),
+    ].flatMap((name) =>
+      Object.entries(
+        subjectsOf(
+          name,
+          blocks,
+          config.sql.tenantColumn,
+          config.authorization?.actionKeys?.blocks,
+        ),
+      ).filter(([type]) => Object.hasOwn(config.subjects, type)),
+    ),
+  );
+
   return {
     ...config,
-    blocks: Object.fromEntries(
-      Object.entries(config.blocks).map(([name, entry]) => [
-        name,
-        entry === undefined ? entry : patch("blocks", name, entry),
-      ]),
-    ),
+    blocks,
     instances: Object.fromEntries(
       Object.entries(config.instances).map(([name, instance]) => [
         name,
@@ -264,7 +289,7 @@ function patched(
     subjects: Object.fromEntries(
       Object.entries(config.subjects).map(([type, entry]) => [
         type,
-        patch("recordTypes", type, entry),
+        patch("recordTypes", type, rederived[type] ?? entry),
       ]),
     ),
   };
