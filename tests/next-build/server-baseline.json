@@ -57,28 +57,28 @@
     "raw": 3916740
   },
   "/[locale]/(app)/assistant/activity/page": {
-    "raw": 5489692
+    "raw": 5490303
   },
   "/[locale]/(app)/assistant/agents/[id]/page": {
-    "raw": 5517028
+    "raw": 5517639
   },
   "/[locale]/(app)/assistant/agents/approvals/page": {
-    "raw": 5501143
+    "raw": 5501754
   },
   "/[locale]/(app)/assistant/agents/memory/page": {
-    "raw": 5491645
+    "raw": 5492256
   },
   "/[locale]/(app)/assistant/agents/page": {
-    "raw": 5502324
+    "raw": 5502935
   },
   "/[locale]/(app)/assistant/agents/runs/[id]/page": {
-    "raw": 5503755
+    "raw": 5504366
   },
   "/[locale]/(app)/assistant/agents/runs/page": {
     "raw": 3935074
   },
   "/[locale]/(app)/assistant/agents/tools/page": {
-    "raw": 5493686
+    "raw": 5494297
   },
   "/[locale]/(app)/assistant/evals/[name]/page": {
     "raw": 3925639
@@ -951,13 +951,13 @@
     "raw": 3479817
   },
   "/api/chat/durable/[id]/stop/route": {
-    "raw": 5104960
+    "raw": 5105733
   },
   "/api/chat/durable/[id]/stream/route": {
-    "raw": 5105106
+    "raw": 5105879
   },
   "/api/chat/durable/route": {
-    "raw": 5105067
+    "raw": 5105840
   },
   "/api/chat/route": {
     "raw": 3480220
