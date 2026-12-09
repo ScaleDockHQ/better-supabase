@@ -159,7 +159,7 @@
     "raw": 3985939
   },
   "/[locale]/(app)/change-requests/page": {
-    "raw": 5451790
+    "raw": 5452412
   },
   "/[locale]/(app)/chat/page": {
     "raw": 3914418
@@ -816,22 +816,22 @@
     "raw": 3930975
   },
   "/[locale]/(app)/workflows/[definition]/page": {
-    "raw": 5452084
+    "raw": 5452706
   },
   "/[locale]/(app)/workflows/builder/[definition]/page": {
-    "raw": 5450030
+    "raw": 5450652
   },
   "/[locale]/(app)/workflows/page": {
-    "raw": 5454383
+    "raw": 5455005
   },
   "/[locale]/(app)/workflows/runs/[run]/page": {
-    "raw": 5455437
+    "raw": 5456059
   },
   "/[locale]/(app)/workflows/runs/page": {
-    "raw": 5452525
+    "raw": 5453147
   },
   "/[locale]/(app)/workflows/templates/page": {
-    "raw": 5447888
+    "raw": 5448510
   },
   "/[locale]/(auth)/book/[token]/page": {
     "raw": 3137134
