@@ -9,12 +9,12 @@ packages:
 catalog:
   # The AI SDK set shares one @ai-sdk/provider-utils, so ai, mcp, react,
   # sandbox-vercel and workflow move together.
-  "@ai-sdk/anthropic": 4.0.114
-  "@ai-sdk/harness": 1.0.202
+  "@ai-sdk/anthropic": 4.0.115
+  "@ai-sdk/harness": 1.0.203
   "@ai-sdk/mcp": 2.0.110
-  "@ai-sdk/react": 4.0.195
-  "@ai-sdk/sandbox-vercel": 1.0.202
-  "@ai-sdk/workflow": 2.0.122
+  "@ai-sdk/react": 4.0.196
+  "@ai-sdk/sandbox-vercel": 1.0.203
+  "@ai-sdk/workflow": 2.0.123
   # Released 2026-10-15, past minimumReleaseAge; the example runs axe over its declared pages.
   "@axe-core/playwright": 4.14.1
   # The library's unit tests compile the hooks with the React Compiler; 7.x is
@@ -49,12 +49,12 @@ catalog:
   "@op-engineering/op-sqlite": 18.2.5
   "@openfeature/server-sdk": 1.23.0
   "@opentelemetry/api": 1.9.1
-  "@orpc/contract": 2.0.0-beta.54
-  "@orpc/openapi": 2.0.0-beta.54
-  "@orpc/server": 2.0.0-beta.54
+  "@orpc/contract": 2.0.0-beta.55
+  "@orpc/openapi": 2.0.0-beta.55
+  "@orpc/server": 2.0.0-beta.55
   "@playwright/test": 1.65.2
-  "@powersync/common": 2.5.0
-  "@powersync/react-native": 2.4.1
+  "@powersync/common": 2.5.1
+  "@powersync/react-native": 2.4.3
   "@react-native-async-storage/async-storage": 3.1.1
   "@react-native-community/netinfo": 12.0.1
   "@react-native/metro-config": 0.88.1
@@ -70,20 +70,20 @@ catalog:
   "@supabase/server": 1.10.0
   "@supabase/ssr": 0.12.7
   "@supabase/supabase-js": 2.120.0
-  "@sveltejs/kit": 3.5.0
+  "@sveltejs/kit": 3.5.1
   "@t3-oss/env-core": 0.13.11
   "@t3-oss/env-nextjs": 0.13.11
   "@tailwindcss/postcss": 4.3.5
-  "@tanstack/query-async-storage-persister": 5.108.4
-  "@tanstack/query-core": 5.108.4
-  "@tanstack/react-query": 5.108.4
+  "@tanstack/query-async-storage-persister": 5.108.6
+  "@tanstack/query-core": 5.108.6
+  "@tanstack/react-query": 5.108.6
   "@tanstack/react-query-persist-client": 5.108.4
-  "@tanstack/react-start": 1.170.0
+  "@tanstack/react-start": 1.170.1
   "@tanstack/react-table": 9.3.1
   "@tanstack/react-virtual": 3.14.32
   "@types/babel__core": 7.20.5
   "@types/express": 5.0.6
-  "@types/koa": 3.0.3
+  "@types/koa": 3.0.4
   "@types/mdx": 2.0.14
   "@types/node": 26.6.11
   "@types/pg": 8.23.1
@@ -102,7 +102,7 @@ catalog:
   "@vercel/queue": 0.11.1
   "@vercel/sandbox": 5.0.0
   "@vercel/schedules": 0.0.3
-  "@vercel/sdk": 1.28.71
+  "@vercel/sdk": 1.28.73
   "@vercel/speed-insights": 2.1.1
   "@vitejs/plugin-react": 6.3.1
   # The World's `if not exists` DDL can't alter existing columns, so a
@@ -116,7 +116,7 @@ catalog:
   "@workflow/world-testing": 5.1.6
   "@wrksz/themes": 2.1.2
   "@xyflow/react": 13.0.3
-  ai: 7.1.0
+  ai: 7.1.1
   ajv: 8.20.0
   ajv-formats: 3.0.1
   astro: 7.4.14
@@ -143,7 +143,7 @@ catalog:
   # @supabase/config 0.15 and earlier fail to load on effect 4.0.7 and 4.1
   # (Schema.optionalKey with index signatures); 1.x loads, so it moves with
   # @effect/platform-node.
-  effect: 4.2.0
+  effect: 4.2.1
   elysia: 1.4.32
   # Bundles its own Workflow core and world, so it moves with the World set:
   # 1.9.0 bundles core 5.9.0 and world 5.4.2.
@@ -163,8 +163,8 @@ catalog:
   fastify: 5.12.8
   flags: 4.6.1
   fumadocs-core: 16.19.7
-  fumadocs-mdx: 15.6.5
-  fumadocs-typescript: 5.6.4
+  fumadocs-mdx: 16.0.0
+  fumadocs-typescript: 5.6.5
   # Base UI build of fumadocs-ui, kept on the fumadocs-core version.
   fumadocs-ui: npm:@fumadocs/base-ui@16.19.7
   h3: 2.0.8
@@ -175,13 +175,13 @@ catalog:
   input-otp: 1.5.0
   jsonc-parser: 3.3.1
   jsonpath-rfc9535: 1.3.0
-  knip: 6.51.1
+  knip: 6.53.0
   koa: 3.3.0
-  lefthook: 2.2.4
-  lucide-react: 1.87.0
+  lefthook: 2.3.2
+  lucide-react: 1.88.0
   magic-string: 1.4.5
   next: 16.5.1
-  next-intl: 4.16.3
+  next-intl: 4.16.4
   next-themes: 0.4.6
   nuqs: 2.10.3
   nuxt: 4.7.1
@@ -190,7 +190,7 @@ catalog:
   "@shadcn/lint": 0.2.5
   eslint-plugin-turbo: 2.11.14
   oxlint-plugin-react-doctor: 0.9.23
-  oxlint: 1.96.0
+  oxlint: 1.97.0
   oxlint-tsgolint: 7.0.2009
   react-router: 8.5.3
   ultracite: 8.3.2
@@ -205,7 +205,7 @@ catalog:
   rxjs: 7.8.2
   undici: 8.14.1
   unpdf: 2.2.3
-  mammoth: 1.13.0
+  mammoth: 1.13.1
   yjs: 13.6.33
   fast-xml-parser: 5.12.1
   react-dom: 19.3.1
@@ -218,13 +218,13 @@ catalog:
   rolldown: 1.4.0
   server-only: 0.0.1
   shadcn: 4.24.1
-  shiki: 4.6.0
-  simple-icons: 16.39.0
+  shiki: 4.6.1
+  simple-icons: 16.40.0
   smol-toml: 1.9.1
   solid-js: 1.9.19
   sonner: 2.0.8
   # Lints new migrations in database.yml (`pnpm exec squawk`, .squawk.toml).
-  squawk-cli: 2.74.0
+  squawk-cli: 2.75.0
   streamdown: 2.8.1
   stripe: 23.2.0
   # debug's optional peer. Pinned to the copy the examples resolve, so
@@ -237,7 +237,7 @@ catalog:
   tailwind-merge: 3.7.3
   tailwindcss: 4.3.5
   temporal-polyfill: 1.0.9
-  tinyexec: 1.4.0
+  tinyexec: 1.5.1
   tsdown: 0.23.8
   turbo: 2.11.14
   tw-animate-css: 1.4.0
@@ -256,7 +256,7 @@ catalog:
   cmdk: 1.1.1
   cn: 0.5.2
   react-day-picker: 10.0.2
-  react-resizable-panels: 4.27.0
+  react-resizable-panels: 4.27.1
   recharts: 3.11.3
   # Only the core package's zod generator fixture imports Zod, and `ai` needs it
   # as a peer (docs/decisions/0002). Lint rejects `zod` imports everywhere else.
@@ -285,7 +285,7 @@ catalogs:
     "@supabase/postgrest-js": "^2.120.0"
     "@supabase/server": "^1.10.0"
     "@supabase/ssr": "^0.12.7"
-    oxc-parser: 0.161.0
+    oxc-parser: 0.162.0
   # Ranges the published packages declare as peers, so consumers pick the
   # version. They are deliberately not exact pins. Each floor is the newest
   # release that was older than minimumReleaseAge when it was set, which is the
