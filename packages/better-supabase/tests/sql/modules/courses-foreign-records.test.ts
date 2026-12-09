@@ -53,13 +53,16 @@ describe("courses of another organization", BOOT, () => {
         "list_course_learners($id)",
       ],
       module: ["delete_course_module($id)"],
-      lesson: ["delete_course_lesson($id)"],
+      lesson: ["delete_course_lesson($id)", "course_lesson($id)"],
     },
     returns: new Set([
       "purge_course",
       "delete_course_module",
       "delete_course_lesson",
     ]),
+    // A reader who can see the course but isn't enrolled gets
+    // COURSE_NOT_ENROLLED, an answer inside the organization.
+    reads: new Set(["course_lesson"]),
     forbidden: "42501 COURSE_FORBIDDEN %",
     holder: true,
   });

@@ -2,8 +2,8 @@ import type { ExtraColumn, BlockSqlContext } from "../context.ts";
 import type { QuoteKit } from "./quotes-kit.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { catalogLineFallback } from "../line-items-pricing-sql.ts";
 import {
-  catalogLineFallback,
   declared,
   lineColumn,
   lineItemsSql,
@@ -651,6 +651,7 @@ ${lineItemsSql(
   },
   {
     setter: "set_quote_lines",
+    readable: (alias) => editable(alias, n.read),
     guard: `if not exists (select 1 from ${t("quotes")} x where x.${q("id")} = v_parent and ${editable("x")}) then
     ${fail("QUOTE_NOT_FOUND", "no such quote you can edit", "P0002")}
   end if;${

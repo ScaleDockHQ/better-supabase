@@ -722,7 +722,9 @@ invitation for the new address is replaced. The token and expiry stay, so
 the link already sent keeps working: call `resend_invitation` to mail a new
 link to a changed address. An expired invitation is refused with
 `INVITATION_EXPIRED`, as accept refuses it; call `resend_invitation` first
-to renew its expiry, then edit it. It returns the invitation without its token and
+to renew its expiry, then edit it. A caller who can't read the invitation
+gets `INVITATION_INVALID`, the answer for an id that doesn't exist, whether
+or not it expired. It returns the invitation without its token and
 emits `invitation.updated`. In TypeScript:
 
 ```ts

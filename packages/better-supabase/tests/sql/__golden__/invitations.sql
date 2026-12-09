@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_005_invitations.sql
 -- better-supabase module: invitations
 -- @bsb-block invitations@2 managed
--- @bsb-hash sha256:eacf6148013616709a7ba22ee6fdffc94762de86e8baf18ade57fb9256627e1f
+-- @bsb-hash sha256:05bb1ada7095f9915c09ba560a3851f8695c7457ccf1a043e267deb9e8e9552b
 -- invite_member(tenant, email, role) returns a single-use token whose hash is stored; accept_invitation(token) checks the signed-in user's confirmed email and, again, the inviter's authority. Roles follow the access model; a null tenant invites to a platform role, stored in platform_invitations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -309,6 +309,11 @@ begin
   where i."id" = invitation_id and i."accepted_at" is null and i."declined_at" is null and i."revoked_at" is null
   for update;
   if current_invite."id" is null then
+    raise exception 'No open invitation %', invitation_id using errcode = 'P0002', hint = 'INVITATION_INVALID';
+  end if;
+  -- A caller who can't read the invitation, as its select policy decides,
+  -- gets the answer an id that doesn't exist gets.
+  if not service and not (current_invite."tenant_id" in (select "better_supabase"."invitation_tenant_ids"())) then
     raise exception 'No open invitation %', invitation_id using errcode = 'P0002', hint = 'INVITATION_INVALID';
   end if;
   if current_invite."expires_at" < now() then
@@ -769,7 +774,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_005_invitations.sql
 -- better-supabase module: invitations
 -- @bsb-block invitations@2 managed
--- @bsb-hash sha256:00384d57e578acd9f74bd98c6d14cc8186fb33c02309e7684eded7ea4b91c732
+-- @bsb-hash sha256:df47096e148ad752b96ae39168f202ceb3ecaf2982683f444f913711d3e830ef
 -- invite_member(tenant, email, role) returns a single-use token whose hash is stored; accept_invitation(token) checks the signed-in user's confirmed email and, again, the inviter's authority. Roles follow the access model; a null tenant invites to a platform role, stored in platform_invitations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1099,6 +1104,11 @@ begin
   where i."id" = invitation_id and i."accepted_at" is null and i."declined_at" is null and i."revoked_at" is null
   for update;
   if current_invite."id" is null then
+    raise exception 'No open invitation %', invitation_id using errcode = 'P0002', hint = 'INVITATION_INVALID';
+  end if;
+  -- A caller who can't read the invitation, as its select policy decides,
+  -- gets the answer an id that doesn't exist gets.
+  if not service and not (current_invite."tenant_id" in (select "better_supabase"."invitation_tenant_ids"())) then
     raise exception 'No open invitation %', invitation_id using errcode = 'P0002', hint = 'INVITATION_INVALID';
   end if;
   if current_invite."expires_at" < now() then
@@ -1630,7 +1640,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_005_invitations.sql
 -- better-supabase module: invitations
 -- @bsb-block invitations@2 managed
--- @bsb-hash sha256:e51e4a801e4dda6c47f6c2e3e8f0f7705d28c7a23b37351ae4f930ccd1ebc112
+-- @bsb-hash sha256:b73349b2dd17ce7b22f2067933ad44bba02de185612cc064837433ceb830fa97
 -- invite_member(tenant, email, role) returns a single-use token whose hash is stored; accept_invitation(token) checks the signed-in user's confirmed email and, again, the inviter's authority. Roles follow the access model; a null tenant invites to a platform role, stored in platform_invitations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1944,6 +1954,11 @@ begin
   where i."id" = invitation_id and i."accepted_at" is null and i."declined_at" is null and i."revoked_at" is null
   for update;
   if current_invite."id" is null then
+    raise exception 'No open invitation %', invitation_id using errcode = 'P0002', hint = 'INVITATION_INVALID';
+  end if;
+  -- A caller who can't read the invitation, as its select policy decides,
+  -- gets the answer an id that doesn't exist gets.
+  if not service and not (current_invite."tenant_id" in (select "app_private"."invitation_tenant_ids"())) then
     raise exception 'No open invitation %', invitation_id using errcode = 'P0002', hint = 'INVITATION_INVALID';
   end if;
   if current_invite."expires_at" < now() then
@@ -2404,7 +2419,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_005_invitations.sql
 -- better-supabase module: invitations
 -- @bsb-block invitations@2 managed
--- @bsb-hash sha256:f6ad690477da073d9732009f589843674e92a59a4e6cfe705554f2aa244c9c73
+-- @bsb-hash sha256:e478868a807ee72837ae9404be35ae4d2dfc09dfa1686f52ee0a6b16038256c2
 -- invite_member(tenant, email, role) returns a single-use token whose hash is stored; accept_invitation(token) checks the signed-in user's confirmed email and, again, the inviter's authority. Roles follow the access model; a null tenant invites to a platform role, stored in platform_invitations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2712,6 +2727,11 @@ begin
   where i."id" = invitation_id and i."accepted_at" is null and i."declined_at" is null and i."revoked_at" is null
   for update;
   if current_invite."id" is null then
+    raise exception 'No open invitation %', invitation_id using errcode = 'P0002', hint = 'INVITATION_INVALID';
+  end if;
+  -- A caller who can't read the invitation, as its select policy decides,
+  -- gets the answer an id that doesn't exist gets.
+  if not service and not (current_invite."tenant_id" in (select "better_supabase"."invitation_tenant_ids"())) then
     raise exception 'No open invitation %', invitation_id using errcode = 'P0002', hint = 'INVITATION_INVALID';
   end if;
   if current_invite."expires_at" < now() then
@@ -3308,7 +3328,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_005_invitations.sql
 -- better-supabase module: invitations
 -- @bsb-block invitations@2 managed
--- @bsb-hash sha256:ab0ffd35a56caf19abfdfd9e54df0cb8f3b1b50960fc5cef83e8e7c9eac6ff92
+-- @bsb-hash sha256:87807e87f3c5697ffe0bf6a5d7fa0e223bea5951b78b0a388669643438fd8327
 -- invite_member(tenant, email, role) returns a single-use token whose hash is stored; accept_invitation(token) checks the signed-in user's confirmed email and, again, the inviter's authority. Roles follow the access model; a null tenant invites to a platform role, stored in platform_invitations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3612,6 +3632,11 @@ begin
   where i."id" = invitation_id and i."accepted_at" is null and i."declined_at" is null and i."revoked_at" is null
   for update;
   if current_invite."id" is null then
+    raise exception 'No open invitation %', invitation_id using errcode = 'P0002', hint = 'INVITATION_INVALID';
+  end if;
+  -- A caller who can't read the invitation, as its select policy decides,
+  -- gets the answer an id that doesn't exist gets.
+  if not service and not (current_invite."tenant_id" in (select "better_supabase"."invitation_tenant_ids"())) then
     raise exception 'No open invitation %', invitation_id using errcode = 'P0002', hint = 'INVITATION_INVALID';
   end if;
   if current_invite."expires_at" < now() then
@@ -4076,7 +4101,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_005_invitations.sql
 -- better-supabase module: invitations
 -- @bsb-block invitations@2 managed
--- @bsb-hash sha256:acef42aec6e3ada767758e756ccd7dfbea1a3a13694263f2d06495ad6eb2f29c
+-- @bsb-hash sha256:4d8bb400be06a3975ec08c9ba5fc2f25653c3782ab33a95726fd1c52aafec274
 -- invite_member(tenant, email, role) returns a single-use token whose hash is stored; accept_invitation(token) checks the signed-in user's confirmed email and, again, the inviter's authority. Roles follow the access model; a null tenant invites to a platform role, stored in platform_invitations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4384,6 +4409,11 @@ begin
   where i."id" = invitation_id and i."accepted_at" is null and i."declined_at" is null and i."revoked_at" is null
   for update;
   if current_invite."id" is null then
+    raise exception 'No open invitation %', invitation_id using errcode = 'P0002', hint = 'INVITATION_INVALID';
+  end if;
+  -- A caller who can't read the invitation, as its select policy decides,
+  -- gets the answer an id that doesn't exist gets.
+  if not service and not (current_invite."org_id" in (select "better_supabase"."invitation_tenant_ids"())) then
     raise exception 'No open invitation %', invitation_id using errcode = 'P0002', hint = 'INVITATION_INVALID';
   end if;
   if current_invite."expires_at" < now() then
