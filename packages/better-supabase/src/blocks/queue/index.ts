@@ -8,7 +8,7 @@ export type { BlockTransport } from "../../core/block-transport.ts";
 
 export type { Kick } from "../../core/kick.ts";
 
-export { assertCron, nextCronRun } from "../../core/cron.ts";
+export { assertCron, isCron, nextCronRun } from "../../core/cron.ts";
 
 export {
   BLOCK_SCHEDULE_PREFIX,

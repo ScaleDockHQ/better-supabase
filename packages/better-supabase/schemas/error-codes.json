@@ -5175,6 +5175,9 @@
     "message": "not a rank key"
   },
   {
+    "code": "SCHEDULE_INVALID"
+  },
+  {
     "code": "SCIM_INVALID",
     "message": "userName is required"
   },

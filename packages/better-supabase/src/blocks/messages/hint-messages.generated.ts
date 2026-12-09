@@ -1503,6 +1503,7 @@ export const BLOCK_HINT_MESSAGES: Readonly<Record<BlockHint, string>> = {
   "SAVED_VIEW_NOT_FOUND": "Saved view not found.",
   "SAVED_VIEW_RANK_INVALID": "Not a rank key.",
   "SCHEDULED_MESSAGE_NOT_FOUND": "Scheduled message not found.",
+  "SCHEDULE_INVALID": "Schedule invalid.",
   "SCIM_INVALID": "UserName is required.",
   "SCIM_NOT_FOUND": "No SCIM user has this id.",
   "SCIM_PRECONDITION": "Scim precondition.",
