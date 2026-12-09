@@ -505,7 +505,8 @@ end;
 $$;
 ${userGrant(`${fn("get_sequence")}(uuid)`)}
 
--- Deletes a sequence with its enrollments; false when there was none.
+-- Deletes a sequence with its enrollments; false when there was none or the
+-- caller can't read it.
 create or replace function ${fn("delete_sequence")}(sequence_id uuid)
 returns boolean
 language plpgsql
@@ -517,7 +518,7 @@ declare
   v_row ${q.sequences};
 begin
   select * into v_row from ${q.sequences} x where x.${s("id")} = delete_sequence.sequence_id for update;
-  if v_row.${s("id")} is null then
+  if v_row.${s("id")} is null or not ${q.allowed(`v_row.${s("tenant")}`, q.read)} then
     return false;
   end if;
   if not ${q.allowed(`v_row.${s("tenant")}`, q.manage)} then
@@ -822,8 +823,10 @@ begin
   if not found then
     ${fail("SEQUENCE_ENROLLMENT_NOT_FOUND", "sequence enrollment not found", "P0002")}
   end if;
+  -- A recipient is seen by sequences.read or sequences.enroll, as by
+  -- page_sequence_enrollments; anyone else gets the not-found answer.
   if not (${q.allowed(`v_row.${e("tenant")}`, q.read)} or ${q.allowed(`v_row.${e("tenant")}`, q.enroll)}) then
-    ${q.forbidden("not allowed to read sequences")}
+    ${q.memberMissing}
   end if;
   return ${fn("sequence_member_json")}(v_row.${e("id")});
 end;

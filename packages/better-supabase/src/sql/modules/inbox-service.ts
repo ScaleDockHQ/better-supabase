@@ -1,7 +1,8 @@
 import type { InboxSql } from "./inbox-names.ts";
 
 import { serviceGrant, pageSize } from "../shared.ts";
-import { forbidden, missing } from "./inbox-names.ts";
+import { forbidden, hidden, missing } from "./inbox-names.ts";
+import { moduleOperations } from "./permissions-model.ts";
 
 /**
  * The service calls: deliveries, stored webhook events, file imports, sweeps
@@ -312,6 +313,7 @@ begin
   if not found then
     return false;
   end if;
+  ${hidden(q, "v_tenant", "return false;")}
   if not (${service} or ${q.can("v_tenant", "manage")}) then
     ${forbidden("not allowed to manage templates")}
   end if;
@@ -341,6 +343,9 @@ begin
   if not found then
     ${missing("contact", "CONTACT_NOT_FOUND")}
   end if;
+  -- Inbox staff see contacts through their conversations, contacts readers
+  -- through the people table's select policy.
+  ${hidden(q, "v_tenant", missing("contact", "CONTACT_NOT_FOUND"), contacts.can("tenant", "v_tenant", contacts.permission("read", moduleOperations("contacts").read)))}
   if not (${service} or ${q.can("v_tenant", "manage")}) then
     ${forbidden("not allowed to erase contacts")}
   end if;

@@ -11,6 +11,7 @@ import type { Subject } from "../subjects.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import { filterAny, listBody, listDeclare } from "../list-template.ts";
+import { AUTH_ROLE_SERVICE, recordGuard } from "../record-guard.ts";
 import {
   addCheck,
   columnsObject,
@@ -436,7 +437,9 @@ as $$
 $$;
 ${userGrant(`${ctx.fn("get_my_reminder")}(uuid)`)}
 
--- Removes one of the caller's reminders, with its delivery history.
+-- Removes one of the caller's reminders, with its delivery history. Reminders
+-- have no read policy: like get_my_reminder, a caller sees their own reminder
+-- only while they may manage reminders in its organization.
 create or replace function ${ctx.fn("delete_reminder")}(reminder uuid)
 returns boolean
 language plpgsql
@@ -453,9 +456,7 @@ begin
   if not found then
     return false;
   end if;
-  if not (auth.role() = 'service_role' or ${ctx.scope.can("v_tenant", manage)}) then
-    ${fail("REMINDER_FORBIDDEN", "not allowed to manage reminders")}
-  end if;
+  ${recordGuard({ scope: ctx.scope, tenant: "v_tenant", read: manage, missing: "return false;", forbidden: "", service: AUTH_ROLE_SERVICE })}
   delete from ${reminders} r where r.${ctx.col("reminders", "id")} = delete_reminder.reminder;
   return true;
 end;
