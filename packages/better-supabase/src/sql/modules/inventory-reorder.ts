@@ -123,9 +123,10 @@ export function reorderConstraints(
 
 /**
  * Validates each check of `options.reorderChecks` that is not valid yet, when
- * no row breaks it. A row that breaks one keeps the check unvalidated: new
- * writes to that row, a stock movement included, then fail until its setting is
- * fixed.
+ * no row breaks it, and otherwise raises a warning with the number of rows that
+ * break it and a query that finds them. A row that breaks one keeps the check
+ * unvalidated: new writes to that row, a stock movement included, then fail
+ * until its setting is fixed.
  */
 export function reorderValidation(ctx: BlockSqlContext): string {
   if (ctx.mode === "custom" || !reorderChecks(ctx)) {
@@ -139,11 +140,18 @@ export function reorderValidation(ctx: BlockSqlContext): string {
     .flatMap((table) =>
       reorderTableChecks(ctx, table).map(
         (check) => `do $$
+declare
+  v_breaking bigint;
 begin
   if exists (select 1 from pg_constraint where conrelid = ${sqlString(ctx.table(table))}::regclass
-      and conname = ${sqlString(check.name)} and not convalidated)
-    and not exists (select 1 from ${ctx.table(table)} where not (${check.expression})) then
-    alter table ${ctx.table(table)} validate constraint ${check.name};
+      and conname = ${sqlString(check.name)} and not convalidated) then
+    select count(*) into v_breaking from ${ctx.table(table)} where not (${check.expression});
+    if v_breaking = 0 then
+      alter table ${ctx.table(table)} validate constraint ${check.name};
+    else
+      raise warning '% rows of % break check %, which stays not valid', v_breaking, ${sqlString(ctx.table(table))}, ${sqlString(check.name)}
+        using hint = ${sqlString(`select * from ${ctx.table(table)} where not (${check.expression})`)};
+    end if;
   end if;
 end;
 $$;`,

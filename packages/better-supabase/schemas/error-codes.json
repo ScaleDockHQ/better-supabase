@@ -3103,10 +3103,6 @@
     "message": "the variant doesn"
   },
   {
-    "code": "INVENTORY_SUPPLIER_EXISTS",
-    "message": "the supplier still exists; clear it from each setting with set_reorder_supplier"
-  },
-  {
     "code": "INVENTORY_SUPPLIER_INVALID",
     "message": "supplier_type and supplier_id go together"
   },

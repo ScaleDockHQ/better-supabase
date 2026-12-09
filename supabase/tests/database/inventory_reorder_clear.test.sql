@@ -1,8 +1,9 @@
--- Clearing a level's reorder setting, and the reorder supplier's record check.
+-- Clearing a level's reorder setting, the reorder supplier's record check, and
+-- clear_reorder_supplier kept to the service role.
 -- The admin (…00a1) of Acme (…0001) manages Acme's inventory; a company of
 -- Acme is a registered supplier record, one of Globex (…0002) is not Acme's.
 begin;
-select plan(8);
+select plan(9);
 
 select set_config(
   'request.jwt.claims',
@@ -35,9 +36,9 @@ select is(
 );
 select throws_ok(
   format($$select better_supabase.clear_reorder_supplier('company', %L)$$, current_setting('t.supplier')),
-  '55000',
-  null,
-  'a signed-in caller cannot clear a supplier that still exists'
+  '42501',
+  'permission denied for function clear_reorder_supplier',
+  'a signed-in session cannot execute clear_reorder_supplier'
 );
 
 select better_supabase.set_reorder_quantity(current_setting('t.v')::uuid, current_setting('t.l')::uuid, 12);
@@ -64,15 +65,21 @@ select set_config(
 );
 select throws_ok(
   format($$select better_supabase.clear_level_reorder(%L, %L)$$, current_setting('t.v'), current_setting('t.l')),
-  '42501',
-  null,
-  'another organization''s member cannot clear it'
+  'P0002',
+  'location not found',
+  'another organization''s location answers as one that does not exist'
 );
 select throws_ok(
-  $$select better_supabase.clear_reorder_supplier('vendor', 'v-1')$$,
-  '42501',
-  null,
-  'a signed-in caller cannot clear a supplier type the block cannot look up'
+  format($$select better_supabase.clear_level_reorder(%L, %L)$$, current_setting('t.v'), gen_random_uuid()),
+  'P0002',
+  'location not found',
+  'a location that does not exist gives the same answer'
+);
+select is(
+  (select count(*)::int from information_schema.routines
+   where routine_schema = 'api' and routine_name = 'clear_reorder_supplier'),
+  0,
+  'clear_reorder_supplier has no wrapper in the api schema'
 );
 
 select * from finish();

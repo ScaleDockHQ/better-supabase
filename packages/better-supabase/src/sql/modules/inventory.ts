@@ -960,6 +960,8 @@ export const INVENTORY: BlockSqlDefinition = {
   contract,
   build,
   data: reorderValidation,
+  // An app's own security definer trigger calls it; the Data API never does.
+  internal: ["clear_reorder_supplier"],
 };
 
 /** The optional reorder maximum and supplier columns of a stock level. */

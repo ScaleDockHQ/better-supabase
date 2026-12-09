@@ -112,6 +112,29 @@ describe("reorder checks", () => {
     );
   });
 
+  it("grants clear_reorder_supplier to the service role only, with no api wrapper", () => {
+    const sql = renderBlocks(["catalog", "inventory", "outbox"], {
+      modules: { inventory: { api: { schema: "api" } } },
+      subjects: SUBJECTS,
+    })
+      .filter((file) => file.module === "inventory")
+      .map((file) => file.contents)
+      .join("\n");
+
+    expect(sql).toMatch(
+      /grant execute on function "better_supabase"\."clear_reorder_supplier"\(text, text, uuid\) to "?service_role"?;/u,
+    );
+    expect(sql).not.toMatch(
+      /grant execute on function "better_supabase"\."clear_reorder_supplier"\([^)]*\) to [^;]*authenticated/u,
+    );
+    expect(sql).not.toContain(
+      'create or replace function "api"."clear_reorder_supplier"',
+    );
+    expect(sql).toContain(
+      'create or replace function "api"."clear_level_reorder"',
+    );
+  });
+
   it("checks a supplier of a registered record type in its organization", () => {
     const schema = sqlOf(layoutOf({}), "schema");
 
@@ -225,51 +248,49 @@ end $$;`;
     expect(stack.url).not.toBe("");
   });
 
-  it("checks the supplier and clears settings with the manage permission", async () => {
+  it("checks the supplier, and clears settings only in the caller's organization", async () => {
     const { schema, data } = filesOf(layoutOf({ reorder: "variant" }));
     const supplier = "33333333-3333-4333-8333-333333333333";
     const foreign = "44444444-4444-4444-8444-444444444444";
 
-    // The manager holds inventory.manage in the first tenant only.
+    // The manager …a1 holds inventory.manage in the first tenant, …c1 in the
+    // other one.
     const stub = `create or replace function better_supabase.member_can(member uuid, tenant uuid, permission text)
 returns boolean language sql stable as $$
-  select member = '00000000-0000-4000-8000-0000000000a1' and tenant = '${TENANT}' and permission in ('inventory.manage', 'inventory.read')
+  select permission in ('inventory.manage', 'inventory.read')
+    and ((member = '00000000-0000-4000-8000-0000000000a1' and tenant = '${TENANT}')
+      or (member = '00000000-0000-4000-8000-0000000000c1' and tenant = '${OTHER}'))
 $$;
 insert into public.suppliers values ('${supplier}', '${TENANT}'), ('${foreign}', '${OTHER}');`;
 
     const check = `do $$
 ${DECLARE}
-  v_cleared integer;
 begin
 ${SETUP}
   ${refuses(`better_supabase.set_reorder_supplier(v_variant, v_location, 'supplier', '${foreign}')`, "INVENTORY_SUPPLIER_NOT_FOUND")}
-  ${refuses(`better_supabase.set_reorder_supplier(v_variant, null, 'supplier', gen_random_uuid()::text)`, "INVENTORY_SUPPLIER_NOT_FOUND")}
+  ${refuses("better_supabase.set_reorder_supplier(v_variant, null, 'supplier', gen_random_uuid()::text)", "INVENTORY_SUPPLIER_NOT_FOUND")}
   ${refuses("better_supabase.set_reorder_supplier(v_variant, v_location, 'supplier', 'not-a-uuid')", "INVENTORY_SUPPLIER_NOT_FOUND")}
   perform better_supabase.set_reorder_supplier(v_variant, v_location, 'supplier', '${supplier}');
-  perform better_supabase.set_reorder_supplier(v_variant, null, 'supplier', '${supplier}');
-  -- A type outside config.recordTypes has no table to check.
+  perform better_supabase.set_reorder_quantity(v_variant, null, 4);
   perform better_supabase.set_reorder_point(v_variant, v_location, 3);
 
-  -- A signed-in caller may clear only a supplier that is gone.
-  perform set_config('request.jwt.claims', '{"role":"authenticated","sub":"00000000-0000-4000-8000-0000000000a1"}', true);
+  -- Another organization's manager gets the answer of a record that doesn't exist.
+  perform set_config('request.jwt.claims', '{"role":"authenticated","sub":"00000000-0000-4000-8000-0000000000c1"}', true);
   perform set_config('request.jwt.claim.role', 'authenticated', true);
-  perform set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-0000000000a1', true);
-  ${refuses(`better_supabase.clear_reorder_supplier('supplier', '${supplier}')`, "INVENTORY_SUPPLIER_EXISTS")}
-  ${refuses(`better_supabase.clear_reorder_supplier('vendor', 'v1')`, "INVENTORY_FORBIDDEN")}
-  delete from public.suppliers where id = '${supplier}';
-  v_cleared := better_supabase.clear_reorder_supplier('supplier', '${supplier}');
-  if v_cleared <> 2 then
-    raise exception 'cleared % settings', v_cleared;
-  end if;
+  perform set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-0000000000c1', true);
+  ${refuses("better_supabase.clear_level_reorder(v_variant, v_location)", "INVENTORY_LOCATION_NOT_FOUND")}
+  ${refuses("better_supabase.clear_level_reorder(v_variant, gen_random_uuid())", "INVENTORY_LOCATION_NOT_FOUND")}
+  ${refuses("better_supabase.clear_variant_reorder(v_variant)", "INVENTORY_VARIANT_NOT_FOUND")}
+  ${refuses("better_supabase.clear_variant_reorder(gen_random_uuid())", "INVENTORY_VARIANT_NOT_FOUND")}
 
-  -- Clearing a level keeps the level and its stock; clearing a variant-wide
-  -- setting deletes its row.
-  perform better_supabase.set_reorder_quantity(v_variant, null, 4);
+  -- The manager clears a level, which keeps its stock, and the variant-wide row.
+  perform set_config('request.jwt.claims', '{"role":"authenticated","sub":"00000000-0000-4000-8000-0000000000a1"}', true);
+  perform set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-0000000000a1', true);
   if not better_supabase.clear_level_reorder(v_variant, v_location) then
     raise exception 'the level was not cleared';
   end if;
-  if (select reorder_point from better_supabase.stock_levels where variant_id = v_variant) is not null then
-    raise exception 'the level kept its point';
+  if (select reorder_point is not null or reorder_supplier_id is not null from better_supabase.stock_levels where variant_id = v_variant) then
+    raise exception 'the level kept its setting';
   end if;
   if not better_supabase.clear_variant_reorder(v_variant) then
     raise exception 'no variant-wide setting to clear';
@@ -280,18 +301,94 @@ ${SETUP}
   if better_supabase.clear_variant_reorder(v_variant) then
     raise exception 'a second clear found a setting';
   end if;
-
-  -- Another tenant's manager is refused.
-  perform set_config('request.jwt.claims', '{"role":"authenticated","sub":"00000000-0000-4000-8000-0000000000c1"}', true);
-  perform set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-0000000000c1', true);
-  ${refuses("better_supabase.clear_level_reorder(v_variant, v_location)", "INVENTORY_FORBIDDEN")}
-  ${refuses("better_supabase.clear_variant_reorder(v_variant)", "INVENTORY_FORBIDDEN")}
 end $$;`;
 
     await using stack = await liteStack({
       driver: "pglite",
       migrations: [ROLES, ...schema],
       seed: [...data, stub, check],
+    });
+
+    expect(stack.url).not.toBe("");
+  });
+
+  it("clears a deleted supplier from a definer trigger, only in its organization", async () => {
+    const { schema, data } = filesOf(layoutOf({ reorder: "variant" }));
+    const supplier = "33333333-3333-4333-8333-333333333333";
+
+    // The app's trigger: security definer, so it runs clear_reorder_supplier
+    // whatever the deleting session's role, scoped to the deleted row's
+    // organization.
+    const app = `create function public.clear_deleted_supplier() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform better_supabase.clear_reorder_supplier('supplier', old.id::text, old.organization_id);
+  return old;
+end;
+$$;
+create trigger suppliers_clear_reorder after delete on public.suppliers
+for each row execute function public.clear_deleted_supplier();
+grant select, delete on public.suppliers to authenticated;
+insert into public.suppliers values ('${supplier}', '${TENANT}');`;
+
+    const check = `do $$
+${DECLARE}
+  v_other_product uuid;
+  v_other_variant uuid;
+  v_other_location uuid;
+  v_state text;
+begin
+${SETUP}
+  v_other_product := (better_supabase.upsert_product('${OTHER}', null, 'Cap', null, null, 'physical') ->> 'id')::uuid;
+  v_other_variant := (better_supabase.upsert_variant(v_other_product, null, 'CAP', '{}'::uuid[], null, null, null, true, false) ->> 'id')::uuid;
+  v_other_location := (better_supabase.upsert_location('${OTHER}', null, 'WH', 'Warehouse', 'warehouse') ->> 'id')::uuid;
+  perform better_supabase.set_reorder_supplier(v_variant, v_location, 'supplier', '${supplier}');
+  perform better_supabase.set_reorder_supplier(v_variant, null, 'supplier', '${supplier}');
+  -- A type outside config.recordTypes, with the same id in both organizations.
+  perform better_supabase.set_reorder_supplier(v_other_variant, v_other_location, 'vendor', 'v-1');
+  perform better_supabase.set_reorder_supplier(v_variant, null, 'vendor', 'v-1');
+
+  -- A signed-in session can't execute it at all: Postgres refuses the call.
+  perform set_config('request.jwt.claims', '{"role":"authenticated","sub":"00000000-0000-4000-8000-0000000000a1"}', true);
+  perform set_config('request.jwt.claim.role', 'authenticated', true);
+  set local role authenticated;
+  begin
+    perform better_supabase.clear_reorder_supplier('vendor', 'v-1', null);
+    raise exception 'a signed-in session cleared a supplier';
+  exception when insufficient_privilege then
+    get stacked diagnostics v_hint = pg_exception_hint, v_message = message_text;
+    if v_hint <> '' or v_message not like 'permission denied for function%' then
+      raise exception 'refused by the function body: % (%)', v_message, v_hint;
+    end if;
+  end;
+
+  -- Deleting the supplier as that session runs the definer trigger.
+  delete from public.suppliers where id = '${supplier}';
+  reset role;
+  if exists (select 1 from better_supabase.stock_levels where reorder_supplier_type = 'supplier')
+    or exists (select 1 from better_supabase.stock_reorder_settings where reorder_supplier_type = 'supplier') then
+    raise exception 'the trigger left the deleted supplier';
+  end if;
+
+  -- The tenant argument leaves another organization's rows with the same id.
+  perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+  perform set_config('request.jwt.claim.role', 'service_role', true);
+  if better_supabase.clear_reorder_supplier('vendor', 'v-1', '${TENANT}') <> 1 then
+    raise exception 'the tenant clear changed another count';
+  end if;
+  select reorder_supplier_id into v_state from better_supabase.stock_levels where variant_id = v_other_variant;
+  if v_state is distinct from 'v-1' then
+    raise exception 'the tenant clear reached the other organization';
+  end if;
+  if better_supabase.clear_reorder_supplier('vendor', 'v-1') <> 1 then
+    raise exception 'the unscoped clear missed the other organization';
+  end if;
+end $$;`;
+
+    await using stack = await liteStack({
+      driver: "pglite",
+      migrations: [ROLES, ...schema],
+      seed: [...data, app, check],
     });
 
     expect(stack.url).not.toBe("");

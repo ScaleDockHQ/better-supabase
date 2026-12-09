@@ -1,10 +1,7 @@
 import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
 import type { InventoryNames } from "./inventory-stock.ts";
 
-import { sqlString } from "../../core/template.ts";
-import { fail, SERVICE_CALLER, userGrant } from "../shared.ts";
-import { subjectTenant } from "../subject-check-sql.ts";
-import { registeredSubjects } from "../subject-registry.ts";
+import { fail, serviceGrant, userGrant } from "../shared.ts";
 import {
   columns,
   getLocation,
@@ -35,6 +32,22 @@ const keepsSupplier = (
   ctx.has(table, "reorderSupplierType") &&
   ctx.has(table, "reorderSupplierId");
 
+/**
+ * Raises `code` unless the caller may read the inventory of `tenant`, with the
+ * same message and SQLSTATE as for a record that doesn't exist, so a caller
+ * can't tell another organization's record from a missing one.
+ */
+function unlessReadable(
+  names: InventoryNames,
+  tenant: string,
+  code: string,
+  message: string,
+): string {
+  return `if not (auth.role() = 'service_role' or ${names.scope.can(tenant, names.read)}) then
+    ${fail(code, message, "P0002")}
+  end if;`;
+}
+
 /** The contract of the functions `reorderClearFunctions` renders. */
 export function reorderClearContract(
   ctx: BlockSqlContext,
@@ -48,7 +61,7 @@ export function reorderClearContract(
       ? [
           {
             name: "clear_reorder_supplier",
-            args: ["text", "text"],
+            args: ["text", "text", ctx.idType],
             returns: "integer",
           },
         ]
@@ -72,7 +85,8 @@ export function reorderClearFunctions(
   const level = `
 -- Clears the reorder setting of a level: its reorder point, quantity, maximum
 -- and supplier become null. The level and its stock stay. False when the
--- variant has no level at the location.
+-- variant has no level at the location. Another organization's location or
+-- variant fails as one that doesn't exist.
 create or replace function ${fn("clear_level_reorder")}(variant uuid, location uuid)
 returns boolean
 language plpgsql
@@ -84,6 +98,7 @@ declare
   v_active boolean;
 begin
   ${getLocation(ctx, "clear_level_reorder.location")}
+  ${unlessReadable(names, "v_tenant", "INVENTORY_LOCATION_NOT_FOUND", "location not found")}
   ${guard(names.scope, names.manage, "v_tenant")}
   ${variantCheck(ctx, "clear_level_reorder.variant", "v_tenant")}
   update ${ctx.table("levels")} x
@@ -111,6 +126,7 @@ function variantClear(ctx: BlockSqlContext, names: InventoryNames): string {
 
   return `
 -- Deletes the variant-wide reorder setting of a variant. False when it has none.
+-- Another organization's variant fails as one that doesn't exist.
 create or replace function ${fn("clear_variant_reorder")}(variant uuid)
 returns boolean
 language plpgsql
@@ -124,6 +140,7 @@ begin
   if v_tenant is null then
     ${fail("INVENTORY_VARIANT_NOT_FOUND", "variant not found", "P0002")}
   end if;
+  ${unlessReadable(names, "v_tenant", "INVENTORY_VARIANT_NOT_FOUND", "variant not found")}
   ${guard(names.scope, names.manage, "v_tenant")}
   delete from ${ctx.table("variantReorder")} x where x.${r("variant")} = clear_variant_reorder.variant;
   return found;
@@ -134,9 +151,10 @@ ${userGrant(`${fn("clear_variant_reorder")}(uuid)`)}
 }
 
 /**
- * `clear_reorder_supplier`, for an app trigger or job to call after it deletes
- * a supplier record. A foreign key can't span the type and id pair, so the
- * reference otherwise stays after the record is gone.
+ * `clear_reorder_supplier`, for an app's trigger or job to call after it
+ * deletes a supplier record. A foreign key can't span the type and id pair, so
+ * the reference otherwise stays after the record is gone. Only the service role
+ * (and a security definer function of the app's) may execute it.
  */
 function supplierClear(ctx: BlockSqlContext, names: InventoryNames): string {
   const tables = (["levels", "variantReorder"] as const).filter((table) =>
@@ -149,38 +167,13 @@ function supplierClear(ctx: BlockSqlContext, names: InventoryNames): string {
 
   const { fn } = names;
 
-  const types = registeredSubjects(ctx.subjects, ctx.naming)
-    .filter((subject) => subject.tenant !== undefined)
-    .map((subject) => sqlString(subject.type));
-
-  // A signed-in caller may only clear a reference to a record that is gone, so
-  // the type must be one the block can look the record up in.
-  const known =
-    types.length === 0
-      ? "false"
-      : `clear_reorder_supplier.supplier_type in (${types.join(", ")})`;
-
-  const lookup =
-    types.length === 0
-      ? ""
-      : `
-  if ${known} then
-    begin
-      if ${subjectTenant(ctx, "clear_reorder_supplier.supplier_type", "clear_reorder_supplier.supplier_id")} is not null then
-        ${fail("INVENTORY_SUPPLIER_EXISTS", "the supplier still exists; clear it from each setting with set_reorder_supplier", "55000")}
-      end if;
-    exception when invalid_text_representation then
-      -- An id that isn't of the record type's key type names no record.
-      null;
-    end;
-  end if;`;
-
   const clear = tables
     .map((table) => {
       const c = columns(ctx, table);
 
       return `update ${ctx.table(table)} x set ${c("reorderSupplierType")} = null, ${c("reorderSupplierId")} = null, ${c("updatedAt")} = now()
-  where x.${c("reorderSupplierType")} = clear_reorder_supplier.supplier_type and x.${c("reorderSupplierId")} = clear_reorder_supplier.supplier_id;
+  where x.${c("reorderSupplierType")} = clear_reorder_supplier.supplier_type and x.${c("reorderSupplierId")} = clear_reorder_supplier.supplier_id
+    and (clear_reorder_supplier.tenant is null or x.${c("tenant")} = clear_reorder_supplier.tenant);
   get diagnostics v_rows = row_count;
   v_cleared := v_cleared + v_rows;`;
     })
@@ -188,11 +181,10 @@ function supplierClear(ctx: BlockSqlContext, names: InventoryNames): string {
 
   return `
 -- Clears every reorder setting that names supplier supplier_type/supplier_id,
--- and answers how many it changed. Call it from an after delete trigger on the
--- supplier table. A signed-in caller can clear only a supplier of a
--- config.recordTypes type whose record no longer exists; the service role can
--- clear any.
-create or replace function ${fn("clear_reorder_supplier")}(supplier_type text, supplier_id text)
+-- in organization tenant when given, and answers how many it changed. For the
+-- service role only: call it from a security definer after delete trigger on
+-- the supplier table, passing the deleted row's organization.
+create or replace function ${fn("clear_reorder_supplier")}(supplier_type text, supplier_id text, tenant ${ctx.idType} default null)
 returns integer
 language plpgsql
 security definer
@@ -205,13 +197,10 @@ begin
   if clear_reorder_supplier.supplier_type is null or clear_reorder_supplier.supplier_id is null then
     ${fail("INVENTORY_SUPPLIER_INVALID", "supplier_type and supplier_id go together", "22023")}
   end if;
-  if not (${SERVICE_CALLER} or ${known}) then
-    ${fail("INVENTORY_FORBIDDEN", "not allowed to change this inventory")}
-  end if;${lookup}
   ${clear}
   return v_cleared;
 end;
 $$;
-${userGrant(`${fn("clear_reorder_supplier")}(text, text)`)}
+${serviceGrant(`${fn("clear_reorder_supplier")}(text, text, ${ctx.idType})`)}
 `;
 }

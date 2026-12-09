@@ -322,15 +322,6 @@ export interface Inventory<F extends object = Record<never, never>>
     variantId: string;
     locationId: string | null;
   }): AsyncResult<boolean>;
-  /**
-   * Clears every reorder setting that names a supplier record which no longer
-   * exists, for a trigger or job that runs after the record is deleted.
-   * Resolves to the number of settings cleared.
-   */
-  clearReorderSupplier(supplier: {
-    type: string;
-    id: string;
-  }): AsyncResult<number>;
   /** Holds stock until it is committed, released or expires. */
   reserve(input: {
     variantId: string;
@@ -608,12 +599,6 @@ export function createInventory<
             { variant: variantId, location: locationId },
             isTrue,
           ),
-    clearReorderSupplier: ({ type, id }) =>
-      call(
-        "clear_reorder_supplier",
-        { supplier_type: type, supplier_id: id },
-        Number,
-      ),
     reserve: ({ variantId, locationId, input }) =>
       call(
         "reserve_stock",
