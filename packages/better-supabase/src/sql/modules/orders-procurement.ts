@@ -9,14 +9,41 @@ import { columns } from "./orders-shared.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 import { creditLimitSql, userPartySql } from "./procurement-sql.ts";
 
+/** What an order's credit check reads, as SQL expressions. */
+export interface OrderCreditCheck {
+  /** The order's customer, a user id, or `null`. */
+  readonly customer: string;
+  /** The contacts party (id as text) the order is for, or `null`. */
+  readonly party: string;
+  readonly tenant: string;
+  readonly currency: string;
+  /** What the order adds to the open amount. */
+  readonly amount: string;
+  /** Holds when the order may go over the limit. */
+  readonly override: string;
+  /** An order the open amount leaves out: the draft being confirmed. */
+  readonly exclude?: string;
+}
+
 /**
- * The credit check of `place_order`: what the cart's user owes on open orders
- * plus `v_total` against the credit limit contacts keeps on their person. A
- * cart user who holds orders.override_credit passes. Empty without contacts'
- * credit columns.
+ * The credit check of an order: what its customer owes on open orders plus
+ * `amount` against the credit limit contacts keeps on the party the order is
+ * for, or else on the customer's person. Empty without contacts' credit
+ * columns. Appends a soft block's warning to `v_warnings`.
  */
-export function orderCreditSql(ctx: BlockSqlContext): string {
-  const party = userPartySql(ctx, "v_cart.owner", "v_cart.tenant");
+export function orderCreditSql(
+  ctx: BlockSqlContext,
+  check: OrderCreditCheck,
+): string {
+  const person = userPartySql(ctx, check.customer, check.tenant);
+  const parties = ctx.has("orders", "partyId");
+  const named = parties && check.party !== "null";
+
+  const party = named
+    ? person === undefined
+      ? check.party
+      : `coalesce(${check.party}, ${person})`
+    : person;
 
   if (party === undefined) {
     return "";
@@ -24,23 +51,71 @@ export function orderCreditSql(ctx: BlockSqlContext): string {
 
   const o = columns(ctx, "orders");
 
-  const override = ctx.permission(
-    "overrideCredit",
-    OPERATIONS["orders.overrideCredit"],
-  );
+  const whose = parties
+    ? `(x.${o("customer")} = ${check.customer} or x.${o("partyId")} = ${party})`
+    : `x.${o("customer")} = ${check.customer}`;
 
   return creditLimitSql(ctx, {
     party,
-    tenant: "v_cart.tenant",
-    currency: "v_cart.currency",
-    amount: "v_total",
+    tenant: check.tenant,
+    currency: check.currency,
+    amount: check.amount,
     open: `select coalesce(sum(greatest(x.${o("total")} - x.${o("paidTotal")}, 0)), 0) from ${ctx.table("orders")} x
-      where x.${o("customer")} = v_cart.owner and x.${o("tenant")} = v_cart.tenant and x.${o("currency")} = v_cart.currency
+      where ${whose} and x.${o("tenant")} = ${check.tenant} and x.${o("currency")} = ${check.currency}${check.exclude === undefined ? "" : ` and x.${o("id")} <> ${check.exclude}`}
         and ${ctx.is("orders", "status", `x.${o("status")}`, ["cancelled", "refunded"], true)}`,
-    override: ctx.scope.canUser("v_cart.owner", "v_cart.tenant", override),
+    override: check.override,
     hint: "ORDER_CREDIT_LIMIT_EXCEEDED",
     what: "the order",
     warnings: "v_warnings",
+  });
+}
+
+/**
+ * `result` (jsonb) with the warnings a soft credit block appended to
+ * `v_warnings`, when `credit` checks anything.
+ */
+export function withCreditWarnings(credit: string, result: string): string {
+  return credit === ""
+    ? result
+    : `${result}
+    || case when v_warnings is null then '{}'::jsonb else jsonb_build_object('warnings', v_warnings) end`;
+}
+
+const overrideCredit = (ctx: BlockSqlContext): string =>
+  ctx.permission("overrideCredit", OPERATIONS["orders.overrideCredit"]);
+
+/**
+ * The credit check of `place_order`: the cart's user is the buyer, checked
+ * against their contacts person, and passes when they hold
+ * orders.override_credit.
+ */
+export function cartCreditSql(ctx: BlockSqlContext): string {
+  return orderCreditSql(ctx, {
+    customer: "v_cart.owner",
+    party: "null",
+    tenant: "v_cart.tenant",
+    currency: "v_cart.currency",
+    amount: "v_total",
+    override: ctx.scope.canUser(
+      "v_cart.owner",
+      "v_cart.tenant",
+      overrideCredit(ctx),
+    ),
+  });
+}
+
+/**
+ * The credit check of an order staff enter or confirm: the order's party, or
+ * else its customer's person, and a caller who holds orders.override_credit (or
+ * the service role) passes.
+ */
+export function staffCreditSql(
+  ctx: BlockSqlContext,
+  check: Omit<OrderCreditCheck, "override">,
+): string {
+  return orderCreditSql(ctx, {
+    ...check,
+    override: `auth.role() = 'service_role' or ${ctx.scope.can(check.tenant, overrideCredit(ctx))}`,
   });
 }
 

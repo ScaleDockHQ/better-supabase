@@ -1,0 +1,210 @@
+import { describe, expect, it } from "vitest";
+
+import { renderBlocks } from "../../../src/sql/render.ts";
+import { liteStack } from "../../../src/testing/lite.ts";
+
+const TENANT = "11111111-1111-4111-8111-111111111111";
+const STAFF = "22222222-2222-4222-8222-222222222222";
+const BUYER = "33333333-3333-4333-8333-333333333333";
+const COMPANY = "44444444-4444-4444-8444-444444444444";
+const PRODUCT = "55555555-5555-4555-8555-555555555555";
+const VARIANT = "66666666-6666-4666-8666-666666666666";
+
+const ROLES = `
+do $$
+begin
+  if not exists (select 1 from pg_roles where rolname = 'supabase_auth_admin') then
+    create role supabase_auth_admin;
+  end if;
+end;
+$$;
+`;
+
+// Everyone may do everything in the tenant except override a credit limit:
+// a caller holds orders.override_credit while test.override is on, and a user
+// while test.override_user names them.
+const ACCESS = `
+create or replace function better_supabase.can(scope text, scope_id uuid, permission text)
+returns boolean language sql stable as $$
+  select permission <> 'orders.override_credit' or coalesce(current_setting('test.override', true), '') = 'on'
+$$;
+create or replace function better_supabase.can_user(member uuid, scope text, scope_id uuid, permission text)
+returns boolean language sql stable as $$
+  select permission <> 'orders.override_credit' or member::text = coalesce(current_setting('test.override_user', true), '')
+$$;
+create or replace function better_supabase.tenant_ids_with(permission text)
+returns setof uuid language sql stable as $$ select '${TENANT}'::uuid $$;
+insert into auth.users (id) values ('${STAFF}'), ('${BUYER}');
+insert into better_supabase.memberships (organization_id, user_id, role)
+  values ('${TENANT}', '${STAFF}', 'owner'), ('${TENANT}', '${BUYER}', 'member');
+insert into better_supabase.products (id, tenant_id, slug, title, kind, status)
+  values ('${PRODUCT}', '${TENANT}', 'mug', 'Mug', 'digital', 'active');
+insert into better_supabase.product_variants (id, tenant_id, product_id, sku, track_inventory)
+  values ('${VARIANT}', '${TENANT}', '${PRODUCT}', 'MUG-1', false);
+insert into better_supabase.product_prices (tenant_id, variant_id, currency, amount)
+  values ('${TENANT}', '${VARIANT}', 'EUR', 1250);
+insert into better_supabase.people (tenant_id, name, lifecycle, mode, user_id)
+  values ('${TENANT}', 'Staff', 'customer', 'tenant', '${STAFF}');
+insert into better_supabase.people (tenant_id, name, lifecycle, mode, user_id, credit_limit, credit_currency, credit_block)
+  values ('${TENANT}', 'Buyer', 'customer', 'tenant', '${BUYER}', 5000, 'EUR', 'hard');
+insert into better_supabase.companies (id, tenant_id, name, lifecycle, credit_limit, credit_currency, credit_block)
+  values ('${COMPANY}', '${TENANT}', 'Customer Co', 'customer', 5000, 'EUR', 'hard');
+`;
+
+const SERVICE = `perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+  perform set_config('request.jwt.claim.role', 'service_role', true);
+  perform set_config('request.jwt.claim.sub', '', true);`;
+
+const as = (user: string): string =>
+  `perform set_config('request.jwt.claims', '{"sub":"${user}","role":"authenticated"}', true);
+  perform set_config('request.jwt.claim.sub', '${user}', true);
+  perform set_config('request.jwt.claim.role', 'authenticated', true);`;
+
+const override = (on: boolean): string =>
+  `perform set_config('test.override', '${on ? "on" : "off"}', true);`;
+
+/** Five mugs: 6250, over the limit of 5000. */
+const staffOrder = (attrs: string): string =>
+  `better_supabase.order_from_lines('${TENANT}', '[{"variantId": "${VARIANT}", "quantity": 5}]'::jsonb, '${attrs}'::jsonb)`;
+
+/** Runs `call` and raises unless it fails with ORDER_CREDIT_LIMIT_EXCEEDED. */
+const refused = (call: string, what: string): string => `
+  begin
+    perform ${call};
+    raise exception 'not refused: ${what}';
+  exception when others then
+    get stacked diagnostics v_hint = pg_exception_hint;
+    if v_hint is distinct from 'ORDER_CREDIT_LIMIT_EXCEEDED' then
+      raise;
+    end if;
+  end;`;
+
+/** Lite migrates and seeds PGlite in process; booting takes a second or more. */
+const BOOT = { timeout: 60_000 };
+
+async function run(check: string): Promise<void> {
+  const files = renderBlocks(["contacts", "orders"], {});
+
+  await using stack = await liteStack({
+    driver: "pglite",
+    migrations: [
+      ROLES,
+      ...files
+        .filter((file) => file.kind === "schema")
+        .map((file) => file.contents),
+    ],
+    seed: [
+      ...files
+        .filter((file) => file.kind === "data")
+        .map((file) => file.contents),
+      ACCESS,
+      check,
+    ],
+  });
+
+  expect(stack.url).not.toBe("");
+}
+
+describe("order credit limits", BOOT, () => {
+  it("checks a staff order against the customer it is for, not the staff member", async () => {
+    await expect(
+      run(`do $$
+declare
+  v_hint text;
+  v_draft uuid;
+begin
+  ${as(STAFF)}
+  ${override(false)}
+  ${refused(staffOrder(`{"currency": "EUR", "customerId": "${BUYER}"}`), "a staff order for the buyer")}
+  ${refused(staffOrder(`{"currency": "EUR", "party": {"type": "company", "id": "${COMPANY}"}}`), "a staff order for the company")}
+  v_draft := (${staffOrder(`{"currency": "EUR", "customerId": "${BUYER}", "draft": true}`)} ->> 'id')::uuid;
+  ${refused(`better_supabase.confirm_draft_order(v_draft)`, "confirming a draft for the buyer")}
+  if (select status from better_supabase.orders where id = v_draft) is distinct from 'draft' then
+    raise exception 'the refused draft moved';
+  end if;
+  if (select count(*) from better_supabase.orders where status <> 'draft') <> 0 then
+    raise exception 'a refused order was saved';
+  end if;
+end;
+$$;`),
+    ).resolves.toBeUndefined();
+  });
+
+  it("accepts the same staff order from a caller who holds the override", async () => {
+    await expect(
+      run(`do $$
+declare
+  v_draft uuid;
+  v_order jsonb;
+begin
+  ${as(STAFF)}
+  ${override(true)}
+  v_order := ${staffOrder(`{"currency": "EUR", "customerId": "${BUYER}"}`)};
+  if v_order ->> 'status' is distinct from 'confirmed' or v_order ->> 'total' is distinct from '6250' then
+    raise exception 'buyer order %', v_order;
+  end if;
+  v_order := ${staffOrder(`{"currency": "EUR", "party": {"type": "company", "id": "${COMPANY}"}}`)};
+  if v_order ->> 'status' is distinct from 'confirmed' then
+    raise exception 'company order %', v_order;
+  end if;
+  v_draft := (${staffOrder(`{"currency": "EUR", "customerId": "${BUYER}", "draft": true}`)} ->> 'id')::uuid;
+  v_order := better_supabase.confirm_draft_order(v_draft);
+  if v_order ->> 'status' is distinct from 'confirmed' then
+    raise exception 'confirmed draft %', v_order;
+  end if;
+end;
+$$;`),
+    ).resolves.toBeUndefined();
+  });
+
+  it("returns a soft block's overage as a warning on a staff order", async () => {
+    await expect(
+      run(`do $$
+declare
+  v_order jsonb;
+begin
+  update better_supabase.companies set credit_block = 'soft' where id = '${COMPANY}';
+  ${as(STAFF)}
+  ${override(false)}
+  v_order := ${staffOrder(`{"currency": "EUR", "party": {"type": "company", "id": "${COMPANY}"}}`)};
+  if v_order ->> 'status' is distinct from 'confirmed' or v_order #>> '{warnings,0,code}' is distinct from 'ORDER_CREDIT_LIMIT_EXCEEDED' then
+    raise exception 'soft %', v_order;
+  end if;
+end;
+$$;`),
+    ).resolves.toBeUndefined();
+  });
+
+  it("checks a self-service order against the buyer, with the buyer's override", async () => {
+    await expect(
+      run(`do $$
+declare
+  v_hint text;
+  v_cart uuid;
+  v_order jsonb;
+begin
+  ${as(BUYER)}
+  v_cart := (better_supabase.create_cart('${TENANT}', 'EUR') ->> 'id')::uuid;
+  perform better_supabase.add_to_cart(v_cart, '${VARIANT}', 3);
+  ${SERVICE}
+  v_order := better_supabase.place_order(v_cart);
+  if v_order ->> 'total' is distinct from '3750' then
+    raise exception 'first order %', v_order;
+  end if;
+  ${as(BUYER)}
+  v_cart := (better_supabase.create_cart('${TENANT}', 'EUR') ->> 'id')::uuid;
+  perform better_supabase.add_to_cart(v_cart, '${VARIANT}', 2);
+  ${SERVICE}
+  ${refused("better_supabase.place_order(v_cart)", "a second order over what the buyer still owes")}
+  perform set_config('test.override_user', '${STAFF}', true);
+  ${refused("better_supabase.place_order(v_cart)", "an override held by someone else")}
+  perform set_config('test.override_user', '${BUYER}', true);
+  v_order := better_supabase.place_order(v_cart);
+  if v_order ->> 'total' is distinct from '2500' then
+    raise exception 'override %', v_order;
+  end if;
+end;
+$$;`),
+    ).resolves.toBeUndefined();
+  });
+});

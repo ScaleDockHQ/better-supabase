@@ -2981,7 +2981,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_084_orders.sql
 -- better-supabase module: orders
 -- @bsb-block orders@5 managed
--- @bsb-hash sha256:ae82995ed5a0335d92444069a39fac8a1bbe11ddb7a2d7c793376bd4f33a9b6c
+-- @bsb-hash sha256:3295ebf357e0dd546a87c9e04284181402fb4d726675710f1a571a9900326967
 -- Carts on anonymous or signed-in users, checkout priced from the catalog, confirmed orders from lines or an accepted quote with stock allocations, gapless order and invoice numbers, payments, fulfillments, returns and refunds, with an optional kitchen display. With invoices, a paid order gets an issued, paid invoice.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4009,7 +4009,7 @@ begin
     where s.credit_limit is not null and coalesce(s.credit_currency, v_cart.currency) = v_cart.currency
     order by s.credit_limit limit 1;
     if v_limit is not null and v_block is distinct from 'none' and (select coalesce(sum(greatest(x."total" - x."paid_total", 0)), 0) from "better_supabase"."orders" x
-      where x."customer_id" = v_cart.owner and x."tenant_id" = v_cart.tenant and x."currency" = v_cart.currency
+      where (x."customer_id" = v_cart.owner or x."party_id" = (select p."id"::text from "better_supabase"."people" p where p."user_id" = v_cart.owner and p."tenant_id" = v_cart.tenant and p."merged_into" is null order by p."created_at" limit 1)) and x."tenant_id" = v_cart.tenant and x."currency" = v_cart.currency
         and x."status" not in ('cancelled', 'refunded')) + v_total > v_limit and not (coalesce(better_supabase.can_user(v_cart.owner, 'tenant', v_cart.tenant, 'orders.override_credit'), false)) then
       if v_block = 'soft' then
         v_warnings := coalesce(v_warnings, '[]'::jsonb) || jsonb_build_array(jsonb_build_object(
@@ -4374,6 +4374,7 @@ declare
   v_number text;
   v_id uuid;
   v_claims text;
+  v_warnings jsonb;
 begin
   if p_attrs -> 'origin' is not null then
     select x."id" into v_id from "better_supabase"."orders" x
@@ -4390,6 +4391,26 @@ begin
     if v_id is not null then
       return "better_supabase"."order_json"(v_id) || jsonb_build_object('created', false);
     end if;
+  end if;
+  if not coalesce((p_attrs ->> 'draft')::boolean, false) then
+    declare
+      v_limit bigint;
+      v_block text;
+    begin
+      select s.credit_limit, s.credit_block into v_limit, v_block from (select p."credit_limit", p."credit_currency", p."credit_block" from "better_supabase"."companies" p where p."id"::text = coalesce(nullif(p_attrs #>> '{party,id}', ''), (select p."id"::text from "better_supabase"."people" p where p."user_id" = nullif(p_attrs ->> 'customerId', '')::uuid and p."tenant_id" = p_tenant and p."merged_into" is null order by p."created_at" limit 1)) and p."tenant_id" = p_tenant and p."merged_into" is null union all select p."credit_limit", p."credit_currency", p."credit_block" from "better_supabase"."people" p where p."id"::text = coalesce(nullif(p_attrs #>> '{party,id}', ''), (select p."id"::text from "better_supabase"."people" p where p."user_id" = nullif(p_attrs ->> 'customerId', '')::uuid and p."tenant_id" = p_tenant and p."merged_into" is null order by p."created_at" limit 1)) and p."tenant_id" = p_tenant and p."merged_into" is null) s(credit_limit, credit_currency, credit_block)
+      where s.credit_limit is not null and coalesce(s.credit_currency, (p_attrs ->> 'currency')) = (p_attrs ->> 'currency')
+      order by s.credit_limit limit 1;
+      if v_limit is not null and v_block is distinct from 'none' and (select coalesce(sum(greatest(x."total" - x."paid_total", 0)), 0) from "better_supabase"."orders" x
+        where (x."customer_id" = nullif(p_attrs ->> 'customerId', '')::uuid or x."party_id" = coalesce(nullif(p_attrs #>> '{party,id}', ''), (select p."id"::text from "better_supabase"."people" p where p."user_id" = nullif(p_attrs ->> 'customerId', '')::uuid and p."tenant_id" = p_tenant and p."merged_into" is null order by p."created_at" limit 1))) and x."tenant_id" = p_tenant and x."currency" = (p_attrs ->> 'currency')
+          and x."status" not in ('cancelled', 'refunded')) + (p_attrs ->> 'total')::bigint > v_limit and not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', p_tenant, 'orders.override_credit'), false)) then
+        if v_block = 'soft' then
+          v_warnings := coalesce(v_warnings, '[]'::jsonb) || jsonb_build_array(jsonb_build_object(
+            'code', 'ORDER_CREDIT_LIMIT_EXCEEDED', 'message', 'the order takes the customer over their credit limit', 'limit', v_limit::text));
+        else
+          raise exception 'the order takes the customer over their credit limit' using errcode = '55000', hint = 'ORDER_CREDIT_LIMIT_EXCEEDED';
+        end if;
+      end if;
+    end;
   end if;
   if (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'order' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end) is not null then
     v_number := (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'order' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end);
@@ -4439,7 +4460,8 @@ begin
   else
     perform "better_supabase".emit_event('order.placed', jsonb_build_object('organizationId', v_order.tenant, 'subjectType', 'order', 'subjectId', v_order.id::text, 'id', v_order.id, 'number', v_order.number, 'customerId', v_order.customer, 'currency', v_order.currency, 'subtotal', (p_attrs ->> 'subtotal'), 'discountTotal', (p_attrs ->> 'discountTotal'), 'shippingTotal', (p_attrs ->> 'shippingTotal'), 'taxTotal', (p_attrs ->> 'taxTotal'), 'total', v_order.total::text, 'units', (select coalesce(sum(l."quantity"), 0)::text from "better_supabase"."order_lines" l where l."order_id" = v_order.id)), 'orders/' || v_order.id::text, (v_order.tenant)::text, null, 'better-supabase/orders');
   end if;
-  return "better_supabase"."order_json"(v_id) || jsonb_build_object('created', true);
+  return "better_supabase"."order_json"(v_id) || jsonb_build_object('created', true)
+    || case when v_warnings is null then '{}'::jsonb else jsonb_build_object('warnings', v_warnings) end;
 end;
 $$;
 revoke execute on function "better_supabase"."order_from_document"(uuid, jsonb, jsonb, uuid) from public, anon, authenticated;
@@ -4641,6 +4663,7 @@ declare
   v_line record;
   v_allocation jsonb;
   v_claims text;
+  v_warnings jsonb;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -4655,6 +4678,24 @@ begin
   if v_order.status::text <> 'draft' then
     raise exception 'only a draft order can be confirmed' using errcode = '55000', hint = 'ORDERS_TRANSITION_INVALID';
   end if;
+  declare
+    v_limit bigint;
+    v_block text;
+  begin
+    select s.credit_limit, s.credit_block into v_limit, v_block from (select p."credit_limit", p."credit_currency", p."credit_block" from "better_supabase"."companies" p where p."id"::text = coalesce((select x."party_id" from "better_supabase"."orders" x where x."id" = v_order.id), (select p."id"::text from "better_supabase"."people" p where p."user_id" = v_order.customer and p."tenant_id" = v_order.tenant and p."merged_into" is null order by p."created_at" limit 1)) and p."tenant_id" = v_order.tenant and p."merged_into" is null union all select p."credit_limit", p."credit_currency", p."credit_block" from "better_supabase"."people" p where p."id"::text = coalesce((select x."party_id" from "better_supabase"."orders" x where x."id" = v_order.id), (select p."id"::text from "better_supabase"."people" p where p."user_id" = v_order.customer and p."tenant_id" = v_order.tenant and p."merged_into" is null order by p."created_at" limit 1)) and p."tenant_id" = v_order.tenant and p."merged_into" is null) s(credit_limit, credit_currency, credit_block)
+    where s.credit_limit is not null and coalesce(s.credit_currency, v_order.currency) = v_order.currency
+    order by s.credit_limit limit 1;
+    if v_limit is not null and v_block is distinct from 'none' and (select coalesce(sum(greatest(x."total" - x."paid_total", 0)), 0) from "better_supabase"."orders" x
+      where (x."customer_id" = v_order.customer or x."party_id" = coalesce((select x."party_id" from "better_supabase"."orders" x where x."id" = v_order.id), (select p."id"::text from "better_supabase"."people" p where p."user_id" = v_order.customer and p."tenant_id" = v_order.tenant and p."merged_into" is null order by p."created_at" limit 1))) and x."tenant_id" = v_order.tenant and x."currency" = v_order.currency and x."id" <> v_order.id
+        and x."status" not in ('cancelled', 'refunded')) + v_order.total > v_limit and not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_order.tenant, 'orders.override_credit'), false)) then
+      if v_block = 'soft' then
+        v_warnings := coalesce(v_warnings, '[]'::jsonb) || jsonb_build_array(jsonb_build_object(
+          'code', 'ORDER_CREDIT_LIMIT_EXCEEDED', 'message', 'the order takes the customer over their credit limit', 'limit', v_limit::text));
+      else
+        raise exception 'the order takes the customer over their credit limit' using errcode = '55000', hint = 'ORDER_CREDIT_LIMIT_EXCEEDED';
+      end if;
+    end if;
+  end;
   perform "better_supabase"."order_transition"(v_order.id, 'confirmed');
   for v_line in
     select x."id" as id, x."variant_id" as variant, x."quantity" as quantity, cv."allow_backorder" as backorder
@@ -4671,7 +4712,8 @@ begin
     where x."id" = v_line.id;
   end loop;
   perform "better_supabase".emit_event('order.placed', jsonb_build_object('organizationId', v_order.tenant, 'subjectType', 'order', 'subjectId', v_order.id::text, 'id', v_order.id, 'number', v_order.number, 'customerId', v_order.customer, 'currency', v_order.currency, 'subtotal', (select z."subtotal"::text from "better_supabase"."orders" z where z."id" = v_order.id), 'discountTotal', (select z."discount_total"::text from "better_supabase"."orders" z where z."id" = v_order.id), 'shippingTotal', (select z."shipping_total"::text from "better_supabase"."orders" z where z."id" = v_order.id), 'taxTotal', v_order.tax_total::text, 'total', v_order.total::text, 'units', (select coalesce(sum(l."quantity"), 0)::text from "better_supabase"."order_lines" l where l."order_id" = v_order.id)), 'orders/' || v_order.id::text, (v_order.tenant)::text, null, 'better-supabase/orders');
-  return "better_supabase"."order_json"(v_order.id);
+  return "better_supabase"."order_json"(v_order.id)
+    || case when v_warnings is null then '{}'::jsonb else jsonb_build_object('warnings', v_warnings) end;
 end;
 $$;
 revoke execute on function "better_supabase"."confirm_draft_order"(uuid, uuid) from public, anon;
