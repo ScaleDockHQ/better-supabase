@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@4 managed
--- @bsb-hash sha256:a7602387000703f353d5a88014615e29ae13f087a0b206d0bad74f3a8f4fd317
+-- @bsb-hash sha256:8f44c12e81a071f81be8956d5c41cebc827742c9b6a5ef5468aebe77328cb97f
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -327,7 +327,7 @@ begin
     if create_invoice.attrs ->> 'direction' is distinct from 'purchase' then
       raise exception 'only a purchase bill refers to a purchase order' using errcode = '22023', hint = 'INVOICE_PURCHASE_ORDER_INVALID';
     end if;
-    raise exception 'purchase orders need the inventory block' using errcode = '22023', hint = 'INVOICE_PURCHASE_ORDER_UNSUPPORTED';
+    raise exception 'purchase orders need the inventory block or the app''s purchase order tables' using errcode = '22023', hint = 'INVOICE_PURCHASE_ORDER_UNSUPPORTED';
   end if;
   if create_invoice.attrs ? 'dimensions' and jsonb_typeof(create_invoice.attrs -> 'dimensions') not in ('object', 'null') then
     raise exception 'dimensions is an object of dimension keys and value codes' using errcode = '22023', hint = 'INVOICE_ATTRS_INVALID';
@@ -422,7 +422,7 @@ begin
     if v_row."direction" is distinct from 'purchase' then
       raise exception 'only a purchase bill refers to a purchase order' using errcode = '22023', hint = 'INVOICE_PURCHASE_ORDER_INVALID';
     end if;
-    raise exception 'purchase orders need the inventory block' using errcode = '22023', hint = 'INVOICE_PURCHASE_ORDER_UNSUPPORTED';
+    raise exception 'purchase orders need the inventory block or the app''s purchase order tables' using errcode = '22023', hint = 'INVOICE_PURCHASE_ORDER_UNSUPPORTED';
   end if;
   if update_invoice.attrs ? 'dimensions' and jsonb_typeof(update_invoice.attrs -> 'dimensions') not in ('object', 'null') then
     raise exception 'dimensions is an object of dimension keys and value codes' using errcode = '22023', hint = 'INVOICE_ATTRS_INVALID';
@@ -10699,7 +10699,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@4 managed
--- @bsb-hash sha256:f69b7559fccda3fc78b057bf529401d970c8388960daf7ee426d0c2446ef7fe5
+-- @bsb-hash sha256:9c084912c3e6c114811befac7a7573aeb7c5689a1857a46f7d21c34515f427b5
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11030,7 +11030,7 @@ begin
     if create_invoice.attrs ->> 'direction' is distinct from 'purchase' then
       raise exception 'only a purchase bill refers to a purchase order' using errcode = '22023', hint = 'INVOICE_PURCHASE_ORDER_INVALID';
     end if;
-    raise exception 'purchase orders need the inventory block' using errcode = '22023', hint = 'INVOICE_PURCHASE_ORDER_UNSUPPORTED';
+    raise exception 'purchase orders need the inventory block or the app''s purchase order tables' using errcode = '22023', hint = 'INVOICE_PURCHASE_ORDER_UNSUPPORTED';
   end if;
   if create_invoice.attrs ? 'dimensions' and jsonb_typeof(create_invoice.attrs -> 'dimensions') not in ('object', 'null') then
     raise exception 'dimensions is an object of dimension keys and value codes' using errcode = '22023', hint = 'INVOICE_ATTRS_INVALID';
@@ -11125,7 +11125,7 @@ begin
     if v_row."direction" is distinct from 'purchase' then
       raise exception 'only a purchase bill refers to a purchase order' using errcode = '22023', hint = 'INVOICE_PURCHASE_ORDER_INVALID';
     end if;
-    raise exception 'purchase orders need the inventory block' using errcode = '22023', hint = 'INVOICE_PURCHASE_ORDER_UNSUPPORTED';
+    raise exception 'purchase orders need the inventory block or the app''s purchase order tables' using errcode = '22023', hint = 'INVOICE_PURCHASE_ORDER_UNSUPPORTED';
   end if;
   if update_invoice.attrs ? 'dimensions' and jsonb_typeof(update_invoice.attrs -> 'dimensions') not in ('object', 'null') then
     raise exception 'dimensions is an object of dimension keys and value codes' using errcode = '22023', hint = 'INVOICE_ATTRS_INVALID';
@@ -15518,7 +15518,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@4 managed
--- @bsb-hash sha256:e5aa8070e4d18f379ce4772c08f71fa0fc21b420eeb4be62dc70f194107b631c
+-- @bsb-hash sha256:758b8b871590938fc5406f1cfdcce5365b91c5701d9eaab6ceea62f893395eee
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -15844,7 +15844,7 @@ begin
     if create_invoice.attrs ->> 'direction' is distinct from 'purchase' then
       raise exception 'only a purchase bill refers to a purchase order' using errcode = '22023', hint = 'INVOICE_PURCHASE_ORDER_INVALID';
     end if;
-    raise exception 'purchase orders need the inventory block' using errcode = '22023', hint = 'INVOICE_PURCHASE_ORDER_UNSUPPORTED';
+    raise exception 'purchase orders need the inventory block or the app''s purchase order tables' using errcode = '22023', hint = 'INVOICE_PURCHASE_ORDER_UNSUPPORTED';
   end if;
   if create_invoice.attrs ? 'dimensions' and jsonb_typeof(create_invoice.attrs -> 'dimensions') not in ('object', 'null') then
     raise exception 'dimensions is an object of dimension keys and value codes' using errcode = '22023', hint = 'INVOICE_ATTRS_INVALID';
@@ -15939,7 +15939,7 @@ begin
     if v_row."direction" is distinct from 'purchase' then
       raise exception 'only a purchase bill refers to a purchase order' using errcode = '22023', hint = 'INVOICE_PURCHASE_ORDER_INVALID';
     end if;
-    raise exception 'purchase orders need the inventory block' using errcode = '22023', hint = 'INVOICE_PURCHASE_ORDER_UNSUPPORTED';
+    raise exception 'purchase orders need the inventory block or the app''s purchase order tables' using errcode = '22023', hint = 'INVOICE_PURCHASE_ORDER_UNSUPPORTED';
   end if;
   if update_invoice.attrs ? 'dimensions' and jsonb_typeof(update_invoice.attrs -> 'dimensions') not in ('object', 'null') then
     raise exception 'dimensions is an object of dimension keys and value codes' using errcode = '22023', hint = 'INVOICE_ATTRS_INVALID';
@@ -20909,7 +20909,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@4 managed
--- @bsb-hash sha256:8bf3adb76483202a4ca5548665d2f527ab091ee8bc0dbaf8f2b5e26a79804ff3
+-- @bsb-hash sha256:b26df54dae5378ae77e9c01f2e3808a0d84d621bb5dc8914ccc924bc93c3bf4d
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -21202,7 +21202,7 @@ begin
     if create_invoice.attrs ->> 'direction' is distinct from 'purchase' then
       raise exception 'only a purchase bill refers to a purchase order' using errcode = '22023', hint = 'INVOICE_PURCHASE_ORDER_INVALID';
     end if;
-    raise exception 'purchase orders need the inventory block' using errcode = '22023', hint = 'INVOICE_PURCHASE_ORDER_UNSUPPORTED';
+    raise exception 'purchase orders need the inventory block or the app''s purchase order tables' using errcode = '22023', hint = 'INVOICE_PURCHASE_ORDER_UNSUPPORTED';
   end if;
   if create_invoice.attrs ? 'dimensions' and jsonb_typeof(create_invoice.attrs -> 'dimensions') not in ('object', 'null') then
     raise exception 'dimensions is an object of dimension keys and value codes' using errcode = '22023', hint = 'INVOICE_ATTRS_INVALID';
@@ -21297,7 +21297,7 @@ begin
     if v_row."direction" is distinct from 'purchase' then
       raise exception 'only a purchase bill refers to a purchase order' using errcode = '22023', hint = 'INVOICE_PURCHASE_ORDER_INVALID';
     end if;
-    raise exception 'purchase orders need the inventory block' using errcode = '22023', hint = 'INVOICE_PURCHASE_ORDER_UNSUPPORTED';
+    raise exception 'purchase orders need the inventory block or the app''s purchase order tables' using errcode = '22023', hint = 'INVOICE_PURCHASE_ORDER_UNSUPPORTED';
   end if;
   if update_invoice.attrs ? 'dimensions' and jsonb_typeof(update_invoice.attrs -> 'dimensions') not in ('object', 'null') then
     raise exception 'dimensions is an object of dimension keys and value codes' using errcode = '22023', hint = 'INVOICE_ATTRS_INVALID';
@@ -25687,7 +25687,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@4 managed
--- @bsb-hash sha256:c8991c3bf69039fc252e29aa22027483e81d635d77ccda4c30f9e26261dcefa1
+-- @bsb-hash sha256:5bd3dc78ec1b180733d92a30eb49a8b26d243d3e94836659e2ebd54f0d246a14
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -26013,7 +26013,7 @@ begin
     if create_invoice.attrs ->> 'direction' is distinct from 'purchase' then
       raise exception 'only a purchase bill refers to a purchase order' using errcode = '22023', hint = 'INVOICE_PURCHASE_ORDER_INVALID';
     end if;
-    raise exception 'purchase orders need the inventory block' using errcode = '22023', hint = 'INVOICE_PURCHASE_ORDER_UNSUPPORTED';
+    raise exception 'purchase orders need the inventory block or the app''s purchase order tables' using errcode = '22023', hint = 'INVOICE_PURCHASE_ORDER_UNSUPPORTED';
   end if;
   if create_invoice.attrs ? 'dimensions' and jsonb_typeof(create_invoice.attrs -> 'dimensions') not in ('object', 'null') then
     raise exception 'dimensions is an object of dimension keys and value codes' using errcode = '22023', hint = 'INVOICE_ATTRS_INVALID';
@@ -26108,7 +26108,7 @@ begin
     if v_row."direction" is distinct from 'purchase' then
       raise exception 'only a purchase bill refers to a purchase order' using errcode = '22023', hint = 'INVOICE_PURCHASE_ORDER_INVALID';
     end if;
-    raise exception 'purchase orders need the inventory block' using errcode = '22023', hint = 'INVOICE_PURCHASE_ORDER_UNSUPPORTED';
+    raise exception 'purchase orders need the inventory block or the app''s purchase order tables' using errcode = '22023', hint = 'INVOICE_PURCHASE_ORDER_UNSUPPORTED';
   end if;
   if update_invoice.attrs ? 'dimensions' and jsonb_typeof(update_invoice.attrs -> 'dimensions') not in ('object', 'null') then
     raise exception 'dimensions is an object of dimension keys and value codes' using errcode = '22023', hint = 'INVOICE_ATTRS_INVALID';

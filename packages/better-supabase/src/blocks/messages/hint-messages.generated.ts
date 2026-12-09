@@ -996,7 +996,7 @@ export const BLOCK_HINT_MESSAGES: Readonly<Record<BlockHint, string>> = {
   "INVOICE_PAYMENT_REFERENCE_REQUIRED": "A party payment needs a reference, such as the bank transaction id.",
   "INVOICE_PAYMENT_REVERSED": "This payment is a reversal or is already reversed.",
   "INVOICE_PURCHASE_ORDER_INVALID": "Only a purchase bill refers to a purchase order.",
-  "INVOICE_PURCHASE_ORDER_UNSUPPORTED": "Purchase orders need the inventory block.",
+  "INVOICE_PURCHASE_ORDER_UNSUPPORTED": "Purchase orders need the inventory block or the app's purchase order tables.",
   "INVOICE_REFUND_TOO_LARGE": "A refund can't exceed what was paid.",
   "JOB_LEASE_LOST": "Job lease lost.",
   "JOB_OPENING_INVALID": "A job needs a title and a status of draft, open or closed.",

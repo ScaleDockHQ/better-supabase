@@ -456,6 +456,49 @@ export default defineConfig({
 });
 ```
 
+Without the inventory block, map the same two tables on the invoices block.
+The block never creates or writes them: `purchaseOrderId` must name a row of
+`purchaseOrders` in the bill's organization, and the match reads the order's
+lines. Map both tables, and give each logical column your column's name:
+
+```ts title="better-supabase.config.ts"
+export default defineConfig({
+  blocks: [
+    {
+      block: "invoices",
+      tables: {
+        purchaseOrders: "public.purchase_orders",
+        purchaseOrderLines: "public.purchase_order_lines",
+      },
+      columns: {
+        purchaseOrders: { id: "id", tenant: "organization_id" },
+        purchaseOrderLines: {
+          order: "purchase_order_id",
+          variant: "variant_id",
+          quantity: "quantity_ordered",
+          received: "quantity_received",
+          unitCost: "unit_cost_cents",
+        },
+      },
+    },
+  ],
+});
+```
+
+| Table                | Column     | Holds                                                            |
+| -------------------- | ---------- | ---------------------------------------------------------------- |
+| `purchaseOrders`     | `id`       | the order id that `purchaseOrderId` names                        |
+| `purchaseOrders`     | `tenant`   | the order's organization                                         |
+| `purchaseOrderLines` | `order`    | the line's order id                                              |
+| `purchaseOrderLines` | `variant`  | the variant a bill line matches on                               |
+| `purchaseOrderLines` | `quantity` | the ordered quantity                                             |
+| `purchaseOrderLines` | `received` | the received quantity                                            |
+| `purchaseOrderLines` | `unitCost` | the unit price in minor units, which the bill is checked against |
+
+With the inventory block installed and keeping purchase orders, map them on
+the inventory block instead; mapping them on both fails. Without either,
+a bill with `purchaseOrderId` fails with `INVOICE_PURCHASE_ORDER_UNSUPPORTED`.
+
 The match compares a bill line with the order lines of the same variant,
 which it reads from the line's product id. When your bill lines keep the
 product and the variant in separate columns of a table of your own, name the
