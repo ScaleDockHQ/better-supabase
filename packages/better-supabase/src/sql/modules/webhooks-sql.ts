@@ -302,6 +302,19 @@ export function guard(
   end if;`;
 }
 
+/**
+ * After an endpoint's lookup into `tenant`: a caller who can't read the
+ * endpoint gets `missing`, the answer for an id that doesn't exist, as the
+ * endpoints' and deliveries' select policies decide (the read permission).
+ */
+export function hidden(n: HookNames, tenant: string, missing: string): string {
+  const member = n.has("endpoints", "tenant") ? n.can(tenant, "read") : "false";
+
+  return `if not (${SERVICE_CALLER}) and not ${member} then
+    ${missing}
+  end if;`;
+}
+
 function endpointTenant(n: HookNames, id: string): string {
   return n.has("endpoints", "tenant")
     ? `select d.${n.col("endpoints", "tenant")}, d.${n.col("endpoints", "enabled")} into v_tenant, v_enabled
@@ -547,6 +560,7 @@ begin
   if not found then
     ${fail("WEBHOOK_ENDPOINT_NOT_FOUND", "Webhook endpoint not found", "P0002")}
   end if;
+  ${hidden(n, "v_tenant", fail("WEBHOOK_ENDPOINT_NOT_FOUND", "Webhook endpoint not found", "P0002"))}
   ${guard(n, "v_tenant", "manage")}
   if not v_enabled then
     ${fail("WEBHOOK_ENDPOINT_DISABLED", "Webhook endpoint is disabled", "55000")}
@@ -870,6 +884,7 @@ begin
     ${fail("WEBHOOK_DELIVERY_NOT_FOUND", "Webhook delivery not found", "P0002")}
   end if;
   ${endpointTenant(n, "v_endpoint")}
+  ${hidden(n, "v_tenant", fail("WEBHOOK_DELIVERY_NOT_FOUND", "Webhook delivery not found", "P0002"))}
   ${guard(n, "v_tenant", "manage")}
   if v_status in (${n.status("pending")}, ${n.status("delivering")}) then
     ${conflict("WEBHOOK_DELIVERY_IN_PROGRESS", "The delivery is still in progress")}
@@ -928,7 +943,7 @@ begin
     return null;
   end if;
   ${endpointTenant(n, "v_endpoint")}
-  ${guard(n, "v_tenant", "read")}
+  ${hidden(n, "v_tenant", "return null;")}
   return (
     select jsonb_build_object(${fields.join(", ")})
     from ${n.table("deliveries")} v where v.${v("id")} = get_webhook_delivery.delivery
@@ -1054,6 +1069,7 @@ begin
   if not found then
     ${fail("WEBHOOK_ENDPOINT_NOT_FOUND", "Webhook endpoint not found", "P0002")}
   end if;
+  ${hidden(n, "v_tenant", fail("WEBHOOK_ENDPOINT_NOT_FOUND", "Webhook endpoint not found", "P0002"))}
   ${guard(n, "v_tenant", "manage")}
   if length(v_secret) < 16 then
     ${fail("WEBHOOK_SECRET_TOO_SHORT", "A webhook secret needs at least 16 characters", "22023")}

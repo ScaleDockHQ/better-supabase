@@ -6,6 +6,7 @@ import {
   listBody,
   listDeclare,
 } from "../list-template.ts";
+import { recordGuard } from "../record-guard.ts";
 import { fail, SERVICE_CALLER, userGrant } from "../shared.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
@@ -19,6 +20,7 @@ export function legalEntityFunctions(ctx: BlockSqlContext): string {
   const idType = ctx.idType;
   const permissions = moduleOperations("legal-entities");
   const manage = ctx.permission("manage", permissions.manage);
+  const read = ctx.permission("read", permissions.read);
   const own = ctx.of("settings");
   const org = own.table("organization");
   const o = (column: string): string => own.col("organization", column);
@@ -39,6 +41,19 @@ export function legalEntityFunctions(ctx: BlockSqlContext): string {
     "legal entity not found",
     "P0002",
   );
+
+  // A caller who can't read the legal entity (the entities read policy) gets
+  // the missing answer; a reader without manage gets the forbidden one.
+  const guard = (tenant: string): string =>
+    recordGuard({
+      scope: ctx.scope,
+      tenant,
+      read,
+      write: manage,
+      missing,
+      forbidden,
+      service: SERVICE_CALLER,
+    });
 
   const lock = (tenant: string): string =>
     `perform pg_advisory_xact_lock(hashtextextended('legal_entities:' || ${tenant}::text, 0));`;
@@ -187,9 +202,7 @@ begin
   if not found then
     ${missing}
   end if;
-  if not ${allowed(`v_old.${e("tenant")}`)} then
-    ${forbidden}
-  end if;
+  ${guard(`v_old.${e("tenant")}`)}
   if update_legal_entity.patch is null or jsonb_typeof(update_legal_entity.patch) <> 'object' then
     ${invalid("patch must be an object")}
   end if;
@@ -242,9 +255,7 @@ begin
   if not found then
     ${missing}
   end if;
-  if not ${allowed(`v_row.${e("tenant")}`)} then
-    ${forbidden}
-  end if;
+  ${guard(`v_row.${e("tenant")}`)}
   ${lock(`v_row.${e("tenant")}`)}
   if v_row.${e("archivedAt")} is not null then
     ${fail("LEGAL_ENTITY_ARCHIVED", "an archived legal entity can't be the default", "22023")}
@@ -276,9 +287,7 @@ begin
   if not found then
     ${missing}
   end if;
-  if not ${allowed(`v_row.${e("tenant")}`)} then
-    ${forbidden}
-  end if;
+  ${guard(`v_row.${e("tenant")}`)}
   ${lock(`v_row.${e("tenant")}`)}
   if coalesce(set_legal_entity_archived.archived, true) and v_row.${e("isDefault")} then
     ${fail("LEGAL_ENTITY_DEFAULT", "make another legal entity the default before archiving this one", "22023")}
@@ -394,9 +403,7 @@ begin
   if v_tenant is null then
     ${missing}
   end if;
-  if not ${allowed("v_tenant")} then
-    ${forbidden}
-  end if;
+  ${guard("v_tenant")}
   insert into ${settings} (${s("tenant")}, ${s("entity")}, ${s("key")}, ${s("value")})
   values (v_tenant, set_legal_entity_setting.legal_entity_id, set_legal_entity_setting.key, coalesce(set_legal_entity_setting.value -> 'value', 'null'::jsonb))
   on conflict (${s("entity")}, ${s("key")}) do update
@@ -421,9 +428,7 @@ begin
   if v_tenant is null then
     ${missing}
   end if;
-  if not ${allowed("v_tenant")} then
-    ${forbidden}
-  end if;
+  ${guard("v_tenant")}
   delete from ${settings} s
     where s.${s("entity")} = reset_legal_entity_setting.legal_entity_id and s.${s("key")} = reset_legal_entity_setting.key;
   return found;

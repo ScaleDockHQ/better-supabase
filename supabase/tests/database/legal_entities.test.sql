@@ -189,7 +189,7 @@ select is(
 );
 select throws_ok(
   format($$select better_supabase.update_legal_entity(%L, '{"name": "Hijacked"}')$$, (select id from ids where name = 'de')),
-  '42501', null, 'the Globex owner cannot change an Acme legal entity'
+  'P0002', null, 'the Globex owner cannot change an Acme legal entity, which answers as missing'
 );
 select throws_ok(
   format($$select better_supabase.legal_entity_of('00000000-0000-4000-8000-000000000002', %L)$$, (select id from ids where name = 'de')),

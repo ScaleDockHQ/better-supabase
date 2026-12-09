@@ -484,7 +484,7 @@ begin
     ${fail("SAVED_VIEW_RANK_INVALID", "not a rank key", "22023")}
   end if;
   select * into v_row from ${views} where ${id} = rank_view.view_id;
-  if not found then
+  if not found or not ${maySee("v_row")} then
     ${fail("SAVED_VIEW_NOT_FOUND", "saved view not found", "P0002")}
   end if;
   if not ${mayEdit("v_row")} then
@@ -507,7 +507,7 @@ declare
   v_row ${views};
 begin
   select * into v_row from ${views} where ${id} = set_default_view.view_id for update;
-  if not found then
+  if not found or not ${maySee("v_row")} then
     ${fail("SAVED_VIEW_NOT_FOUND", "saved view not found", "P0002")}
   end if;
   if not ${mayEdit("v_row")} then
@@ -537,7 +537,7 @@ declare
   v_row ${views};
 begin
   select * into v_row from ${views} where ${id} = delete_view.view_id;
-  if not found then
+  if not found or not ${maySee("v_row")} then
     ${fail("SAVED_VIEW_NOT_FOUND", "saved view not found", "P0002")}
   end if;
   if not ${mayEdit("v_row")} then

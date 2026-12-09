@@ -118,9 +118,10 @@ describe.skipIf(!live)("access requests", () => {
       expect(granted.expiresAt).toBeDefined();
       expect(await roleOf(requester.id)).toBe("admin");
 
+      // The viewer can't read the request, so it answers as missing.
       await s.asRole(viewer);
       expect(await access.end(request.id).then(hint)).toBe(
-        "ACCESS_REQUEST_FORBIDDEN",
+        "ACCESS_REQUEST_NOT_FOUND",
       );
       expect(await access.list({ organizationId: tenant }).orThrow()).toEqual(
         [],

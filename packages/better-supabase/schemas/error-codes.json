@@ -4093,6 +4093,10 @@
     "message": "this field has no option set binding"
   },
   {
+    "code": "OPTION_SET_FORBIDDEN",
+    "message": "not allowed to manage option sets"
+  },
+  {
     "code": "OPTION_SET_ITEM_IN_USE",
     "message": "records use this item; pass a replacement"
   },

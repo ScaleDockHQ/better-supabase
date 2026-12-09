@@ -195,10 +195,11 @@ describe.skipIf(!live)("versions", () => {
       expect(
         await versions.delete(second.id).then((r) => !r.ok && r.error.hint),
       ).toBe("VERSION_FORBIDDEN");
+      // Another organization's version answers as if it didn't exist.
       await s.as(stranger);
       expect(
         await versions.get(first.id).then((r) => !r.ok && r.error.hint),
-      ).toBe("VERSION_FORBIDDEN");
+      ).toBe("VERSION_NOT_FOUND");
 
       await s.as(member);
 

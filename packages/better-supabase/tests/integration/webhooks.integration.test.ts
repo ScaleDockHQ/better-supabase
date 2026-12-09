@@ -215,7 +215,7 @@ describe.skipIf(!live)("webhooks", () => {
         await s.hint("select better_supabase.dispatch_webhook($1, 'x', '{}')", [
           billing,
         ]),
-      ).toBe("WEBHOOK_FORBIDDEN");
+      ).toBe("WEBHOOK_ENDPOINT_NOT_FOUND");
       expect(
         await s.hint("select better_supabase.webhook_secrets($1)", [billing]),
       ).toBe("42501");
@@ -697,18 +697,19 @@ describe.skipIf(!live)("webhooks", () => {
         ]),
       ).toBe("WEBHOOK_ENDPOINT_INVALID");
 
+      // A member can't read the endpoint, so it answers as missing.
       await s.as("member");
       expect(
         await s.hint("select better_supabase.update_webhook_endpoint($1, $2)", [
           created.id,
           { name: "Mine" },
         ]),
-      ).toBe("WEBHOOK_FORBIDDEN");
+      ).toBe("WEBHOOK_ENDPOINT_NOT_FOUND");
       expect(
         await s.hint("select better_supabase.delete_webhook_endpoint($1)", [
           created.id,
         ]),
-      ).toBe("WEBHOOK_FORBIDDEN");
+      ).toBe("WEBHOOK_ENDPOINT_NOT_FOUND");
 
       await s.as("owner");
       await webhooks.deleteEndpoint(created.id).orThrow();

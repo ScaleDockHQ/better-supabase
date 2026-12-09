@@ -102,15 +102,15 @@ select set_config(
 
 select throws_ok(
   $$select better_supabase.update_field_value((select id from acme_value), 'stolen')$$,
-  '42501',
+  'P0002',
   null,
-  'a stranger cannot update the value'
+  'a stranger cannot update the value, which answers as missing'
 );
 select throws_ok(
   $$select better_supabase.delete_field_value((select id from acme_value))$$,
-  '42501',
+  'P0002',
   null,
-  'a stranger cannot delete the value'
+  'a stranger cannot delete the value, which answers as missing'
 );
 
 select set_config(

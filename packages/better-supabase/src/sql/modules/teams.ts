@@ -17,6 +17,7 @@ import {
   searchPattern,
 } from "../list-template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { recordGuard } from "../record-guard.ts";
 import {
   extraFieldsArg,
   extraFieldsJson,
@@ -264,6 +265,7 @@ ${getFunction({
   rowJson: listRow("x"),
   allowed: (tenant) => `(${service(ctx)} or ${ctx.scope.can(tenant, read)})`,
   forbidden: fail("TEAM_FORBIDDEN", "not allowed to read teams"),
+  hide: true,
   grant: userGrant(`${fn("get_team")}(${idType})`),
 })}
 `;
@@ -409,6 +411,7 @@ begin
   if not found then
     ${fail("TEAM_NOT_FOUND", "team not found", "P0002")}
   end if;
+  ${hiddenTeam(ctx)}
   if not (${service(ctx)} or ${ctx.scope.can("v_tenant", update)}) then
     ${fail("TEAM_FORBIDDEN", "not allowed to manage teams")}
   end if;
@@ -449,6 +452,7 @@ begin
   if not found then
     ${fail("TEAM_NOT_FOUND", "team not found", "P0002")}
   end if;
+  ${hiddenTeam(ctx)}
   if not (${service(ctx)} or ${ctx.scope.can("v_tenant", update)}) then
     ${fail("TEAM_FORBIDDEN", "not allowed to manage teams")}
   end if;
@@ -474,6 +478,7 @@ begin
   if not found then
     ${fail("TEAM_NOT_FOUND", "team not found", "P0002")}
   end if;
+  ${hiddenTeam(ctx)}
   if not (${service(ctx)} or ${ctx.scope.can("v_tenant", update)}) then
     ${fail("TEAM_FORBIDDEN", "not allowed to manage teams")}
   end if;
@@ -500,6 +505,7 @@ begin
   if not found then
     ${fail("TEAM_NOT_FOUND", "team not found", "P0002")}
   end if;
+  ${hiddenTeam(ctx)}
   if not (${service(ctx)} or ${ctx.scope.can("v_tenant", remove)}) then
     ${fail("TEAM_FORBIDDEN", "not allowed to manage teams")}
   end if;
@@ -550,6 +556,7 @@ begin
   if not found then
     ${fail("TEAM_NOT_FOUND", "team not found", "P0002")}
   end if;
+  ${hiddenTeam(ctx)}
   if not (${service(ctx)} or ${ctx.scope.can("v_tenant", membersKey)}) then
     ${fail("TEAM_FORBIDDEN", "not allowed to manage teams")}
   end if;
@@ -576,6 +583,7 @@ begin
   if not found then
     ${fail("TEAM_NOT_FOUND", "team not found", "P0002")}
   end if;
+  ${hiddenTeam(ctx)}
   if not (${service(ctx)} or ${ctx.scope.can("v_tenant", membersKey)}) then
     ${fail("TEAM_FORBIDDEN", "not allowed to manage teams")}
   end if;
@@ -679,6 +687,7 @@ function employeeMemberFunctions(
   if not found then
     ${fail("TEAM_NOT_FOUND", "team not found", "P0002")}
   end if;
+  ${hiddenTeam(ctx)}
   if not (${service(ctx)} or ${ctx.scope.can("v_tenant", membersKey)}) then
     ${fail("TEAM_FORBIDDEN", "not allowed to manage teams")}
   end if;
@@ -833,6 +842,21 @@ where y.${m("employee")} is null and x.${e("tenant")} = y.${m("tenant")} and x.$
 
 function service(ctx: BlockSqlContext): string {
   return ctx.installed("permissions") ? SERVICE_CALLER : "false";
+}
+
+/**
+ * After a team lookup into `v_tenant`: a caller who can't read the team's
+ * organization gets the missing answer, as the `teams_read` policy decides.
+ */
+function hiddenTeam(ctx: BlockSqlContext): string {
+  return recordGuard({
+    scope: ctx.scope,
+    tenant: "v_tenant",
+    read: ctx.permission("read", OPERATIONS["teams.read"]),
+    missing: fail("TEAM_NOT_FOUND", "team not found", "P0002"),
+    forbidden: fail("TEAM_FORBIDDEN", "not allowed to manage teams"),
+    service: service(ctx),
+  });
 }
 
 function membershipFk(

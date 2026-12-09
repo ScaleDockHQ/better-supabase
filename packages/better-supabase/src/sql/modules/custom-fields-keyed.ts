@@ -21,6 +21,7 @@ import {
   subjectReadable,
   subjectsOption,
 } from "../subjects.ts";
+import { hideValue } from "./custom-fields-guard.ts";
 
 /** The value column each field type is stored in, when the table maps it. */
 const VALUE_COLUMNS: Readonly<Record<string, readonly CustomFieldType[]>> = {
@@ -500,6 +501,21 @@ export function keyedFields(
     ? ` and coalesce(${ctx.of("subjects").fn("can_subject")}(get_field_values.subject_type, get_field_values.subject_id, 'read'), false)`
     : "";
 
+  // The same check for a value loaded by id into v_type and v_subject.
+  const seen = (tenant: string): string =>
+    fieldReadGate("v_type", recordSubjects, all, {
+      record: `(${subjectReadable(ctx, all ? subjects : recordSubjects, {
+        type: "v_type",
+        id: "v_subject",
+        tenant,
+      })})${
+        ctx.installed("subjects")
+          ? ` and coalesce(${ctx.of("subjects").fn("can_subject")}(v_type, v_subject, 'read'), false)`
+          : ""
+      }`,
+      tenant: allowed("read", "v_type", tenant),
+    });
+
   const readable = `(auth.role() = 'service_role' or ${fieldReadGate(
     "get_field_values.subject_type",
     recordSubjects,
@@ -626,6 +642,7 @@ begin
   if not found then
     ${fail("CUSTOM_FIELD_VALUE_NOT_FOUND", "field value not found", "P0002")}
   end if;
+  ${hideValue(ctx, "v_tenant", seen, fail("CUSTOM_FIELD_VALUE_NOT_FOUND", "field value not found", "P0002"))}
   if not (auth.role() = 'service_role' or (${allowed("manage", "v_type", "v_tenant")} and ${check("v_type", "v_subject", "v_tenant")})) then
     ${fail("CUSTOM_FIELD_FORBIDDEN", "not allowed to delete this field value")}
   end if;
