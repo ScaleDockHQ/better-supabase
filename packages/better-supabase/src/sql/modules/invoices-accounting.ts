@@ -181,7 +181,7 @@ export function invoiceAccountingSources(
     'memo', 'Payment of ' || coalesce(inv.${i("identifier")}, inv.${i("title")}), 'memoKey', 'accounting.invoice_payment', 'memoParams', jsonb_build_object('invoice', coalesce(inv.${i("identifier")}, inv.${i("title")})),
     'lines', jsonb_build_array(
       jsonb_build_object('role', 'bank', ${purchase ? `case when ${direction("inv")} then 'credit' else 'debit' end` : "'debit'"}, p.amount::text),
-      jsonb_strip_nulls(jsonb_build_object('role', ${purchase ? `case when ${direction("inv")} then 'payable' else 'receivable' end` : "'receivable'"}, ${purchase ? `case when ${direction("inv")} then 'debit' else 'credit' end` : "'credit'"}, p.amount::text, 'partyId', ${party("inv")})))
+      jsonb_strip_nulls(jsonb_build_object('role', ${purchase ? `case when ${direction("inv")} then 'payable' else 'receivable' end` : "'receivable'"}, ${purchase ? `case when ${direction("inv")} then 'debit' else 'credit' end` : "'credit'"}, p.amount::text, 'partyId', ${party("inv")}, 'settles', jsonb_build_object('sourceType', 'invoice', 'sourceId', inv.${i("id")}::text))))
   )
   from ${ledger.table("transactions")} y
   join ${invoices} inv on inv.${i("id")} = (y.${tx("metadata")} ->> 'invoiceId')::uuid

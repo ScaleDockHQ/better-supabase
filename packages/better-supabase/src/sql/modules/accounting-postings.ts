@@ -115,6 +115,9 @@ declare
   v_amount bigint;
   v_functional bigint;
   v_rate numeric;
+  v_snapshot numeric;
+  v_settles boolean := false;
+  v_fx uuid;
   v_currency text;
   v_account uuid;
   v_tax ${taxes}%rowtype;
@@ -215,6 +218,23 @@ begin
     v_functional := v_amount;
     if v_currency <> v_settings.${s("functionalCurrency")} then
       v_rate := ${fn("accounting_fx_rate")}(v_tenant, v_currency, v_settings.${s("functionalCurrency")}, v_date);
+      -- A line that settles another document's open balance (a payment on an
+      -- invoice) is carried at the rate snapshot the entry of that document
+      -- stored when it was issued; the cash side stays at today's rate, and the
+      -- difference goes to fx_gain or fx_loss below.
+      v_snapshot := null;
+      if jsonb_typeof(v_line.value -> 'settles') = 'object' then
+        select z.${l("fxRate")} into v_snapshot from ${lines} z
+        join ${entries} n on n.${e("id")} = z.${l("entry")}
+        where n.${e("tenant")} = v_tenant and n.${e("sourceType")} = v_line.value -> 'settles' ->> 'sourceType'
+          and n.${e("sourceId")} = v_line.value -> 'settles' ->> 'sourceId' and n.${e("status")} = 'posted'
+          and z.${l("account")} = v_account and z.${l("currency")} = v_currency and z.${l("fxRate")} is not null
+        order by n.${e("entryDate")}, z.${l("position")} limit 1;
+        if v_snapshot is not null then
+          v_rate := v_snapshot;
+          v_settles := true;
+        end if;
+      end if;
       v_functional := round(v_amount * v_rate)::bigint;
       continue when v_functional = 0;
     end if;
@@ -231,9 +251,27 @@ begin
   if coalesce(array_length(v_accounts, 1), 0) < 2 then
     return null;
   end if;
+  select coalesce(sum(u), 0) into v_diff from unnest(v_functionals) u;
+  -- A settlement books what the exchange rate moved since the document was
+  -- issued as a realized gain (a credit) or loss (a debit).
+  if v_settles and v_diff <> 0 then
+    ${role("case when v_diff > 0 then 'fx_gain' else 'fx_loss' end").replace("v_account", "v_fx")};
+    if v_fx is null then
+      ${fail("ACCOUNTING_FX_ACCOUNT_MISSING", "no account plays the fx_gain or fx_loss role an exchange difference needs", "P0002")}
+    end if;
+    v_accounts := v_accounts || v_fx;
+    v_functionals := v_functionals || (-v_diff);
+    v_amounts := v_amounts || (-v_diff);
+    v_currencies := v_currencies || v_settings.${s("functionalCurrency")}::text;
+    v_rates := v_rates || null::numeric;
+    v_taxes := v_taxes || null::uuid;
+    v_parties := v_parties || null::uuid;
+    v_dimensions := v_dimensions || '{}'::jsonb;
+    v_descriptions := v_descriptions || 'Realized exchange difference'::text;
+    v_diff := 0;
+  end if;
   -- Converting each line rounds on its own; the difference goes to the
   -- largest line on the side that is short.
-  select coalesce(sum(u), 0) into v_diff from unnest(v_functionals) u;
   if v_diff <> 0 then
     select q.n into v_largest from unnest(v_functionals) with ordinality q(amount, n)
     where sign(q.amount) = -sign(v_diff) order by abs(q.amount) desc limit 1;

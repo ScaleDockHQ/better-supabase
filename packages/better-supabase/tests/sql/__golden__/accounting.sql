@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:04ded8a2c1ef1e633e957bc5058ce5051dcd37cd5b66daf8a068713caa5ac2ff
+-- @bsb-hash sha256:8aa87ecc0693e009b852ec013ceb26964b90f258cbbc9d040cf3200507b8eead
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1916,6 +1916,9 @@ declare
   v_amount bigint;
   v_functional bigint;
   v_rate numeric;
+  v_snapshot numeric;
+  v_settles boolean := false;
+  v_fx uuid;
   v_currency text;
   v_account uuid;
   v_tax "better_supabase"."tax_codes"%rowtype;
@@ -2018,6 +2021,23 @@ begin
     v_functional := v_amount;
     if v_currency <> v_settings."functional_currency" then
       v_rate := "better_supabase"."accounting_fx_rate"(v_tenant, v_currency, v_settings."functional_currency", v_date);
+      -- A line that settles another document's open balance (a payment on an
+      -- invoice) is carried at the rate snapshot the entry of that document
+      -- stored when it was issued; the cash side stays at today's rate, and the
+      -- difference goes to fx_gain or fx_loss below.
+      v_snapshot := null;
+      if jsonb_typeof(v_line.value -> 'settles') = 'object' then
+        select z."fx_rate" into v_snapshot from "better_supabase"."accounting_entry_lines" z
+        join "better_supabase"."accounting_entries" n on n."id" = z."entry_id"
+        where n."tenant_id" = v_tenant and n."source_type" = v_line.value -> 'settles' ->> 'sourceType'
+          and n."source_id" = v_line.value -> 'settles' ->> 'sourceId' and n."status" = 'posted'
+          and z."account_id" = v_account and z."currency" = v_currency and z."fx_rate" is not null
+        order by n."entry_date", z."position" limit 1;
+        if v_snapshot is not null then
+          v_rate := v_snapshot;
+          v_settles := true;
+        end if;
+      end if;
       v_functional := round(v_amount * v_rate)::bigint;
       continue when v_functional = 0;
     end if;
@@ -2034,9 +2054,28 @@ begin
   if coalesce(array_length(v_accounts, 1), 0) < 2 then
     return null;
   end if;
+  select coalesce(sum(u), 0) into v_diff from unnest(v_functionals) u;
+  -- A settlement books what the exchange rate moved since the document was
+  -- issued as a realized gain (a credit) or loss (a debit).
+  if v_settles and v_diff <> 0 then
+    select y."id" into v_fx from "better_supabase"."accounting_account_roles" z join "better_supabase"."accounting_accounts" y on y."id" = z."account_id"
+      where z."tenant_id" = v_tenant and z."role" = case when v_diff > 0 then 'fx_gain' else 'fx_loss' end and y."archived_at" is null;
+    if v_fx is null then
+      raise exception 'no account plays the fx_gain or fx_loss role an exchange difference needs' using errcode = 'P0002', hint = 'ACCOUNTING_FX_ACCOUNT_MISSING';
+    end if;
+    v_accounts := v_accounts || v_fx;
+    v_functionals := v_functionals || (-v_diff);
+    v_amounts := v_amounts || (-v_diff);
+    v_currencies := v_currencies || v_settings."functional_currency"::text;
+    v_rates := v_rates || null::numeric;
+    v_taxes := v_taxes || null::uuid;
+    v_parties := v_parties || null::uuid;
+    v_dimensions := v_dimensions || '{}'::jsonb;
+    v_descriptions := v_descriptions || 'Realized exchange difference'::text;
+    v_diff := 0;
+  end if;
   -- Converting each line rounds on its own; the difference goes to the
   -- largest line on the side that is short.
-  select coalesce(sum(u), 0) into v_diff from unnest(v_functionals) u;
   if v_diff <> 0 then
     select q.n into v_largest from unnest(v_functionals) with ordinality q(amount, n)
     where sign(q.amount) = -sign(v_diff) order by abs(q.amount) desc limit 1;
@@ -3482,6 +3521,222 @@ $$;
 revoke execute on function "better_supabase"."accounting_budget_vs_actual"(uuid, integer) from public, anon;
 grant execute on function "better_supabase"."accounting_budget_vs_actual"(uuid, integer) to authenticated, service_role;
 
+-- Stores a batch of exchange rates, such as one day of a rate provider's feed:
+-- a jsonb array of { base, quote, onDate, rate }. A rate already stored for the
+-- pair and date stays, so a rate set by hand wins over the feed. Returns how
+-- many rates were new.
+create or replace function "better_supabase"."set_accounting_fx_rates"(tenant uuid, rates jsonb)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_item jsonb;
+  v_base text;
+  v_quote text;
+  v_count integer := 0;
+  v_added integer;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', set_accounting_fx_rates.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage exchange rates' using errcode = '42501', hint = 'ACCOUNTING_FX_RATE_FORBIDDEN';
+  end if;
+  if jsonb_typeof(set_accounting_fx_rates.rates) is distinct from 'array' then
+    raise exception 'rates is an array of base, quote, onDate and rate' using errcode = '22023', hint = 'ACCOUNTING_FX_RATE_INVALID';
+  end if;
+  for v_item in select q.value from jsonb_array_elements(set_accounting_fx_rates.rates) q loop
+    v_base := upper(trim(v_item ->> 'base'));
+    v_quote := upper(trim(v_item ->> 'quote'));
+    if coalesce(v_base, '') !~ '^[A-Z]{3}$' or coalesce(v_quote, '') !~ '^[A-Z]{3}$' or v_base = v_quote
+      or coalesce(v_item ->> 'onDate', '') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+      or coalesce(v_item ->> 'rate', '') !~ '^[0-9]+(\.[0-9]+)?$' or (v_item ->> 'rate')::numeric <= 0 then
+      raise exception 'a rate needs two different ISO 4217 codes, a date and a positive decimal rate' using errcode = '22023', hint = 'ACCOUNTING_FX_RATE_INVALID';
+    end if;
+    insert into "better_supabase"."accounting_fx_rates" ("tenant_id", "base", "quote", "on_date", "rate")
+    values (set_accounting_fx_rates.tenant, v_base, v_quote, (v_item ->> 'onDate')::date, (v_item ->> 'rate')::numeric)
+    on conflict ("tenant_id", "base", "quote", "on_date") do nothing;
+    get diagnostics v_added = row_count;
+    v_count := v_count + v_added;
+  end loop;
+  return v_count;
+end;
+$$;
+revoke execute on function "better_supabase"."set_accounting_fx_rates"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."set_accounting_fx_rates"(uuid, jsonb) to authenticated, service_role;
+
+-- The organizations the rate feed fills: every one with accounting set up and
+-- its functional currency. Service role only: the scheduled fetch reads it.
+create or replace function "better_supabase"."list_accounting_fx_targets"()
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('organizationId', y."tenant_id", 'functionalCurrency', y."functional_currency")
+    order by y."tenant_id"), '[]'::jsonb)
+  from "better_supabase"."accounting_settings" y
+$$;
+revoke execute on function "better_supabase"."list_accounting_fx_targets"() from public, anon, authenticated;
+grant execute on function "better_supabase"."list_accounting_fx_targets"() to service_role;
+
+-- Revalues the open foreign currency balances at the rate on as_of: for each
+-- receivable, payable, bank and other reconcilable account and currency, the
+-- books hold the functional amount the lines were booked at, and the
+-- adjustment brings it to the balance in the currency at the closing rate. One
+-- entry in the first general journal, dated as_of, posts the adjustments
+-- against the fx_gain and fx_loss accounts, and a reversal posts on
+-- reverse_on (default the first day after the period that holds as_of), so the
+-- next period starts at the booked rates and a payment settles at its own.
+-- Revaluing a date twice returns the first entry. Returns the entry, its
+-- reversal and one row per account and currency; entry_id is null when
+-- nothing needs adjusting.
+create or replace function "better_supabase"."revalue_accounting_currencies"(tenant uuid, as_of date, reverse_on date default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_settings "better_supabase"."accounting_settings"%rowtype;
+  v_period "better_supabase"."accounting_periods"%rowtype;
+  v_journal uuid;
+  v_account uuid;
+  v_entry "better_supabase"."accounting_entries"%rowtype;
+  v_reversal "better_supabase"."accounting_entries"%rowtype;
+  v_reverse_on date := revalue_accounting_currencies.reverse_on;
+  v_row record;
+  v_rate numeric;
+  v_target bigint;
+  v_adjustment bigint;
+  v_gain bigint := 0;
+  v_loss bigint := 0;
+  v_position smallint := 0;
+  v_adjustments jsonb := '[]'::jsonb;
+  v_lines integer := 0;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', revalue_accounting_currencies.tenant, 'accounting.post'), false)) then
+    raise exception 'not allowed to post accounting entries' using errcode = '42501', hint = 'ACCOUNTING_ENTRY_FORBIDDEN';
+  end if;
+  select * into v_settings from "better_supabase"."accounting_settings" y where y."tenant_id" = revalue_accounting_currencies.tenant;
+  if not found then
+    raise exception 'accounting isn''t set up for this organization; call setup_accounting first' using errcode = 'P0002', hint = 'ACCOUNTING_SETTING_NOT_FOUND';
+  end if;
+  if revalue_accounting_currencies.as_of is null then
+    raise exception 'a revaluation needs the date to revalue at' using errcode = '22023', hint = 'ACCOUNTING_FX_REVALUATION_INVALID';
+  end if;
+  select * into v_period from "better_supabase"."accounting_periods" y
+  where y."tenant_id" = revalue_accounting_currencies.tenant
+    and revalue_accounting_currencies.as_of between y."starts_on" and y."ends_on";
+  if not found then
+    raise exception 'no period covers the date; open its fiscal year first' using errcode = 'P0002', hint = 'ACCOUNTING_PERIOD_NOT_FOUND';
+  end if;
+  v_reverse_on := coalesce(v_reverse_on, v_period."ends_on" + 1);
+  if v_reverse_on <= revalue_accounting_currencies.as_of then
+    raise exception 'the reversal date must be after the revaluation date' using errcode = '22023', hint = 'ACCOUNTING_FX_REVALUATION_INVALID';
+  end if;
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(
+    'accounting-fx-revaluation:' || revalue_accounting_currencies.tenant::text || ':' || revalue_accounting_currencies.as_of::text, 0));
+  select * into v_entry from "better_supabase"."accounting_entries" y
+  where y."tenant_id" = revalue_accounting_currencies.tenant and y."source_type" = 'fx_revaluation'
+    and y."source_id" = revalue_accounting_currencies.as_of::text and y."reverses_id" is null;
+  if found then
+    select * into v_reversal from "better_supabase"."accounting_entries" y where y."reverses_id" = v_entry."id";
+    return jsonb_build_object('organizationId', revalue_accounting_currencies.tenant, 'asOf', revalue_accounting_currencies.as_of,
+      'reverseOn', v_reversal."entry_date", 'entryId', v_entry."id", 'reversalId', v_reversal."id", 'created', false,
+      'adjustments', coalesce((select jsonb_agg(jsonb_build_object('accountId', z."account_id", 'currency', z."currency",
+        'rate', z."fx_rate"::text, 'adjustment', (z."debit" - z."credit")::text) order by z."position")
+        from "better_supabase"."accounting_entry_lines" z where z."entry_id" = v_entry."id" and z."fx_rate" is not null), '[]'::jsonb));
+  end if;
+  select y."id" into v_journal from "better_supabase"."accounting_journals" y
+  where y."tenant_id" = revalue_accounting_currencies.tenant and y."type" = 'general'
+  order by y."code" limit 1;
+  if v_journal is null then
+    raise exception 'a revaluation needs a general journal' using errcode = 'P0002', hint = 'ACCOUNTING_JOURNAL_NOT_FOUND';
+  end if;
+  for v_row in
+    select z."account_id" as account, z."currency" as currency, w."code" as code, w."normal_side" as normal_side,
+      sum(z."amount_currency") as balance, sum(z."debit") - sum(z."credit") as booked
+    from "better_supabase"."accounting_entry_lines" z
+    join "better_supabase"."accounting_entries" n on n."id" = z."entry_id"
+    join "better_supabase"."accounting_accounts" w on w."id" = z."account_id"
+    where n."tenant_id" = revalue_accounting_currencies.tenant and n."status" in ('posted', 'reversed')
+      and n."entry_date" <= revalue_accounting_currencies.as_of
+      and z."currency" <> v_settings."functional_currency"
+      and (w."reconcilable" or exists (
+        select 1 from "better_supabase"."accounting_account_roles" q where q."account_id" = w."id" and q."role" in ('receivable', 'payable', 'bank')))
+    group by z."account_id", z."currency", w."code", w."normal_side"
+    order by w."code", z."currency"
+  loop
+    v_rate := "better_supabase"."accounting_fx_rate"(revalue_accounting_currencies.tenant, v_row.currency, v_settings."functional_currency", revalue_accounting_currencies.as_of);
+    v_target := round(v_row.balance * v_rate)::bigint;
+    v_adjustment := v_target - v_row.booked;
+    continue when v_adjustment = 0;
+    if v_lines = 0 then
+      insert into "better_supabase"."accounting_entries" ("tenant_id", "journal_id", "entry_date", "source_type", "source_id", "memo", "created_by")
+      values (revalue_accounting_currencies.tenant, v_journal, revalue_accounting_currencies.as_of, 'fx_revaluation',
+        revalue_accounting_currencies.as_of::text, 'Unrealized exchange differences at ' || revalue_accounting_currencies.as_of::text, auth.uid())
+      returning * into v_entry;
+    end if;
+    v_lines := v_lines + 1;
+    v_position := v_position + 1;
+    -- The line keeps the currency and no amount in it: only the functional
+    -- value of the balance moves, so later revaluations still see the balance.
+    insert into "better_supabase"."accounting_entry_lines" ("tenant_id", "entry_id", "position", "account_id", "debit", "credit", "currency",
+      "amount_currency", "fx_rate", "description")
+    values (revalue_accounting_currencies.tenant, v_entry."id", v_position, v_row.account, greatest(v_adjustment, 0), greatest(-v_adjustment, 0),
+      v_row.currency, 0, v_rate, 'Revaluation of ' || v_row.currency);
+    -- Whether the move is a gain depends on the side the account normally
+    -- holds: more assets or fewer liabilities is a gain.
+    if (v_adjustment > 0) = (v_row.normal_side = 'debit') then
+      v_gain := v_gain + abs(v_adjustment);
+    else
+      v_loss := v_loss + abs(v_adjustment);
+    end if;
+    v_adjustments := v_adjustments || jsonb_build_object('accountId', v_row.account, 'currency', v_row.currency,
+      'rate', v_rate::text, 'adjustment', v_adjustment::text);
+  end loop;
+  if v_lines = 0 then
+    return jsonb_build_object('organizationId', revalue_accounting_currencies.tenant, 'asOf', revalue_accounting_currencies.as_of,
+      'reverseOn', v_reverse_on, 'entryId', null, 'reversalId', null, 'created', false, 'adjustments', '[]'::jsonb);
+  end if;
+  if v_gain > 0 then
+    select z."account_id" into v_account from "better_supabase"."accounting_account_roles" z join "better_supabase"."accounting_accounts" y on y."id" = z."account_id"
+      where z."tenant_id" = revalue_accounting_currencies.tenant and z."role" = 'fx_gain' and y."archived_at" is null;
+    if v_account is null then
+      raise exception 'no account plays the fx_gain or fx_loss role an exchange difference needs' using errcode = 'P0002', hint = 'ACCOUNTING_FX_ACCOUNT_MISSING';
+    end if;
+    v_position := v_position + 1;
+    insert into "better_supabase"."accounting_entry_lines" ("tenant_id", "entry_id", "position", "account_id", "debit", "credit", "currency", "amount_currency", "description")
+    values (revalue_accounting_currencies.tenant, v_entry."id", v_position, v_account, 0, v_gain, v_settings."functional_currency", -v_gain, 'Unrealized exchange gain');
+  end if;
+  if v_loss > 0 then
+    select z."account_id" into v_account from "better_supabase"."accounting_account_roles" z join "better_supabase"."accounting_accounts" y on y."id" = z."account_id"
+      where z."tenant_id" = revalue_accounting_currencies.tenant and z."role" = 'fx_loss' and y."archived_at" is null;
+    if v_account is null then
+      raise exception 'no account plays the fx_gain or fx_loss role an exchange difference needs' using errcode = 'P0002', hint = 'ACCOUNTING_FX_ACCOUNT_MISSING';
+    end if;
+    v_position := v_position + 1;
+    insert into "better_supabase"."accounting_entry_lines" ("tenant_id", "entry_id", "position", "account_id", "debit", "credit", "currency", "amount_currency", "description")
+    values (revalue_accounting_currencies.tenant, v_entry."id", v_position, v_account, v_loss, 0, v_settings."functional_currency", v_loss, 'Unrealized exchange loss');
+  end if;
+  v_entry := "better_supabase"."accounting_post"(v_entry."id");
+  v_reversal := "better_supabase"."accounting_reverse"(v_entry."id", v_reverse_on);
+  return jsonb_build_object('organizationId', revalue_accounting_currencies.tenant, 'asOf', revalue_accounting_currencies.as_of,
+    'reverseOn', v_reverse_on, 'entryId', v_entry."id", 'reversalId', v_reversal."id", 'created', true, 'adjustments', v_adjustments);
+end;
+$$;
+revoke execute on function "better_supabase"."revalue_accounting_currencies"(uuid, date, date) from public, anon;
+grant execute on function "better_supabase"."revalue_accounting_currencies"(uuid, date, date) to authenticated, service_role;
+
 -- A schedule defers amount (minor units of currency) over [starts_on, ends_on]:
 -- one per source line, so scheduling a line twice returns the first schedule.
 create table "better_supabase"."accounting_recognition_schedules" (
@@ -4085,7 +4340,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:8732bf3306902f9b534cfb39d9d541b128a2f3759f68aafeaba85ac6c9861563
+-- @bsb-hash sha256:b392c5d221735f31a609f44d016da852dbc6302478df2ba5d456262d32b9a3b7
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6040,6 +6295,9 @@ declare
   v_amount bigint;
   v_functional bigint;
   v_rate numeric;
+  v_snapshot numeric;
+  v_settles boolean := false;
+  v_fx uuid;
   v_currency text;
   v_account uuid;
   v_tax "better_supabase"."tax_codes"%rowtype;
@@ -6185,6 +6443,23 @@ begin
     v_functional := v_amount;
     if v_currency <> v_settings."functional_currency" then
       v_rate := "better_supabase"."accounting_fx_rate"(v_tenant, v_currency, v_settings."functional_currency", v_date);
+      -- A line that settles another document's open balance (a payment on an
+      -- invoice) is carried at the rate snapshot the entry of that document
+      -- stored when it was issued; the cash side stays at today's rate, and the
+      -- difference goes to fx_gain or fx_loss below.
+      v_snapshot := null;
+      if jsonb_typeof(v_line.value -> 'settles') = 'object' then
+        select z."fx_rate" into v_snapshot from "better_supabase"."accounting_entry_lines" z
+        join "better_supabase"."accounting_entries" n on n."id" = z."entry_id"
+        where n."tenant_id" = v_tenant and n."source_type" = v_line.value -> 'settles' ->> 'sourceType'
+          and n."source_id" = v_line.value -> 'settles' ->> 'sourceId' and n."status" = 'posted'
+          and z."account_id" = v_account and z."currency" = v_currency and z."fx_rate" is not null
+        order by n."entry_date", z."position" limit 1;
+        if v_snapshot is not null then
+          v_rate := v_snapshot;
+          v_settles := true;
+        end if;
+      end if;
       v_functional := round(v_amount * v_rate)::bigint;
       continue when v_functional = 0;
     end if;
@@ -6201,9 +6476,28 @@ begin
   if coalesce(array_length(v_accounts, 1), 0) < 2 then
     return null;
   end if;
+  select coalesce(sum(u), 0) into v_diff from unnest(v_functionals) u;
+  -- A settlement books what the exchange rate moved since the document was
+  -- issued as a realized gain (a credit) or loss (a debit).
+  if v_settles and v_diff <> 0 then
+    select y."id" into v_fx from "better_supabase"."accounting_account_roles" z join "better_supabase"."accounting_accounts" y on y."id" = z."account_id"
+      where z."tenant_id" = v_tenant and z."role" = case when v_diff > 0 then 'fx_gain' else 'fx_loss' end and y."archived_at" is null;
+    if v_fx is null then
+      raise exception 'no account plays the fx_gain or fx_loss role an exchange difference needs' using errcode = 'P0002', hint = 'ACCOUNTING_FX_ACCOUNT_MISSING';
+    end if;
+    v_accounts := v_accounts || v_fx;
+    v_functionals := v_functionals || (-v_diff);
+    v_amounts := v_amounts || (-v_diff);
+    v_currencies := v_currencies || v_settings."functional_currency"::text;
+    v_rates := v_rates || null::numeric;
+    v_taxes := v_taxes || null::uuid;
+    v_parties := v_parties || null::uuid;
+    v_dimensions := v_dimensions || '{}'::jsonb;
+    v_descriptions := v_descriptions || 'Realized exchange difference'::text;
+    v_diff := 0;
+  end if;
   -- Converting each line rounds on its own; the difference goes to the
   -- largest line on the side that is short.
-  select coalesce(sum(u), 0) into v_diff from unnest(v_functionals) u;
   if v_diff <> 0 then
     select q.n into v_largest from unnest(v_functionals) with ordinality q(amount, n)
     where sign(q.amount) = -sign(v_diff) order by abs(q.amount) desc limit 1;
@@ -7763,6 +8057,222 @@ $$;
 revoke execute on function "better_supabase"."accounting_budget_vs_actual"(uuid, integer) from public, anon;
 grant execute on function "better_supabase"."accounting_budget_vs_actual"(uuid, integer) to authenticated, service_role;
 
+-- Stores a batch of exchange rates, such as one day of a rate provider's feed:
+-- a jsonb array of { base, quote, onDate, rate }. A rate already stored for the
+-- pair and date stays, so a rate set by hand wins over the feed. Returns how
+-- many rates were new.
+create or replace function "better_supabase"."set_accounting_fx_rates"(tenant uuid, rates jsonb)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_item jsonb;
+  v_base text;
+  v_quote text;
+  v_count integer := 0;
+  v_added integer;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', set_accounting_fx_rates.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage exchange rates' using errcode = '42501', hint = 'ACCOUNTING_FX_RATE_FORBIDDEN';
+  end if;
+  if jsonb_typeof(set_accounting_fx_rates.rates) is distinct from 'array' then
+    raise exception 'rates is an array of base, quote, onDate and rate' using errcode = '22023', hint = 'ACCOUNTING_FX_RATE_INVALID';
+  end if;
+  for v_item in select q.value from jsonb_array_elements(set_accounting_fx_rates.rates) q loop
+    v_base := upper(trim(v_item ->> 'base'));
+    v_quote := upper(trim(v_item ->> 'quote'));
+    if coalesce(v_base, '') !~ '^[A-Z]{3}$' or coalesce(v_quote, '') !~ '^[A-Z]{3}$' or v_base = v_quote
+      or coalesce(v_item ->> 'onDate', '') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+      or coalesce(v_item ->> 'rate', '') !~ '^[0-9]+(\.[0-9]+)?$' or (v_item ->> 'rate')::numeric <= 0 then
+      raise exception 'a rate needs two different ISO 4217 codes, a date and a positive decimal rate' using errcode = '22023', hint = 'ACCOUNTING_FX_RATE_INVALID';
+    end if;
+    insert into "better_supabase"."accounting_fx_rates" ("tenant_id", "base", "quote", "on_date", "rate")
+    values (set_accounting_fx_rates.tenant, v_base, v_quote, (v_item ->> 'onDate')::date, (v_item ->> 'rate')::numeric)
+    on conflict ("tenant_id", "base", "quote", "on_date") do nothing;
+    get diagnostics v_added = row_count;
+    v_count := v_count + v_added;
+  end loop;
+  return v_count;
+end;
+$$;
+revoke execute on function "better_supabase"."set_accounting_fx_rates"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."set_accounting_fx_rates"(uuid, jsonb) to authenticated, service_role;
+
+-- The organizations the rate feed fills: every one with accounting set up and
+-- its functional currency. Service role only: the scheduled fetch reads it.
+create or replace function "better_supabase"."list_accounting_fx_targets"()
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('organizationId', y."tenant_id", 'functionalCurrency', y."functional_currency")
+    order by y."tenant_id"), '[]'::jsonb)
+  from "better_supabase"."accounting_settings" y
+$$;
+revoke execute on function "better_supabase"."list_accounting_fx_targets"() from public, anon, authenticated;
+grant execute on function "better_supabase"."list_accounting_fx_targets"() to service_role;
+
+-- Revalues the open foreign currency balances at the rate on as_of: for each
+-- receivable, payable, bank and other reconcilable account and currency, the
+-- books hold the functional amount the lines were booked at, and the
+-- adjustment brings it to the balance in the currency at the closing rate. One
+-- entry in the first general journal, dated as_of, posts the adjustments
+-- against the fx_gain and fx_loss accounts, and a reversal posts on
+-- reverse_on (default the first day after the period that holds as_of), so the
+-- next period starts at the booked rates and a payment settles at its own.
+-- Revaluing a date twice returns the first entry. Returns the entry, its
+-- reversal and one row per account and currency; entry_id is null when
+-- nothing needs adjusting.
+create or replace function "better_supabase"."revalue_accounting_currencies"(tenant uuid, as_of date, reverse_on date default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_settings "better_supabase"."accounting_settings"%rowtype;
+  v_period "better_supabase"."accounting_periods"%rowtype;
+  v_journal uuid;
+  v_account uuid;
+  v_entry "better_supabase"."accounting_entries"%rowtype;
+  v_reversal "better_supabase"."accounting_entries"%rowtype;
+  v_reverse_on date := revalue_accounting_currencies.reverse_on;
+  v_row record;
+  v_rate numeric;
+  v_target bigint;
+  v_adjustment bigint;
+  v_gain bigint := 0;
+  v_loss bigint := 0;
+  v_position smallint := 0;
+  v_adjustments jsonb := '[]'::jsonb;
+  v_lines integer := 0;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', revalue_accounting_currencies.tenant, 'accounting.post'), false)) then
+    raise exception 'not allowed to post accounting entries' using errcode = '42501', hint = 'ACCOUNTING_ENTRY_FORBIDDEN';
+  end if;
+  select * into v_settings from "better_supabase"."accounting_settings" y where y."tenant_id" = revalue_accounting_currencies.tenant;
+  if not found then
+    raise exception 'accounting isn''t set up for this organization; call setup_accounting first' using errcode = 'P0002', hint = 'ACCOUNTING_SETTING_NOT_FOUND';
+  end if;
+  if revalue_accounting_currencies.as_of is null then
+    raise exception 'a revaluation needs the date to revalue at' using errcode = '22023', hint = 'ACCOUNTING_FX_REVALUATION_INVALID';
+  end if;
+  select * into v_period from "better_supabase"."accounting_periods" y
+  where y."tenant_id" = revalue_accounting_currencies.tenant
+    and revalue_accounting_currencies.as_of between y."starts_on" and y."ends_on";
+  if not found then
+    raise exception 'no period covers the date; open its fiscal year first' using errcode = 'P0002', hint = 'ACCOUNTING_PERIOD_NOT_FOUND';
+  end if;
+  v_reverse_on := coalesce(v_reverse_on, v_period."ends_on" + 1);
+  if v_reverse_on <= revalue_accounting_currencies.as_of then
+    raise exception 'the reversal date must be after the revaluation date' using errcode = '22023', hint = 'ACCOUNTING_FX_REVALUATION_INVALID';
+  end if;
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(
+    'accounting-fx-revaluation:' || revalue_accounting_currencies.tenant::text || ':' || revalue_accounting_currencies.as_of::text, 0));
+  select * into v_entry from "better_supabase"."accounting_entries" y
+  where y."tenant_id" = revalue_accounting_currencies.tenant and y."source_type" = 'fx_revaluation'
+    and y."source_id" = revalue_accounting_currencies.as_of::text and y."reverses_id" is null;
+  if found then
+    select * into v_reversal from "better_supabase"."accounting_entries" y where y."reverses_id" = v_entry."id";
+    return jsonb_build_object('organizationId', revalue_accounting_currencies.tenant, 'asOf', revalue_accounting_currencies.as_of,
+      'reverseOn', v_reversal."entry_date", 'entryId', v_entry."id", 'reversalId', v_reversal."id", 'created', false,
+      'adjustments', coalesce((select jsonb_agg(jsonb_build_object('accountId', z."account_id", 'currency', z."currency",
+        'rate', z."fx_rate"::text, 'adjustment', (z."debit" - z."credit")::text) order by z."position")
+        from "better_supabase"."accounting_entry_lines" z where z."entry_id" = v_entry."id" and z."fx_rate" is not null), '[]'::jsonb));
+  end if;
+  select y."id" into v_journal from "better_supabase"."accounting_journals" y
+  where y."tenant_id" = revalue_accounting_currencies.tenant and y."type" = 'general'
+  order by y."code" limit 1;
+  if v_journal is null then
+    raise exception 'a revaluation needs a general journal' using errcode = 'P0002', hint = 'ACCOUNTING_JOURNAL_NOT_FOUND';
+  end if;
+  for v_row in
+    select z."account_id" as account, z."currency" as currency, w."code" as code, w."normal_side" as normal_side,
+      sum(z."amount_currency") as balance, sum(z."debit") - sum(z."credit") as booked
+    from "better_supabase"."accounting_entry_lines" z
+    join "better_supabase"."accounting_entries" n on n."id" = z."entry_id"
+    join "better_supabase"."accounting_accounts" w on w."id" = z."account_id"
+    where n."tenant_id" = revalue_accounting_currencies.tenant and n."status" in ('posted', 'reversed')
+      and n."entry_date" <= revalue_accounting_currencies.as_of
+      and z."currency" <> v_settings."functional_currency"
+      and (w."reconcilable" or exists (
+        select 1 from "better_supabase"."accounting_account_roles" q where q."account_id" = w."id" and q."role" in ('receivable', 'payable', 'bank')))
+    group by z."account_id", z."currency", w."code", w."normal_side"
+    order by w."code", z."currency"
+  loop
+    v_rate := "better_supabase"."accounting_fx_rate"(revalue_accounting_currencies.tenant, v_row.currency, v_settings."functional_currency", revalue_accounting_currencies.as_of);
+    v_target := round(v_row.balance * v_rate)::bigint;
+    v_adjustment := v_target - v_row.booked;
+    continue when v_adjustment = 0;
+    if v_lines = 0 then
+      insert into "better_supabase"."accounting_entries" ("tenant_id", "journal_id", "entry_date", "source_type", "source_id", "memo", "created_by")
+      values (revalue_accounting_currencies.tenant, v_journal, revalue_accounting_currencies.as_of, 'fx_revaluation',
+        revalue_accounting_currencies.as_of::text, 'Unrealized exchange differences at ' || revalue_accounting_currencies.as_of::text, auth.uid())
+      returning * into v_entry;
+    end if;
+    v_lines := v_lines + 1;
+    v_position := v_position + 1;
+    -- The line keeps the currency and no amount in it: only the functional
+    -- value of the balance moves, so later revaluations still see the balance.
+    insert into "better_supabase"."accounting_entry_lines" ("tenant_id", "entry_id", "position", "account_id", "debit", "credit", "currency",
+      "amount_currency", "fx_rate", "description")
+    values (revalue_accounting_currencies.tenant, v_entry."id", v_position, v_row.account, greatest(v_adjustment, 0), greatest(-v_adjustment, 0),
+      v_row.currency, 0, v_rate, 'Revaluation of ' || v_row.currency);
+    -- Whether the move is a gain depends on the side the account normally
+    -- holds: more assets or fewer liabilities is a gain.
+    if (v_adjustment > 0) = (v_row.normal_side = 'debit') then
+      v_gain := v_gain + abs(v_adjustment);
+    else
+      v_loss := v_loss + abs(v_adjustment);
+    end if;
+    v_adjustments := v_adjustments || jsonb_build_object('accountId', v_row.account, 'currency', v_row.currency,
+      'rate', v_rate::text, 'adjustment', v_adjustment::text);
+  end loop;
+  if v_lines = 0 then
+    return jsonb_build_object('organizationId', revalue_accounting_currencies.tenant, 'asOf', revalue_accounting_currencies.as_of,
+      'reverseOn', v_reverse_on, 'entryId', null, 'reversalId', null, 'created', false, 'adjustments', '[]'::jsonb);
+  end if;
+  if v_gain > 0 then
+    select z."account_id" into v_account from "better_supabase"."accounting_account_roles" z join "better_supabase"."accounting_accounts" y on y."id" = z."account_id"
+      where z."tenant_id" = revalue_accounting_currencies.tenant and z."role" = 'fx_gain' and y."archived_at" is null;
+    if v_account is null then
+      raise exception 'no account plays the fx_gain or fx_loss role an exchange difference needs' using errcode = 'P0002', hint = 'ACCOUNTING_FX_ACCOUNT_MISSING';
+    end if;
+    v_position := v_position + 1;
+    insert into "better_supabase"."accounting_entry_lines" ("tenant_id", "entry_id", "position", "account_id", "debit", "credit", "currency", "amount_currency", "description")
+    values (revalue_accounting_currencies.tenant, v_entry."id", v_position, v_account, 0, v_gain, v_settings."functional_currency", -v_gain, 'Unrealized exchange gain');
+  end if;
+  if v_loss > 0 then
+    select z."account_id" into v_account from "better_supabase"."accounting_account_roles" z join "better_supabase"."accounting_accounts" y on y."id" = z."account_id"
+      where z."tenant_id" = revalue_accounting_currencies.tenant and z."role" = 'fx_loss' and y."archived_at" is null;
+    if v_account is null then
+      raise exception 'no account plays the fx_gain or fx_loss role an exchange difference needs' using errcode = 'P0002', hint = 'ACCOUNTING_FX_ACCOUNT_MISSING';
+    end if;
+    v_position := v_position + 1;
+    insert into "better_supabase"."accounting_entry_lines" ("tenant_id", "entry_id", "position", "account_id", "debit", "credit", "currency", "amount_currency", "description")
+    values (revalue_accounting_currencies.tenant, v_entry."id", v_position, v_account, v_loss, 0, v_settings."functional_currency", v_loss, 'Unrealized exchange loss');
+  end if;
+  v_entry := "better_supabase"."accounting_post"(v_entry."id");
+  v_reversal := "better_supabase"."accounting_reverse"(v_entry."id", v_reverse_on);
+  return jsonb_build_object('organizationId', revalue_accounting_currencies.tenant, 'asOf', revalue_accounting_currencies.as_of,
+    'reverseOn', v_reverse_on, 'entryId', v_entry."id", 'reversalId', v_reversal."id", 'created', true, 'adjustments', v_adjustments);
+end;
+$$;
+revoke execute on function "better_supabase"."revalue_accounting_currencies"(uuid, date, date) from public, anon;
+grant execute on function "better_supabase"."revalue_accounting_currencies"(uuid, date, date) to authenticated, service_role;
+
 -- A schedule defers amount (minor units of currency) over [starts_on, ends_on]:
 -- one per source line, so scheduling a line twice returns the first schedule.
 create table "better_supabase"."accounting_recognition_schedules" (
@@ -8374,7 +8884,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:91faaa666be43d732088f482bad61efe3aa8ff1715db100a1641e5178d5f0c36
+-- @bsb-hash sha256:e9c3e91b631516ab57d6b6f82ef3d4604d511dcb9a5f0af9cc7738a0d3d36cb8
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10294,6 +10804,9 @@ declare
   v_amount bigint;
   v_functional bigint;
   v_rate numeric;
+  v_snapshot numeric;
+  v_settles boolean := false;
+  v_fx uuid;
   v_currency text;
   v_account uuid;
   v_tax "better_supabase"."tax_codes"%rowtype;
@@ -10396,6 +10909,23 @@ begin
     v_functional := v_amount;
     if v_currency <> v_settings."functional_currency" then
       v_rate := "app_private"."accounting_fx_rate"(v_tenant, v_currency, v_settings."functional_currency", v_date);
+      -- A line that settles another document's open balance (a payment on an
+      -- invoice) is carried at the rate snapshot the entry of that document
+      -- stored when it was issued; the cash side stays at today's rate, and the
+      -- difference goes to fx_gain or fx_loss below.
+      v_snapshot := null;
+      if jsonb_typeof(v_line.value -> 'settles') = 'object' then
+        select z."fx_rate" into v_snapshot from "app_private"."accounting_entry_lines" z
+        join "app_private"."accounting_entries" n on n."id" = z."entry_id"
+        where n."tenant_id" = v_tenant and n."source_type" = v_line.value -> 'settles' ->> 'sourceType'
+          and n."source_id" = v_line.value -> 'settles' ->> 'sourceId' and n."status" = 'posted'
+          and z."account_id" = v_account and z."currency" = v_currency and z."fx_rate" is not null
+        order by n."entry_date", z."position" limit 1;
+        if v_snapshot is not null then
+          v_rate := v_snapshot;
+          v_settles := true;
+        end if;
+      end if;
       v_functional := round(v_amount * v_rate)::bigint;
       continue when v_functional = 0;
     end if;
@@ -10412,9 +10942,28 @@ begin
   if coalesce(array_length(v_accounts, 1), 0) < 2 then
     return null;
   end if;
+  select coalesce(sum(u), 0) into v_diff from unnest(v_functionals) u;
+  -- A settlement books what the exchange rate moved since the document was
+  -- issued as a realized gain (a credit) or loss (a debit).
+  if v_settles and v_diff <> 0 then
+    select y."id" into v_fx from "app_private"."accounting_account_roles" z join "app_private"."accounting_accounts" y on y."id" = z."account_id"
+      where z."tenant_id" = v_tenant and z."role" = case when v_diff > 0 then 'fx_gain' else 'fx_loss' end and y."archived_at" is null;
+    if v_fx is null then
+      raise exception 'no account plays the fx_gain or fx_loss role an exchange difference needs' using errcode = 'P0002', hint = 'ACCOUNTING_FX_ACCOUNT_MISSING';
+    end if;
+    v_accounts := v_accounts || v_fx;
+    v_functionals := v_functionals || (-v_diff);
+    v_amounts := v_amounts || (-v_diff);
+    v_currencies := v_currencies || v_settings."functional_currency"::text;
+    v_rates := v_rates || null::numeric;
+    v_taxes := v_taxes || null::uuid;
+    v_parties := v_parties || null::uuid;
+    v_dimensions := v_dimensions || '{}'::jsonb;
+    v_descriptions := v_descriptions || 'Realized exchange difference'::text;
+    v_diff := 0;
+  end if;
   -- Converting each line rounds on its own; the difference goes to the
   -- largest line on the side that is short.
-  select coalesce(sum(u), 0) into v_diff from unnest(v_functionals) u;
   if v_diff <> 0 then
     select q.n into v_largest from unnest(v_functionals) with ordinality q(amount, n)
     where sign(q.amount) = -sign(v_diff) order by abs(q.amount) desc limit 1;
@@ -11860,6 +12409,222 @@ $$;
 revoke execute on function "app_private"."accounting_budget_vs_actual"(uuid, integer) from public, anon;
 grant execute on function "app_private"."accounting_budget_vs_actual"(uuid, integer) to authenticated, service_role;
 
+-- Stores a batch of exchange rates, such as one day of a rate provider's feed:
+-- a jsonb array of { base, quote, onDate, rate }. A rate already stored for the
+-- pair and date stays, so a rate set by hand wins over the feed. Returns how
+-- many rates were new.
+create or replace function "app_private"."set_accounting_fx_rates"(tenant uuid, rates jsonb)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_item jsonb;
+  v_base text;
+  v_quote text;
+  v_count integer := 0;
+  v_added integer;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', set_accounting_fx_rates.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage exchange rates' using errcode = '42501', hint = 'ACCOUNTING_FX_RATE_FORBIDDEN';
+  end if;
+  if jsonb_typeof(set_accounting_fx_rates.rates) is distinct from 'array' then
+    raise exception 'rates is an array of base, quote, onDate and rate' using errcode = '22023', hint = 'ACCOUNTING_FX_RATE_INVALID';
+  end if;
+  for v_item in select q.value from jsonb_array_elements(set_accounting_fx_rates.rates) q loop
+    v_base := upper(trim(v_item ->> 'base'));
+    v_quote := upper(trim(v_item ->> 'quote'));
+    if coalesce(v_base, '') !~ '^[A-Z]{3}$' or coalesce(v_quote, '') !~ '^[A-Z]{3}$' or v_base = v_quote
+      or coalesce(v_item ->> 'onDate', '') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+      or coalesce(v_item ->> 'rate', '') !~ '^[0-9]+(\.[0-9]+)?$' or (v_item ->> 'rate')::numeric <= 0 then
+      raise exception 'a rate needs two different ISO 4217 codes, a date and a positive decimal rate' using errcode = '22023', hint = 'ACCOUNTING_FX_RATE_INVALID';
+    end if;
+    insert into "app_private"."accounting_fx_rates" ("tenant_id", "base", "quote", "on_date", "rate")
+    values (set_accounting_fx_rates.tenant, v_base, v_quote, (v_item ->> 'onDate')::date, (v_item ->> 'rate')::numeric)
+    on conflict ("tenant_id", "base", "quote", "on_date") do nothing;
+    get diagnostics v_added = row_count;
+    v_count := v_count + v_added;
+  end loop;
+  return v_count;
+end;
+$$;
+revoke execute on function "app_private"."set_accounting_fx_rates"(uuid, jsonb) from public, anon;
+grant execute on function "app_private"."set_accounting_fx_rates"(uuid, jsonb) to authenticated, service_role;
+
+-- The organizations the rate feed fills: every one with accounting set up and
+-- its functional currency. Service role only: the scheduled fetch reads it.
+create or replace function "app_private"."list_accounting_fx_targets"()
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('organizationId', y."tenant_id", 'functionalCurrency', y."functional_currency")
+    order by y."tenant_id"), '[]'::jsonb)
+  from "app_private"."accounting_settings" y
+$$;
+revoke execute on function "app_private"."list_accounting_fx_targets"() from public, anon, authenticated;
+grant execute on function "app_private"."list_accounting_fx_targets"() to service_role;
+
+-- Revalues the open foreign currency balances at the rate on as_of: for each
+-- receivable, payable, bank and other reconcilable account and currency, the
+-- books hold the functional amount the lines were booked at, and the
+-- adjustment brings it to the balance in the currency at the closing rate. One
+-- entry in the first general journal, dated as_of, posts the adjustments
+-- against the fx_gain and fx_loss accounts, and a reversal posts on
+-- reverse_on (default the first day after the period that holds as_of), so the
+-- next period starts at the booked rates and a payment settles at its own.
+-- Revaluing a date twice returns the first entry. Returns the entry, its
+-- reversal and one row per account and currency; entry_id is null when
+-- nothing needs adjusting.
+create or replace function "app_private"."revalue_accounting_currencies"(tenant uuid, as_of date, reverse_on date default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_settings "app_private"."accounting_settings"%rowtype;
+  v_period "app_private"."accounting_periods"%rowtype;
+  v_journal uuid;
+  v_account uuid;
+  v_entry "app_private"."accounting_entries"%rowtype;
+  v_reversal "app_private"."accounting_entries"%rowtype;
+  v_reverse_on date := revalue_accounting_currencies.reverse_on;
+  v_row record;
+  v_rate numeric;
+  v_target bigint;
+  v_adjustment bigint;
+  v_gain bigint := 0;
+  v_loss bigint := 0;
+  v_position smallint := 0;
+  v_adjustments jsonb := '[]'::jsonb;
+  v_lines integer := 0;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', revalue_accounting_currencies.tenant, 'accounting.post'), false)) then
+    raise exception 'not allowed to post accounting entries' using errcode = '42501', hint = 'ACCOUNTING_ENTRY_FORBIDDEN';
+  end if;
+  select * into v_settings from "app_private"."accounting_settings" y where y."tenant_id" = revalue_accounting_currencies.tenant;
+  if not found then
+    raise exception 'accounting isn''t set up for this organization; call setup_accounting first' using errcode = 'P0002', hint = 'ACCOUNTING_SETTING_NOT_FOUND';
+  end if;
+  if revalue_accounting_currencies.as_of is null then
+    raise exception 'a revaluation needs the date to revalue at' using errcode = '22023', hint = 'ACCOUNTING_FX_REVALUATION_INVALID';
+  end if;
+  select * into v_period from "app_private"."accounting_periods" y
+  where y."tenant_id" = revalue_accounting_currencies.tenant
+    and revalue_accounting_currencies.as_of between y."starts_on" and y."ends_on";
+  if not found then
+    raise exception 'no period covers the date; open its fiscal year first' using errcode = 'P0002', hint = 'ACCOUNTING_PERIOD_NOT_FOUND';
+  end if;
+  v_reverse_on := coalesce(v_reverse_on, v_period."ends_on" + 1);
+  if v_reverse_on <= revalue_accounting_currencies.as_of then
+    raise exception 'the reversal date must be after the revaluation date' using errcode = '22023', hint = 'ACCOUNTING_FX_REVALUATION_INVALID';
+  end if;
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(
+    'accounting-fx-revaluation:' || revalue_accounting_currencies.tenant::text || ':' || revalue_accounting_currencies.as_of::text, 0));
+  select * into v_entry from "app_private"."accounting_entries" y
+  where y."tenant_id" = revalue_accounting_currencies.tenant and y."source_type" = 'fx_revaluation'
+    and y."source_id" = revalue_accounting_currencies.as_of::text and y."reverses_id" is null;
+  if found then
+    select * into v_reversal from "app_private"."accounting_entries" y where y."reverses_id" = v_entry."id";
+    return jsonb_build_object('organizationId', revalue_accounting_currencies.tenant, 'asOf', revalue_accounting_currencies.as_of,
+      'reverseOn', v_reversal."entry_date", 'entryId', v_entry."id", 'reversalId', v_reversal."id", 'created', false,
+      'adjustments', coalesce((select jsonb_agg(jsonb_build_object('accountId', z."account_id", 'currency', z."currency",
+        'rate', z."fx_rate"::text, 'adjustment', (z."debit" - z."credit")::text) order by z."position")
+        from "app_private"."accounting_entry_lines" z where z."entry_id" = v_entry."id" and z."fx_rate" is not null), '[]'::jsonb));
+  end if;
+  select y."id" into v_journal from "app_private"."accounting_journals" y
+  where y."tenant_id" = revalue_accounting_currencies.tenant and y."type" = 'general'
+  order by y."code" limit 1;
+  if v_journal is null then
+    raise exception 'a revaluation needs a general journal' using errcode = 'P0002', hint = 'ACCOUNTING_JOURNAL_NOT_FOUND';
+  end if;
+  for v_row in
+    select z."account_id" as account, z."currency" as currency, w."code" as code, w."normal_side" as normal_side,
+      sum(z."amount_currency") as balance, sum(z."debit") - sum(z."credit") as booked
+    from "app_private"."accounting_entry_lines" z
+    join "app_private"."accounting_entries" n on n."id" = z."entry_id"
+    join "app_private"."accounting_accounts" w on w."id" = z."account_id"
+    where n."tenant_id" = revalue_accounting_currencies.tenant and n."status" in ('posted', 'reversed')
+      and n."entry_date" <= revalue_accounting_currencies.as_of
+      and z."currency" <> v_settings."functional_currency"
+      and (w."reconcilable" or exists (
+        select 1 from "app_private"."accounting_account_roles" q where q."account_id" = w."id" and q."role" in ('receivable', 'payable', 'bank')))
+    group by z."account_id", z."currency", w."code", w."normal_side"
+    order by w."code", z."currency"
+  loop
+    v_rate := "app_private"."accounting_fx_rate"(revalue_accounting_currencies.tenant, v_row.currency, v_settings."functional_currency", revalue_accounting_currencies.as_of);
+    v_target := round(v_row.balance * v_rate)::bigint;
+    v_adjustment := v_target - v_row.booked;
+    continue when v_adjustment = 0;
+    if v_lines = 0 then
+      insert into "app_private"."accounting_entries" ("tenant_id", "journal_id", "entry_date", "source_type", "source_id", "memo", "created_by")
+      values (revalue_accounting_currencies.tenant, v_journal, revalue_accounting_currencies.as_of, 'fx_revaluation',
+        revalue_accounting_currencies.as_of::text, 'Unrealized exchange differences at ' || revalue_accounting_currencies.as_of::text, auth.uid())
+      returning * into v_entry;
+    end if;
+    v_lines := v_lines + 1;
+    v_position := v_position + 1;
+    -- The line keeps the currency and no amount in it: only the functional
+    -- value of the balance moves, so later revaluations still see the balance.
+    insert into "app_private"."accounting_entry_lines" ("tenant_id", "entry_id", "position", "account_id", "debit", "credit", "currency",
+      "amount_currency", "fx_rate", "description")
+    values (revalue_accounting_currencies.tenant, v_entry."id", v_position, v_row.account, greatest(v_adjustment, 0), greatest(-v_adjustment, 0),
+      v_row.currency, 0, v_rate, 'Revaluation of ' || v_row.currency);
+    -- Whether the move is a gain depends on the side the account normally
+    -- holds: more assets or fewer liabilities is a gain.
+    if (v_adjustment > 0) = (v_row.normal_side = 'debit') then
+      v_gain := v_gain + abs(v_adjustment);
+    else
+      v_loss := v_loss + abs(v_adjustment);
+    end if;
+    v_adjustments := v_adjustments || jsonb_build_object('accountId', v_row.account, 'currency', v_row.currency,
+      'rate', v_rate::text, 'adjustment', v_adjustment::text);
+  end loop;
+  if v_lines = 0 then
+    return jsonb_build_object('organizationId', revalue_accounting_currencies.tenant, 'asOf', revalue_accounting_currencies.as_of,
+      'reverseOn', v_reverse_on, 'entryId', null, 'reversalId', null, 'created', false, 'adjustments', '[]'::jsonb);
+  end if;
+  if v_gain > 0 then
+    select z."account_id" into v_account from "app_private"."accounting_account_roles" z join "app_private"."accounting_accounts" y on y."id" = z."account_id"
+      where z."tenant_id" = revalue_accounting_currencies.tenant and z."role" = 'fx_gain' and y."archived_at" is null;
+    if v_account is null then
+      raise exception 'no account plays the fx_gain or fx_loss role an exchange difference needs' using errcode = 'P0002', hint = 'ACCOUNTING_FX_ACCOUNT_MISSING';
+    end if;
+    v_position := v_position + 1;
+    insert into "app_private"."accounting_entry_lines" ("tenant_id", "entry_id", "position", "account_id", "debit", "credit", "currency", "amount_currency", "description")
+    values (revalue_accounting_currencies.tenant, v_entry."id", v_position, v_account, 0, v_gain, v_settings."functional_currency", -v_gain, 'Unrealized exchange gain');
+  end if;
+  if v_loss > 0 then
+    select z."account_id" into v_account from "app_private"."accounting_account_roles" z join "app_private"."accounting_accounts" y on y."id" = z."account_id"
+      where z."tenant_id" = revalue_accounting_currencies.tenant and z."role" = 'fx_loss' and y."archived_at" is null;
+    if v_account is null then
+      raise exception 'no account plays the fx_gain or fx_loss role an exchange difference needs' using errcode = 'P0002', hint = 'ACCOUNTING_FX_ACCOUNT_MISSING';
+    end if;
+    v_position := v_position + 1;
+    insert into "app_private"."accounting_entry_lines" ("tenant_id", "entry_id", "position", "account_id", "debit", "credit", "currency", "amount_currency", "description")
+    values (revalue_accounting_currencies.tenant, v_entry."id", v_position, v_account, v_loss, 0, v_settings."functional_currency", v_loss, 'Unrealized exchange loss');
+  end if;
+  v_entry := "app_private"."accounting_post"(v_entry."id");
+  v_reversal := "app_private"."accounting_reverse"(v_entry."id", v_reverse_on);
+  return jsonb_build_object('organizationId', revalue_accounting_currencies.tenant, 'asOf', revalue_accounting_currencies.as_of,
+    'reverseOn', v_reverse_on, 'entryId', v_entry."id", 'reversalId', v_reversal."id", 'created', true, 'adjustments', v_adjustments);
+end;
+$$;
+revoke execute on function "app_private"."revalue_accounting_currencies"(uuid, date, date) from public, anon;
+grant execute on function "app_private"."revalue_accounting_currencies"(uuid, date, date) to authenticated, service_role;
+
 -- A schedule defers amount (minor units of currency) over [starts_on, ends_on]:
 -- one per source line, so scheduling a line twice returns the first schedule.
 create table "app_private"."accounting_recognition_schedules" (
@@ -12463,7 +13228,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:01a30186311e3e237fe3a6dcea57df2824c354f1682d935cebe0dfa78f23982a
+-- @bsb-hash sha256:7decbe36f516e8509249b1ccdc9c20f70878364b918370556c04f60b4a788248
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -14378,6 +15143,9 @@ declare
   v_amount bigint;
   v_functional bigint;
   v_rate numeric;
+  v_snapshot numeric;
+  v_settles boolean := false;
+  v_fx uuid;
   v_currency text;
   v_account uuid;
   v_tax "better_supabase"."tax_codes"%rowtype;
@@ -14480,6 +15248,23 @@ begin
     v_functional := v_amount;
     if v_currency <> v_settings."functional_currency" then
       v_rate := "better_supabase"."accounting_fx_rate"(v_tenant, v_currency, v_settings."functional_currency", v_date);
+      -- A line that settles another document's open balance (a payment on an
+      -- invoice) is carried at the rate snapshot the entry of that document
+      -- stored when it was issued; the cash side stays at today's rate, and the
+      -- difference goes to fx_gain or fx_loss below.
+      v_snapshot := null;
+      if jsonb_typeof(v_line.value -> 'settles') = 'object' then
+        select z."fx_rate" into v_snapshot from "better_supabase"."accounting_entry_lines" z
+        join "better_supabase"."accounting_entries" n on n."id" = z."entry_id"
+        where n."tenant_id" = v_tenant and n."source_type" = v_line.value -> 'settles' ->> 'sourceType'
+          and n."source_id" = v_line.value -> 'settles' ->> 'sourceId' and n."status" = 'posted'
+          and z."account_id" = v_account and z."currency" = v_currency and z."fx_rate" is not null
+        order by n."entry_date", z."position" limit 1;
+        if v_snapshot is not null then
+          v_rate := v_snapshot;
+          v_settles := true;
+        end if;
+      end if;
       v_functional := round(v_amount * v_rate)::bigint;
       continue when v_functional = 0;
     end if;
@@ -14496,9 +15281,28 @@ begin
   if coalesce(array_length(v_accounts, 1), 0) < 2 then
     return null;
   end if;
+  select coalesce(sum(u), 0) into v_diff from unnest(v_functionals) u;
+  -- A settlement books what the exchange rate moved since the document was
+  -- issued as a realized gain (a credit) or loss (a debit).
+  if v_settles and v_diff <> 0 then
+    select y."id" into v_fx from "better_supabase"."accounting_account_roles" z join "better_supabase"."accounting_accounts" y on y."id" = z."account_id"
+      where z."tenant_id" = v_tenant and z."role" = case when v_diff > 0 then 'fx_gain' else 'fx_loss' end and y."archived_at" is null;
+    if v_fx is null then
+      raise exception 'no account plays the fx_gain or fx_loss role an exchange difference needs' using errcode = 'P0002', hint = 'ACCOUNTING_FX_ACCOUNT_MISSING';
+    end if;
+    v_accounts := v_accounts || v_fx;
+    v_functionals := v_functionals || (-v_diff);
+    v_amounts := v_amounts || (-v_diff);
+    v_currencies := v_currencies || v_settings."functional_currency"::text;
+    v_rates := v_rates || null::numeric;
+    v_taxes := v_taxes || null::uuid;
+    v_parties := v_parties || null::uuid;
+    v_dimensions := v_dimensions || '{}'::jsonb;
+    v_descriptions := v_descriptions || 'Realized exchange difference'::text;
+    v_diff := 0;
+  end if;
   -- Converting each line rounds on its own; the difference goes to the
   -- largest line on the side that is short.
-  select coalesce(sum(u), 0) into v_diff from unnest(v_functionals) u;
   if v_diff <> 0 then
     select q.n into v_largest from unnest(v_functionals) with ordinality q(amount, n)
     where sign(q.amount) = -sign(v_diff) order by abs(q.amount) desc limit 1;
@@ -15944,6 +16748,222 @@ $$;
 revoke execute on function "better_supabase"."accounting_budget_vs_actual"(uuid, integer) from public, anon;
 grant execute on function "better_supabase"."accounting_budget_vs_actual"(uuid, integer) to authenticated, service_role;
 
+-- Stores a batch of exchange rates, such as one day of a rate provider's feed:
+-- a jsonb array of { base, quote, onDate, rate }. A rate already stored for the
+-- pair and date stays, so a rate set by hand wins over the feed. Returns how
+-- many rates were new.
+create or replace function "better_supabase"."set_accounting_fx_rates"(tenant uuid, rates jsonb)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_item jsonb;
+  v_base text;
+  v_quote text;
+  v_count integer := 0;
+  v_added integer;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', set_accounting_fx_rates.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage exchange rates' using errcode = '42501', hint = 'ACCOUNTING_FX_RATE_FORBIDDEN';
+  end if;
+  if jsonb_typeof(set_accounting_fx_rates.rates) is distinct from 'array' then
+    raise exception 'rates is an array of base, quote, onDate and rate' using errcode = '22023', hint = 'ACCOUNTING_FX_RATE_INVALID';
+  end if;
+  for v_item in select q.value from jsonb_array_elements(set_accounting_fx_rates.rates) q loop
+    v_base := upper(trim(v_item ->> 'base'));
+    v_quote := upper(trim(v_item ->> 'quote'));
+    if coalesce(v_base, '') !~ '^[A-Z]{3}$' or coalesce(v_quote, '') !~ '^[A-Z]{3}$' or v_base = v_quote
+      or coalesce(v_item ->> 'onDate', '') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+      or coalesce(v_item ->> 'rate', '') !~ '^[0-9]+(\.[0-9]+)?$' or (v_item ->> 'rate')::numeric <= 0 then
+      raise exception 'a rate needs two different ISO 4217 codes, a date and a positive decimal rate' using errcode = '22023', hint = 'ACCOUNTING_FX_RATE_INVALID';
+    end if;
+    insert into "better_supabase"."accounting_fx_rates" ("tenant_id", "base", "quote", "on_date", "rate")
+    values (set_accounting_fx_rates.tenant, v_base, v_quote, (v_item ->> 'onDate')::date, (v_item ->> 'rate')::numeric)
+    on conflict ("tenant_id", "base", "quote", "on_date") do nothing;
+    get diagnostics v_added = row_count;
+    v_count := v_count + v_added;
+  end loop;
+  return v_count;
+end;
+$$;
+revoke execute on function "better_supabase"."set_accounting_fx_rates"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."set_accounting_fx_rates"(uuid, jsonb) to authenticated, service_role;
+
+-- The organizations the rate feed fills: every one with accounting set up and
+-- its functional currency. Service role only: the scheduled fetch reads it.
+create or replace function "better_supabase"."list_accounting_fx_targets"()
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('organizationId', y."tenant_id", 'functionalCurrency', y."functional_currency")
+    order by y."tenant_id"), '[]'::jsonb)
+  from "better_supabase"."accounting_settings" y
+$$;
+revoke execute on function "better_supabase"."list_accounting_fx_targets"() from public, anon, authenticated;
+grant execute on function "better_supabase"."list_accounting_fx_targets"() to service_role;
+
+-- Revalues the open foreign currency balances at the rate on as_of: for each
+-- receivable, payable, bank and other reconcilable account and currency, the
+-- books hold the functional amount the lines were booked at, and the
+-- adjustment brings it to the balance in the currency at the closing rate. One
+-- entry in the first general journal, dated as_of, posts the adjustments
+-- against the fx_gain and fx_loss accounts, and a reversal posts on
+-- reverse_on (default the first day after the period that holds as_of), so the
+-- next period starts at the booked rates and a payment settles at its own.
+-- Revaluing a date twice returns the first entry. Returns the entry, its
+-- reversal and one row per account and currency; entry_id is null when
+-- nothing needs adjusting.
+create or replace function "better_supabase"."revalue_accounting_currencies"(tenant uuid, as_of date, reverse_on date default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_settings "better_supabase"."accounting_settings"%rowtype;
+  v_period "better_supabase"."accounting_periods"%rowtype;
+  v_journal uuid;
+  v_account uuid;
+  v_entry "better_supabase"."accounting_entries"%rowtype;
+  v_reversal "better_supabase"."accounting_entries"%rowtype;
+  v_reverse_on date := revalue_accounting_currencies.reverse_on;
+  v_row record;
+  v_rate numeric;
+  v_target bigint;
+  v_adjustment bigint;
+  v_gain bigint := 0;
+  v_loss bigint := 0;
+  v_position smallint := 0;
+  v_adjustments jsonb := '[]'::jsonb;
+  v_lines integer := 0;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', revalue_accounting_currencies.tenant, 'accounting.post'), false)) then
+    raise exception 'not allowed to post accounting entries' using errcode = '42501', hint = 'ACCOUNTING_ENTRY_FORBIDDEN';
+  end if;
+  select * into v_settings from "better_supabase"."accounting_settings" y where y."tenant_id" = revalue_accounting_currencies.tenant;
+  if not found then
+    raise exception 'accounting isn''t set up for this organization; call setup_accounting first' using errcode = 'P0002', hint = 'ACCOUNTING_SETTING_NOT_FOUND';
+  end if;
+  if revalue_accounting_currencies.as_of is null then
+    raise exception 'a revaluation needs the date to revalue at' using errcode = '22023', hint = 'ACCOUNTING_FX_REVALUATION_INVALID';
+  end if;
+  select * into v_period from "better_supabase"."accounting_periods" y
+  where y."tenant_id" = revalue_accounting_currencies.tenant
+    and revalue_accounting_currencies.as_of between y."starts_on" and y."ends_on";
+  if not found then
+    raise exception 'no period covers the date; open its fiscal year first' using errcode = 'P0002', hint = 'ACCOUNTING_PERIOD_NOT_FOUND';
+  end if;
+  v_reverse_on := coalesce(v_reverse_on, v_period."ends_on" + 1);
+  if v_reverse_on <= revalue_accounting_currencies.as_of then
+    raise exception 'the reversal date must be after the revaluation date' using errcode = '22023', hint = 'ACCOUNTING_FX_REVALUATION_INVALID';
+  end if;
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(
+    'accounting-fx-revaluation:' || revalue_accounting_currencies.tenant::text || ':' || revalue_accounting_currencies.as_of::text, 0));
+  select * into v_entry from "better_supabase"."accounting_entries" y
+  where y."tenant_id" = revalue_accounting_currencies.tenant and y."source_type" = 'fx_revaluation'
+    and y."source_id" = revalue_accounting_currencies.as_of::text and y."reverses_id" is null;
+  if found then
+    select * into v_reversal from "better_supabase"."accounting_entries" y where y."reverses_id" = v_entry."id";
+    return jsonb_build_object('organizationId', revalue_accounting_currencies.tenant, 'asOf', revalue_accounting_currencies.as_of,
+      'reverseOn', v_reversal."entry_date", 'entryId', v_entry."id", 'reversalId', v_reversal."id", 'created', false,
+      'adjustments', coalesce((select jsonb_agg(jsonb_build_object('accountId', z."account_id", 'currency', z."currency",
+        'rate', z."fx_rate"::text, 'adjustment', (z."debit" - z."credit")::text) order by z."position")
+        from "better_supabase"."accounting_entry_lines" z where z."entry_id" = v_entry."id" and z."fx_rate" is not null), '[]'::jsonb));
+  end if;
+  select y."id" into v_journal from "better_supabase"."accounting_journals" y
+  where y."tenant_id" = revalue_accounting_currencies.tenant and y."type" = 'general'
+  order by y."code" limit 1;
+  if v_journal is null then
+    raise exception 'a revaluation needs a general journal' using errcode = 'P0002', hint = 'ACCOUNTING_JOURNAL_NOT_FOUND';
+  end if;
+  for v_row in
+    select z."account_id" as account, z."currency" as currency, w."code" as code, w."normal_side" as normal_side,
+      sum(z."amount_currency") as balance, sum(z."debit") - sum(z."credit") as booked
+    from "better_supabase"."accounting_entry_lines" z
+    join "better_supabase"."accounting_entries" n on n."id" = z."entry_id"
+    join "better_supabase"."accounting_accounts" w on w."id" = z."account_id"
+    where n."tenant_id" = revalue_accounting_currencies.tenant and n."status" in ('posted', 'reversed')
+      and n."entry_date" <= revalue_accounting_currencies.as_of
+      and z."currency" <> v_settings."functional_currency"
+      and (w."reconcilable" or exists (
+        select 1 from "better_supabase"."accounting_account_roles" q where q."account_id" = w."id" and q."role" in ('receivable', 'payable', 'bank')))
+    group by z."account_id", z."currency", w."code", w."normal_side"
+    order by w."code", z."currency"
+  loop
+    v_rate := "better_supabase"."accounting_fx_rate"(revalue_accounting_currencies.tenant, v_row.currency, v_settings."functional_currency", revalue_accounting_currencies.as_of);
+    v_target := round(v_row.balance * v_rate)::bigint;
+    v_adjustment := v_target - v_row.booked;
+    continue when v_adjustment = 0;
+    if v_lines = 0 then
+      insert into "better_supabase"."accounting_entries" ("tenant_id", "journal_id", "entry_date", "source_type", "source_id", "memo", "created_by")
+      values (revalue_accounting_currencies.tenant, v_journal, revalue_accounting_currencies.as_of, 'fx_revaluation',
+        revalue_accounting_currencies.as_of::text, 'Unrealized exchange differences at ' || revalue_accounting_currencies.as_of::text, auth.uid())
+      returning * into v_entry;
+    end if;
+    v_lines := v_lines + 1;
+    v_position := v_position + 1;
+    -- The line keeps the currency and no amount in it: only the functional
+    -- value of the balance moves, so later revaluations still see the balance.
+    insert into "better_supabase"."accounting_entry_lines" ("tenant_id", "entry_id", "position", "account_id", "debit", "credit", "currency",
+      "amount_currency", "fx_rate", "description")
+    values (revalue_accounting_currencies.tenant, v_entry."id", v_position, v_row.account, greatest(v_adjustment, 0), greatest(-v_adjustment, 0),
+      v_row.currency, 0, v_rate, 'Revaluation of ' || v_row.currency);
+    -- Whether the move is a gain depends on the side the account normally
+    -- holds: more assets or fewer liabilities is a gain.
+    if (v_adjustment > 0) = (v_row.normal_side = 'debit') then
+      v_gain := v_gain + abs(v_adjustment);
+    else
+      v_loss := v_loss + abs(v_adjustment);
+    end if;
+    v_adjustments := v_adjustments || jsonb_build_object('accountId', v_row.account, 'currency', v_row.currency,
+      'rate', v_rate::text, 'adjustment', v_adjustment::text);
+  end loop;
+  if v_lines = 0 then
+    return jsonb_build_object('organizationId', revalue_accounting_currencies.tenant, 'asOf', revalue_accounting_currencies.as_of,
+      'reverseOn', v_reverse_on, 'entryId', null, 'reversalId', null, 'created', false, 'adjustments', '[]'::jsonb);
+  end if;
+  if v_gain > 0 then
+    select z."account_id" into v_account from "better_supabase"."accounting_account_roles" z join "better_supabase"."accounting_accounts" y on y."id" = z."account_id"
+      where z."tenant_id" = revalue_accounting_currencies.tenant and z."role" = 'fx_gain' and y."archived_at" is null;
+    if v_account is null then
+      raise exception 'no account plays the fx_gain or fx_loss role an exchange difference needs' using errcode = 'P0002', hint = 'ACCOUNTING_FX_ACCOUNT_MISSING';
+    end if;
+    v_position := v_position + 1;
+    insert into "better_supabase"."accounting_entry_lines" ("tenant_id", "entry_id", "position", "account_id", "debit", "credit", "currency", "amount_currency", "description")
+    values (revalue_accounting_currencies.tenant, v_entry."id", v_position, v_account, 0, v_gain, v_settings."functional_currency", -v_gain, 'Unrealized exchange gain');
+  end if;
+  if v_loss > 0 then
+    select z."account_id" into v_account from "better_supabase"."accounting_account_roles" z join "better_supabase"."accounting_accounts" y on y."id" = z."account_id"
+      where z."tenant_id" = revalue_accounting_currencies.tenant and z."role" = 'fx_loss' and y."archived_at" is null;
+    if v_account is null then
+      raise exception 'no account plays the fx_gain or fx_loss role an exchange difference needs' using errcode = 'P0002', hint = 'ACCOUNTING_FX_ACCOUNT_MISSING';
+    end if;
+    v_position := v_position + 1;
+    insert into "better_supabase"."accounting_entry_lines" ("tenant_id", "entry_id", "position", "account_id", "debit", "credit", "currency", "amount_currency", "description")
+    values (revalue_accounting_currencies.tenant, v_entry."id", v_position, v_account, v_loss, 0, v_settings."functional_currency", v_loss, 'Unrealized exchange loss');
+  end if;
+  v_entry := "better_supabase"."accounting_post"(v_entry."id");
+  v_reversal := "better_supabase"."accounting_reverse"(v_entry."id", v_reverse_on);
+  return jsonb_build_object('organizationId', revalue_accounting_currencies.tenant, 'asOf', revalue_accounting_currencies.as_of,
+    'reverseOn', v_reverse_on, 'entryId', v_entry."id", 'reversalId', v_reversal."id", 'created', true, 'adjustments', v_adjustments);
+end;
+$$;
+revoke execute on function "better_supabase"."revalue_accounting_currencies"(uuid, date, date) from public, anon;
+grant execute on function "better_supabase"."revalue_accounting_currencies"(uuid, date, date) to authenticated, service_role;
+
 -- A schedule defers amount (minor units of currency) over [starts_on, ends_on]:
 -- one per source line, so scheduling a line twice returns the first schedule.
 create table "better_supabase"."accounting_recognition_schedules" (
@@ -17012,6 +18032,34 @@ as $$ select "better_supabase"."accounting_budget_vs_actual"($1, $2) $$;
 revoke execute on function "api"."accounting_budget_vs_actual"(uuid, integer) from public, anon;
 grant execute on function "api"."accounting_budget_vs_actual"(uuid, integer) to authenticated, service_role;
 
+create or replace function "api"."set_accounting_fx_rates"(tenant uuid, rates jsonb)
+returns integer
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."set_accounting_fx_rates"($1, $2) $$;
+revoke execute on function "api"."set_accounting_fx_rates"(uuid, jsonb) from public, anon;
+grant execute on function "api"."set_accounting_fx_rates"(uuid, jsonb) to authenticated, service_role;
+
+create or replace function "api"."list_accounting_fx_targets"()
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."list_accounting_fx_targets"() $$;
+revoke execute on function "api"."list_accounting_fx_targets"() from public, anon, authenticated;
+grant execute on function "api"."list_accounting_fx_targets"() to service_role;
+
+create or replace function "api"."revalue_accounting_currencies"(tenant uuid, as_of date, reverse_on date default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."revalue_accounting_currencies"($1, $2, $3) $$;
+revoke execute on function "api"."revalue_accounting_currencies"(uuid, date, date) from public, anon;
+grant execute on function "api"."revalue_accounting_currencies"(uuid, date, date) to authenticated, service_role;
+
 create or replace function "api"."seed_accounting_defaults"(p_tenant uuid, p_variant text default null, p_locale text default 'en')
 returns void
 language sql
@@ -17054,7 +18102,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:e1555ceb6643277749d05ac4505df079709270d9429794920acecf0264a48d85
+-- @bsb-hash sha256:8893a956c6ff5f8f3213882573176c22b05944edcb925eafe84c267f95240ae3
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -18920,6 +19968,9 @@ declare
   v_amount bigint;
   v_functional bigint;
   v_rate numeric;
+  v_snapshot numeric;
+  v_settles boolean := false;
+  v_fx uuid;
   v_currency text;
   v_account uuid;
   v_tax "better_supabase"."tax_codes"%rowtype;
@@ -19022,6 +20073,23 @@ begin
     v_functional := v_amount;
     if v_currency <> v_settings."functional_currency" then
       v_rate := "better_supabase"."accounting_fx_rate"(v_tenant, v_currency, v_settings."functional_currency", v_date);
+      -- A line that settles another document's open balance (a payment on an
+      -- invoice) is carried at the rate snapshot the entry of that document
+      -- stored when it was issued; the cash side stays at today's rate, and the
+      -- difference goes to fx_gain or fx_loss below.
+      v_snapshot := null;
+      if jsonb_typeof(v_line.value -> 'settles') = 'object' then
+        select z."fx_rate" into v_snapshot from "better_supabase"."accounting_entry_lines" z
+        join "better_supabase"."accounting_entries" n on n."id" = z."entry_id"
+        where n."tenant_id" = v_tenant and n."source_type" = v_line.value -> 'settles' ->> 'sourceType'
+          and n."source_id" = v_line.value -> 'settles' ->> 'sourceId' and n."status" = 'posted'
+          and z."account_id" = v_account and z."currency" = v_currency and z."fx_rate" is not null
+        order by n."entry_date", z."position" limit 1;
+        if v_snapshot is not null then
+          v_rate := v_snapshot;
+          v_settles := true;
+        end if;
+      end if;
       v_functional := round(v_amount * v_rate)::bigint;
       continue when v_functional = 0;
     end if;
@@ -19038,9 +20106,28 @@ begin
   if coalesce(array_length(v_accounts, 1), 0) < 2 then
     return null;
   end if;
+  select coalesce(sum(u), 0) into v_diff from unnest(v_functionals) u;
+  -- A settlement books what the exchange rate moved since the document was
+  -- issued as a realized gain (a credit) or loss (a debit).
+  if v_settles and v_diff <> 0 then
+    select y."id" into v_fx from "better_supabase"."accounting_account_roles" z join "better_supabase"."accounting_accounts" y on y."id" = z."account_id"
+      where z."tenant_id" = v_tenant and z."role" = case when v_diff > 0 then 'fx_gain' else 'fx_loss' end and y."archived_at" is null;
+    if v_fx is null then
+      raise exception 'no account plays the fx_gain or fx_loss role an exchange difference needs' using errcode = 'P0002', hint = 'ACCOUNTING_FX_ACCOUNT_MISSING';
+    end if;
+    v_accounts := v_accounts || v_fx;
+    v_functionals := v_functionals || (-v_diff);
+    v_amounts := v_amounts || (-v_diff);
+    v_currencies := v_currencies || v_settings."functional_currency"::text;
+    v_rates := v_rates || null::numeric;
+    v_taxes := v_taxes || null::uuid;
+    v_parties := v_parties || null::uuid;
+    v_dimensions := v_dimensions || '{}'::jsonb;
+    v_descriptions := v_descriptions || 'Realized exchange difference'::text;
+    v_diff := 0;
+  end if;
   -- Converting each line rounds on its own; the difference goes to the
   -- largest line on the side that is short.
-  select coalesce(sum(u), 0) into v_diff from unnest(v_functionals) u;
   if v_diff <> 0 then
     select q.n into v_largest from unnest(v_functionals) with ordinality q(amount, n)
     where sign(q.amount) = -sign(v_diff) order by abs(q.amount) desc limit 1;
@@ -20479,6 +21566,222 @@ $$;
 revoke execute on function "better_supabase"."accounting_budget_vs_actual"(uuid, integer) from public, anon;
 grant execute on function "better_supabase"."accounting_budget_vs_actual"(uuid, integer) to authenticated, service_role;
 
+-- Stores a batch of exchange rates, such as one day of a rate provider's feed:
+-- a jsonb array of { base, quote, onDate, rate }. A rate already stored for the
+-- pair and date stays, so a rate set by hand wins over the feed. Returns how
+-- many rates were new.
+create or replace function "better_supabase"."set_accounting_fx_rates"(tenant uuid, rates jsonb)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_item jsonb;
+  v_base text;
+  v_quote text;
+  v_count integer := 0;
+  v_added integer;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', set_accounting_fx_rates.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage exchange rates' using errcode = '42501', hint = 'ACCOUNTING_FX_RATE_FORBIDDEN';
+  end if;
+  if jsonb_typeof(set_accounting_fx_rates.rates) is distinct from 'array' then
+    raise exception 'rates is an array of base, quote, onDate and rate' using errcode = '22023', hint = 'ACCOUNTING_FX_RATE_INVALID';
+  end if;
+  for v_item in select q.value from jsonb_array_elements(set_accounting_fx_rates.rates) q loop
+    v_base := upper(trim(v_item ->> 'base'));
+    v_quote := upper(trim(v_item ->> 'quote'));
+    if coalesce(v_base, '') !~ '^[A-Z]{3}$' or coalesce(v_quote, '') !~ '^[A-Z]{3}$' or v_base = v_quote
+      or coalesce(v_item ->> 'onDate', '') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+      or coalesce(v_item ->> 'rate', '') !~ '^[0-9]+(\.[0-9]+)?$' or (v_item ->> 'rate')::numeric <= 0 then
+      raise exception 'a rate needs two different ISO 4217 codes, a date and a positive decimal rate' using errcode = '22023', hint = 'ACCOUNTING_FX_RATE_INVALID';
+    end if;
+    insert into "better_supabase"."accounting_fx_rates" ("tenant_id", "base", "quote", "on_date", "rate")
+    values (set_accounting_fx_rates.tenant, v_base, v_quote, (v_item ->> 'onDate')::date, (v_item ->> 'rate')::numeric)
+    on conflict ("tenant_id", "base", "quote", "on_date") do nothing;
+    get diagnostics v_added = row_count;
+    v_count := v_count + v_added;
+  end loop;
+  return v_count;
+end;
+$$;
+revoke execute on function "better_supabase"."set_accounting_fx_rates"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."set_accounting_fx_rates"(uuid, jsonb) to authenticated, service_role;
+
+-- The organizations the rate feed fills: every one with accounting set up and
+-- its functional currency. Service role only: the scheduled fetch reads it.
+create or replace function "better_supabase"."list_accounting_fx_targets"()
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('organizationId', y."tenant_id", 'functionalCurrency', y."functional_currency")
+    order by y."tenant_id"), '[]'::jsonb)
+  from "better_supabase"."accounting_settings" y
+$$;
+revoke execute on function "better_supabase"."list_accounting_fx_targets"() from public, anon, authenticated;
+grant execute on function "better_supabase"."list_accounting_fx_targets"() to service_role;
+
+-- Revalues the open foreign currency balances at the rate on as_of: for each
+-- receivable, payable, bank and other reconcilable account and currency, the
+-- books hold the functional amount the lines were booked at, and the
+-- adjustment brings it to the balance in the currency at the closing rate. One
+-- entry in the first general journal, dated as_of, posts the adjustments
+-- against the fx_gain and fx_loss accounts, and a reversal posts on
+-- reverse_on (default the first day after the period that holds as_of), so the
+-- next period starts at the booked rates and a payment settles at its own.
+-- Revaluing a date twice returns the first entry. Returns the entry, its
+-- reversal and one row per account and currency; entry_id is null when
+-- nothing needs adjusting.
+create or replace function "better_supabase"."revalue_accounting_currencies"(tenant uuid, as_of date, reverse_on date default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_settings "better_supabase"."accounting_settings"%rowtype;
+  v_period "better_supabase"."accounting_periods"%rowtype;
+  v_journal uuid;
+  v_account uuid;
+  v_entry "better_supabase"."accounting_entries"%rowtype;
+  v_reversal "better_supabase"."accounting_entries"%rowtype;
+  v_reverse_on date := revalue_accounting_currencies.reverse_on;
+  v_row record;
+  v_rate numeric;
+  v_target bigint;
+  v_adjustment bigint;
+  v_gain bigint := 0;
+  v_loss bigint := 0;
+  v_position smallint := 0;
+  v_adjustments jsonb := '[]'::jsonb;
+  v_lines integer := 0;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', revalue_accounting_currencies.tenant, 'accounting.post'), false)) then
+    raise exception 'not allowed to post accounting entries' using errcode = '42501', hint = 'ACCOUNTING_ENTRY_FORBIDDEN';
+  end if;
+  select * into v_settings from "better_supabase"."accounting_settings" y where y."tenant_id" = revalue_accounting_currencies.tenant;
+  if not found then
+    raise exception 'accounting isn''t set up for this organization; call setup_accounting first' using errcode = 'P0002', hint = 'ACCOUNTING_SETTING_NOT_FOUND';
+  end if;
+  if revalue_accounting_currencies.as_of is null then
+    raise exception 'a revaluation needs the date to revalue at' using errcode = '22023', hint = 'ACCOUNTING_FX_REVALUATION_INVALID';
+  end if;
+  select * into v_period from "better_supabase"."accounting_periods" y
+  where y."tenant_id" = revalue_accounting_currencies.tenant
+    and revalue_accounting_currencies.as_of between y."starts_on" and y."ends_on";
+  if not found then
+    raise exception 'no period covers the date; open its fiscal year first' using errcode = 'P0002', hint = 'ACCOUNTING_PERIOD_NOT_FOUND';
+  end if;
+  v_reverse_on := coalesce(v_reverse_on, v_period."ends_on" + 1);
+  if v_reverse_on <= revalue_accounting_currencies.as_of then
+    raise exception 'the reversal date must be after the revaluation date' using errcode = '22023', hint = 'ACCOUNTING_FX_REVALUATION_INVALID';
+  end if;
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(
+    'accounting-fx-revaluation:' || revalue_accounting_currencies.tenant::text || ':' || revalue_accounting_currencies.as_of::text, 0));
+  select * into v_entry from "better_supabase"."accounting_entries" y
+  where y."tenant_id" = revalue_accounting_currencies.tenant and y."source_type" = 'fx_revaluation'
+    and y."source_id" = revalue_accounting_currencies.as_of::text and y."reverses_id" is null;
+  if found then
+    select * into v_reversal from "better_supabase"."accounting_entries" y where y."reverses_id" = v_entry."id";
+    return jsonb_build_object('organizationId', revalue_accounting_currencies.tenant, 'asOf', revalue_accounting_currencies.as_of,
+      'reverseOn', v_reversal."entry_date", 'entryId', v_entry."id", 'reversalId', v_reversal."id", 'created', false,
+      'adjustments', coalesce((select jsonb_agg(jsonb_build_object('accountId', z."account_id", 'currency', z."currency",
+        'rate', z."fx_rate"::text, 'adjustment', (z."debit" - z."credit")::text) order by z."position")
+        from "better_supabase"."accounting_entry_lines" z where z."entry_id" = v_entry."id" and z."fx_rate" is not null), '[]'::jsonb));
+  end if;
+  select y."id" into v_journal from "better_supabase"."accounting_journals" y
+  where y."tenant_id" = revalue_accounting_currencies.tenant and y."type" = 'general'
+  order by y."code" limit 1;
+  if v_journal is null then
+    raise exception 'a revaluation needs a general journal' using errcode = 'P0002', hint = 'ACCOUNTING_JOURNAL_NOT_FOUND';
+  end if;
+  for v_row in
+    select z."account_id" as account, z."currency" as currency, w."code" as code, w."normal_side" as normal_side,
+      sum(z."amount_currency") as balance, sum(z."debit") - sum(z."credit") as booked
+    from "better_supabase"."accounting_entry_lines" z
+    join "better_supabase"."accounting_entries" n on n."id" = z."entry_id"
+    join "better_supabase"."accounting_accounts" w on w."id" = z."account_id"
+    where n."tenant_id" = revalue_accounting_currencies.tenant and n."status" in ('posted', 'reversed')
+      and n."entry_date" <= revalue_accounting_currencies.as_of
+      and z."currency" <> v_settings."functional_currency"
+      and (w."reconcilable" or exists (
+        select 1 from "better_supabase"."accounting_account_roles" q where q."account_id" = w."id" and q."role" in ('receivable', 'payable', 'bank')))
+    group by z."account_id", z."currency", w."code", w."normal_side"
+    order by w."code", z."currency"
+  loop
+    v_rate := "better_supabase"."accounting_fx_rate"(revalue_accounting_currencies.tenant, v_row.currency, v_settings."functional_currency", revalue_accounting_currencies.as_of);
+    v_target := round(v_row.balance * v_rate)::bigint;
+    v_adjustment := v_target - v_row.booked;
+    continue when v_adjustment = 0;
+    if v_lines = 0 then
+      insert into "better_supabase"."accounting_entries" ("tenant_id", "journal_id", "entry_date", "source_type", "source_id", "memo", "created_by")
+      values (revalue_accounting_currencies.tenant, v_journal, revalue_accounting_currencies.as_of, 'fx_revaluation',
+        revalue_accounting_currencies.as_of::text, 'Unrealized exchange differences at ' || revalue_accounting_currencies.as_of::text, auth.uid())
+      returning * into v_entry;
+    end if;
+    v_lines := v_lines + 1;
+    v_position := v_position + 1;
+    -- The line keeps the currency and no amount in it: only the functional
+    -- value of the balance moves, so later revaluations still see the balance.
+    insert into "better_supabase"."accounting_entry_lines" ("tenant_id", "entry_id", "position", "account_id", "debit", "credit", "currency",
+      "amount_currency", "fx_rate", "description")
+    values (revalue_accounting_currencies.tenant, v_entry."id", v_position, v_row.account, greatest(v_adjustment, 0), greatest(-v_adjustment, 0),
+      v_row.currency, 0, v_rate, 'Revaluation of ' || v_row.currency);
+    -- Whether the move is a gain depends on the side the account normally
+    -- holds: more assets or fewer liabilities is a gain.
+    if (v_adjustment > 0) = (v_row.normal_side = 'debit') then
+      v_gain := v_gain + abs(v_adjustment);
+    else
+      v_loss := v_loss + abs(v_adjustment);
+    end if;
+    v_adjustments := v_adjustments || jsonb_build_object('accountId', v_row.account, 'currency', v_row.currency,
+      'rate', v_rate::text, 'adjustment', v_adjustment::text);
+  end loop;
+  if v_lines = 0 then
+    return jsonb_build_object('organizationId', revalue_accounting_currencies.tenant, 'asOf', revalue_accounting_currencies.as_of,
+      'reverseOn', v_reverse_on, 'entryId', null, 'reversalId', null, 'created', false, 'adjustments', '[]'::jsonb);
+  end if;
+  if v_gain > 0 then
+    select z."account_id" into v_account from "better_supabase"."accounting_account_roles" z join "better_supabase"."accounting_accounts" y on y."id" = z."account_id"
+      where z."tenant_id" = revalue_accounting_currencies.tenant and z."role" = 'fx_gain' and y."archived_at" is null;
+    if v_account is null then
+      raise exception 'no account plays the fx_gain or fx_loss role an exchange difference needs' using errcode = 'P0002', hint = 'ACCOUNTING_FX_ACCOUNT_MISSING';
+    end if;
+    v_position := v_position + 1;
+    insert into "better_supabase"."accounting_entry_lines" ("tenant_id", "entry_id", "position", "account_id", "debit", "credit", "currency", "amount_currency", "description")
+    values (revalue_accounting_currencies.tenant, v_entry."id", v_position, v_account, 0, v_gain, v_settings."functional_currency", -v_gain, 'Unrealized exchange gain');
+  end if;
+  if v_loss > 0 then
+    select z."account_id" into v_account from "better_supabase"."accounting_account_roles" z join "better_supabase"."accounting_accounts" y on y."id" = z."account_id"
+      where z."tenant_id" = revalue_accounting_currencies.tenant and z."role" = 'fx_loss' and y."archived_at" is null;
+    if v_account is null then
+      raise exception 'no account plays the fx_gain or fx_loss role an exchange difference needs' using errcode = 'P0002', hint = 'ACCOUNTING_FX_ACCOUNT_MISSING';
+    end if;
+    v_position := v_position + 1;
+    insert into "better_supabase"."accounting_entry_lines" ("tenant_id", "entry_id", "position", "account_id", "debit", "credit", "currency", "amount_currency", "description")
+    values (revalue_accounting_currencies.tenant, v_entry."id", v_position, v_account, v_loss, 0, v_settings."functional_currency", v_loss, 'Unrealized exchange loss');
+  end if;
+  v_entry := "better_supabase"."accounting_post"(v_entry."id");
+  v_reversal := "better_supabase"."accounting_reverse"(v_entry."id", v_reverse_on);
+  return jsonb_build_object('organizationId', revalue_accounting_currencies.tenant, 'asOf', revalue_accounting_currencies.as_of,
+    'reverseOn', v_reverse_on, 'entryId', v_entry."id", 'reversalId', v_reversal."id", 'created', true, 'adjustments', v_adjustments);
+end;
+$$;
+revoke execute on function "better_supabase"."revalue_accounting_currencies"(uuid, date, date) from public, anon;
+grant execute on function "better_supabase"."revalue_accounting_currencies"(uuid, date, date) to authenticated, service_role;
+
 -- A schedule defers amount (minor units of currency) over [starts_on, ends_on]:
 -- one per source line, so scheduling a line twice returns the first schedule.
 -- better_supabase.accounting_recognition_schedules is the app's table: this block adds only the columns it needs.
@@ -21076,7 +22379,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:81532ec758584be9d51cac0c2f493e86fe35d1b38648985fef3cc67e0e03ef0c
+-- @bsb-hash sha256:935c1981586391dccfabcec4769f03b6691cac2729083869d4ab393a9c1b0463
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -22991,6 +24294,9 @@ declare
   v_amount bigint;
   v_functional bigint;
   v_rate numeric;
+  v_snapshot numeric;
+  v_settles boolean := false;
+  v_fx uuid;
   v_currency text;
   v_account uuid;
   v_tax "better_supabase"."tax_codes"%rowtype;
@@ -23093,6 +24399,23 @@ begin
     v_functional := v_amount;
     if v_currency <> v_settings."functional_currency" then
       v_rate := "better_supabase"."accounting_fx_rate"(v_tenant, v_currency, v_settings."functional_currency", v_date);
+      -- A line that settles another document's open balance (a payment on an
+      -- invoice) is carried at the rate snapshot the entry of that document
+      -- stored when it was issued; the cash side stays at today's rate, and the
+      -- difference goes to fx_gain or fx_loss below.
+      v_snapshot := null;
+      if jsonb_typeof(v_line.value -> 'settles') = 'object' then
+        select z."fx_rate" into v_snapshot from "better_supabase"."accounting_entry_lines" z
+        join "better_supabase"."accounting_entries" n on n."id" = z."entry_id"
+        where n."org_id" = v_tenant and n."source_type" = v_line.value -> 'settles' ->> 'sourceType'
+          and n."source_id" = v_line.value -> 'settles' ->> 'sourceId' and n."status" = 'posted'
+          and z."account_id" = v_account and z."currency" = v_currency and z."fx_rate" is not null
+        order by n."entry_date", z."position" limit 1;
+        if v_snapshot is not null then
+          v_rate := v_snapshot;
+          v_settles := true;
+        end if;
+      end if;
       v_functional := round(v_amount * v_rate)::bigint;
       continue when v_functional = 0;
     end if;
@@ -23109,9 +24432,28 @@ begin
   if coalesce(array_length(v_accounts, 1), 0) < 2 then
     return null;
   end if;
+  select coalesce(sum(u), 0) into v_diff from unnest(v_functionals) u;
+  -- A settlement books what the exchange rate moved since the document was
+  -- issued as a realized gain (a credit) or loss (a debit).
+  if v_settles and v_diff <> 0 then
+    select y."id" into v_fx from "better_supabase"."accounting_account_roles" z join "better_supabase"."accounting_accounts" y on y."id" = z."account_id"
+      where z."org_id" = v_tenant and z."role" = case when v_diff > 0 then 'fx_gain' else 'fx_loss' end and y."archived_at" is null;
+    if v_fx is null then
+      raise exception 'no account plays the fx_gain or fx_loss role an exchange difference needs' using errcode = 'P0002', hint = 'ACCOUNTING_FX_ACCOUNT_MISSING';
+    end if;
+    v_accounts := v_accounts || v_fx;
+    v_functionals := v_functionals || (-v_diff);
+    v_amounts := v_amounts || (-v_diff);
+    v_currencies := v_currencies || v_settings."functional_currency"::text;
+    v_rates := v_rates || null::numeric;
+    v_taxes := v_taxes || null::uuid;
+    v_parties := v_parties || null::uuid;
+    v_dimensions := v_dimensions || '{}'::jsonb;
+    v_descriptions := v_descriptions || 'Realized exchange difference'::text;
+    v_diff := 0;
+  end if;
   -- Converting each line rounds on its own; the difference goes to the
   -- largest line on the side that is short.
-  select coalesce(sum(u), 0) into v_diff from unnest(v_functionals) u;
   if v_diff <> 0 then
     select q.n into v_largest from unnest(v_functionals) with ordinality q(amount, n)
     where sign(q.amount) = -sign(v_diff) order by abs(q.amount) desc limit 1;
@@ -24556,6 +25898,222 @@ as $$
 $$;
 revoke execute on function "better_supabase"."accounting_budget_vs_actual"(uuid, integer) from public, anon;
 grant execute on function "better_supabase"."accounting_budget_vs_actual"(uuid, integer) to authenticated, service_role;
+
+-- Stores a batch of exchange rates, such as one day of a rate provider's feed:
+-- a jsonb array of { base, quote, onDate, rate }. A rate already stored for the
+-- pair and date stays, so a rate set by hand wins over the feed. Returns how
+-- many rates were new.
+create or replace function "better_supabase"."set_accounting_fx_rates"(tenant uuid, rates jsonb)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_item jsonb;
+  v_base text;
+  v_quote text;
+  v_count integer := 0;
+  v_added integer;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', set_accounting_fx_rates.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage exchange rates' using errcode = '42501', hint = 'ACCOUNTING_FX_RATE_FORBIDDEN';
+  end if;
+  if jsonb_typeof(set_accounting_fx_rates.rates) is distinct from 'array' then
+    raise exception 'rates is an array of base, quote, onDate and rate' using errcode = '22023', hint = 'ACCOUNTING_FX_RATE_INVALID';
+  end if;
+  for v_item in select q.value from jsonb_array_elements(set_accounting_fx_rates.rates) q loop
+    v_base := upper(trim(v_item ->> 'base'));
+    v_quote := upper(trim(v_item ->> 'quote'));
+    if coalesce(v_base, '') !~ '^[A-Z]{3}$' or coalesce(v_quote, '') !~ '^[A-Z]{3}$' or v_base = v_quote
+      or coalesce(v_item ->> 'onDate', '') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+      or coalesce(v_item ->> 'rate', '') !~ '^[0-9]+(\.[0-9]+)?$' or (v_item ->> 'rate')::numeric <= 0 then
+      raise exception 'a rate needs two different ISO 4217 codes, a date and a positive decimal rate' using errcode = '22023', hint = 'ACCOUNTING_FX_RATE_INVALID';
+    end if;
+    insert into "better_supabase"."accounting_fx_rates" ("org_id", "base", "quote", "on_date", "rate")
+    values (set_accounting_fx_rates.tenant, v_base, v_quote, (v_item ->> 'onDate')::date, (v_item ->> 'rate')::numeric)
+    on conflict ("org_id", "base", "quote", "on_date") do nothing;
+    get diagnostics v_added = row_count;
+    v_count := v_count + v_added;
+  end loop;
+  return v_count;
+end;
+$$;
+revoke execute on function "better_supabase"."set_accounting_fx_rates"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."set_accounting_fx_rates"(uuid, jsonb) to authenticated, service_role;
+
+-- The organizations the rate feed fills: every one with accounting set up and
+-- its functional currency. Service role only: the scheduled fetch reads it.
+create or replace function "better_supabase"."list_accounting_fx_targets"()
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('organizationId', y."org_id", 'functionalCurrency', y."functional_currency")
+    order by y."org_id"), '[]'::jsonb)
+  from "better_supabase"."accounting_settings" y
+$$;
+revoke execute on function "better_supabase"."list_accounting_fx_targets"() from public, anon, authenticated;
+grant execute on function "better_supabase"."list_accounting_fx_targets"() to service_role;
+
+-- Revalues the open foreign currency balances at the rate on as_of: for each
+-- receivable, payable, bank and other reconcilable account and currency, the
+-- books hold the functional amount the lines were booked at, and the
+-- adjustment brings it to the balance in the currency at the closing rate. One
+-- entry in the first general journal, dated as_of, posts the adjustments
+-- against the fx_gain and fx_loss accounts, and a reversal posts on
+-- reverse_on (default the first day after the period that holds as_of), so the
+-- next period starts at the booked rates and a payment settles at its own.
+-- Revaluing a date twice returns the first entry. Returns the entry, its
+-- reversal and one row per account and currency; entry_id is null when
+-- nothing needs adjusting.
+create or replace function "better_supabase"."revalue_accounting_currencies"(tenant uuid, as_of date, reverse_on date default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_settings "better_supabase"."accounting_settings"%rowtype;
+  v_period "better_supabase"."accounting_periods"%rowtype;
+  v_journal uuid;
+  v_account uuid;
+  v_entry "better_supabase"."accounting_entries"%rowtype;
+  v_reversal "better_supabase"."accounting_entries"%rowtype;
+  v_reverse_on date := revalue_accounting_currencies.reverse_on;
+  v_row record;
+  v_rate numeric;
+  v_target bigint;
+  v_adjustment bigint;
+  v_gain bigint := 0;
+  v_loss bigint := 0;
+  v_position smallint := 0;
+  v_adjustments jsonb := '[]'::jsonb;
+  v_lines integer := 0;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', revalue_accounting_currencies.tenant, 'accounting.post'), false)) then
+    raise exception 'not allowed to post accounting entries' using errcode = '42501', hint = 'ACCOUNTING_ENTRY_FORBIDDEN';
+  end if;
+  select * into v_settings from "better_supabase"."accounting_settings" y where y."org_id" = revalue_accounting_currencies.tenant;
+  if not found then
+    raise exception 'accounting isn''t set up for this organization; call setup_accounting first' using errcode = 'P0002', hint = 'ACCOUNTING_SETTING_NOT_FOUND';
+  end if;
+  if revalue_accounting_currencies.as_of is null then
+    raise exception 'a revaluation needs the date to revalue at' using errcode = '22023', hint = 'ACCOUNTING_FX_REVALUATION_INVALID';
+  end if;
+  select * into v_period from "better_supabase"."accounting_periods" y
+  where y."org_id" = revalue_accounting_currencies.tenant
+    and revalue_accounting_currencies.as_of between y."starts_on" and y."ends_on";
+  if not found then
+    raise exception 'no period covers the date; open its fiscal year first' using errcode = 'P0002', hint = 'ACCOUNTING_PERIOD_NOT_FOUND';
+  end if;
+  v_reverse_on := coalesce(v_reverse_on, v_period."ends_on" + 1);
+  if v_reverse_on <= revalue_accounting_currencies.as_of then
+    raise exception 'the reversal date must be after the revaluation date' using errcode = '22023', hint = 'ACCOUNTING_FX_REVALUATION_INVALID';
+  end if;
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(
+    'accounting-fx-revaluation:' || revalue_accounting_currencies.tenant::text || ':' || revalue_accounting_currencies.as_of::text, 0));
+  select * into v_entry from "better_supabase"."accounting_entries" y
+  where y."org_id" = revalue_accounting_currencies.tenant and y."source_type" = 'fx_revaluation'
+    and y."source_id" = revalue_accounting_currencies.as_of::text and y."reverses_id" is null;
+  if found then
+    select * into v_reversal from "better_supabase"."accounting_entries" y where y."reverses_id" = v_entry."id";
+    return jsonb_build_object('organizationId', revalue_accounting_currencies.tenant, 'asOf', revalue_accounting_currencies.as_of,
+      'reverseOn', v_reversal."entry_date", 'entryId', v_entry."id", 'reversalId', v_reversal."id", 'created', false,
+      'adjustments', coalesce((select jsonb_agg(jsonb_build_object('accountId', z."account_id", 'currency', z."currency",
+        'rate', z."fx_rate"::text, 'adjustment', (z."debit" - z."credit")::text) order by z."position")
+        from "better_supabase"."accounting_entry_lines" z where z."entry_id" = v_entry."id" and z."fx_rate" is not null), '[]'::jsonb));
+  end if;
+  select y."id" into v_journal from "better_supabase"."accounting_journals" y
+  where y."org_id" = revalue_accounting_currencies.tenant and y."type" = 'general'
+  order by y."code" limit 1;
+  if v_journal is null then
+    raise exception 'a revaluation needs a general journal' using errcode = 'P0002', hint = 'ACCOUNTING_JOURNAL_NOT_FOUND';
+  end if;
+  for v_row in
+    select z."account_id" as account, z."currency" as currency, w."code" as code, w."normal_side" as normal_side,
+      sum(z."amount_currency") as balance, sum(z."debit") - sum(z."credit") as booked
+    from "better_supabase"."accounting_entry_lines" z
+    join "better_supabase"."accounting_entries" n on n."id" = z."entry_id"
+    join "better_supabase"."accounting_accounts" w on w."id" = z."account_id"
+    where n."org_id" = revalue_accounting_currencies.tenant and n."status" in ('posted', 'reversed')
+      and n."entry_date" <= revalue_accounting_currencies.as_of
+      and z."currency" <> v_settings."functional_currency"
+      and (w."reconcilable" or exists (
+        select 1 from "better_supabase"."accounting_account_roles" q where q."account_id" = w."id" and q."role" in ('receivable', 'payable', 'bank')))
+    group by z."account_id", z."currency", w."code", w."normal_side"
+    order by w."code", z."currency"
+  loop
+    v_rate := "better_supabase"."accounting_fx_rate"(revalue_accounting_currencies.tenant, v_row.currency, v_settings."functional_currency", revalue_accounting_currencies.as_of);
+    v_target := round(v_row.balance * v_rate)::bigint;
+    v_adjustment := v_target - v_row.booked;
+    continue when v_adjustment = 0;
+    if v_lines = 0 then
+      insert into "better_supabase"."accounting_entries" ("org_id", "journal_id", "entry_date", "source_type", "source_id", "memo", "created_by")
+      values (revalue_accounting_currencies.tenant, v_journal, revalue_accounting_currencies.as_of, 'fx_revaluation',
+        revalue_accounting_currencies.as_of::text, 'Unrealized exchange differences at ' || revalue_accounting_currencies.as_of::text, auth.uid())
+      returning * into v_entry;
+    end if;
+    v_lines := v_lines + 1;
+    v_position := v_position + 1;
+    -- The line keeps the currency and no amount in it: only the functional
+    -- value of the balance moves, so later revaluations still see the balance.
+    insert into "better_supabase"."accounting_entry_lines" ("org_id", "entry_id", "position", "account_id", "debit", "credit", "currency",
+      "amount_currency", "fx_rate", "description")
+    values (revalue_accounting_currencies.tenant, v_entry."id", v_position, v_row.account, greatest(v_adjustment, 0), greatest(-v_adjustment, 0),
+      v_row.currency, 0, v_rate, 'Revaluation of ' || v_row.currency);
+    -- Whether the move is a gain depends on the side the account normally
+    -- holds: more assets or fewer liabilities is a gain.
+    if (v_adjustment > 0) = (v_row.normal_side = 'debit') then
+      v_gain := v_gain + abs(v_adjustment);
+    else
+      v_loss := v_loss + abs(v_adjustment);
+    end if;
+    v_adjustments := v_adjustments || jsonb_build_object('accountId', v_row.account, 'currency', v_row.currency,
+      'rate', v_rate::text, 'adjustment', v_adjustment::text);
+  end loop;
+  if v_lines = 0 then
+    return jsonb_build_object('organizationId', revalue_accounting_currencies.tenant, 'asOf', revalue_accounting_currencies.as_of,
+      'reverseOn', v_reverse_on, 'entryId', null, 'reversalId', null, 'created', false, 'adjustments', '[]'::jsonb);
+  end if;
+  if v_gain > 0 then
+    select z."account_id" into v_account from "better_supabase"."accounting_account_roles" z join "better_supabase"."accounting_accounts" y on y."id" = z."account_id"
+      where z."org_id" = revalue_accounting_currencies.tenant and z."role" = 'fx_gain' and y."archived_at" is null;
+    if v_account is null then
+      raise exception 'no account plays the fx_gain or fx_loss role an exchange difference needs' using errcode = 'P0002', hint = 'ACCOUNTING_FX_ACCOUNT_MISSING';
+    end if;
+    v_position := v_position + 1;
+    insert into "better_supabase"."accounting_entry_lines" ("org_id", "entry_id", "position", "account_id", "debit", "credit", "currency", "amount_currency", "description")
+    values (revalue_accounting_currencies.tenant, v_entry."id", v_position, v_account, 0, v_gain, v_settings."functional_currency", -v_gain, 'Unrealized exchange gain');
+  end if;
+  if v_loss > 0 then
+    select z."account_id" into v_account from "better_supabase"."accounting_account_roles" z join "better_supabase"."accounting_accounts" y on y."id" = z."account_id"
+      where z."org_id" = revalue_accounting_currencies.tenant and z."role" = 'fx_loss' and y."archived_at" is null;
+    if v_account is null then
+      raise exception 'no account plays the fx_gain or fx_loss role an exchange difference needs' using errcode = 'P0002', hint = 'ACCOUNTING_FX_ACCOUNT_MISSING';
+    end if;
+    v_position := v_position + 1;
+    insert into "better_supabase"."accounting_entry_lines" ("org_id", "entry_id", "position", "account_id", "debit", "credit", "currency", "amount_currency", "description")
+    values (revalue_accounting_currencies.tenant, v_entry."id", v_position, v_account, v_loss, 0, v_settings."functional_currency", v_loss, 'Unrealized exchange loss');
+  end if;
+  v_entry := "better_supabase"."accounting_post"(v_entry."id");
+  v_reversal := "better_supabase"."accounting_reverse"(v_entry."id", v_reverse_on);
+  return jsonb_build_object('organizationId', revalue_accounting_currencies.tenant, 'asOf', revalue_accounting_currencies.as_of,
+    'reverseOn', v_reverse_on, 'entryId', v_entry."id", 'reversalId', v_reversal."id", 'created', true, 'adjustments', v_adjustments);
+end;
+$$;
+revoke execute on function "better_supabase"."revalue_accounting_currencies"(uuid, date, date) from public, anon;
+grant execute on function "better_supabase"."revalue_accounting_currencies"(uuid, date, date) to authenticated, service_role;
 
 -- A schedule defers amount (minor units of currency) over [starts_on, ends_on]:
 -- one per source line, so scheduling a line twice returns the first schedule.
