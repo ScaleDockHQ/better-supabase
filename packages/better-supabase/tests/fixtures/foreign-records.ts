@@ -106,6 +106,12 @@ export interface ForeignRecordsSuite {
    * from a missing id's, such as a list that is empty either way.
    */
   readonly unheld?: ReadonlySet<string>;
+  /**
+   * Record kinds that callers in every organization may read, such as a
+   * system-wide definition: the outsider's answer must differ from a missing
+   * id's. It may still be a 42501 when only the service may change the record.
+   */
+  readonly shared?: ReadonlySet<string>;
 }
 
 // The outsider holds every permission in the first organization and none in the
@@ -266,6 +272,7 @@ export function foreignRecordTests(suite: ForeignRecordsSuite): void {
   const reads = suite.reads ?? new Set<string>();
   const unheld = suite.unheld ?? new Set<string>();
   const admits = suite.admits ?? new Set<string>();
+  const shared = suite.shared ?? new Set<string>();
 
   const hides = (kind: string, call: string): string => `
   v_foreign := public.answer('${bind(call, foreignId(kind))}');
@@ -280,6 +287,13 @@ export function foreignRecordTests(suite: ForeignRecordsSuite): void {
   v_missing := public.attempt('${bind(call, "gen_random_uuid()")}');
   if v_answer = v_missing or v_answer like '42501 %' then
     raise exception '${nameOf(call)}: the ${who} got "%" for the ${kind}, a missing one "%"', v_answer, v_missing;
+  end if;`;
+
+  const shows = (kind: string, call: string): string => `
+  v_answer := public.attempt('${bind(call, foreignId(kind))}');
+  v_missing := public.attempt('${bind(call, "gen_random_uuid()")}');
+  if v_answer = v_missing then
+    raise exception '${nameOf(call)}: the outsider got the missing answer "%" for the shared ${kind}', v_answer;
   end if;`;
 
   const forbids = (kind: string, call: string): string => `
@@ -371,7 +385,9 @@ end $$;`;
       await run(
         asUser(
           OUTSIDER,
-          calls.map((call) => hides(kind, call)),
+          calls.map((call) =>
+            shared.has(kind) ? shows(kind, call) : hides(kind, call),
+          ),
         ),
       );
 

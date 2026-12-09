@@ -158,11 +158,10 @@ select is(
   0::bigint,
   'the Globex owner sees no Acme assignments or acknowledgements'
 );
-select throws_ok(
-  $$select better_supabase.acknowledgements_of('compliance_policy', (select id::text from ids where name = 'aup'))$$,
-  '42501',
-  null,
-  'the Globex owner cannot read who acknowledged an Acme policy'
+select is(
+  better_supabase.acknowledgements_of('compliance_policy', (select id::text from ids where name = 'aup')),
+  '[]'::jsonb,
+  'the Globex owner reads no acknowledgements of an Acme policy, as for a record that doesn''t exist'
 );
 select * from finish();
 rollback;

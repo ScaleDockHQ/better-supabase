@@ -57,9 +57,9 @@ set local role authenticated;
 
 select throws_ok(
   $$select better_supabase.erase_data_subject('00000000-0000-4000-8000-0000000e0001')$$,
-  '42501',
+  'P0002',
   null,
-  'another tenant cannot execute the erasure'
+  'another tenant cannot execute the erasure, which answers as missing'
 );
 
 reset role;

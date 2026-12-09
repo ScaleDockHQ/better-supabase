@@ -272,7 +272,8 @@ declare
   v_row ${s}%rowtype;
 begin
   select * into v_row from ${s} x where x.${cs("id")} = delete_template_schedule.schedule_id;
-  if not found then
+  -- A schedule the caller can't read answers as missing.
+  if not found or not (${SERVICE_CALLER} or ${ctx.scope.can(`v_row.${cs("tenant")}`, shared.read)}) then
     return false;
   end if;
   if not ${shared.mayManage(`v_row.${cs("tenant")}`)} then

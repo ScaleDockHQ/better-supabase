@@ -9,6 +9,7 @@ import {
   listDeclare,
   searchPattern,
 } from "../list-template.ts";
+import { recordGuard } from "../record-guard.ts";
 import {
   extraFieldsArg,
   extraFieldsJson,
@@ -77,6 +78,41 @@ export function contractsFunctions(ctx: BlockSqlContext): string {
     fail("CONTRACT_INVALID", message, "22023");
 
   const notFound = fail("CONTRACT_NOT_FOUND", "contract not found", "P0002");
+
+  const obligationMissing = fail(
+    "CONTRACT_OBLIGATION_NOT_FOUND",
+    "obligation not found",
+    "P0002",
+  );
+
+  const read = ctx.permission("read", permissions.read);
+
+  // After a lookup by id: a caller the select policy hides the row from (not
+  // its owner, no read permission in its organization) gets `missing`, as for
+  // an id that doesn't exist.
+  const hidden = (
+    row: string,
+    tenant: string,
+    owner: string,
+    missing: string,
+  ): string =>
+    recordGuard({
+      scope: ctx.scope,
+      tenant: `${row}.${tenant}`,
+      read: {
+        test: (t) =>
+          `(coalesce(${row}.${owner} = auth.uid(), false) or ${ctx.can("tenant", t, read)})`,
+      },
+      missing,
+      forbidden: missing,
+      service: SERVICE_CALLER,
+    });
+
+  const contractHidden = (row: string): string =>
+    hidden(row, c("tenant"), c("owner"), notFound);
+
+  const obligationHidden = (row: string): string =>
+    hidden(row, o("tenant"), o("owner"), obligationMissing);
 
   const keeps = (column: string): boolean => keepsContract(ctx, column);
 
@@ -513,6 +549,7 @@ begin
   if not found then
     ${notFound}
   end if;
+  ${contractHidden("v_row")}
   if not ${allowed(`v_row.${c("tenant")}`, write)} then
     ${forbidden("not allowed to change contracts")}
   end if;
@@ -586,6 +623,7 @@ begin
   if not found then
     ${notFound}
   end if;
+  ${contractHidden("v_row")}
   case transition_contract.action
     when 'submit' then v_from := array['draft']; v_to := 'in_review';
     when 'return' then v_from := array['in_review']; v_to := 'draft';
@@ -632,6 +670,7 @@ begin
   if not found then
     ${notFound}
   end if;
+  ${contractHidden("v_row")}
   if not ${allowed(`v_row.${c("tenant")}`, manage)} then
     ${forbidden("not allowed to send contracts for signature")}
   end if;
@@ -820,6 +859,7 @@ begin
   if not found then
     ${notFound}
   end if;
+  ${contractHidden("v_contract")}
   if not ${allowed(`v_contract.${c("tenant")}`, write)} then
     ${forbidden("not allowed to change contract obligations")}
   end if;
@@ -881,8 +921,9 @@ declare
 begin
   select * into v_row from ${obligations} x where x.${o("id")} = set_contract_obligation_status.obligation_id for update;
   if not found then
-    ${fail("CONTRACT_OBLIGATION_NOT_FOUND", "obligation not found", "P0002")}
+    ${obligationMissing}
   end if;
+  ${obligationHidden("v_row")}
   if not (${allowed(`v_row.${o("tenant")}`, write)} or coalesce(v_row.${o("owner")} = auth.uid(), false)) then
     ${forbidden("not allowed to change this obligation")}
   end if;
@@ -926,8 +967,9 @@ declare
 begin
   select * into v_row from ${obligations} x where x.${o("id")} = delete_contract_obligation.obligation_id;
   if not found then
-    ${fail("CONTRACT_OBLIGATION_NOT_FOUND", "obligation not found", "P0002")}
+    ${obligationMissing}
   end if;
+  ${obligationHidden("v_row")}
   if not ${allowed(`v_row.${o("tenant")}`, write)} then
     ${forbidden("not allowed to change contract obligations")}
   end if;

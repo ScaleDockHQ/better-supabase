@@ -456,6 +456,8 @@ export function metadataFirstSql(
   parts: {
     readonly mayUpload: string;
     readonly mayManage: string;
+    /** Whether the caller may read `v_row`, as the read policy decides. */
+    readonly mayRead: string;
     readonly json: (row: string) => string;
   },
 ): string {
@@ -476,7 +478,9 @@ declare
   v_row ${t};
 begin
   select * into v_row from ${t} a where a.${c("id")} = claim_attachment_upload.id for update;
-  if v_row.${c("id")} is null then
+  -- A record the caller can't read answers as missing; an uploader who may
+  -- claim it reads it for that purpose.
+  if v_row.${c("id")} is null or not ((${SERVICE_CALLER}) or ${parts.mayRead} or ${parts.mayUpload}) then
     ${fail("ATTACHMENT_NOT_FOUND", "No attachment has this id", "P0002")}
   end if;
   if not (${parts.mayUpload} or ${parts.mayManage} or (${SERVICE_CALLER})) then
@@ -506,7 +510,7 @@ declare
   v_row ${t};
 begin
   select * into v_row from ${t} a where a.${c("id")} = mark_attachment_missing.id for update;
-  if v_row.${c("id")} is null then
+  if v_row.${c("id")} is null or not ((${SERVICE_CALLER}) or ${parts.mayRead}) then
     ${fail("ATTACHMENT_NOT_FOUND", "No attachment has this id", "P0002")}
   end if;
   if not (${parts.mayManage} or (${SERVICE_CALLER})) then

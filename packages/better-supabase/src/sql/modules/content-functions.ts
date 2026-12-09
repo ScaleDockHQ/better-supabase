@@ -91,7 +91,8 @@ function entryWrites(ctx: BlockSqlContext): string {
   ): string => `select * into v_row from ${entries} x where x.${e("id")} = ${func}.entry_id for update;
   if not found then
     ${missing}
-  end if;`;
+  end if;
+  ${q.hidden("v_row")}`;
 
   const clearApproval = has("approval")
     ? `\n    ${e("approval")} = case when x.${e("status")} = 'draft' then null else x.${e("approval")} end,`

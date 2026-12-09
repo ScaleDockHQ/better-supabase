@@ -137,9 +137,9 @@ select is(
 );
 select throws_ok(
   $$select better_supabase.encrypt_field_definition((select id from acme_field))$$,
-  '42501',
-  'not allowed to manage custom fields',
-  'a stranger cannot encrypt the field'
+  'P0002',
+  'field not found',
+  'a stranger cannot encrypt the field, which answers as missing'
 );
 select ok(
   not exists (select 1 from jsonb_array_elements(better_supabase.field_key_status()) e

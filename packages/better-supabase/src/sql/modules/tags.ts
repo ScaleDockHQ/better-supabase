@@ -276,6 +276,13 @@ function build(ctx: BlockSqlContext): string {
   const mayApply = (tenantArg: string): string =>
     `auth.role() = 'service_role' or ${ctx.scope.can(tenantArg, applyKey)} or ${ctx.scope.can(tenantArg, manage)}`;
 
+  // A tag answers as missing to a caller who can't read it, as get_tag decides:
+  // only a holder of the read or manage key sees the tags of an organization.
+  const hidden = (missing: string): string =>
+    `if not (auth.role() = 'service_role' or ${ctx.scope.can("v_tenant", read)} or ${ctx.scope.can("v_tenant", manage)}) then
+    ${missing}
+  end if;`;
+
   const bound = links(ctx);
   const list = subjects(ctx);
   const drive = driveSubjectGuard(ctx);
@@ -562,6 +569,7 @@ begin
   if not found then
     ${fail("TAG_NOT_FOUND", "tag not found", "P0002")}
   end if;
+  ${hidden(fail("TAG_NOT_FOUND", "tag not found", "P0002"))}
   if not (auth.role() = 'service_role' or ${ctx.scope.can("v_tenant", update)}) then
     ${fail("TAG_FORBIDDEN", "not allowed to manage tags")}
   end if;
@@ -592,7 +600,7 @@ begin
 end;
 $$;
 ${userGrant(`${fn("update_tag")}(uuid, text${patching ? ", jsonb" : ""}${extra.type})`)}
-${ranked ? rankTag(ctx, { tags, id, tenant, rank, updatedAt, manage: update }) : ""}
+${ranked ? rankTag(ctx, { tags, id, tenant, rank, updatedAt, manage: update, hidden }) : ""}
 create or replace function ${fn("delete_tag")}(tag_id uuid)
 returns boolean
 language plpgsql
@@ -606,6 +614,7 @@ begin
   if not found then
     ${fail("TAG_NOT_FOUND", "tag not found", "P0002")}
   end if;
+  ${hidden(fail("TAG_NOT_FOUND", "tag not found", "P0002"))}
   if not (auth.role() = 'service_role' or ${ctx.scope.can("v_tenant", remove)}) then
     ${fail("TAG_FORBIDDEN", "not allowed to manage tags")}
   end if;
@@ -710,9 +719,7 @@ begin
   if not found then
     return null;
   end if;
-  if not (auth.role() = 'service_role' or ${ctx.scope.can("v_tenant", read)} or ${ctx.scope.can("v_tenant", manage)}) then
-    ${fail("TAG_FORBIDDEN", "not allowed to read tags")}
-  end if;
+  ${hidden("return null;")}
   return (select ${tagJson(ctx, "t", extras)} from ${tags} t where t.${id} = get_tag.tag_id);
 end;
 $$;
@@ -868,10 +875,12 @@ interface RankTagNames {
   readonly rank: string;
   readonly updatedAt: string;
   readonly manage: string;
+  /** The check that answers a tag the caller can't read as missing. */
+  readonly hidden: (missing: string) => string;
 }
 
 function rankTag(ctx: BlockSqlContext, names: RankTagNames): string {
-  const { tags, id, tenant, rank, updatedAt, manage } = names;
+  const { tags, id, tenant, rank, updatedAt, manage, hidden } = names;
 
   return `
 -- Sets a tag's rank key, from rankBetween over its neighbours' keys.
@@ -891,6 +900,7 @@ begin
   if not found then
     ${fail("TAG_NOT_FOUND", "tag not found", "P0002")}
   end if;
+  ${hidden(fail("TAG_NOT_FOUND", "tag not found", "P0002"))}
   if not (auth.role() = 'service_role' or ${ctx.scope.can("v_tenant", manage)}) then
     ${fail("TAG_FORBIDDEN", "not allowed to manage tags")}
   end if;

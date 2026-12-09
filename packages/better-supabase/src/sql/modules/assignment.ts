@@ -343,7 +343,7 @@ declare
   v_tenant ${ctx.idType};
 begin
   select x.${q("tenant")} into v_tenant from ${t("queues")} x where x.${q("id")} = delete_assignment_queue.queue;
-  if v_tenant is null then
+  if v_tenant is null or not (${SERVICE_CALLER} or ${ctx.scope.can("v_tenant", n.read)}) then
     return false;
   end if;
   if not ${ctx.scope.can("v_tenant", n.manage)} then

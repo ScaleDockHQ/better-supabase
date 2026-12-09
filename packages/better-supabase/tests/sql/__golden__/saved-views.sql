@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_067_saved_views.sql
 -- better-supabase module: saved-views
 -- @bsb-block saved-views@2 managed
--- @bsb-hash sha256:ab5c63e393ae0612f2edde90d80264c0a9b315543d5d8c6a5fab9a0ebb4f2f24
+-- @bsb-hash sha256:c237b5cde7057d619bf81818468c61a356b4ba83360d1dd785015aace25318cb
 -- Named, ranked list states (filters, sort, columns, grouping, density) for one user, a team or the whole tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -632,7 +632,11 @@ begin
     raise exception 'not a rank key' using errcode = '22023', hint = 'SAVED_VIEW_RANK_INVALID';
   end if;
   select * into v_row from "better_supabase"."saved_views" where "id" = rank_view.view_id;
-  if not found then
+  if not found or not (auth.role() = 'service_role'
+    or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'saved_views.read'), false) and (
+      (v_row."scope" = 'user' and coalesce(v_row."owner_id" = auth.uid(), false))
+      or (v_row."scope" = 'team' and false)
+      or v_row."scope" = 'tenant'))) then
     raise exception 'saved view not found' using errcode = 'P0002', hint = 'SAVED_VIEW_NOT_FOUND';
   end if;
   if not (auth.role() = 'service_role'
@@ -661,7 +665,11 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_row from "better_supabase"."saved_views" where "id" = set_default_view.view_id for update;
-  if not found then
+  if not found or not (auth.role() = 'service_role'
+    or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'saved_views.read'), false) and (
+      (v_row."scope" = 'user' and coalesce(v_row."owner_id" = auth.uid(), false))
+      or (v_row."scope" = 'team' and false)
+      or v_row."scope" = 'tenant'))) then
     raise exception 'saved view not found' using errcode = 'P0002', hint = 'SAVED_VIEW_NOT_FOUND';
   end if;
   if not (auth.role() = 'service_role'
@@ -697,7 +705,11 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_row from "better_supabase"."saved_views" where "id" = delete_view.view_id;
-  if not found then
+  if not found or not (auth.role() = 'service_role'
+    or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'saved_views.read'), false) and (
+      (v_row."scope" = 'user' and coalesce(v_row."owner_id" = auth.uid(), false))
+      or (v_row."scope" = 'team' and false)
+      or v_row."scope" = 'tenant'))) then
     raise exception 'saved view not found' using errcode = 'P0002', hint = 'SAVED_VIEW_NOT_FOUND';
   end if;
   if not (auth.role() = 'service_role'
@@ -855,7 +867,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_067_saved_views.sql
 -- better-supabase module: saved-views
 -- @bsb-block saved-views@2 managed
--- @bsb-hash sha256:4436d39f560ae3bfd12c93377f3568d57b48b1938fb0cd2e009b6a8275cb4060
+-- @bsb-hash sha256:c77f68a3b734649ee66dc74d72e6c0178bd45632911ac502d643149ccb0fa85a
 -- Named, ranked list states (filters, sort, columns, grouping, density) for one user, a team or the whole tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1497,7 +1509,11 @@ begin
     raise exception 'not a rank key' using errcode = '22023', hint = 'SAVED_VIEW_RANK_INVALID';
   end if;
   select * into v_row from "better_supabase"."saved_views" where "id" = rank_view.view_id;
-  if not found then
+  if not found or not (auth.role() = 'service_role'
+    or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'saved_views.read'), false) and (
+      (v_row."scope" = 'user' and coalesce(v_row."owner_id" = auth.uid(), false))
+      or (v_row."scope" = 'team' and v_row."team_id" in (select t::text from "better_supabase"."team_ids_of"((select auth.uid())) t))
+      or v_row."scope" = 'tenant'))) then
     raise exception 'saved view not found' using errcode = 'P0002', hint = 'SAVED_VIEW_NOT_FOUND';
   end if;
   if not (auth.role() = 'service_role'
@@ -1526,7 +1542,11 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_row from "better_supabase"."saved_views" where "id" = set_default_view.view_id for update;
-  if not found then
+  if not found or not (auth.role() = 'service_role'
+    or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'saved_views.read'), false) and (
+      (v_row."scope" = 'user' and coalesce(v_row."owner_id" = auth.uid(), false))
+      or (v_row."scope" = 'team' and v_row."team_id" in (select t::text from "better_supabase"."team_ids_of"((select auth.uid())) t))
+      or v_row."scope" = 'tenant'))) then
     raise exception 'saved view not found' using errcode = 'P0002', hint = 'SAVED_VIEW_NOT_FOUND';
   end if;
   if not (auth.role() = 'service_role'
@@ -1562,7 +1582,11 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_row from "better_supabase"."saved_views" where "id" = delete_view.view_id;
-  if not found then
+  if not found or not (auth.role() = 'service_role'
+    or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'saved_views.read'), false) and (
+      (v_row."scope" = 'user' and coalesce(v_row."owner_id" = auth.uid(), false))
+      or (v_row."scope" = 'team' and v_row."team_id" in (select t::text from "better_supabase"."team_ids_of"((select auth.uid())) t))
+      or v_row."scope" = 'tenant'))) then
     raise exception 'saved view not found' using errcode = 'P0002', hint = 'SAVED_VIEW_NOT_FOUND';
   end if;
   if not (auth.role() = 'service_role'
@@ -1723,7 +1747,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_067_saved_views.sql
 -- better-supabase module: saved-views
 -- @bsb-block saved-views@2 managed
--- @bsb-hash sha256:77fdf605ee4ed7c92f4692f670dd9d688927576074fbdde508237140c7465c0e
+-- @bsb-hash sha256:fba8d5d76090efb1a91a383cea354833c3a377d625e17d6164125277d024cc61
 -- Named, ranked list states (filters, sort, columns, grouping, density) for one user, a team or the whole tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2359,7 +2383,11 @@ begin
     raise exception 'not a rank key' using errcode = '22023', hint = 'SAVED_VIEW_RANK_INVALID';
   end if;
   select * into v_row from "app_private"."saved_views" where "id" = rank_view.view_id;
-  if not found then
+  if not found or not (auth.role() = 'service_role'
+    or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'saved_views.read'), false) and (
+      (v_row."scope" = 'user' and coalesce(v_row."owner_id" = auth.uid(), false))
+      or (v_row."scope" = 'team' and false)
+      or v_row."scope" = 'tenant'))) then
     raise exception 'saved view not found' using errcode = 'P0002', hint = 'SAVED_VIEW_NOT_FOUND';
   end if;
   if not (auth.role() = 'service_role'
@@ -2388,7 +2416,11 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_row from "app_private"."saved_views" where "id" = set_default_view.view_id for update;
-  if not found then
+  if not found or not (auth.role() = 'service_role'
+    or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'saved_views.read'), false) and (
+      (v_row."scope" = 'user' and coalesce(v_row."owner_id" = auth.uid(), false))
+      or (v_row."scope" = 'team' and false)
+      or v_row."scope" = 'tenant'))) then
     raise exception 'saved view not found' using errcode = 'P0002', hint = 'SAVED_VIEW_NOT_FOUND';
   end if;
   if not (auth.role() = 'service_role'
@@ -2424,7 +2456,11 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_row from "app_private"."saved_views" where "id" = delete_view.view_id;
-  if not found then
+  if not found or not (auth.role() = 'service_role'
+    or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'saved_views.read'), false) and (
+      (v_row."scope" = 'user' and coalesce(v_row."owner_id" = auth.uid(), false))
+      or (v_row."scope" = 'team' and false)
+      or v_row."scope" = 'tenant'))) then
     raise exception 'saved view not found' using errcode = 'P0002', hint = 'SAVED_VIEW_NOT_FOUND';
   end if;
   if not (auth.role() = 'service_role'
@@ -2582,7 +2618,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_067_saved_views.sql
 -- better-supabase module: saved-views
 -- @bsb-block saved-views@2 managed
--- @bsb-hash sha256:da255687b8dee544cca1d8fd5d528b1a27aff9d3bab423e09e2ba089f8811d30
+-- @bsb-hash sha256:31f6310596b10a63661db3741026bead5829c1fdb77acbd114a35c30093b6fda
 -- Named, ranked list states (filters, sort, columns, grouping, density) for one user, a team or the whole tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3213,7 +3249,11 @@ begin
     raise exception 'not a rank key' using errcode = '22023', hint = 'SAVED_VIEW_RANK_INVALID';
   end if;
   select * into v_row from "better_supabase"."saved_views" where "id" = rank_view.view_id;
-  if not found then
+  if not found or not (auth.role() = 'service_role'
+    or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'saved_views.read'), false) and (
+      (v_row."scope" = 'user' and coalesce(v_row."owner_id" = auth.uid(), false))
+      or (v_row."scope" = 'team' and false)
+      or v_row."scope" = 'tenant'))) then
     raise exception 'saved view not found' using errcode = 'P0002', hint = 'SAVED_VIEW_NOT_FOUND';
   end if;
   if not (auth.role() = 'service_role'
@@ -3242,7 +3282,11 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_row from "better_supabase"."saved_views" where "id" = set_default_view.view_id for update;
-  if not found then
+  if not found or not (auth.role() = 'service_role'
+    or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'saved_views.read'), false) and (
+      (v_row."scope" = 'user' and coalesce(v_row."owner_id" = auth.uid(), false))
+      or (v_row."scope" = 'team' and false)
+      or v_row."scope" = 'tenant'))) then
     raise exception 'saved view not found' using errcode = 'P0002', hint = 'SAVED_VIEW_NOT_FOUND';
   end if;
   if not (auth.role() = 'service_role'
@@ -3278,7 +3322,11 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_row from "better_supabase"."saved_views" where "id" = delete_view.view_id;
-  if not found then
+  if not found or not (auth.role() = 'service_role'
+    or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'saved_views.read'), false) and (
+      (v_row."scope" = 'user' and coalesce(v_row."owner_id" = auth.uid(), false))
+      or (v_row."scope" = 'team' and false)
+      or v_row."scope" = 'tenant'))) then
     raise exception 'saved view not found' using errcode = 'P0002', hint = 'SAVED_VIEW_NOT_FOUND';
   end if;
   if not (auth.role() = 'service_role'
@@ -3524,7 +3572,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_067_saved_views.sql
 -- better-supabase module: saved-views
 -- @bsb-block saved-views@2 managed
--- @bsb-hash sha256:f6d53b2bb58a59f5608d4cd093e33a4371fae485bdf58aa07eab30f4d7e5dda6
+-- @bsb-hash sha256:2bbf95975b842062f9a40523296aab48327cd38d229513b78300f0ef03de1ac4
 -- Named, ranked list states (filters, sort, columns, grouping, density) for one user, a team or the whole tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4148,7 +4196,11 @@ begin
     raise exception 'not a rank key' using errcode = '22023', hint = 'SAVED_VIEW_RANK_INVALID';
   end if;
   select * into v_row from "better_supabase"."saved_views" where "id" = rank_view.view_id;
-  if not found then
+  if not found or not (auth.role() = 'service_role'
+    or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'saved_views.read'), false) and (
+      (v_row."scope" = 'user' and coalesce(v_row."owner_id" = auth.uid(), false))
+      or (v_row."scope" = 'team' and false)
+      or v_row."scope" = 'tenant'))) then
     raise exception 'saved view not found' using errcode = 'P0002', hint = 'SAVED_VIEW_NOT_FOUND';
   end if;
   if not (auth.role() = 'service_role'
@@ -4177,7 +4229,11 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_row from "better_supabase"."saved_views" where "id" = set_default_view.view_id for update;
-  if not found then
+  if not found or not (auth.role() = 'service_role'
+    or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'saved_views.read'), false) and (
+      (v_row."scope" = 'user' and coalesce(v_row."owner_id" = auth.uid(), false))
+      or (v_row."scope" = 'team' and false)
+      or v_row."scope" = 'tenant'))) then
     raise exception 'saved view not found' using errcode = 'P0002', hint = 'SAVED_VIEW_NOT_FOUND';
   end if;
   if not (auth.role() = 'service_role'
@@ -4213,7 +4269,11 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_row from "better_supabase"."saved_views" where "id" = delete_view.view_id;
-  if not found then
+  if not found or not (auth.role() = 'service_role'
+    or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'saved_views.read'), false) and (
+      (v_row."scope" = 'user' and coalesce(v_row."owner_id" = auth.uid(), false))
+      or (v_row."scope" = 'team' and false)
+      or v_row."scope" = 'tenant'))) then
     raise exception 'saved view not found' using errcode = 'P0002', hint = 'SAVED_VIEW_NOT_FOUND';
   end if;
   if not (auth.role() = 'service_role'
@@ -4371,7 +4431,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_067_saved_views.sql
 -- better-supabase module: saved-views
 -- @bsb-block saved-views@2 managed
--- @bsb-hash sha256:0dda1970387cde4cbb0a696afe8398c2e51e2cffe4771098fd4dd9ba17a9ddff
+-- @bsb-hash sha256:9e2af6d0245e4d2d87c250aac72b7fc9caf12e74db3b6c4791a314f9ee3bc3e6
 -- Named, ranked list states (filters, sort, columns, grouping, density) for one user, a team or the whole tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5002,7 +5062,11 @@ begin
     raise exception 'not a rank key' using errcode = '22023', hint = 'SAVED_VIEW_RANK_INVALID';
   end if;
   select * into v_row from "better_supabase"."saved_views" where "id" = rank_view.view_id;
-  if not found then
+  if not found or not (auth.role() = 'service_role'
+    or (coalesce(better_supabase.can('tenant', v_row."org_id", 'saved_views.read'), false) and (
+      (v_row."scope" = 'user' and coalesce(v_row."owner_id" = auth.uid(), false))
+      or (v_row."scope" = 'team' and false)
+      or v_row."scope" = 'tenant'))) then
     raise exception 'saved view not found' using errcode = 'P0002', hint = 'SAVED_VIEW_NOT_FOUND';
   end if;
   if not (auth.role() = 'service_role'
@@ -5031,7 +5095,11 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_row from "better_supabase"."saved_views" where "id" = set_default_view.view_id for update;
-  if not found then
+  if not found or not (auth.role() = 'service_role'
+    or (coalesce(better_supabase.can('tenant', v_row."org_id", 'saved_views.read'), false) and (
+      (v_row."scope" = 'user' and coalesce(v_row."owner_id" = auth.uid(), false))
+      or (v_row."scope" = 'team' and false)
+      or v_row."scope" = 'tenant'))) then
     raise exception 'saved view not found' using errcode = 'P0002', hint = 'SAVED_VIEW_NOT_FOUND';
   end if;
   if not (auth.role() = 'service_role'
@@ -5067,7 +5135,11 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_row from "better_supabase"."saved_views" where "id" = delete_view.view_id;
-  if not found then
+  if not found or not (auth.role() = 'service_role'
+    or (coalesce(better_supabase.can('tenant', v_row."org_id", 'saved_views.read'), false) and (
+      (v_row."scope" = 'user' and coalesce(v_row."owner_id" = auth.uid(), false))
+      or (v_row."scope" = 'team' and false)
+      or v_row."scope" = 'tenant'))) then
     raise exception 'saved view not found' using errcode = 'P0002', hint = 'SAVED_VIEW_NOT_FOUND';
   end if;
   if not (auth.role() = 'service_role'

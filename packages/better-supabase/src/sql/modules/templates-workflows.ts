@@ -24,6 +24,8 @@ export function workflowParts(
     readonly builder: BlockSqlContext;
     readonly schemas: boolean;
     readonly mayManage: (tenant: string) => string;
+    /** Whether the caller may read the template at `prefix`. */
+    readonly seen: (prefix: string) => string;
   },
 ): WorkflowParts {
   const { builder } = shared;
@@ -170,7 +172,7 @@ declare
   v_row ${wf}%rowtype;
 begin
   select * into v_tpl from ${t} x where x.${ct("id")} = attach_template_workflow.template_id;
-  if not found then
+  if not found or not ${shared.seen("v_tpl.")} then
     ${fail("TEMPLATE_NOT_FOUND", "No such template", "P0002")}
   end if;
   if not ${shared.mayManage(`v_tpl.${ct("tenant")}`)} then
@@ -207,7 +209,7 @@ declare
   v_tpl ${t}%rowtype;
 begin
   select * into v_tpl from ${t} x where x.${ct("id")} = detach_template_workflow.template_id;
-  if not found then
+  if not found or not ${shared.seen("v_tpl.")} then
     return false;
   end if;
   if not ${shared.mayManage(`v_tpl.${ct("tenant")}`)} then

@@ -1,6 +1,6 @@
 -- better-supabase module: attachments
 -- @bsb-block attachments@10 managed
--- @bsb-hash sha256:f1f8fb97e9ea92dbe0c9402f83c396df3812dc393e151d34487f75d907b2541a
+-- @bsb-hash sha256:9bdd856fbaacfbdc515d1e798cde9327467459e79d576a044c3929dcbcbd8e8f
 -- Files linked to records in a tenant: a record per file, a private bucket whose policies only accept an upload a pending record expects, and reads only for scanned files. confirm_attachment() emits attachment.uploaded for the app's scan job. options.publicBuckets serves chosen buckets by public URL, for media such as product images.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -664,7 +664,9 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_row from "better_supabase"."attachments" a where a."id" = claim_attachment_upload.id for update;
-  if v_row."id" is null then
+  -- A record the caller can't read answers as missing; an uploader who may
+  -- claim it reads it for that purpose.
+  if v_row."id" is null or not ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'attachments.read'), false) and "better_supabase"."attachment_subject_readable"(v_row."subject_type", v_row."subject_id", v_row."tenant_id")) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'attachments.upload'), false)) then
     raise exception 'No attachment has this id' using errcode = 'P0002', hint = 'ATTACHMENT_NOT_FOUND';
   end if;
   if not (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'attachments.upload'), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'attachments.manage'), false) or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin'))) then
@@ -697,7 +699,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_row from "better_supabase"."attachments" a where a."id" = mark_attachment_missing.id for update;
-  if v_row."id" is null then
+  if v_row."id" is null or not ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'attachments.read'), false) and "better_supabase"."attachment_subject_readable"(v_row."subject_type", v_row."subject_id", v_row."tenant_id"))) then
     raise exception 'No attachment has this id' using errcode = 'P0002', hint = 'ATTACHMENT_NOT_FOUND';
   end if;
   if not (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'attachments.manage'), false) or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin'))) then
