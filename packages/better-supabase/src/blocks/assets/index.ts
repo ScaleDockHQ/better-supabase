@@ -59,6 +59,7 @@ export type {
   AssetEventData,
   AssetLocationEventData,
   AssetsEvents,
+  AssetMergedEventData,
   AssetTransferredEventData,
 } from "./events.ts";
 

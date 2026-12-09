@@ -1,6 +1,6 @@
 -- better-supabase module: assets
 -- @bsb-block assets@1 managed
--- @bsb-hash sha256:933e04ba8b6b5aa08bdfc82043b4347f6e5d62f66ffcfc427ba5724dbe3eb5b3
+-- @bsb-hash sha256:2c59c649f21b60d2e42b073e209bbded73a18650869fbd765439d7a4a8874da4
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -765,7 +765,7 @@ grant execute on function "better_supabase"."release_asset"(uuid) to authenticat
 -- ends the current assignment and, with an owner, opens a new one that
 -- records the ownership. Without an owner the asset is held by nobody, as
 -- stock is.
-create or replace function "better_supabase"."transfer_asset"(asset_id uuid, ownership text, owner_type text default null, owner_id text default null, note text default null)
+create or replace function "better_supabase"."transfer_asset"(asset_id uuid, ownership text, owner_type text default null, owner_id text default null, note text default null, effective_at timestamptz default null)
 returns jsonb
 language plpgsql
 security definer
@@ -775,6 +775,7 @@ as $$
 declare
   v_row "better_supabase"."assets"%rowtype;
   v_previous text;
+  v_at timestamptz := coalesce(transfer_asset.effective_at, now());
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -805,6 +806,11 @@ begin
   if transfer_asset.ownership = 'stock' and transfer_asset.owner_type is not null then
     raise exception 'an asset in stock has no owner' using errcode = '22023', hint = 'ASSETS_OWNERSHIP_INVALID';
   end if;
+  if v_at > now() or exists (
+    select 1 from "better_supabase"."asset_assignments" y where y."asset_id" = v_row."id" and y."assigned_at" > v_at
+  ) then
+    raise exception 'effective_at can''t be in the future or before the current owner''s start' using errcode = '22023', hint = 'ASSETS_TRANSFER_DATE_INVALID';
+  end if;
   v_previous := v_row."ownership";
   if transfer_asset.owner_type is not null then
     declare
@@ -816,16 +822,16 @@ begin
     end if;
   end;
   end if;
-  update "better_supabase"."asset_assignments" y set "released_at" = now()
+  update "better_supabase"."asset_assignments" y set "released_at" = v_at
     where y."asset_id" = v_row."id" and y."released_at" is null;
   if transfer_asset.owner_type is not null then
-    insert into "better_supabase"."asset_assignments" ("tenant_id", "asset_id", "assignee_type", "assignee_id", "note", "ownership", "assigned_by")
-    values (v_row."tenant_id", v_row."id", transfer_asset.owner_type, transfer_asset.owner_id, nullif(trim(transfer_asset.note), ''), transfer_asset.ownership, auth.uid());
+    insert into "better_supabase"."asset_assignments" ("tenant_id", "asset_id", "assignee_type", "assignee_id", "assigned_at", "note", "ownership", "assigned_by")
+    values (v_row."tenant_id", v_row."id", transfer_asset.owner_type, transfer_asset.owner_id, v_at, nullif(trim(transfer_asset.note), ''), transfer_asset.ownership, auth.uid());
   end if;
   update "better_supabase"."assets" x set "ownership" = transfer_asset.ownership, "assignee_type" = transfer_asset.owner_type, "assignee_id" = transfer_asset.owner_id, "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
-  perform "better_supabase".emit_event('asset.transferred', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'name', v_row."name", 'status', v_row."status", 'locationId', v_row."location_id", 'assigneeType', v_row."assignee_type", 'assigneeId', v_row."assignee_id", 'ownership', v_row."ownership", 'previousOwnership', v_previous), 'assets/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/assets');
+  perform "better_supabase".emit_event('asset.transferred', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'name', v_row."name", 'status', v_row."status", 'locationId', v_row."location_id", 'assigneeType', v_row."assignee_type", 'assigneeId', v_row."assignee_id", 'ownership', v_row."ownership", 'previousOwnership', v_previous, 'effectiveAt', v_at), 'assets/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/assets');
   perform better_supabase.audit_event(
     event_type => 'asset.transferred',
     category => 'data',
@@ -834,7 +840,7 @@ begin
     target_label => v_row."name",
     summary => 'transferred asset',
     tenant => (v_row."tenant_id")::uuid,
-    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'name', v_row."name", 'status', v_row."status", 'locationId', v_row."location_id", 'assigneeType', v_row."assignee_type", 'assigneeId', v_row."assignee_id", 'ownership', v_row."ownership", 'previousOwnership', v_previous)
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'name', v_row."name", 'status', v_row."status", 'locationId', v_row."location_id", 'assigneeType', v_row."assignee_type", 'assigneeId', v_row."assignee_id", 'ownership', v_row."ownership", 'previousOwnership', v_previous, 'effectiveAt', v_at)
   );
   if transfer_asset.owner_type is not null then
     declare
@@ -849,8 +855,8 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'locationId', v_row."location_id", 'parentId', v_row."parent_id", 'kind', v_row."kind", 'name', v_row."name", 'tag', v_row."tag", 'serialNumber', v_row."serial_number", 'ownership', v_row."ownership", 'status', v_row."status", 'assigneeType', v_row."assignee_type", 'assigneeId', v_row."assignee_id", 'latitude', v_row."latitude", 'longitude', v_row."longitude", 'metadata', v_row."metadata", 'retiredAt', v_row."retired_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") || jsonb_build_object('acquisitionCost', v_row."acquisition_cost"::text, 'currency', v_row."currency", 'acquiredOn', v_row."acquired_on", 'usefulLifeMonths', v_row."useful_life_months", 'residualValue', v_row."residual_value"::text, 'depreciationMethod', v_row."depreciation_method", 'depreciationRateBps', v_row."depreciation_rate_bps", 'disposedOn', v_row."disposed_on", 'disposalAmount', v_row."disposal_amount"::text);
 end;
 $$;
-revoke execute on function "better_supabase"."transfer_asset"(uuid, text, text, text, text) from public, anon;
-grant execute on function "better_supabase"."transfer_asset"(uuid, text, text, text, text) to authenticated, service_role;
+revoke execute on function "better_supabase"."transfer_asset"(uuid, text, text, text, text, timestamptz) from public, anon;
+grant execute on function "better_supabase"."transfer_asset"(uuid, text, text, text, text, timestamptz) to authenticated, service_role;
 
 -- Fits an asset to parent_id, the asset it is part of; null takes it off.
 create or replace function "better_supabase"."set_asset_parent"(asset_id uuid, parent_id uuid default null)
@@ -892,6 +898,82 @@ end;
 $$;
 revoke execute on function "better_supabase"."set_asset_parent"(uuid, uuid) from public, anon;
 grant execute on function "better_supabase"."set_asset_parent"(uuid, uuid) to authenticated, service_role;
+
+-- Merges drop_id into keep_id: every row that points at drop_id through a
+-- foreign key moves to keep_id, drop_id's open assignment ends, and drop_id is
+-- deleted. A unique clash (the same identifier on both) fails with
+-- ASSETS_MERGE_CONFLICT and changes nothing; resolve it and run it again.
+create or replace function "better_supabase"."merge_assets"(keep_id uuid, drop_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_keep "better_supabase"."assets"%rowtype;
+  v_drop "better_supabase"."assets"%rowtype;
+  v_ref record;
+  v_moved jsonb := '{}'::jsonb;
+  v_count bigint;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if merge_assets.keep_id = merge_assets.drop_id then
+    raise exception 'an asset can''t merge into itself' using errcode = '22023', hint = 'ASSETS_MERGE_SAME';
+  end if;
+  select * into v_keep from "better_supabase"."assets" x where x."id" = merge_assets.keep_id for update;
+  if not found or not ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_keep."tenant_id", 'assets.read'), false)) or (v_keep."assignee_type" = 'member' and coalesce(v_keep."assignee_id" = auth.uid()::text, false))) then
+    raise exception 'asset not found' using errcode = 'P0002', hint = 'ASSETS_NOT_FOUND';
+  end if;
+  select * into v_drop from "better_supabase"."assets" x where x."id" = merge_assets.drop_id for update;
+  if not found or not ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_drop."tenant_id", 'assets.read'), false)) or (v_drop."assignee_type" = 'member' and coalesce(v_drop."assignee_id" = auth.uid()::text, false))) or v_drop."tenant_id" is distinct from v_keep."tenant_id" then
+    raise exception 'asset not found' using errcode = 'P0002', hint = 'ASSETS_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_keep."tenant_id", 'assets.manage'), false)) then
+    raise exception 'not allowed to manage assets' using errcode = '42501', hint = 'ASSETS_FORBIDDEN';
+  end if;
+  update "better_supabase"."asset_assignments" y set "released_at" = now()
+    where y."asset_id" = v_drop."id" and y."released_at" is null;
+  for v_ref in
+    select n.nspname as schema_name, c.relname as table_name, a.attname as column_name
+    from pg_catalog.pg_constraint k
+    join pg_catalog.pg_class c on c.oid = k.conrelid
+    join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+    join pg_catalog.pg_attribute a on a.attrelid = k.conrelid and a.attnum = k.conkey[1]
+    where k.contype = 'f' and k.confrelid = '"better_supabase"."assets"'::regclass and cardinality(k.conkey) = 1
+    order by 1, 2, 3
+  loop
+    begin
+      execute format('update %I.%I set %I = $1 where %I = $2', v_ref.schema_name, v_ref.table_name, v_ref.column_name, v_ref.column_name)
+        using v_keep."id", v_drop."id";
+    exception when unique_violation then
+      raise exception '%.% holds the same unique value for both assets', v_ref.table_name, v_ref.column_name using errcode = 'PT409', hint = 'ASSETS_MERGE_CONFLICT';
+    end;
+    get diagnostics v_count = row_count;
+    if v_count > 0 then
+      v_moved := v_moved || jsonb_build_object(v_ref.table_name || '.' || v_ref.column_name, v_count);
+    end if;
+  end loop;
+  delete from "better_supabase"."assets" x where x."id" = v_drop."id";
+  update "better_supabase"."assets" x set "updated_at" = now() where x."id" = v_keep."id" returning * into v_keep;
+  perform "better_supabase".emit_event('asset.merged', jsonb_build_object('organizationId', v_keep."tenant_id", 'id', v_keep."id", 'kind', v_keep."kind", 'name', v_keep."name", 'status', v_keep."status", 'locationId', v_keep."location_id", 'assigneeType', v_keep."assignee_type", 'assigneeId', v_keep."assignee_id", 'droppedId', v_drop."id", 'droppedName', v_drop."name", 'moved', v_moved), 'assets/' || v_keep."id"::text, (v_keep."tenant_id")::text, null, 'better-supabase/assets');
+  perform better_supabase.audit_event(
+    event_type => 'asset.merged',
+    category => 'data',
+    target_type => 'asset',
+    record_id => v_keep."id"::text,
+    target_label => v_keep."name",
+    summary => 'merged asset',
+    tenant => (v_keep."tenant_id")::uuid,
+    metadata => jsonb_build_object('organizationId', v_keep."tenant_id", 'id', v_keep."id", 'kind', v_keep."kind", 'name', v_keep."name", 'status', v_keep."status", 'locationId', v_keep."location_id", 'assigneeType', v_keep."assignee_type", 'assigneeId', v_keep."assignee_id", 'droppedId', v_drop."id", 'droppedName', v_drop."name", 'moved', v_moved)
+  );
+  return jsonb_build_object('id', v_keep."id", 'organizationId', v_keep."tenant_id", 'locationId', v_keep."location_id", 'parentId', v_keep."parent_id", 'kind', v_keep."kind", 'name', v_keep."name", 'tag', v_keep."tag", 'serialNumber', v_keep."serial_number", 'ownership', v_keep."ownership", 'status', v_keep."status", 'assigneeType', v_keep."assignee_type", 'assigneeId', v_keep."assignee_id", 'latitude', v_keep."latitude", 'longitude', v_keep."longitude", 'metadata', v_keep."metadata", 'retiredAt', v_keep."retired_at", 'createdBy', v_keep."created_by", 'createdAt', v_keep."created_at", 'updatedAt', v_keep."updated_at") || jsonb_build_object('acquisitionCost', v_keep."acquisition_cost"::text, 'currency', v_keep."currency", 'acquiredOn', v_keep."acquired_on", 'usefulLifeMonths', v_keep."useful_life_months", 'residualValue', v_keep."residual_value"::text, 'depreciationMethod', v_keep."depreciation_method", 'depreciationRateBps', v_keep."depreciation_rate_bps", 'disposedOn', v_keep."disposed_on", 'disposalAmount', v_keep."disposal_amount"::text) || jsonb_build_object('moved', v_moved);
+end;
+$$;
+revoke execute on function "better_supabase"."merge_assets"(uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."merge_assets"(uuid, uuid) to authenticated, service_role;
 
 -- An asset with its location's path and the booking resources and open work
 -- items that name it.
@@ -2231,14 +2313,14 @@ as $$ select "better_supabase"."release_asset"($1) $$;
 revoke execute on function "api"."release_asset"(uuid) from public, anon;
 grant execute on function "api"."release_asset"(uuid) to authenticated, service_role;
 
-create or replace function "api"."transfer_asset"(asset_id uuid, ownership text, owner_type text default null, owner_id text default null, note text default null)
+create or replace function "api"."transfer_asset"(asset_id uuid, ownership text, owner_type text default null, owner_id text default null, note text default null, effective_at timestamptz default null)
 returns jsonb
 language sql
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."transfer_asset"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."transfer_asset"(uuid, text, text, text, text) from public, anon;
-grant execute on function "api"."transfer_asset"(uuid, text, text, text, text) to authenticated, service_role;
+as $$ select "better_supabase"."transfer_asset"($1, $2, $3, $4, $5, $6) $$;
+revoke execute on function "api"."transfer_asset"(uuid, text, text, text, text, timestamptz) from public, anon;
+grant execute on function "api"."transfer_asset"(uuid, text, text, text, text, timestamptz) to authenticated, service_role;
 
 create or replace function "api"."set_asset_parent"(asset_id uuid, parent_id uuid default null)
 returns jsonb
@@ -2248,6 +2330,15 @@ set search_path = ''
 as $$ select "better_supabase"."set_asset_parent"($1, $2) $$;
 revoke execute on function "api"."set_asset_parent"(uuid, uuid) from public, anon;
 grant execute on function "api"."set_asset_parent"(uuid, uuid) to authenticated, service_role;
+
+create or replace function "api"."merge_assets"(keep_id uuid, drop_id uuid)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."merge_assets"($1, $2) $$;
+revoke execute on function "api"."merge_assets"(uuid, uuid) from public, anon;
+grant execute on function "api"."merge_assets"(uuid, uuid) to authenticated, service_role;
 
 create or replace function "api"."get_asset"(asset_id uuid)
 returns jsonb

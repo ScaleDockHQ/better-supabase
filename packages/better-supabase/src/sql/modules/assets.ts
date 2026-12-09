@@ -79,7 +79,16 @@ const EVENTS: BlockSqlEvents<AssetsEvents> = {
   "asset.released": { subject: "assets", payload: ASSET_PAYLOAD },
   "asset.transferred": {
     subject: "assets",
-    payload: [...ASSET_PAYLOAD, "ownership", "previousOwnership"],
+    payload: [
+      ...ASSET_PAYLOAD,
+      "ownership",
+      "previousOwnership",
+      "effectiveAt",
+    ],
+  },
+  "asset.merged": {
+    subject: "assets",
+    payload: [...ASSET_PAYLOAD, "droppedId", "droppedName", "moved"],
   },
   "asset.depreciated": {
     subject: "assets",
@@ -589,11 +598,12 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
       ? [
           {
             name: "transfer_asset",
-            args: ["uuid", "text", "text", "text", "text"],
+            args: ["uuid", "text", "text", "text", "text", "timestamptz"],
             returns: "jsonb",
           },
         ]
       : []),
+    { name: "merge_assets", args: ["uuid", "uuid"], returns: "jsonb" },
     ...(ctx.has("assets", "parent")
       ? [{ name: "set_asset_parent", args: ["uuid", "uuid"], returns: "jsonb" }]
       : []),

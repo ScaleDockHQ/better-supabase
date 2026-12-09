@@ -358,7 +358,7 @@ export function assetsFunctions(ctx: BlockSqlContext): string {
       : "",
   ].filter((part) => part !== "");
 
-  const { transferSql, parentSql } = assetTransferSql(ctx, {
+  const { transferSql, parentSql, mergeSql } = assetTransferSql(ctx, {
     present,
     readsAsset,
     allowed,
@@ -819,6 +819,7 @@ $$;
 ${userGrant(`${fn("release_asset")}(uuid)`)}
 ${transferSql}
 ${parentSql}
+${mergeSql}
 
 -- An asset with its location's path and the booking resources and open work
 -- items that name it.

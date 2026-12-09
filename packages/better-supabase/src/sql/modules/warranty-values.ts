@@ -15,3 +15,9 @@ export const WARRANTY_DECISIONS = ["approved", "denied", "closed"] as const;
 
 /** A status `decide` may set. */
 export type WarrantyDecision = (typeof WARRANTY_DECISIONS)[number];
+
+/** What a claim line is for. */
+export const WARRANTY_LINE_KINDS = ["part", "labour", "other"] as const;
+
+/** A claim line's kind. */
+export type WarrantyLineKind = (typeof WARRANTY_LINE_KINDS)[number];

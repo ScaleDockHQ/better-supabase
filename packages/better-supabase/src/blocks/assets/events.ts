@@ -36,6 +36,16 @@ export interface AssetTransferredEventData extends AssetEventData {
   /** `customer`, `stock`, `trade_in`, `loan` or `rental`. */
   readonly ownership: string;
   readonly previousOwnership: string | null;
+  /** When the new owner took over, ISO 8601. */
+  readonly effectiveAt: string;
+}
+
+/** `asset.merged`: a duplicate asset was folded into this one. */
+export interface AssetMergedEventData extends AssetEventData {
+  readonly droppedId: string;
+  readonly droppedName: string;
+  /** Rows moved per `table.column`. */
+  readonly moved: Readonly<Record<string, number>>;
 }
 
 /** `asset.depreciated`: one month of an asset's depreciation was booked. */
@@ -78,6 +88,7 @@ export type AssetsEvents = {
   readonly "asset.assigned": AssetEventData;
   readonly "asset.released": AssetEventData;
   readonly "asset.transferred": AssetTransferredEventData;
+  readonly "asset.merged": AssetMergedEventData;
   readonly "asset.depreciated": AssetDepreciatedEventData;
   readonly "asset.disposed": AssetDisposedEventData;
 };
@@ -93,6 +104,7 @@ export const assetsEvents: Events<AssetsEvents> = defineEvents({
   "asset.assigned": event<AssetEventData>(),
   "asset.released": event<AssetEventData>(),
   "asset.transferred": event<AssetTransferredEventData>(),
+  "asset.merged": event<AssetMergedEventData>(),
   "asset.depreciated": event<AssetDepreciatedEventData>(),
   "asset.disposed": event<AssetDisposedEventData>(),
 });

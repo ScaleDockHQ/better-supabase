@@ -9,6 +9,7 @@ import type { CountOptions, FacetOptions } from "../../core/entity-list.ts";
 import type { AsyncResult } from "../../core/result.ts";
 import type {
   WarrantyDecision,
+  WarrantyLineKind,
   WarrantyStatus,
 } from "../../sql/modules/warranty-values.ts";
 import type { BlockOptions } from "../shared.ts";
@@ -18,6 +19,7 @@ import { requireTenant } from "../../core/block-tenant.ts";
 import { entityList } from "../../core/entity-list.ts";
 import {
   WARRANTY_DECISIONS,
+  WARRANTY_LINE_KINDS,
   WARRANTY_STATUSES,
 } from "../../sql/modules/warranty-values.ts";
 import {
@@ -33,13 +35,44 @@ import {
 } from "../shared.ts";
 import { warrantyClaimListSurface } from "./lists.ts";
 
+/** One part, labour or other cost a claim asks the supplier for. */
+export interface WarrantyClaimLineInput {
+  readonly kind: WarrantyLineKind;
+  readonly description: string;
+  /** Default 1. Decimal text, such as `"1.5"` hours. */
+  readonly quantity?: string;
+  /** The line total, in the claim currency's minor units. */
+  readonly amount: bigint;
+  /** The serial of the part replaced, such as a battery's. */
+  readonly serial?: string;
+}
+
+/** A claim line as stored. */
+export interface WarrantyClaimLine {
+  readonly id: string;
+  readonly kind: WarrantyLineKind;
+  readonly description: string;
+  readonly quantity: string;
+  readonly amount: bigint;
+  readonly serial?: string;
+}
+
 /** What `createClaim` takes. `amount` is minor units. */
 export interface WarrantyClaimInput {
   readonly title: string;
   /** The asset the claim covers. */
   readonly assetId: string;
-  /** Covered amount, in the currency's minor units. */
-  readonly amount: bigint;
+  /**
+   * Covered amount, in the currency's minor units. With `lines` it may be left
+   * out and becomes their total.
+   */
+  readonly amount?: bigint;
+  /** Part and labour lines; the claim amount becomes their total. */
+  readonly lines?: readonly WarrantyClaimLineInput[];
+  /** The supplier's return or RMA number. */
+  readonly reference?: string;
+  /** The record the claim came from, such as the work order. */
+  readonly source?: { readonly type: string; readonly id: string };
   /** An ISO 4217 code, such as `EUR`. */
   readonly currency: string;
   /** The supplier. A claim names this, `manufacturer`, or both. */
@@ -52,6 +85,8 @@ export interface WarrantyClaimInput {
 export interface WarrantyClaimListOptions {
   readonly status?: WarrantyStatus;
   readonly assetId?: string;
+  /** Claims that came from this record, such as one work order. */
+  readonly sourceId?: string;
   readonly limit?: number;
   readonly offset?: number;
 }
@@ -70,6 +105,13 @@ export interface WarrantyClaim {
   readonly decision?: string;
   readonly decidedAt?: Temporal.Instant;
   readonly decidedBy?: string;
+  readonly reference?: string;
+  readonly source?: { readonly type: string; readonly id: string };
+  /** What the supplier agreed to pay: the amount, less, or 0 when denied. */
+  readonly approvedAmount?: bigint;
+  /** What the supplier paid or credited so far. */
+  readonly receivedAmount: bigint;
+  readonly lines: readonly WarrantyClaimLine[];
 }
 
 /** Warranty claims for an organization's assets. */
@@ -86,7 +128,24 @@ export interface Warranty {
     id: string,
     status: WarrantyDecision,
     decision?: string,
+    options?: {
+      /** With `approved`: what the supplier pays, at most the amount. */
+      readonly approvedAmount?: bigint;
+    },
   ): AsyncResult<WarrantyClaim>;
+  /**
+   * Replaces a draft claim's lines; the amount becomes their total. Needs
+   * `warranty.write`.
+   */
+  setLines(
+    id: string,
+    lines: readonly WarrantyClaimLineInput[],
+  ): AsyncResult<WarrantyClaim>;
+  /**
+   * Books money the supplier paid or credited on an approved claim. The total
+   * stays within the approved amount. Needs `warranty.decide`.
+   */
+  recordReceipt(id: string, amount: bigint): AsyncResult<WarrantyClaim>;
   /**
    * Claims of the caller's organization, newest first. Needs `warranty.read`.
    *
@@ -121,6 +180,10 @@ function claimOf(value: unknown, fn: string): WarrantyClaim {
   const decision = optionalText(row["decision"]);
   const decidedAt = optionalInstant(row["decidedAt"]);
   const decidedBy = optionalText(row["decidedBy"]);
+  const reference = optionalText(row["reference"]);
+  const sourceType = optionalText(row["sourceType"]);
+  const sourceId = optionalText(row["sourceId"]);
+  const approved = optionalText(row["approvedAmount"]);
 
   return {
     id: textOf(row["id"]),
@@ -135,8 +198,40 @@ function claimOf(value: unknown, fn: string): WarrantyClaim {
     ...(decision === undefined ? {} : { decision }),
     ...(decidedAt === undefined ? {} : { decidedAt }),
     ...(decidedBy === undefined ? {} : { decidedBy }),
+    ...(reference === undefined ? {} : { reference }),
+    ...(sourceType === undefined || sourceId === undefined
+      ? {}
+      : { source: { type: sourceType, id: sourceId } }),
+    ...(approved === undefined
+      ? {}
+      : { approvedAmount: bigintOf(approved, "approvedAmount") }),
+    receivedAmount: bigintOf(row["receivedAmount"] ?? "0", "receivedAmount"),
+    lines: recordsOf(row["lines"] ?? [], fn).map((line) => lineOf(line, fn)),
   };
 }
+
+function lineOf(value: unknown, fn: string): WarrantyClaimLine {
+  const row = recordOf(value, fn);
+  const serial = optionalText(row["serial"]);
+
+  return {
+    id: textOf(row["id"]),
+    kind: enumOrThrow(row["kind"], WARRANTY_LINE_KINDS, "line kind"),
+    description: textOf(row["description"]),
+    quantity: textOf(row["quantity"]),
+    amount: bigintOf(row["amount"], "amount"),
+    ...(serial === undefined ? {} : { serial }),
+  };
+}
+
+const linesArg = (lines: readonly WarrantyClaimLineInput[]) =>
+  lines.map((line) => ({
+    kind: line.kind,
+    description: line.description,
+    quantity: line.quantity ?? "1",
+    amount: line.amount.toString(),
+    ...(line.serial === undefined ? {} : { serial: line.serial }),
+  }));
 
 /**
  * Warranty claims: a supplier or manufacturer, an asset, a covered amount, a
@@ -167,8 +262,19 @@ export function createWarranty(options: WarrantyOptions): Warranty {
             input: {
               title: input.title,
               assetId: input.assetId,
-              amount: input.amount.toString(),
+              ...(input.amount === undefined
+                ? {}
+                : { amount: input.amount.toString() }),
               currency: input.currency,
+              ...(input.lines === undefined
+                ? {}
+                : { lines: linesArg(input.lines) }),
+              ...(input.reference === undefined
+                ? {}
+                : { reference: input.reference }),
+              ...(input.source === undefined
+                ? {}
+                : { source: { type: input.source.type, id: input.source.id } }),
               ...(input.supplierId === undefined
                 ? {}
                 : { supplierId: input.supplierId }),
@@ -186,15 +292,28 @@ export function createWarranty(options: WarrantyOptions): Warranty {
         { claim_id: id },
         claim("submit_warranty_claim"),
       ),
-    decide: (id, status, decision) =>
+    decide: (id, status, decision, options = {}) =>
       call(
         "decide_warranty_claim",
         {
           claim_id: id,
           next_status: enumOrThrow(status, WARRANTY_DECISIONS, "status"),
           decision: decision ?? null,
+          approved_amount: options.approvedAmount?.toString() ?? null,
         },
         claim("decide_warranty_claim"),
+      ),
+    setLines: (id, lines) =>
+      call(
+        "set_warranty_claim_lines",
+        { claim_id: id, lines: linesArg(lines) },
+        claim("set_warranty_claim_lines"),
+      ),
+    recordReceipt: (id, amount) =>
+      call(
+        "record_warranty_claim_receipt",
+        { claim_id: id, amount: amount.toString() },
+        claim("record_warranty_claim_receipt"),
       ),
     list: (list = {}) =>
       tenant().andThen((organizationId) =>
@@ -205,6 +324,9 @@ export function createWarranty(options: WarrantyOptions): Warranty {
             filters: {
               ...(list.status === undefined ? {} : { status: list.status }),
               ...(list.assetId === undefined ? {} : { assetId: list.assetId }),
+              ...(list.sourceId === undefined
+                ? {}
+                : { sourceId: list.sourceId }),
               ...(list.limit === undefined ? {} : { limit: list.limit }),
               ...(list.offset === undefined ? {} : { offset: list.offset }),
             },

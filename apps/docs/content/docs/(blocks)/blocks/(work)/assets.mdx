@@ -158,9 +158,31 @@ await assets.transfer({
 });
 ```
 
+A sale registered late takes `effectiveAt`, a `Temporal.Instant` in the
+past: the previous owner's assignment ends and the new one starts at that
+instant, and `asset.transferred` carries it as `effectiveAt`. It can't lie
+in the future or before the current owner's start
+(`ASSETS_TRANSFER_DATE_INVALID`).
+
 When [contacts](/docs/blocks/contacts) merges two companies, or another
 module merges two records of a registered subject, the assets and the
 assignment history of the dropped record move to the kept one.
+
+## Merging duplicates
+
+`merge({ keepId, dropId })` folds a duplicate asset into the one that stays,
+such as a car entered once by plate and once by VIN. Every row that points at
+the duplicate through a single-column foreign key moves to the kept asset,
+the app's own tables included, so readings, inspections, work items and the
+owner history follow. The duplicate's open assignment ends and the duplicate
+is deleted. It needs `assets.manage` and records `asset.merged` with the
+dropped asset and the rows moved per `table.column`. When both assets hold
+the same unique value, such as one due check type each, the merge fails with
+`ASSETS_MERGE_CONFLICT` and changes nothing; remove one and run it again.
+
+```ts
+await assets.merge({ keepId: byPlate.id, dropId: byVin.id });
+```
 
 ## Parts
 
@@ -271,6 +293,9 @@ against the cost on `fixed_asset`, and the difference to `disposal_gain` or
 | `ASSETS_PARENT_NOT_FOUND`         | no parent asset with this id in the organization                          |
 | `ASSETS_PARENT_CYCLE`             | the parent is the asset itself or one of its own parts                    |
 | `ASSETS_OWNERSHIP_INVALID`        | the ownership isn't known, or stock was given an owner                    |
+| `ASSETS_TRANSFER_DATE_INVALID`    | `effectiveAt` is in the future or before the current owner's start        |
+| `ASSETS_MERGE_SAME`               | the kept and the dropped asset are the same                               |
+| `ASSETS_MERGE_CONFLICT`           | both assets hold the same unique value in a table that points at assets   |
 | `ASSETS_LOCATION_IN_USE`          | the location still holds open sublocations or assets                      |
 | `ASSETS_RETIRED`                  | the asset is retired                                                      |
 | `ASSETS_ASSIGNEE_INVALID`         | the assignee isn't valid, or the member can't read assets                 |
@@ -290,7 +315,7 @@ against the cost on `fixed_asset`, and the difference to `disposal_gain` or
 
 `asset_location.created`, `asset_location.updated` and
 `asset_location.archived`, and `asset.created`, `asset.updated`,
-`asset.assigned`, `asset.released`, `asset.transferred`, `asset.depreciated` (each booked month)
+`asset.assigned`, `asset.released`, `asset.transferred`, `asset.merged`, `asset.depreciated` (each booked month)
 and `asset.disposed`. The
 [events page](/docs/extending/events) lists their payloads.
 

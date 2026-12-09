@@ -52,6 +52,7 @@ const check = (body: string): string => `do $$
 declare
   v_tractor uuid;
   v_loader uuid;
+  v_copy uuid;
   v_row jsonb;
   v_history jsonb;
   v_state text;
@@ -158,6 +159,59 @@ ${fails(`perform better_supabase.set_asset_parent(v_loader, (select id from bett
   end if;
   if exists (select 1 from better_supabase.asset_assignments a where a.assignee_id = '${SECOND}') then
     raise exception 'an assignment still names the merged company';
+  end if;`),
+    );
+  });
+
+  it("dates a transfer in the past and refuses a future date", async () => {
+    await db.run(
+      ASSETS,
+      check(`
+  update better_supabase.asset_assignments set assigned_at = now() - interval '30 days';
+  perform better_supabase.transfer_asset(v_tractor, 'customer', 'company', '${FIRST}', null, now() - interval '20 days');
+  v_row := better_supabase.transfer_asset(v_tractor, 'customer', 'company', '${SECOND}', null, now() - interval '10 days');
+  if not exists (
+    select 1 from better_supabase.asset_assignments a
+    where a.assignee_id = '${FIRST}' and a.released_at = a.assigned_at + interval '10 days'
+  ) then
+    raise exception 'backdated history: %', better_supabase.asset_assignment_history(v_tractor);
+  end if;
+${fails(`perform better_supabase.transfer_asset(v_tractor, 'stock', null, null, null, now() + interval '1 day')`, "ASSETS_TRANSFER_DATE_INVALID")}
+${fails(`perform better_supabase.transfer_asset(v_tractor, 'stock', null, null, null, now() - interval '15 days')`, "ASSETS_TRANSFER_DATE_INVALID")}`),
+    );
+  });
+
+  it("merges a duplicate with its parts and history and refuses a clash", async () => {
+    await db.run(
+      ASSETS,
+      check(`
+  insert into better_supabase.assets (tenant_id, kind, name)
+  values ('${TENANT}', 'tractor', 'Tractor 1 (copy)')
+  returning id into v_copy;
+  insert into better_supabase.assets (tenant_id, kind, name, parent_id)
+  values ('${TENANT}', 'implement', 'Front loader', v_copy)
+  returning id into v_loader;
+  perform better_supabase.transfer_asset(v_copy, 'customer', 'company', '${FIRST}', 'Sold');
+  v_row := better_supabase.merge_assets(v_tractor, v_copy);
+  if (v_row -> 'moved' ->> 'asset_assignments.asset_id')::int <> 1 or (v_row -> 'moved' ->> 'assets.parent_id')::int <> 1 then
+    raise exception 'moved: %', v_row -> 'moved';
+  end if;
+  if exists (select 1 from better_supabase.assets where id = v_copy) then
+    raise exception 'the duplicate is still there';
+  end if;
+  if (select parent_id from better_supabase.assets where id = v_loader) <> v_tractor
+      or jsonb_array_length(better_supabase.asset_assignment_history(v_tractor)) <> 1 then
+    raise exception 'after merge: %', better_supabase.get_asset(v_tractor);
+  end if;
+${fails("perform better_supabase.merge_assets(v_tractor, v_tractor)", "ASSETS_MERGE_SAME")}
+  insert into better_supabase.assets (tenant_id, kind, name)
+  values ('${TENANT}', 'tractor', 'Tractor 1 (again)')
+  returning id into v_copy;
+  insert into better_supabase.asset_due_checks (tenant_id, asset_id, check_type, interval_days)
+  values ('${TENANT}', v_tractor, 'apk', 365), ('${TENANT}', v_copy, 'apk', 365);
+${fails("perform better_supabase.merge_assets(v_tractor, v_copy)", "ASSETS_MERGE_CONFLICT")}
+  if not exists (select 1 from better_supabase.assets where id = v_copy) then
+    raise exception 'a refused merge deleted the duplicate';
   end if;`),
     );
   });

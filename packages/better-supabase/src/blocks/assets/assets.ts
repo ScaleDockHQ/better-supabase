@@ -372,14 +372,23 @@ export interface Assets {
    * Needs `assets.assign`. Moves the asset to a new owner in one step: sets
    * `ownership`, ends the current assignment and, with an `owner`, opens one
    * that records the ownership, so `assignments` reads as the owner history.
-   * `stock` takes no owner.
+   * `stock` takes no owner. `effectiveAt` dates the change in the past, such as
+   * a sale registered a week late; it can't precede the current owner's start.
    */
   transfer(input: {
     assetId: string;
     ownership: AssetOwnership;
     owner?: AssetAssignee;
     note?: string;
+    effectiveAt?: Temporal.Instant;
   }): AsyncResult<Asset>;
+  /**
+   * Needs `assets.manage`. Folds the duplicate `dropId` into `keepId`: every
+   * row that points at the duplicate through a foreign key moves, the app's own
+   * tables included, and the duplicate is deleted. A unique clash, such as the
+   * same identifier on both, fails with `ASSETS_MERGE_CONFLICT`.
+   */
+  merge(input: { keepId: string; dropId: string }): AsyncResult<Asset>;
   /**
    * Needs `assets.manage`. Fits the asset to `parentId` (a loader to a
    * tractor), or with `null` takes it off.
@@ -848,7 +857,7 @@ export function createAssets(options: AssetsOptions): Assets {
       call("release_asset", { asset_id: assetId }, (value) =>
         assetOf(value, "release_asset"),
       ),
-    transfer: ({ assetId, ownership, owner, note }) =>
+    transfer: ({ assetId, ownership, owner, note, effectiveAt }) =>
       call(
         "transfer_asset",
         {
@@ -857,8 +866,13 @@ export function createAssets(options: AssetsOptions): Assets {
           owner_type: owner?.type ?? null,
           owner_id: owner?.id ?? null,
           note: note ?? null,
+          effective_at: instantArg(effectiveAt) ?? null,
         },
         (value) => assetOf(value, "transfer_asset"),
+      ),
+    merge: ({ keepId, dropId }) =>
+      call("merge_assets", { keep_id: keepId, drop_id: dropId }, (value) =>
+        assetOf(value, "merge_assets"),
       ),
     setParent: ({ assetId, parentId }) =>
       call(

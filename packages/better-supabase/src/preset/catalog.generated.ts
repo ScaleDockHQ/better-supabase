@@ -10816,6 +10816,11 @@ export const PRESET_CATALOG: PresetCatalog = {
               "decision": "decision",
               "decidedAt": "decided_at",
               "decidedBy": "decided_by",
+              "reference": "reference",
+              "sourceType": "source_type",
+              "sourceId": "source_id",
+              "approvedAmount": "approved_amount",
+              "receivedAmount": "received_amount",
               "createdBy": "created_by",
               "createdAt": "created_at",
               "updatedAt": "updated_at"
@@ -18044,6 +18049,7 @@ export const PRESET_CATALOG: PresetCatalog = {
           "asset.assigned",
           "asset.released",
           "asset.transferred",
+          "asset.merged",
           "asset.depreciated",
           "asset.disposed"
         ]
@@ -25368,7 +25374,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "values": [
                   "time",
                   "meter",
-                  "rrule"
+                  "rrule",
+                  "time_or_meter"
                 ]
               },
               "everyDays": {
@@ -25445,7 +25452,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                   "enum": [
                     "time",
                     "meter",
-                    "rrule"
+                    "rrule",
+                    "time_or_meter"
                   ]
                 },
                 "everyDays": {
@@ -26828,7 +26836,8 @@ export const PRESET_CATALOG: PresetCatalog = {
           "warranty_claim.created",
           "warranty_claim.submitted",
           "warranty_claim.decided",
-          "warranty_claim.closed"
+          "warranty_claim.closed",
+          "warranty_claim.received"
         ]
       },
       "entityLists": {

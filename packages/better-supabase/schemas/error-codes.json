@@ -6518,6 +6518,10 @@
     "message": "no such warranty claim"
   },
   {
+    "code": "WARRANTY_RECEIPT_INVALID",
+    "message": "a receipt is above 0 and the total stays within the approved amount"
+  },
+  {
     "code": "WARRANTY_TRANSITION",
     "message": "that status change is not allowed"
   },

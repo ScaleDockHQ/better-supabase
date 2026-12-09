@@ -8284,6 +8284,7 @@
       "AssetLocationInput",
       "AssetLocationPatch",
       "AssetLocationStep",
+      "AssetMergedEventData",
       "AssetOwnership",
       "AssetPatch",
       "Assets",
@@ -13048,9 +13049,13 @@
       "WarrantyClaimDecidedEventData",
       "WarrantyClaimEventData",
       "WarrantyClaimInput",
+      "WarrantyClaimLine",
+      "WarrantyClaimLineInput",
       "WarrantyClaimListOptions",
+      "WarrantyClaimReceivedEventData",
       "WarrantyDecision",
       "WarrantyEvents",
+      "WarrantyLineKind",
       "WarrantyOptions",
       "WarrantyStatus"
     ]
