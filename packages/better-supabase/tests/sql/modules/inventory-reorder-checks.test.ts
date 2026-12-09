@@ -244,6 +244,7 @@ begin
 ${SETUP}
   ${refuses(`better_supabase.set_reorder_supplier(v_variant, v_location, 'supplier', '${foreign}')`, "INVENTORY_SUPPLIER_NOT_FOUND")}
   ${refuses(`better_supabase.set_reorder_supplier(v_variant, null, 'supplier', gen_random_uuid()::text)`, "INVENTORY_SUPPLIER_NOT_FOUND")}
+  ${refuses("better_supabase.set_reorder_supplier(v_variant, v_location, 'supplier', 'not-a-uuid')", "INVENTORY_SUPPLIER_NOT_FOUND")}
   perform better_supabase.set_reorder_supplier(v_variant, v_location, 'supplier', '${supplier}');
   perform better_supabase.set_reorder_supplier(v_variant, null, 'supplier', '${supplier}');
   -- A type outside config.recordTypes has no table to check.

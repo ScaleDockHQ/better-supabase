@@ -164,8 +164,15 @@ function supplierClear(ctx: BlockSqlContext, names: InventoryNames): string {
     types.length === 0
       ? ""
       : `
-  if ${known} and ${subjectTenant(ctx, "clear_reorder_supplier.supplier_type", "clear_reorder_supplier.supplier_id")} is not null then
-    ${fail("INVENTORY_SUPPLIER_EXISTS", "the supplier still exists; clear it from each setting with set_reorder_supplier", "55000")}
+  if ${known} then
+    begin
+      if ${subjectTenant(ctx, "clear_reorder_supplier.supplier_type", "clear_reorder_supplier.supplier_id")} is not null then
+        ${fail("INVENTORY_SUPPLIER_EXISTS", "the supplier still exists; clear it from each setting with set_reorder_supplier", "55000")}
+      end if;
+    exception when invalid_text_representation then
+      -- An id that isn't of the record type's key type names no record.
+      null;
+    end;
   end if;`;
 
   const clear = tables

@@ -1,6 +1,6 @@
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:0ea2dbc77e39680d8017e7b9c749691c4bb8f75965e8d9fbf655d516dfec7de2
+-- @bsb-hash sha256:9bb2710ba0f841493db1fdc8fc29b320ae07af2f1500b6a40a520c8189161f44
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2141,7 +2141,9 @@ begin
   if (set_reorder_supplier.supplier_type is null) <> (set_reorder_supplier.supplier_id is null) then
     raise exception 'supplier_type and supplier_id go together' using errcode = '22023', hint = 'INVENTORY_SUPPLIER_INVALID';
   end if;
-  if set_reorder_supplier.supplier_type in ('message', 'conversation', 'channel', 'company', 'person', 'deal', 'course', 'post', 'activity', 'quote', 'work_item', 'work_project', 'employee', 'ledger_account', 'invoice', 'product', 'product_variant', 'rfq', 'till', 'order', 'calendar_event', 'booking', 'asset', 'asset_location', 'lease', 'expense_report', 'expense_line', 'donation_fund', 'warranty_claim', 'work_order', 'shipment', 'contract', 'control', 'compliance_policy', 'qualification_type', 'risk', 'case', 'inspection', 'inspection_program', 'inspection_finding', 'form', 'meeting', 'meeting_decision', 'maintenance_plan', 'dam_usage_right', 'lims_sample', 'tax_code', 'production_order', 'work_center', 'bank_account', 'care_plan', 'incident', 'advisory', 'advisory_product', 'vulnerability', 'content_entry', 'document', 'customer', 'drive_node', 'organization', 'application', 'change_request', 'project', 'task') and (case set_reorder_supplier.supplier_type
+  if set_reorder_supplier.supplier_type in ('message', 'conversation', 'channel', 'company', 'person', 'deal', 'course', 'post', 'activity', 'quote', 'work_item', 'work_project', 'employee', 'ledger_account', 'invoice', 'product', 'product_variant', 'rfq', 'till', 'order', 'calendar_event', 'booking', 'asset', 'asset_location', 'lease', 'expense_report', 'expense_line', 'donation_fund', 'warranty_claim', 'work_order', 'shipment', 'contract', 'control', 'compliance_policy', 'qualification_type', 'risk', 'case', 'inspection', 'inspection_program', 'inspection_finding', 'form', 'meeting', 'meeting_decision', 'maintenance_plan', 'dam_usage_right', 'lims_sample', 'tax_code', 'production_order', 'work_center', 'bank_account', 'care_plan', 'incident', 'advisory', 'advisory_product', 'vulnerability', 'content_entry', 'document', 'customer', 'drive_node', 'organization', 'application', 'change_request', 'project', 'task') then
+    begin
+      if (case set_reorder_supplier.supplier_type
       when 'message' then (select s."tenant_id"::text from "better_supabase"."messages" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
       when 'conversation' then (select s."tenant_id"::text from "better_supabase"."conversations" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
       when 'channel' then (select s."tenant_id"::text from "better_supabase"."channels" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
@@ -2208,7 +2210,11 @@ begin
       when 'task' then (select s."organization_id"::text from "public"."tasks" s where s."id" = (set_reorder_supplier.supplier_id)::uuid)
       else null::text
     end) is distinct from v_tenant::text then
-    raise exception 'supplier not found in this organization' using errcode = 'P0002', hint = 'INVENTORY_SUPPLIER_NOT_FOUND';
+        raise exception 'supplier not found in this organization' using errcode = 'P0002', hint = 'INVENTORY_SUPPLIER_NOT_FOUND';
+      end if;
+    exception when invalid_text_representation then
+      raise exception 'supplier not found in this organization' using errcode = 'P0002', hint = 'INVENTORY_SUPPLIER_NOT_FOUND';
+    end;
   end if;
   insert into "better_supabase"."stock_levels" as x ("tenant_id", "variant_id", "location_id", "reorder_supplier_type", "reorder_supplier_id")
   values (v_tenant, set_reorder_supplier.variant, set_reorder_supplier.location, set_reorder_supplier.supplier_type, set_reorder_supplier.supplier_id)
@@ -2279,7 +2285,9 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or clear_reorder_supplier.supplier_type in ('message', 'conversation', 'channel', 'company', 'person', 'deal', 'course', 'post', 'activity', 'quote', 'work_item', 'work_project', 'employee', 'ledger_account', 'invoice', 'product', 'product_variant', 'rfq', 'till', 'order', 'calendar_event', 'booking', 'asset', 'asset_location', 'lease', 'expense_report', 'expense_line', 'donation_fund', 'warranty_claim', 'work_order', 'shipment', 'contract', 'control', 'compliance_policy', 'qualification_type', 'risk', 'case', 'inspection', 'inspection_program', 'inspection_finding', 'form', 'meeting', 'meeting_decision', 'maintenance_plan', 'dam_usage_right', 'lims_sample', 'tax_code', 'production_order', 'work_center', 'bank_account', 'care_plan', 'incident', 'advisory', 'advisory_product', 'vulnerability', 'content_entry', 'document', 'customer', 'drive_node', 'organization', 'application', 'change_request', 'project', 'task')) then
     raise exception 'not allowed to change this inventory' using errcode = '42501', hint = 'INVENTORY_FORBIDDEN';
   end if;
-  if clear_reorder_supplier.supplier_type in ('message', 'conversation', 'channel', 'company', 'person', 'deal', 'course', 'post', 'activity', 'quote', 'work_item', 'work_project', 'employee', 'ledger_account', 'invoice', 'product', 'product_variant', 'rfq', 'till', 'order', 'calendar_event', 'booking', 'asset', 'asset_location', 'lease', 'expense_report', 'expense_line', 'donation_fund', 'warranty_claim', 'work_order', 'shipment', 'contract', 'control', 'compliance_policy', 'qualification_type', 'risk', 'case', 'inspection', 'inspection_program', 'inspection_finding', 'form', 'meeting', 'meeting_decision', 'maintenance_plan', 'dam_usage_right', 'lims_sample', 'tax_code', 'production_order', 'work_center', 'bank_account', 'care_plan', 'incident', 'advisory', 'advisory_product', 'vulnerability', 'content_entry', 'document', 'customer', 'drive_node', 'organization', 'application', 'change_request', 'project', 'task') and (case clear_reorder_supplier.supplier_type
+  if clear_reorder_supplier.supplier_type in ('message', 'conversation', 'channel', 'company', 'person', 'deal', 'course', 'post', 'activity', 'quote', 'work_item', 'work_project', 'employee', 'ledger_account', 'invoice', 'product', 'product_variant', 'rfq', 'till', 'order', 'calendar_event', 'booking', 'asset', 'asset_location', 'lease', 'expense_report', 'expense_line', 'donation_fund', 'warranty_claim', 'work_order', 'shipment', 'contract', 'control', 'compliance_policy', 'qualification_type', 'risk', 'case', 'inspection', 'inspection_program', 'inspection_finding', 'form', 'meeting', 'meeting_decision', 'maintenance_plan', 'dam_usage_right', 'lims_sample', 'tax_code', 'production_order', 'work_center', 'bank_account', 'care_plan', 'incident', 'advisory', 'advisory_product', 'vulnerability', 'content_entry', 'document', 'customer', 'drive_node', 'organization', 'application', 'change_request', 'project', 'task') then
+    begin
+      if (case clear_reorder_supplier.supplier_type
       when 'message' then (select s."tenant_id"::text from "better_supabase"."messages" s where s."id" = (clear_reorder_supplier.supplier_id)::uuid)
       when 'conversation' then (select s."tenant_id"::text from "better_supabase"."conversations" s where s."id" = (clear_reorder_supplier.supplier_id)::uuid)
       when 'channel' then (select s."tenant_id"::text from "better_supabase"."channels" s where s."id" = (clear_reorder_supplier.supplier_id)::uuid)
@@ -2346,7 +2354,12 @@ begin
       when 'task' then (select s."organization_id"::text from "public"."tasks" s where s."id" = (clear_reorder_supplier.supplier_id)::uuid)
       else null::text
     end) is not null then
-    raise exception 'the supplier still exists; clear it from each setting with set_reorder_supplier' using errcode = '55000', hint = 'INVENTORY_SUPPLIER_EXISTS';
+        raise exception 'the supplier still exists; clear it from each setting with set_reorder_supplier' using errcode = '55000', hint = 'INVENTORY_SUPPLIER_EXISTS';
+      end if;
+    exception when invalid_text_representation then
+      -- An id that isn't of the record type's key type names no record.
+      null;
+    end;
   end if;
   update "better_supabase"."stock_levels" x set "reorder_supplier_type" = null, "reorder_supplier_id" = null, "updated_at" = now()
   where x."reorder_supplier_type" = clear_reorder_supplier.supplier_type and x."reorder_supplier_id" = clear_reorder_supplier.supplier_id;

@@ -257,9 +257,22 @@ export function supplierCheck(
     return "";
   }
 
+  const missing = fail(
+    "INVENTORY_SUPPLIER_NOT_FOUND",
+    "supplier not found in this organization",
+    "P0002",
+  );
+
+  // An id that isn't of the record type's key type names no record.
   return `
-  if ${type} in (${types.join(", ")}) and ${subjectTenant(ctx, type, id)} is distinct from ${tenant}::text then
-    ${fail("INVENTORY_SUPPLIER_NOT_FOUND", "supplier not found in this organization", "P0002")}
+  if ${type} in (${types.join(", ")}) then
+    begin
+      if ${subjectTenant(ctx, type, id)} is distinct from ${tenant}::text then
+        ${missing}
+      end if;
+    exception when invalid_text_representation then
+      ${missing}
+    end;
   end if;`;
 }
 
