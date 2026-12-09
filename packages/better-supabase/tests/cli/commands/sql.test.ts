@@ -19,6 +19,7 @@ import { migrationsDir, runSql } from "../../../src/cli/commands/sql.ts";
 import { getIfExists } from "../../../src/cli/core/io.ts";
 import { SQL_ARGS } from "../../../src/cli/sql/args.ts";
 import { hasMigrationSuffix } from "../../../src/cli/sql/migration-names.ts";
+import { VERSION } from "../../../src/cli/version.ts";
 import { resolveConfig } from "../../../src/config/index.ts";
 import {
   modulePermissionKeys,
@@ -1051,7 +1052,8 @@ export const typing = defineTopic("bsb:t:{room}", { send: true });
     expect(path).toBeDefined();
     expect(synced.output).toContain("create the schema migration after it");
     expect(await readFile(join(root, path!), "utf-8")).toBe(
-      '-- better-supabase sql: the extensions of pg_jsonschema, created before the schema migration that needs them.\n\ncreate extension if not exists "pg_jsonschema" with schema "extensions";\n',
+      `-- @bsb-migration extensions ${VERSION}\n` +
+        '-- better-supabase sql: the extensions of pg_jsonschema, created before the schema migration that needs them.\n\ncreate extension if not exists "pg_jsonschema" with schema "extensions";\n',
     );
     expect((await sql(["sync"], config)).output).not.toContain(
       "_better_supabase_extensions.sql",
@@ -1448,7 +1450,9 @@ create policy b on public.notes for select to authenticated using (true);
         "utf-8",
       );
 
-      expect(text).toMatch(/^-- better-supabase sql: the SQL modules /);
+      expect(text).toMatch(
+        /^-- @bsb-migration modules \S+\n-- better-supabase sql: the SQL modules /,
+      );
       expect(text).toContain("-- @bsb-block queue@");
       expect(text).toContain("-- @bsb-block jsonb-schemas@");
       expect(
