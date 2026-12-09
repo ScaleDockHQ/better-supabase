@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import type { AnyBlocksConfig } from "../../../src/config/blocks.ts";
+import type { LiteLayout } from "../../support/lite-layouts.ts";
 
-import { liteStack } from "../../../src/testing/lite.ts";
+import { liteLayouts } from "../../support/lite-layouts.ts";
 import { renderBlocks } from "../app-columns.ts";
 
 const TENANT = "11111111-1111-4111-8111-111111111111";
@@ -91,34 +92,408 @@ const SERVICE = `perform set_config('request.jwt.claims', '{"role":"service_role
 /** Lite migrates and seeds PGlite in process; booting takes a second or more. */
 const BOOT = { timeout: 60_000 };
 
-async function run(
+const filesLayout = (
+  files: ReturnType<typeof renderBlocks>,
+  app: string,
+): LiteLayout => ({
+  migrations: [
+    ROLES,
+    app,
+    ...files
+      .filter((file) => file.kind === "schema")
+      .map((file) => file.contents),
+  ],
+  seed: files
+    .filter((file) => file.kind === "data")
+    .map((file) => file.contents),
+});
+
+const layoutOf = (
+  modules: AnyBlocksConfig = BLOCKS,
+  app: string = APP,
+  ownTables: Readonly<Record<string, string>> = OWN_TABLES,
+  names: readonly string[] = ["invoices"],
+): LiteLayout => filesLayout(renderBlocks(names, { modules, ownTables }), app);
+
+const WRITE_OFF_APP = `${APP.replace("terms_days integer not null default 14,", "terms_days integer,\n  write_off_reason text,")}
+create table public.bill_charges (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null,
+  bill_id uuid not null references public.bills (id) on delete cascade,
+  amount bigint not null,
+  created_at timestamptz not null default now()
+);
+`;
+
+const WRITE_OFF_BLOCKS: AnyBlocksConfig = {
+  invoices: {
+    ...BLOCKS["invoices"],
+    tables: { invoices: "public.bills", charges: "public.bill_charges" },
+    columns: {
+      ...BLOCKS["invoices"]?.columns,
+      invoices: {
+        ...BLOCKS["invoices"]?.columns?.["invoices"],
+        writeOffReason: "write_off_reason",
+      },
+      charges: {
+        tenant: "org_id",
+        invoice: "bill_id",
+        currency: null,
+        description: null,
+        createdBy: null,
+      },
+    },
+  },
+};
+
+const WRITE_OFF_TABLES = { ...OWN_TABLES, "public.bill_charges": "app.sql" };
+
+const PERCENT_APP = `${APP}
+create table public.bill_lines (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null,
+  bill_id uuid not null references public.bills (id) on delete cascade,
+  description text not null,
+  quantity numeric not null default 1,
+  unit_amount bigint not null,
+  vat_rate numeric(5, 2) not null default 0,
+  discount_rate numeric(5, 2) not null default 0,
+  position integer not null default 0
+);
+`;
+
+const PERCENT_BLOCKS: AnyBlocksConfig = {
+  invoices: {
+    ...BLOCKS["invoices"],
+    tables: { invoices: "public.bills", lines: "public.bill_lines" },
+    columns: {
+      ...BLOCKS["invoices"]?.columns,
+      lines: {
+        tenant: "org_id",
+        parent: "bill_id",
+        taxRateBps: "vat_rate",
+        discountBps: "discount_rate",
+        productType: null,
+        productId: null,
+        taxCode: null,
+        createdAt: null,
+      },
+    },
+    options: { lineRates: "percent" },
+  },
+};
+
+const LINE_TABLES = { ...OWN_TABLES, "public.bill_lines": "app.sql" };
+
+const TAX_CODE_APP = `${APP}
+create table public.bill_lines (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null,
+  bill_id uuid not null references public.bills (id) on delete cascade,
+  description text not null,
+  quantity numeric not null default 1,
+  unit_amount bigint not null,
+  vat_rate numeric(5, 2) not null default 0,
+  tax_code_id uuid,
+  position integer not null default 0
+);
+`;
+
+const TAX_CODE_BLOCKS: AnyBlocksConfig = {
+  invoices: {
+    ...BLOCKS["invoices"],
+    tables: { invoices: "public.bills", lines: "public.bill_lines" },
+    columns: {
+      ...BLOCKS["invoices"]?.columns,
+      lines: {
+        tenant: "org_id",
+        parent: "bill_id",
+        taxRateBps: "vat_rate",
+        discountBps: null,
+        productType: null,
+        productId: null,
+        taxCode: null,
+        createdAt: null,
+      },
+    },
+    options: { lineRates: "percent" },
+  },
+};
+
+const TAX_CODE_NAMES = ["invoices", "tax"];
+
+const MAPPED_APP = APP.replace(
+  "('draft', 'issued', 'partially_paid', 'paid', 'void', 'uncollectible')",
+  "('draft', 'sent', 'overdue', 'paid', 'canceled', 'uncollectible')",
+);
+
+const MAPPED_BLOCKS: AnyBlocksConfig = {
+  invoices: {
+    ...BLOCKS["invoices"],
+    values: {
+      invoices: {
+        status: {
+          issued: ["sent", "overdue"],
+          partially_paid: ["sent"],
+          void: "canceled",
+        },
+      },
+    },
+  },
+};
+
+const FINER_KEY_BLOCKS: AnyBlocksConfig = {
+  invoices: {
+    ...BLOCKS["invoices"],
+    permissions: {
+      read: "invoice.read",
+      write: "invoice.update",
+      manage: "invoice.cancel",
+      issue: "invoice.send",
+      payment: "invoice.pay",
+      void: "invoice.update",
+    },
+  },
+};
+
+const INTRO_APP = `${APP}
+alter table public.bills add column intro text;
+alter table public.bills add constraint bills_intro check ((title = 'Special') = (intro is not null));
+`;
+
+const INTRO_BLOCKS: AnyBlocksConfig = {
+  invoices: {
+    ...BLOCKS["invoices"],
+    options: { extraColumns: { intro: "text" } },
+    permissions: { delete: "invoice.delete" },
+  },
+};
+
+const ORIGIN_APP = `
+create table public.customers (id uuid primary key, org_id uuid not null);
+create table public.customer_contacts (id uuid primary key, org_id uuid not null);
+create table public.quotes (id uuid primary key, org_id uuid not null);
+create type public.invoice_state as enum ('draft', 'sent', 'overdue', 'paid', 'canceled', 'uncollectible');
+create table public.invoices (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null,
+  kind text not null default 'invoice',
+  number bigint,
+  formatted_number text,
+  original_invoice_id uuid references public.invoices (id),
+  title text not null,
+  customer_id uuid not null references public.customers (id) on delete restrict,
+  customer_contact_id uuid references public.customer_contacts (id) on delete set null,
+  source_quote_id uuid references public.quotes (id) on delete set null,
+  currency text not null default 'EUR',
+  status public.invoice_state not null default 'draft',
+  due_days integer not null default 14,
+  issued_on date,
+  due_on date,
+  subtotal_excl_cents bigint not null default 0,
+  vat_total_cents bigint not null default 0,
+  total_incl_cents bigint not null default 0,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create table public.invoice_lines (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null,
+  invoice_id uuid not null references public.invoices (id) on delete cascade,
+  title text not null,
+  quantity numeric(14, 4) not null default 1,
+  unit_price_cents bigint not null default 0,
+  vat_bps integer not null default 0,
+  position integer not null default 0
+);
+create table public.invoice_charges (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null,
+  invoice_id uuid not null references public.invoices (id) on delete cascade,
+  amount_cents bigint not null check (amount_cents > 0),
+  reason text,
+  kind text not null check (kind in ('collection', 'interest')),
+  created_at timestamptz not null default now()
+);
+-- The app's own totals: VAT per rate on the summed lines, rounded once.
+create function public.recompute_invoice_totals() returns trigger language plpgsql as $f$
+declare
+  v_invoice uuid := coalesce(new.invoice_id, old.invoice_id);
+begin
+  update public.invoices i set
+    subtotal_excl_cents = coalesce((select sum(round(l.quantity * l.unit_price_cents)) from public.invoice_lines l where l.invoice_id = v_invoice), 0),
+    vat_total_cents = coalesce((select sum(round(s.net * s.vat_bps / 10000.0)) from (
+      select l.vat_bps, sum(l.quantity * l.unit_price_cents) as net from public.invoice_lines l where l.invoice_id = v_invoice group by l.vat_bps) s), 0),
+    total_incl_cents = 0
+  where i.id = v_invoice;
+  update public.invoices i set total_incl_cents = i.subtotal_excl_cents + i.vat_total_cents where i.id = v_invoice;
+  return null;
+end;
+$f$;
+create trigger invoice_lines_totals after insert or update or delete on public.invoice_lines
+  for each row execute function public.recompute_invoice_totals();
+`;
+
+const ORIGIN_BLOCKS: AnyBlocksConfig = {
+  invoices: {
+    tables: {
+      invoices: "public.invoices",
+      lines: "public.invoice_lines",
+      charges: "public.invoice_charges",
+    },
+    columns: {
+      invoices: {
+        tenant: "org_id",
+        identifier: "formatted_number",
+        original: "original_invoice_id",
+        termsDays: "due_days",
+        subtotal: "subtotal_excl_cents",
+        taxTotal: "vat_total_cents",
+        total: "total_incl_cents",
+        listTotal: null,
+        discountTotal: null,
+        companyType: null,
+        companyId: "customer_id",
+        contactType: null,
+        contactId: "customer_contact_id",
+        originType: null,
+        originId: "source_quote_id",
+        voidReason: null,
+        note: null,
+        depositBps: null,
+        createdBy: null,
+      },
+      lines: {
+        tenant: "org_id",
+        parent: "invoice_id",
+        description: "title",
+        unitAmount: "unit_price_cents",
+        taxRateBps: "vat_bps",
+        productType: null,
+        productId: null,
+        discountBps: null,
+        taxCode: null,
+        createdAt: null,
+      },
+      charges: {
+        tenant: "org_id",
+        invoice: "invoice_id",
+        amount: "amount_cents",
+        description: "reason",
+        createdBy: null,
+        currency: null,
+      },
+    },
+    values: {
+      invoices: {
+        status: {
+          issued: ["sent", "overdue"],
+          partially_paid: ["sent"],
+          void: "canceled",
+        },
+      },
+    },
+    options: {
+      company: "customer",
+      contact: "customer_contact",
+      totals: "app",
+      chargeExtraColumns: { kind: "text not null" },
+    },
+  },
+  numbering: {
+    options: {
+      entities: { invoice: { period: "year", format: "{yyyy}-{n}" } },
+    },
+  },
+};
+
+const ORIGIN: LiteLayout = filesLayout(
+  renderBlocks(["invoices", "numbering"], {
+    modules: ORIGIN_BLOCKS,
+    subjects: {
+      customer: { table: "public.customers", idType: "uuid", tenant: "org_id" },
+      customer_contact: {
+        table: "public.customer_contacts",
+        idType: "uuid",
+        tenant: "org_id",
+      },
+    },
+    ownTables: {
+      "public.invoices": "app.sql",
+      "public.invoice_lines": "app.sql",
+      "public.invoice_charges": "app.sql",
+    },
+  }),
+  ORIGIN_APP,
+);
+
+const NUMBERED_BLOCKS: AnyBlocksConfig = {
+  invoices: {
+    ...BLOCKS["invoices"],
+    tables: { invoices: "public.bills", lines: "public.bill_lines" },
+    columns: {
+      ...BLOCKS["invoices"]?.columns,
+      lines: {
+        tenant: "org_id",
+        parent: "bill_id",
+        productType: null,
+        productId: null,
+        taxCode: null,
+        createdAt: null,
+      },
+    },
+    options: { linePositionKey: false },
+  },
+  numbering: {
+    options: {
+      entities: { invoice: { period: "format", format: "{yyyy}-{n}" } },
+    },
+  },
+};
+
+const NUMBERED_FILES = renderBlocks(["invoices", "numbering"], {
+  modules: NUMBERED_BLOCKS,
+  ownTables: { ...OWN_TABLES, "public.bill_lines": "app.sql" },
+});
+
+const NUMBERED: LiteLayout = filesLayout(
+  NUMBERED_FILES,
+  `${APP}
+create table public.bill_lines (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null,
+  bill_id uuid not null references public.bills (id) on delete cascade,
+  description text not null,
+  quantity numeric not null default 1,
+  unit_amount bigint not null,
+  discount_bps integer not null default 0,
+  tax_rate_bps integer not null default 0,
+  position integer not null default 0
+);
+`,
+);
+
+// One database per layout for the file; each check is rolled back.
+const db = liteLayouts([
+  layoutOf(),
+  layoutOf(CUSTOMER_BLOCKS, CUSTOMER_APP),
+  layoutOf(WRITE_OFF_BLOCKS, WRITE_OFF_APP, WRITE_OFF_TABLES),
+  layoutOf(PERCENT_BLOCKS, PERCENT_APP, LINE_TABLES),
+  layoutOf(TAX_CODE_BLOCKS, TAX_CODE_APP, LINE_TABLES, TAX_CODE_NAMES),
+  layoutOf(MAPPED_BLOCKS, MAPPED_APP),
+  layoutOf(FINER_KEY_BLOCKS),
+  layoutOf(INTRO_BLOCKS, INTRO_APP),
+  ORIGIN,
+  NUMBERED,
+]);
+
+const run = (
   check: string,
   modules: AnyBlocksConfig = BLOCKS,
   app: string = APP,
   ownTables: Readonly<Record<string, string>> = OWN_TABLES,
   names: readonly string[] = ["invoices"],
-): Promise<void> {
-  const files = renderBlocks(names, { modules, ownTables });
-
-  await using stack = await liteStack({
-    driver: "pglite",
-    migrations: [
-      ROLES,
-      app,
-      ...files
-        .filter((file) => file.kind === "schema")
-        .map((file) => file.contents),
-    ],
-    seed: [
-      ...files
-        .filter((file) => file.kind === "data")
-        .map((file) => file.contents),
-      check,
-    ],
-  });
-
-  expect(stack.url).not.toBe("");
-}
+): Promise<void> => db.run(layoutOf(modules, app, ownTables, names), check);
 
 describe("invoices over the app's tables", BOOT, () => {
   it("creates, issues, pays, credits and voids in enum columns", async () => {
@@ -214,16 +589,6 @@ $$;`,
   });
 
   it("issues with a due date or none, removes charges and writes off with a reason", async () => {
-    const app = `${APP.replace("terms_days integer not null default 14,", "terms_days integer,\n  write_off_reason text,")}
-create table public.bill_charges (
-  id uuid primary key default gen_random_uuid(),
-  org_id uuid not null,
-  bill_id uuid not null references public.bills (id) on delete cascade,
-  amount bigint not null,
-  created_at timestamptz not null default now()
-);
-`;
-
     await expect(
       run(
         `do $$
@@ -263,31 +628,9 @@ begin
   end if;
 end;
 $$;`,
-        {
-          invoices: {
-            ...BLOCKS["invoices"],
-            tables: {
-              invoices: "public.bills",
-              charges: "public.bill_charges",
-            },
-            columns: {
-              ...BLOCKS["invoices"]?.columns,
-              invoices: {
-                ...BLOCKS["invoices"]?.columns?.["invoices"],
-                writeOffReason: "write_off_reason",
-              },
-              charges: {
-                tenant: "org_id",
-                invoice: "bill_id",
-                currency: null,
-                description: null,
-                createdBy: null,
-              },
-            },
-          },
-        },
-        app,
-        { ...OWN_TABLES, "public.bill_charges": "app.sql" },
+        WRITE_OFF_BLOCKS,
+        WRITE_OFF_APP,
+        WRITE_OFF_TABLES,
       ),
     ).resolves.toBeUndefined();
   });
@@ -391,40 +734,9 @@ begin
   end if;
 end;
 $$;`,
-        {
-          invoices: {
-            ...BLOCKS["invoices"],
-            tables: { invoices: "public.bills", lines: "public.bill_lines" },
-            columns: {
-              ...BLOCKS["invoices"]?.columns,
-              lines: {
-                tenant: "org_id",
-                parent: "bill_id",
-                taxRateBps: "vat_rate",
-                discountBps: "discount_rate",
-                productType: null,
-                productId: null,
-                taxCode: null,
-                createdAt: null,
-              },
-            },
-            options: { lineRates: "percent" },
-          },
-        },
-        `${APP}
-create table public.bill_lines (
-  id uuid primary key default gen_random_uuid(),
-  org_id uuid not null,
-  bill_id uuid not null references public.bills (id) on delete cascade,
-  description text not null,
-  quantity numeric not null default 1,
-  unit_amount bigint not null,
-  vat_rate numeric(5, 2) not null default 0,
-  discount_rate numeric(5, 2) not null default 0,
-  position integer not null default 0
-);
-`,
-        { ...OWN_TABLES, "public.bill_lines": "app.sql" },
+        PERCENT_BLOCKS,
+        PERCENT_APP,
+        LINE_TABLES,
       ),
     ).resolves.toBeUndefined();
     expect(() =>
@@ -482,41 +794,10 @@ begin
   end if;
 end;
 $$;`,
-        {
-          invoices: {
-            ...BLOCKS["invoices"],
-            tables: { invoices: "public.bills", lines: "public.bill_lines" },
-            columns: {
-              ...BLOCKS["invoices"]?.columns,
-              lines: {
-                tenant: "org_id",
-                parent: "bill_id",
-                taxRateBps: "vat_rate",
-                discountBps: null,
-                productType: null,
-                productId: null,
-                taxCode: null,
-                createdAt: null,
-              },
-            },
-            options: { lineRates: "percent" },
-          },
-        },
-        `${APP}
-create table public.bill_lines (
-  id uuid primary key default gen_random_uuid(),
-  org_id uuid not null,
-  bill_id uuid not null references public.bills (id) on delete cascade,
-  description text not null,
-  quantity numeric not null default 1,
-  unit_amount bigint not null,
-  vat_rate numeric(5, 2) not null default 0,
-  tax_code_id uuid,
-  position integer not null default 0
-);
-`,
-        { ...OWN_TABLES, "public.bill_lines": "app.sql" },
-        ["invoices", "tax"],
+        TAX_CODE_BLOCKS,
+        TAX_CODE_APP,
+        LINE_TABLES,
+        TAX_CODE_NAMES,
       ),
     ).resolves.toBeUndefined();
   });
@@ -569,188 +850,13 @@ begin
   end if;
 end;
 $$;`,
-        {
-          invoices: {
-            ...BLOCKS["invoices"],
-            values: {
-              invoices: {
-                status: {
-                  issued: ["sent", "overdue"],
-                  partially_paid: ["sent"],
-                  void: "canceled",
-                },
-              },
-            },
-          },
-        },
-        APP.replace(
-          "('draft', 'issued', 'partially_paid', 'paid', 'void', 'uncollectible')",
-          "('draft', 'sent', 'overdue', 'paid', 'canceled', 'uncollectible')",
-        ),
+        MAPPED_BLOCKS,
+        MAPPED_APP,
       ),
     ).resolves.toBeUndefined();
   });
 
   it("keeps the app's totals, a customer and contact foreign key, a quote origin, charges and numbering by issue date", async () => {
-    const app = `
-create table public.customers (id uuid primary key, org_id uuid not null);
-create table public.customer_contacts (id uuid primary key, org_id uuid not null);
-create table public.quotes (id uuid primary key, org_id uuid not null);
-create type public.invoice_state as enum ('draft', 'sent', 'overdue', 'paid', 'canceled', 'uncollectible');
-create table public.invoices (
-  id uuid primary key default gen_random_uuid(),
-  org_id uuid not null,
-  kind text not null default 'invoice',
-  number bigint,
-  formatted_number text,
-  original_invoice_id uuid references public.invoices (id),
-  title text not null,
-  customer_id uuid not null references public.customers (id) on delete restrict,
-  customer_contact_id uuid references public.customer_contacts (id) on delete set null,
-  source_quote_id uuid references public.quotes (id) on delete set null,
-  currency text not null default 'EUR',
-  status public.invoice_state not null default 'draft',
-  due_days integer not null default 14,
-  issued_on date,
-  due_on date,
-  subtotal_excl_cents bigint not null default 0,
-  vat_total_cents bigint not null default 0,
-  total_incl_cents bigint not null default 0,
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
-);
-create table public.invoice_lines (
-  id uuid primary key default gen_random_uuid(),
-  org_id uuid not null,
-  invoice_id uuid not null references public.invoices (id) on delete cascade,
-  title text not null,
-  quantity numeric(14, 4) not null default 1,
-  unit_price_cents bigint not null default 0,
-  vat_bps integer not null default 0,
-  position integer not null default 0
-);
-create table public.invoice_charges (
-  id uuid primary key default gen_random_uuid(),
-  org_id uuid not null,
-  invoice_id uuid not null references public.invoices (id) on delete cascade,
-  amount_cents bigint not null check (amount_cents > 0),
-  reason text,
-  kind text not null check (kind in ('collection', 'interest')),
-  created_at timestamptz not null default now()
-);
--- The app's own totals: VAT per rate on the summed lines, rounded once.
-create function public.recompute_invoice_totals() returns trigger language plpgsql as $f$
-declare
-  v_invoice uuid := coalesce(new.invoice_id, old.invoice_id);
-begin
-  update public.invoices i set
-    subtotal_excl_cents = coalesce((select sum(round(l.quantity * l.unit_price_cents)) from public.invoice_lines l where l.invoice_id = v_invoice), 0),
-    vat_total_cents = coalesce((select sum(round(s.net * s.vat_bps / 10000.0)) from (
-      select l.vat_bps, sum(l.quantity * l.unit_price_cents) as net from public.invoice_lines l where l.invoice_id = v_invoice group by l.vat_bps) s), 0),
-    total_incl_cents = 0
-  where i.id = v_invoice;
-  update public.invoices i set total_incl_cents = i.subtotal_excl_cents + i.vat_total_cents where i.id = v_invoice;
-  return null;
-end;
-$f$;
-create trigger invoice_lines_totals after insert or update or delete on public.invoice_lines
-  for each row execute function public.recompute_invoice_totals();
-`;
-
-    const modules: AnyBlocksConfig = {
-      invoices: {
-        tables: {
-          invoices: "public.invoices",
-          lines: "public.invoice_lines",
-          charges: "public.invoice_charges",
-        },
-        columns: {
-          invoices: {
-            tenant: "org_id",
-            identifier: "formatted_number",
-            original: "original_invoice_id",
-            termsDays: "due_days",
-            subtotal: "subtotal_excl_cents",
-            taxTotal: "vat_total_cents",
-            total: "total_incl_cents",
-            listTotal: null,
-            discountTotal: null,
-            companyType: null,
-            companyId: "customer_id",
-            contactType: null,
-            contactId: "customer_contact_id",
-            originType: null,
-            originId: "source_quote_id",
-            voidReason: null,
-            note: null,
-            depositBps: null,
-            createdBy: null,
-          },
-          lines: {
-            tenant: "org_id",
-            parent: "invoice_id",
-            description: "title",
-            unitAmount: "unit_price_cents",
-            taxRateBps: "vat_bps",
-            productType: null,
-            productId: null,
-            discountBps: null,
-            taxCode: null,
-            createdAt: null,
-          },
-          charges: {
-            tenant: "org_id",
-            invoice: "invoice_id",
-            amount: "amount_cents",
-            description: "reason",
-            createdBy: null,
-            currency: null,
-          },
-        },
-        values: {
-          invoices: {
-            status: {
-              issued: ["sent", "overdue"],
-              partially_paid: ["sent"],
-              void: "canceled",
-            },
-          },
-        },
-        options: {
-          company: "customer",
-          contact: "customer_contact",
-          totals: "app",
-          chargeExtraColumns: { kind: "text not null" },
-        },
-      },
-      numbering: {
-        options: {
-          entities: { invoice: { period: "year", format: "{yyyy}-{n}" } },
-        },
-      },
-    };
-
-    const files = renderBlocks(["invoices", "numbering"], {
-      modules,
-      subjects: {
-        customer: {
-          table: "public.customers",
-          idType: "uuid",
-          tenant: "org_id",
-        },
-        customer_contact: {
-          table: "public.customer_contacts",
-          idType: "uuid",
-          tenant: "org_id",
-        },
-      },
-      ownTables: {
-        "public.invoices": "app.sql",
-        "public.invoice_lines": "app.sql",
-        "public.invoice_charges": "app.sql",
-      },
-    });
-
     const check = `insert into public.customers values ('22222222-2222-4222-8222-222222222222', '${TENANT}');
 insert into public.customer_contacts values ('33333333-3333-4333-8333-333333333333', '${TENANT}');
 insert into public.quotes values ('44444444-4444-4444-8444-444444444444', '${TENANT}');
@@ -803,24 +909,7 @@ begin
 end;
 $$;`;
 
-    await using stack = await liteStack({
-      driver: "pglite",
-      migrations: [
-        ROLES,
-        app,
-        ...files
-          .filter((file) => file.kind === "schema")
-          .map((file) => file.contents),
-      ],
-      seed: [
-        ...files
-          .filter((file) => file.kind === "data")
-          .map((file) => file.contents),
-        check,
-      ],
-    });
-
-    expect(stack.url).not.toBe("");
+    await expect(db.run(ORIGIN, check)).resolves.toBeUndefined();
   });
 
   it("checks finer keys per action and falls back to write and manage", async () => {
@@ -865,19 +954,7 @@ begin
   end if;
 end;
 $$;`,
-        {
-          invoices: {
-            ...BLOCKS["invoices"],
-            permissions: {
-              read: "invoice.read",
-              write: "invoice.update",
-              manage: "invoice.cancel",
-              issue: "invoice.send",
-              payment: "invoice.pay",
-              void: "invoice.update",
-            },
-          },
-        },
+        FINER_KEY_BLOCKS,
       ),
     ).resolves.toBeUndefined();
 
@@ -927,11 +1004,6 @@ $$;`,
     end if;
   end;`;
 
-    const app = `${APP}
-alter table public.bills add column intro text;
-alter table public.bills add constraint bills_intro check ((title = 'Special') = (intro is not null));
-`;
-
     await expect(
       run(
         `create table public.denied (permission text primary key);
@@ -978,14 +1050,8 @@ begin
   end if;
 end;
 $$;`,
-        {
-          invoices: {
-            ...BLOCKS["invoices"],
-            options: { extraColumns: { intro: "text" } },
-            permissions: { delete: "invoice.delete" },
-          },
-        },
-        app,
+        INTRO_BLOCKS,
+        INTRO_APP,
       ),
     ).resolves.toBeUndefined();
 
@@ -1011,35 +1077,6 @@ $$;`,
   });
 
   it("numbers per year under a unique identifier and lets the app renumber lines", async () => {
-    const modules: AnyBlocksConfig = {
-      invoices: {
-        ...BLOCKS["invoices"],
-        tables: { invoices: "public.bills", lines: "public.bill_lines" },
-        columns: {
-          ...BLOCKS["invoices"]?.columns,
-          lines: {
-            tenant: "org_id",
-            parent: "bill_id",
-            productType: null,
-            productId: null,
-            taxCode: null,
-            createdAt: null,
-          },
-        },
-        options: { linePositionKey: false },
-      },
-      numbering: {
-        options: {
-          entities: { invoice: { period: "format", format: "{yyyy}-{n}" } },
-        },
-      },
-    };
-
-    const files = renderBlocks(["invoices", "numbering"], {
-      modules,
-      ownTables: { ...OWN_TABLES, "public.bill_lines": "app.sql" },
-    });
-
     const check = `do $$
 declare
   v_old uuid;
@@ -1088,36 +1125,7 @@ begin
 end;
 $$;`;
 
-    await using stack = await liteStack({
-      driver: "pglite",
-      migrations: [
-        ROLES,
-        `${APP}
-create table public.bill_lines (
-  id uuid primary key default gen_random_uuid(),
-  org_id uuid not null,
-  bill_id uuid not null references public.bills (id) on delete cascade,
-  description text not null,
-  quantity numeric not null default 1,
-  unit_amount bigint not null,
-  discount_bps integer not null default 0,
-  tax_rate_bps integer not null default 0,
-  position integer not null default 0
-);
-`,
-        ...files
-          .filter((file) => file.kind === "schema")
-          .map((file) => file.contents),
-      ],
-      seed: [
-        ...files
-          .filter((file) => file.kind === "data")
-          .map((file) => file.contents),
-        check,
-      ],
-    });
-
-    expect(stack.url).not.toBe("");
+    await expect(db.run(NUMBERED, check)).resolves.toBeUndefined();
   });
 
   it("keeps the unique identifier and line position indexes by default", () => {

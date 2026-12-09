@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import type { AnyBlocksConfig } from "../../../src/config/blocks.ts";
+import type { LiteLayout } from "../../support/lite-layouts.ts";
 
 import { renderBlocks } from "../../../src/sql/render.ts";
-import { liteStack } from "../../../src/testing/lite.ts";
+import { liteLayouts } from "../../support/lite-layouts.ts";
 
 const TENANT = "11111111-1111-4111-8111-111111111111";
 const ALICE = "22222222-2222-4222-8222-222222222222";
@@ -137,14 +138,13 @@ const as = (user: string): string =>
 /** Lite migrates and seeds PGlite in process; booting takes a second or more. */
 const BOOT = { timeout: 60_000 };
 
-async function run(check: string): Promise<void> {
+const layoutOf = (): LiteLayout => {
   const files = renderBlocks(["messaging", "notifications"], {
     modules: BLOCKS,
     ownTables: OWN_TABLES,
   });
 
-  await using stack = await liteStack({
-    driver: "pglite",
+  return {
     migrations: [
       ROLES,
       APP,
@@ -157,12 +157,14 @@ async function run(check: string): Promise<void> {
         .filter((file) => file.kind === "data")
         .map((file) => file.contents),
       ALLOW,
-      check,
     ],
-  });
+  };
+};
 
-  expect(stack.url).not.toBe("");
-}
+// One database for the file; each check is rolled back.
+const db = liteLayouts([layoutOf()]);
+
+const run = (check: string): Promise<void> => db.run(layoutOf(), check);
 
 describe("messaging over the app's tables", BOOT, () => {
   it("opens, sends, edits, pins, lists and reads in enum columns", async () => {
