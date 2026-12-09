@@ -1,6 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 
 import { fail, userGrant } from "../shared.ts";
+import { hideDefinition } from "./custom-fields-guard.ts";
 
 /**
  * `archive_field_definition`, `restore_field_definition` and
@@ -42,6 +43,7 @@ begin
   if not found then
     ${fail("CUSTOM_FIELD_NOT_FOUND", "field not found", "P0002")}
   end if;
+  ${hideDefinition(ctx, "v_tenant", fail("CUSTOM_FIELD_NOT_FOUND", "field not found", "P0002"))}
   if not (auth.role() = 'service_role' or ${ctx.scope.can("v_tenant", manage)}) then
     ${fail("CUSTOM_FIELD_FORBIDDEN", "not allowed to manage custom fields")}
   end if;
@@ -85,6 +87,7 @@ begin
   if not found then
     ${fail("CUSTOM_FIELD_NOT_FOUND", "field not found", "P0002")}
   end if;
+  ${hideDefinition(ctx, "v_tenant", fail("CUSTOM_FIELD_NOT_FOUND", "field not found", "P0002"))}
   if not (auth.role() = 'service_role' or ${ctx.scope.can("v_tenant", purge)}) then
     ${fail("CUSTOM_FIELD_FORBIDDEN", "not allowed to purge custom fields")}
   end if;

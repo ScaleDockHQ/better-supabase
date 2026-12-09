@@ -34,11 +34,19 @@ export type InventorySqlOptions = {
    * The location an imported stock count without a location goes to when the
    * organization has no active location: `import_stock_count` creates it, or
    * reactivates the archived one with this code. Inventory's own locations
-   * table only. Unset, such a count fails as before.
+   * table only. Unset, such a count fails as before. `onUnknown: "default"`
+   * also sends a count whose location (code or id) is not in the organization
+   * there, and `onAmbiguous: "default"` a count without a location in an
+   * organization with more than one active location. Both default to `"error"`,
+   * which refuses such a count as before. Each count sent there by a flag
+   * carries the item warning `IMPORT_COUNT_LOCATION_DEFAULTED` with the
+   * location it named.
    */
   readonly defaultCountLocation?: {
     readonly code: string;
     readonly name: string;
+    readonly onUnknown?: "error" | "default";
+    readonly onAmbiguous?: "error" | "default";
   };
   /**
    * Also render `release_allocation_unchecked` and
@@ -87,6 +95,8 @@ export const inventorySqlOptions: BlockOptionsSchema<InventorySqlOptions> =
     defaultCountLocation: option.unknown<{
       readonly code: string;
       readonly name: string;
+      readonly onUnknown?: "error" | "default";
+      readonly onAmbiguous?: "error" | "default";
     }>(),
     uncheckedAllocations: option.boolean({ default: false }),
     releasedAllocations: option.string({ default: "keep" }),

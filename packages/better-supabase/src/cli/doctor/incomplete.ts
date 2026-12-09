@@ -80,12 +80,23 @@ export function stoppedProbe(
       ? `its ${seconds(budgetMs)} limit (tooling.doctor.probeBudgetMs)`
       : `its limit of ${String(probe.trials)} trial renders`;
 
+  const rest = `so it does not know whether the other ${String(probe.total - probe.settled)} repeat a default`;
+
+  // The entries the first render read with a fallback of another value need
+  // no trial, so they are decided even when no trial ran.
+  const byFallback =
+    probe.verdicts.differs === 0
+      ? ""
+      : ` (${String(probe.verdicts.differs)} of them by the fallback the first render read them with)`;
+
   // A first render that takes the whole budget leaves no time for a trial;
   // saying "0 of N" alone would hide that the project is what is slow.
   const progress =
     probe.trials === 0
-      ? `BS427 spent ${seconds(probe.baseMs)} on the first render of the blocks, past ${limit}, so it tried none of the ${String(probe.total)} block and record type entries`
-      : `BS427 decided ${String(probe.settled)} of the ${String(probe.total)} block and record type entries in ${String(probe.trials)} trial renders (${seconds(probe.elapsedMs)}, ${seconds(probe.baseMs)} of it on the first render) before ${limit}, so it does not know whether the other ${String(probe.total - probe.settled)} repeat a default`;
+      ? probe.settled === 0
+        ? `BS427 spent ${seconds(probe.baseMs)} on the first render of the blocks, past ${limit}, so it tried none of the ${String(probe.total)} block and record type entries`
+        : `BS427 spent ${seconds(probe.baseMs)} on the first render of the blocks, past ${limit}, so it ran no trial render and decided ${String(probe.settled)} of the ${String(probe.total)} block and record type entries by the fallback that render read them with, ${rest}`
+      : `BS427 decided ${String(probe.settled)} of the ${String(probe.total)} block and record type entries${byFallback} in ${String(probe.trials)} trial renders (${seconds(probe.elapsedMs)}, ${seconds(probe.baseMs)} of it on the first render) before ${limit}, ${rest}`;
 
   return [
     {

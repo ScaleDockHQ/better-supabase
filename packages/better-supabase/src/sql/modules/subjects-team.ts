@@ -528,7 +528,10 @@ declare
   v_row ${t};
 begin
   select * into v_row from ${t} m where m.${c("id")} = end_subject_member.member_id;
-  if not found then
+  if not found or not (${SERVICE_CALLER}
+    or coalesce(v_row.${c("user")} = auth.uid(), false)${viaTeam(ctx, `v_row.${c("team")}`, "(select auth.uid())", "caller")}
+    or ${ctx.scope.can(`v_row.${c("tenant")}`, manage)}
+    or coalesce(${fn("can_subject")}(v_row.${c("subjectType")}, v_row.${c("subjectId")}, 'read'), false)) then
     ${fail("SUBJECT_MEMBER_NOT_FOUND", "record team member not found", "P0002")}
   end if;
   if not ${allowed(`v_row.${c("subjectType")}`, `v_row.${c("subjectId")}`, `v_row.${c("tenant")}`)} then

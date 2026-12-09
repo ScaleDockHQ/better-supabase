@@ -74,7 +74,7 @@ select set_config(
 );
 select throws_ok(
   format('select better_supabase.archive_field_definition(%L)', current_setting('test.def')),
-  '42501', null, 'another organization can''t archive the field'
+  'P0002', null, 'another organization can''t archive the field, which answers as missing'
 );
 
 select set_config(

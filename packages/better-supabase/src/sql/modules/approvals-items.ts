@@ -102,6 +102,8 @@ export interface ApprovalItemsSql {
   readonly linked: (subjectType: string) => string;
   readonly read: string;
   readonly manage: string;
+  /** Runs the missing answer unless the caller may see the request `row`. */
+  readonly hide: (row: string) => string;
 }
 
 /** The item as the SQL functions return it. */
@@ -401,6 +403,7 @@ begin
   if not found then
     ${notFound}
   end if;
+  ${sql.hide("v_req")}
   if not (${SERVICE_CALLER} or coalesce(v_req.${c("requestedBy")} = auth.uid(), false) or ${can(`v_req.${c("tenant")}`, sql.manage)}) then
     ${fail("APPROVAL_FORBIDDEN", "only the requester or a manager records what an item created")}
   end if;

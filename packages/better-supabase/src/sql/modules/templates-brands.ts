@@ -32,6 +32,8 @@ export interface BrandParts {
   readonly ddl: string;
   /** An `or` branch of the read policy: the caller's brands' starters. */
   readonly readable: string;
+  /** The same branch for the row at `prefix`. */
+  readonly readableAt: (prefix: string) => string;
   /** `or` the row at `prefix` is a starter of the brand of `tenant`. */
   readonly visible: (prefix: string, tenant: string) => string;
   /** The starter's brand in `sync_templates`, or null. */
@@ -58,6 +60,7 @@ export function brandParts(
     return {
       ddl: "",
       readable: "",
+      readableAt: () => "",
       visible: () => "",
       starter: "null",
       keyColumns: ct("tenant"),
@@ -117,6 +120,8 @@ ${userGrant(`${fn}(${id})`)}
 `,
     readable: `
     or (${scope("")} = 'brand' and ${brand("")} in (select ${fn}(s) from ${ctx.scope.ids(read)} s))`,
+    readableAt: (prefix) =>
+      ` or (${scope(prefix)} = 'brand' and ${brand(prefix)} in (select ${fn}(s) from ${ctx.scope.ids(read)} s))`,
     visible: (prefix, tenant) =>
       ` or (${scope(prefix)} = 'brand' and ${brand(prefix)} = ${fn}(${tenant}))`,
     starter: `nullif(v_starter ->> 'brand', '')`,

@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import type { AnyBlocksConfig } from "../../../src/config/blocks.ts";
+import type { LiteLayout } from "../../support/lite-layouts.ts";
 
 import { adoptedColumnProblems } from "../../../src/cli/adopted-columns.ts";
-import { liteStack } from "../../../src/testing/lite.ts";
 import { declaredTableColumnsOf } from "../../helpers/facts.ts";
+import { liteLayouts } from "../../support/lite-layouts.ts";
 import { renderBlocks } from "../app-columns.ts";
 
 const contentsOf = (
@@ -126,26 +127,123 @@ const CONFIDENTIAL_APP = APP.replace(
 
 const BOOT = { timeout: 120_000 };
 
-async function run(
-  check: string,
-  modules: AnyBlocksConfig = BLOCKS,
-  names: readonly string[] = ["leave"],
-  app: string = APP,
-): Promise<void> {
+const layoutOf = async (
+  modules: AnyBlocksConfig,
+  names: readonly string[],
+  app: string,
+): Promise<LiteLayout> => {
   const files = renderBlocks(names, {
     modules,
     ownTables: OWN_TABLES,
     ownColumns: await ownColumnsOf(app),
   });
 
-  await using stack = await liteStack({
-    driver: "pglite",
+  return {
     migrations: [ROLES, app, ...contentsOf(files, "schema")],
-    seed: [...contentsOf(files, "data"), ALLOW, check],
-  });
+    seed: [...contentsOf(files, "data"), ALLOW],
+  };
+};
 
-  expect(stack.url).not.toBe("");
-}
+const LEAVE = BLOCKS["leave"];
+
+const NAMES: readonly string[] = ["leave"];
+
+const FEED_NAMES: readonly string[] = ["leave", "share-links"];
+
+// PGlite has no pgcrypto; the share links need random bytes and a sha256.
+const EXTENSIONS = `create schema if not exists extensions;
+create or replace function extensions.gen_random_bytes(n integer) returns bytea
+language sql volatile as $$ select decode(md5(random()::text) || md5(random()::text), 'hex') $$;
+create or replace function extensions.digest(data bytea, type text) returns bytea
+language sql immutable as $$ select sha256(data) $$;
+`;
+
+const NO_KEY_BLOCKS: AnyBlocksConfig = {
+  leave: {
+    ...LEAVE,
+    columns: {
+      types: { ...LEAVE?.columns?.["types"], key: null },
+      requests: { ...LEAVE?.columns?.["requests"], partial: null },
+    },
+  },
+};
+
+const NO_KEY_APP = APP.replace("  code text not null,\n", "").replace(
+  "  part public.absence_part not null default 'full',\n",
+  "",
+);
+
+const REAPPROVE_OPTION: AnyBlocksConfig = {
+  leave: { options: { reapprove: true } },
+};
+
+const REAPPROVE_KEY: AnyBlocksConfig = {
+  leave: { permissions: { reapprove: "leave.reapprove" } },
+};
+
+const REAPPROVED_BLOCKS: AnyBlocksConfig = {
+  leave: {
+    ...LEAVE,
+    columns: {
+      ...LEAVE?.columns,
+      requests: { ...LEAVE?.columns?.["requests"], approval: null },
+    },
+    options: { approvals: false, reapprove: true },
+  },
+};
+
+const DECIDED_BLOCKS: AnyBlocksConfig = {
+  leave: {
+    ...LEAVE,
+    columns: {
+      ...LEAVE?.columns,
+      requests: { ...LEAVE?.columns?.["requests"], approval: null },
+    },
+    options: { approvals: false },
+  },
+};
+
+const DECIDED_APP = APP.replace(
+  "  approval_id uuid,",
+  "  rejected_at timestamptz,\n  decided_by uuid,\n  decision_note text,",
+);
+
+const DECIDED_FEED_APP = `${DECIDED_APP}
+${EXTENSIONS}`;
+
+const CONFIDENTIAL_BLOCKS: AnyBlocksConfig = {
+  leave: {
+    ...LEAVE,
+    columns: {
+      ...LEAVE?.columns,
+      types: { ...LEAVE?.columns?.["types"], confidential: "confidential" },
+    },
+  },
+};
+
+const CONFIDENTIAL_FEED_APP = `${CONFIDENTIAL_APP}
+${EXTENSIONS}`;
+
+// One database per layout for the file; each check is rolled back.
+const db = liteLayouts(
+  await Promise.all([
+    layoutOf(BLOCKS, NAMES, APP),
+    layoutOf(NO_KEY_BLOCKS, NAMES, NO_KEY_APP),
+    layoutOf({}, NAMES, ""),
+    layoutOf(REAPPROVE_OPTION, NAMES, ""),
+    layoutOf(REAPPROVE_KEY, NAMES, ""),
+    layoutOf(REAPPROVED_BLOCKS, NAMES, DECIDED_APP),
+    layoutOf(DECIDED_BLOCKS, FEED_NAMES, DECIDED_FEED_APP),
+    layoutOf(CONFIDENTIAL_BLOCKS, FEED_NAMES, CONFIDENTIAL_FEED_APP),
+  ]),
+);
+
+const run = async (
+  check: string,
+  modules: AnyBlocksConfig = BLOCKS,
+  names: readonly string[] = NAMES,
+  app: string = APP,
+): Promise<void> => db.run(await layoutOf(modules, names, app), check);
 
 describe("leave over the app's tables", BOOT, () => {
   it("saves a type, books, approves and cancels leave in enum columns", async () => {
@@ -186,8 +284,6 @@ $$;`),
   });
 
   it("runs without a type key or a partial column", async () => {
-    const leave = BLOCKS["leave"];
-
     await expect(
       run(
         `do $$
@@ -223,20 +319,9 @@ begin
   end;
 end;
 $$;`,
-        {
-          leave: {
-            ...leave,
-            columns: {
-              types: { ...leave?.columns?.["types"], key: null },
-              requests: { ...leave?.columns?.["requests"], partial: null },
-            },
-          },
-        },
-        ["leave"],
-        APP.replace("  code text not null,\n", "").replace(
-          "  part public.absence_part not null default 'full',\n",
-          "",
-        ),
+        NO_KEY_BLOCKS,
+        NAMES,
+        NO_KEY_APP,
       ),
     ).resolves.toBeUndefined();
   });
@@ -271,7 +356,7 @@ begin
 end;
 $$;`,
         {},
-        ["leave"],
+        NAMES,
         "",
       ),
     ).resolves.toBeUndefined();
@@ -334,37 +419,25 @@ $$;`;
     const change = `perform better_supabase.update_leave_request((v_request ->> 'id')::uuid, ends_on => '2099-03-04');`;
 
     await expect(
-      run(
-        flow(["leave.manage"], reapproved),
-        { leave: { options: { reapprove: true } } },
-        ["leave"],
-        "",
-      ),
+      run(flow(["leave.manage"], reapproved), REAPPROVE_OPTION, NAMES, ""),
     ).resolves.toBeUndefined();
     await expect(
-      run(
-        flow(["leave.manage"], reapproved),
-        { leave: { permissions: { reapprove: "leave.reapprove" } } },
-        ["leave"],
-        "",
-      ),
+      run(flow(["leave.manage"], reapproved), REAPPROVE_KEY, NAMES, ""),
     ).resolves.toBeUndefined();
     await expect(
       run(
         flow(["leave.manage", "leave.reapprove"], change),
-        { leave: { permissions: { reapprove: "leave.reapprove" } } },
-        ["leave"],
+        REAPPROVE_KEY,
+        NAMES,
         "",
       ),
     ).rejects.toThrow(/changed by a manager/);
     await expect(
-      run(flow(["leave.manage"], change), {}, ["leave"], ""),
+      run(flow(["leave.manage"], change), {}, NAMES, ""),
     ).rejects.toThrow(/changed by a manager/);
   });
 
   it("clears the decision of reapproved leave without the approvals block", async () => {
-    const leave = BLOCKS["leave"];
-
     await expect(
       run(
         `create or replace function better_supabase.can(scope text, scope_id uuid, permission text)
@@ -391,21 +464,9 @@ begin
   end if;
 end;
 $$;`,
-        {
-          leave: {
-            ...leave,
-            columns: {
-              ...leave?.columns,
-              requests: { ...leave?.columns?.["requests"], approval: null },
-            },
-            options: { approvals: false, reapprove: true },
-          },
-        },
-        ["leave"],
-        APP.replace(
-          "  approval_id uuid,",
-          "  rejected_at timestamptz,\n  decided_by uuid,\n  decision_note text,",
-        ),
+        REAPPROVED_BLOCKS,
+        NAMES,
+        DECIDED_APP,
       ),
     ).resolves.toBeUndefined();
   });
@@ -427,8 +488,6 @@ $$;`),
   });
 
   it("decides requests without the approvals block and shares approved leave as a feed", async () => {
-    const leave = BLOCKS["leave"];
-
     await expect(
       run(
         `do $$
@@ -501,27 +560,9 @@ begin
   end if;
 end;
 $$;`,
-        {
-          leave: {
-            ...leave,
-            columns: {
-              ...leave?.columns,
-              requests: { ...leave?.columns?.["requests"], approval: null },
-            },
-            options: { approvals: false },
-          },
-        },
-        ["leave", "share-links"],
-        `${APP.replace(
-          "  approval_id uuid,",
-          "  rejected_at timestamptz,\n  decided_by uuid,\n  decision_note text,",
-        )}
-create schema if not exists extensions;
-create or replace function extensions.gen_random_bytes(n integer) returns bytea
-language sql volatile as $$ select decode(md5(random()::text) || md5(random()::text), 'hex') $$;
-create or replace function extensions.digest(data bytea, type text) returns bytea
-language sql immutable as $$ select sha256(data) $$;
-`,
+        DECIDED_BLOCKS,
+        FEED_NAMES,
+        DECIDED_FEED_APP,
       ),
     ).resolves.toBeUndefined();
   });
@@ -529,7 +570,6 @@ language sql immutable as $$ select sha256(data) $$;
 
 describe("confidential leave types", BOOT, () => {
   it("hides confidential leave from readers without the key, keeps it for its owner and in the feed only for holders", async () => {
-    const leave = BLOCKS["leave"];
     const reader = "33333333-3333-4333-8333-333333333333";
     const asReader = AS_ALICE.replaceAll(ALICE, reader);
 
@@ -580,26 +620,9 @@ begin
   end if;
 end;
 $$;`,
-        {
-          leave: {
-            ...leave,
-            columns: {
-              ...leave?.columns,
-              types: {
-                ...leave?.columns?.["types"],
-                confidential: "confidential",
-              },
-            },
-          },
-        },
-        ["leave", "share-links"],
-        `${CONFIDENTIAL_APP}
-create schema if not exists extensions;
-create or replace function extensions.gen_random_bytes(n integer) returns bytea
-language sql volatile as $$ select decode(md5(random()::text) || md5(random()::text), 'hex') $$;
-create or replace function extensions.digest(data bytea, type text) returns bytea
-language sql immutable as $$ select sha256(data) $$;
-`,
+        CONFIDENTIAL_BLOCKS,
+        FEED_NAMES,
+        CONFIDENTIAL_FEED_APP,
       ),
     ).resolves.toBeUndefined();
   });
@@ -784,26 +807,131 @@ const AS = (
   perform set_config('request.jwt.claim.sub', '${user}', true);
   perform set_config('request.jwt.claim.role', 'authenticated', true);`;
 
-async function runEmployees(
-  check: string,
+const employeeLayoutOf = async (
   modules: AnyBlocksConfig,
   ownTables: Readonly<Record<string, string>>,
   app: string,
-): Promise<void> {
+): Promise<LiteLayout> => {
   const files = renderBlocks(["employees", "leave"], {
     modules,
     ownTables,
     ownColumns: await ownColumnsOf(app),
   });
 
-  await using stack = await liteStack({
-    driver: "pglite",
+  return {
     migrations: [ROLES, app, ...contentsOf(files, "schema")],
-    seed: [...contentsOf(files, "data"), ALLOW, STAFF, check],
-  });
+    seed: [...contentsOf(files, "data"), ALLOW, STAFF],
+  };
+};
 
-  expect(stack.url).not.toBe("");
-}
+const EMPLOYEE_LEAVE = EMPLOYEE_BLOCKS["leave"];
+
+const AUTO_APPROVE_BLOCKS: AnyBlocksConfig = {
+  leave: {
+    ...EMPLOYEE_LEAVE,
+    columns: {
+      ...EMPLOYEE_LEAVE?.columns,
+      types: {
+        ...EMPLOYEE_LEAVE?.columns?.["types"],
+        autoApprove: "auto_approve",
+      },
+    },
+  },
+};
+
+const AUTO_APPROVE_APP = EMPLOYEE_APP.replace(
+  "  deducts_balance boolean not null default true,",
+  "  deducts_balance boolean not null default true,\n  auto_approve boolean not null default false,",
+);
+
+const OWN_LEDGER_BLOCKS: AnyBlocksConfig = {
+  employees: {},
+  leave: { options: { owner: "employee" } },
+};
+
+const TEAM_NAMES: readonly string[] = [
+  "employees",
+  "teams",
+  "leave",
+  "share-links",
+];
+
+const teamLayoutOf = (
+  files: readonly { readonly kind: string; readonly contents: string }[],
+  app: string,
+): LiteLayout => ({
+  migrations: [ROLES, app, ...contentsOf(files, "schema")],
+  seed: [...contentsOf(files, "data"), ALLOW, STAFF],
+});
+
+const TEAM_FEED = teamLayoutOf(
+  renderBlocks(TEAM_NAMES, {
+    modules: {
+      employees: {},
+      leave: {
+        options: {
+          owner: "employee",
+          extraColumns: { reason: "text" },
+          feed: { teams: true, names: true, fields: true, hideTypes: ["sick"] },
+        },
+      },
+    },
+  }),
+  EXTENSIONS,
+);
+
+const TEAM_COLUMN = teamLayoutOf(
+  renderBlocks(TEAM_NAMES, {
+    modules: {
+      employees: { options: { extraColumns: { department_team_id: "uuid" } } },
+      leave: {
+        ...EMPLOYEE_LEAVE,
+        columns: {
+          ...EMPLOYEE_LEAVE?.columns,
+          types: {
+            ...EMPLOYEE_LEAVE?.columns?.["types"],
+            confidential: "confidential",
+          },
+        },
+        options: {
+          ...EMPLOYEE_LEAVE?.options,
+          feed: {
+            teams: true,
+            names: true,
+            teamColumn: "department_team_id",
+            teamName: true,
+            organizationName: "public.orgs.name",
+            confidential: "busy",
+          },
+        },
+      },
+    },
+    ownTables: EMPLOYEE_OWN,
+    ownColumns: await ownColumnsOf(EMPLOYEE_CONFIDENTIAL_APP),
+  }),
+  `${EMPLOYEE_CONFIDENTIAL_APP}
+create table public.orgs (id uuid primary key, name text not null);
+${EXTENSIONS}`,
+);
+
+// One database per layout for the employee tests; each check is rolled back.
+const employeeDb = liteLayouts([
+  ...(await Promise.all([
+    employeeLayoutOf(EMPLOYEE_BLOCKS, EMPLOYEE_OWN, EMPLOYEE_APP),
+    employeeLayoutOf(AUTO_APPROVE_BLOCKS, EMPLOYEE_OWN, AUTO_APPROVE_APP),
+    employeeLayoutOf(OWN_LEDGER_BLOCKS, {}, ""),
+  ])),
+  TEAM_FEED,
+  TEAM_COLUMN,
+]);
+
+const runEmployees = async (
+  check: string,
+  modules: AnyBlocksConfig,
+  ownTables: Readonly<Record<string, string>>,
+  app: string,
+): Promise<void> =>
+  employeeDb.run(await employeeLayoutOf(modules, ownTables, app), check);
 
 describe("leave by employee over the app's requests and balances", BOOT, () => {
   it("adopts the tables without problems", async () => {
@@ -903,8 +1031,6 @@ $$;`,
   });
 
   it("changes, shortens and splits leave and approves types that need no approval", async () => {
-    const leave = EMPLOYEE_BLOCKS["leave"];
-
     await expect(
       runEmployees(
         `do $$
@@ -950,64 +1076,20 @@ begin
   end if;
 end;
 $$;`,
-        {
-          leave: {
-            ...leave,
-            columns: {
-              ...leave?.columns,
-              types: {
-                ...leave?.columns?.["types"],
-                autoApprove: "auto_approve",
-              },
-            },
-          },
-        },
+        AUTO_APPROVE_BLOCKS,
         EMPLOYEE_OWN,
-        EMPLOYEE_APP.replace(
-          "  deducts_balance boolean not null default true,",
-          "  deducts_balance boolean not null default true,\n  auto_approve boolean not null default false,",
-        ),
+        AUTO_APPROVE_APP,
       ),
     ).resolves.toBeUndefined();
   });
 
   it("shares one team's leave with names, parts and fields, and hides configured types", async () => {
-    const files = renderBlocks(["employees", "teams", "leave", "share-links"], {
-      modules: {
-        employees: {},
-        leave: {
-          options: {
-            owner: "employee",
-            extraColumns: { reason: "text" },
-            feed: {
-              teams: true,
-              names: true,
-              fields: true,
-              hideTypes: ["sick"],
-            },
-          },
-        },
-      },
-    });
-
-    await using stack = await liteStack({
-      driver: "pglite",
-      migrations: [
-        ROLES,
-        `create schema if not exists extensions;
-create or replace function extensions.gen_random_bytes(n integer) returns bytea
-language sql volatile as $$ select decode(md5(random()::text) || md5(random()::text), 'hex') $$;
-create or replace function extensions.digest(data bytea, type text) returns bytea
-language sql immutable as $$ select sha256(data) $$;`,
-        ...contentsOf(files, "schema"),
-      ],
-      seed: [
-        ...contentsOf(files, "data"),
-        ALLOW,
-        STAFF,
+    await expect(
+      employeeDb.run(
+        TEAM_FEED,
         `insert into better_supabase.teams (id, tenant_id, name, slug) values ('88888888-8888-4888-8888-888888888888', '${TENANT}', 'Support', 'support');
-insert into better_supabase.team_members (team_id, user_id, tenant_id) values ('88888888-8888-4888-8888-888888888888', '${ALICE}', '${TENANT}');`,
-        `do $$
+insert into better_supabase.team_members (team_id, user_id, tenant_id) values ('88888888-8888-4888-8888-888888888888', '${ALICE}', '${TENANT}');
+do $$
 declare
   v_holiday uuid;
   v_sick uuid;
@@ -1033,10 +1115,8 @@ begin
   end if;
 end;
 $$;`,
-      ],
-    });
-
-    expect(stack.url).not.toBe("");
+      ),
+    ).resolves.toBeUndefined();
   });
 
   it("dates adjustments and accruals on an effective day", async () => {
@@ -1128,56 +1208,10 @@ $$;`,
   it("shares a team by an employees column, with names and confidential leave as busy", async () => {
     const reader = "99999999-9999-4999-8999-999999999999";
     const team = "88888888-8888-4888-8888-888888888888";
-    const leave = EMPLOYEE_BLOCKS["leave"];
 
-    const files = renderBlocks(["employees", "teams", "leave", "share-links"], {
-      modules: {
-        employees: {
-          options: { extraColumns: { department_team_id: "uuid" } },
-        },
-        leave: {
-          ...leave,
-          columns: {
-            ...leave?.columns,
-            types: {
-              ...leave?.columns?.["types"],
-              confidential: "confidential",
-            },
-          },
-          options: {
-            ...leave?.options,
-            feed: {
-              teams: true,
-              names: true,
-              teamColumn: "department_team_id",
-              teamName: true,
-              organizationName: "public.orgs.name",
-              confidential: "busy",
-            },
-          },
-        },
-      },
-      ownTables: EMPLOYEE_OWN,
-      ownColumns: await ownColumnsOf(EMPLOYEE_CONFIDENTIAL_APP),
-    });
-
-    await using stack = await liteStack({
-      driver: "pglite",
-      migrations: [
-        ROLES,
-        `${EMPLOYEE_CONFIDENTIAL_APP}
-create table public.orgs (id uuid primary key, name text not null);
-create schema if not exists extensions;
-create or replace function extensions.gen_random_bytes(n integer) returns bytea
-language sql volatile as $$ select decode(md5(random()::text) || md5(random()::text), 'hex') $$;
-create or replace function extensions.digest(data bytea, type text) returns bytea
-language sql immutable as $$ select sha256(data) $$;`,
-        ...contentsOf(files, "schema"),
-      ],
-      seed: [
-        ...contentsOf(files, "data"),
-        ALLOW,
-        STAFF,
+    await expect(
+      employeeDb.run(
+        TEAM_COLUMN,
         `insert into public.orgs values ('${TENANT}', 'Acme');
 insert into better_supabase.teams (id, tenant_id, name, slug) values ('${team}', '${TENANT}', 'Support', 'support');
 update better_supabase.employees set department_team_id = '${team}' where id in ('${ALICE_EMPLOYEE}', '${NO_ACCOUNT}');
@@ -1188,8 +1222,8 @@ returns boolean language sql stable as $$ select not exists (select 1 from publi
 create or replace function better_supabase.can_user(member uuid, scope text, scope_id uuid, permission text)
 returns boolean language sql stable as $$ select not exists (select 1 from public.denied d where d.user_id = can_user.member and d.permission = can_user.permission) $$;
 insert into auth.users (id) values ('${reader}');
-insert into better_supabase.memberships (organization_id, user_id, role) values ('${TENANT}', '${reader}', 'member');`,
-        `do $$
+insert into better_supabase.memberships (organization_id, user_id, role) values ('${TENANT}', '${reader}', 'member');
+do $$
 declare
   v_holiday uuid;
   v_sick uuid;
@@ -1219,10 +1253,8 @@ begin
   end if;
 end;
 $$;`,
-      ],
-    });
-
-    expect(stack.url).not.toBe("");
+      ),
+    ).resolves.toBeUndefined();
     expect(() =>
       renderBlocks(["employees", "teams", "leave", "share-links"], {
         modules: { leave: { options: { feed: { teamColumn: "team_id" } } } },
@@ -1260,7 +1292,7 @@ begin
   end if;
 end;
 $$;`,
-        { employees: {}, leave: { options: { owner: "employee" } } },
+        OWN_LEDGER_BLOCKS,
         {},
         "",
       ),

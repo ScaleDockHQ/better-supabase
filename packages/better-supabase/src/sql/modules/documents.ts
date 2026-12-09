@@ -376,7 +376,7 @@ declare
   v_doc ${documents}%rowtype;
 begin
   select * into v_doc from ${documents} d where d.${c("id")} = upsert_document_version.document_id;
-  if not found then
+  if not found or not (${SERVICE_CALLER} or ${canRead("v_doc")}) then
     ${notFound}
   end if;
   if not (${SERVICE_CALLER} or ${canWrite("v_doc")}) then
@@ -625,7 +625,7 @@ declare
   v_since bigint;
 begin
   select * into v_doc from ${documents} d where d.${c("id")} = push_document_update.document_id;
-  if not found then
+  if not found or not (${SERVICE_CALLER} or ${canRead("v_doc")}) then
     ${notFound}
   end if;
   if not (${SERVICE_CALLER} or ${canWrite("v_doc")}) then
@@ -806,7 +806,7 @@ declare
   v_last bigint;
 begin
   select * into v_doc from ${documents} d where d.${c("id")} = compact_document.document_id for update;
-  if not found then
+  if not found or not (${SERVICE_CALLER} or ${canRead("v_doc")}) then
     ${notFound}
   end if;
   if not (${SERVICE_CALLER} or ${ctx.can("tenant", `v_doc.${c("tenant")}`, manage)}) then

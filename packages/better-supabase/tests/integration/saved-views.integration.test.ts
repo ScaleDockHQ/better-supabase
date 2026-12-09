@@ -87,9 +87,10 @@ describe.skipIf(!live)("saved views in Postgres", () => {
     expect(saved.rank).toBe("V");
     expect((await views(member)).map((v) => v.name)).toEqual(["Mine"]);
     expect(await views(outsider)).toEqual([]);
+    // Another member doesn't see it, so it answers as missing.
     await db.as(outsider);
     expect(await db.hint(`sv_it.delete_view('${saved.id}')`)).toBe(
-      "SAVED_VIEW_FORBIDDEN",
+      "SAVED_VIEW_NOT_FOUND",
     );
   });
 

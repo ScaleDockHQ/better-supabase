@@ -3,9 +3,14 @@ import type {
   RestatedKind,
   ResolvedConfig,
 } from "../config/index.ts";
+import type { DefaultRead } from "../sql/index.ts";
 
-import { subjectsOf } from "../config/index.ts";
-import { renderBlocks, SQL_MODULES } from "../sql/index.ts";
+import { registeredSubjectTypes, subjectsOf } from "../config/index.ts";
+import {
+  collectDefaultReads,
+  renderBlocks,
+  SQL_MODULES,
+} from "../sql/index.ts";
 import { withHeldRenders } from "./cache/memo-backend.ts";
 import { blockConfigEntries } from "./gen/blocks.ts";
 import { forgettingNewTexts } from "./schema-reader/index.ts";
@@ -165,11 +170,17 @@ function candidatesOf(config: ResolvedConfig): Candidate[] {
     }));
   });
 
-  const types = Object.keys(config.subjects).flatMap((type) =>
-    leaves(config.subjects[type], [])
-      .filter((keys) => TYPE_KEYS.has(String(keys.at(-1))))
-      .map((keys) => ({ block: type, scope: "recordTypes" as const, keys })),
-  );
+  // A record type a block registers comes from the block's entry, and no
+  // config file can write it: its keys are no entries.
+  const registered = registeredSubjectTypes(config.blockNames, config.blocks);
+
+  const types = Object.keys(config.subjects)
+    .filter((type) => !registered.has(type))
+    .flatMap((type) =>
+      leaves(config.subjects[type], [])
+        .filter((keys) => TYPE_KEYS.has(String(keys.at(-1))))
+        .map((keys) => ({ block: type, scope: "recordTypes" as const, keys })),
+    );
 
   // The entries that most often equal a default go first, so the render cap
   // spends its renders on them before the options.
@@ -318,17 +329,23 @@ const BLOCK_CONFIG = "\0block-config";
 /**
  * The module files the config renders, and the block config `gen` writes for
  * it: an entry such as `api: false` can leave the SQL alone and still change
- * the generated config.
+ * the generated config. `defaults` gets the entries the render read through an
+ * accessor with a fallback.
  */
 async function renderOf(
   config: ResolvedConfig,
+  defaults?: DefaultRead[],
 ): Promise<ReadonlyMap<string, string>> {
   const layout = await layoutFor(config, {}, config.blockNames);
 
+  const { value: files, reads } = collectDefaultReads(() =>
+    renderBlocks(config.blockNames, layout),
+  );
+
+  defaults?.push(...reads);
+
   return new Map([
-    ...renderBlocks(config.blockNames, layout).map(
-      (file) => [file.path, file.contents] as const,
-    ),
+    ...files.map((file) => [file.path, file.contents] as const),
     [BLOCK_CONFIG, JSON.stringify(blockConfigEntries(config))],
   ]);
 }
@@ -443,14 +460,62 @@ export interface RestatedProbe {
   readonly elapsedMs: number;
   /** The limit that stopped it before it decided every entry. */
   readonly stopped?: "time" | "renders";
+  /**
+   * How many entries the first render already placed: equal to the fallback
+   * every module read them with, different from one of them, or read without
+   * one (`unknown`, decided by a trial render each).
+   */
+  readonly verdicts: Readonly<Record<Verdict, number>>;
+}
+
+/**
+ * What the first render tells about an entry: every module that read it named a
+ * fallback equal to it (`equal`), one named another (`differs`), or none named
+ * one (`unknown`).
+ */
+export type Verdict = "equal" | "differs" | "unknown";
+
+/**
+ * The verdict of each candidate from the reads the first render made through an
+ * accessor with a fallback. Only an option or a permission key a module reads
+ * that way gets one; the rest are `unknown`.
+ */
+function verdictsOf(
+  candidates: readonly Candidate[],
+  reads: readonly DefaultRead[],
+): Verdict[] {
+  const same = new Map<string, boolean>();
+
+  for (const read of reads) {
+    same.set(read.path, (same.get(read.path) ?? true) && read.same);
+  }
+
+  return candidates.map((candidate) => {
+    const kind = kindOf(candidate);
+
+    const seen =
+      (kind === "option" || kind === "permission") &&
+      candidate.keys.length === 2
+        ? same.get(pathOf(candidate))
+        : undefined;
+
+    if (seen === undefined) {
+      return "unknown";
+    }
+
+    return seen ? "equal" : "differs";
+  });
 }
 
 /**
  * The `permissions` and `options` entries of the installed blocks that equal
- * their default: a render without the entry gives the same files. It tries each
- * entry once, without the entries it already found, and stops after a fixed
- * number of trial renders and reports what it found. `budgetMs` also stops it
- * after that much time, so doctor stays fast on a large project.
+ * their default, found so that a render without all of them together gives the
+ * same files. An entry every module reads with a fallback is decided by that
+ * fallback: one that differs is no finding, and the ones that equal it are
+ * confirmed with one render without all of them. The other entries are tried
+ * one at a time after those. The probe stops after a fixed number of trial
+ * renders and reports what it found. `budgetMs` also stops it after that much
+ * time, so doctor stays fast on a large project.
  */
 export async function probeRestated(
   config: ResolvedConfig,
@@ -476,51 +541,120 @@ async function probeWithin(
   const started = Date.now();
   const deadline = budgetMs === undefined ? undefined : started + budgetMs;
   const candidates = candidatesOf(config);
-  const base = await renderOf(config);
+  const reads: DefaultRead[] = [];
+  const base = await renderOf(config, reads);
   const baseMs = Date.now() - started;
+  const verdicts = verdictsOf(candidates, reads);
+  const equal = candidates.filter((_, index) => verdicts[index] === "equal");
+
+  const unknown = candidates.filter(
+    (_, index) => verdicts[index] === "unknown",
+  );
+
   const found: Candidate[] = [];
   let renders = 0;
-  let settled = 0;
+  // An entry that differs from its fallback is decided by the first render.
+  let settled = candidates.length - equal.length - unknown.length;
   let stopped: RestatedProbe["stopped"];
 
-  // One trial per entry, with the entries already found removed too, so every
-  // entry it reports can go at once. The held renders make a trial render
-  // again only the modules whose reads the removal changed. The deadline counts
-  // the first render too, so a config whose first render takes the whole budget
-  // runs no trial and says so.
-  for (const candidate of candidates) {
+  // The deadline counts the first render too, so a config whose first render
+  // takes the whole budget runs no trial and says so.
+  const spent = (): boolean => {
     if (renders >= maxRenders) {
       stopped = "renders";
-      break;
-    }
-
-    if (deadline !== undefined && Date.now() > deadline) {
+    } else if (deadline !== undefined && Date.now() > deadline) {
       stopped = "time";
-      break;
     }
 
-    renders += 1;
-    settled += 1;
+    return stopped !== undefined;
+  };
 
-    // A removal the render refuses (a column without its table) is not restated.
+  // A render without the entries found so far and `removed` gives the same
+  // files. The held renders make a trial render again only the modules whose
+  // reads the removal changed. A removal the render refuses (a column without
+  // its table) changes the files.
+  const same = async (removed: readonly Candidate[]): Promise<boolean> => {
+    renders += 1;
+
     try {
-      const trial = patched(config, [...found, candidate]);
+      const trial = patched(config, [...found, ...removed]);
 
       // A trial's module texts are read for this render only.
-      if (sameRender(base, await forgettingNewTexts(() => renderOf(trial)))) {
-        found.push(candidate);
-      }
+      return sameRender(base, await forgettingNewTexts(() => renderOf(trial)));
     } catch {
-      // Not restated.
+      return false;
     }
+  };
+
+  // The entries equal to their fallback go in one render. When that render
+  // differs, a search by halves finds the first entry that makes it differ,
+  // keeps the ones before it, and goes on after it with a group as long as
+  // the run it just kept.
+  let at = 0;
+  let size = equal.length;
+
+  while (at < equal.length && !spent()) {
+    const start = at;
+    let end = Math.min(equal.length, at + size);
+    const group = equal.slice(at, end);
+
+    if (await same(group)) {
+      found.push(...group);
+      settled += group.length;
+      at = end;
+      size *= 2;
+      continue;
+    }
+
+    while (end - at > 1 && !spent()) {
+      const half = equal.slice(at, at + Math.floor((end - at) / 2));
+
+      if (await same(half)) {
+        found.push(...half);
+        settled += half.length;
+        at += half.length;
+      } else {
+        end = at + half.length;
+      }
+    }
+
+    if (stopped !== undefined) {
+      break;
+    }
+
+    // The last render that differed removed the entries found so far and this
+    // one, as a trial of it alone would.
+    at += 1;
+    settled += 1;
+    size = Math.max(1, at - 1 - start);
   }
 
-  const entries = found.map((candidate) => ({
-    kind: kindOf(candidate),
-    path: pathOf(candidate),
-    reason: reasonOf(candidate),
-    value: undefined,
-  }));
+  // Then one trial per entry no fallback decided, with the entries found so
+  // far removed too, so every entry it reports can go at once.
+  for (const candidate of stopped === undefined ? unknown : []) {
+    if (spent()) {
+      break;
+    }
+
+    if (await same([candidate])) {
+      found.push(candidate);
+    }
+
+    settled += 1;
+  }
+
+  const order = new Map(
+    candidates.map((candidate, index) => [candidate, index]),
+  );
+
+  const entries = found
+    .toSorted((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0))
+    .map((candidate) => ({
+      kind: kindOf(candidate),
+      path: pathOf(candidate),
+      reason: reasonOf(candidate),
+      value: undefined,
+    }));
 
   return {
     // An element of an array that goes whole is not reported again.
@@ -536,6 +670,11 @@ async function probeWithin(
     baseMs,
     elapsedMs: Date.now() - started,
     ...(stopped === undefined ? {} : { stopped }),
+    verdicts: {
+      equal: equal.length,
+      differs: candidates.length - equal.length - unknown.length,
+      unknown: unknown.length,
+    },
   };
 }
 

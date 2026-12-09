@@ -2,7 +2,7 @@ import type { BlockSqlContext } from "../context.ts";
 import type { HookNames } from "./webhooks-sql.ts";
 
 import { fail, SERVICE_CALLER } from "../shared.ts";
-import { grants, guard, touched } from "./webhooks-sql.ts";
+import { grants, guard, hidden, touched } from "./webhooks-sql.ts";
 
 const VARIABLES = "#variable_conflict use_column";
 
@@ -258,7 +258,10 @@ $$;
 ${grants(fn, `${ctx.idType}, jsonb`, true)}`;
 }
 
-/** Reads an endpoint's tenant into `v_tenant`, or raises when it doesn't exist. */
+/**
+ * Reads an endpoint's tenant into `v_tenant`, or raises when it doesn't exist
+ * or the caller can't read it.
+ */
 function findEndpoint(n: HookNames, id: string): string {
   const tenant = n.has("endpoints", "tenant")
     ? `d.${n.col("endpoints", "tenant")}`
@@ -268,7 +271,8 @@ function findEndpoint(n: HookNames, id: string): string {
   from ${n.table("endpoints")} d where d.${n.col("endpoints", "id")} = ${id};
   if not found then
     ${fail("WEBHOOK_ENDPOINT_NOT_FOUND", "Webhook endpoint not found", "P0002")}
-  end if;`;
+  end if;
+  ${hidden(n, "v_tenant", fail("WEBHOOK_ENDPOINT_NOT_FOUND", "Webhook endpoint not found", "P0002"))}`;
 }
 
 function update(ctx: BlockSqlContext, n: HookNames): string {

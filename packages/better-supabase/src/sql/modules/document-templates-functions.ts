@@ -7,6 +7,7 @@ import {
   listDeclare,
   searchPattern,
 } from "../list-template.ts";
+import { recordGuard } from "../record-guard.ts";
 import {
   fail,
   raise,
@@ -89,6 +90,7 @@ export function documentTemplateFunctions(ctx: BlockSqlContext): string {
   const idType = ctx.idType;
   const permissions = moduleOperations("document-templates");
   const manage = ctx.permission("manage", permissions.manage);
+  const read = ctx.permission("read", permissions.read);
   const legal = ctx.of("legal-entities");
 
   const allowed = (tenant: string): string =>
@@ -517,9 +519,15 @@ begin
   if not found then
     ${templateMissing}
   end if;
-  if not ${allowed(`v_row.${x("tenant")}`)} then
-    ${forbidden}
-  end if;
+  ${recordGuard({
+    scope: ctx.scope,
+    tenant: `v_row.${x("tenant")}`,
+    read,
+    write: manage,
+    missing: templateMissing,
+    forbidden,
+    service: SERVICE_CALLER,
+  })}
   if v_row.${x("active")} is distinct from coalesce(set_document_template_active.active, true) then
     update ${templates} t set ${x("active")} = coalesce(set_document_template_active.active, true), ${x("updatedAt")} = now()
     where t.${x("id")} = v_row.${x("id")}
