@@ -2646,6 +2646,9 @@
     "message": "the import has chunks that are not done"
   },
   {
+    "code": "IMPORT_COUNT_LOCATION_DEFAULTED"
+  },
+  {
     "code": "IMPORT_CREDIT_WITHOUT_ORIGINAL",
     "message": "a negative total has no original invoice, so it stays an invoice"
   },

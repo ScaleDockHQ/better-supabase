@@ -1,6 +1,6 @@
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:3e8bb209f6d1f2800ffa3e26e26b86d4535bda394faedf41711ea3fb635c6306
+-- @bsb-hash sha256:3290ba239b5b891bbb07ec8c2aec3b45c888789dee654fb3b9deba29a171bc94
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2625,6 +2625,9 @@ declare
   v_serial text;
   v_counted numeric;
   v_expected numeric;
+  v_defaulted boolean := false;
+  v_named text;
+  v_warnings jsonb := '[]'::jsonb;
 begin
   if jsonb_typeof(v_data -> 'lines') is distinct from 'array' then
     raise exception 'a stock count needs a list of lines' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
@@ -2708,7 +2711,7 @@ begin
     on conflict ("count_id", "variant_id", coalesce("bin_id", '00000000-0000-4000-8000-000000000000'::uuid), coalesce("lot_id", '00000000-0000-4000-8000-000000000000'::uuid), coalesce("serial", '')) do update
       set "counted" = excluded."counted", "expected" = excluded."expected", "updated_at" = now();
   end loop;
-  return jsonb_build_object('subjectId', v_id::text, 'updatedAt', v_updated);
+  return jsonb_build_object('subjectId', v_id::text, 'updatedAt', v_updated, 'warnings', v_warnings);
 end;
 $$;
 revoke execute on function "better_supabase"."import_stock_count"(uuid, jsonb, text) from public, anon, authenticated;

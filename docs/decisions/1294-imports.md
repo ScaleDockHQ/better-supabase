@@ -261,7 +261,12 @@ docs cite them. The ledger below says what each number decided.
 - `inventory.options.defaultCountLocation: { code, name }` gives the
   `stock_count` target a location when the organization has no active one: it
   creates it or reactivates the archived one with that code. Inventory's own
-  locations table only.
+  locations table only. `onUnknown` and `onAmbiguous` (`"error"` or
+  `"default"`, both `"error"` by default) also send a count with an unknown
+  location, or without one among several active ones, there, each with the
+  item warning `IMPORT_COUNT_LOCATION_DEFAULTED` carrying the name it gave.
+  They are two flags rather than one `when` list because each answers a
+  different source defect and is turned on alone.
 
 ### Historical data
 
