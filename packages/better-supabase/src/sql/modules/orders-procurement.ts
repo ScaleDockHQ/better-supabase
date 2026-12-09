@@ -36,10 +36,7 @@ export interface OrderCreditCheck {
  * for, or else on the customer's person. Empty without contacts' credit
  * columns. Appends a soft block's warning to `v_warnings`.
  */
-export function orderCreditSql(
-  ctx: BlockSqlContext,
-  check: OrderCreditCheck,
-): string {
+function orderCreditSql(ctx: BlockSqlContext, check: OrderCreditCheck): string {
   const person = userPartySql(ctx, check.customer, check.tenant);
   const parties = ctx.has("orders", "partyId");
   const named = parties && check.party !== "null";

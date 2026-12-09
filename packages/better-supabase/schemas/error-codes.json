@@ -3408,7 +3408,7 @@
   },
   {
     "code": "INVOICE_PURCHASE_ORDER_UNSUPPORTED",
-    "message": "purchase orders need the inventory block"
+    "message": "purchase orders need the inventory block or the app"
   },
   {
     "code": "INVOICE_QUOTE_NOT_ACCEPTED",
