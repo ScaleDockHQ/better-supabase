@@ -1,6 +1,7 @@
 import type { FilterQuery } from "../../list/filter-query.ts";
 import type {
   BankAccount,
+  BankConnection,
   BankMatch,
   BankMatchReason,
   BankMatchSuggestion,
@@ -336,6 +337,42 @@ export function batchOf(value: unknown, fn: string): PaymentBatch {
     items: recordsOf(row["items"], fn).map((item) =>
       batchItemOf(item, currency),
     ),
+  };
+}
+
+export function connectionOf(value: unknown, fn: string): BankConnection {
+  const row = recordOf(value, fn);
+  const credentialRef = row["credentialRef"];
+  const consentExpiresAt = optionalInstant(row["consentExpiresAt"]);
+  const renewalNotifiedAt = optionalInstant(row["renewalNotifiedAt"]);
+  const cursor = optionalText(row["cursor"]);
+  const lastSyncedAt = optionalInstant(row["lastSyncedAt"]);
+
+  return {
+    id: textOf(row["id"]),
+    organizationId: textOf(row["organizationId"]),
+    accountId: textOf(row["accountId"]),
+    provider: textOf(row["provider"]),
+    providerRef: textOf(row["providerRef"]),
+    ...(isRecord(credentialRef) && typeof credentialRef["provider"] === "string"
+      ? {
+          credentialRef: {
+            ...credentialRef,
+            provider: credentialRef["provider"],
+          },
+        }
+      : {}),
+    ...(consentExpiresAt ? { consentExpiresAt } : {}),
+    ...(renewalNotifiedAt ? { renewalNotifiedAt } : {}),
+    ...(cursor ? { cursor } : {}),
+    ...(lastSyncedAt ? { lastSyncedAt } : {}),
+    status: enumOrThrow(
+      row["status"],
+      ["active", "expired", "revoked"],
+      "bank connection status",
+    ),
+    createdAt: requiredInstant(row["createdAt"], "createdAt"),
+    updatedAt: requiredInstant(row["updatedAt"], "updatedAt"),
   };
 }
 

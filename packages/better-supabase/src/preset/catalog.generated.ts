@@ -9985,6 +9985,10 @@ export const PRESET_CATALOG: PresetCatalog = {
           "bank_rule": {
             "table": "rules",
             "singular": "bank_rule"
+          },
+          "bank_connection": {
+            "table": "connections",
+            "singular": "bank_connection"
           }
         },
         "tables": {
@@ -10073,6 +10077,24 @@ export const PRESET_CATALOG: PresetCatalog = {
               "dimensions": "dimensions",
               "priority": "priority",
               "active": "active",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          },
+          "connections": {
+            "name": "bank_connections",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "account": "account_id",
+              "provider": "provider",
+              "providerRef": "provider_ref",
+              "credentialRef": "credential_ref",
+              "consentExpiresAt": "consent_expires_at",
+              "renewalNotifiedAt": "renewal_notified_at",
+              "cursor": "cursor",
+              "lastSyncedAt": "last_synced_at",
+              "status": "status",
               "createdAt": "created_at",
               "updatedAt": "updated_at"
             }
@@ -28385,6 +28407,15 @@ export const PRESET_CATALOG: PresetCatalog = {
           "fields": true
         },
         {
+          "name": "BankConnection"
+        },
+        {
+          "name": "BankConnectionRenewalDueEventData"
+        },
+        {
+          "name": "BankConnectionSync"
+        },
+        {
           "name": "BankMatch"
         },
         {
@@ -28734,6 +28765,7 @@ export const PRESET_CATALOG: PresetCatalog = {
           "bank_statement.imported",
           "bank_transaction.matched",
           "bank_transaction.unmatched",
+          "bank_connection.renewal_requested",
           "payment_batch.created",
           "payment_batch.posted",
           "payment_batch.cancelled"

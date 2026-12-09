@@ -4613,6 +4613,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "custom"
       ],
       "events": [
+        "bank_connection.renewal_requested",
         "bank_statement.imported",
         "bank_transaction.matched",
         "bank_transaction.unmatched"

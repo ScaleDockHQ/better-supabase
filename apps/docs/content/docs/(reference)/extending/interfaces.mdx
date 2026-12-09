@@ -35,6 +35,7 @@ has a [conformance kit](/docs/extending/conformance).
 | [`FileStore`](#filestore)                               | `supabaseFileStore(storage)`, `vercelBlobStore(blob)`                              | `createAttachments({ files })`, `createDrive({ files })`                           |
 | [`RouteOptimizer`](#routeoptimizer)                     | `nearestNeighbourOptimizer()`, `fetchRouteOptimizer(options)`                      | `optimizeRoute(technicianId, day, { optimizer })`                                  |
 | [`BankFeed`](#bankfeed)                                 | none (bring your bank or aggregator)                                               | `syncFeed(accountId, feed, sync)`                                                  |
+| [`BankFeedProvider`](#bankfeedprovider)                 | `pontoProvider(options)`                                                           | `startLink`, `finishLink`, `syncConnection` in the banking block                   |
 | [`PayrollExportFormat`](#payrollexportformat)           | `csvPayrollFormat(options)`                                                        | `exportRun(runId, format)`                                                         |
 | [`AccountingChartFormat`](#accountingchartformat)       | none (bring your scheme's file layout)                                             | `importChart(...)` in the accounting block                                         |
 | [`TaxReportFormat`](#taxreportformat)                   | none (bring your country's return)                                                 | `taxReportFormatOf(format).render(report)`                                         |
@@ -520,6 +521,15 @@ Reads accounts and booked transactions for the
 `Result`. Each transaction keeps its `externalId` between calls, which is how
 `syncFeed` skips one it has. [Write an adapter](/docs/extending/write-an-adapter)
 has a template.
+
+## BankFeedProvider
+
+An aggregator behind account linking for the
+[banking block](/docs/blocks/banking#linked-accounts-and-consent-renewal). It
+has `apiVersion: 1`, a `name`, `startLink`, `finishLink`, `renewConsent` and
+`transactions({ connection, since, cursor })`, which returns one page and the
+cursor of the next. The provider keeps its tokens in a `CredentialProvider`;
+the banking block stores only the `credentialRef`.
 
 ## PayrollExportFormat
 

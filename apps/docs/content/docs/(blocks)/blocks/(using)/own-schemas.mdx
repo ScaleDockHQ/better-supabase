@@ -193,6 +193,7 @@ may be your own enum or domain.
   - `better_supabase.bank_statements`: `id`, `tenant_id`, `account_id`, `reference`, `from_on`, `until_on`, `opening_balance`, `closing_balance`, `format`, `attachment_id`, `imported_by`, `created_at`
   - `better_supabase.bank_transactions`: `id`, `tenant_id`, `account_id`, `statement_id`, `booked_on`, `value_on`, `amount`, `currency`, `counterparty_name`, `counterparty_iban`, `remittance`, `structured_reference`, `end_to_end_id`, `external_id`, `status`, `rule_id`, `matched_at`, `matched_by`, `created_at`, `updated_at`
   - `better_supabase.bank_matches`: `id`, `tenant_id`, `transaction_id`, `target_type`, `target_id`, `amount`, `created_by`, `created_at`
+  - `better_supabase.bank_connections`: `id`, `tenant_id`, `account_id`, `provider`, `provider_ref`, `credential_ref`, `consent_expires_at`, `renewal_notified_at`, `cursor`, `last_synced_at`, `status`, `created_at`, `updated_at`
   - `better_supabase.payment_batches`: `id`, `tenant_id`, `bank_account_id`, `reference`, `message_id`, `currency`, `due_by`, `execution_on`, `total`, `item_count`, `status`, `created_at`
   - `better_supabase.payment_batch_items`: `id`, `tenant_id`, `batch_id`, `invoice_id`, `party_id`, `creditor_name`, `creditor_iban`, `amount`, `discount`, `currency`, `end_to_end_id`, `status`
 - `billable-time`

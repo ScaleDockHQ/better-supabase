@@ -712,6 +712,10 @@
     "message": "no such bank account"
   },
   {
+    "code": "BANK_CONNECTION_NOT_FOUND",
+    "message": "no bank connection on the account"
+  },
+  {
     "code": "BANK_RULE_NOT_FOUND",
     "message": "no such bank rule"
   },
