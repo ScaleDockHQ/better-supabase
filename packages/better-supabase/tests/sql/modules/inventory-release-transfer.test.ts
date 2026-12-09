@@ -1,9 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import type { PgliteConnection } from "../../../src/lite/runtime.ts";
 import type { BlockSqlLayout } from "../../../src/sql/module-types.ts";
 
+import { getLite, migrateLite } from "../../../src/lite/runtime.ts";
 import { renderBlocks } from "../../../src/sql/render.ts";
-import { liteStack } from "../../../src/testing/lite.ts";
 
 const BLOCKS = ["catalog", "inventory", "outbox"];
 
@@ -104,33 +105,113 @@ end $$;`;
 /** Lite migrates and seeds PGlite in process; booting takes a second or more. */
 const BOOT = { timeout: 60_000 };
 
-/** Boots PGlite with the blocks under `layout` and runs `check` as a seed. */
+/** The schema files of the blocks under `layout`, without btree_gist. */
+const schemaOf = (layout: BlockSqlLayout, module?: string): string[] =>
+  renderBlocks(BLOCKS, layout)
+    .filter(
+      (file) =>
+        file.kind === "schema" &&
+        (module === undefined || file.module === module),
+    )
+    .map((file) =>
+      file.contents.replaceAll(
+        /^create extension[^;]*btree_gist[^;]*;$/gimu,
+        "",
+      ),
+    );
+
+/** The statements of `sql`, split at a `;` that ends a line outside `$$`. */
+const statementsOf = (sql: string): string[] => {
+  const statements: string[] = [];
+  let current = "";
+  let quoted = false;
+
+  for (const line of sql.split("\n")) {
+    // Comments between statements, the file header's hash among them, are
+    // left out so equal statements compare equal.
+    if (current === "" && /^\s*(?:--.*)?$/u.test(line)) {
+      continue;
+    }
+
+    current += `${line}\n`;
+
+    if ((line.match(/\$\$/gu)?.length ?? 0) % 2 === 1) {
+      quoted = !quoted;
+    }
+
+    if (!quoted && /;\s*$/u.test(line)) {
+      statements.push(current.trim());
+      current = "";
+    }
+  }
+
+  return statements;
+};
+
+/**
+ * The inventory statements that `layout` renders and the default options don't:
+ * the functions the options add or change, and their grants.
+ */
+const changedStatements = (layout: BlockSqlLayout): string[] => {
+  const defaults = new Set(
+    statementsOf(schemaOf(DEFAULTS, "inventory").join("\n")),
+  );
+
+  const changed = statementsOf(schemaOf(layout, "inventory").join("\n")).filter(
+    (statement) => !defaults.has(statement),
+  );
+
+  const other = changed.filter(
+    (statement) =>
+      !/^(?:create or replace function|revoke execute on function|grant execute on function) /u.test(
+        statement,
+      ),
+  );
+
+  // Options that change a table would need their own database.
+  if (other.length > 0) {
+    throw new Error(
+      `the options change more than functions: ${other.join("\n")}`,
+    );
+  }
+
+  return changed;
+};
+
+let connection: PgliteConnection | undefined;
+
+/**
+ * One database for both tests, booted with the default options. Each test runs
+ * in a transaction that is rolled back; a test of other options first renders
+ * the inventory module again under them, inside that transaction.
+ */
 async function runs(layout: BlockSqlLayout, check: string): Promise<void> {
-  const files = renderBlocks(BLOCKS, layout);
+  const driver = connection?.driver;
 
-  await using stack = await liteStack({
-    driver: "pglite",
-    migrations: [
-      ROLES,
-      ...files
-        .filter((file) => file.kind === "schema")
-        .map((file) =>
-          file.contents.replaceAll(
-            /^create extension[^;]*btree_gist[^;]*;$/gimu,
-            "",
-          ),
-        ),
-    ],
-    seed: [
-      ...files
-        .filter((file) => file.kind === "data")
-        .map((file) => file.contents),
-      check,
-    ],
-  });
+  if (!driver) {
+    throw new Error("the database did not boot");
+  }
 
-  expect(stack.url).not.toBe("");
+  // The shared setup booted the blocks: their functions are there.
+  expect(
+    (
+      await driver.query(
+        "select count(*)::int as n from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'better_supabase' and p.proname = 'allocate_stock'",
+      )
+    ).rows,
+  ).toEqual([{ n: 1 }]);
+
+  await driver.exec("begin");
+
+  try {
+    await driver.exec(changedStatements(layout).join("\n"));
+    await driver.exec(check);
+  } finally {
+    await driver.exec("rollback");
+  }
 }
+
+const DEFAULTS: BlockSqlLayout = {};
 
 /** Declarations and setup: a variant `v_variant` with 6 in stock at `v_here`. */
 const SETUP = `declare
@@ -150,9 +231,39 @@ begin
   perform better_supabase.adjust_stock(v_variant, v_here, 6, 'receipt', null);`;
 
 describe("allocation release and transfer in Postgres", BOOT, () => {
+  beforeAll(async () => {
+    const lite = await getLite();
+
+    if (!lite) {
+      throw new Error("@supabase/lite is a devDependency of these tests");
+    }
+
+    connection = await lite.createPgliteConnection();
+    await new lite.App({
+      connection,
+      auth: {
+        enabled: true,
+        jwt_secret: "x".repeat(32),
+        publishable_key: "sb_publishable_test",
+        secret_key: "sb_secret_test",
+      },
+    }).init();
+    await migrateLite(connection, [ROLES, ...schemaOf(DEFAULTS)]);
+
+    for (const file of renderBlocks(BLOCKS, DEFAULTS).filter(
+      (each) => each.kind === "data",
+    )) {
+      await connection.driver.exec(file.contents);
+    }
+  }, 120_000);
+
+  afterAll(async () => {
+    await connection?.close();
+  });
+
   it("keeps what a partly fulfilled allocation delivered", async () => {
     await runs(
-      {},
+      DEFAULTS,
       `do $$
 ${SETUP}
   -- 10 asked, 6 held, 4 on backorder; 3 delivered.
