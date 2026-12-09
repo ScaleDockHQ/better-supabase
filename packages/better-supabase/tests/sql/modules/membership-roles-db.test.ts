@@ -138,6 +138,21 @@ $$;`),
     ).resolves.toBeUndefined();
   });
 
+  it("keeps the role set whole when the service role transfers ownership", async () => {
+    await expect(
+      run(`do $$
+begin
+  perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+  perform better_supabase.transfer_ownership_for('${TENANT}', '${BOB}', 'The owner left');
+  if ${ROLE_SET(BOB)} <> array['member', 'owner'] or ${ROLE_SET(ALICE)} <> array['admin'] then
+    raise exception 'Bob has %, Alice has %', ${ROLE_SET(BOB)}, ${ROLE_SET(ALICE)};
+  end if;
+  set constraints all immediate;
+end;
+$$;`),
+    ).resolves.toBeUndefined();
+  });
+
   it("grants an invitation's extra roles and teams on accept", async () => {
     await expect(
       run(

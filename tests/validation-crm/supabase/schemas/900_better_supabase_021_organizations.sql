@@ -1,6 +1,6 @@
 -- better-supabase module: organizations
 -- @bsb-block organizations@1 managed
--- @bsb-hash sha256:ba9418f1ffd055047cbf5975c56f3d87aadb7930bf4d3d5ee760514d7620b85b
+-- @bsb-hash sha256:5e9f227f5b20b7b8010a686d9723ec5008f7c9aee3ebc148cbc1a365d6df3c0d
 -- create_organization(attrs) with slug rules and an after-create hook, a deferred owner check, an assignment ceiling, and member functions (role change, remove, leave, transfer ownership) on the access contract.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -501,6 +501,64 @@ begin
 end;
 $$;
 
+-- Makes new_owner the owner for the service role or platform staff
+-- (permissions.transferOwnershipPlatform), and gives every other owner
+-- former_role in the same transaction; the reason goes in the audit entry.
+create or replace function "better_supabase"."transfer_ownership_for"(organization uuid, new_owner uuid, reason text, former_role text default 'admin')
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_previous uuid[];
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role or platform staff transfer ownership for an owner' using errcode = '42501', hint = 'ORGANIZATION_FORBIDDEN';
+  end if;
+  if nullif(btrim(reason), '') is null then
+    raise exception 'A reason is required' using errcode = '22023', hint = 'ORGANIZATION_REASON_REQUIRED';
+  end if;
+  if not (exists (select 1 from "public"."organizations" o where o."id" = organization and o."disabled_at" is null) and not better_supabase.tenant_disabled(organization)) then
+    raise exception 'The organization is unavailable' using errcode = '42501', hint = 'ORGANIZATION_DISABLED';
+  end if;
+  if not (former_role = any (array['owner', 'admin', 'member', 'viewer']::text[])) then
+    raise exception 'Unknown role %', former_role using errcode = '22023', hint = 'ORGANIZATION_ROLE_UNKNOWN';
+  end if;
+  if not exists (select 1 from "better_supabase"."memberships" m where m."organization_id" = organization and m."user_id" = new_owner) then
+    raise exception 'The new owner must be a member' using errcode = 'P0002', hint = 'ORGANIZATION_NOT_MEMBER';
+  end if;
+  if better_supabase.user_disabled(new_owner) then
+    raise exception 'The new owner is disabled' using errcode = '42501', hint = 'ORGANIZATION_FORBIDDEN';
+  end if;
+  if exists (select 1 from "better_supabase"."memberships" m where m."organization_id" = organization and m."user_id" = new_owner and m."disabled_at" is not null) then
+    raise exception 'The new owner is suspended' using errcode = '42501', hint = 'ORGANIZATION_MEMBER_SUSPENDED';
+  end if;
+  select coalesce(array_agg(m."user_id"), '{}') into v_previous from "better_supabase"."memberships" m
+  where m."organization_id" = organization and m."user_id" <> new_owner and m."role" = 'owner';
+  update "better_supabase"."memberships" m set "role" = case
+      when m."user_id" = new_owner then 'owner'
+      else former_role
+    end
+  where m."organization_id" = organization
+    and (m."user_id" = new_owner or m."user_id" = any (v_previous));
+  declare
+    v_hook regprocedure := to_regprocedure('"public"."after_member_change"(uuid, uuid, text)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid, $2::uuid, $3::text)', v_hook::oid::regproc)
+        using organization, new_owner, 'owner';
+    end if;
+  end;
+  null;
+  return true;
+end;
+$$;
+
 -- Records that the caller opened the organization (the last_used_at column of
 -- memberships, when it has one), for "recent organizations" lists.
 create or replace function "better_supabase"."mark_used"(organization uuid)
@@ -985,6 +1043,8 @@ revoke execute on function "better_supabase"."sole_owned_organizations"(uuid, uu
 grant execute on function "better_supabase"."sole_owned_organizations"(uuid, uuid) to authenticated, service_role;
 revoke execute on function "better_supabase"."transfer_ownership"(uuid, uuid, text) from public, anon;
 grant execute on function "better_supabase"."transfer_ownership"(uuid, uuid, text) to authenticated, service_role;
+revoke execute on function "better_supabase"."transfer_ownership_for"(uuid, uuid, text, text) from public, anon;
+grant execute on function "better_supabase"."transfer_ownership_for"(uuid, uuid, text, text) to authenticated, service_role;
 revoke execute on function "better_supabase"."mark_used"(uuid) from public, anon;
 grant execute on function "better_supabase"."mark_used"(uuid) to authenticated, service_role;
 revoke execute on function "better_supabase"."switch_organization"(uuid) from public, anon;

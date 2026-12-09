@@ -48,6 +48,7 @@ import {
   soleOwnedSql,
 } from "./organizations-sole-owned.ts";
 import { memberSuspension } from "./organizations-suspension.ts";
+import { transferOwnershipForSql } from "./organizations-transfer.ts";
 import {
   accessModel,
   OPERATIONS,
@@ -466,10 +467,11 @@ $$;
 }
 
 /**
- * `permissions.updatePlatform`, `deletePlatform`, `updateRolePlatform` and
- * `removeMemberPlatform`: a platform key (`is_platform`) that lets platform
- * staff edit or delete any tenant, or manage its members, without the service
- * role. Nothing when unset.
+ * `permissions.updatePlatform`, `deletePlatform`, `updateRolePlatform`,
+ * `removeMemberPlatform` and `transferOwnershipPlatform`: a platform key
+ * (`is_platform`) that lets platform staff edit or delete any tenant, manage
+ * its members or hand on its ownership, without the service role. Nothing when
+ * unset.
  */
 function platformOverride(
   ctx: BlockSqlContext,
@@ -477,7 +479,8 @@ function platformOverride(
     | "updatePlatform"
     | "deletePlatform"
     | "updateRolePlatform"
-    | "removeMemberPlatform",
+    | "removeMemberPlatform"
+    | "transferOwnershipPlatform",
 ): string {
   const key = ctx.permissionKey(action, "");
 
@@ -886,7 +889,20 @@ ${
   return true;
 end;
 $$;
-
+${transferOwnershipForSql(ctx, {
+  tenant: n.tenant,
+  user: n.user,
+  role: n.role,
+  memberships: n.m,
+  ownerRole: n.ownerRole,
+  former,
+  isOwner: (alias) => isOwner(ctx, n, alias),
+  active,
+  suspendedOwner,
+  platformOverride: platformOverride(ctx, "transferOwnershipPlatform"),
+  change,
+  event,
+})}
 ${roleSet}
 -- Records that the caller opened the organization (the last_used_at column of
 -- memberships, when it has one), for "recent organizations" lists.
@@ -974,6 +990,7 @@ const FUNCTIONS = (id: string): readonly (readonly [string, string])[] => [
   ["leave_organization", id],
   ["sole_owned_organizations", `uuid, ${id}`],
   ["transfer_ownership", `${id}, uuid, text`],
+  ["transfer_ownership_for", `${id}, uuid, text, text`],
   ["mark_used", id],
   ["switch_organization", id],
   ["list_my_organizations", ""],

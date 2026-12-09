@@ -1297,6 +1297,7 @@ export const BLOCK_HINT_MESSAGES: Readonly<Record<BlockHint, string>> = {
   "ORGANIZATION_OWNER_REQUIRED": "An organization needs an owner.",
   "ORGANIZATION_PURGED": "The organization was already purged.",
   "ORGANIZATION_PURGE_BLOCKED": "Organization purge blocked.",
+  "ORGANIZATION_REASON_REQUIRED": "A reason is required.",
   "ORGANIZATION_ROLE_CEILING": "That role is above your own.",
   "ORGANIZATION_ROLE_UNKNOWN": "Organization role unknown.",
   "ORGANIZATION_SELF": "Leave the organization instead.",

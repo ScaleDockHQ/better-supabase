@@ -369,6 +369,18 @@ export interface Organizations<
     newOwnerId: string;
     formerRole?: string | undefined;
   }): AsyncResult<true>;
+  /**
+   * For the service role or platform staff with
+   * `permissions.transferOwnershipPlatform`: makes `newOwnerId` the owner and
+   * gives every other owner `formerRole` (default `options.formerOwnerRole`) at
+   * once, recording `reason` in the audit entry.
+   */
+  transferOwnershipFor(input: {
+    organizationId: string;
+    newOwnerId: string;
+    reason: string;
+    formerRole?: string | undefined;
+  }): AsyncResult<true>;
   markUsed(organizationId: string): AsyncResult<boolean>;
   switch(organizationId: string): AsyncResult<SwitchResult>;
   /** Organizations the caller belongs to. */
@@ -1048,6 +1060,26 @@ function organizationsClient<
         {
           organization: organizationId,
           new_owner: newOwnerId,
+          former_role: formerRole,
+        },
+        () => {
+          organizationEvent("organization.ownership_transferred", {
+            organizationId,
+            userId: newOwnerId,
+          });
+
+          return true as const;
+        },
+      );
+    },
+    transferOwnershipFor({ organizationId, newOwnerId, reason, formerRole }) {
+      return run(
+        "organizations",
+        "transfer_ownership_for",
+        {
+          organization: organizationId,
+          new_owner: newOwnerId,
+          reason,
           former_role: formerRole,
         },
         () => {
