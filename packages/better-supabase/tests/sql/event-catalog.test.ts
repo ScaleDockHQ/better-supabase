@@ -32,6 +32,7 @@ const RECORDED = (() => {
       orders: { options: { kitchen: true } },
       passes: { options: { credits: true } },
       drive: { options: { drives: true } },
+      imports: { options: { pulls: "cursor" } },
     },
   });
 

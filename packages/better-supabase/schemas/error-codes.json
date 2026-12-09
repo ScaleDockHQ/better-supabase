@@ -2646,6 +2646,9 @@
     "message": "the import has chunks that are not done"
   },
   {
+    "code": "IMPORT_COUNT_LOCATION_DEFAULTED"
+  },
+  {
     "code": "IMPORT_CREDIT_WITHOUT_ORIGINAL",
     "message": "a negative total has no original invoice, so it stays an invoice"
   },
@@ -2699,7 +2702,7 @@
   },
   {
     "code": "IMPORT_PULL_SOURCE_MISMATCH",
-    "message": "the staged run imports another source than the pull"
+    "message": "the run imports another source than the pull"
   },
   {
     "code": "IMPORT_REF_CREATED"
@@ -2717,8 +2720,19 @@
     "message": "the import is not running"
   },
   {
+    "code": "IMPORT_RUN_STALE"
+  },
+  {
     "code": "IMPORT_SERIES_DECREASE",
     "message": "the reading is below the previous one and was stored with reason import"
+  },
+  {
+    "code": "IMPORT_STAGING_CLOSED",
+    "message": "the import"
+  },
+  {
+    "code": "IMPORT_STAGING_OPEN",
+    "message": "the import"
   },
   {
     "code": "IMPORT_STATUS_MISMATCH",
@@ -3416,7 +3430,7 @@
   },
   {
     "code": "INVOICE_PURCHASE_ORDER_UNSUPPORTED",
-    "message": "purchase orders need the inventory block"
+    "message": "purchase orders need the inventory block or the app"
   },
   {
     "code": "INVOICE_QUOTE_NOT_ACCEPTED",

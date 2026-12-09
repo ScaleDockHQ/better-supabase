@@ -30,6 +30,19 @@ const EVENTS: BlockSqlEvents<ImportsEvents> = {
     subject: "import-mappings",
     payload: ["organizationId", "source", "version"],
   },
+  // Audit-only: name is the source and id the connection key.
+  "import_pull.failed": {
+    subject: "import-pulls",
+    payload: ["organizationId", "name", "id", "error"],
+  },
+  "import_pull.recovered": {
+    subject: "import-pulls",
+    payload: ["organizationId", "name", "id", "error"],
+  },
+  "import_pull.deleted": {
+    subject: "import-pulls",
+    payload: ["organizationId", "name", "id", "error"],
+  },
 };
 
 /** Tables, events and the source-column migration of the imports module. */
@@ -69,6 +82,7 @@ export const IMPORT_NAMES: BlockSqlNames = {
         outcome: "outcome",
         leaseUntil: "lease_expires_at",
         heartbeatAt: "heartbeat_at",
+        stagingClosedAt: "staging_closed_at",
         createdBy: "created_by",
         createdAt: "created_at",
         startedAt: "started_at",

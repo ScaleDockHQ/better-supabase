@@ -137,8 +137,17 @@ docs cite them. The ledger below says what each number decided.
   fails the run with `IMPORT_CHUNK_FAILED`. The hourly
   `import_chunk_maintenance` job clears items of finished runs and of
   failures older than `chunks.keepFailedItems` (default `7 days`), and with
-  `chunks.staleAfter` set it cancels a run whose heartbeat is older, with
-  outcome `stale`. The run JSON reports
+  `chunks.staleAfter` set it ends a run whose lease ran out and that showed no
+  start, heartbeat or chunk activity for that long, with outcome `stale`, an
+  `IMPORT_RUN_STALE` issue row and the side effects of a cancel
+  (`chunks.onStale: "cancel"`, the default) or a failure with `import.failed`
+  (`"fail"`). `process_import_chunk` skips a chunk of a run that is not
+  running and, with the queue block, queues a chunk of a later wave again with
+  a delay (`{ waiting: true }`) instead of failing the job, so waiting spends
+  no attempt. `close_import_staging` sets `staging_closed_at`, after which
+  `store_import_chunk` refuses with `IMPORT_STAGING_CLOSED`, and
+  `chunks.requireClosedStaging` makes `finish_import_run` refuse with
+  `IMPORT_STAGING_OPEN` until it ran. The run JSON reports
   `chunks: { pending, claimed, done, failed, bytes }`
   ([1223](archive/1223-import-chunks-drop-their-items-when-done.md)).
 - A dry run through `import_upsert_batch` rolls each batch back, so a later
@@ -154,15 +163,19 @@ docs cite them. The ledger below says what each number decided.
 - `options.clientHash: true` stores an item's `hash` (a string of 1 to 256
   characters) as the content hash instead of the hash of `data`. Off, `hash`
   is ignored.
-- `options.pulls: "cursor"` adds `import_pulls`, one row per tenant and
-  source with the cursor, a claim with a lease, the last success and error, a
+- `options.pulls: "cursor"` adds `import_pulls`, one row per tenant, source
+  and connection key (`''` for a source with one connection) with the cursor, a claim with a lease, the last success and error, a
   failure count and the next due time. Members with the manage permission
   read it through RLS, the audit module's row trigger covers it when
   `blockTables` is `all`, as it does the other import tables, and it is exported and erased with its tenant. The service-role
   functions `claim_import_pull`, `advance_import_pull` (stores a chunk and
   moves the cursor in one transaction), `complete_import_pull`,
-  `fail_import_pull`, `due_import_pulls` and `import_hashes` (the stored hash
-  of up to 1,000 keys) come with it. A claim whose lease ran out is taken over
+  `fail_import_pull`, `delete_import_pull`, `due_import_pulls` and
+  `import_hashes` (the stored hash of up to 1,000 keys) come with it. Each
+  takes a trailing `key`; `advance` and `complete` take a `run` of the same
+  tenant and source, so an app that stages chunks itself records the run.
+  A failure, a recovery and a removal each write one audit entry when the audit
+  module is installed; a cursor, lease or timestamp change writes none. A claim whose lease ran out is taken over
   by the next claim, so no housekeeping job is needed.
 - `options.mappingProfiles: true` adds `import_mappings`, one row per tenant
   and source with the mapping a user confirmed and a `version` that rises on
@@ -280,7 +293,12 @@ docs cite them. The ledger below says what each number decided.
 - `inventory.options.defaultCountLocation: { code, name }` gives the
   `stock_count` target a location when the organization has no active one: it
   creates it or reactivates the archived one with that code. Inventory's own
-  locations table only.
+  locations table only. `onUnknown` and `onAmbiguous` (`"error"` or
+  `"default"`, both `"error"` by default) also send a count with an unknown
+  location, or without one among several active ones, there, each with the
+  item warning `IMPORT_COUNT_LOCATION_DEFAULTED` carrying the name it gave.
+  They are two flags rather than one `when` list because each answers a
+  different source defect and is turned on alone.
 
 ### Historical data
 

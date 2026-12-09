@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_109_reviews.sql
 -- better-supabase module: reviews
 -- @bsb-block reviews@2 managed
--- @bsb-hash sha256:c1a35e87bd7a843ee55b7d73350de816d7e8cff62d91103926a903c79d838c1e
+-- @bsb-hash sha256:275e239fe1000139681258271e48e3cc9412b0f23911df864e322b7eae710ed2
 -- Ratings and reviews of catalog products and other subjects: one per user and subject, verified against paid orders, moderated before or after publishing through the moderation block, with a per-subject aggregate public storefronts can read.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -198,6 +198,9 @@ begin
   if not found then
     return false;
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(v_row."author_id" = auth.uid(), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'reviews.manage'), false) or (v_row."status" = 'published' and "better_supabase"."review_subject_readable"(v_row."tenant_id", v_row."subject_type", v_row."subject_id")))) then
+    return false;
+  end if;
   v_mine := v_row."author_id" = auth.uid();
   if not (coalesce(v_mine, false) or coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'reviews.manage'), false)) then
     raise exception 'not allowed to delete this review' using errcode = '42501', hint = 'REVIEW_FORBIDDEN';
@@ -284,6 +287,9 @@ begin
   if not found then
     raise exception 'review not found' using errcode = 'P0002', hint = 'REVIEW_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(v_row."author_id" = auth.uid(), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'reviews.manage'), false) or (v_row."status" = 'published' and "better_supabase"."review_subject_readable"(v_row."tenant_id", v_row."subject_type", v_row."subject_id")))) then
+    raise exception 'review not found' using errcode = 'P0002', hint = 'REVIEW_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'reviews.manage'), false)) then
     raise exception 'not allowed to moderate reviews' using errcode = '42501', hint = 'REVIEW_FORBIDDEN';
   end if;
@@ -313,6 +319,9 @@ begin
   if not found then
     raise exception 'review not found' using errcode = 'P0002', hint = 'REVIEW_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(v_row."author_id" = auth.uid(), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'reviews.manage'), false) or (v_row."status" = 'published' and "better_supabase"."review_subject_readable"(v_row."tenant_id", v_row."subject_type", v_row."subject_id")))) then
+    raise exception 'review not found' using errcode = 'P0002', hint = 'REVIEW_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'reviews.manage'), false)) then
     raise exception 'not allowed to moderate reviews' using errcode = '42501', hint = 'REVIEW_FORBIDDEN';
   end if;
@@ -339,6 +348,9 @@ begin
   end if;
   select * into v_row from "better_supabase"."reviews" x where x."id" = reply_to_review.review_id for update;
   if not found then
+    raise exception 'review not found' using errcode = 'P0002', hint = 'REVIEW_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(v_row."author_id" = auth.uid(), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'reviews.manage'), false) or (v_row."status" = 'published' and "better_supabase"."review_subject_readable"(v_row."tenant_id", v_row."subject_type", v_row."subject_id")))) then
     raise exception 'review not found' using errcode = 'P0002', hint = 'REVIEW_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'reviews.manage'), false)) then
@@ -413,8 +425,8 @@ declare
   v_filters jsonb := coalesce(page_reviews.filters, '{}'::jsonb);
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
-  v_subject_type text := nullif(coalesce(v_filters #>> '{subjectType,0}', v_filters ->> 'subjectType'), '');
-  v_subject_id text := nullif(coalesce(v_filters #>> '{subjectId,0}', v_filters ->> 'subjectId'), '');
+  v_subject_type text := nullif(case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then v_filters #>> '{subjectType,0}' else v_filters ->> 'subjectType' end, '');
+  v_subject_id text := nullif(case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then v_filters #>> '{subjectId,0}' else v_filters ->> 'subjectId' end, '');
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 20), 1), 100);
   v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
@@ -781,7 +793,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_109_reviews.sql
 -- better-supabase module: reviews
 -- @bsb-block reviews@2 managed
--- @bsb-hash sha256:2533d0c7be91eda2e148c3e4c342dec790d73c5e32ab5e3607715e0d59393940
+-- @bsb-hash sha256:983689edbb493056be9087be0bf331be7f9a6c4d7e6c1fe79c8c856e010b60f9
 -- Ratings and reviews of catalog products and other subjects: one per user and subject, verified against paid orders, moderated before or after publishing through the moderation block, with a per-subject aggregate public storefronts can read.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -987,6 +999,9 @@ begin
   if not found then
     return false;
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(v_row."author_id" = auth.uid(), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'reviews.manage'), false) or (v_row."status" = 'published' and "better_supabase"."review_subject_readable"(v_row."tenant_id", v_row."subject_type", v_row."subject_id")))) then
+    return false;
+  end if;
   v_mine := v_row."author_id" = auth.uid();
   if not (coalesce(v_mine, false) or coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'reviews.manage'), false)) then
     raise exception 'not allowed to delete this review' using errcode = '42501', hint = 'REVIEW_FORBIDDEN';
@@ -1135,6 +1150,9 @@ begin
   if not found then
     raise exception 'review not found' using errcode = 'P0002', hint = 'REVIEW_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(v_row."author_id" = auth.uid(), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'reviews.manage'), false) or (v_row."status" = 'published' and "better_supabase"."review_subject_readable"(v_row."tenant_id", v_row."subject_type", v_row."subject_id")))) then
+    raise exception 'review not found' using errcode = 'P0002', hint = 'REVIEW_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'reviews.manage'), false)) then
     raise exception 'not allowed to moderate reviews' using errcode = '42501', hint = 'REVIEW_FORBIDDEN';
   end if;
@@ -1164,6 +1182,9 @@ begin
   if not found then
     raise exception 'review not found' using errcode = 'P0002', hint = 'REVIEW_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(v_row."author_id" = auth.uid(), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'reviews.manage'), false) or (v_row."status" = 'published' and "better_supabase"."review_subject_readable"(v_row."tenant_id", v_row."subject_type", v_row."subject_id")))) then
+    raise exception 'review not found' using errcode = 'P0002', hint = 'REVIEW_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'reviews.manage'), false)) then
     raise exception 'not allowed to moderate reviews' using errcode = '42501', hint = 'REVIEW_FORBIDDEN';
   end if;
@@ -1191,6 +1212,9 @@ begin
   end if;
   select * into v_row from "better_supabase"."reviews" x where x."id" = reply_to_review.review_id for update;
   if not found then
+    raise exception 'review not found' using errcode = 'P0002', hint = 'REVIEW_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(v_row."author_id" = auth.uid(), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'reviews.manage'), false) or (v_row."status" = 'published' and "better_supabase"."review_subject_readable"(v_row."tenant_id", v_row."subject_type", v_row."subject_id")))) then
     raise exception 'review not found' using errcode = 'P0002', hint = 'REVIEW_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'reviews.manage'), false)) then
@@ -1291,8 +1315,8 @@ declare
   v_filters jsonb := coalesce(page_reviews.filters, '{}'::jsonb);
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
-  v_subject_type text := nullif(coalesce(v_filters #>> '{subjectType,0}', v_filters ->> 'subjectType'), '');
-  v_subject_id text := nullif(coalesce(v_filters #>> '{subjectId,0}', v_filters ->> 'subjectId'), '');
+  v_subject_type text := nullif(case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then v_filters #>> '{subjectType,0}' else v_filters ->> 'subjectType' end, '');
+  v_subject_id text := nullif(case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then v_filters #>> '{subjectId,0}' else v_filters ->> 'subjectId' end, '');
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 20), 1), 100);
   v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
@@ -1662,7 +1686,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_109_reviews.sql
 -- better-supabase module: reviews
 -- @bsb-block reviews@2 managed
--- @bsb-hash sha256:90b5f3da4fbf6cfe116bdb32ef37439e8f717d0ef4bee71bd00ab4ff561704a7
+-- @bsb-hash sha256:4cfd68e98c750ea158443131aa20655ba59c8cd1e75e7e702c134d9a5b0806a6
 -- Ratings and reviews of catalog products and other subjects: one per user and subject, verified against paid orders, moderated before or after publishing through the moderation block, with a per-subject aggregate public storefronts can read.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1864,6 +1888,9 @@ begin
   if not found then
     return false;
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(v_row."author_id" = auth.uid(), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'reviews.manage'), false) or (v_row."status" = 'published' and "app_private"."review_subject_readable"(v_row."tenant_id", v_row."subject_type", v_row."subject_id")))) then
+    return false;
+  end if;
   v_mine := v_row."author_id" = auth.uid();
   if not (coalesce(v_mine, false) or coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'reviews.manage'), false)) then
     raise exception 'not allowed to delete this review' using errcode = '42501', hint = 'REVIEW_FORBIDDEN';
@@ -1950,6 +1977,9 @@ begin
   if not found then
     raise exception 'review not found' using errcode = 'P0002', hint = 'REVIEW_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(v_row."author_id" = auth.uid(), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'reviews.manage'), false) or (v_row."status" = 'published' and "app_private"."review_subject_readable"(v_row."tenant_id", v_row."subject_type", v_row."subject_id")))) then
+    raise exception 'review not found' using errcode = 'P0002', hint = 'REVIEW_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'reviews.manage'), false)) then
     raise exception 'not allowed to moderate reviews' using errcode = '42501', hint = 'REVIEW_FORBIDDEN';
   end if;
@@ -1979,6 +2009,9 @@ begin
   if not found then
     raise exception 'review not found' using errcode = 'P0002', hint = 'REVIEW_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(v_row."author_id" = auth.uid(), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'reviews.manage'), false) or (v_row."status" = 'published' and "app_private"."review_subject_readable"(v_row."tenant_id", v_row."subject_type", v_row."subject_id")))) then
+    raise exception 'review not found' using errcode = 'P0002', hint = 'REVIEW_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'reviews.manage'), false)) then
     raise exception 'not allowed to moderate reviews' using errcode = '42501', hint = 'REVIEW_FORBIDDEN';
   end if;
@@ -2005,6 +2038,9 @@ begin
   end if;
   select * into v_row from "app_private"."reviews" x where x."id" = reply_to_review.review_id for update;
   if not found then
+    raise exception 'review not found' using errcode = 'P0002', hint = 'REVIEW_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(v_row."author_id" = auth.uid(), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'reviews.manage'), false) or (v_row."status" = 'published' and "app_private"."review_subject_readable"(v_row."tenant_id", v_row."subject_type", v_row."subject_id")))) then
     raise exception 'review not found' using errcode = 'P0002', hint = 'REVIEW_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'reviews.manage'), false)) then
@@ -2079,8 +2115,8 @@ declare
   v_filters jsonb := coalesce(page_reviews.filters, '{}'::jsonb);
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
-  v_subject_type text := nullif(coalesce(v_filters #>> '{subjectType,0}', v_filters ->> 'subjectType'), '');
-  v_subject_id text := nullif(coalesce(v_filters #>> '{subjectId,0}', v_filters ->> 'subjectId'), '');
+  v_subject_type text := nullif(case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then v_filters #>> '{subjectType,0}' else v_filters ->> 'subjectType' end, '');
+  v_subject_id text := nullif(case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then v_filters #>> '{subjectId,0}' else v_filters ->> 'subjectId' end, '');
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 20), 1), 100);
   v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
@@ -2447,7 +2483,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_109_reviews.sql
 -- better-supabase module: reviews
 -- @bsb-block reviews@2 managed
--- @bsb-hash sha256:e30bc7fad76050bf0cc85622d280163dc15bc87e8b2294341ac601da03282ed4
+-- @bsb-hash sha256:ce98e458f2c152785690fdc57a2d2d6afe2a002ede83aaec4ac9bc12a7173296
 -- Ratings and reviews of catalog products and other subjects: one per user and subject, verified against paid orders, moderated before or after publishing through the moderation block, with a per-subject aggregate public storefronts can read.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2644,6 +2680,9 @@ begin
   if not found then
     return false;
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(v_row."author_id" = auth.uid(), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'reviews.manage'), false) or (v_row."status" = 'published' and "better_supabase"."review_subject_readable"(v_row."tenant_id", v_row."subject_type", v_row."subject_id")))) then
+    return false;
+  end if;
   v_mine := v_row."author_id" = auth.uid();
   if not (coalesce(v_mine, false) or coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'reviews.manage'), false)) then
     raise exception 'not allowed to delete this review' using errcode = '42501', hint = 'REVIEW_FORBIDDEN';
@@ -2730,6 +2769,9 @@ begin
   if not found then
     raise exception 'review not found' using errcode = 'P0002', hint = 'REVIEW_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(v_row."author_id" = auth.uid(), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'reviews.manage'), false) or (v_row."status" = 'published' and "better_supabase"."review_subject_readable"(v_row."tenant_id", v_row."subject_type", v_row."subject_id")))) then
+    raise exception 'review not found' using errcode = 'P0002', hint = 'REVIEW_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'reviews.manage'), false)) then
     raise exception 'not allowed to moderate reviews' using errcode = '42501', hint = 'REVIEW_FORBIDDEN';
   end if;
@@ -2759,6 +2801,9 @@ begin
   if not found then
     raise exception 'review not found' using errcode = 'P0002', hint = 'REVIEW_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(v_row."author_id" = auth.uid(), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'reviews.manage'), false) or (v_row."status" = 'published' and "better_supabase"."review_subject_readable"(v_row."tenant_id", v_row."subject_type", v_row."subject_id")))) then
+    raise exception 'review not found' using errcode = 'P0002', hint = 'REVIEW_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'reviews.manage'), false)) then
     raise exception 'not allowed to moderate reviews' using errcode = '42501', hint = 'REVIEW_FORBIDDEN';
   end if;
@@ -2785,6 +2830,9 @@ begin
   end if;
   select * into v_row from "better_supabase"."reviews" x where x."id" = reply_to_review.review_id for update;
   if not found then
+    raise exception 'review not found' using errcode = 'P0002', hint = 'REVIEW_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(v_row."author_id" = auth.uid(), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'reviews.manage'), false) or (v_row."status" = 'published' and "better_supabase"."review_subject_readable"(v_row."tenant_id", v_row."subject_type", v_row."subject_id")))) then
     raise exception 'review not found' using errcode = 'P0002', hint = 'REVIEW_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'reviews.manage'), false)) then
@@ -2859,8 +2907,8 @@ declare
   v_filters jsonb := coalesce(page_reviews.filters, '{}'::jsonb);
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
-  v_subject_type text := nullif(coalesce(v_filters #>> '{subjectType,0}', v_filters ->> 'subjectType'), '');
-  v_subject_id text := nullif(coalesce(v_filters #>> '{subjectId,0}', v_filters ->> 'subjectId'), '');
+  v_subject_type text := nullif(case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then v_filters #>> '{subjectType,0}' else v_filters ->> 'subjectType' end, '');
+  v_subject_id text := nullif(case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then v_filters #>> '{subjectId,0}' else v_filters ->> 'subjectId' end, '');
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 20), 1), 100);
   v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
@@ -3336,7 +3384,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_109_reviews.sql
 -- better-supabase module: reviews
 -- @bsb-block reviews@2 managed
--- @bsb-hash sha256:826cf9559283699048732af1433f5bc84aa2cc0c43212b278ff3515d7e5abb5c
+-- @bsb-hash sha256:96a1e46026221803e496a155794d0c504c231306a2c9107a4e725400cb00be58
 -- Ratings and reviews of catalog products and other subjects: one per user and subject, verified against paid orders, moderated before or after publishing through the moderation block, with a per-subject aggregate public storefronts can read.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3529,6 +3577,9 @@ begin
   if not found then
     return false;
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(v_row."author_id" = auth.uid(), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'reviews.manage'), false) or (v_row."status" = 'published' and "better_supabase"."review_subject_readable"(v_row."tenant_id", v_row."subject_type", v_row."subject_id")))) then
+    return false;
+  end if;
   v_mine := v_row."author_id" = auth.uid();
   if not (coalesce(v_mine, false) or coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'reviews.manage'), false)) then
     raise exception 'not allowed to delete this review' using errcode = '42501', hint = 'REVIEW_FORBIDDEN';
@@ -3615,6 +3666,9 @@ begin
   if not found then
     raise exception 'review not found' using errcode = 'P0002', hint = 'REVIEW_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(v_row."author_id" = auth.uid(), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'reviews.manage'), false) or (v_row."status" = 'published' and "better_supabase"."review_subject_readable"(v_row."tenant_id", v_row."subject_type", v_row."subject_id")))) then
+    raise exception 'review not found' using errcode = 'P0002', hint = 'REVIEW_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'reviews.manage'), false)) then
     raise exception 'not allowed to moderate reviews' using errcode = '42501', hint = 'REVIEW_FORBIDDEN';
   end if;
@@ -3644,6 +3698,9 @@ begin
   if not found then
     raise exception 'review not found' using errcode = 'P0002', hint = 'REVIEW_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(v_row."author_id" = auth.uid(), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'reviews.manage'), false) or (v_row."status" = 'published' and "better_supabase"."review_subject_readable"(v_row."tenant_id", v_row."subject_type", v_row."subject_id")))) then
+    raise exception 'review not found' using errcode = 'P0002', hint = 'REVIEW_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'reviews.manage'), false)) then
     raise exception 'not allowed to moderate reviews' using errcode = '42501', hint = 'REVIEW_FORBIDDEN';
   end if;
@@ -3670,6 +3727,9 @@ begin
   end if;
   select * into v_row from "better_supabase"."reviews" x where x."id" = reply_to_review.review_id for update;
   if not found then
+    raise exception 'review not found' using errcode = 'P0002', hint = 'REVIEW_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(v_row."author_id" = auth.uid(), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'reviews.manage'), false) or (v_row."status" = 'published' and "better_supabase"."review_subject_readable"(v_row."tenant_id", v_row."subject_type", v_row."subject_id")))) then
     raise exception 'review not found' using errcode = 'P0002', hint = 'REVIEW_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'reviews.manage'), false)) then
@@ -3744,8 +3804,8 @@ declare
   v_filters jsonb := coalesce(page_reviews.filters, '{}'::jsonb);
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
-  v_subject_type text := nullif(coalesce(v_filters #>> '{subjectType,0}', v_filters ->> 'subjectType'), '');
-  v_subject_id text := nullif(coalesce(v_filters #>> '{subjectId,0}', v_filters ->> 'subjectId'), '');
+  v_subject_type text := nullif(case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then v_filters #>> '{subjectType,0}' else v_filters ->> 'subjectType' end, '');
+  v_subject_id text := nullif(case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then v_filters #>> '{subjectId,0}' else v_filters ->> 'subjectId' end, '');
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 20), 1), 100);
   v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
@@ -4112,7 +4172,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_109_reviews.sql
 -- better-supabase module: reviews
 -- @bsb-block reviews@2 managed
--- @bsb-hash sha256:f3148df2d6a6b7a14ab23290e3f0e4fd6e62a94be98919a4d05fb7daeb7639c5
+-- @bsb-hash sha256:da8051e8bd19441b6e45ff60af879d6ca7433d497a99dc32206f88cd5bb786a9
 -- Ratings and reviews of catalog products and other subjects: one per user and subject, verified against paid orders, moderated before or after publishing through the moderation block, with a per-subject aggregate public storefronts can read.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4309,6 +4369,9 @@ begin
   if not found then
     return false;
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(v_row."author_id" = auth.uid(), false) or coalesce(better_supabase.can('tenant', v_row."org_id", 'reviews.manage'), false) or (v_row."status" = 'published' and "better_supabase"."review_subject_readable"(v_row."org_id", v_row."subject_type", v_row."subject_id")))) then
+    return false;
+  end if;
   v_mine := v_row."author_id" = auth.uid();
   if not (coalesce(v_mine, false) or coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."org_id", 'reviews.manage'), false)) then
     raise exception 'not allowed to delete this review' using errcode = '42501', hint = 'REVIEW_FORBIDDEN';
@@ -4395,6 +4458,9 @@ begin
   if not found then
     raise exception 'review not found' using errcode = 'P0002', hint = 'REVIEW_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(v_row."author_id" = auth.uid(), false) or coalesce(better_supabase.can('tenant', v_row."org_id", 'reviews.manage'), false) or (v_row."status" = 'published' and "better_supabase"."review_subject_readable"(v_row."org_id", v_row."subject_type", v_row."subject_id")))) then
+    raise exception 'review not found' using errcode = 'P0002', hint = 'REVIEW_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."org_id", 'reviews.manage'), false)) then
     raise exception 'not allowed to moderate reviews' using errcode = '42501', hint = 'REVIEW_FORBIDDEN';
   end if;
@@ -4424,6 +4490,9 @@ begin
   if not found then
     raise exception 'review not found' using errcode = 'P0002', hint = 'REVIEW_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(v_row."author_id" = auth.uid(), false) or coalesce(better_supabase.can('tenant', v_row."org_id", 'reviews.manage'), false) or (v_row."status" = 'published' and "better_supabase"."review_subject_readable"(v_row."org_id", v_row."subject_type", v_row."subject_id")))) then
+    raise exception 'review not found' using errcode = 'P0002', hint = 'REVIEW_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."org_id", 'reviews.manage'), false)) then
     raise exception 'not allowed to moderate reviews' using errcode = '42501', hint = 'REVIEW_FORBIDDEN';
   end if;
@@ -4450,6 +4519,9 @@ begin
   end if;
   select * into v_row from "better_supabase"."reviews" x where x."id" = reply_to_review.review_id for update;
   if not found then
+    raise exception 'review not found' using errcode = 'P0002', hint = 'REVIEW_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(v_row."author_id" = auth.uid(), false) or coalesce(better_supabase.can('tenant', v_row."org_id", 'reviews.manage'), false) or (v_row."status" = 'published' and "better_supabase"."review_subject_readable"(v_row."org_id", v_row."subject_type", v_row."subject_id")))) then
     raise exception 'review not found' using errcode = 'P0002', hint = 'REVIEW_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."org_id", 'reviews.manage'), false)) then
@@ -4524,8 +4596,8 @@ declare
   v_filters jsonb := coalesce(page_reviews.filters, '{}'::jsonb);
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
-  v_subject_type text := nullif(coalesce(v_filters #>> '{subjectType,0}', v_filters ->> 'subjectType'), '');
-  v_subject_id text := nullif(coalesce(v_filters #>> '{subjectId,0}', v_filters ->> 'subjectId'), '');
+  v_subject_type text := nullif(case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then v_filters #>> '{subjectType,0}' else v_filters ->> 'subjectType' end, '');
+  v_subject_id text := nullif(case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then v_filters #>> '{subjectId,0}' else v_filters ->> 'subjectId' end, '');
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 20), 1), 100);
   v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';

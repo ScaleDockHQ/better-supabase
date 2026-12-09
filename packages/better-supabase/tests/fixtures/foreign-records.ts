@@ -194,6 +194,66 @@ ${signIn(user)}
 ${checks.join("\n")}
 end $$;`;
 
+/** The databases the suites of this file share, by the blocks they render. */
+const BOOTS = new Map<string, Promise<Boot>>();
+
+/** A migrated database and the block SQL it was migrated with. */
+interface Boot {
+  readonly connection: PgliteConnection;
+  readonly rendered: ReturnType<typeof renderBlocks>;
+}
+
+/** How many suites of this file use each database and haven't finished. */
+const USERS = new Map<string, number>();
+
+/** A database with the suite's blocks migrated, before any suite's records. */
+async function bootFor(suite: ForeignRecordsSuite): Promise<Boot> {
+  const lite = await getLite();
+
+  if (!lite) {
+    throw new Error("@supabase/lite is a devDependency of these tests");
+  }
+
+  const connection = await lite.createPgliteConnection();
+
+  await new lite.App({
+    connection,
+    auth: {
+      enabled: true,
+      jwt_secret: "x".repeat(32),
+      publishable_key: "sb_publishable_test",
+      secret_key: "sb_secret_test",
+    },
+  }).init();
+
+  // PGlite has no btree_gist, pg_jsonschema or pgmq, so their extensions, and
+  // the gist exclusions and indexes over uuid columns that need btree_gist,
+  // are left out. The checks under test don't depend on them.
+  const rendered = renderBlocks(suite.blocks, suite.layout);
+
+  const schema = rendered
+    .filter((file) => file.kind === "schema")
+    .map((file) =>
+      file.contents
+        .replaceAll(
+          /^create extension[^;]*(?:btree_gist|pg_jsonschema|pgmq)[^;]*;$/gimu,
+          "",
+        )
+        .replaceAll(
+          /,\s*constraint \S+ exclude using gist \([^;]*?\)\s*where \([^)]*\)/gu,
+          "",
+        )
+        .replaceAll(/^create index[^;]*using gist[^;]*;$/gimu, ""),
+    );
+
+  await migrateLite(connection, [
+    `${ROLES}\n${suite.prelude ?? ""}`,
+    ...schema,
+  ]);
+
+  return { connection, rendered };
+}
+
 /**
  * Registers, in the calling `describe` (give it `BOOT`), the tests that another
  * organization's record answers like an id that doesn't exist, that a reader
@@ -228,61 +288,48 @@ export function foreignRecordTests(suite: ForeignRecordsSuite): void {
     raise exception '${nameOf(call)}: a reader got "%"', v_answer;
   end if;`;
 
+  // The suites of a file that render the same blocks share one database. Each
+  // suite runs in its own transaction, rolled back after its last test, and
+  // each test in a savepoint rolled back after it, so neither a suite's
+  // records nor a failed test reach the next one.
+  const key = JSON.stringify([suite.blocks, suite.layout, suite.prelude]);
+  const users = (USERS.get(key) ?? 0) + 1;
+
+  USERS.set(key, users);
+
   let connection: PgliteConnection | undefined;
 
   const run = async (sql: string): Promise<void> => {
-    await connection?.driver.exec(sql);
+    await connection?.driver.exec("savepoint foreign_records_test");
+
+    try {
+      await connection?.driver.exec(sql);
+    } finally {
+      await connection?.driver.exec(
+        "rollback to savepoint foreign_records_test",
+      );
+    }
   };
 
   beforeAll(async () => {
-    const lite = await getLite();
+    let boot = BOOTS.get(key);
 
-    if (!lite) {
-      throw new Error("@supabase/lite is a devDependency of these tests");
+    if (boot === undefined) {
+      boot = bootFor(suite);
+      BOOTS.set(key, boot);
     }
 
-    connection = await lite.createPgliteConnection();
-    await new lite.App({
-      connection,
-      auth: {
-        enabled: true,
-        jwt_secret: "x".repeat(32),
-        publishable_key: "sb_publishable_test",
-        secret_key: "sb_secret_test",
-      },
-    }).init();
+    const shared = await boot;
+    const { rendered } = shared;
 
-    const rendered = renderBlocks(suite.blocks, suite.layout);
-
-    // PGlite has neither btree_gist nor pg_jsonschema, so their extensions, and
-    // the gist exclusions and indexes over uuid columns that need btree_gist,
-    // are left out. The checks under test don't depend on them.
-    const schema = rendered
-      .filter((file) => file.kind === "schema")
-      .map((file) =>
-        file.contents
-          .replaceAll(
-            /^create extension[^;]*(?:btree_gist|pg_jsonschema)[^;]*;$/gimu,
-            "",
-          )
-          .replaceAll(
-            /,\s*constraint \S+ exclude using gist \([^;]*?\)\s*where \([^)]*\)/gu,
-            "",
-          )
-          .replaceAll(/^create index[^;]*using gist[^;]*;$/gimu, ""),
-      );
-
-    await migrateLite(connection, [
-      `${ROLES}\n${suite.prelude ?? ""}`,
-      ...schema,
-    ]);
+    connection = shared.connection;
 
     // A suite that needs pg_jsonschema's validator stubs it in `prelude`.
     const data = rendered
       .filter((file) => file.kind === "data")
       .map((file) =>
         file.contents.replaceAll(
-          /^create extension[^;]*(?:btree_gist|pg_jsonschema)[^;]*;$/gimu,
+          /^create extension[^;]*(?:btree_gist|pg_jsonschema|pgmq)[^;]*;$/gimu,
           "",
         ),
       );
@@ -296,13 +343,24 @@ begin
 ${suite.setup}
 end $$;`;
 
+    await connection.driver.exec("begin");
+
     for (const sql of [...data, stub(suite.read), setup]) {
       await connection.driver.exec(sql);
     }
   }, BOOT.timeout);
 
   afterAll(async () => {
-    await connection?.close();
+    await connection?.driver.exec("rollback");
+
+    const left = (USERS.get(key) ?? 1) - 1;
+
+    USERS.set(key, left);
+
+    if (left === 0) {
+      BOOTS.delete(key);
+      await connection?.close();
+    }
   });
 
   const kinds = Object.entries(suite.calls);

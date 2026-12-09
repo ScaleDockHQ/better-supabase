@@ -23,6 +23,7 @@ import {
   staffOrderChecks,
   staffOrderInsert,
 } from "./orders-fields.ts";
+import { staffCreditSql, withCreditWarnings } from "./orders-procurement.ts";
 import {
   asService,
   assignNumber,
@@ -214,6 +215,25 @@ export function documentFunctions(
     ? quoteFunction(ctx, names)
     : noQuoteFunction(names);
 
+  const credit = staffCreditSql(ctx, {
+    customer: "nullif(p_attrs ->> 'customerId', '')::uuid",
+    party: ctx.has("orders", "partyId")
+      ? "nullif(p_attrs #>> '{party,id}', '')"
+      : "null",
+    tenant: "p_tenant",
+    currency: "(p_attrs ->> 'currency')",
+    amount: "(p_attrs ->> 'total')::bigint",
+  });
+
+  // A draft holds nothing and an order template places nothing, so neither
+  // counts against the customer's credit until it becomes an order.
+  const creditCheck =
+    credit === ""
+      ? ""
+      : `
+  if not coalesce((p_attrs ->> 'draft')::boolean, false)${orderTemplatesOn(ctx) ? " and nullif(p_attrs ->> 'templateId', '') is null" : ""} then${credit.replaceAll("\n", "\n  ")}
+  end if;`;
+
   return `
 -- Inserts a confirmed order with computed lines and totals, allocates its
 -- stock and records order.placed. With p_attrs.draft the order is a draft:
@@ -233,7 +253,7 @@ declare
   v_seq bigint;
   v_number text;
   v_id uuid;
-  v_claims text;
+  v_claims text;${credit === "" ? "" : "\n  v_warnings jsonb;"}
 begin
   ${
     origin
@@ -249,7 +269,7 @@ begin
       : `if p_attrs -> 'origin' is not null then
     ${fail("ORDERS_ORIGIN_UNSUPPORTED", "this orders table has no origin columns, so a document can't be ordered once", "22023")}
   end if;`
-  }${externalOrderReturn(ctx, names)}
+  }${externalOrderReturn(ctx, names)}${creditCheck}
   ${assignNumber(ctx, "order", "p_tenant", { seq: "v_seq", number: "v_number" }, orderTemplatesOn(ctx) ? "nullif(p_attrs ->> 'templateId', '') is null" : undefined)}
   insert into ${orders} (${o("tenant")}, ${o("number")}, ${o("sequence")}, ${o("customer")}, ${email ? `${o("email")}, ` : ""}${o("status")}, ${o("currency")},
     ${o("subtotal")}, ${o("discountTotal")}, ${o("shippingTotal")}, ${o("taxTotal")}, ${o("total")}, ${o("taxInclusive")},
@@ -271,7 +291,7 @@ begin
   else
     ${placed}
   end if;
-  return ${fn("order_json")}(v_id) || jsonb_build_object('created', true);
+  return ${withCreditWarnings(credit, `${fn("order_json")}(v_id) || jsonb_build_object('created', true)`)};
 end;
 $$;
 revoke execute on function ${fn("order_from_document")}(${ctx.idType}, jsonb, jsonb, uuid) from public, anon, authenticated;

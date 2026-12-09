@@ -425,7 +425,14 @@ ${importFunctions(ctx, names)}`;
  */
 function defaultCountLocationOf(
   ctx: BlockSqlContext,
-): { readonly code: string; readonly name: string } | undefined {
+):
+  | {
+      readonly code: string;
+      readonly name: string;
+      readonly onUnknown: boolean;
+      readonly onAmbiguous: boolean;
+    }
+  | undefined {
   const raw: unknown = ctx.option("defaultCountLocation");
 
   if (raw === undefined) {
@@ -461,7 +468,27 @@ function defaultCountLocationOf(
     );
   }
 
-  return { code, name };
+  const flags = {
+    onUnknown: "onUnknown" in raw ? raw.onUnknown : undefined,
+    onAmbiguous: "onAmbiguous" in raw ? raw.onAmbiguous : undefined,
+  };
+
+  const flag = (key: keyof typeof flags): boolean => {
+    const value = flags[key];
+
+    if (value !== undefined && value !== "error" && value !== "default") {
+      throw new TypeError(`${where}.${key} must be "error" or "default"`);
+    }
+
+    return value === "default";
+  };
+
+  return {
+    code,
+    name,
+    onUnknown: flag("onUnknown"),
+    onAmbiguous: flag("onAmbiguous"),
+  };
 }
 
 function importFunctions(ctx: BlockSqlContext, names: InventoryNames): string {
@@ -484,19 +511,55 @@ function importFunctions(ctx: BlockSqlContext, names: InventoryNames): string {
   const lvc = columns(ctx, "levels");
   const k = columns(ctx, "buckets");
 
-  // With no active location at all, the default location is made, or the
-  // archived one with its code is reactivated, in one statement on the
-  // (tenant, code) key, so two batches of a run can't both insert it.
+  // The default location is made, or the archived one with its code is
+  // reactivated, in one statement on the (tenant, code) key, so two batches of
+  // a run can't both insert it.
+  const upsertDefault =
+    fallback === undefined
+      ? ""
+      : `insert into ${loc.table} as x (${l("tenant")}, ${l("code")}, ${l("name")})
+      values (v_tenant, ${sqlString(fallback.code)}, ${sqlString(fallback.name)})
+      on conflict (${l("tenant")}, ${l("code")}) do update set ${loc.setActive("true")}, ${l("updatedAt")} = now()
+      returning x.${l("id")} into v_location;`;
+
+  // With no active location at all a count without one goes to the default
+  // location; onAmbiguous also sends it there when there are several.
   const defaultLocation =
     fallback === undefined
       ? ""
       : `
     if v_location is null and not exists (select 1 from ${loc.table} x where x.${l("tenant")} = v_tenant and ${loc.active("x")}) then
-      insert into ${loc.table} as x (${l("tenant")}, ${l("code")}, ${l("name")})
-      values (v_tenant, ${sqlString(fallback.code)}, ${sqlString(fallback.name)})
-      on conflict (${l("tenant")}, ${l("code")}) do update set ${loc.setActive("true")}, ${l("updatedAt")} = now()
-      returning x.${l("id")} into v_location;
-    end if;`;
+      ${upsertDefault}
+    end if;${
+      fallback.onAmbiguous
+        ? `
+    if v_location is null then
+      v_defaulted := true;
+    end if;`
+        : ""
+    }`;
+
+  // onUnknown sends a count whose location isn't in the organization there.
+  const unknownLocation =
+    fallback?.onUnknown === true
+      ? (named: string): string => `
+    if v_location is null then
+      v_defaulted := true;
+      v_named := ${named};
+    end if;`
+      : (): string => "";
+
+  const defaulted =
+    fallback === undefined || !(fallback.onUnknown || fallback.onAmbiguous)
+      ? ""
+      : `
+  if v_defaulted then
+    ${upsertDefault}
+    v_warnings := jsonb_build_array(jsonb_build_object('code', 'IMPORT_COUNT_LOCATION_DEFAULTED', 'location', v_named,
+      'message', case when v_named is null
+        then 'the count names no location and the organization has more than one active location, so it went to ${fallback.code.replaceAll("'", "''")}'
+        else 'the count''s location ' || v_named || ' is not in the organization, so it went to ${fallback.code.replaceAll("'", "''")}' end));
+  end if;`;
 
   return `
 -- The import target of the stock_count entity: item.data is { locationId or
@@ -525,6 +588,9 @@ declare
   v_serial text;
   v_counted numeric;
   v_expected numeric;
+  v_defaulted boolean := false;
+  v_named text;
+  v_warnings jsonb := '[]'::jsonb;
 begin
   if jsonb_typeof(v_data -> 'lines') is distinct from 'array' then
     ${fail("IMPORT_ITEM_INVALID", "a stock count needs a list of lines", "22023")}
@@ -540,10 +606,10 @@ begin
     where x.${l("tenant")} = v_tenant and ${loc.active("x")}
     having count(*) = 1;${defaultLocation}
   elsif v_location is null then
-    select x.${l("id")} into v_location from ${loc.table} x where x.${l("tenant")} = v_tenant and x.${l("code")} = v_data ->> 'location';
+    select x.${l("id")} into v_location from ${loc.table} x where x.${l("tenant")} = v_tenant and x.${l("code")} = v_data ->> 'location';${unknownLocation("v_data ->> 'location'")}
   elsif not exists (select 1 from ${loc.table} x where x.${l("id")} = v_location and x.${l("tenant")} = v_tenant) then
-    v_location := null;
-  end if;
+    v_location := null;${unknownLocation("v_data ->> 'locationId'")}
+  end if;${defaulted}
   if v_location is null then
     ${fail("IMPORT_ITEM_INVALID", "the count's location isn't in this organization, or the count names none and the organization has more than one active location", "22023")}
   end if;
@@ -602,7 +668,7 @@ begin
     on conflict (${n("count")}, ${n("variant")}, coalesce(${n("bin")}, ${NO_ID}), coalesce(${n("lot")}, ${NO_ID}), coalesce(${n("serial")}, '')) do update
       set ${n("counted")} = excluded.${n("counted")}, ${n("expected")} = excluded.${n("expected")}, ${n("updatedAt")} = now();
   end loop;
-  return jsonb_build_object('subjectId', v_id::text, 'updatedAt', v_updated);
+  return jsonb_build_object('subjectId', v_id::text, 'updatedAt', v_updated, 'warnings', v_warnings);
 end;
 $$;
 ${serviceGrant(`${fn("import_stock_count")}(uuid, jsonb, text)`)}

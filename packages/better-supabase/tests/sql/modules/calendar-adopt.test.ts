@@ -269,7 +269,7 @@ begin
     raise exception 'bob deleted alice''s event';
   exception when others then
     get stacked diagnostics v_hint = pg_exception_hint;
-    if v_hint <> 'CALENDAR_FORBIDDEN' then raise; end if;
+    if v_hint <> 'CALENDAR_EVENT_NOT_FOUND' then raise; end if;
   end;
   v_feed := better_supabase.calendar_free_busy('${TENANT}', array['${ALICE}'::uuid], '2026-03-01T00:00:00Z', '2026-03-08T00:00:00Z');
   if jsonb_array_length(v_feed -> 0 -> 'busy') <> 2 or v_feed::text like '%Run%' then
@@ -321,7 +321,7 @@ begin
     raise exception 'a manager wrote to a private calendar';
   exception when others then
     get stacked diagnostics v_hint = pg_exception_hint;
-    if v_hint <> 'CALENDAR_FORBIDDEN' then raise; end if;
+    if v_hint <> 'CALENDAR_NOT_FOUND' then raise; end if;
   end;
 
   ${as(ALICE)}
@@ -399,7 +399,7 @@ begin
     raise exception 'alice deleted bob''s private event';
   exception when others then
     get stacked diagnostics v_hint = pg_exception_hint;
-    if v_hint <> 'CALENDAR_FORBIDDEN' then raise; end if;
+    if v_hint <> 'CALENDAR_EVENT_NOT_FOUND' then raise; end if;
   end;
   v_saved := better_supabase.create_share_link('${TENANT}', 'calendar_user', '${ALICE}', 'view');
   v_link := (v_saved ->> 'id')::uuid;

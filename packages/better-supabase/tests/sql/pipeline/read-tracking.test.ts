@@ -174,6 +174,74 @@ describe("createReadTracker", () => {
     ).toHaveLength(1);
   });
 
+  // The set as the tracker recorded it before it reused proxies per path.
+  it("records the same reads for a nested path read once or twice", () => {
+    const input = {
+      blocks: { tasks: { tables: { items: "work_items" }, on: [1, 2] } },
+      other: { kept: true },
+    };
+
+    const read = (view: Input, times: number): void => {
+      for (let time = 0; time < times; time += 1) {
+        const blocks = view["blocks"] as Input;
+        const tasks = blocks["tasks"] as Input;
+        Object.keys(tasks["tables"] as Input);
+        Object.is((tasks["tables"] as Input)["items"], undefined);
+        Object.is((tasks["on"] as unknown[]).length, undefined);
+        Object.is("missing" in tasks, undefined);
+      }
+    };
+
+    const sorted = (tracker: ReturnType<typeof track>) =>
+      tracker
+        .reads()
+        .map((each) => `${each.kind} ${each.path.join(".")} ${each.seen}`)
+        .toSorted();
+
+    const once = sorted(
+      track(input, (view) => {
+        read(view, 1);
+      }),
+    );
+
+    expect(once).toEqual(
+      [
+        "type  object",
+        "type blocks object",
+        "type blocks.tasks object",
+        "type blocks.tasks.tables object",
+        'keys blocks.tasks.tables ["items"]',
+        'value blocks.tasks.tables.items "work_items"',
+        "type blocks.tasks.on array",
+        "value blocks.tasks.on.length 2",
+        "has blocks.tasks.missing 0",
+      ].toSorted(),
+    );
+    expect(
+      sorted(
+        track(input, (view) => {
+          read(view, 2);
+        }),
+      ),
+    ).toEqual(once);
+  });
+
+  it("hands out one proxy per path, and another in another tracker", () => {
+    const input = { blocks: { tasks: { tables: {} } }, list: [{ a: 1 }] };
+    const tracker = createReadTracker();
+    const view = tracker.wrap("layout", input);
+
+    expect(view.blocks).toBe(view.blocks);
+    expect(view.blocks.tasks.tables).toBe(view.blocks.tasks.tables);
+    expect(view.list[0]).toBe(view.list[0]);
+    expect(tracker.wrap("layout", input)).toBe(view);
+
+    const other = createReadTracker().wrap("layout", input);
+
+    expect(other.blocks).not.toBe(view.blocks);
+    expect(other.blocks).toEqual(view.blocks);
+  });
+
   it("passes symbol keys and inherited members through without recording them", () => {
     const tracker = createReadTracker();
     const list = tracker.wrap("layout", [1, 2]);

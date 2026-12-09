@@ -122,6 +122,7 @@ describe.skipIf(!live)("calendar block in Postgres", () => {
   });
 
   it("refuses a viewer and an invalid event", async () => {
+    // A viewer can't read calendars, so the calendar answers as missing.
     await session.as(viewer);
 
     const refused = await calendar.upsert({
@@ -134,7 +135,7 @@ describe.skipIf(!live)("calendar block in Postgres", () => {
     });
 
     expect(refused.ok ? undefined : refused.error.hint).toBe(
-      "CALENDAR_FORBIDDEN",
+      "CALENDAR_NOT_FOUND",
     );
     await session.as(member);
 

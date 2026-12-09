@@ -1,10 +1,9 @@
 import type { Invoice, Line } from "../blocks/invoices/invoices.ts";
-import type { Money } from "../commerce/money.ts";
 import type { Child } from "../core/xml.ts";
 import type { EInvoiceDocument } from "./channel.ts";
 import type { EInvoiceParty } from "./party.ts";
 
-import { allocateMoney, money, toDecimal } from "../commerce/money.ts";
+import { money, toDecimal } from "../commerce/money.ts";
 import { roundDiv } from "../core/round-div.ts";
 import { el } from "../core/xml.ts";
 
@@ -70,7 +69,7 @@ export type UblSource = Pick<
   | "termsDays"
   | "pricesIncludeTax"
 > &
-  Partial<Pick<Invoice, "note">>;
+  Partial<Pick<Invoice, "note" | "charges" | "chargedTotal">>;
 
 export interface UblOptions {
   readonly seller: EInvoiceParty;
@@ -148,13 +147,25 @@ interface Counted {
   readonly list: bigint;
   readonly discount: bigint;
   readonly net: bigint;
+  /** The line's tax, rounded on its own, as the invoices block counts it. */
+  readonly tax: bigint;
+}
+
+/** Lines of one tax code, category and rate, as the invoices block groups them. */
+interface Share {
+  readonly code: string | undefined;
+  readonly category: TaxCategoryCode;
+  readonly rateBps: number;
+  readonly net: bigint;
+  readonly tax: bigint;
 }
 
 interface Group {
   readonly category: TaxCategoryCode;
   readonly rateBps: number;
   readonly net: bigint;
-  allowance: bigint;
+  readonly allowance: bigint;
+  readonly tax: bigint;
 }
 
 function categoryOf(line: Line, options: UblOptions): TaxCategoryCode {
@@ -186,46 +197,116 @@ function countLine(line: Line, options: UblOptions): Counted {
     );
   }
 
-  return { line, category, list, discount, net: list - discount };
+  const net = list - discount;
+
+  return {
+    line,
+    category,
+    list,
+    discount,
+    net,
+    tax: roundDiv(net * BigInt(line.taxRateBps), 10_000n),
+  };
 }
 
-function groupsOf(lines: readonly Counted[]): Group[] {
-  const groups = new Map<string, Group>();
+/** The lines summed per tax code, category and rate, in the block's order. */
+function sharesOf(lines: readonly Counted[]): Share[] {
+  const shares = new Map<string, Share>();
 
   for (const counted of lines) {
-    const key = `${counted.category}:${counted.line.taxRateBps}`;
-    const found = groups.get(key);
+    const code = counted.line.taxCode;
+    const key = `${counted.line.taxRateBps}:${code ?? ""}:${code === undefined}:${counted.category}`;
+    const found = shares.get(key);
 
-    groups.set(key, {
+    shares.set(key, {
+      code,
       category: counted.category,
       rateBps: counted.line.taxRateBps,
       net: (found?.net ?? 0n) + counted.net,
-      allowance: 0n,
+      tax: (found?.tax ?? 0n) + counted.tax,
+    });
+  }
+
+  const order = (a: Share, b: Share): number => {
+    if (a.rateBps !== b.rateBps) {
+      return a.rateBps - b.rateBps;
+    }
+
+    if (a.code !== b.code) {
+      if (a.code === undefined || b.code === undefined) {
+        return a.code === undefined ? -1 : 1;
+      }
+
+      return a.code < b.code ? -1 : 1;
+    }
+
+    if (a.category === b.category) {
+      return 0;
+    }
+
+    return a.category < b.category ? -1 : 1;
+  };
+
+  return [...shares.values()].toSorted(order);
+}
+
+/**
+ * The VAT groups, with the discount on the whole invoice spread over them as
+ * the invoices block spreads it: in proportion to their net, each share rounded
+ * on the running sum so the shares add up to the discount, and each group's tax
+ * less the tax on its share.
+ */
+function groupsOf(lines: readonly Counted[], discount: bigint): Group[] {
+  const total = lines.reduce((sum, line) => sum + line.net, 0n);
+
+  const keyOf = (category: TaxCategoryCode, rateBps: number): string =>
+    `${category}:${rateBps}`;
+
+  const groups = new Map<string, Group>();
+  let before = 0n;
+
+  // The groups keep the order in which the lines first name them.
+  for (const { category, line } of lines) {
+    const key = keyOf(category, line.taxRateBps);
+
+    if (!groups.has(key)) {
+      groups.set(key, {
+        category,
+        rateBps: line.taxRateBps,
+        net: 0n,
+        allowance: 0n,
+        tax: 0n,
+      });
+    }
+  }
+
+  for (const share of sharesOf(lines)) {
+    let allowance = 0n;
+
+    if (total > 0n && discount > 0n) {
+      const through = before + share.net;
+      allowance =
+        roundDiv(discount * through, total) -
+        roundDiv(discount * before, total);
+      before = through;
+    }
+
+    const key = keyOf(share.category, share.rateBps);
+    const found = groups.get(key);
+
+    groups.set(key, {
+      category: share.category,
+      rateBps: share.rateBps,
+      net: (found?.net ?? 0n) + share.net,
+      allowance: (found?.allowance ?? 0n) + allowance,
+      tax:
+        (found?.tax ?? 0n) +
+        share.tax -
+        roundDiv(allowance * BigInt(share.rateBps), 10_000n),
     });
   }
 
   return [...groups.values()];
-}
-
-/** Spreads the discount on the whole invoice over the VAT groups by net. */
-function spreadDiscount(groups: Group[], discount: Money): void {
-  if (discount.amount <= 0n || groups.length === 0) {
-    return;
-  }
-
-  const weights = groups.map((group) => (group.net > 0n ? group.net : 0n));
-
-  if (weights.every((weight) => weight === 0n)) {
-    return;
-  }
-
-  for (const [index, part] of allocateMoney(discount, weights).entries()) {
-    const group = groups[index];
-
-    if (group !== undefined) {
-      group.allowance = part.amount;
-    }
-  }
 }
 
 function party(value: EInvoiceParty): string {
@@ -271,10 +352,14 @@ function party(value: EInvoiceParty): string {
  * 16931 and Peppol BIS Billing 3.0. Validate it with the official Peppol
  * Schematron before you send it; better-supabase bundles no validator.
  *
- * Totals follow from the lines: VAT counts once per category and rate, and a
- * cent the invoice's own rounding differs by goes into the rounding amount, so
- * the payable amount is the invoice's total. Charges added after issue, such as
- * reminder fees, are not part of the document.
+ * Totals follow from the lines the way the invoices block counts them: each
+ * line's tax rounds on its own and the VAT breakdown sums it per category and
+ * rate, which EN 16931 allows within one unit of the rate times the taxable
+ * amount (BR-CO-17), so the document states the invoice's own subtotal and tax
+ * to the cent. A total that differs from them by a few cents goes into the
+ * rounding amount (BT-114). It throws when the prices include tax, when the
+ * stored totals don't follow from the lines, and when the invoice has charges
+ * added after issue, such as reminder fees.
  */
 export function toUbl(
   invoice: UblSource,
@@ -295,6 +380,17 @@ export function toUbl(
     );
   }
 
+  const charged =
+    (invoice.chargedTotal !== undefined &&
+      invoice.chargedTotal.amount !== 0n) ||
+    (invoice.charges ?? []).some((charge) => charge.amount.amount !== 0n);
+
+  if (charged) {
+    throw new TypeError(
+      "toUbl: this invoice has charges added after issue, which its document can't state; bill them on an invoice of their own, or leave out charges and chargedTotal to write the invoice as issued",
+    );
+  }
+
   const credit = invoice.kind === "credit_note";
   const root = credit ? "CreditNote" : "Invoice";
   const currency = invoice.currency;
@@ -304,28 +400,22 @@ export function toUbl(
     el(name, amount(value), { currencyID: currency });
 
   const counted = invoice.lines.map((line) => countLine(line, options));
-  const groups = groupsOf(counted);
   const lineTotal = counted.reduce((sum, line) => sum + line.net, 0n);
 
   const lineDiscounts = counted.reduce((sum, line) => sum + line.discount, 0n);
 
   const documentDiscount = invoice.totals.discountTotal.amount - lineDiscounts;
-  spreadDiscount(groups, money(documentDiscount, currency));
+  const groups = groupsOf(counted, documentDiscount);
 
   const allowanceTotal = groups.reduce(
     (sum, group) => sum + group.allowance,
     0n,
   );
 
-  const taxed = groups.map((group) => {
-    const taxable = group.net - group.allowance;
-
-    return {
-      ...group,
-      taxable,
-      tax: roundDiv(taxable * BigInt(group.rateBps), 10_000n),
-    };
-  });
+  const taxed = groups.map((group) => ({
+    ...group,
+    taxable: group.net - group.allowance,
+  }));
 
   const taxTotal = taxed.reduce((sum, group) => sum + group.tax, 0n);
   const exclusive = lineTotal - allowanceTotal;
@@ -333,10 +423,19 @@ export function toUbl(
   const payable = invoice.totals.total.amount;
   const rounding = payable - inclusive;
 
+  const differs = (name: string, stored: bigint, counted: bigint): void => {
+    if (stored !== counted) {
+      throw new TypeError(
+        `toUbl: the invoice's ${name} ${amount(stored)} doesn't follow from its lines (${amount(counted)})`,
+      );
+    }
+  };
+
+  differs("subtotal", invoice.totals.subtotal.amount, exclusive);
+  differs("tax", invoice.totals.taxTotal.amount, taxTotal);
+
   if ((rounding < 0n ? -rounding : rounding) > BigInt(groups.length + 1)) {
-    throw new TypeError(
-      `toUbl: the invoice's total ${amount(payable)} doesn't follow from its lines (${amount(inclusive)})`,
-    );
+    differs("total", payable, inclusive);
   }
 
   const exemption = (category: TaxCategoryCode) =>

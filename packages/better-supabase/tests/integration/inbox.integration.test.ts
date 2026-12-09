@@ -567,6 +567,7 @@ describe.skipIf(!live)("inbox module", () => {
         .snooze({ conversationId: opened.id, until: later })
         .orThrow();
 
+      // A viewer can't read the inbox, so the conversation answers as missing.
       await s.asRole(viewer);
 
       const denied = await inbox.messages.schedule({
@@ -575,7 +576,7 @@ describe.skipIf(!live)("inbox module", () => {
         at: later,
       });
 
-      expect(denied.ok ? undefined : denied.error.kind).toBe("forbidden");
+      expect(denied.ok ? undefined : denied.error.kind).toBe("not_found");
       expect(await inbox.messages.scheduled().orThrow()).toEqual([]);
 
       const jobs = await claim(s, "inbox_schedule");

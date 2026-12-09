@@ -77,9 +77,7 @@ A membership has one role by default. Turn on `roles.many` to let a member
 hold several, for example `admin` and `billing`:
 
 ```ts
-blocks: {
-  memberships: { options: { roles: { many: true } } },
-},
+blocks: [{ block: "memberships", options: { roles: { many: true } } }],
 ```
 
 The block then adds `better_supabase.membership_roles`, one row per

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_180_advisories.sql
 -- better-supabase module: advisories
 -- @bsb-block advisories@1 managed
--- @bsb-hash sha256:c0067d38dbf4b68198d3d92086916e796f6d7256938055fc344db22f38bddc97
+-- @bsb-hash sha256:cdd64f5f3db337a8b16f9c15eae82fef0e5bcbf6cb0faf39f3830f7af5609929
 -- Security advisories for a software vendor: products and versions with CycloneDX components, vulnerabilities enriched from OSV, EPSS and the CISA KEV catalog on a schedule, OpenVEX statements per version, and CSAF 2.0 advisories with a /.well-known/csaf handler, linked to incidents and risks through relations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1352,7 +1352,7 @@ begin
       from "better_supabase"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
       limit v_total_cap + 1
     )
@@ -1369,7 +1369,7 @@ begin
       select 1 from "better_supabase"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1395,7 +1395,7 @@ begin
       select * from "better_supabase"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (y."vuln_id", y."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by y."vuln_id" asc, y."id" asc
@@ -1416,7 +1416,7 @@ begin
       select * from "better_supabase"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (y."vuln_id" <= (v_after ->> 0)::text and ((y."vuln_id" < (v_after ->> 0)::text) or (y."vuln_id" = (v_after ->> 0)::text and y."id" > (v_after ->> 1)::uuid))))
       order by y."vuln_id" desc, y."id" asc
@@ -1437,7 +1437,7 @@ begin
       select * from "better_supabase"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (y."vuln_id", y."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by y."vuln_id" asc, y."id" asc
@@ -1458,7 +1458,7 @@ begin
       select * from "better_supabase"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (y."vuln_id" <= (v_after ->> 0)::text and ((y."vuln_id" < (v_after ->> 0)::text) or (y."vuln_id" = (v_after ->> 0)::text and y."id" > (v_after ->> 1)::uuid))))
       order by y."vuln_id" desc, y."id" asc
@@ -1479,7 +1479,7 @@ begin
       select * from "better_supabase"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (coalesce(y."cvss_score", -1), y."id") > ((v_after ->> 0)::numeric, (v_after ->> 1)::uuid))
       order by coalesce(y."cvss_score", -1) asc, y."id" asc
@@ -1500,7 +1500,7 @@ begin
       select * from "better_supabase"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (coalesce(y."cvss_score", -1) <= (v_after ->> 0)::numeric and ((coalesce(y."cvss_score", -1) < (v_after ->> 0)::numeric) or (coalesce(y."cvss_score", -1) = (v_after ->> 0)::numeric and y."id" > (v_after ->> 1)::uuid))))
       order by coalesce(y."cvss_score", -1) desc, y."id" asc
@@ -1521,7 +1521,7 @@ begin
       select * from "better_supabase"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (coalesce(y."epss_score", -1), y."id") > ((v_after ->> 0)::numeric, (v_after ->> 1)::uuid))
       order by coalesce(y."epss_score", -1) asc, y."id" asc
@@ -1542,7 +1542,7 @@ begin
       select * from "better_supabase"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (coalesce(y."epss_score", -1) <= (v_after ->> 0)::numeric and ((coalesce(y."epss_score", -1) < (v_after ->> 0)::numeric) or (coalesce(y."epss_score", -1) = (v_after ->> 0)::numeric and y."id" > (v_after ->> 1)::uuid))))
       order by coalesce(y."epss_score", -1) desc, y."id" asc
@@ -1558,7 +1558,7 @@ begin
       select 1 from "better_supabase"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1704,7 +1704,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_180_advisories.sql
 -- better-supabase module: advisories
 -- @bsb-block advisories@1 managed
--- @bsb-hash sha256:5d4c657148b4f435ba5946c480fa2b9b8fadef4edbeacbaad76a92bb096147d8
+-- @bsb-hash sha256:e65f8c9c7a4f2cbea872643369794bbbf9db85de55352e24f910913c9abd5bd3
 -- Security advisories for a software vendor: products and versions with CycloneDX components, vulnerabilities enriched from OSV, EPSS and the CISA KEV catalog on a schedule, OpenVEX statements per version, and CSAF 2.0 advisories with a /.well-known/csaf handler, linked to incidents and risks through relations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3155,7 +3155,7 @@ begin
       from "better_supabase"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
       limit v_total_cap + 1
     )
@@ -3172,7 +3172,7 @@ begin
       select 1 from "better_supabase"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -3198,7 +3198,7 @@ begin
       select * from "better_supabase"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (y."vuln_id", y."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by y."vuln_id" asc, y."id" asc
@@ -3219,7 +3219,7 @@ begin
       select * from "better_supabase"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (y."vuln_id" <= (v_after ->> 0)::text and ((y."vuln_id" < (v_after ->> 0)::text) or (y."vuln_id" = (v_after ->> 0)::text and y."id" > (v_after ->> 1)::uuid))))
       order by y."vuln_id" desc, y."id" asc
@@ -3240,7 +3240,7 @@ begin
       select * from "better_supabase"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (y."vuln_id", y."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by y."vuln_id" asc, y."id" asc
@@ -3261,7 +3261,7 @@ begin
       select * from "better_supabase"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (y."vuln_id" <= (v_after ->> 0)::text and ((y."vuln_id" < (v_after ->> 0)::text) or (y."vuln_id" = (v_after ->> 0)::text and y."id" > (v_after ->> 1)::uuid))))
       order by y."vuln_id" desc, y."id" asc
@@ -3282,7 +3282,7 @@ begin
       select * from "better_supabase"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (coalesce(y."cvss_score", -1), y."id") > ((v_after ->> 0)::numeric, (v_after ->> 1)::uuid))
       order by coalesce(y."cvss_score", -1) asc, y."id" asc
@@ -3303,7 +3303,7 @@ begin
       select * from "better_supabase"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (coalesce(y."cvss_score", -1) <= (v_after ->> 0)::numeric and ((coalesce(y."cvss_score", -1) < (v_after ->> 0)::numeric) or (coalesce(y."cvss_score", -1) = (v_after ->> 0)::numeric and y."id" > (v_after ->> 1)::uuid))))
       order by coalesce(y."cvss_score", -1) desc, y."id" asc
@@ -3324,7 +3324,7 @@ begin
       select * from "better_supabase"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (coalesce(y."epss_score", -1), y."id") > ((v_after ->> 0)::numeric, (v_after ->> 1)::uuid))
       order by coalesce(y."epss_score", -1) asc, y."id" asc
@@ -3345,7 +3345,7 @@ begin
       select * from "better_supabase"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (coalesce(y."epss_score", -1) <= (v_after ->> 0)::numeric and ((coalesce(y."epss_score", -1) < (v_after ->> 0)::numeric) or (coalesce(y."epss_score", -1) = (v_after ->> 0)::numeric and y."id" > (v_after ->> 1)::uuid))))
       order by coalesce(y."epss_score", -1) desc, y."id" asc
@@ -3361,7 +3361,7 @@ begin
       select 1 from "better_supabase"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -3516,7 +3516,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_180_advisories.sql
 -- better-supabase module: advisories
 -- @bsb-block advisories@1 managed
--- @bsb-hash sha256:1854f0decf00a04509ca65e94b89c9d117569836cd3f6db6412ba57dbdd12a88
+-- @bsb-hash sha256:64d9d25644639dee36a110b37c9fad51976071b998298cfeb0a27fa99a17b3c8
 -- Security advisories for a software vendor: products and versions with CycloneDX components, vulnerabilities enriched from OSV, EPSS and the CISA KEV catalog on a schedule, OpenVEX statements per version, and CSAF 2.0 advisories with a /.well-known/csaf handler, linked to incidents and risks through relations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4872,7 +4872,7 @@ begin
       from "app_private"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
       limit v_total_cap + 1
     )
@@ -4889,7 +4889,7 @@ begin
       select 1 from "app_private"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -4915,7 +4915,7 @@ begin
       select * from "app_private"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (y."vuln_id", y."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by y."vuln_id" asc, y."id" asc
@@ -4936,7 +4936,7 @@ begin
       select * from "app_private"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (y."vuln_id" <= (v_after ->> 0)::text and ((y."vuln_id" < (v_after ->> 0)::text) or (y."vuln_id" = (v_after ->> 0)::text and y."id" > (v_after ->> 1)::uuid))))
       order by y."vuln_id" desc, y."id" asc
@@ -4957,7 +4957,7 @@ begin
       select * from "app_private"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (y."vuln_id", y."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by y."vuln_id" asc, y."id" asc
@@ -4978,7 +4978,7 @@ begin
       select * from "app_private"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (y."vuln_id" <= (v_after ->> 0)::text and ((y."vuln_id" < (v_after ->> 0)::text) or (y."vuln_id" = (v_after ->> 0)::text and y."id" > (v_after ->> 1)::uuid))))
       order by y."vuln_id" desc, y."id" asc
@@ -4999,7 +4999,7 @@ begin
       select * from "app_private"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (coalesce(y."cvss_score", -1), y."id") > ((v_after ->> 0)::numeric, (v_after ->> 1)::uuid))
       order by coalesce(y."cvss_score", -1) asc, y."id" asc
@@ -5020,7 +5020,7 @@ begin
       select * from "app_private"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (coalesce(y."cvss_score", -1) <= (v_after ->> 0)::numeric and ((coalesce(y."cvss_score", -1) < (v_after ->> 0)::numeric) or (coalesce(y."cvss_score", -1) = (v_after ->> 0)::numeric and y."id" > (v_after ->> 1)::uuid))))
       order by coalesce(y."cvss_score", -1) desc, y."id" asc
@@ -5041,7 +5041,7 @@ begin
       select * from "app_private"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (coalesce(y."epss_score", -1), y."id") > ((v_after ->> 0)::numeric, (v_after ->> 1)::uuid))
       order by coalesce(y."epss_score", -1) asc, y."id" asc
@@ -5062,7 +5062,7 @@ begin
       select * from "app_private"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (coalesce(y."epss_score", -1) <= (v_after ->> 0)::numeric and ((coalesce(y."epss_score", -1) < (v_after ->> 0)::numeric) or (coalesce(y."epss_score", -1) = (v_after ->> 0)::numeric and y."id" > (v_after ->> 1)::uuid))))
       order by coalesce(y."epss_score", -1) desc, y."id" asc
@@ -5078,7 +5078,7 @@ begin
       select 1 from "app_private"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -5224,7 +5224,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_180_advisories.sql
 -- better-supabase module: advisories
 -- @bsb-block advisories@1 managed
--- @bsb-hash sha256:3e0696c0e7baf3b6b4e04b8e550a46bcc6390a4e8d3846660c56621152c8d6ed
+-- @bsb-hash sha256:89a1b52ae1723f2d0f3149c5986a662367a72d6c46885e377b00611e2ab3b272
 -- Security advisories for a software vendor: products and versions with CycloneDX components, vulnerabilities enriched from OSV, EPSS and the CISA KEV catalog on a schedule, OpenVEX statements per version, and CSAF 2.0 advisories with a /.well-known/csaf handler, linked to incidents and risks through relations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6575,7 +6575,7 @@ begin
       from "better_supabase"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
       limit v_total_cap + 1
     )
@@ -6592,7 +6592,7 @@ begin
       select 1 from "better_supabase"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -6618,7 +6618,7 @@ begin
       select * from "better_supabase"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (y."vuln_id", y."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by y."vuln_id" asc, y."id" asc
@@ -6639,7 +6639,7 @@ begin
       select * from "better_supabase"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (y."vuln_id" <= (v_after ->> 0)::text and ((y."vuln_id" < (v_after ->> 0)::text) or (y."vuln_id" = (v_after ->> 0)::text and y."id" > (v_after ->> 1)::uuid))))
       order by y."vuln_id" desc, y."id" asc
@@ -6660,7 +6660,7 @@ begin
       select * from "better_supabase"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (y."vuln_id", y."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by y."vuln_id" asc, y."id" asc
@@ -6681,7 +6681,7 @@ begin
       select * from "better_supabase"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (y."vuln_id" <= (v_after ->> 0)::text and ((y."vuln_id" < (v_after ->> 0)::text) or (y."vuln_id" = (v_after ->> 0)::text and y."id" > (v_after ->> 1)::uuid))))
       order by y."vuln_id" desc, y."id" asc
@@ -6702,7 +6702,7 @@ begin
       select * from "better_supabase"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (coalesce(y."cvss_score", -1), y."id") > ((v_after ->> 0)::numeric, (v_after ->> 1)::uuid))
       order by coalesce(y."cvss_score", -1) asc, y."id" asc
@@ -6723,7 +6723,7 @@ begin
       select * from "better_supabase"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (coalesce(y."cvss_score", -1) <= (v_after ->> 0)::numeric and ((coalesce(y."cvss_score", -1) < (v_after ->> 0)::numeric) or (coalesce(y."cvss_score", -1) = (v_after ->> 0)::numeric and y."id" > (v_after ->> 1)::uuid))))
       order by coalesce(y."cvss_score", -1) desc, y."id" asc
@@ -6744,7 +6744,7 @@ begin
       select * from "better_supabase"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (coalesce(y."epss_score", -1), y."id") > ((v_after ->> 0)::numeric, (v_after ->> 1)::uuid))
       order by coalesce(y."epss_score", -1) asc, y."id" asc
@@ -6765,7 +6765,7 @@ begin
       select * from "better_supabase"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (coalesce(y."epss_score", -1) <= (v_after ->> 0)::numeric and ((coalesce(y."epss_score", -1) < (v_after ->> 0)::numeric) or (coalesce(y."epss_score", -1) = (v_after ->> 0)::numeric and y."id" > (v_after ->> 1)::uuid))))
       order by coalesce(y."epss_score", -1) desc, y."id" asc
@@ -6781,7 +6781,7 @@ begin
       select 1 from "better_supabase"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -7122,7 +7122,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_180_advisories.sql
 -- better-supabase module: advisories
 -- @bsb-block advisories@1 managed
--- @bsb-hash sha256:07db7a5004592686cc9ef89dd04f2f53f7715ce94648acfa7ac796ec9b372d2b
+-- @bsb-hash sha256:75ef46f110218224732db1252e20956438777cd84c0fdb3364df83ac2965bbbc
 -- Security advisories for a software vendor: products and versions with CycloneDX components, vulnerabilities enriched from OSV, EPSS and the CISA KEV catalog on a schedule, OpenVEX statements per version, and CSAF 2.0 advisories with a /.well-known/csaf handler, linked to incidents and risks through relations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8450,7 +8450,7 @@ begin
       from "better_supabase"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
       limit v_total_cap + 1
     )
@@ -8467,7 +8467,7 @@ begin
       select 1 from "better_supabase"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -8493,7 +8493,7 @@ begin
       select * from "better_supabase"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (y."vuln_id", y."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by y."vuln_id" asc, y."id" asc
@@ -8514,7 +8514,7 @@ begin
       select * from "better_supabase"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (y."vuln_id" <= (v_after ->> 0)::text and ((y."vuln_id" < (v_after ->> 0)::text) or (y."vuln_id" = (v_after ->> 0)::text and y."id" > (v_after ->> 1)::uuid))))
       order by y."vuln_id" desc, y."id" asc
@@ -8535,7 +8535,7 @@ begin
       select * from "better_supabase"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (y."vuln_id", y."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by y."vuln_id" asc, y."id" asc
@@ -8556,7 +8556,7 @@ begin
       select * from "better_supabase"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (y."vuln_id" <= (v_after ->> 0)::text and ((y."vuln_id" < (v_after ->> 0)::text) or (y."vuln_id" = (v_after ->> 0)::text and y."id" > (v_after ->> 1)::uuid))))
       order by y."vuln_id" desc, y."id" asc
@@ -8577,7 +8577,7 @@ begin
       select * from "better_supabase"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (coalesce(y."cvss_score", -1), y."id") > ((v_after ->> 0)::numeric, (v_after ->> 1)::uuid))
       order by coalesce(y."cvss_score", -1) asc, y."id" asc
@@ -8598,7 +8598,7 @@ begin
       select * from "better_supabase"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (coalesce(y."cvss_score", -1) <= (v_after ->> 0)::numeric and ((coalesce(y."cvss_score", -1) < (v_after ->> 0)::numeric) or (coalesce(y."cvss_score", -1) = (v_after ->> 0)::numeric and y."id" > (v_after ->> 1)::uuid))))
       order by coalesce(y."cvss_score", -1) desc, y."id" asc
@@ -8619,7 +8619,7 @@ begin
       select * from "better_supabase"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (coalesce(y."epss_score", -1), y."id") > ((v_after ->> 0)::numeric, (v_after ->> 1)::uuid))
       order by coalesce(y."epss_score", -1) asc, y."id" asc
@@ -8640,7 +8640,7 @@ begin
       select * from "better_supabase"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (coalesce(y."epss_score", -1) <= (v_after ->> 0)::numeric and ((coalesce(y."epss_score", -1) < (v_after ->> 0)::numeric) or (coalesce(y."epss_score", -1) = (v_after ->> 0)::numeric and y."id" > (v_after ->> 1)::uuid))))
       order by coalesce(y."epss_score", -1) desc, y."id" asc
@@ -8656,7 +8656,7 @@ begin
       select 1 from "better_supabase"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -8802,7 +8802,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_180_advisories.sql
 -- better-supabase module: advisories
 -- @bsb-block advisories@1 managed
--- @bsb-hash sha256:003983a1c5ef3449ed32b42375b68bc4e9b36ab0fedd28220e9e7987d52af76e
+-- @bsb-hash sha256:30c606a0543c12dbd0d4e57f61ba5bc10eb01bc03334caf37bc4defc34f3768e
 -- Security advisories for a software vendor: products and versions with CycloneDX components, vulnerabilities enriched from OSV, EPSS and the CISA KEV catalog on a schedule, OpenVEX statements per version, and CSAF 2.0 advisories with a /.well-known/csaf handler, linked to incidents and risks through relations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10153,7 +10153,7 @@ begin
       from "better_supabase"."vulnerabilities" y
       where y."org_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
       limit v_total_cap + 1
     )
@@ -10170,7 +10170,7 @@ begin
       select 1 from "better_supabase"."vulnerabilities" y
       where y."org_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -10196,7 +10196,7 @@ begin
       select * from "better_supabase"."vulnerabilities" y
       where y."org_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (y."vuln_id", y."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by y."vuln_id" asc, y."id" asc
@@ -10217,7 +10217,7 @@ begin
       select * from "better_supabase"."vulnerabilities" y
       where y."org_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (y."vuln_id" <= (v_after ->> 0)::text and ((y."vuln_id" < (v_after ->> 0)::text) or (y."vuln_id" = (v_after ->> 0)::text and y."id" > (v_after ->> 1)::uuid))))
       order by y."vuln_id" desc, y."id" asc
@@ -10238,7 +10238,7 @@ begin
       select * from "better_supabase"."vulnerabilities" y
       where y."org_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (y."vuln_id", y."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by y."vuln_id" asc, y."id" asc
@@ -10259,7 +10259,7 @@ begin
       select * from "better_supabase"."vulnerabilities" y
       where y."org_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (y."vuln_id" <= (v_after ->> 0)::text and ((y."vuln_id" < (v_after ->> 0)::text) or (y."vuln_id" = (v_after ->> 0)::text and y."id" > (v_after ->> 1)::uuid))))
       order by y."vuln_id" desc, y."id" asc
@@ -10280,7 +10280,7 @@ begin
       select * from "better_supabase"."vulnerabilities" y
       where y."org_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (coalesce(y."cvss_score", -1), y."id") > ((v_after ->> 0)::numeric, (v_after ->> 1)::uuid))
       order by coalesce(y."cvss_score", -1) asc, y."id" asc
@@ -10301,7 +10301,7 @@ begin
       select * from "better_supabase"."vulnerabilities" y
       where y."org_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (coalesce(y."cvss_score", -1) <= (v_after ->> 0)::numeric and ((coalesce(y."cvss_score", -1) < (v_after ->> 0)::numeric) or (coalesce(y."cvss_score", -1) = (v_after ->> 0)::numeric and y."id" > (v_after ->> 1)::uuid))))
       order by coalesce(y."cvss_score", -1) desc, y."id" asc
@@ -10322,7 +10322,7 @@ begin
       select * from "better_supabase"."vulnerabilities" y
       where y."org_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (coalesce(y."epss_score", -1), y."id") > ((v_after ->> 0)::numeric, (v_after ->> 1)::uuid))
       order by coalesce(y."epss_score", -1) asc, y."id" asc
@@ -10343,7 +10343,7 @@ begin
       select * from "better_supabase"."vulnerabilities" y
       where y."org_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (coalesce(y."epss_score", -1) <= (v_after ->> 0)::numeric and ((coalesce(y."epss_score", -1) < (v_after ->> 0)::numeric) or (coalesce(y."epss_score", -1) = (v_after ->> 0)::numeric and y."id" > (v_after ->> 1)::uuid))))
       order by coalesce(y."epss_score", -1) desc, y."id" asc
@@ -10359,7 +10359,7 @@ begin
       select 1 from "better_supabase"."vulnerabilities" y
       where y."org_id" = page_vulnerabilities.tenant
         and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not coalesce(nullif(coalesce(v_filters #>> '{kev,0}', v_filters ->> 'kev'), '') = 'true', false) or y."kev")
+        and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
       limit v_total_cap + 1
     ) c;

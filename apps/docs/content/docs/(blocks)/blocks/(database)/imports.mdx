@@ -404,14 +404,15 @@ itself still gets `null`, so a user can never turn the mode on.
 Two options decide what the mode does:
 
 ```ts
-blocks: {
-  imports: {
+blocks: [
+  {
+    block: "imports",
     options: {
       events: { default: "skip", "customer.imported": "tag" },
       audit: "summary",
     },
   },
-}
+],
 ```
 
 `events` maps an outbox event type (or `default`) to `skip`, `tag` or `emit`.
@@ -608,7 +609,7 @@ await db.$rpc("enqueue_import_chunks", {
 await runImportWorker({ imports, queue, concurrency: 4, signal });
 ```
 
-`chunks.process` claims the chunk, writes it with `upsertBatch` and marks it done in one transaction, so a failure leaves it pending, a done chunk answers what it answered, and a chunk another worker holds is skipped (a claim older than five minutes is taken over). `chunks.progress(runId)` returns `{ pending, claimed, done, failed }`. A worker that gives up on a chunk calls `chunks.fail({ runId, entity, chunk, message })`: the chunk is `failed`, `process` answers `{ status: "failed", message }` instead of retrying it, and storing the chunk again makes it pending. A batch that finds conflicts lists the keys of the first 100 in `conflictKeys`, next to the `conflicted` count. `importChunkHandler(imports)` is the job handler for a worker you run yourself. The chunk rows go with the run and with a tenant purge.
+`chunks.process` claims the chunk, writes it with `upsertBatch` and marks it done in one transaction, so a failure leaves it pending, a done chunk answers what it answered, and a chunk another worker holds, or of a run that is no longer running, is skipped (a claim older than five minutes is taken over). A chunk whose earlier wave still has open chunks answers `{ status: "waiting" }`: with the queue block it goes back on the `imports` queue with a 10-second delay, so waiting for a wave spends no queue attempt (without the queue block it fails with `IMPORT_DEPENDENCY_OPEN` as before). `chunks.progress(runId)` returns `{ pending, claimed, done, failed, stagingClosed }`. A worker that gives up on a chunk calls `chunks.fail({ runId, entity, chunk, message })`: the chunk is `failed`, `process` answers `{ status: "failed", message }` instead of retrying it, and storing the chunk again makes it pending. A batch that finds conflicts lists the keys of the first 100 in `conflictKeys`, next to the `conflicted` count. `importChunkHandler(imports)` is the job handler for a worker you run yourself. The chunk rows go with the run and with a tenant purge.
 
 ### The chunk lifecycle
 
@@ -623,15 +624,30 @@ A chunk holds its items only while it can still be written (ADR 1223):
 | `maintenance()`, every hour      | Clears the items of chunks whose run completed, was canceled, or failed longer than `chunks.keepFailedItems` ago (default `7 days`).                       |
 
 Set `chunks.staleAfter` (an interval such as `"30 minutes"`, off by default) and
-the same job also cancels a pending or running run whose heartbeat is older,
-with the outcome `stale`. That covers a worker that died before it could mark
-its chunk failed. `runs.get` reports the chunks as
+the same job also ends a pending or running run whose lease ran out and that
+showed no sign of life for that long: no start, heartbeat, or chunk stored,
+claimed or done. A live heartbeat, or a lease longer than `staleAfter`, keeps
+the run alive, and a pending run that never stored a chunk is ended once its
+start lease ran out. `chunks.onStale` decides how the run ends: `"cancel"` (the
+default) cancels it as `runs.cancel` does, removing a dry run's chunks, issues
+and key map; `"fail"` fails it with `IMPORT_RUN_STALE` in its errors and records
+`import.failed`. Either way the outcome is `stale` and the run gets an
+`IMPORT_RUN_STALE` issue row. That covers a worker that died before it could
+mark its chunk failed.
+
+A run whose chunks come from several writers can mark the end of its staging
+with `chunks.closeStaging(runId)` (`close_import_staging`, service role): from
+then on `chunks.store` refuses new chunks with `IMPORT_STAGING_CLOSED`. With
+`chunks.requireClosedStaging: true`, `runs.finish` refuses a run whose staging
+is still open with `IMPORT_STAGING_OPEN`, so a run cannot finish between two
+chunks of a writer that is still staging. The run JSON reports
+`stagingClosedAt`. `runs.get` reports the chunks as
 `chunks: { pending, claimed, done, failed, bytes }`, where `bytes` is what the
 stored items take. On the local stack the chunks of a done 50,000-item run took
 839,540 bytes before and take none now.
 
 ```ts title="lib/supabase/blocks.ts"
-imports: { options: { chunks: { keepFailedItems: "2 days", staleAfter: "30 minutes" } } },
+imports: { options: { chunks: { keepFailedItems: "2 days", staleAfter: "30 minutes", onStale: "fail", requireClosedStaging: true } } },
 ```
 
 `runs.conflicts({ runId, entity?, after?, limit? })` pages every conflict of a
@@ -647,7 +663,11 @@ the archived one with that code, in one upsert on the location's
 `(tenant, code)` key, so concurrent batches make one location. The code follows
 the rules of `upsert_location`. It works with inventory's own locations table
 only. Like `upsert_location`, it fires no event; the location is created under
-the imports manage key the run already checked, not inventory's.
+the imports manage key the run already checked, not inventory's. Its
+`onUnknown: "default"` and `onAmbiguous: "default"` also send a count with an
+unknown location, or without one among several active locations, there, with
+the item warning `IMPORT_COUNT_LOCATION_DEFAULTED` naming the location the
+count gave.
 
 ## Stored mappings
 
@@ -695,19 +715,32 @@ as for [dry runs across entities](#dry-runs-across-entities).
 
 An API source pulls pages from another system on a schedule. With
 `imports.options.pulls: "cursor"`, the block keeps one `import_pulls` row per
-tenant and source: the cursor, the claim of the worker that pulls, the last
+tenant, source and connection key: the cursor, the claim of the worker that pulls, the last
 success, the last error with a failure count, and when the next pull is due.
 Members with the imports manage permission read the rows; only the service
 role writes them, through these functions:
 
-| Function                                                             | What it does                                                                                                                                                                                                                                       |
-| -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `claim_import_pull(tenant, source, lease?)`                          | Claims the pull for `lease` seconds (1 to 3,600, default 300) and answers `{ claim, cursor, runId, lastSuccessAt, failures }`, or null while a live claim holds it. The first claim creates the row.                                               |
-| `advance_import_pull(tenant, source, claim, cursor, stage?)`         | Moves the cursor and renews the lease. `stage` `{ run, entity, chunk, items }` also stores that chunk, in the same transaction, so the cursor never runs ahead of its page. The run must import the pull's source (`IMPORT_PULL_SOURCE_MISMATCH`). |
-| `complete_import_pull(tenant, source, claim, cursor?, next_due_at?)` | Releases the claim, clears the error and sets when the next pull is due.                                                                                                                                                                           |
-| `fail_import_pull(tenant, source, claim, message, retry_at?)`        | Releases the claim, keeps the last advanced cursor, records the error and counts the failure.                                                                                                                                                      |
-| `due_import_pulls(row_limit?)`                                       | The due pulls that no live claim holds, oldest first, for a scheduler.                                                                                                                                                                             |
-| `import_hashes(tenant, source, entity, keys)`                        | The stored content hash of each known key, as `{ "<key>": "<hash>" }` (keys given as `{ key, scope }` answer `"<scope>\u001f<key>"`), up to 1,000 keys.                                                                                            |
+| Function                                                                         | What it does                                                                                                                                                                                                                                                                                 |
+| -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `claim_import_pull(tenant, source, lease?, key?)`                                | Claims the pull for `lease` seconds (1 to 3,600, default 300) and answers `{ claim, cursor, runId, lastSuccessAt, failures }`, or null while a live claim holds it. The first claim creates the row.                                                                                         |
+| `advance_import_pull(tenant, source, claim, cursor, stage?, key?, run?)`         | Moves the cursor and renews the lease. `stage` `{ run, entity, chunk, items }` also stores that chunk, in the same transaction, so the cursor never runs ahead of its page. `run` records the run the pull feeds when the app stages chunks itself; with a stage it must be the stage's run. |
+| `complete_import_pull(tenant, source, claim, cursor?, next_due_at?, key?, run?)` | Releases the claim, clears the error, sets when the next pull is due and, with `run`, records the run the pull fed.                                                                                                                                                                          |
+| `fail_import_pull(tenant, source, claim, message, retry_at?, key?)`              | Releases the claim, keeps the last advanced cursor, records the error (2,000 characters) and counts the failure.                                                                                                                                                                             |
+| `delete_import_pull(tenant, source, key?)`                                       | Removes the pull of a connection that went away, so a new connection starts without the old cursor. It also removes a pull under a live claim, whose next call then fails with `IMPORT_PULL_NOT_HELD`. Answers whether a pull was removed.                                                   |
+| `due_import_pulls(row_limit?)`                                                   | The due pulls that no live claim holds, oldest first, as `{ organizationId, source, key, nextDueAt, failures }`, for a scheduler.                                                                                                                                                            |
+| `import_hashes(tenant, source, entity, keys)`                                    | The stored content hash of each known key, as `{ "<key>": "<hash>" }` (keys given as `{ key, scope }` answer `"<scope>\u001f<key>"`), up to 1,000 keys.                                                                                                                                      |
+
+`key` names one connection of a source, such as one of two accounts a tenant
+has at the same provider. Each key has its own cursor, claim and due time;
+leave it out (`''`) for a source with one connection, as before. A run given
+as `run` must belong to the pull's tenant, or the call fails with
+`IMPORT_NOT_FOUND` as for a run that does not exist, and must import the
+pull's source (`IMPORT_PULL_SOURCE_MISMATCH`).
+
+With the audit module installed, a failed pull, a pull that completes after a
+failure and a deleted pull each write one audit entry (`import_pull.failed`,
+`import_pull.recovered`, `import_pull.deleted`, category `integration`); a
+cursor, lease or timestamp change writes none.
 
 A wrong or expired claim fails with `IMPORT_PULL_NOT_HELD` (PT409). The row is
 keyed by source text, the same source its runs import, so an app that keys its

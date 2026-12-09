@@ -434,9 +434,8 @@ describe.skipIf(!live)("sequences module in Postgres", () => {
       "SEQUENCE_NOT_FOUND",
     );
     expect((await others.list()).error?.hint).toBe("SEQUENCE_FORBIDDEN");
-    expect((await others.delete(sequence!.id)).error?.hint).toBe(
-      "SEQUENCE_FORBIDDEN",
-    );
+    // Another organization's sequence deletes as one that doesn't exist.
+    expect(await others.delete(sequence!.id).orThrow()).toBe(false);
 
     await session.as(owner);
     expect(await owned.delete(paused.id).orThrow()).toBe(true);

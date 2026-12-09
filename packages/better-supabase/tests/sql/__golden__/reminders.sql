@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_063_reminders.sql
 -- better-supabase module: reminders
 -- @bsb-block reminders@1 managed
--- @bsb-hash sha256:187da9a8ed5b7af6c00207bb730432a37c14c2943f23ddae1038264698881c82
+-- @bsb-hash sha256:d022d201bd5a52f1f8a1f9f6efc5277e874bde8016d0d4cfe2ab910c575bc277
 -- Recurrence rules and reminders. Expansion follows RFC 5545 in TypeScript. Delivery is a job that records reminder.sent once per occurrence.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -358,7 +358,9 @@ $$;
 revoke execute on function "better_supabase"."get_my_reminder"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_my_reminder"(uuid) to authenticated, service_role;
 
--- Removes one of the caller's reminders, with its delivery history.
+-- Removes one of the caller's reminders, with its delivery history. Reminders
+-- have no read policy: like get_my_reminder, a caller sees their own reminder
+-- only while they may manage reminders in its organization.
 create or replace function "better_supabase"."delete_reminder"(reminder uuid)
 returns boolean
 language plpgsql
@@ -379,7 +381,7 @@ begin
     return false;
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'reminders.manage'), false)) then
-    raise exception 'not allowed to manage reminders' using errcode = '42501', hint = 'REMINDER_FORBIDDEN';
+    return false;
   end if;
   delete from "better_supabase"."reminders" r where r."id" = delete_reminder.reminder;
   return true;
@@ -513,7 +515,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_063_reminders.sql
 -- better-supabase module: reminders
 -- @bsb-block reminders@1 managed
--- @bsb-hash sha256:f11e2939e7b7662eac5bf03b72c1288feff0b9c766b76a0dc3d3c02b6a626a0c
+-- @bsb-hash sha256:7c8f87f1811dc7df1d415efe4537cdfaaca45e79bb1bfc5fccd5d32436877b77
 -- Recurrence rules and reminders. Expansion follows RFC 5545 in TypeScript. Delivery is a job that records reminder.sent once per occurrence.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -870,7 +872,9 @@ $$;
 revoke execute on function "better_supabase"."get_my_reminder"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_my_reminder"(uuid) to authenticated, service_role;
 
--- Removes one of the caller's reminders, with its delivery history.
+-- Removes one of the caller's reminders, with its delivery history. Reminders
+-- have no read policy: like get_my_reminder, a caller sees their own reminder
+-- only while they may manage reminders in its organization.
 create or replace function "better_supabase"."delete_reminder"(reminder uuid)
 returns boolean
 language plpgsql
@@ -891,7 +895,7 @@ begin
     return false;
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'reminders.manage'), false)) then
-    raise exception 'not allowed to manage reminders' using errcode = '42501', hint = 'REMINDER_FORBIDDEN';
+    return false;
   end if;
   delete from "better_supabase"."reminders" r where r."id" = delete_reminder.reminder;
   return true;
@@ -1028,7 +1032,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_063_reminders.sql
 -- better-supabase module: reminders
 -- @bsb-block reminders@1 managed
--- @bsb-hash sha256:ee5450dbe107e78b2e8406c6764024fc027119c96cccc9bac2b8651d45b6b21f
+-- @bsb-hash sha256:762b41b1e7a92b770087a95fbe9dd4915999a2a44493ef12d7c1a2ba4fb730ce
 -- Recurrence rules and reminders. Expansion follows RFC 5545 in TypeScript. Delivery is a job that records reminder.sent once per occurrence.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1390,7 +1394,9 @@ $$;
 revoke execute on function "app_private"."get_my_reminder"(uuid) from public, anon;
 grant execute on function "app_private"."get_my_reminder"(uuid) to authenticated, service_role;
 
--- Removes one of the caller's reminders, with its delivery history.
+-- Removes one of the caller's reminders, with its delivery history. Reminders
+-- have no read policy: like get_my_reminder, a caller sees their own reminder
+-- only while they may manage reminders in its organization.
 create or replace function "app_private"."delete_reminder"(reminder uuid)
 returns boolean
 language plpgsql
@@ -1411,7 +1417,7 @@ begin
     return false;
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'reminders.manage'), false)) then
-    raise exception 'not allowed to manage reminders' using errcode = '42501', hint = 'REMINDER_FORBIDDEN';
+    return false;
   end if;
   delete from "app_private"."reminders" r where r."id" = delete_reminder.reminder;
   return true;
@@ -1545,7 +1551,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_063_reminders.sql
 -- better-supabase module: reminders
 -- @bsb-block reminders@1 managed
--- @bsb-hash sha256:75694ca5d373fa36cd94846b7b99e4c9302eb0486a9821316131b10746f003cf
+-- @bsb-hash sha256:0915d2066ef941ecab8963053e1fd440a98b46b4a5abd32e2912a229251d62bc
 -- Recurrence rules and reminders. Expansion follows RFC 5545 in TypeScript. Delivery is a job that records reminder.sent once per occurrence.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1902,7 +1908,9 @@ $$;
 revoke execute on function "better_supabase"."get_my_reminder"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_my_reminder"(uuid) to authenticated, service_role;
 
--- Removes one of the caller's reminders, with its delivery history.
+-- Removes one of the caller's reminders, with its delivery history. Reminders
+-- have no read policy: like get_my_reminder, a caller sees their own reminder
+-- only while they may manage reminders in its organization.
 create or replace function "better_supabase"."delete_reminder"(reminder uuid)
 returns boolean
 language plpgsql
@@ -1923,7 +1931,7 @@ begin
     return false;
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'reminders.manage'), false)) then
-    raise exception 'not allowed to manage reminders' using errcode = '42501', hint = 'REMINDER_FORBIDDEN';
+    return false;
   end if;
   delete from "better_supabase"."reminders" r where r."id" = delete_reminder.reminder;
   return true;
@@ -2138,7 +2146,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_063_reminders.sql
 -- better-supabase module: reminders
 -- @bsb-block reminders@1 managed
--- @bsb-hash sha256:7bd41c8c934d410874aede20348e9889894f5f799ef37ef9ee188b58aff1ff67
+-- @bsb-hash sha256:acda4f05884106e85bf834a79156d07beb2c77597e9bf9b63b11948de6c5de10
 -- Recurrence rules and reminders. Expansion follows RFC 5545 in TypeScript. Delivery is a job that records reminder.sent once per occurrence.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2485,7 +2493,9 @@ $$;
 revoke execute on function "better_supabase"."get_my_reminder"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_my_reminder"(uuid) to authenticated, service_role;
 
--- Removes one of the caller's reminders, with its delivery history.
+-- Removes one of the caller's reminders, with its delivery history. Reminders
+-- have no read policy: like get_my_reminder, a caller sees their own reminder
+-- only while they may manage reminders in its organization.
 create or replace function "better_supabase"."delete_reminder"(reminder uuid)
 returns boolean
 language plpgsql
@@ -2506,7 +2516,7 @@ begin
     return false;
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'reminders.manage'), false)) then
-    raise exception 'not allowed to manage reminders' using errcode = '42501', hint = 'REMINDER_FORBIDDEN';
+    return false;
   end if;
   delete from "better_supabase"."reminders" r where r."id" = delete_reminder.reminder;
   return true;
@@ -2640,7 +2650,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_063_reminders.sql
 -- better-supabase module: reminders
 -- @bsb-block reminders@1 managed
--- @bsb-hash sha256:a68c53b64e3c73290e720c09cffb21d8c7e2fada3da6d6cd552296b2a72c5f51
+-- @bsb-hash sha256:b0dec071e6feed8a7067c3287840ba492490ade6d2f9f2fa495dc68eba22dc54
 -- Recurrence rules and reminders. Expansion follows RFC 5545 in TypeScript. Delivery is a job that records reminder.sent once per occurrence.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2997,7 +3007,9 @@ $$;
 revoke execute on function "better_supabase"."get_my_reminder"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_my_reminder"(uuid) to authenticated, service_role;
 
--- Removes one of the caller's reminders, with its delivery history.
+-- Removes one of the caller's reminders, with its delivery history. Reminders
+-- have no read policy: like get_my_reminder, a caller sees their own reminder
+-- only while they may manage reminders in its organization.
 create or replace function "better_supabase"."delete_reminder"(reminder uuid)
 returns boolean
 language plpgsql
@@ -3018,7 +3030,7 @@ begin
     return false;
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'reminders.manage'), false)) then
-    raise exception 'not allowed to manage reminders' using errcode = '42501', hint = 'REMINDER_FORBIDDEN';
+    return false;
   end if;
   delete from "better_supabase"."reminders" r where r."id" = delete_reminder.reminder;
   return true;

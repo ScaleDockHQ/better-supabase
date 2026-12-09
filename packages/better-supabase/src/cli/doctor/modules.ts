@@ -46,6 +46,7 @@ import { entitlementsModule } from "./authorization.ts";
 import { linksWithoutRelations } from "./block-links.ts";
 import { onUnknownRecordTypes } from "./block-on.ts";
 import { configuredHooks, hookClaims, signatureOf } from "./hooks.ts";
+import { INVOICE_TAX_CODE_RULES } from "./invoice-tax-codes.ts";
 import { literal } from "./live.ts";
 import { isAdminUse, isAuditListCall, isRequireAal2 } from "./module-calls.ts";
 import { unpartitionedTables } from "./partitioned-tables.ts";
@@ -1076,6 +1077,8 @@ export const MODULE_RULES: readonly Rule[] = [
       "A block's `options.partitioned` is on (`audit`, `outbox`, `usage` with `history`, `webhooks` or `notifications`), but its table was created before it: the primary key is `id` alone, so the table isn't partitioned by month and its purge deletes row by row. The tables are `better_supabase.audit_events`, `outbox_events`, `usage_history`, `webhook_deliveries` and `notification_delivery_events`. Postgres can't convert a table in place. Create a partitioned table, copy the rows over and swap the names in a maintenance window, or turn the option off.",
     check: unpartitionedTables,
   },
+  // Invoices that post tax by rate while the tax return sums by tax code.
+  ...INVOICE_TAX_CODE_RULES,
 ];
 
 function subjectTables(context: DoctorContext) {

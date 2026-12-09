@@ -604,6 +604,9 @@ begin
     ${q.agendaMissing}
   end if;
   select * into v_row from ${meetings} x where x.${m("id")} = v_item.${g("meeting")} for update;
+  if not ${q.sees(`v_row.${m("tenant")}`, `v_row.${m("id")}`)} then
+    ${q.agendaMissing}
+  end if;
   if not ${q.runs("v_row")} then
     ${q.forbidden("not allowed to change this agenda")}
   end if;
@@ -730,6 +733,9 @@ begin
     ${q.decisionMissing}
   end if;
   select * into v_row from ${meetings} x where x.${m("id")} = v_decision.${d("meeting")};
+  if not ${q.sees(`v_row.${m("tenant")}`, `v_row.${m("id")}`)} then
+    ${q.decisionMissing}
+  end if;
   if not ${q.runs("v_row")} then
     ${q.forbidden("not allowed to decide for this meeting")}
   end if;
