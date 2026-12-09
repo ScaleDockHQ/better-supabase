@@ -1,11 +1,19 @@
 SET local check_function_bodies = off;
 
+-- matching_rules and run_rules take a trailing old_subject argument with a default; the old overload would make a call ambiguous.
+-- squawk-ignore ban-drop-function
 DROP FUNCTION "api"."matching_rules"(uuid, text, text, jsonb, text);
 
+-- matching_rules and run_rules take a trailing old_subject argument with a default; the old overload would make a call ambiguous.
+-- squawk-ignore ban-drop-function
 DROP FUNCTION "api"."run_rules"(uuid, text, text, text, jsonb, text);
 
+-- matching_rules and run_rules take a trailing old_subject argument with a default; the old overload would make a call ambiguous.
+-- squawk-ignore ban-drop-function
 DROP FUNCTION "better_supabase"."matching_rules"(uuid, text, text, jsonb, text);
 
+-- matching_rules and run_rules take a trailing old_subject argument with a default; the old overload would make a call ambiguous.
+-- squawk-ignore ban-drop-function
 DROP FUNCTION "better_supabase"."run_rules"(uuid, text, text, text, jsonb, text);
 
 CREATE TABLE "better_supabase"."automation_occurrences" (
