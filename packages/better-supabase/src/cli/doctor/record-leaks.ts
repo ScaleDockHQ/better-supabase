@@ -735,10 +735,46 @@ export function recordLeaks(
   return leaks;
 }
 
-const DROP = new RegExp(
-  String.raw`\bdrop\s+function\s+(?:if\s+exists\s+)?(${NAME})(?:\s*\.\s*(${NAME}))?`,
-  "gi",
+const DROP = /\bdrop\s+function\s+(?:if\s+exists\s+)?([^;]*)/gi;
+
+const DROPPED = new RegExp(
+  String.raw`^\s*(${NAME})(?:\s*\.\s*(${NAME}))?`,
+  "i",
 );
+
+/**
+ * The functions one `drop function` statement names, as `schema.name`: it may
+ * list several, each with or without its argument types.
+ */
+function droppedBy(list: string): string[] {
+  const names: string[] = [];
+  let depth = 0;
+  let start = 0;
+
+  for (let index = 0; index <= list.length; index += 1) {
+    const char = list[index];
+
+    if (char === "(") {
+      depth += 1;
+    } else if (char === ")") {
+      depth -= 1;
+    } else if (index === list.length || (char === "," && depth === 0)) {
+      const match = DROPPED.exec(list.slice(start, index));
+
+      if (match !== null) {
+        names.push(
+          match[2] === undefined
+            ? `public.${unquote(match[1]!)}`
+            : `${unquote(match[1]!)}.${unquote(match[2])}`,
+        );
+      }
+
+      start = index + 1;
+    }
+  }
+
+  return names;
+}
 
 /**
  * The functions `sql` creates or drops, each with whether its last statement in
@@ -753,13 +789,13 @@ function definedIn(sql: string): Map<string, boolean> {
       `${fn.schema}.${fn.name}`,
       true,
     ]),
-    ...[...plain.matchAll(DROP)].map((match): [number, string, boolean] => [
-      match.index,
-      match[2] === undefined
-        ? `public.${unquote(match[1]!)}`
-        : `${unquote(match[1]!)}.${unquote(match[2])}`,
-      false,
-    ]),
+    ...[...plain.matchAll(DROP)].flatMap((match) =>
+      droppedBy(match[1]!).map((name): [number, string, boolean] => [
+        match.index,
+        name,
+        false,
+      ]),
+    ),
   ];
 
   return new Map(

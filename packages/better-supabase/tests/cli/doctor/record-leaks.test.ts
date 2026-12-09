@@ -319,4 +319,36 @@ $$;`;
       }),
     ).toHaveLength(1);
   });
+
+  it("judges each function by its last definition in the migration history", async () => {
+    // A cleanup migration that drops several functions in one statement.
+    const dropped = await findings({
+      "supabase/migrations/20270102000000_cleanup.sql":
+        'drop function if exists public.move_note(uuid, text), "public"."edit_note"(uuid, text) cascade;',
+      "supabase/migrations/20270101000000_notes.sql": `${leaky("edit_note")}\n${leaky("move_note")}`,
+    });
+
+    // A later migration that replaces the leaking body with a guarded one.
+    const replaced = await findings({
+      "supabase/migrations/20270102000000_guard.sql": leaky(
+        "edit_note",
+      ).replace(
+        "if v_org is null then",
+        "if v_org is null or not public.has_permission(v_org, 'notes.read') then",
+      ),
+      "supabase/migrations/20270101000000_notes.sql": leaky("edit_note"),
+    });
+
+    // Still live and still leaking: reported once, at its last definition.
+    const live = await findings({
+      "supabase/migrations/20270102000000_again.sql": leaky("edit_note"),
+      "supabase/migrations/20270101000000_notes.sql": leaky("edit_note"),
+    });
+
+    expect(dropped).toEqual([]);
+    expect(replaced).toEqual([]);
+    expect(live).toMatchObject([
+      { location: { file: "supabase/migrations/20270102000000_again.sql" } },
+    ]);
+  });
 });
