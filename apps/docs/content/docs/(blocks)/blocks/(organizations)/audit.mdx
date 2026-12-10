@@ -273,8 +273,9 @@ Reads by one member of one record within 60 seconds, for the same purpose
 and under the same access, collapse into one entry
 (`blocks.subjects.options.reads.collapseSeconds`). A plain `select` over the
 Data API, the service role and SQL that doesn't call a read function are not
-logged; revoke `select` on the table to send every read through the
-functions. A read-only support session can't write the entry, so its logged
+logged; set `blocks.subjects.options.reads.gate` to refuse the plain select
+and send every read through `subject_read`
+([Record read log](/docs/blocks/sql#record-read-log)). A read-only support session can't write the entry, so its logged
 reads fail with `ACTOR_READ_ONLY`.
 
 `subjects.reads.list(subject, { since })` returns a record's read log to the

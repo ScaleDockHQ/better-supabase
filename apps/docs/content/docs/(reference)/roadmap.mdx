@@ -42,11 +42,11 @@ improvements, investigations and work that waits on someone outside the code.
    `ledger`, registrations wait for an `approvals` request, and a funding
    recipe ships in the registry. Today registration approval is the block's
    own status. Library work, large.
-6. **Read logging for direct selects.** The care read log records reads
-   through the blocks' read functions only; a plain PostgREST select on a
-   care table is not logged. This needs a design (a function or view read
-   path, or pgaudit) and an ADR. Large; P1 if NEN 7513 compliance is a
-   selling point.
+6. **Read logging for direct selects, the rest.** `reads.gate` now refuses a
+   plain select on an audited table and adds `subject_read`
+   ([ADR 1342](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/1342-gate-plain-selects-behind-a-logged-read.md)).
+   Still open: a logged list read with filters, and a doctor check that warns
+   when a care preset runs without the gate. Medium.
 7. **Tenant shares for the permissions block.** ADR 1267 added app-declared
    shares, but the permissions block has no `share` option, so an app cannot
    share permission rows across its tenants. Needs an ADR. Library work,

@@ -116,7 +116,9 @@ const entries = await subjects.reads
   .orThrow();
 ```
 
-Plain Data API selects are not logged. [Record read log](/docs/blocks/sql#record-read-log)
+Plain Data API selects are not logged unless you set
+`blocks.subjects.options.reads.gate`, which refuses them and adds
+`subject_read`. [Record read log](/docs/blocks/sql#record-read-log)
 covers the config, who may list the log and how to send every read through
 the functions.
 
