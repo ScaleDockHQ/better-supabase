@@ -8278,6 +8278,7 @@ export const PRESET_CATALOG: PresetCatalog = {
               "type": "type_id",
               "holderType": "holder_type",
               "holderId": "holder_id",
+              "level": "level",
               "grantedOn": "granted_on",
               "expiresOn": "expires_on",
               "revokedAt": "revoked_at",
@@ -8317,6 +8318,7 @@ export const PRESET_CATALOG: PresetCatalog = {
               "type": "type_id",
               "targetType": "target_type",
               "targetValue": "target_value",
+              "minLevel": "min_level",
               "createdAt": "created_at"
             }
           }
@@ -24272,6 +24274,9 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "QualificationHolderType"
         },
         {
+          "name": "QualificationRecordCheck"
+        },
+        {
           "name": "QualificationRequirement"
         },
         {
@@ -24283,6 +24288,12 @@ export const PRESET_CATALOG: PresetCatalog = {
         },
         {
           "name": "QualificationsEvents"
+        },
+        {
+          "name": "QualificationShortfall"
+        },
+        {
+          "name": "QualificationShortfallStatus"
         },
         {
           "name": "QualificationsOptions"
@@ -24329,7 +24340,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "values": [
                   "member",
                   "company",
-                  "asset"
+                  "asset",
+                  "employee"
                 ],
                 "array": true
               },
@@ -24379,7 +24391,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                     "enum": [
                       "member",
                       "company",
-                      "asset"
+                      "asset",
+                      "employee"
                     ]
                   }
                 },
@@ -24428,7 +24441,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "values": [
                   "member",
                   "company",
-                  "asset"
+                  "asset",
+                  "employee"
                 ]
               },
               "holderId": {
@@ -24448,6 +24462,12 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "kind": "string",
                 "optional": true,
                 "maxLength": 10000
+              },
+              "level": {
+                "kind": "integer",
+                "optional": true,
+                "minimum": 1,
+                "maximum": 5
               },
               "fields": {
                 "kind": "json",
@@ -24470,7 +24490,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                   "enum": [
                     "member",
                     "company",
-                    "asset"
+                    "asset",
+                    "employee"
                   ]
                 },
                 "holderId": {
@@ -24489,6 +24510,11 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "evidenceNote": {
                   "type": "string",
                   "maxLength": 10000
+                },
+                "level": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 5
                 },
                 "fields": {
                   "description": "The extra columns, keyed by database name."

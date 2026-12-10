@@ -8299,6 +8299,14 @@
               "renewalWindowDays": {
                 "type": "number",
                 "default": 30
+              },
+              "levels": {
+                "type": "boolean",
+                "default": false
+              },
+              "records": {
+                "type": "boolean",
+                "default": false
               }
             }
           }
