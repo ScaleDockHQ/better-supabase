@@ -1,7 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 import type { ImportTargetContribution } from "../contributions.ts";
 
-import { fail, serviceGrant, userGrant } from "../shared.ts";
+import { fail, misconfigured, serviceGrant, userGrant } from "../shared.ts";
 import { entryJson } from "./accounting-entries.ts";
 import { requireSettings } from "./accounting-setup.ts";
 import { accountingSql, entryMemoKey } from "./accounting-shared.ts";
@@ -211,7 +211,7 @@ begin
     ${sql.notFound("ACCOUNTING_JOURNAL", "journal not found")}
   end if;
   if v_journal is null then
-    ${fail("ACCOUNTING_JOURNAL_NOT_FOUND", "the opening entry needs a general journal", "P0002")}
+    ${misconfigured("ACCOUNTING_JOURNAL_NOT_FOUND", "the opening entry needs a general journal")}
   end if;
   insert into ${entries} (${e("tenant")}, ${e("journal")}, ${e("entryDate")}, ${e("sourceType")}, ${e("sourceId")}, ${e("memo")}${openingMemo.columns}, ${e("createdBy")})
   values (post_accounting_opening_balances.tenant, v_journal, v_starts, 'opening_balance', post_accounting_opening_balances.fiscal_year::text,

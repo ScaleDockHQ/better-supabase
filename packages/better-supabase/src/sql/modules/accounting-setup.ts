@@ -9,7 +9,7 @@ import {
   searchPattern,
 } from "../list-template.ts";
 import { seedFunctionName } from "../seeds.ts";
-import { fail, userGrant } from "../shared.ts";
+import { fail, misconfigured, userGrant } from "../shared.ts";
 import {
   ACCOUNT_ROLES,
   ACCOUNT_TYPES,
@@ -165,7 +165,7 @@ export function accountingSetupFunctions(ctx: BlockSqlContext): string {
 create or replace function ${fn("ensure_accounting_defaults")}(tenant ${idType})
 returns void
 language plpgsql
-security definer
+security invoker
 set search_path = ''
 as $$
 #variable_conflict use_column
@@ -410,6 +410,10 @@ begin
     ${notFound("ACCOUNTING_ACCOUNT", "account")}
   end if;
   ${sql.hidden(`v_row.${a("tenant")}`, notFound("ACCOUNTING_ACCOUNT", "account"), "ACCOUNTING_ACCOUNT", sql.manage, "not allowed to manage the chart of accounts")}
+  if coalesce(archive_accounting_account.archived, true)
+    and exists (select 1 from ${roles} y where y.${r("account")} = v_row.${a("id")} and y.${r("role")} = 'suspense') then
+    ${misconfigured("ACCOUNTING_SUSPENSE_REQUIRED", "the account plays suspense; map suspense to another account first")}
+  end if;
   if coalesce(archive_accounting_account.archived, true) and (
     exists (select 1 from ${roles} y where y.${r("account")} = v_row.${a("id")})
     or exists (select 1 from ${journals} y where y.${j("defaultAccount")} = v_row.${a("id")})
@@ -440,6 +444,9 @@ begin
   end if;
   if set_accounting_account_role.role is null or set_accounting_account_role.role not in (${sqlList(ACCOUNT_ROLES)}) then
     ${fail("ACCOUNTING_ACCOUNT_ROLE_INVALID", "unknown account role", "22023")}
+  end if;
+  if set_accounting_account_role.account_id is null and set_accounting_account_role.role = 'suspense' then
+    ${misconfigured("ACCOUNTING_SUSPENSE_REQUIRED", "suspense can't be unmapped; map it to another account instead")}
   end if;
   if set_accounting_account_role.account_id is null then
     delete from ${roles} y where y.${r("tenant")} = set_accounting_account_role.tenant and y.${r("role")} = set_accounting_account_role.role;

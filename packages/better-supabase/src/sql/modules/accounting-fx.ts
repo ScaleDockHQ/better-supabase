@@ -1,6 +1,6 @@
 import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
 
-import { fail, serviceGrant, userGrant } from "../shared.ts";
+import { fail, misconfigured, serviceGrant, userGrant } from "../shared.ts";
 import { accountingSql } from "./accounting-shared.ts";
 
 /**
@@ -169,7 +169,7 @@ begin
   where y.${j("tenant")} = revalue_accounting_currencies.tenant and y.${j("type")} = 'general'
   order by y.${j("code")} limit 1;
   if v_journal is null then
-    ${fail("ACCOUNTING_JOURNAL_NOT_FOUND", "a revaluation needs a general journal", "P0002")}
+    ${misconfigured("ACCOUNTING_JOURNAL_NOT_FOUND", "a revaluation needs a general journal")}
   end if;
   for v_row in
     select z.${l("account")} as account, z.${l("currency")} as currency, w.${a("code")} as code, w.${a("normalSide")} as normal_side,
@@ -220,7 +220,7 @@ begin
   if v_gain > 0 then
     ${role("'fx_gain'")};
     if v_account is null then
-      ${fail("ACCOUNTING_FX_ACCOUNT_MISSING", "no account plays the fx_gain or fx_loss role an exchange difference needs", "P0002")}
+      ${misconfigured("ACCOUNTING_FX_ACCOUNT_MISSING", "no account plays the fx_gain or fx_loss role an exchange difference needs")}
     end if;
     v_position := v_position + 1;
     insert into ${lines} (${l("tenant")}, ${l("entry")}, ${l("position")}, ${l("account")}, ${l("debit")}, ${l("credit")}, ${l("currency")}, ${l("amountCurrency")}, ${l("description")})
@@ -229,7 +229,7 @@ begin
   if v_loss > 0 then
     ${role("'fx_loss'")};
     if v_account is null then
-      ${fail("ACCOUNTING_FX_ACCOUNT_MISSING", "no account plays the fx_gain or fx_loss role an exchange difference needs", "P0002")}
+      ${misconfigured("ACCOUNTING_FX_ACCOUNT_MISSING", "no account plays the fx_gain or fx_loss role an exchange difference needs")}
     end if;
     v_position := v_position + 1;
     insert into ${lines} (${l("tenant")}, ${l("entry")}, ${l("position")}, ${l("account")}, ${l("debit")}, ${l("credit")}, ${l("currency")}, ${l("amountCurrency")}, ${l("description")})

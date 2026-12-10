@@ -47,6 +47,17 @@ const ISSUE_AND_PAY = `
   perform better_supabase.record_invoice_payment(v_invoice, 10000, 'EUR', '2026-03-10T12:00:00Z', 'bank', 'pay-1');
 `;
 
+const refuses = (call: string, hint: string): string => `
+  begin
+    ${call};
+    raise exception 'expected % to refuse', '${hint}';
+  exception when others then
+    get stacked diagnostics v_state = returned_sqlstate, v_hint = pg_exception_hint;
+    if v_state <> 'BSCFG' or v_hint <> '${hint}' then
+      raise exception 'refused with % % (want BSCFG ${hint})', v_state, v_hint;
+    end if;
+  end;`;
+
 let connection: PgliteConnection | undefined;
 let scenario = 0;
 
@@ -163,6 +174,67 @@ begin
   select coalesce(sum(l.debit - l.credit), 0) into v_suspense from better_supabase.accounting_entry_lines l
   where l.entry_id = v_entry and l.account_id = ${SUSPENSE};
   if v_suspense <> 10000 then raise exception 'suspense % (want a 10000 debit)', v_suspense; end if;
+end;
+$$;`),
+    ).resolves.toBeUndefined();
+  });
+
+  it("books an exchange difference to suspense when no account plays fx_gain", async () => {
+    await expect(
+      run(`do $$
+declare
+  v_invoice uuid;
+  v_suspense bigint;
+begin
+  ${PARTIAL_CHART}
+  perform better_supabase.set_accounting_fx_rate('${TENANT}', 'USD', 'EUR', '2026-03-02', 0.92);
+  perform better_supabase.set_accounting_fx_rate('${TENANT}', 'USD', 'EUR', '2026-03-10', 0.95);
+  v_invoice := (better_supabase.create_invoice('${TENANT}', '{"title":"Work","currency":"USD"}'::jsonb,
+    '[{"description":"Work","unitAmount":"10000","currency":"USD"}]'::jsonb) ->> 'id')::uuid;
+  perform better_supabase.issue_invoice(v_invoice, '2026-03-02');
+  perform better_supabase.record_invoice_payment(v_invoice, 10000, 'USD', '2026-03-10T12:00:00Z', 'bank', 'pay-1');
+  select coalesce(sum(l.debit - l.credit), 0) into v_suspense from better_supabase.accounting_entry_lines l
+  join better_supabase.accounting_entries e on e.id = l.entry_id and e.source_type = 'invoice_payment' and e.status = 'posted'
+  where l.account_id = ${SUSPENSE};
+  if v_suspense <> 9200 then raise exception 'suspense % (want 9500 bank less a 300 gain)', v_suspense; end if;
+end;
+$$;`),
+    ).resolves.toBeUndefined();
+  });
+
+  it("keeps the suspense role and its account", async () => {
+    await expect(
+      run(`do $$
+declare
+  v_state text;
+  v_hint text;
+  v_other uuid;
+begin
+  ${PARTIAL_CHART}
+  ${refuses(`perform better_supabase.set_accounting_account_role('${TENANT}', 'suspense', null)`, "ACCOUNTING_SUSPENSE_REQUIRED")}
+  ${refuses(`perform better_supabase.archive_accounting_account(${SUSPENSE}, true)`, "ACCOUNTING_SUSPENSE_REQUIRED")}
+  v_other := (better_supabase.upsert_accounting_account('${TENANT}', '2999', 'Kruisposten', 'liability') ->> 'id')::uuid;
+  perform better_supabase.set_accounting_account_role('${TENANT}', 'suspense', v_other);
+  if ${SUSPENSE} <> v_other then raise exception 'suspense did not move'; end if;
+end;
+$$;`),
+    ).resolves.toBeUndefined();
+  });
+
+  it("refuses a payment with BSCFG when no journal of its type is left", async () => {
+    await expect(
+      run(`do $$
+declare
+  v_invoice uuid;
+  v_state text;
+  v_hint text;
+begin
+  ${PARTIAL_CHART}
+  delete from better_supabase.accounting_journals where tenant_id = '${TENANT}' and type = 'bank';
+  v_invoice := (better_supabase.create_invoice('${TENANT}', '{"title":"Work","currency":"EUR"}'::jsonb,
+    '[{"description":"Work","unitAmount":"10000","currency":"EUR"}]'::jsonb) ->> 'id')::uuid;
+  perform better_supabase.issue_invoice(v_invoice, '2026-03-02');
+  ${refuses(`perform better_supabase.record_invoice_payment(v_invoice, 10000, 'EUR', '2026-03-10T12:00:00Z', 'bank', 'pay-1')`, "ACCOUNTING_JOURNAL_NOT_FOUND")}
 end;
 $$;`),
     ).resolves.toBeUndefined();

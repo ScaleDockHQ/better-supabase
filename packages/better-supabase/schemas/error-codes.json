@@ -123,6 +123,10 @@
     "message": "no installed block books this source type"
   },
   {
+    "code": "ACCOUNTING_SUSPENSE_REQUIRED",
+    "message": "the account plays suspense; map suspense to another account first"
+  },
+  {
     "code": "ACKNOWLEDGEMENT_ASSIGNMENT_NOT_FOUND",
     "message": "acknowledgement assignment not found"
   },

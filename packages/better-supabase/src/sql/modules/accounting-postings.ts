@@ -2,7 +2,7 @@ import type { BlockSqlContext } from "../context.ts";
 
 import { sqlString } from "../../core/template.ts";
 import { uniqueContributions } from "../contributions.ts";
-import { fail, userGrant } from "../shared.ts";
+import { fail, misconfigured, userGrant } from "../shared.ts";
 import { entryJson, entryReversedRecord } from "./accounting-entries.ts";
 import { accountingSql, entryMemoKey } from "./accounting-shared.ts";
 
@@ -178,7 +178,7 @@ begin
     where y.${j("tenant")} = v_tenant and y.${j("type")} = v_kind order by y.${j("code")} limit 1;
   end if;
   if v_journal.${j("id")} is null then
-    ${fail("ACCOUNTING_JOURNAL_NOT_FOUND", "the organization has no journal of the type this document books in", "P0002")}
+    ${misconfigured("ACCOUNTING_JOURNAL_NOT_FOUND", "the organization has no journal of the type this document books in")}
   end if;
   for v_line in select q.value from jsonb_array_elements(v_doc -> 'lines') q loop
     v_amount := coalesce((v_line.value ->> 'debit')::bigint, 0) - coalesce((v_line.value ->> 'credit')::bigint, 0);
@@ -211,7 +211,7 @@ begin
       ${role("'suspense'")};
     end if;
     if v_account is null then
-      ${fail("ACCOUNTING_ROLE_UNMAPPED", "no account plays the role a document line needs, and no account plays suspense", "P0002")}
+      ${misconfigured("ACCOUNTING_ROLE_UNMAPPED", "no account plays the role a document line needs, and no account plays suspense")}
     end if;
     v_currency := upper(coalesce(v_line.value ->> 'currency', v_doc ->> 'currency', v_settings.${s("functionalCurrency")}));
     v_rate := null;
@@ -257,7 +257,10 @@ begin
   if v_settles and v_diff <> 0 then
     ${role("case when v_diff > 0 then 'fx_gain' else 'fx_loss' end").replace("v_account", "v_fx")};
     if v_fx is null then
-      ${fail("ACCOUNTING_FX_ACCOUNT_MISSING", "no account plays the fx_gain or fx_loss role an exchange difference needs", "P0002")}
+      ${role("'suspense'").replace("v_account", "v_fx")};
+    end if;
+    if v_fx is null then
+      ${misconfigured("ACCOUNTING_FX_ACCOUNT_MISSING", "no account plays the fx_gain or fx_loss role an exchange difference needs, and no account plays suspense")}
     end if;
     v_accounts := v_accounts || v_fx;
     v_functionals := v_functionals || (-v_diff);

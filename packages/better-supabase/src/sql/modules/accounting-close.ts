@@ -1,6 +1,13 @@
 import type { BlockSqlContext } from "../context.ts";
 
-import { fail, raise, serviceGrant, userGrant, conflict } from "../shared.ts";
+import {
+  fail,
+  misconfigured,
+  raise,
+  serviceGrant,
+  userGrant,
+  conflict,
+} from "../shared.ts";
 import { accountingJson, requireSettings } from "./accounting-setup.ts";
 import { accountingSql } from "./accounting-shared.ts";
 
@@ -398,13 +405,13 @@ begin
   select y.${r("account")} into v_retained from ${roles} y
   where y.${r("tenant")} = close_fiscal_year.tenant and y.${r("role")} = 'retained_earnings';
   if v_retained is null then
-    ${fail("ACCOUNTING_ACCOUNT_ROLE_MISSING", "no account has the retained_earnings role", "P0002")}
+    ${misconfigured("ACCOUNTING_ACCOUNT_ROLE_MISSING", "no account has the retained_earnings role")}
   end if;
   select y.${j("id")} into v_journal from ${journals} y
   where y.${j("tenant")} = close_fiscal_year.tenant and y.${j("type")} = 'general'
   order by y.${j("code")} limit 1;
   if v_journal is null then
-    ${fail("ACCOUNTING_JOURNAL_NOT_FOUND", "the year-end close needs a general journal", "P0002")}
+    ${misconfigured("ACCOUNTING_JOURNAL_NOT_FOUND", "the year-end close needs a general journal")}
   end if;
   select count(*), coalesce(sum(c.net), 0) into v_count, v_net from (${balances}) c;
   if v_count > 0 then
