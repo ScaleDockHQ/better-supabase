@@ -19,7 +19,7 @@ export interface BlockNameRegistry {
     readonly tables: {
       readonly "recognitionSchedules": "id" | "tenant" | "sourceType" | "sourceId" | "lineRef" | "amount" | "currency" | "startsOn" | "endsOn" | "deferralEntry" | "createdAt";
       readonly "recognitionRows": "id" | "schedule" | "tenant" | "dueOn" | "amount" | "status" | "entry" | "postedAt";
-      readonly "settings": "tenant" | "functionalCurrency" | "fiscalYearStartMonth" | "lockDate" | "createdAt" | "updatedAt";
+      readonly "settings": "tenant" | "functionalCurrency" | "fiscalYearStartMonth" | "lockDate" | "chartVariant" | "createdAt" | "updatedAt";
       readonly "accounts": "id" | "tenant" | "code" | "name" | "type" | "subtype" | "parent" | "currency" | "reconcilable" | "normalSide" | "level" | "defaultTaxCode" | "active" | "archivedAt" | "createdAt" | "updatedAt";
       readonly "roles": "tenant" | "role" | "account" | "updatedAt";
       readonly "journals": "id" | "tenant" | "code" | "name" | "type" | "defaultAccount" | "currency" | "contraAccount" | "bankAccount" | "createdAt" | "updatedAt";

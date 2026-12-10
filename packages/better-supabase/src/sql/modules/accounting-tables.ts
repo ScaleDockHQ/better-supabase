@@ -3,6 +3,7 @@ import type { BlockSqlContext } from "../context.ts";
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { fail, SERVICE_CALLER } from "../shared.ts";
+import { ACCOUNTING_VARIANTS } from "./accounting-seeds.ts";
 import {
   ACCOUNT_ROLES,
   ACCOUNT_TYPES,
@@ -96,7 +97,7 @@ create table if not exists ${settings} (
   ${s("lockDate")} date,
   ${s("createdAt")} timestamptz not null default now(),
   ${s("updatedAt")} timestamptz not null default now()
-);${appUniqueIndex(ctx, "settings", ["tenant"])}
+);${ctx.has("settings", "chartVariant") ? `\nalter table ${settings} add column if not exists ${s("chartVariant")} text check (${s("chartVariant")} is null or ${s("chartVariant")} in (${sqlList(ACCOUNTING_VARIANTS)}));` : ""}${appUniqueIndex(ctx, "settings", ["tenant"])}
 ${readPolicy("settings", s("tenant"))}
 
 create table if not exists ${accounts} (

@@ -73,7 +73,7 @@ const entry = await db.accounting.postEntry(draft.id).orThrow();
 
 ## Setup and the chart
 
-`setup(organizationId, { functionalCurrency, fiscalYearStartMonth })` writes
+`setup(organizationId, { functionalCurrency, fiscalYearStartMonth, chart })` writes
 the organization's settings and, with the default `chart: "generic"`, seeds a
 small chart of accounts and the journals `SAL`, `PUR`, `BNK`, `CSH` and
 `GEN`. Calling it again keeps what exists. With `chart: "none"` the app
@@ -83,9 +83,13 @@ itself.
 
 Whatever the chart, `setup` makes sure the organization has an account that
 plays `suspense` and a journal of every type (sales, purchase, bank, cash and
-general), and leaves the accounts, roles and journals it has alone. It names
-them after the chart variant the organization's chart matches best, by account
-names and journal codes: an `nl-rgs` chart gets `1900 Kruisposten` and the
+general), and leaves the accounts, roles and journals it has alone. Pass
+`chart` (`"generic"` or `"nl-rgs"`) to choose the variant: `setup` seeds that
+chart into an organization without accounts, stores it on the settings
+(`settings.chart`), and later calls and the upgrade data step name the new
+accounts and journals after it. Without a stored variant it takes the one the
+organization's chart matches best, by account names and journal codes. An
+`nl-rgs` chart gets `1900 Kruisposten` and the
 journals `VK`, `IK`, `BNK`, `KAS` and `MEM`, and any other chart the generic
 `1900 Suspense` and `SAL`, `PUR`, `BNK`, `CSH` and `GEN`. A taken account code
 falls back to `9999`, then `SUSPENSE`, and a taken journal code gets a number

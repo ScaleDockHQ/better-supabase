@@ -22,6 +22,7 @@ export {
   type AccountingPeriodStatus,
   type AccountingReportOptions,
   type AccountingSetup,
+  type AccountingChartVariant,
   type AccountingSetupInput,
   type BalanceSheet,
   type FiscalYearClose,

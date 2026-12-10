@@ -9,7 +9,7 @@ import {
 } from "./accounting-shared.ts";
 
 /** The chart variants `accounting.seeds` offers. */
-const ACCOUNTING_VARIANTS = ["generic", "nl-rgs"] as const;
+export const ACCOUNTING_VARIANTS = ["generic", "nl-rgs"] as const;
 
 interface ChartJournal {
   readonly code: string;

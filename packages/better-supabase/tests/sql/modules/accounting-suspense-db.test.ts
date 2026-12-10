@@ -168,6 +168,63 @@ $$;`),
     ).resolves.toBeUndefined();
   });
 
+  it("names the defaults after an explicit nl-rgs chart on an imported chart and keeps it", async () => {
+    await expect(
+      run(`do $$
+declare
+  v_journals text[];
+begin
+  ${SERVICE}
+  insert into better_supabase.accounting_accounts (tenant_id, code, name, type, subtype)
+  values ('${TENANT}', '0130', 'Gebouwen', 'asset', 'fixed_asset'), ('${TENANT}', '8010', 'Opbrengst werkplaats', 'income', 'revenue');
+  if better_supabase.setup_accounting('${TENANT}', 'EUR', null, 'nl-rgs') ->> 'chart' <> 'nl-rgs' then
+    raise exception 'chart not returned';
+  end if;
+  if (select code || ' ' || name from better_supabase.accounting_accounts where id = ${SUSPENSE}) is distinct from '1900 Kruisposten' then
+    raise exception 'suspense %', (select code || ' ' || name from better_supabase.accounting_accounts where id = ${SUSPENSE});
+  end if;
+  delete from better_supabase.accounting_journals where tenant_id = '${TENANT}' and code = 'MEM';
+  perform better_supabase.ensure_accounting_defaults('${TENANT}');
+  select array_agg(code || ':' || name order by code) into v_journals from better_supabase.accounting_journals where tenant_id = '${TENANT}';
+  if v_journals <> array['BNK:Bank', 'IK:Inkoop', 'KAS:Kas', 'MEM:Memoriaal', 'VK:Verkoop'] then
+    raise exception 'journals %', v_journals;
+  end if;
+end;
+$$;`),
+    ).resolves.toBeUndefined();
+  });
+
+  it("keeps an explicit generic chart English on Dutch account names, and seeds nl-rgs into an empty chart", async () => {
+    await expect(
+      run(`do $$
+declare
+  v_other uuid := gen_random_uuid();
+  v_state text;
+begin
+  ${SERVICE}
+  insert into better_supabase.accounting_accounts (tenant_id, code, name, type, subtype)
+  values ('${TENANT}', '1300', 'Debiteuren', 'asset', 'receivable'), ('${TENANT}', '8000', 'Omzet', 'income', 'revenue');
+  perform better_supabase.setup_accounting('${TENANT}', 'EUR', null, 'generic');
+  if (select name from better_supabase.accounting_accounts where id = ${SUSPENSE}) <> 'Suspense' then raise exception 'not English'; end if;
+  if not exists (select 1 from better_supabase.accounting_journals where tenant_id = '${TENANT}' and code = 'SAL') then
+    raise exception 'no SAL journal';
+  end if;
+  perform better_supabase.setup_accounting(v_other, 'EUR', null, 'nl-rgs');
+  if (select name from better_supabase.accounting_accounts where tenant_id = v_other and code = '1200') <> 'Debiteuren' then
+    raise exception 'nl-rgs not seeded';
+  end if;
+  begin
+    perform better_supabase.setup_accounting(v_other, null, null, 'nl');
+    raise exception 'accepted an unknown chart';
+  exception when others then
+    get stacked diagnostics v_state = returned_sqlstate;
+    if v_state <> '22023' then raise exception 'refused with %', v_state; end if;
+  end;
+end;
+$$;`),
+    ).resolves.toBeUndefined();
+  });
+
   it("adds suspense to books set up before it was guaranteed, without a free 1900", async () => {
     await expect(
       run(`do $$
