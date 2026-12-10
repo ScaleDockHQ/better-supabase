@@ -158,7 +158,7 @@ const CLIENT_FUNCTIONS: Readonly<Record<string, string>> = {
   referrals:
     "attribute_referral create_referral_code list_referral_codes list_referrals qualify_referral void_referral",
   periods:
-    "close_period create_period list_periods lock_period period_close_blockers period_for period_is_open reopen_period",
+    "close_period create_period list_periods lock_period period_close_blockers period_for period_is_open reopen_period start_ended_periods_closing start_period_closing",
   deadlines:
     "approve_rule_version compute_deadlines compute_deadlines_many get_deadline list_deadlines page_deadlines prune_deadlines recompute_deadlines rule_version_at satisfy_deadline upsert_rule_version",
   "agent-checkout":

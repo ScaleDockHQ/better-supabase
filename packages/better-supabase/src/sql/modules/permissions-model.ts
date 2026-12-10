@@ -697,6 +697,7 @@ export const OPERATIONS = {
   "periods.read": "periods.read",
   "periods.write": "periods.write",
   "periods.manage": "periods.manage",
+  "periods.postClosing": "periods.post_closing",
   "deadlines.read": "deadlines.read",
   "deadlines.write": "deadlines.write",
   "deadlines.manage": "deadlines.manage",

@@ -320,7 +320,12 @@ export const MODULE_PERMISSION_SCOPES: {
   lims: { read: "tenant", write: "tenant", manage: "tenant" },
   rfqs: { read: "tenant", write: "tenant", manage: "tenant" },
   tills: { read: "tenant", write: "tenant", manage: "tenant" },
-  periods: { read: "tenant", write: "tenant", manage: "tenant" },
+  periods: {
+    read: "tenant",
+    write: "tenant",
+    manage: "tenant",
+    postClosing: "tenant",
+  },
   deadlines: { read: "tenant", write: "tenant", manage: "tenant" },
   commissions: { read: "tenant", write: "tenant", manage: "tenant" },
   referrals: { read: "tenant", write: "tenant", manage: "tenant" },
