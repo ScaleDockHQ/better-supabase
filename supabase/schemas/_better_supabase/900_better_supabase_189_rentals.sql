@@ -1,6 +1,6 @@
 -- better-supabase module: rentals
 -- @bsb-block rentals@1 managed
--- @bsb-hash sha256:1d3b6df0f54d75f3b3501e06ff2bc398f274517349bf664807e26275f952434c
+-- @bsb-hash sha256:4be146c53203084b9bf01c116dcd931097eaef9658459448512c7d1f74547258
 -- Rentals of assets (vehicles, equipment, short-stay units) by the hour, day, night, week or month: rates with seasons, minimum stays and usage allowances, quotes and reservations held against overlap with a turnover buffer, maintenance blocks, check-out and check-in with meter and fuel readings, extras, and late, usage, fuel and damage charges posted on the ledger with the deposit applied.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -111,17 +111,6 @@ create index "rentals_tenant_idx" on "better_supabase"."rentals" ("tenant_id", "
 create index "rentals_asset_idx" on "better_supabase"."rentals" ("asset_id", "starts_at");
 create index "rentals_party_idx" on "better_supabase"."rentals" ("tenant_id", "party_type", "party_id");
 create index "rentals_rate_idx" on "better_supabase"."rentals" ("rate_id") where "rate_id" is not null;
-create extension if not exists btree_gist with schema extensions;
-do $$
-begin
-  if not exists (
-    select 1 from pg_catalog.pg_constraint c
-    where c.conrelid = '"better_supabase"."rentals"'::regclass and c.conname = 'rentals_no_overlap_excl'
-  ) then
-    alter table "better_supabase"."rentals" add constraint "rentals_no_overlap_excl" exclude using gist ("asset_id" with =, tstzrange("starts_at", "blocked_until", '[)') with &&) where ("status" in ('reserved', 'checked_out'));
-  end if;
-end;
-$$;
 alter table "better_supabase"."rentals" enable row level security;
 revoke all on "better_supabase"."rentals" from public, anon, authenticated;
 grant select on "better_supabase"."rentals" to authenticated;

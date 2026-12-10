@@ -432,4 +432,4 @@ Loans, hire purchase, and finance and operating leases of assets to parties: mon
 - Entities: `financing_agreement`
 - Tables: `financing_agreements`
 - Permission keys: `financing.read`, `financing.manage`
-- Events (`FinancingEvents`): `financing_agreement.activated`, `financing_agreement.charged`, `financing_agreement.completed`, `financing_agreement.created`, `financing_agreement.paid`, `financing_agreement.settled`, `financing_agreement.ended`
+- Events (`FinancingEvents`): `financing_agreement.activated`, `financing_agreement.charged`, `financing_agreement.completed`, `financing_agreement.created`, `financing_agreement.ended`, `financing_agreement.paid`, `financing_agreement.settled`

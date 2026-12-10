@@ -1273,7 +1273,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_190_financing.sql
 -- better-supabase module: financing
 -- @bsb-block financing@1 managed
--- @bsb-hash sha256:da844763bcd9b15d8a657a1241c1a5236edd28e6a50875af593e50b82d991209
+-- @bsb-hash sha256:10c4742e1513e332625252d905c5ba13019506ea26378dc87d278b4cd91ca3c0
 -- Loans, hire purchase, and finance and operating leases of assets to parties: monthly annuity schedules with down payment, financed fees, APR, balloon or residual value, installments posted on the ledger when due and split into principal and interest, payoff quotes and early settlement, purchase or return at the end with excess usage charged, and termination that calls in the outstanding principal.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.

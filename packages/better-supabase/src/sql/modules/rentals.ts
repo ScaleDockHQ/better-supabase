@@ -186,7 +186,7 @@ const HOLDING = "('reserved', 'checked_out')";
 
 /** The exclusion that keeps an asset's held rentals from overlapping. */
 function rentalOverlap(ctx: BlockSqlContext): string {
-  if (!ctx.flag("noOverlap", false)) {
+  if (!ctx.flag("noOverlap", false) || !ctx.owns("rentals")) {
     return "";
   }
 

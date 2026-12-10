@@ -1,3 +1,5 @@
+-- Currency codes are three-letter ISO 4217 codes, char(3) in every block.
+-- squawk-ignore-file ban-char-field
 SET local check_function_bodies = off;
 
 DROP POLICY "bsb_tenant_scope_select" ON "better_supabase"."timeline_entries";
@@ -27565,10 +27567,6 @@ ALTER TABLE "better_supabase"."rental_rates"
 
 ALTER TABLE "better_supabase"."rentals"
   ADD CONSTRAINT "rentals_asset_id_fkey" FOREIGN KEY (asset_id) REFERENCES better_supabase.assets(id) ON DELETE RESTRICT;
-
-ALTER TABLE "better_supabase"."rentals"
-  ADD CONSTRAINT "rentals_no_overlap_excl" EXCLUDE USING gist (asset_id WITH =, tstzrange(starts_at, blocked_until, '[)'::text) WITH &&)
-    WHERE ((status = ANY (ARRAY['reserved'::text, 'checked_out'::text])));
 
 ALTER TABLE "better_supabase"."rental_lines"
   ADD CONSTRAINT "rental_lines_rental_id_fkey" FOREIGN KEY (rental_id) REFERENCES better_supabase.rentals(id) ON DELETE CASCADE;

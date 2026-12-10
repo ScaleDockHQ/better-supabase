@@ -588963,21 +588963,6 @@
             "predicate": null
           },
           {
-            "name": "rentals_no_overlap_excl",
-            "columns": [
-              "asset_id"
-            ],
-            "unique": false,
-            "primary": false,
-            "partial": true,
-            "method": "gist",
-            "predicate": "(status = ANY (ARRAY['reserved'::text, 'checked_out'::text]))",
-            "keys": [
-              "asset_id",
-              "tstzrange(starts_at, blocked_until, '[)'::text)"
-            ]
-          },
-          {
             "name": "rentals_party_idx",
             "columns": [
               "tenant_id",
