@@ -630,3 +630,119 @@ describe("procurement.payDueBills", () => {
     expect(payBatch).toHaveBeenCalledExactlyOnceWith({ ...batch, sepa: {} });
   });
 });
+
+describe("support.escalate", () => {
+  it("assigns first, then restarts the SLA clocks at the new priority", async () => {
+    const order: string[] = [];
+    const start = vi.fn(() => step(order, "sla", [{ id: "c" }]));
+
+    const support = createSupport(
+      parts({
+        ticketSubject: "ticket",
+        parts: {
+          tasks: { assign: () => step(order, "assign", 2) },
+          sla: { start },
+        },
+      }),
+    );
+
+    const result = await support.escalate({
+      ticketId: "t1",
+      assigneeIds: ["a", "b"],
+      priority: "urgent",
+    });
+
+    expect(order).toEqual(["assign", "sla"]);
+    expect(result.data).toEqual({ assignees: 2, clocks: [{ id: "c" }] });
+    expect(start).toHaveBeenCalledExactlyOnceWith({
+      subject: { type: "ticket", id: "t1" },
+      priority: "urgent",
+    });
+  });
+
+  it("starts no clock when the assignment fails", async () => {
+    const start = vi.fn(() => done([]));
+
+    const support = createSupport(
+      parts({ parts: { tasks: { assign: () => failure() }, sla: { start } } }),
+    );
+
+    const result = await support.escalate({
+      ticketId: "t",
+      assigneeIds: [],
+      priority: "high",
+    });
+
+    expect(result.ok).toBe(false);
+    expect(start).not.toHaveBeenCalled();
+  });
+
+  it("returns the SLA error after the assignment went through", async () => {
+    const support = createSupport(
+      parts({
+        parts: { tasks: { assign: () => done(1) }, sla: { start: failure } },
+      }),
+    );
+
+    expect(
+      (
+        await support.escalate({
+          ticketId: "t",
+          assigneeIds: ["a"],
+          priority: "high",
+        })
+      ).ok,
+    ).toBe(false);
+  });
+});
+
+describe("service.completeVisit edges", () => {
+  it("passes the note and skips parts and readings when none are given", async () => {
+    const setStatus = vi.fn(() => done({ id: "w" }));
+
+    const service = createService(
+      parts({
+        parts: {
+          dispatch: { recordPart: () => failure(), setStatus },
+          maintenance: { recordReading: () => failure() },
+        },
+      }),
+    );
+
+    const result = await service.completeVisit({
+      workOrderId: "w",
+      note: "all good",
+    });
+
+    expect(result.data).toMatchObject({ parts: 0, readings: 0 });
+    expect(setStatus).toHaveBeenCalledExactlyOnceWith({
+      id: "w",
+      status: "done",
+      note: "all good",
+    });
+  });
+
+  it("stops at the first failed part and leaves the work order open", async () => {
+    const setStatus = vi.fn(() => done({ id: "w" }));
+    const recordReading = vi.fn(() => done({}));
+
+    const service = createService(
+      parts({
+        parts: {
+          dispatch: { recordPart: () => failure(), setStatus },
+          maintenance: { recordReading },
+        },
+      }),
+    );
+
+    const result = await service.completeVisit({
+      workOrderId: "w",
+      parts: [{ name: "A", quantity: 1 }],
+      readings: [{ meterId: "m", value: 1 }],
+    });
+
+    expect(result.ok).toBe(false);
+    expect(recordReading).not.toHaveBeenCalled();
+    expect(setStatus).not.toHaveBeenCalled();
+  });
+});
