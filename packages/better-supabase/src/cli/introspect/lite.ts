@@ -83,7 +83,7 @@ export async function liteSource(
       if (typeof url !== "string" || !/^postgres(ql)?:\/\//.test(url)) {
         throw new CliError(
           "missing_value",
-          'The Supabase Lite postgres driver needs [db] url = "postgres://..." in supabase/config.toml, or pass --db-url-stdin.',
+          `The Supabase Lite postgres driver needs [db] url = "postgres://..." in ${toml?.path ?? "supabase/config.toml"}, or pass --db-url-stdin.`,
           { flag: "[db] url" },
         );
       }

@@ -64,7 +64,7 @@ export async function localSigningKey(path?: string): Promise<SigningJwk> {
 
   if (!file || !existsSync(file)) {
     throw new TypeError(
-      'No local signing key. Run `better-supabase dev keys`, set `signing_keys_path` in supabase/config.toml and restart the stack, or pass { alg: "HS256" } to sign with the local JWT secret.',
+      'No local signing key. Run `better-supabase dev keys`, set `auth.signing_keys_path` in the Supabase config (supabase/config.jsonc, config.json or config.toml) and restart the stack, or pass { alg: "HS256" } to sign with the local JWT secret.',
     );
   }
 

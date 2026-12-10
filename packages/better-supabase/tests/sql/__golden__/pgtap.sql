@@ -1,7 +1,7 @@
 -- ==== alone: test supabase/tests/000_better_supabase_pgtap.test.sql
 -- better-supabase module: pgtap
 -- @bsb-block pgtap@1 managed
--- @bsb-hash sha256:050ac78ee52cbbae92ec700cf92d6b12b3ea90aa5fda8713ef5c4e16893bbe02
+-- @bsb-hash sha256:920e72f2230f445b6ebeb04d40dba665efd5d1fdc2aece6397ee91e1b0d50ff2
 -- tests.create_user, tests.authenticate_as (by id or email), tests.authenticate_as_issued, tests.act_as, tests.visible_row_count and catalog checks (every_table_has_rls, policies_use, no_anon_policies, every_table_audited, partitions_have_rls) for `supabase test db`. Written to supabase/tests, never to your schema.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -103,7 +103,8 @@ $$;
 
 -- Runs as this user with the claims your custom access token hook issues, as a
 -- real sign-in does. The hook defaults to auth.hook.custom_access_token of
--- config.toml at the time of gen; pass another as 'public.my_hook'.
+-- the Supabase config (config.toml, config.json or config.jsonc) at the time of
+-- gen; pass another as 'public.my_hook'.
 create or replace function tests.authenticate_as_issued(user_id uuid, hook text default null)
 returns void
 language plpgsql
@@ -114,7 +115,7 @@ declare
   base_claims jsonb;
 begin
   if hook is null then
-    raise exception 'tests.authenticate_as_issued: set auth.hook.custom_access_token in config.toml, or pass the hook';
+    raise exception 'tests.authenticate_as_issued: set auth.hook.custom_access_token in the Supabase config, or pass the hook';
   end if;
   select jsonb_build_object('sub', u.id, 'role', 'authenticated', 'email', u.email, 'aud', 'authenticated', 'app_metadata', u.raw_app_meta_data, 'user_metadata', u.raw_user_meta_data)
     into base_claims from auth.users u where u.id = authenticate_as_issued.user_id;
@@ -406,7 +407,7 @@ select * from extensions.finish();
 -- ==== schema app_private: test supabase/tests/000_better_supabase_pgtap.test.sql
 -- better-supabase module: pgtap
 -- @bsb-block pgtap@1 managed
--- @bsb-hash sha256:050ac78ee52cbbae92ec700cf92d6b12b3ea90aa5fda8713ef5c4e16893bbe02
+-- @bsb-hash sha256:920e72f2230f445b6ebeb04d40dba665efd5d1fdc2aece6397ee91e1b0d50ff2
 -- tests.create_user, tests.authenticate_as (by id or email), tests.authenticate_as_issued, tests.act_as, tests.visible_row_count and catalog checks (every_table_has_rls, policies_use, no_anon_policies, every_table_audited, partitions_have_rls) for `supabase test db`. Written to supabase/tests, never to your schema.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -508,7 +509,8 @@ $$;
 
 -- Runs as this user with the claims your custom access token hook issues, as a
 -- real sign-in does. The hook defaults to auth.hook.custom_access_token of
--- config.toml at the time of gen; pass another as 'public.my_hook'.
+-- the Supabase config (config.toml, config.json or config.jsonc) at the time of
+-- gen; pass another as 'public.my_hook'.
 create or replace function tests.authenticate_as_issued(user_id uuid, hook text default null)
 returns void
 language plpgsql
@@ -519,7 +521,7 @@ declare
   base_claims jsonb;
 begin
   if hook is null then
-    raise exception 'tests.authenticate_as_issued: set auth.hook.custom_access_token in config.toml, or pass the hook';
+    raise exception 'tests.authenticate_as_issued: set auth.hook.custom_access_token in the Supabase config, or pass the hook';
   end if;
   select jsonb_build_object('sub', u.id, 'role', 'authenticated', 'email', u.email, 'aud', 'authenticated', 'app_metadata', u.raw_app_meta_data, 'user_metadata', u.raw_user_meta_data)
     into base_claims from auth.users u where u.id = authenticate_as_issued.user_id;
@@ -811,7 +813,7 @@ select * from extensions.finish();
 -- ==== api schema: test supabase/tests/000_better_supabase_pgtap.test.sql
 -- better-supabase module: pgtap
 -- @bsb-block pgtap@1 managed
--- @bsb-hash sha256:050ac78ee52cbbae92ec700cf92d6b12b3ea90aa5fda8713ef5c4e16893bbe02
+-- @bsb-hash sha256:920e72f2230f445b6ebeb04d40dba665efd5d1fdc2aece6397ee91e1b0d50ff2
 -- tests.create_user, tests.authenticate_as (by id or email), tests.authenticate_as_issued, tests.act_as, tests.visible_row_count and catalog checks (every_table_has_rls, policies_use, no_anon_policies, every_table_audited, partitions_have_rls) for `supabase test db`. Written to supabase/tests, never to your schema.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -913,7 +915,8 @@ $$;
 
 -- Runs as this user with the claims your custom access token hook issues, as a
 -- real sign-in does. The hook defaults to auth.hook.custom_access_token of
--- config.toml at the time of gen; pass another as 'public.my_hook'.
+-- the Supabase config (config.toml, config.json or config.jsonc) at the time of
+-- gen; pass another as 'public.my_hook'.
 create or replace function tests.authenticate_as_issued(user_id uuid, hook text default null)
 returns void
 language plpgsql
@@ -924,7 +927,7 @@ declare
   base_claims jsonb;
 begin
   if hook is null then
-    raise exception 'tests.authenticate_as_issued: set auth.hook.custom_access_token in config.toml, or pass the hook';
+    raise exception 'tests.authenticate_as_issued: set auth.hook.custom_access_token in the Supabase config, or pass the hook';
   end if;
   select jsonb_build_object('sub', u.id, 'role', 'authenticated', 'email', u.email, 'aud', 'authenticated', 'app_metadata', u.raw_app_meta_data, 'user_metadata', u.raw_user_meta_data)
     into base_claims from auth.users u where u.id = authenticate_as_issued.user_id;

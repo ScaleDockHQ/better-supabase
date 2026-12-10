@@ -31,5 +31,8 @@
     "**/database.types.ts": true,
     "**/generated*.ts": true,
     "pnpm-lock.yaml": true
+  },
+  "json.schemaDownload.trustedDomains": {
+    "https://supabase.com/schemas/": true
   }
 }

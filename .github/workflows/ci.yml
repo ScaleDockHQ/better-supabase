@@ -171,7 +171,7 @@ jobs:
 
       - uses: $/.github/actions/setup
 
-      # config.toml points signing_keys_path at this gitignored file, so the stack signs and
+      # config.jsonc points signing_keys_path at this gitignored file, so the stack signs and
       # verifies ES256 tokens like a hosted project. The stack needs it before it starts, and it
       # starts in about 15 seconds, so starting it as a background step would save nothing.
       - name: Create the local signing key

@@ -156,8 +156,8 @@ The export changes nothing in the repo; never point it at `supabase/schemas`.
 
 ## The stack engine
 
-The fixture runs on the Supabase CLI's stack engine (`[experimental] stack =
-true` in `config.toml`, ADR 0032). `pnpm supabase:start` creates the stack on
+The fixture runs on the Supabase CLI's stack engine (`experimental.stack:
+true` in `supabase/config.jsonc`, ADR 0032). `pnpm supabase:start` creates the stack on
 the native runtime, without Docker. The runtime is fixed when a stack is
 created, and a plain `supabase start` picks Docker when it is running.
 

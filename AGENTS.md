@@ -112,6 +112,7 @@ The rows for each area are in `.agents/rules/also-update-library.mdc`,
 
 ## Hard rules
 
+- After editing `supabase/config.jsonc`, run `pnpm exec supabase config validate --output-format json` and fix every error. Supabase CLI 3 runs `db`, `migration`, `inspect` and `gen types` against the local stack unless you pass `--remote`. Never pass `--remote` to a command that changes data, or `--yes` to any command, without the user's approval for that run. Read hosted state with `supabase logs --remote` and `supabase db query --remote --read-only`.
 - `pnpm check` passes before every push and CI runs `pnpm verify`. Fix the code, not the test.
 - Never commit secrets. Server-only keys never get a `NEXT_PUBLIC_` prefix,
   and `.env.example` lists keys without values.
