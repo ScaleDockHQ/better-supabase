@@ -88,6 +88,7 @@ const NAMES: BlockSqlNames = {
   tables: {
     agreements: {
       name: "financing_agreements",
+      app: {},
       lifecycle: { tenant: "tenant", user: "createdBy", export: true },
       columns: {
         id: "id",
@@ -125,6 +126,7 @@ const NAMES: BlockSqlNames = {
     },
     installments: {
       name: "financing_installments",
+      app: {},
       lifecycle: { tenant: "tenant", export: true },
       columns: {
         id: "id",

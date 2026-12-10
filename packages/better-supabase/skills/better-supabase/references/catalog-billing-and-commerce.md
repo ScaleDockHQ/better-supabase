@@ -403,3 +403,33 @@ ACP and UCP checkout sessions over an orders cart with idempotency keys, and AP2
 - Tables: `checkout_sessions`, `agent_mandates`
 - Permission keys: `agent_checkout.read`, `agent_checkout.write`, `agent_checkout.manage`
 - Events (`AgentCheckoutEvents`): `agent_mandate.consumed`, `agent_mandate.created`, `agent_mandate.revoked`, `checkout_session.completed`, `checkout_session.created`, `checkout_session.updated`
+
+## rentals
+
+Rentals of assets (vehicles, equipment, short-stay units) by the hour, day, night, week or month: rates with seasons, minimum stays and usage allowances, quotes and reservations held against overlap with a turnover buffer, maintenance blocks, check-out and check-in with meter and fuel readings, extras, and late, usage, fuel and damage charges posted on the ledger with the deposit applied.
+
+- Title: Rentals
+- Docs: https://bettersupabase.com/docs/blocks/sql
+- Client: `rentalsBlock` from `better-supabase/blocks/rentals`
+- Modes: `managed`, `custom`
+- Requires: `memberships`, `permissions`, `subjects`, `assets`, `ledger`
+- Works with: `outbox`, `audit`
+- Entities: `rental`, `rental_rate`
+- Tables: `rentals`, `rental_rates`
+- Permission keys: `rentals.read`, `rentals.manage`
+- Events: `rental.cancelled`, `rental.checked_out`, `rental.closed`, `rental.confirmed`, `rental.created`, `rental.extended`, `rental.line_added`, `rental.paid`, `rental.returned`, `rental_rate.created`, `rental_rate.updated`
+
+## financing
+
+Loans, hire purchase, and finance and operating leases of assets to parties: monthly annuity schedules with down payment, financed fees, APR, balloon or residual value, installments posted on the ledger when due and split into principal and interest, payoff quotes and early settlement, purchase or return at the end with excess usage charged, and termination that calls in the outstanding principal.
+
+- Title: Financing
+- Docs: https://bettersupabase.com/docs/blocks/sql
+- Client: `financingBlock` from `better-supabase/blocks/financing`
+- Modes: `managed`, `custom`
+- Requires: `memberships`, `permissions`, `subjects`, `assets`, `ledger`
+- Works with: `outbox`, `audit`
+- Entities: `financing_agreement`
+- Tables: `financing_agreements`
+- Permission keys: `financing.read`, `financing.manage`
+- Events: `financing_agreement.activated`, `financing_agreement.charged`, `financing_agreement.completed`, `financing_agreement.created`, `financing_agreement.paid`, `financing_agreement.settled`, `financing_agreement.terminated`

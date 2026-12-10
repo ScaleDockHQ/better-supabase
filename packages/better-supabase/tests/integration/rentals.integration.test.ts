@@ -284,7 +284,7 @@ describe.skipIf(!live)("rentals", () => {
         "rental.line_added",
         "rental.cancelled",
         "rental.created",
-        "rental.checked_out",
+        "rental.started",
         "rental.line_added",
         "rental.line_added",
         "rental.line_added",

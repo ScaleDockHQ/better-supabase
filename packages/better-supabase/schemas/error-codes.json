@@ -2444,6 +2444,10 @@
     "message": "not allowed to set fields on this record"
   },
   {
+    "code": "FINANCING_AGREEMENT_NOT_FOUND",
+    "message": "no such financing agreement you can read"
+  },
+  {
     "code": "FLAGS_FORBIDDEN",
     "message": "Not allowed to manage feature flags"
   },
@@ -5260,6 +5264,18 @@
   },
   {
     "code": "REMINDER_SUBJECT_UNSUPPORTED"
+  },
+  {
+    "code": "RENTAL_NOT_FOUND",
+    "message": "no such rental you can read"
+  },
+  {
+    "code": "RENTAL_OVERLAP",
+    "message": "another rental or block holds this asset in this period"
+  },
+  {
+    "code": "RENTAL_RATE_NOT_FOUND",
+    "message": "no such rental rate"
   },
   {
     "code": "RETENTION_FORBIDDEN",

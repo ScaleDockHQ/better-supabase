@@ -217,6 +217,9 @@
   "field-history": {
     "security-definer-functions": 6
   },
+  "financing": {
+    "security-definer-functions": 72
+  },
   "flags": {
     "security-definer-functions": 78
   },
@@ -463,6 +466,9 @@
   },
   "reminders": {
     "security-definer-functions": 42
+  },
+  "rentals": {
+    "security-definer-functions": 108
   },
   "reviews": {
     "security-definer-functions": 96,

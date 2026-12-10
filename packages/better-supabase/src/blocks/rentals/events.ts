@@ -66,7 +66,7 @@ export type RentalsEvents = {
   readonly "rental.created": RentalEventData;
   readonly "rental.confirmed": RentalEventData;
   readonly "rental.extended": RentalEventData;
-  readonly "rental.checked_out": RentalEventData;
+  readonly "rental.started": RentalEventData;
   readonly "rental.returned": RentalEventData;
   readonly "rental.closed": RentalEventData;
   readonly "rental.cancelled": RentalEventData;
@@ -81,7 +81,7 @@ export const rentalsEvents: Events<RentalsEvents> = defineEvents({
   "rental.created": event<RentalEventData>(),
   "rental.confirmed": event<RentalEventData>(),
   "rental.extended": event<RentalEventData>(),
-  "rental.checked_out": event<RentalEventData>(),
+  "rental.started": event<RentalEventData>(),
   "rental.returned": event<RentalEventData>(),
   "rental.closed": event<RentalEventData>(),
   "rental.cancelled": event<RentalEventData>(),

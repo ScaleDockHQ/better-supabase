@@ -19342,6 +19342,25 @@ export const PRESET_CATALOG: PresetCatalog = {
       },
       "consumes": {},
       "provides": [],
+      "entityTypes": [
+        {
+          "name": "FinancingAgreement",
+          "fields": true
+        },
+        {
+          "name": "FinancingAgreementChargedEventData"
+        },
+        {
+          "name": "FinancingAgreementEventData"
+        },
+        {
+          "name": "FinancingAgreementInput",
+          "fields": true
+        },
+        {
+          "name": "FinancingAgreementPaidEventData"
+        }
+      ],
       "entitySchemas": {
         "financing_agreement": {
           "input": {
@@ -19603,6 +19622,18 @@ export const PRESET_CATALOG: PresetCatalog = {
         }
       },
       "record": [],
+      "events": {
+        "type": "FinancingEvents",
+        "types": [
+          "financing_agreement.created",
+          "financing_agreement.activated",
+          "financing_agreement.settled",
+          "financing_agreement.completed",
+          "financing_agreement.terminated",
+          "financing_agreement.charged",
+          "financing_agreement.paid"
+        ]
+      },
       "entityLists": {
         "financing_agreement": {
           "sorts": [
@@ -19638,6 +19669,83 @@ export const PRESET_CATALOG: PresetCatalog = {
       },
       "consumes": {},
       "provides": [],
+      "entityTypes": [
+        {
+          "name": "AvailableRentalAsset"
+        },
+        {
+          "name": "Rental",
+          "fields": true
+        },
+        {
+          "name": "RentalEventData"
+        },
+        {
+          "name": "RentalHandover"
+        },
+        {
+          "name": "RentalInput",
+          "fields": true
+        },
+        {
+          "name": "RentalKind"
+        },
+        {
+          "name": "RentalLine"
+        },
+        {
+          "name": "RentalLineAddedEventData"
+        },
+        {
+          "name": "RentalLineInput"
+        },
+        {
+          "name": "RentalLineKind"
+        },
+        {
+          "name": "RentalListOptions"
+        },
+        {
+          "name": "RentalPaidEventData"
+        },
+        {
+          "name": "RentalPayment"
+        },
+        {
+          "name": "RentalPaymentInput"
+        },
+        {
+          "name": "RentalQuote"
+        },
+        {
+          "name": "RentalRate"
+        },
+        {
+          "name": "RentalRateEventData"
+        },
+        {
+          "name": "RentalRateInput"
+        },
+        {
+          "name": "RentalReturn"
+        },
+        {
+          "name": "Rentals",
+          "fields": true
+        },
+        {
+          "name": "RentalsEvents"
+        },
+        {
+          "name": "RentalsOptions"
+        },
+        {
+          "name": "RentalStatus"
+        },
+        {
+          "name": "RentalUnit"
+        }
+      ],
       "entitySchemas": {
         "rental": {
           "input": {
@@ -20057,6 +20165,22 @@ export const PRESET_CATALOG: PresetCatalog = {
         }
       },
       "record": [],
+      "events": {
+        "type": "RentalsEvents",
+        "types": [
+          "rental.created",
+          "rental.confirmed",
+          "rental.extended",
+          "rental.started",
+          "rental.returned",
+          "rental.closed",
+          "rental.cancelled",
+          "rental.line_added",
+          "rental.paid",
+          "rental_rate.created",
+          "rental_rate.updated"
+        ]
+      },
       "entityLists": {
         "rental": {
           "sorts": [

@@ -750,7 +750,7 @@ begin${getRental("check_out_rental.rental_id", manage, true)}${onlyRental}
   if v_row.${r("deposit")} > 0 then
     perform ${post("v_row", "rental.deposit", sharedAccount("v_row", "cash", "Rental cash"), depositAccount("v_row"), `v_row.${r("deposit")}`, "Deposit received", depositCode(`v_row.${r("id")}`))};
   end if;
-  ${rentalRecord("rental.checked_out", "v_row", "checked out a rental")}
+  ${rentalRecord("rental.started", "v_row", "checked out a rental")}
   return ${rentalJson("v_row")};
 end;
 $$;

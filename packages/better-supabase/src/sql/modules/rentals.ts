@@ -54,7 +54,7 @@ const EVENTS: BlockSqlEvents<RentalsEvents> = {
   "rental.created": { subject: "rentals", payload: RENTAL_PAYLOAD },
   "rental.confirmed": { subject: "rentals", payload: RENTAL_PAYLOAD },
   "rental.extended": { subject: "rentals", payload: RENTAL_PAYLOAD },
-  "rental.checked_out": { subject: "rentals", payload: RENTAL_PAYLOAD },
+  "rental.started": { subject: "rentals", payload: RENTAL_PAYLOAD },
   "rental.returned": { subject: "rentals", payload: RENTAL_PAYLOAD },
   "rental.closed": { subject: "rentals", payload: RENTAL_PAYLOAD },
   "rental.cancelled": { subject: "rentals", payload: RENTAL_PAYLOAD },
@@ -86,6 +86,7 @@ const NAMES: BlockSqlNames = {
   tables: {
     rates: {
       name: "rental_rates",
+      app: {},
       lifecycle: { tenant: "tenant", export: true },
       columns: {
         id: "id",
@@ -114,6 +115,7 @@ const NAMES: BlockSqlNames = {
     },
     rentals: {
       name: "rentals",
+      app: {},
       lifecycle: { tenant: "tenant", user: "createdBy", export: true },
       columns: {
         id: "id",
@@ -159,6 +161,7 @@ const NAMES: BlockSqlNames = {
     },
     lines: {
       name: "rental_lines",
+      app: {},
       lifecycle: { tenant: "tenant", export: true },
       columns: {
         id: "id",
@@ -344,7 +347,7 @@ create table if not exists ${lines} (
   ${n("createdAt")} timestamptz not null default clock_timestamp(),
   check ((${n("kind")} = 'discount') = (${n("amount")} < 0) or ${n("amount")} = 0)
 );
-create index if not exists ${index("lines", "rental_idx")} on ${lines} (${n("rental")}, ${n("createdAt")});
+create index if not exists ${index("lines", "created_idx")} on ${lines} (${n("rental")}, ${n("createdAt")});
 create index if not exists ${index("lines", "tenant_idx")} on ${lines} (${n("tenant")}, ${n("kind")});
 create index if not exists ${index("lines", "transaction_idx")} on ${lines} (${n("transaction")}) where ${n("transaction")} is not null;
 ${lockTable(lines, { read: true })}

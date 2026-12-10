@@ -5625,7 +5625,6 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "events": [
         "rental.cancelled",
-        "rental.checked_out",
         "rental.closed",
         "rental.confirmed",
         "rental.created",
@@ -5633,12 +5632,13 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "rental.line_added",
         "rental.paid",
         "rental.returned",
+        "rental.started",
         "rental_rate.created",
         "rental_rate.updated"
       ],
       "subpath": "better-supabase/blocks/rentals",
       "react": null,
-      "docs": "/docs/blocks/sql"
+      "docs": "/docs/blocks/rentals"
     },
     {
       "name": "financing",
@@ -5671,7 +5671,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/financing",
       "react": null,
-      "docs": "/docs/blocks/sql"
+      "docs": "/docs/blocks/financing"
     }
   ],
   "presets": [
@@ -7913,7 +7913,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "projects",
         "rls-guard",
         "record-shares",
-        "rentals"
+        "rentals",
+        "financing"
       ]
     }
   ]
