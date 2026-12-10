@@ -5671,9 +5671,9 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "financing_agreement.charged",
         "financing_agreement.completed",
         "financing_agreement.created",
+        "financing_agreement.ended",
         "financing_agreement.paid",
-        "financing_agreement.settled",
-        "financing_agreement.terminated"
+        "financing_agreement.settled"
       ],
       "subpath": "better-supabase/blocks/financing",
       "react": null,

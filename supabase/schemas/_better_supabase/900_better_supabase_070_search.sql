@@ -1,6 +1,6 @@
 -- better-supabase module: search
 -- @bsb-block search@6 managed
--- @bsb-hash sha256:2fc602630d810477270c1d985edf0fac999f0c95b52843892f64f7c2cae59767
+-- @bsb-hash sha256:d484ced5a44f56998d338c7bc603db32a6854105757f885deebbafdb188e369a
 -- A search_documents index kept up by triggers from each config.recordTypes search entry, with search(q) as the caller (websearch, trigram prefixes, can_subject, hybrid with embeddings), search_page for browsing and cursor paging with facet filters, and recents and favorites from the share-links user state.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -245,6 +245,18 @@ begin
       select s."tenant_id", s."title"::text, null, null, '{}'::jsonb
         into v_tenant, v_title, v_body, v_url, v_facets
         from "better_supabase"."leases" s
+        where s."id" = (search_refresh.subject_id)::uuid;
+      v_found := found;
+    when 'rental' then
+      select s."tenant_id", s."title"::text, null, null, '{}'::jsonb
+        into v_tenant, v_title, v_body, v_url, v_facets
+        from "better_supabase"."rentals" s
+        where s."id" = (search_refresh.subject_id)::uuid;
+      v_found := found;
+    when 'financing_agreement' then
+      select s."tenant_id", s."title"::text, null, null, '{}'::jsonb
+        into v_tenant, v_title, v_body, v_url, v_facets
+        from "better_supabase"."financing_agreements" s
         where s."id" = (search_refresh.subject_id)::uuid;
       v_found := found;
     when 'expense_report' then
@@ -718,6 +730,20 @@ begin
   if search_reindex.subject_type is null or search_reindex.subject_type = 'lease' then
     for v_id in select s."id"::text from "better_supabase"."leases" s loop
       if "better_supabase"."search_refresh"('lease', v_id) then
+        v_count := v_count + 1;
+      end if;
+    end loop;
+  end if;
+  if search_reindex.subject_type is null or search_reindex.subject_type = 'rental' then
+    for v_id in select s."id"::text from "better_supabase"."rentals" s loop
+      if "better_supabase"."search_refresh"('rental', v_id) then
+        v_count := v_count + 1;
+      end if;
+    end loop;
+  end if;
+  if search_reindex.subject_type is null or search_reindex.subject_type = 'financing_agreement' then
+    for v_id in select s."id"::text from "better_supabase"."financing_agreements" s loop
+      if "better_supabase"."search_refresh"('financing_agreement', v_id) then
         v_count := v_count + 1;
       end if;
     end loop;

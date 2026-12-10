@@ -48,7 +48,7 @@ export type FinancingEvents = {
   readonly "financing_agreement.activated": FinancingAgreementEventData;
   readonly "financing_agreement.settled": FinancingAgreementEventData;
   readonly "financing_agreement.completed": FinancingAgreementEventData;
-  readonly "financing_agreement.terminated": FinancingAgreementEventData;
+  readonly "financing_agreement.ended": FinancingAgreementEventData;
   readonly "financing_agreement.charged": FinancingAgreementChargedEventData;
   readonly "financing_agreement.paid": FinancingAgreementPaidEventData;
 };
@@ -59,7 +59,7 @@ export const financingEvents: Events<FinancingEvents> = defineEvents({
   "financing_agreement.activated": event<FinancingAgreementEventData>(),
   "financing_agreement.settled": event<FinancingAgreementEventData>(),
   "financing_agreement.completed": event<FinancingAgreementEventData>(),
-  "financing_agreement.terminated": event<FinancingAgreementEventData>(),
+  "financing_agreement.ended": event<FinancingAgreementEventData>(),
   "financing_agreement.charged": event<FinancingAgreementChargedEventData>(),
   "financing_agreement.paid": event<FinancingAgreementPaidEventData>(),
 });

@@ -1,6 +1,6 @@
 -- better-supabase module: permissions
 -- @bsb-block permissions@1 managed
--- @bsb-hash sha256:e05bfbd1e49a30af1a07a124e208989abd446abcf91e9888bcae619a8ec6bdf5
+-- @bsb-hash sha256:9fbba092f78282ac78519f99306f8cdfdd3651081f359c6e8f4852c621e45cd5
 -- can(), tenant_ids_with() and is_platform(): one permission contract for policies and SQL modules, over a roles list, a role and permission catalog, an authorization provider or the app's own functions (blocks.permissions.model).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -339,6 +339,8 @@ as $$
     when 'expenses.submit' then 'expenses.submit'
     when 'field-encryption.manage' then 'field_encryption.manage'
     when 'field-history.read' then 'field_history.read'
+    when 'financing.manage' then 'financing.manage'
+    when 'financing.read' then 'financing.read'
     when 'flags.manage' then 'flags.manage'
     when 'forecasts.read' then 'forecasts.read'
     when 'forecasts.snapshot' then 'forecasts.snapshot'
@@ -497,6 +499,8 @@ as $$
     when 'relations.read' then 'relations.read'
     when 'reminders.manage' then 'reminders.manage'
     when 'reminders.read' then 'reminders.read'
+    when 'rentals.manage' then 'rentals.manage'
+    when 'rentals.read' then 'rentals.read'
     when 'reviews.manage' then 'reviews.manage'
     when 'rfqs.manage' then 'rfqs.manage'
     when 'rfqs.read' then 'rfqs.read'

@@ -822,7 +822,7 @@ begin${getAgreement("terminate_financing_agreement.agreement_id", manage, true)}
       ${g("endReason")} = nullif(trim(terminate_financing_agreement.reason), ''), ${g("updatedAt")} = now()
     where x.${g("id")} = v_row.${g("id")}
     returning * into v_row;
-  ${agreementRecord("financing_agreement.terminated", "v_row", "terminated a financing agreement")}
+  ${agreementRecord("financing_agreement.ended", "v_row", "terminated a financing agreement")}
   return ${agreementJson("v_row")};
 end;
 $$;

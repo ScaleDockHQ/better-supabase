@@ -2148,9 +2148,9 @@ begin
       "end_reason" = nullif(trim(terminate_financing_agreement.reason), ''), "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
-  perform "better_supabase".emit_event('financing_agreement.terminated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'assetId', v_row."asset_id", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'principal', v_row."principal"::text, 'payment', v_row."payment"::text, 'currency', v_row."currency"), 'financing-agreements/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/financing');
+  perform "better_supabase".emit_event('financing_agreement.ended', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'assetId', v_row."asset_id", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'principal', v_row."principal"::text, 'payment', v_row."payment"::text, 'currency', v_row."currency"), 'financing-agreements/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/financing');
   perform better_supabase.audit_event(
-    event_type => 'financing_agreement.terminated',
+    event_type => 'financing_agreement.ended',
     category => 'billing',
     target_type => 'financing_agreement',
     record_id => v_row."id"::text,

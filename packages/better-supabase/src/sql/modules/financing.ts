@@ -48,7 +48,7 @@ const EVENTS: BlockSqlEvents<FinancingEvents> = {
     subject: "financing-agreements",
     payload: AGREEMENT_PAYLOAD,
   },
-  "financing_agreement.terminated": {
+  "financing_agreement.ended": {
     subject: "financing-agreements",
     payload: AGREEMENT_PAYLOAD,
   },

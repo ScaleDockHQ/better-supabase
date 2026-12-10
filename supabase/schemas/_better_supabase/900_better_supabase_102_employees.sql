@@ -1,6 +1,6 @@
 -- better-supabase module: employees
 -- @bsb-block employees@2 managed
--- @bsb-hash sha256:58a76196962bed50c31a11932028174afe014d2c3dc8464bb83406730f309e23
+-- @bsb-hash sha256:9e5e4b44be6378444035426ceffdf08aac508799d233719135b531d7c554f71d
 -- Employees with or without an account, a manager, team, job title, employment type and status, an org chart, offboarding, and private details and contracts behind employees.view_sensitive. With time-entries, time entries carry the employee_id of their member.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -927,6 +927,8 @@ begin
       when 'asset' then (select s."name"::text from "better_supabase"."assets" s where s."id" = (v_application."candidate_id")::uuid)
       when 'asset_location' then (select s."name"::text from "better_supabase"."asset_locations" s where s."id" = (v_application."candidate_id")::uuid)
       when 'lease' then (select s."title"::text from "better_supabase"."leases" s where s."id" = (v_application."candidate_id")::uuid)
+      when 'rental' then (select s."title"::text from "better_supabase"."rentals" s where s."id" = (v_application."candidate_id")::uuid)
+      when 'financing_agreement' then (select s."title"::text from "better_supabase"."financing_agreements" s where s."id" = (v_application."candidate_id")::uuid)
       when 'expense_report' then (select s."title"::text from "better_supabase"."expense_reports" s where s."id" = (v_application."candidate_id")::uuid)
       when 'expense_line' then (select s."description"::text from "better_supabase"."expense_lines" s where s."id" = (v_application."candidate_id")::uuid)
       when 'donation_fund' then (select s."name"::text from "better_supabase"."donation_funds" s where s."id" = (v_application."candidate_id")::uuid)

@@ -1044,6 +1044,10 @@ export default defineConfig({
     { block: "passes", options: { credits: true } },
     "billable-time",
     "leases",
+    // Short rentals of cars, equipment and stays, held against overlap.
+    { block: "rentals", options: { noOverlap: true } },
+    // Loans, hire purchase and leases with schedules on the ledger.
+    "financing",
     "expenses",
     "donations",
     // Product reviews with pre-moderation, public replies and a rating summary.

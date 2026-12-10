@@ -19652,7 +19652,7 @@ export const PRESET_CATALOG: PresetCatalog = {
           "financing_agreement.activated",
           "financing_agreement.settled",
           "financing_agreement.completed",
-          "financing_agreement.terminated",
+          "financing_agreement.ended",
           "financing_agreement.charged",
           "financing_agreement.paid"
         ]

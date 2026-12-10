@@ -16,6 +16,7 @@ import { employeesBlock } from "better-supabase/blocks/employees";
 import { enrollmentsBlock } from "better-supabase/blocks/enrollments";
 import { expensesBlock } from "better-supabase/blocks/expenses";
 import { fieldHistoryBlock } from "better-supabase/blocks/field-history";
+import { financingBlock } from "better-supabase/blocks/financing";
 import { guestsBlock } from "better-supabase/blocks/guests";
 import { invoicesBlock } from "better-supabase/blocks/invoices";
 import { leasesBlock } from "better-supabase/blocks/leases";
@@ -27,6 +28,7 @@ import { permissionsBlock } from "better-supabase/blocks/permissions";
 import { quotesBlock } from "better-supabase/blocks/quotes";
 import { reactionsBlock } from "better-supabase/blocks/reactions";
 import { relationsBlock } from "better-supabase/blocks/relations";
+import { rentalsBlock } from "better-supabase/blocks/rentals";
 import { risksBlock } from "better-supabase/blocks/risks";
 import { scoresBlock } from "better-supabase/blocks/scores";
 import { shareLinksBlock } from "better-supabase/blocks/share-links";
@@ -52,6 +54,7 @@ import {
   enrollmentsConfig,
   expensesConfig,
   fieldHistoryConfig,
+  financingConfig,
   guestsConfig,
   invoicesConfig,
   leasesConfig,
@@ -62,6 +65,7 @@ import {
   quotesConfig,
   reactionsConfig,
   relationsConfig,
+  rentalsConfig,
   risksConfig,
   scoresConfig,
   shareLinksConfig,
@@ -95,6 +99,8 @@ export const companyRecord = defineRecordType({
     passes: passesBlock,
     billableTime: billableTimeBlock,
     leases: leasesBlock,
+    financing: financingBlock,
+    rentals: rentalsBlock,
     expenses: expensesBlock,
     donations: donationsBlock,
     dispatch: dispatchBlock,
@@ -130,6 +136,8 @@ export const companyRecord = defineRecordType({
     passes: passesConfig,
     "billable-time": billableTimeConfig,
     leases: leasesConfig,
+    financing: financingConfig,
+    rentals: rentalsConfig,
     expenses: expensesConfig,
     donations: donationsConfig,
     dispatch: dispatchConfig,
