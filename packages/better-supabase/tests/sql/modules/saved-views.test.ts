@@ -148,4 +148,61 @@ describe("saved-views module with the provider's teamIdsOf", () => {
 
     expect(sql).not.toContain("authz.team_ids_of");
   });
+
+  describe("publishing (BS-I24)", () => {
+    it("adds the contract columns and a unique tool name per tenant", () => {
+      const sql = sqlOf();
+
+      expect(sql).toContain(`"published" boolean not null default false`);
+      expect(sql).toContain(
+        `create unique index "saved_views_tool_name_idx" on "better_supabase"."saved_views" ("tenant_id", "tool_name")`,
+      );
+    });
+
+    it("needs saved_views.publish and a tenant view", () => {
+      const sql = sqlOf();
+
+      expect(sql).toContain(
+        `better_supabase.can('tenant', v_row."tenant_id", 'saved_views.publish')`,
+      );
+      expect(sql).toContain("only a tenant view can be published");
+    });
+
+    it("refuses a removed or retyped column inside a version", () => {
+      const sql = sqlOf();
+
+      expect(sql).toContain("SAVED_VIEW_BREAKING_CHANGE");
+      expect(sql).toContain('v_version = v_row."published_version" and (');
+      expect(sql).toContain("the version cannot go down");
+    });
+
+    it("keeps the contract when a view is unpublished", () => {
+      const sql = sqlOf();
+
+      const unpublish = sql.slice(
+        sql.indexOf('function "better_supabase"."unpublish_view"'),
+      );
+
+      expect(unpublish).toContain(`set "published" = false where`);
+      expect(unpublish.slice(0, unpublish.indexOf("end;\n$$;"))).not.toContain(
+        `"published_columns" = null`,
+      );
+    });
+
+    it("reads published views as invoker and logs a read as an audit entry", () => {
+      const sql = sqlOf(["saved-views", "audit"]);
+
+      expect(sql).toMatch(/list_published_views[\s\S]*?security invoker/u);
+      expect(sql).toMatch(/log_view_run[\s\S]*?saved_view\.run/u);
+    });
+
+    it("stops a sharer without publish rights from editing a published view", () => {
+      const sql = sqlOf();
+
+      expect(sql).toContain(
+        "a published view needs saved_views.publish to change",
+      );
+      expect(sql).toContain("unpublish the view before moving it");
+    });
+  });
 });

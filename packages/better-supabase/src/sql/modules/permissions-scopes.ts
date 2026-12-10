@@ -124,7 +124,7 @@ export const MODULE_PERMISSION_SCOPES: {
   "share-links": { create: "tenant", read: "tenant" },
   reminders: { manage: "tenant", read: "tenant" },
   imports: { manage: "tenant" },
-  "saved-views": { read: "tenant", share: "tenant" },
+  "saved-views": { read: "tenant", share: "tenant", publish: "tenant" },
   relations: { read: "tenant", manage: "tenant" },
   "bulk-actions": { run: "tenant" },
   search: { read: "tenant" },

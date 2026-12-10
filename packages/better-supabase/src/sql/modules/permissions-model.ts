@@ -435,6 +435,7 @@ export const OPERATIONS = {
   "imports.manage": "imports.manage",
   "saved-views.read": "saved_views.read",
   "saved-views.share": "saved_views.share",
+  "saved-views.publish": "saved_views.publish",
   "relations.read": "relations.read",
   "relations.manage": "relations.manage",
   "bulk-actions.run": "bulk_actions.run",
