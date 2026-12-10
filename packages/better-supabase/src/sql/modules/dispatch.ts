@@ -24,6 +24,8 @@ import {
 import { subjectTenant } from "../subject-check-sql.ts";
 import { moveSubjectRows, subjectMergeHandler } from "../subject-merge-sql.ts";
 import { registeredSubjects } from "../subject-registry.ts";
+import { bookingTables } from "./dispatch-bookings-tables.ts";
+import { bookingFunctions } from "./dispatch-bookings.ts";
 import { DISPATCH_NAMES, dispatchContract } from "./dispatch-names.ts";
 import { BUSY, dispatchTables, linked, list } from "./dispatch-tables.ts";
 import { locationsOf } from "./inventory-stock.ts";
@@ -915,6 +917,9 @@ begin
   if v_order.${w("status")} = 'cancelled' then
     ${fail("DISPATCH_STATUS_INVALID", "a cancelled work order takes no parts", "55000")}
   end if;
+  if exists (select 1 from ${ctx.table("postings")} po where po.${ctx.col("postings", "workOrder")} = v_order.${w("id")}) then
+    ${fail("DISPATCH_POSTED", "the work order is posted and takes no more parts", "55000")}
+  end if;
 ${partChecks(`v_order.${w("tenant")}`)}
   begin
     insert into ${parts} (${q("tenant")}, ${q("workOrder")}, ${q("name")}, ${q("quantity")}${also("parts", "unit")}, ${q("asset")}, ${q("variant")}, ${q("location")}, ${q("recordedBy")})
@@ -1025,7 +1030,7 @@ function build(ctx: BlockSqlContext): string {
 -- Dispatch: work orders at asset locations, scheduled into technicians'
 -- slots on a board, worked through a status lifecycle, with day routes and
 -- the parts each job used.
-${dispatchTables(ctx)}${functions(ctx, extras)}${workOrderMerges(ctx)}`;
+${dispatchTables(ctx)}${bookingTables(ctx)}${functions(ctx, extras)}${bookingFunctions(ctx)}${workOrderMerges(ctx)}`;
 }
 
 export const DISPATCH: BlockSqlDefinition = {

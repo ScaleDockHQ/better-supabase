@@ -98,7 +98,7 @@ const CLIENT_FUNCTIONS: Readonly<Record<string, string>> = {
   deals:
     "archive_deal close_deal create_deal deal_board deal_forecast deal_health delete_deal get_deal list_deals_for_subject page_deals purge_deal reopen_deal set_deal_contacts set_deal_lines set_deal_members update_deals",
   dispatch:
-    "create_work_order delete_work_order_part dispatch_board get_work_order list_work_order_parts list_work_orders optimize_dispatch_route page_work_orders plan_dispatch_route record_work_order_part schedule_work_order set_work_order_status technician_day unschedule_work_order update_work_order",
+    "create_dispatch_booking create_work_order delete_booking_journal delete_work_order_part dispatch_board get_work_order get_work_order_posting get_work_order_progress list_booking_journals list_dispatch_bookings list_work_order_parts list_work_orders optimize_dispatch_route page_work_orders plan_dispatch_route post_work_order record_booking_journal record_work_order_part schedule_work_order set_dispatch_booking_status set_work_order_status technician_day unschedule_work_order update_work_order",
   documents:
     "compact_document decide_document_suggestion documents_to_compact list_document_suggestions open_document pull_document_updates push_document_update suggest_document_change",
   domains:

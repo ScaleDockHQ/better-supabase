@@ -727,6 +727,8 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1350](1350-coda-import-and-a-file-delivery-port-in-banking.md)                      | CODA import maps into the statement types with the OGM as the match reference, and a file delivery port feeds `syncDelivery`                                                               |
 | [1353](1353-published-views-run-as-the-caller.md)                                    | A saved view publishes as a versioned, read-only list that runs as the caller and logs each read                                                                                           |
 | [1354](1354-approval-policy-test-and-overdue-digest.md)                              | Approval policies are dry-run over named probes, and overdue requests are digested per approver                                                                                            |
+| [1355](1355-dispatch-bookings-follow-work-orders-and-post-once.md)                   | Dispatch bookings drive the work order's status and a done work order posts once, with a journal for billable time                                                                         |
+| [1356](1356-rank-route-stops-by-sla-time-left.md)                                    | Route stops can be ranked by the time left on their SLA through a wrapper around any route optimizer                                                                                       |
 
 ## Archive
 
