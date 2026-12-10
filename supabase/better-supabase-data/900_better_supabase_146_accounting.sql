@@ -1,6 +1,6 @@
 -- better-supabase module: accounting
 -- @bsb-block-data accounting
--- @bsb-hash sha256:51851417a9dc349b1d7c5a2e3bd03d12ebf0417519b093f85ae57b6e24866f4a
+-- @bsb-hash sha256:c3ad92c9770246453fde729a222ca152f7b5728ebfa359175faf2e889f2802e4
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -21,6 +21,7 @@ cross join (values ('disposal_gain', '4910', 'Gains on asset disposals'), ('disp
 join "better_supabase"."accounting_accounts" y on y."tenant_id" = s."tenant_id" and y."code" = c.code and y."name" = c.name
 where not exists (select 1 from "better_supabase"."accounting_account_roles" z where z."tenant_id" = s."tenant_id" and z."role" = c.role)
 on conflict ("tenant_id", "role") do nothing;
+select "better_supabase"."ensure_accounting_defaults"(x."tenant_id") from "better_supabase"."accounting_settings" x;
 
 insert into better_supabase.blocks (name, version, mode)
 values ('accounting', 1, 'managed')

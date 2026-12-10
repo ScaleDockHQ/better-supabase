@@ -1150,6 +1150,9 @@ export const fail = (
 export const conflict = (code: string, message: string): string =>
   raise(message, "PT409", code);
 
+export const misconfigured = (code: string, message: string): string =>
+  raise(message, "BSCFG", code);
+
 /**
  * `column is not distinct from value` written so an index on `column` can serve
  * it: Postgres never uses an index for `is not distinct from`, so a filter on a

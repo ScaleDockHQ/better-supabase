@@ -73,13 +73,29 @@ const entry = await db.accounting.postEntry(draft.id).orThrow();
 
 ## Setup and the chart
 
-`setup(organizationId, { functionalCurrency, fiscalYearStartMonth })` writes
+`setup(organizationId, { functionalCurrency, fiscalYearStartMonth, chart })` writes
 the organization's settings and, with the default `chart: "generic"`, seeds a
 small chart of accounts and the journals `SAL`, `PUR`, `BNK`, `CSH` and
 `GEN`. Calling it again keeps what exists. With `chart: "none"` the app
 imports its own chart (a national chart such as RGS, through the
 [imports](/docs/blocks/imports) block or `saveAccount`) and maps the roles
 itself.
+
+Whatever the chart, `setup` makes sure the organization has an account that
+plays `suspense` and a journal of every type (sales, purchase, bank, cash and
+general), and leaves the accounts, roles and journals it has alone. Pass
+`chart` (`"generic"` or `"nl-rgs"`) to choose the variant: `setup` seeds that
+chart into an organization without accounts, stores it on the settings
+(`settings.chart`), and later calls and the upgrade data step name the new
+accounts and journals after it. Without a stored variant it takes the one the
+organization's chart matches best, by account names and journal codes. An
+`nl-rgs` chart gets `1900 Kruisposten` and the
+journals `VK`, `IK`, `BNK`, `KAS` and `MEM`, and any other chart the generic
+`1900 Suspense` and `SAL`, `PUR`, `BNK`, `CSH` and `GEN`. A taken account code
+falls back to `9999`, then `SUSPENSE`, and a taken journal code gets a number
+(`SAL2`). The module's data step does the same for every organization that set
+up accounting before this guarantee, so `better-supabase add --adopt` writes
+it into a data migration on upgrade.
 
 The chart is a declared default of the block. `seed_accounting_defaults(organization, variant)`
 adds the cost center and cost object dimensions, then a chart with its account
@@ -137,8 +153,23 @@ organization maps every role to one of its accounts with
 `fixed_asset`, `accumulated_depreciation`, `depreciation_expense`,
 `disposal_gain`, `disposal_loss` and `suspense`.
 
-The generic chart maps all of them. A posting or a year-end close that needs
-an unmapped role fails with `ACCOUNTING_ACCOUNT_ROLE_MISSING`.
+The generic chart maps all of them. A document line whose role has no
+account, and an exchange difference with no `fx_gain` or `fx_loss` account,
+book to the `suspense` account, so a sale or a payment never waits for the
+chart. A balance on suspense is the signal that a role still needs an
+account. The year-end close needs `retained_earnings` and fails with
+`ACCOUNTING_ACCOUNT_ROLE_MISSING` without it.
+
+Suspense always has an account: `setAccountRole` refuses to unmap it and
+`archiveAccount` refuses its account, both with
+`ACCOUNTING_SUSPENSE_REQUIRED`. Map suspense to another account to move it.
+
+Setup errors raise SQLSTATE `BSCFG` and reach the app as a `configuration`
+error (status 409) with the hint, not as `not_found`:
+`ACCOUNTING_ROLE_UNMAPPED`, `ACCOUNTING_JOURNAL_NOT_FOUND` (no journal of
+the type a document, revaluation, opening balance or year-end close needs),
+`ACCOUNTING_FX_ACCOUNT_MISSING`, `ACCOUNTING_ACCOUNT_ROLE_MISSING` and
+`ACCOUNTING_SUSPENSE_REQUIRED`. See [Results](/docs/concepts/results#setup-errors-from-functions).
 
 Accounts also carry a `normalSide` (`debit` or `credit`, taken from the type
 unless you set it), a `level` computed from the `parentId` chain, a
@@ -243,8 +274,11 @@ transfers and items without costing book nothing. An entry posts at once when
 its date falls in an open period after the lock date, and stays a draft for
 an accountant otherwise, or always with `autoPost: false`. An organization
 that hasn't run `setup` books nothing. A line whose role has no account
-books to the `suspense` account, and a block write fails when that is unmapped
-too (`ACCOUNTING_ROLE_UNMAPPED`).
+books to the `suspense` account; only books without one, which `setup` no
+longer leaves, fail with `ACCOUNTING_ROLE_UNMAPPED`. A document whose journal
+type the organization has no journal of fails with
+`ACCOUNTING_JOURNAL_NOT_FOUND`, and one dated in a closed or locked period
+stays a draft.
 
 `postSource(sourceType, sourceId)` books a document the block didn't book,
 such as an invoice issued before `accounting` was installed, and returns the

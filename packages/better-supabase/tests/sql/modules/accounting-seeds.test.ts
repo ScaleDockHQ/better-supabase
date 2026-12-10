@@ -83,7 +83,7 @@ describe("accounting seeds", () => {
 
     expect(sql).toContain("create or replace function");
     expect(sql).toMatch(
-      /if not exists \(select 1 from "better_supabase"\."accounting_accounts" y where y\."tenant_id" = setup_accounting\.tenant\) then\n\s+perform "better_supabase"\."seed_accounting_defaults"\(setup_accounting\.tenant, 'generic'\);/,
+      /if not exists \(select 1 from "better_supabase"\."accounting_accounts" y where y\."tenant_id" = setup_accounting\.tenant\) then\n\s+perform "better_supabase"\."seed_accounting_defaults"\(setup_accounting\.tenant, coalesce\(setup_accounting\.chart, 'generic'\)\);/,
     );
     expect(sqlOf({ chart: "none" })).not.toContain(
       'perform "better_supabase"."seed_accounting_defaults"',

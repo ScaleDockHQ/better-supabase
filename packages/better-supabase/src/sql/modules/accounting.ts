@@ -13,7 +13,7 @@ import {
   accountingCloseFunctions,
   accountingReportFunctions,
 } from "./accounting-close.ts";
-import { seedDisposalAccounts } from "./accounting-data.ts";
+import { accountingData } from "./accounting-data.ts";
 import { accountingEntryFunctions } from "./accounting-entries.ts";
 import { accountingFxFunctions, fxContract } from "./accounting-fx.ts";
 import {
@@ -168,12 +168,14 @@ const NAMES: BlockSqlNames = {
     settings: {
       name: "accounting_settings",
       app: {},
+      optional: ["chartVariant"],
       lifecycle: tenantTable,
       columns: {
         tenant: "tenant_id",
         functionalCurrency: "functional_currency",
         fiscalYearStartMonth: "fiscal_year_start_month",
         lockDate: "lock_date",
+        chartVariant: "chart_variant",
         createdAt: "created_at",
         updatedAt: "updated_at",
       },
@@ -439,7 +441,7 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
     ...fxContract,
     {
       name: "setup_accounting",
-      args: ["{id}", "text", "integer"],
+      args: ["{id}", "text", "integer", "text"],
       returns: "jsonb",
     },
     { name: "get_accounting_settings", args: ["{id}"], returns: "jsonb" },
@@ -662,7 +664,7 @@ export const ACCOUNTING: BlockSqlDefinition = {
   names: NAMES,
   contract,
   build,
-  data: seedDisposalAccounts,
+  data: accountingData,
   seeds: accountingSeeds,
   internal: ["accounting_range_close_blockers", "accounting_close_range"],
   contributes: {

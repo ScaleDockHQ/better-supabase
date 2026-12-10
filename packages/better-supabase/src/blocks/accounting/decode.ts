@@ -11,6 +11,7 @@ import type {
   AccountingPeriod,
   AccountingPeriodStatus,
   AccountNormalSide,
+  AccountingChartVariant,
   AccountingSetup,
   AccountRole,
   AccountType,
@@ -146,7 +147,12 @@ export function settingsOf(value: unknown, fn: string): AccountingSetup {
     createdAt: requiredInstant(row["createdAt"], "createdAt"),
     updatedAt: requiredInstant(row["updatedAt"], "updatedAt"),
     ...optional("lockDate", optionalDate(row["lockDate"])),
+    ...optional("chart", chartOf(row["chart"])),
   };
+}
+
+function chartOf(value: unknown): AccountingChartVariant | undefined {
+  return value === "generic" || value === "nl-rgs" ? value : undefined;
 }
 
 export function accountOf(value: unknown, fn: string): AccountingAccount {

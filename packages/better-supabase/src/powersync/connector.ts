@@ -192,6 +192,7 @@ const OUTCOMES: { readonly [K in DbErrorKind]: UploadOutcome } = {
   invalid_input: "discard",
   invalid_value: "discard",
   raised: "discard",
+  configuration: "discard",
   invalid_request: "discard",
   max_affected: "discard",
   validation: "discard",

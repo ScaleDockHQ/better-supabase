@@ -9,7 +9,8 @@ import {
   searchPattern,
 } from "../list-template.ts";
 import { seedFunctionName } from "../seeds.ts";
-import { fail, userGrant } from "../shared.ts";
+import { fail, misconfigured, userGrant } from "../shared.ts";
+import { ACCOUNTING_VARIANTS, CHART_VARIANTS } from "./accounting-seeds.ts";
 import {
   ACCOUNT_ROLES,
   ACCOUNT_TYPES,
@@ -39,7 +40,7 @@ export function accountingJson(ctx: BlockSqlContext): AccountingJson {
 
   return {
     settings: (row) =>
-      `jsonb_build_object('organizationId', ${row}.${s("tenant")}, 'functionalCurrency', ${row}.${s("functionalCurrency")}, 'fiscalYearStartMonth', ${row}.${s("fiscalYearStartMonth")}, 'lockDate', ${row}.${s("lockDate")}, 'createdAt', ${row}.${s("createdAt")}, 'updatedAt', ${row}.${s("updatedAt")})`,
+      `jsonb_build_object('organizationId', ${row}.${s("tenant")}, 'functionalCurrency', ${row}.${s("functionalCurrency")}, 'fiscalYearStartMonth', ${row}.${s("fiscalYearStartMonth")}, 'lockDate', ${row}.${s("lockDate")}${ctx.has("settings", "chartVariant") ? `, 'chart', ${row}.${s("chartVariant")}` : ""}, 'createdAt', ${row}.${s("createdAt")}, 'updatedAt', ${row}.${s("updatedAt")})`,
     account: (row) =>
       `jsonb_build_object('id', ${row}.${a("id")}, 'organizationId', ${row}.${a("tenant")}, 'code', ${row}.${a("code")}, 'name', ${row}.${a("name")}, 'type', ${row}.${a("type")}, 'subtype', ${row}.${a("subtype")}, 'parentId', ${row}.${a("parent")}, 'currency', ${row}.${a("currency")}, 'reconcilable', ${row}.${a("reconcilable")}, 'normalSide', ${row}.${a("normalSide")}, 'level', ${row}.${a("level")}, 'defaultTaxCodeId', ${row}.${a("defaultTaxCode")}, 'active', ${row}.${a("active")}, 'roles', coalesce((select jsonb_agg(ar.${r("role")} order by ar.${r("role")}) from ${ctx.table("roles")} ar where ar.${r("account")} = ${row}.${a("id")}), '[]'::jsonb), 'archivedAt', ${row}.${a("archivedAt")}, 'createdAt', ${row}.${a("createdAt")}, 'updatedAt', ${row}.${a("updatedAt")})`,
     journal: (row) =>
@@ -140,18 +141,134 @@ export function accountingSetupFunctions(ctx: BlockSqlContext): string {
     config.chart === "generic"
       ? `
   if not exists (select 1 from ${accounts} y where y.${a("tenant")} = setup_accounting.tenant) then
-    perform ${fn(seedFunctionName("accounting"))}(setup_accounting.tenant, 'generic');
+    perform ${fn(seedFunctionName("accounting"))}(setup_accounting.tenant, coalesce(setup_accounting.chart, 'generic'));
   end if;`
       : "";
 
   const notFound = (entity: string, what: string): string =>
     sql.notFound(entity, `${what} not found`);
 
+  const hasChart = ctx.has("settings", "chartVariant");
+
+  const chartSet = hasChart
+    ? `\n      ${s("chartVariant")} = coalesce(setup_accounting.chart, y.${s("chartVariant")}),`
+    : "";
+
+  const chartColumn = hasChart ? `, ${s("chartVariant")}` : "";
+  const chartValue = hasChart ? ", setup_accounting.chart" : "";
+
+  const variants = CHART_VARIANTS.map((entry, index) => {
+    const suspense = entry.chart.find((account) => account.role === "suspense");
+
+    return {
+      ...entry,
+      index,
+      suspense: {
+        code: suspense?.code ?? "1900",
+        name: suspense?.name ?? "Suspense",
+        subtype:
+          suspense !== undefined && config.subtypes.includes(suspense.subtype)
+            ? sqlString(suspense.subtype)
+            : "null",
+      },
+    };
+  });
+
+  const score = (entry: (typeof variants)[number]): string =>
+    `(select count(*) from ${accounts} y where y.${a("tenant")} = ensure_accounting_defaults.tenant and lower(y.${a("name")}) in (${sqlList(entry.chart.map((account) => account.name.toLowerCase()))}))
+      + (select count(*) from ${journals} y where y.${j("tenant")} = ensure_accounting_defaults.tenant and y.${j("code")} in (${sqlList(entry.journals.map((journal) => journal.code))}))`;
+
+  const variantScores = variants
+    .map(
+      (entry) =>
+        `(${sqlString(entry.variant)}, ${String(entry.index)}, ${score(entry)})`,
+    )
+    .join(",\n      ");
+
+  const suspenseTemplates = variants
+    .map(
+      (entry) =>
+        `(${sqlString(entry.variant)}, ${sqlString(entry.suspense.code)}, ${sqlString(entry.suspense.name)}, ${entry.suspense.subtype})`,
+    )
+    .join(", ");
+
+  const journalTemplates = variants
+    .flatMap((entry) =>
+      entry.journals.map(
+        (journal, position) =>
+          `(${sqlString(entry.variant)}, ${String(position)}, ${sqlString(journal.code)}, ${sqlString(journal.name)}, ${sqlString(journal.type)})`,
+      ),
+    )
+    .join(", ");
+
+  const stored = ctx.has("settings", "chartVariant")
+    ? `(select st.${s("chartVariant")} from ${settings} st where st.${s("tenant")} = ensure_accounting_defaults.tenant)`
+    : "null::text";
+
   return `
+create or replace function ${fn("ensure_accounting_defaults")}(tenant ${idType}, variant text default null)
+returns void
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_account uuid;
+  v_code text;
+  v_journal record;
+  v_n integer;
+  v_variant text;
+  v_suspense record;
+begin
+  v_variant := coalesce(ensure_accounting_defaults.variant, ${stored});
+  if v_variant is null or v_variant not in (${sqlList(ACCOUNTING_VARIANTS)}) then
+    select q.variant into v_variant from (values
+        ${variantScores}) q(variant, n, score)
+    order by q.score desc, q.n limit 1;
+  end if;
+  if not exists (
+    select 1 from ${roles} z join ${accounts} y on y.${a("id")} = z.${r("account")}
+    where z.${r("tenant")} = ensure_accounting_defaults.tenant and z.${r("role")} = 'suspense' and y.${a("archivedAt")} is null
+  ) then
+    select q.code, q.name, q.subtype into v_suspense from (values ${suspenseTemplates}) q(variant, code, name, subtype)
+    where q.variant = v_variant;
+    select q.code into v_code from unnest(array[v_suspense.code, '9999', 'SUSPENSE']) with ordinality q(code, n)
+    where not exists (select 1 from ${accounts} y where y.${a("tenant")} = ensure_accounting_defaults.tenant and y.${a("code")} = q.code)
+    order by q.n limit 1;
+    v_code := coalesce(v_code, 'SUSPENSE-' || left(replace(gen_random_uuid()::text, '-', ''), 8));
+    insert into ${accounts} (${a("tenant")}, ${a("code")}, ${a("name")}, ${a("type")}, ${a("subtype")}, ${a("normalSide")})
+    values (ensure_accounting_defaults.tenant, v_code, v_suspense.name, 'asset', v_suspense.subtype, 'debit')
+    returning ${a("id")} into v_account;
+    insert into ${roles} (${r("tenant")}, ${r("role")}, ${r("account")})
+    values (ensure_accounting_defaults.tenant, 'suspense', v_account)
+    on conflict (${r("tenant")}, ${r("role")}) do update set ${r("account")} = excluded.${r("account")}, ${r("updatedAt")} = now();
+  end if;
+  for v_journal in select q.code, q.name, q.type from (values ${journalTemplates}) q(variant, n, code, name, type)
+    where q.variant = v_variant order by q.n loop
+    continue when exists (
+      select 1 from ${journals} y where y.${j("tenant")} = ensure_accounting_defaults.tenant and y.${j("type")} = v_journal.type
+    );
+    v_code := v_journal.code;
+    v_n := 1;
+    while exists (select 1 from ${journals} y where y.${j("tenant")} = ensure_accounting_defaults.tenant and y.${j("code")} = v_code) loop
+      v_n := v_n + 1;
+      v_code := v_journal.code || v_n::text;
+    end loop;
+    insert into ${journals} (${j("tenant")}, ${j("code")}, ${j("name")}, ${j("type")}, ${j("defaultAccount")})
+    values (ensure_accounting_defaults.tenant, v_code, v_journal.name, v_journal.type,
+      case when v_journal.type = 'bank' then (
+        select z.${r("account")} from ${roles} z where z.${r("tenant")} = ensure_accounting_defaults.tenant and z.${r("role")} = 'bank'
+      ) end);
+  end loop;
+end;
+$$;
+revoke execute on function ${fn("ensure_accounting_defaults")}(${idType}, text) from public, anon, authenticated;
+
 -- Sets up accounting for an organization: its functional currency and the
 -- month its fiscal year starts${config.chart === "generic" ? ", then the generic chart, its account roles and the default journals when it has none" : ""}.
 -- Neither setting changes once entries post or periods exist.
-create or replace function ${fn("setup_accounting")}(tenant ${idType}, functional_currency text default null, fiscal_year_start_month integer default null)
+create or replace function ${fn("setup_accounting")}(tenant ${idType}, functional_currency text, fiscal_year_start_month integer, chart text)
 returns jsonb
 language plpgsql
 security definer
@@ -172,6 +289,9 @@ begin
   if v_month < 1 or v_month > 12 then
     ${sql.invalid("ACCOUNTING_SETTING", "the fiscal year starts in a month from 1 to 12")}
   end if;
+  if setup_accounting.chart is not null and setup_accounting.chart not in (${sqlList(ACCOUNTING_VARIANTS)}) then
+    ${sql.invalid("ACCOUNTING_SETTING", "the chart is a variant of accounting.seeds, such as generic or nl-rgs")}
+  end if;
   select * into v_row from ${settings} y where y.${s("tenant")} = setup_accounting.tenant for update;
   if found then
     if setup_accounting.functional_currency is not null and v_row.${s("functionalCurrency")} <> v_currency
@@ -184,20 +304,33 @@ begin
     end if;
     update ${settings} y set
       ${s("functionalCurrency")} = case when setup_accounting.functional_currency is null then y.${s("functionalCurrency")} else v_currency end,
-      ${s("fiscalYearStartMonth")} = case when setup_accounting.fiscal_year_start_month is null then y.${s("fiscalYearStartMonth")} else v_month end,
+      ${s("fiscalYearStartMonth")} = case when setup_accounting.fiscal_year_start_month is null then y.${s("fiscalYearStartMonth")} else v_month end,${chartSet}
       ${s("updatedAt")} = now()
     where y.${s("tenant")} = setup_accounting.tenant
     returning * into v_row;
   else
-    insert into ${settings} (${s("tenant")}, ${s("functionalCurrency")}, ${s("fiscalYearStartMonth")})
-    values (setup_accounting.tenant, v_currency, v_month)
+    insert into ${settings} (${s("tenant")}, ${s("functionalCurrency")}, ${s("fiscalYearStartMonth")}${chartColumn})
+    values (setup_accounting.tenant, v_currency, v_month${chartValue})
     returning * into v_row;
   end if;
   -- Cost center and cost object are built in: every organization has both.
   insert into ${dimensions} (${d("tenant")}, ${d("key")}, ${d("name")})
   values (setup_accounting.tenant, 'cost_center', 'Cost center'), (setup_accounting.tenant, 'cost_object', 'Cost object')
   on conflict (${d("tenant")}, ${d("key")}) do nothing;${chart}
+  perform ${fn("ensure_accounting_defaults")}(setup_accounting.tenant, setup_accounting.chart);
   return ${json.settings("v_row")};
+end;
+$$;
+${userGrant(`${fn("setup_accounting")}(${idType}, text, integer, text)`)}
+
+create or replace function ${fn("setup_accounting")}(tenant ${idType}, functional_currency text default null, fiscal_year_start_month integer default null)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  return ${fn("setup_accounting")}(setup_accounting.tenant, setup_accounting.functional_currency, setup_accounting.fiscal_year_start_month, null::text);
 end;
 $$;
 ${userGrant(`${fn("setup_accounting")}(${idType}, text, integer)`)}
@@ -347,6 +480,10 @@ begin
     ${notFound("ACCOUNTING_ACCOUNT", "account")}
   end if;
   ${sql.hidden(`v_row.${a("tenant")}`, notFound("ACCOUNTING_ACCOUNT", "account"), "ACCOUNTING_ACCOUNT", sql.manage, "not allowed to manage the chart of accounts")}
+  if coalesce(archive_accounting_account.archived, true)
+    and exists (select 1 from ${roles} y where y.${r("account")} = v_row.${a("id")} and y.${r("role")} = 'suspense') then
+    ${misconfigured("ACCOUNTING_SUSPENSE_REQUIRED", "the account plays suspense; map suspense to another account first")}
+  end if;
   if coalesce(archive_accounting_account.archived, true) and (
     exists (select 1 from ${roles} y where y.${r("account")} = v_row.${a("id")})
     or exists (select 1 from ${journals} y where y.${j("defaultAccount")} = v_row.${a("id")})
@@ -377,6 +514,9 @@ begin
   end if;
   if set_accounting_account_role.role is null or set_accounting_account_role.role not in (${sqlList(ACCOUNT_ROLES)}) then
     ${fail("ACCOUNTING_ACCOUNT_ROLE_INVALID", "unknown account role", "22023")}
+  end if;
+  if set_accounting_account_role.account_id is null and set_accounting_account_role.role = 'suspense' then
+    ${misconfigured("ACCOUNTING_SUSPENSE_REQUIRED", "suspense can't be unmapped; map it to another account instead")}
   end if;
   if set_accounting_account_role.account_id is null then
     delete from ${roles} y where y.${r("tenant")} = set_accounting_account_role.tenant and y.${r("role")} = set_accounting_account_role.role;

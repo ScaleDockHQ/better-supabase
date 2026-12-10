@@ -13,7 +13,7 @@ const DISPOSAL_ROLES = ["disposal_gain", "disposal_loss"] as const;
  * so a chart the organization changed stays as it is and running it again adds
  * nothing.
  */
-export function seedDisposalAccounts(ctx: BlockSqlContext): string {
+function seedDisposalAccounts(ctx: BlockSqlContext): string {
   if (ctx.mode === "custom" || accountingConfig(ctx).chart !== "generic") {
     return "";
   }
@@ -53,4 +53,20 @@ cross join (values ${seeded.map((account) => `(${sqlString(account.role ?? "")},
 join ${accounts} y on y.${a("tenant")} = s.${s("tenant")} and y.${a("code")} = c.code and y.${a("name")} = c.name
 where not exists (select 1 from ${roles} z where z.${r("tenant")} = s.${s("tenant")} and z.${r("role")} = c.role)
 on conflict (${r("tenant")}, ${r("role")}) do nothing;`;
+}
+
+function ensureAccountingDefaultsData(ctx: BlockSqlContext): string {
+  if (ctx.mode === "custom") {
+    return "";
+  }
+
+  const s = (column: string): string => ctx.col("settings", column);
+
+  return `select ${ctx.fn("ensure_accounting_defaults")}(x.${s("tenant")}) from ${ctx.table("settings")} x;`;
+}
+
+export function accountingData(ctx: BlockSqlContext): string {
+  return [seedDisposalAccounts(ctx), ensureAccountingDefaultsData(ctx)]
+    .filter((part) => part !== "")
+    .join("\n");
 }

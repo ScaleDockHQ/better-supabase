@@ -96,7 +96,7 @@ create table if not exists ${settings} (
   ${s("lockDate")} date,
   ${s("createdAt")} timestamptz not null default now(),
   ${s("updatedAt")} timestamptz not null default now()
-);${appUniqueIndex(ctx, "settings", ["tenant"])}
+);${ctx.has("settings", "chartVariant") ? `\nalter table ${settings} add column if not exists ${s("chartVariant")} text;` : ""}${appUniqueIndex(ctx, "settings", ["tenant"])}
 ${readPolicy("settings", s("tenant"))}
 
 create table if not exists ${accounts} (

@@ -152,7 +152,7 @@ const validate = (
 describe("createAccounting", () => {
   it("sets up the books and reads the settings", async () => {
     const t = fieldsTransport({
-      setup_accounting: () => SETTINGS,
+      setup_accounting: () => ({ ...SETTINGS, chart: "nl-rgs" }),
       get_accounting_settings: (args) =>
         args["tenant"] === "org-1" ? SETTINGS : null,
       set_accounting_lock_date: () => ({ ...SETTINGS, lockDate: null }),
@@ -163,7 +163,11 @@ describe("createAccounting", () => {
     const settings = await books
       .setup({
         organizationId: "org-1",
-        input: { functionalCurrency: "EUR", fiscalYearStartMonth: 4 },
+        input: {
+          functionalCurrency: "EUR",
+          fiscalYearStartMonth: 4,
+          chart: "nl-rgs",
+        },
       })
       .orThrow();
 
@@ -183,6 +187,7 @@ describe("createAccounting", () => {
       .orThrow();
 
     expect(settings.lockDate?.toString()).toBe("2026-03-31");
+    expect(settings.chart).toBe("nl-rgs");
     expect(missing).toBeUndefined();
     expect(cleared).not.toHaveProperty("lockDate");
     expect(t.calls).toEqual([
@@ -192,6 +197,7 @@ describe("createAccounting", () => {
           tenant: "org-1",
           functional_currency: "EUR",
           fiscal_year_start_month: 4,
+          chart: "nl-rgs",
         },
       ],
       [
@@ -200,6 +206,7 @@ describe("createAccounting", () => {
           tenant: "org-1",
           functional_currency: null,
           fiscal_year_start_month: null,
+          chart: null,
         },
       ],
       ["get_accounting_settings", { tenant: "org-2" }],

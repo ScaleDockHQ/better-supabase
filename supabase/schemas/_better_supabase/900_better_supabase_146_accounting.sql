@@ -1,6 +1,6 @@
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:f9470544f79fcf8ea4e408cc8dd7cd265eb7a1bd63472e243a4d9fb3fda63679
+-- @bsb-hash sha256:d438a22a28154bda994465eef769164f0fe697018d1872ff0e381231e661136b
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -21,6 +21,7 @@ create table "better_supabase"."accounting_settings" (
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now()
 );
+alter table "better_supabase"."accounting_settings" add column "chart_variant" text;
 alter table "better_supabase"."accounting_settings" enable row level security;
 revoke all on "better_supabase"."accounting_settings" from public, anon, authenticated;
 grant select on "better_supabase"."accounting_settings" to authenticated;
@@ -384,10 +385,72 @@ revoke execute on function "better_supabase"."accounting_entry_line_guard"() fro
 create trigger "bsb_accounting_entry_lines_guard" before insert or update or delete on "better_supabase"."accounting_entry_lines"
   for each row execute function "better_supabase"."accounting_entry_line_guard"('tenant_id');
 
+create or replace function "better_supabase"."ensure_accounting_defaults"(tenant uuid, variant text default null)
+returns void
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_account uuid;
+  v_code text;
+  v_journal record;
+  v_n integer;
+  v_variant text;
+  v_suspense record;
+begin
+  v_variant := coalesce(ensure_accounting_defaults.variant, (select st."chart_variant" from "better_supabase"."accounting_settings" st where st."tenant_id" = ensure_accounting_defaults.tenant));
+  if v_variant is null or v_variant not in ('generic', 'nl-rgs') then
+    select q.variant into v_variant from (values
+        ('generic', 0, (select count(*) from "better_supabase"."accounting_accounts" y where y."tenant_id" = ensure_accounting_defaults.tenant and lower(y."name") in ('bank', 'cash', 'accounts receivable', 'inventory', 'work in progress', 'tax receivable', 'fixed assets', 'accumulated depreciation', 'suspense', 'accounts payable', 'tax payable', 'deferred revenue', 'share capital', 'retained earnings', 'revenue', 'exchange gains', 'gains on asset disposals', 'cost of goods sold', 'operating expenses', 'depreciation', 'exchange losses', 'losses on asset disposals'))
+      + (select count(*) from "better_supabase"."accounting_journals" y where y."tenant_id" = ensure_accounting_defaults.tenant and y."code" in ('SAL', 'PUR', 'BNK', 'CSH', 'GEN'))),
+      ('nl-rgs', 1, (select count(*) from "better_supabase"."accounting_accounts" y where y."tenant_id" = ensure_accounting_defaults.tenant and lower(y."name") in ('vaste activa', 'cumulatieve afschrijvingen', 'kas', 'bank', 'debiteuren', 'voorraad', 'onderhanden werk', 'te vorderen btw', 'kruisposten', 'eigen vermogen', 'overige reserves', 'crediteuren', 'te betalen btw', 'vooruitontvangen opbrengsten', 'bedrijfskosten', 'afschrijvingen', 'kostprijs van de omzet', 'omzet', 'koerswinsten', 'boekwinst op verkoop van activa', 'koersverliezen', 'boekverlies op verkoop van activa'))
+      + (select count(*) from "better_supabase"."accounting_journals" y where y."tenant_id" = ensure_accounting_defaults.tenant and y."code" in ('VK', 'IK', 'BNK', 'KAS', 'MEM')))) q(variant, n, score)
+    order by q.score desc, q.n limit 1;
+  end if;
+  if not exists (
+    select 1 from "better_supabase"."accounting_account_roles" z join "better_supabase"."accounting_accounts" y on y."id" = z."account_id"
+    where z."tenant_id" = ensure_accounting_defaults.tenant and z."role" = 'suspense' and y."archived_at" is null
+  ) then
+    select q.code, q.name, q.subtype into v_suspense from (values ('generic', '1900', 'Suspense', 'current_asset'), ('nl-rgs', '1900', 'Kruisposten', 'current_asset')) q(variant, code, name, subtype)
+    where q.variant = v_variant;
+    select q.code into v_code from unnest(array[v_suspense.code, '9999', 'SUSPENSE']) with ordinality q(code, n)
+    where not exists (select 1 from "better_supabase"."accounting_accounts" y where y."tenant_id" = ensure_accounting_defaults.tenant and y."code" = q.code)
+    order by q.n limit 1;
+    v_code := coalesce(v_code, 'SUSPENSE-' || left(replace(gen_random_uuid()::text, '-', ''), 8));
+    insert into "better_supabase"."accounting_accounts" ("tenant_id", "code", "name", "type", "subtype", "normal_side")
+    values (ensure_accounting_defaults.tenant, v_code, v_suspense.name, 'asset', v_suspense.subtype, 'debit')
+    returning "id" into v_account;
+    insert into "better_supabase"."accounting_account_roles" ("tenant_id", "role", "account_id")
+    values (ensure_accounting_defaults.tenant, 'suspense', v_account)
+    on conflict ("tenant_id", "role") do update set "account_id" = excluded."account_id", "updated_at" = now();
+  end if;
+  for v_journal in select q.code, q.name, q.type from (values ('generic', 0, 'SAL', 'Sales', 'sales'), ('generic', 1, 'PUR', 'Purchases', 'purchase'), ('generic', 2, 'BNK', 'Bank', 'bank'), ('generic', 3, 'CSH', 'Cash', 'cash'), ('generic', 4, 'GEN', 'General', 'general'), ('nl-rgs', 0, 'VK', 'Verkoop', 'sales'), ('nl-rgs', 1, 'IK', 'Inkoop', 'purchase'), ('nl-rgs', 2, 'BNK', 'Bank', 'bank'), ('nl-rgs', 3, 'KAS', 'Kas', 'cash'), ('nl-rgs', 4, 'MEM', 'Memoriaal', 'general')) q(variant, n, code, name, type)
+    where q.variant = v_variant order by q.n loop
+    continue when exists (
+      select 1 from "better_supabase"."accounting_journals" y where y."tenant_id" = ensure_accounting_defaults.tenant and y."type" = v_journal.type
+    );
+    v_code := v_journal.code;
+    v_n := 1;
+    while exists (select 1 from "better_supabase"."accounting_journals" y where y."tenant_id" = ensure_accounting_defaults.tenant and y."code" = v_code) loop
+      v_n := v_n + 1;
+      v_code := v_journal.code || v_n::text;
+    end loop;
+    insert into "better_supabase"."accounting_journals" ("tenant_id", "code", "name", "type", "default_account_id")
+    values (ensure_accounting_defaults.tenant, v_code, v_journal.name, v_journal.type,
+      case when v_journal.type = 'bank' then (
+        select z."account_id" from "better_supabase"."accounting_account_roles" z where z."tenant_id" = ensure_accounting_defaults.tenant and z."role" = 'bank'
+      ) end);
+  end loop;
+end;
+$$;
+revoke execute on function "better_supabase"."ensure_accounting_defaults"(uuid, text) from public, anon, authenticated;
+
 -- Sets up accounting for an organization: its functional currency and the
 -- month its fiscal year starts, then the generic chart, its account roles and the default journals when it has none.
 -- Neither setting changes once entries post or periods exist.
-create or replace function "better_supabase"."setup_accounting"(tenant uuid, functional_currency text default null, fiscal_year_start_month integer default null)
+create or replace function "better_supabase"."setup_accounting"(tenant uuid, functional_currency text, fiscal_year_start_month integer, chart text)
 returns jsonb
 language plpgsql
 security definer
@@ -411,6 +474,9 @@ begin
   if v_month < 1 or v_month > 12 then
     raise exception 'the fiscal year starts in a month from 1 to 12' using errcode = '22023', hint = 'ACCOUNTING_SETTING_INVALID';
   end if;
+  if setup_accounting.chart is not null and setup_accounting.chart not in ('generic', 'nl-rgs') then
+    raise exception 'the chart is a variant of accounting.seeds, such as generic or nl-rgs' using errcode = '22023', hint = 'ACCOUNTING_SETTING_INVALID';
+  end if;
   select * into v_row from "better_supabase"."accounting_settings" y where y."tenant_id" = setup_accounting.tenant for update;
   if found then
     if setup_accounting.functional_currency is not null and v_row."functional_currency" <> v_currency
@@ -424,12 +490,13 @@ begin
     update "better_supabase"."accounting_settings" y set
       "functional_currency" = case when setup_accounting.functional_currency is null then y."functional_currency" else v_currency end,
       "fiscal_year_start_month" = case when setup_accounting.fiscal_year_start_month is null then y."fiscal_year_start_month" else v_month end,
+      "chart_variant" = coalesce(setup_accounting.chart, y."chart_variant"),
       "updated_at" = now()
     where y."tenant_id" = setup_accounting.tenant
     returning * into v_row;
   else
-    insert into "better_supabase"."accounting_settings" ("tenant_id", "functional_currency", "fiscal_year_start_month")
-    values (setup_accounting.tenant, v_currency, v_month)
+    insert into "better_supabase"."accounting_settings" ("tenant_id", "functional_currency", "fiscal_year_start_month", "chart_variant")
+    values (setup_accounting.tenant, v_currency, v_month, setup_accounting.chart)
     returning * into v_row;
   end if;
   -- Cost center and cost object are built in: every organization has both.
@@ -437,9 +504,23 @@ begin
   values (setup_accounting.tenant, 'cost_center', 'Cost center'), (setup_accounting.tenant, 'cost_object', 'Cost object')
   on conflict ("tenant_id", "key") do nothing;
   if not exists (select 1 from "better_supabase"."accounting_accounts" y where y."tenant_id" = setup_accounting.tenant) then
-    perform "better_supabase"."seed_accounting_defaults"(setup_accounting.tenant, 'generic');
+    perform "better_supabase"."seed_accounting_defaults"(setup_accounting.tenant, coalesce(setup_accounting.chart, 'generic'));
   end if;
-  return jsonb_build_object('organizationId', v_row."tenant_id", 'functionalCurrency', v_row."functional_currency", 'fiscalYearStartMonth', v_row."fiscal_year_start_month", 'lockDate', v_row."lock_date", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+  perform "better_supabase"."ensure_accounting_defaults"(setup_accounting.tenant, setup_accounting.chart);
+  return jsonb_build_object('organizationId', v_row."tenant_id", 'functionalCurrency', v_row."functional_currency", 'fiscalYearStartMonth', v_row."fiscal_year_start_month", 'lockDate', v_row."lock_date", 'chart', v_row."chart_variant", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."setup_accounting"(uuid, text, integer, text) from public, anon;
+grant execute on function "better_supabase"."setup_accounting"(uuid, text, integer, text) to authenticated, service_role;
+
+create or replace function "better_supabase"."setup_accounting"(tenant uuid, functional_currency text default null, fiscal_year_start_month integer default null)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  return "better_supabase"."setup_accounting"(setup_accounting.tenant, setup_accounting.functional_currency, setup_accounting.fiscal_year_start_month, null::text);
 end;
 $$;
 revoke execute on function "better_supabase"."setup_accounting"(uuid, text, integer) from public, anon;
@@ -452,7 +533,7 @@ stable
 security invoker
 set search_path = ''
 as $$
-  select jsonb_build_object('organizationId', x."tenant_id", 'functionalCurrency', x."functional_currency", 'fiscalYearStartMonth', x."fiscal_year_start_month", 'lockDate', x."lock_date", 'createdAt', x."created_at", 'updatedAt', x."updated_at") from "better_supabase"."accounting_settings" x where x."tenant_id" = get_accounting_settings.tenant
+  select jsonb_build_object('organizationId', x."tenant_id", 'functionalCurrency', x."functional_currency", 'fiscalYearStartMonth', x."fiscal_year_start_month", 'lockDate', x."lock_date", 'chart', x."chart_variant", 'createdAt', x."created_at", 'updatedAt', x."updated_at") from "better_supabase"."accounting_settings" x where x."tenant_id" = get_accounting_settings.tenant
 $$;
 revoke execute on function "better_supabase"."get_accounting_settings"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_accounting_settings"(uuid) to authenticated, service_role;
@@ -481,7 +562,7 @@ begin
   update "better_supabase"."accounting_settings" y set "lock_date" = set_accounting_lock_date.lock_date, "updated_at" = now()
   where y."tenant_id" = set_accounting_lock_date.tenant
   returning * into v_settings;
-  return jsonb_build_object('organizationId', v_settings."tenant_id", 'functionalCurrency', v_settings."functional_currency", 'fiscalYearStartMonth', v_settings."fiscal_year_start_month", 'lockDate', v_settings."lock_date", 'createdAt', v_settings."created_at", 'updatedAt', v_settings."updated_at");
+  return jsonb_build_object('organizationId', v_settings."tenant_id", 'functionalCurrency', v_settings."functional_currency", 'fiscalYearStartMonth', v_settings."fiscal_year_start_month", 'lockDate', v_settings."lock_date", 'chart', v_settings."chart_variant", 'createdAt', v_settings."created_at", 'updatedAt', v_settings."updated_at");
 end;
 $$;
 revoke execute on function "better_supabase"."set_accounting_lock_date"(uuid, date) from public, anon;
@@ -610,6 +691,10 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'accounting.manage'), false)) then
     raise exception 'not allowed to manage the chart of accounts' using errcode = '42501', hint = 'ACCOUNTING_ACCOUNT_FORBIDDEN';
   end if;
+  if coalesce(archive_accounting_account.archived, true)
+    and exists (select 1 from "better_supabase"."accounting_account_roles" y where y."account_id" = v_row."id" and y."role" = 'suspense') then
+    raise exception 'the account plays suspense; map suspense to another account first' using errcode = 'BSCFG', hint = 'ACCOUNTING_SUSPENSE_REQUIRED';
+  end if;
   if coalesce(archive_accounting_account.archived, true) and (
     exists (select 1 from "better_supabase"."accounting_account_roles" y where y."account_id" = v_row."id")
     or exists (select 1 from "better_supabase"."accounting_journals" y where y."default_account_id" = v_row."id")
@@ -644,6 +729,9 @@ begin
   end if;
   if set_accounting_account_role.role is null or set_accounting_account_role.role not in ('receivable', 'payable', 'bank', 'revenue', 'cogs', 'inventory', 'work_in_progress', 'tax_payable', 'tax_receivable', 'deferred_revenue', 'retained_earnings', 'fx_gain', 'fx_loss', 'fixed_asset', 'accumulated_depreciation', 'depreciation_expense', 'disposal_gain', 'disposal_loss', 'expense', 'suspense') then
     raise exception 'unknown account role' using errcode = '22023', hint = 'ACCOUNTING_ACCOUNT_ROLE_INVALID';
+  end if;
+  if set_accounting_account_role.account_id is null and set_accounting_account_role.role = 'suspense' then
+    raise exception 'suspense can''t be unmapped; map it to another account instead' using errcode = 'BSCFG', hint = 'ACCOUNTING_SUSPENSE_REQUIRED';
   end if;
   if set_accounting_account_role.account_id is null then
     delete from "better_supabase"."accounting_account_roles" y where y."tenant_id" = set_accounting_account_role.tenant and y."role" = set_accounting_account_role.role;
@@ -2061,7 +2149,7 @@ begin
     where y."tenant_id" = v_tenant and y."type" = v_kind order by y."code" limit 1;
   end if;
   if v_journal."id" is null then
-    raise exception 'the organization has no journal of the type this document books in' using errcode = 'P0002', hint = 'ACCOUNTING_JOURNAL_NOT_FOUND';
+    raise exception 'the organization has no journal of the type this document books in' using errcode = 'BSCFG', hint = 'ACCOUNTING_JOURNAL_NOT_FOUND';
   end if;
   for v_line in select q.value from jsonb_array_elements(v_doc -> 'lines') q loop
     v_amount := coalesce((v_line.value ->> 'debit')::bigint, 0) - coalesce((v_line.value ->> 'credit')::bigint, 0);
@@ -2096,7 +2184,7 @@ begin
       where z."tenant_id" = v_tenant and z."role" = 'suspense' and y."archived_at" is null;
     end if;
     if v_account is null then
-      raise exception 'no account plays the role a document line needs, and no account plays suspense' using errcode = 'P0002', hint = 'ACCOUNTING_ROLE_UNMAPPED';
+      raise exception 'no account plays the role a document line needs, and no account plays suspense' using errcode = 'BSCFG', hint = 'ACCOUNTING_ROLE_UNMAPPED';
     end if;
     v_currency := upper(coalesce(v_line.value ->> 'currency', v_doc ->> 'currency', v_settings."functional_currency"));
     v_rate := null;
@@ -2143,7 +2231,11 @@ begin
     select y."id" into v_fx from "better_supabase"."accounting_account_roles" z join "better_supabase"."accounting_accounts" y on y."id" = z."account_id"
       where z."tenant_id" = v_tenant and z."role" = case when v_diff > 0 then 'fx_gain' else 'fx_loss' end and y."archived_at" is null;
     if v_fx is null then
-      raise exception 'no account plays the fx_gain or fx_loss role an exchange difference needs' using errcode = 'P0002', hint = 'ACCOUNTING_FX_ACCOUNT_MISSING';
+      select y."id" into v_fx from "better_supabase"."accounting_account_roles" z join "better_supabase"."accounting_accounts" y on y."id" = z."account_id"
+      where z."tenant_id" = v_tenant and z."role" = 'suspense' and y."archived_at" is null;
+    end if;
+    if v_fx is null then
+      raise exception 'no account plays the fx_gain or fx_loss role an exchange difference needs, and no account plays suspense' using errcode = 'BSCFG', hint = 'ACCOUNTING_FX_ACCOUNT_MISSING';
     end if;
     v_accounts := v_accounts || v_fx;
     v_functionals := v_functionals || (-v_diff);
@@ -2686,13 +2778,13 @@ begin
   select y."account_id" into v_retained from "better_supabase"."accounting_account_roles" y
   where y."tenant_id" = close_fiscal_year.tenant and y."role" = 'retained_earnings';
   if v_retained is null then
-    raise exception 'no account has the retained_earnings role' using errcode = 'P0002', hint = 'ACCOUNTING_ACCOUNT_ROLE_MISSING';
+    raise exception 'no account has the retained_earnings role' using errcode = 'BSCFG', hint = 'ACCOUNTING_ACCOUNT_ROLE_MISSING';
   end if;
   select y."id" into v_journal from "better_supabase"."accounting_journals" y
   where y."tenant_id" = close_fiscal_year.tenant and y."type" = 'general'
   order by y."code" limit 1;
   if v_journal is null then
-    raise exception 'the year-end close needs a general journal' using errcode = 'P0002', hint = 'ACCOUNTING_JOURNAL_NOT_FOUND';
+    raise exception 'the year-end close needs a general journal' using errcode = 'BSCFG', hint = 'ACCOUNTING_JOURNAL_NOT_FOUND';
   end if;
   select count(*), coalesce(sum(c.net), 0) into v_count, v_net from (select y."account_id" as account, sum(y."debit") - sum(y."credit") as net
     from "better_supabase"."accounting_entry_lines" y
@@ -3217,7 +3309,7 @@ begin
     raise exception 'journal not found' using errcode = 'P0002', hint = 'ACCOUNTING_JOURNAL_NOT_FOUND';
   end if;
   if v_journal is null then
-    raise exception 'the opening entry needs a general journal' using errcode = 'P0002', hint = 'ACCOUNTING_JOURNAL_NOT_FOUND';
+    raise exception 'the opening entry needs a general journal' using errcode = 'BSCFG', hint = 'ACCOUNTING_JOURNAL_NOT_FOUND';
   end if;
   insert into "better_supabase"."accounting_entries" ("tenant_id", "journal_id", "entry_date", "source_type", "source_id", "memo", "memo_key", "memo_params", "created_by")
   values (post_accounting_opening_balances.tenant, v_journal, v_starts, 'opening_balance', post_accounting_opening_balances.fiscal_year::text,
@@ -3856,7 +3948,7 @@ begin
   where y."tenant_id" = revalue_accounting_currencies.tenant and y."type" = 'general'
   order by y."code" limit 1;
   if v_journal is null then
-    raise exception 'a revaluation needs a general journal' using errcode = 'P0002', hint = 'ACCOUNTING_JOURNAL_NOT_FOUND';
+    raise exception 'a revaluation needs a general journal' using errcode = 'BSCFG', hint = 'ACCOUNTING_JOURNAL_NOT_FOUND';
   end if;
   for v_row in
     select z."account_id" as account, z."currency" as currency, w."code" as code, w."normal_side" as normal_side,
@@ -3908,7 +4000,7 @@ begin
     select z."account_id" into v_account from "better_supabase"."accounting_account_roles" z join "better_supabase"."accounting_accounts" y on y."id" = z."account_id"
       where z."tenant_id" = revalue_accounting_currencies.tenant and z."role" = 'fx_gain' and y."archived_at" is null;
     if v_account is null then
-      raise exception 'no account plays the fx_gain or fx_loss role an exchange difference needs' using errcode = 'P0002', hint = 'ACCOUNTING_FX_ACCOUNT_MISSING';
+      raise exception 'no account plays the fx_gain or fx_loss role an exchange difference needs' using errcode = 'BSCFG', hint = 'ACCOUNTING_FX_ACCOUNT_MISSING';
     end if;
     v_position := v_position + 1;
     insert into "better_supabase"."accounting_entry_lines" ("tenant_id", "entry_id", "position", "account_id", "debit", "credit", "currency", "amount_currency", "description")
@@ -3918,7 +4010,7 @@ begin
     select z."account_id" into v_account from "better_supabase"."accounting_account_roles" z join "better_supabase"."accounting_accounts" y on y."id" = z."account_id"
       where z."tenant_id" = revalue_accounting_currencies.tenant and z."role" = 'fx_loss' and y."archived_at" is null;
     if v_account is null then
-      raise exception 'no account plays the fx_gain or fx_loss role an exchange difference needs' using errcode = 'P0002', hint = 'ACCOUNTING_FX_ACCOUNT_MISSING';
+      raise exception 'no account plays the fx_gain or fx_loss role an exchange difference needs' using errcode = 'BSCFG', hint = 'ACCOUNTING_FX_ACCOUNT_MISSING';
     end if;
     v_position := v_position + 1;
     insert into "better_supabase"."accounting_entry_lines" ("tenant_id", "entry_id", "position", "account_id", "debit", "credit", "currency", "amount_currency", "description")
@@ -4517,6 +4609,15 @@ grant usage on schema "api" to anon, authenticated, service_role;
 
 -- Helpers for the module's policies and triggers have no entry point.
 
+
+create or replace function "api"."setup_accounting"(tenant uuid, functional_currency text, fiscal_year_start_month integer, chart text)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."setup_accounting"($1, $2, $3, $4) $$;
+revoke execute on function "api"."setup_accounting"(uuid, text, integer, text) from public, anon;
+grant execute on function "api"."setup_accounting"(uuid, text, integer, text) to authenticated, service_role;
 
 create or replace function "api"."setup_accounting"(tenant uuid, functional_currency text default null, fiscal_year_start_month integer default null)
 returns jsonb

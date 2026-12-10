@@ -9,7 +9,7 @@ import {
 } from "./accounting-shared.ts";
 
 /** The chart variants `accounting.seeds` offers. */
-const ACCOUNTING_VARIANTS = ["generic", "nl-rgs"] as const;
+export const ACCOUNTING_VARIANTS = ["generic", "nl-rgs"] as const;
 
 interface ChartJournal {
   readonly code: string;
@@ -179,6 +179,15 @@ const NL_RGS_JOURNALS: readonly ChartJournal[] = [
   { code: "BNK", name: "Bank", type: "bank", account: "1100" },
   { code: "KAS", name: "Kas", type: "cash", account: "1000" },
   { code: "MEM", name: "Memoriaal", type: "general" },
+];
+
+export const CHART_VARIANTS: readonly {
+  readonly variant: (typeof ACCOUNTING_VARIANTS)[number];
+  readonly chart: readonly ChartAccount[];
+  readonly journals: readonly ChartJournal[];
+}[] = [
+  { variant: "generic", chart: GENERIC_CHART, journals: DEFAULT_JOURNALS },
+  { variant: "nl-rgs", chart: NL_RGS_CHART, journals: NL_RGS_JOURNALS },
 ];
 
 /**

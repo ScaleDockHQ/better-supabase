@@ -77,6 +77,7 @@ export interface DbErrorKinds {
    * resets.
    */
   quota_exceeded: { meter?: string; limit?: number; retryAfter?: number };
+  configuration: Record<never, never>;
   /**
    * An unbounded read returned `maxRows` rows and a further row exists.
    * PostgREST cut the list. Add `limit` or use `page()`.
@@ -154,6 +155,7 @@ const STATUS: { readonly [K in DbErrorKind]: number } = {
   max_affected: 400,
   rate_limited: 429,
   quota_exceeded: 429,
+  configuration: 409,
   truncated: 413,
   unsupported: 501,
   unexpected: 500,
@@ -842,6 +844,10 @@ function mapBuiltin(raw: RawDbError): DbError {
           ? {}
           : { retryAfter: Math.max(1, Math.ceil(raw.retryAfterMs / 1000)) }),
       });
+    }
+
+    case "BSCFG": {
+      return dbError("configuration", message, base);
     }
 
     case "BSQ29": {

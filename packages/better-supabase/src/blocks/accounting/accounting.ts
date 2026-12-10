@@ -136,15 +136,19 @@ export interface AccountingSetup {
   readonly fiscalYearStartMonth: number;
   /** Nothing posts on or before this date. */
   readonly lockDate?: Temporal.PlainDate;
+  readonly chart?: AccountingChartVariant;
   readonly createdAt: Temporal.Instant;
   readonly updatedAt: Temporal.Instant;
 }
+
+export type AccountingChartVariant = "generic" | "nl-rgs";
 
 export interface AccountingSetupInput {
   /** Default: the `functionalCurrency` option, `EUR` out of the box. */
   readonly functionalCurrency?: string;
   /** Default: the `fiscalYearStartMonth` option, 1 out of the box. */
   readonly fiscalYearStartMonth?: number;
+  readonly chart?: AccountingChartVariant;
 }
 
 /** An account in the chart of accounts. */
@@ -742,6 +746,7 @@ export function createAccounting<
           tenant: organizationId,
           functional_currency: input.functionalCurrency ?? null,
           fiscal_year_start_month: input.fiscalYearStartMonth ?? null,
+          chart: input.chart ?? null,
         },
         (value) => settingsOf(value, "setup_accounting"),
       ),
