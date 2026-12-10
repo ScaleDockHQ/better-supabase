@@ -101,7 +101,10 @@ more config.
   `subject_access_log` shows who read the client and when, to holders of
   `audit.read` and the leads on the client's team
   ([record read log](/docs/blocks/sql#record-read-log)). Log a read from a
-  screen that reads plain tables with `reads.log`.
+  screen that reads plain tables with `reads.log`. A plain Data API select on
+  the client table is not logged until you set
+  `blocks.subjects.options.reads.gate`, which refuses it and sends the read
+  through `subject_read`.
 
 ### The dossier
 

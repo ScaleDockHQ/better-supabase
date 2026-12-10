@@ -9,6 +9,7 @@ import {
   upgradeFloor,
 } from "../../src/sql/upgrade-floor.ts";
 import {
+  adoptedTablesOf,
   deprecationWrappers,
   moduleDeprecations,
   upgradePlan,
@@ -75,11 +76,12 @@ describe("upgradePlan", () => {
         from: 2,
         to: 4,
         steps: [
-          { from: 2, description: "Nothing to run.", sql: "" },
+          { from: 2, description: "Nothing to run.", sql: "", adopted: [] },
           {
             from: 3,
             description: "Renames count to total.",
             sql: 'alter table "better_supabase".widgets rename column count to total;',
+            adopted: [],
           },
         ],
       },
@@ -325,5 +327,48 @@ describe("module upgrade step constraints", () => {
       "add constraint bsb_support_sessions_ended_by_check check (\"ended_by\" in ('admin', 'expired', 'revoked', 'grant_revoked'));",
     );
     expect(sql).not.toMatch(/\bsupport_sessions_ended_by_check/);
+  });
+});
+
+describe("upgrade steps over the app's own tables", () => {
+  it("names the entries of ownTables a statement mentions, quoted or not", () => {
+    const own = {
+      "public.my_sessions": "schema/sessions.sql",
+      "audit.log": "schema/log.sql",
+      "public.other": "schema/other.sql",
+    };
+
+    expect(
+      adoptedTablesOf(
+        'alter table "public"."my_sessions" add column x int;\ninsert into audit.log select 1;\nselect * from public.other_things;',
+        own,
+      ),
+    ).toEqual(["audit.log", "public.my_sessions"]);
+    expect(adoptedTablesOf("select 1;", own)).toEqual([]);
+    expect(adoptedTablesOf("select 1;", undefined)).toEqual([]);
+  });
+
+  it("alters the mapped table and lists it on the step", () => {
+    const plan = upgradePlan([{ module: "impersonation", version: 3 }], {
+      modules: {
+        impersonation: { tables: { sessions: "public.my_sessions" } },
+      },
+      ownTables: { "public.my_sessions": "schema/sessions.sql" },
+    });
+
+    const [step] = plan[0]!.steps;
+
+    expect(step!.sql).toContain(
+      'alter table "public"."my_sessions" add column if not exists',
+    );
+    expect(step!.adopted).toEqual(["public.my_sessions"]);
+  });
+
+  it("lists nothing for a table the block owns", () => {
+    const plan = upgradePlan([{ module: "impersonation", version: 3 }], {});
+
+    expect(plan[0]!.steps.every((step) => step.adopted.length === 0)).toBe(
+      true,
+    );
   });
 });

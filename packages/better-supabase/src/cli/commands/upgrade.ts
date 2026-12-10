@@ -22,6 +22,7 @@ const UPGRADE_ARGS = {
   },
   "tests-dir": SQL_ARGS["tests-dir"],
   "dry-run": SQL_ARGS["dry-run"],
+  plan: SQL_ARGS.plan,
   force: SQL_ARGS.force,
   preserve: SQL_ARGS.preserve,
   "no-cache": SQL_ARGS["no-cache"],
@@ -42,7 +43,7 @@ export async function runUpgrade(
   const before = renderStats.modules;
   const upgraded = await upgrade(config, args, paint, now);
 
-  if (upgraded.code !== 0) {
+  if (upgraded.code !== 0 || args.plan === true) {
     return upgraded;
   }
 

@@ -16,7 +16,7 @@ export { moduleContext, redundantNulls } from "./module-context.ts";
 
 export { isBlockSqlIdType, moduleIdType, MODULE_ID_TYPES } from "./context.ts";
 
-export { moduleDeprecations, upgradePlan } from "./upgrade.ts";
+export { adoptedTablesOf, moduleDeprecations, upgradePlan } from "./upgrade.ts";
 
 export {
   UPGRADE_FLOOR_RELEASE,

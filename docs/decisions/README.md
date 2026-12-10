@@ -717,6 +717,8 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1339](1339-setup-errors-get-their-own-sqlstate-and-error-kind.md)                   | Setup errors a tenant administrator must fix raise SQLSTATE `BSCFG` and map to the `configuration` error kind, not `not_found`                                                             |
 | [1347](1347-periods-closing-state.md)                                                | Periods get a `closing` state that only a `periods.post_closing` holder can still post into                                                                                                |
 | [1348](1348-dimension-rules-and-allocations.md)                                      | Dimension hierarchies, defaults, rules and allocations live in `accounting`, applied when an entry posts                                                                                   |
+| [1342](1342-gate-plain-selects-behind-a-logged-read.md)                              | Gate plain selects on audited records behind `subject_read`, which logs the read (`reads.gate`)                                                                                            |
+| [1343](1343-upgrade-plan-lists-the-apps-own-tables.md)                               | `upgrade --plan` and the reviewed migration list the app's own tables that each upgrade step changes                                                                                       |
 
 ## Archive
 
