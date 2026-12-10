@@ -1,0 +1,66 @@
+---
+title: Upgrade notes
+description: What to check when you move to a release that changes which permission key a block checks, and what to expect from the planned Tenant to Organization rename.
+---
+
+The [changelog](https://github.com/ScaleDockHQ/better-supabase/blob/main/packages/better-supabase/CHANGELOG.md)
+lists every change. This page collects the two that need a plan, because they
+touch your authorization provider and your imports. Update the package, then
+run `better-supabase upgrade` as the [overview](/docs/migration) describes.
+
+## Permission keys that blocks check
+
+Releases 0.103 and 0.107 changed how a block action finds its permission key.
+Release 0.106 changed nothing here. The order is now the same for every action:
+
+1. The app's key in `blocks.<name>.permissions`.
+2. For a record type a block registers, the provider's
+   `actionKeys.recordTypes.<type>` (0.107).
+3. The provider's `actionKeys.blocks.<name>.<action>`.
+4. The block's own fallback.
+
+Before 0.103, 48 checks in 22 blocks (activities, announcements, approvals,
+calendar, catalog, courses, employees, expenses, funding, hiring, invoices,
+leave, maintenance, meetings, posts, quotes, tags, tasks, teams and time
+entries) skipped step 3. Before 0.107, a block's record type skipped step 2.
+An app whose provider names a key for one of those actions, and whose config
+does not, checks the provider's key after `gen` or `upgrade`. That can widen or
+narrow who passes. A config that names the key renders the same SQL as before.
+
+Both releases carry an upgrade note in the changelog (0.103 for the block
+keys, 0.107 for record types). The decision is
+[1319](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/1319-block-sql-reads-the-provider-action-keys.md).
+
+### Before you upgrade the files
+
+1. Update the package but do not run `upgrade` or `gen` yet.
+2. Run `better-supabase doctor --only BS251`. It reads the block files on disk
+   and needs no database. Each finding names a function or policy with the old
+   and the new key.
+3. For each finding, either grant the new key to the roles that should keep the
+   action, or set the old key in `blocks.<name>.permissions` to keep today's
+   behavior.
+4. Run `upgrade`, then `doctor` again. BS427 lists config entries that only
+   repeat the provider's key, and you can delete them.
+5. If a policy engine generates your grants from a permission model, regenerate
+   them now and run the database tests. With PermDock that is the
+   `permdock generate` step of your project and your pgTAP suite. A change to
+   a key you had already granted needs no policy edit; a key that is new to a
+   role does.
+
+The check passes when `doctor --only BS251` reports nothing, the generated
+grants are unchanged after regeneration and the database tests pass without a
+hand edit of a policy.
+
+## Names that say Tenant
+
+About 55 public exports still say Tenant, among them `BlockTenant`,
+`useBlockTenant`, `TenantProvider`, `useTenant` and `NextTenants`. They are not
+renamed yet. The [roadmap](/docs/roadmap) plans one breaking release that
+renames them to Organization together with `rule_id` in the automation tables
+and `snapshot_id` in forecasts.
+
+Nothing needs to change today. When that release ships, its changeset carries
+the old-to-new table and a codemod, and the table also appears here. Until
+then, do not write wrappers that alias the names, because the codemod rewrites
+imports of the current names.

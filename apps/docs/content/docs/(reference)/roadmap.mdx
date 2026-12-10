@@ -24,7 +24,7 @@ improvements, investigations and work that waits on someone outside the code.
    needs a quiet machine.
 2. **Time-boxed trust exclusions.** The six `trustPolicyExclude` entries in
    `pnpm-workspace.yaml` expire between 2026-12-12 and 2026-12-27; remove each
-   after its date, as [ADR 1291](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/1291-dependency-moves-and-pins.md)
+   after its date (none had expired on 2026-12-10, and the turbo release age entries that ended on 2026-12-07 are gone), as [ADR 1291](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/1291-dependency-moves-and-pins.md)
    records. Small.
 
 ### P2
@@ -38,10 +38,12 @@ improvements, investigations and work that waits on someone outside the code.
    `task.deleted`). Rename them to `purge` as
    [ADR 1293](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/1293-archive-restore-and-purge.md) states, with a codemod
    and the old-to-new table in the changeset. Breaking, medium.
-5. **Funding on the ledger and approvals.** Awards and claims post to
-   `ledger`, registrations wait for an `approvals` request, and a funding
-   recipe ships in the registry. Today registration approval is the block's
-   own status. Library work, large.
+5. **Funding on the ledger and approvals, the rest.** Claims now wait for an
+   `approvals` request before they are sent, and accepted claim lines post to
+   `ledger` per award ([ADR 1345](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/1345-funding-claims-use-approvals-and-the-ledger.md)).
+   Still open: posting awards of units, moving delivery registration to an
+   `approvals` request and a funding recipe in the registry. Library work,
+   medium.
 6. **Read logging for direct selects.** The care read log records reads
    through the blocks' read functions only; a plain PostgREST select on a
    care table is not logged. This needs a design (a function or view read
