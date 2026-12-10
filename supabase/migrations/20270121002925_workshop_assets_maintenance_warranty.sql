@@ -3022,7 +3022,7 @@ ALTER TABLE "better_supabase"."warranty_claims"
 CREATE INDEX assets_parent_idx ON better_supabase.assets USING btree (parent_id)
   WHERE (parent_id IS NOT NULL);
 
-CREATE INDEX bsb_warranty_claims_lines_claim_idx ON better_supabase.warranty_claim_lines USING btree (claim_id, "position");
+CREATE INDEX bsb_warranty_claims_lines_claim_idx ON better_supabase.warranty_claim_lines USING btree (tenant_id, claim_id, "position");
 
 CREATE INDEX bsb_warranty_claims_lines_serial_idx ON better_supabase.warranty_claim_lines USING btree (tenant_id, serial)
   WHERE (serial IS NOT NULL);

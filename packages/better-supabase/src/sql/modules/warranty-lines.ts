@@ -60,7 +60,7 @@ create table if not exists ${q.lines} (
   ${q.l("serial")} text check (${q.l("serial")} is null or char_length(${q.l("serial")}) between 1 and 120),
   foreign key (${q.l("tenant")}, ${q.l("claim")}) references ${q.claims} (${q.c("tenant")}, ${q.c("id")}) on delete cascade
 );
-create index if not exists ${index("claim_idx")} on ${q.lines} (${q.l("claim")}, ${q.l("position")});
+create index if not exists ${index("claim_idx")} on ${q.lines} (${q.l("tenant")}, ${q.l("claim")}, ${q.l("position")});
 create index if not exists ${index("serial_idx")} on ${q.lines} (${q.l("tenant")}, ${q.l("serial")}) where ${q.l("serial")} is not null;
 ${lockTable(q.lines, { read: true })}
 ${renderPolicy(

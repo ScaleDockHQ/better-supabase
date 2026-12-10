@@ -603150,6 +603150,7 @@
           {
             "name": "bsb_warranty_claims_lines_claim_idx",
             "columns": [
+              "tenant_id",
               "claim_id",
               "position"
             ],

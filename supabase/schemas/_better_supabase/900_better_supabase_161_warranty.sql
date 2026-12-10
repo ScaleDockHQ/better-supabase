@@ -1,6 +1,6 @@
 -- better-supabase module: warranty
 -- @bsb-block warranty@1 managed
--- @bsb-hash sha256:b31757c371fcc761e8d6c5bb6253fa5622c02aae778b3eb84df1cb192ed900bb
+-- @bsb-hash sha256:5672c39c46a64576ec07b940c6f3303f1292980119bf080b66bea048a7fa0492
 -- Warranty claims for an asset: the supplier or manufacturer, part and labour lines with serials, the covered and approved amounts, receipts, a status, a decision and attachments on the claim.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -63,7 +63,7 @@ create table "better_supabase"."warranty_claim_lines" (
   "serial" text constraint bsb_warranty_claim_lines_serial_check check ("serial" is null or char_length("serial") >= 1 and char_length("serial") <= 120),
   foreign key ("tenant_id", "claim_id") references "better_supabase"."warranty_claims" ("tenant_id", "id") on delete cascade
 );
-create index "bsb_warranty_claims_lines_claim_idx" on "better_supabase"."warranty_claim_lines" ("claim_id", "position");
+create index "bsb_warranty_claims_lines_claim_idx" on "better_supabase"."warranty_claim_lines" ("tenant_id", "claim_id", "position");
 create index "bsb_warranty_claims_lines_serial_idx" on "better_supabase"."warranty_claim_lines" ("tenant_id", "serial") where "serial" is not null;
 alter table "better_supabase"."warranty_claim_lines" enable row level security;
 revoke all on "better_supabase"."warranty_claim_lines" from public, anon, authenticated;
