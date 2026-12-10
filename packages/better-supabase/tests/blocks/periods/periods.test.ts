@@ -73,6 +73,32 @@ describe("createPeriods", () => {
     ).resolves.toBeUndefined();
   });
 
+  it("moves a period to closing, alone or for every ended period", async () => {
+    const closing = { ...PERIOD, status: "closing" };
+
+    const t = fieldsTransport({
+      start_period_closing: () => closing,
+      start_ended_periods_closing: () => [closing],
+    });
+
+    const periods = createPeriods({ transport: t, tenant: "org-1" });
+
+    expect((await periods.startClosing("p1").orThrow()).status).toBe("closing");
+
+    const moved = await periods
+      .startEndedClosing({
+        asOf: temporal().PlainDate.from("2027-01-01"),
+        kind: "leave_year",
+      })
+      .orThrow();
+
+    expect(moved.map((each) => each.status)).toEqual(["closing"]);
+    expect(t.calls[1]).toEqual([
+      "start_ended_periods_closing",
+      { tenant: "org-1", as_of: "2027-01-01", kind: "leave_year" },
+    ]);
+  });
+
   it("locks, closes and reopens a period and lists blockers", async () => {
     const t = fieldsTransport({
       lock_period: () => ({ ...PERIOD, status: "locked" }),

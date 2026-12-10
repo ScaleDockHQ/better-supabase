@@ -29,10 +29,11 @@ export const periodsBlock: BlockOf<
         read: "periods.read",
         create: "periods.write",
         manage: "periods.manage",
+        postClosing: "periods.post_closing",
       },
     },
   },
   concerns: ["lifecycle"],
   description:
-    "Dated periods per kind with open, locked and closed states, a lookup by date and a close protocol where blocks contribute close blockers and an on-close step.",
+    "Dated periods per kind with open, closing, locked and closed states, a lookup by date and a close protocol where blocks contribute close blockers and an on-close step.",
 });

@@ -14,6 +14,10 @@ import {
   accountingReportFunctions,
 } from "./accounting-close.ts";
 import { accountingData } from "./accounting-data.ts";
+import {
+  accountingDimensionRules,
+  dimensionRulesOn,
+} from "./accounting-dimension-rules.ts";
 import { accountingEntryFunctions } from "./accounting-entries.ts";
 import { accountingFxFunctions, fxContract } from "./accounting-fx.ts";
 import {
@@ -323,6 +327,7 @@ const NAMES: BlockSqlNames = {
     dimensionValues: {
       name: "accounting_dimension_values",
       app: {},
+      optional: ["parent"],
       lifecycle: tenantTable,
       columns: {
         id: "id",
@@ -330,7 +335,100 @@ const NAMES: BlockSqlNames = {
         dimension: "dimension_id",
         code: "code",
         name: "name",
+        parent: "parent_value_id",
         archivedAt: "archived_at",
+      },
+    },
+    dimensionDefaults: {
+      name: "accounting_dimension_defaults",
+      app: {},
+      optionalTable: true,
+      lifecycle: tenantTable,
+      columns: {
+        id: "id",
+        tenant: "tenant_id",
+        sourceKind: "source_kind",
+        sourceKey: "source_key",
+        dimension: "dimension_id",
+        value: "value_id",
+        priority: "priority",
+        createdAt: "created_at",
+      },
+    },
+    dimensionRules: {
+      name: "accounting_dimension_rules",
+      app: {},
+      optionalTable: true,
+      lifecycle: tenantTable,
+      columns: {
+        id: "id",
+        tenant: "tenant_id",
+        scopeKind: "scope_kind",
+        scopeKey: "scope_key",
+        dimension: "dimension_id",
+        mode: "mode",
+        value: "value_id",
+        createdAt: "created_at",
+      },
+    },
+    dimensionBlocks: {
+      name: "accounting_dimension_blocks",
+      app: {},
+      optionalTable: true,
+      lifecycle: tenantTable,
+      columns: {
+        id: "id",
+        tenant: "tenant_id",
+        valueA: "value_a_id",
+        valueB: "value_b_id",
+        createdAt: "created_at",
+      },
+    },
+    allocationRules: {
+      name: "accounting_allocation_rules",
+      app: {},
+      optionalTable: true,
+      lifecycle: tenantTable,
+      columns: {
+        id: "id",
+        tenant: "tenant_id",
+        name: "name",
+        sourceAccount: "source_account_id",
+        sourceDimensions: "source_dimensions",
+        dimension: "dimension_id",
+        basis: "basis",
+        active: "active",
+        createdAt: "created_at",
+        updatedAt: "updated_at",
+      },
+    },
+    allocationTargets: {
+      name: "accounting_allocation_targets",
+      app: {},
+      optionalTable: true,
+      lifecycle: tenantTable,
+      columns: {
+        id: "id",
+        tenant: "tenant_id",
+        rule: "rule_id",
+        value: "value_id",
+        weight: "weight",
+      },
+    },
+    allocationRuns: {
+      name: "accounting_allocation_runs",
+      app: {},
+      optionalTable: true,
+      lifecycle: tenantTable,
+      columns: {
+        id: "id",
+        tenant: "tenant_id",
+        rule: "rule_id",
+        period: "period_id",
+        entry: "entry_id",
+        amount: "amount",
+        createdBy: "created_by",
+        createdAt: "created_at",
       },
     },
     fxRates: {
@@ -409,8 +507,82 @@ function build(ctx: BlockSqlContext): string {
 -- currency, with dimensions, exchange rates, tax codes, reports and the
 -- period and year-end close, the documents other blocks book, tax reports
 -- and budgets.
-${accountingTables(ctx)}${accountingSetupFunctions(ctx)}${accountingEntryFunctions(ctx)}${accountingPostingFunctions(ctx)}${accountingCloseFunctions(ctx)}${accountingReportFunctions(ctx)}${accountingLedgerReports(ctx)}${accountingOpeningFunctions(ctx)}${accountingImportFunctions(ctx)}${accountingTaxReport(ctx)}${accountingBudgets(ctx)}${accountingFxFunctions(ctx)}${recognitionTables(ctx)}${recognitionFunctions(ctx)}`;
+${accountingTables(ctx)}${accountingDimensionRules(ctx)}${accountingSetupFunctions(ctx)}${accountingEntryFunctions(ctx)}${accountingPostingFunctions(ctx)}${accountingCloseFunctions(ctx)}${accountingReportFunctions(ctx)}${accountingLedgerReports(ctx)}${accountingOpeningFunctions(ctx)}${accountingImportFunctions(ctx)}${accountingTaxReport(ctx)}${accountingBudgets(ctx)}${accountingFxFunctions(ctx)}${recognitionTables(ctx)}${recognitionFunctions(ctx)}`;
 }
+
+const dimensionRulesContract: readonly BlockSqlContractFunction[] = [
+  {
+    name: "set_accounting_dimension_value_parent",
+    args: ["uuid", "uuid"],
+    returns: "jsonb",
+  },
+  {
+    name: "accounting_dimension_value_family",
+    args: ["{id}", "text", "text"],
+    returns: "text[]",
+  },
+  {
+    name: "accounting_expand_dimension_filter",
+    args: ["{id}", "jsonb"],
+    returns: "jsonb[]",
+  },
+  {
+    name: "upsert_accounting_dimension_default",
+    args: ["{id}", "text", "text", "text", "text", "integer"],
+    returns: "jsonb",
+  },
+  {
+    name: "list_accounting_dimension_defaults",
+    args: ["{id}"],
+    returns: "jsonb",
+  },
+  {
+    name: "upsert_accounting_dimension_rule",
+    args: ["{id}", "text", "text", "text", "text", "text"],
+    returns: "jsonb",
+  },
+  { name: "list_accounting_dimension_rules", args: ["{id}"], returns: "jsonb" },
+  {
+    name: "upsert_accounting_dimension_block",
+    args: ["{id}", "text", "text", "text", "text", "boolean"],
+    returns: "jsonb",
+  },
+  {
+    name: "list_accounting_dimension_blocks",
+    args: ["{id}"],
+    returns: "jsonb",
+  },
+  {
+    name: "upsert_accounting_allocation_rule",
+    args: [
+      "{id}",
+      "text",
+      "uuid",
+      "text",
+      "jsonb",
+      "jsonb",
+      "text",
+      "boolean",
+      "uuid",
+    ],
+    returns: "jsonb",
+  },
+  {
+    name: "list_accounting_allocation_rules",
+    args: ["{id}"],
+    returns: "jsonb",
+  },
+  {
+    name: "list_accounting_allocation_runs",
+    args: ["{id}", "uuid"],
+    returns: "jsonb",
+  },
+  {
+    name: "run_accounting_allocation",
+    args: ["uuid", "uuid", "uuid"],
+    returns: "jsonb",
+  },
+];
 
 const budgetContract: readonly BlockSqlContractFunction[] = [
   {
@@ -648,6 +820,7 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
       returns: "jsonb",
     },
     ...(budgetsOn(ctx) ? budgetContract : []),
+    ...(dimensionRulesOn(ctx) ? dimensionRulesContract : []),
   ];
 }
 

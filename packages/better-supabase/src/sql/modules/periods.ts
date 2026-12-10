@@ -34,6 +34,7 @@ const period = { subject: "periods", payload: [...PAYLOAD] } as const;
 
 const EVENTS: BlockSqlEvents<PeriodsEvents> = {
   "period.created": period,
+  "period.closing": period,
   "period.locked": period,
   "period.closed": period,
   "period.reopened": period,
@@ -112,6 +113,11 @@ function build(ctx: BlockSqlContext): string {
   const write = ctx.permission("write", OPERATIONS["periods.write"]);
   const manage = ctx.permission("manage", OPERATIONS["periods.manage"]);
 
+  const postClosing = ctx.permission(
+    "postClosing",
+    OPERATIONS["periods.postClosing"],
+  );
+
   const allowed = (tenant: string, permission: string): string =>
     `(${SERVICE_CALLER} or (${tenant} is not null and ${ctx.can("tenant", tenant, permission)}))`;
 
@@ -156,6 +162,7 @@ function build(ctx: BlockSqlContext): string {
   const record = (
     type:
       | "period.created"
+      | "period.closing"
       | "period.locked"
       | "period.closed"
       | "period.reopened",
@@ -314,7 +321,9 @@ $$;
 ${userGrant(`${fn("period_for")}(${idType}, text, date)`)}
 
 -- Whether writes dated on_date may still land in the kind's period: true when
--- there is no period or it is open. Blocks call it before they write.
+-- there is no period or it is open. A period in closing also accepts the
+-- writes of a caller with periods.post_closing and of the service role. Blocks
+-- call it before they write.
 create or replace function ${fn("period_is_open")}(tenant ${idType}, kind text, on_date date)
 returns boolean
 language sql
@@ -327,6 +336,7 @@ as $$
     where x.${t("tenant")} = period_is_open.tenant and x.${t("kind")} = period_is_open.kind
       and period_is_open.on_date between x.${t("startsOn")} and x.${t("endsOn")}
       and x.${t("status")} <> 'open'
+      and not (x.${t("status")} = 'closing' and ${allowed("period_is_open.tenant", postClosing)})
   )
 $$;
 ${userGrant(`${fn("period_is_open")}(${idType}, text, date)`)}
@@ -355,7 +365,75 @@ end;
 $$;
 ${userGrant(`${fn("period_close_blockers")}(uuid)`)}
 
--- Stops writes into an open period without closing it. Needs periods.manage.
+-- Moves an open period to closing: normal writes stop, and only holders of
+-- periods.post_closing can still post into it until it is locked or closed.
+-- A period that is not open is returned unchanged. Needs periods.manage.
+create or replace function ${fn("start_period_closing")}(period_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row ${periods};
+begin
+  select * into v_row from ${periods} x where x.${t("id")} = start_period_closing.period_id for update;
+  if not found or not ${allowed(`v_row.${t("tenant")}`, read)} then
+    ${missing}
+  end if;
+  if not ${allowed(`v_row.${t("tenant")}`, manage)} then
+    ${fail("PERIOD_FORBIDDEN", "not allowed to move periods to closing")}
+  end if;
+  if v_row.${t("status")} <> 'open' then
+    return ${json("v_row")};
+  end if;
+  update ${periods} x set ${t("status")} = 'closing' where x.${t("id")} = v_row.${t("id")} returning * into v_row;
+  ${record("period.closing", "v_row")}
+  return ${json("v_row")};
+end;
+$$;
+${userGrant(`${fn("start_period_closing")}(uuid)`)}
+
+-- Moves every open period of the organization that ended before as_of (today
+-- by default) to closing and returns the periods it moved. Run it from a
+-- schedule to close a month to normal users when it ends; running it again
+-- moves nothing. A kind can be given to limit it. Needs periods.manage.
+create or replace function ${fn("start_ended_periods_closing")}(tenant ${idType}, as_of date default null, kind text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row ${periods};
+  v_moved jsonb := '[]'::jsonb;
+  v_as_of date := coalesce(start_ended_periods_closing.as_of, current_date);
+begin
+  if not ${allowed("start_ended_periods_closing.tenant", manage)} then
+    ${fail("PERIOD_FORBIDDEN", "not allowed to move periods to closing")}
+  end if;
+  for v_row in
+    select * from ${periods} x
+    where x.${t("tenant")} = start_ended_periods_closing.tenant
+      and x.${t("status")} = 'open'
+      and x.${t("endsOn")} < v_as_of
+      and (start_ended_periods_closing.kind is null or x.${t("kind")} = start_ended_periods_closing.kind)
+    order by x.${t("startsOn")}, x.${t("id")}
+    for update
+  loop
+    update ${periods} x set ${t("status")} = 'closing' where x.${t("id")} = v_row.${t("id")} returning * into v_row;
+    ${record("period.closing", "v_row")}
+    v_moved := v_moved || jsonb_build_array(${json("v_row")});
+  end loop;
+  return v_moved;
+end;
+$$;
+${userGrant(`${fn("start_ended_periods_closing")}(${idType}, date, text)`)}
+
+-- Stops writes into an open or closing period without closing it, holders of
+-- periods.post_closing included. Needs periods.manage.
 create or replace function ${fn("lock_period")}(period_id uuid)
 returns jsonb
 language plpgsql
@@ -373,7 +451,7 @@ begin
   if not ${allowed(`v_row.${t("tenant")}`, manage)} then
     ${fail("PERIOD_FORBIDDEN", "not allowed to lock periods")}
   end if;
-  if v_row.${t("status")} <> 'open' then
+  if v_row.${t("status")} in ('locked', 'closed') then
     return ${json("v_row")};
   end if;
   update ${periods} x set ${t("status")} = 'locked' where x.${t("id")} = v_row.${t("id")} returning * into v_row;
@@ -490,6 +568,12 @@ function contract(): readonly BlockSqlContractFunction[] {
       returns: "boolean",
     },
     { name: "period_close_blockers", args: ["uuid"], returns: "text[]" },
+    { name: "start_period_closing", args: ["uuid"], returns: "jsonb" },
+    {
+      name: "start_ended_periods_closing",
+      args: ["{id}", "date", "text"],
+      returns: "jsonb",
+    },
     { name: "lock_period", args: ["uuid"], returns: "jsonb" },
     { name: "close_period", args: ["uuid"], returns: "jsonb" },
     { name: "reopen_period", args: ["uuid", "text"], returns: "jsonb" },
@@ -502,7 +586,7 @@ export const PERIODS: BlockSqlDefinition = {
   scopes: ["tenant"],
   title: "Periods",
   description:
-    "Dated periods per kind with open, locked and closed states, a lookup by date and a close protocol where blocks contribute close blockers and an on-close step.",
+    "Dated periods per kind with open, closing, locked and closed states, a lookup by date and a close protocol where blocks contribute close blockers and an on-close step.",
   requires: ["memberships", "permissions"],
   integrates: ["outbox", "audit"],
   target: "schema",
