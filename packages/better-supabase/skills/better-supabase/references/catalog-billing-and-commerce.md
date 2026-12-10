@@ -159,7 +159,7 @@ A rate card for time entries, by member, record or organization with effective d
 - Works with: `outbox`, `audit`, `tasks`, `accounting`
 - Entities: `time_rate`
 - Tables: `time_rates`
-- Permission keys: `billable_time.read`, `billable_time.manage`, `billable_time.invoice`
+- Permission keys: `billable_time.read`, `billable_time.manage`, `billable_time.invoice`, `billable_time.approve`
 - Events (`BillableTimeEvents`): `time_entry.invoiced`
 
 ## leases

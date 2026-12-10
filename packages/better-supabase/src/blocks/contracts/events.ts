@@ -38,6 +38,29 @@ export interface ObligationEventData {
   readonly status: string;
 }
 
+/** `contract_coverage.activated`: a coverage or warranty took effect. */
+export interface CoverageActivatedEventData {
+  readonly organizationId: string;
+  readonly coverageId: string;
+  /** Absent on a warranty. */
+  readonly contractId?: string;
+  readonly source: "contract" | "warranty";
+  readonly assetId?: string;
+  readonly version: number;
+}
+
+/**
+ * `contract_coverage.overridden`: a job line's coverage was waived or added by
+ * hand.
+ */
+export interface CoverageOverriddenEventData {
+  readonly organizationId: string;
+  /** Absent when no coverage applied. */
+  readonly coverageId?: string;
+  readonly line: "labour" | "parts" | "travel";
+  readonly override: "covered" | "billable";
+}
+
 /** The events of the `contracts` block: type to data. */
 export type ContractsEvents = {
   readonly "contract.created": ContractEventData;
@@ -47,6 +70,8 @@ export type ContractsEvents = {
   readonly "contract_obligation.created": ObligationEventData;
   readonly "contract_obligation.updated": ObligationEventData;
   readonly "contract_obligation.status_changed": ObligationEventData;
+  readonly "contract_coverage.activated": CoverageActivatedEventData;
+  readonly "contract_coverage.overridden": CoverageOverriddenEventData;
 };
 
 /** The `contracts` block's event types, for its manifest and `onBlockEvent`. */
@@ -58,4 +83,6 @@ export const contractsEvents: Events<ContractsEvents> = defineEvents({
   "contract_obligation.created": event<ObligationEventData>(),
   "contract_obligation.updated": event<ObligationEventData>(),
   "contract_obligation.status_changed": event<ObligationEventData>(),
+  "contract_coverage.activated": event<CoverageActivatedEventData>(),
+  "contract_coverage.overridden": event<CoverageOverriddenEventData>(),
 });

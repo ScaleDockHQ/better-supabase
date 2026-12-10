@@ -714,6 +714,8 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1337](1337-validate-e-invoices-at-the-access-point-with-an-offline-rule-subset.md)  | Validate e-invoices with the access point's validator, and offline with a listed subset of the official EN 16931, BIS 3.0 and NLCIUS rules; no XSLT processor                              |
 | [1338](1338-internal-record-shares-add-access-and-never-cross-tenants.md)            | Internal record shares add read or write on one record to one member, never delete, and never cross tenants                                                                                |
 | [1339](1339-setup-errors-get-their-own-sqlstate-and-error-kind.md)                   | Setup errors a tenant administrator must fix raise SQLSTATE `BSCFG` and map to the `configuration` error kind, not `not_found`                                                             |
+| [1351](1351-charge-rules-queue-pending-charges-for-approval-before-invoicing.md)     | Charge rules queue pending charges for approval before invoicing; approval is its own permission and time stays on the rate card                                                           |
+| [1352](1352-service-entitlements-resolve-per-job-from-versioned-coverages.md)        | Service entitlements resolve per job from versioned coverages; approval and override are their own permissions and a warning never blocks                                                  |
 
 ## Archive
 

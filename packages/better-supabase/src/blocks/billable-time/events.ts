@@ -13,12 +13,30 @@ export interface TimeInvoicedEventData {
   readonly total: string;
 }
 
+/** `billing_charge.approved` and `billing_charge.invoiced`: a charge moved on. */
+export interface BillingChargeEventData {
+  readonly organizationId: string;
+  readonly chargeId: string;
+  readonly ruleId: string;
+  readonly subjectType?: string;
+  readonly subjectId?: string;
+  /** Minor units as text. */
+  readonly amount: string;
+  readonly currency: string;
+  /** Set on `billing_charge.invoiced`. */
+  readonly invoiceId?: string;
+}
+
 /** The events of the `billable-time` block: type to data. */
 export type BillableTimeEvents = {
   readonly "time_entry.invoiced": TimeInvoicedEventData;
+  readonly "billing_charge.approved": BillingChargeEventData;
+  readonly "billing_charge.invoiced": BillingChargeEventData;
 };
 
 /** The `billable-time` block's event types, for its manifest and `onBlockEvent`. */
 export const billableTimeEvents: Events<BillableTimeEvents> = defineEvents({
   "time_entry.invoiced": event<TimeInvoicedEventData>(),
+  "billing_charge.approved": event<BillingChargeEventData>(),
+  "billing_charge.invoiced": event<BillingChargeEventData>(),
 });

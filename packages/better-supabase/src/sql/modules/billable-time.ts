@@ -28,6 +28,10 @@ import { moveSubjectRows, subjectMergeHandler } from "../subject-merge-sql.ts";
 import { registeredSubjects } from "../subject-registry.ts";
 import { subjectsOption } from "../subjects.ts";
 import {
+  chargeFunctionsSql,
+  chargeTablesSql,
+} from "./billable-time-charges.ts";
+import {
   costsProjects,
   projectCostsSql,
   wipValuationSql,
@@ -43,11 +47,24 @@ import {
 
 const GROUPINGS = ["subject", "member", "entry"] as const;
 
+const CHARGE = [
+  "organizationId",
+  "chargeId",
+  "ruleId",
+  "subjectType",
+  "subjectId",
+  "amount",
+  "currency",
+  "invoiceId",
+] as const;
+
 const EVENTS: BlockSqlEvents<BillableTimeEvents> = {
   "time_entry.invoiced": {
     subject: "invoices",
     payload: ["organizationId", "invoiceId", "entryIds", "currency", "total"],
   },
+  "billing_charge.approved": { subject: "charges", payload: [...CHARGE] },
+  "billing_charge.invoiced": { subject: "charges", payload: [...CHARGE] },
 };
 
 const NAMES: BlockSqlNames = {
@@ -57,6 +74,16 @@ const NAMES: BlockSqlNames = {
       singular: "time_rate",
       plural: "time_rates",
       primary: true,
+    },
+    billing_charge_rule: {
+      table: "chargeRules",
+      singular: "billing_charge_rule",
+      plural: "billing_charge_rules",
+    },
+    billing_charge: {
+      table: "charges",
+      singular: "billing_charge",
+      plural: "billing_charges",
     },
   },
   events: EVENTS,
@@ -95,6 +122,58 @@ const NAMES: BlockSqlNames = {
         createdAt: "created_at",
       },
       optional: ["createdAt"],
+    },
+    chargeRules: {
+      name: "billing_charge_rules",
+      app: {},
+      lifecycle: { tenant: "tenant", export: true },
+      columns: {
+        id: "id",
+        tenant: "tenant_id",
+        name: "name",
+        kind: "kind",
+        trigger: "trigger",
+        subjectType: "subject_type",
+        subjectId: "subject_id",
+        refType: "ref_type",
+        refId: "ref_id",
+        dueOn: "due_on",
+        recurrence: "recurrence",
+        percent: "percent",
+        amount: "amount",
+        currency: "currency",
+        markupBps: "markup_bps",
+        description: "description",
+        active: "active",
+        createdBy: "created_by",
+        createdAt: "created_at",
+      },
+    },
+    charges: {
+      name: "billing_charges",
+      app: {},
+      lifecycle: { tenant: "tenant", export: true },
+      columns: {
+        id: "id",
+        tenant: "tenant_id",
+        rule: "rule_id",
+        kind: "kind",
+        triggerKey: "trigger_key",
+        subjectType: "subject_type",
+        subjectId: "subject_id",
+        sourceType: "source_type",
+        sourceId: "source_id",
+        sourceUser: "source_user",
+        amount: "amount",
+        cost: "cost_amount",
+        currency: "currency",
+        description: "description",
+        status: "status",
+        invoice: "invoice_id",
+        approvedBy: "approved_by",
+        approvedAt: "approved_at",
+        createdAt: "created_at",
+      },
     },
   },
 };
@@ -800,7 +879,7 @@ function build(ctx: BlockSqlContext): string {
   return `${schemaPreamble(ctx)}
 -- Billable time: a rate card for time entries and invoices drafted from
 -- unbilled time, in bigint minor units.
-${tables(ctx)}${functions(ctx)}${rateMerges(ctx)}${projectCostsSql(ctx, weekZone(ctx))}${wipValuationSql(ctx, weekZone(ctx))}`;
+${tables(ctx)}${chargeTablesSql(ctx)}${functions(ctx)}${chargeFunctionsSql(ctx)}${rateMerges(ctx)}${projectCostsSql(ctx, weekZone(ctx))}${wipValuationSql(ctx, weekZone(ctx))}`;
 }
 
 function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
@@ -857,6 +936,30 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
     },
     { name: "list_invoiced_time", args: ["uuid", "integer"], returns: "jsonb" },
     { name: "wip_valuation", args: ["{id}", "date"], returns: "jsonb" },
+    { name: "fire_charges", args: ["{id}", "jsonb"], returns: "jsonb" },
+    {
+      name: "save_charge_rule",
+      args: ["{id}", "jsonb", "uuid"],
+      returns: "jsonb",
+    },
+    { name: "delete_charge_rule", args: ["uuid"], returns: "jsonb" },
+    {
+      name: "list_charge_rules",
+      args: ["{id}", "text", "text", "integer"],
+      returns: "jsonb",
+    },
+    {
+      name: "list_charges",
+      args: ["{id}", "text", "text", "text", "integer"],
+      returns: "jsonb",
+    },
+    { name: "approve_charges", args: ["{id}", "jsonb"], returns: "jsonb" },
+    { name: "void_charges", args: ["{id}", "jsonb"], returns: "jsonb" },
+    {
+      name: "invoice_charges",
+      args: ["{id}", "jsonb", "jsonb"],
+      returns: "jsonb",
+    },
   ];
 }
 

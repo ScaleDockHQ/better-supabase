@@ -196,11 +196,82 @@ time on its page, with `setRate` and `invoice` writes.
 | `INVOICE_NOT_FOUND`              | `invoicedEntries` named an invoice outside the organization                                                        |
 | `TIME_ENTRY_INVOICED`            | the entry is on an invoice; void the invoice to change it                                                          |
 | `TASK_PROJECT_NOT_FOUND`         | `projectCosts` named a project the caller can't read                                                               |
+| `CHARGE_INVALID`                 | `fireCharges` or `approveCharges` got a missing or invalid trigger, record, percent, cost or id list               |
+| `CHARGE_RULE_INVALID`            | the rule lacks what its kind and trigger need                                                                      |
+| `CHARGE_SUBJECT_INVALID`         | the rule's record is unknown or not in the organization                                                            |
+| `CHARGE_RULE_NOT_FOUND`          | no such rule you can change                                                                                        |
+| `CHARGE_RULE_IN_USE`             | the rule has made charges; turn it off instead                                                                     |
+| `CHARGE_STATE`                   | a charge is unknown or not in the state the call needs                                                             |
+| `CHARGE_SELF_APPROVAL`           | the approver logged the cost the charge passes through                                                             |
+| `CHARGE_EMPTY`                   | no approved charge matches `invoiceCharges`                                                                        |
+
+## Charge rules and the pending-charge queue
+
+Charge rules bill what time does not: a fixed fee, or a cost passed through
+with a markup. A rule generates pending charges, a person with
+`billable_time.approve` reviews and approves them, and `invoiceCharges` puts
+the approved charges of a record on a draft invoice, one line each. Approval
+is a separate permission from `billable_time.invoice`, so the person who
+prices or invoices work does not approve it by default.
+
+| Trigger      | Fires when                                                  | Rule fields                             |
+| ------------ | ----------------------------------------------------------- | --------------------------------------- |
+| `completion` | the record named by `ref` completes                         | `ref`, `amount`                         |
+| `percent`    | `fireCharges` reports a percent at or above the rule's      | `ref`, `percent`, `amount`              |
+| `date`       | `fireCharges({ trigger: "date" })` runs on or after `dueOn` | `dueOn`, optional `recurrence`          |
+| `source`     | `fireCharges` reports an `expense` or `purchase` cost       | `kind`, `markupBps`, optional `subject` |
+
+```ts
+await db.billableTime
+  .saveChargeRule({
+    name: "Annual accounts filed",
+    kind: "fixed_fee",
+    trigger: "completion",
+    ref: { type: "task", id: taskId },
+    subject: { type: "customer", id: customerId },
+    amount: money(120000n, "EUR"),
+  })
+  .orThrow();
+
+// A task that completes fires its rules by itself. Other triggers are fired
+// from your own events, for example when an expense is approved.
+await db.billableTime
+  .fireCharges({
+    trigger: "source",
+    kind: "expense",
+    ref: { type: "expense", id: expenseId },
+    subject: { type: "customer", id: customerId },
+    cost: money(10000n, "EUR"),
+    userId: submitterId,
+  })
+  .orThrow();
+
+const pending = await db.billableTime.charges({ status: "pending" }).orThrow();
+await db.billableTime.approveCharges(pending.map((c) => c.id)).orThrow();
+const { invoiceId } = await db.billableTime
+  .invoiceCharges({ subject: { type: "customer", id: customerId } })
+  .orThrow();
+```
+
+A charge is unique per rule and trigger key, so a task that completes twice,
+or a trigger that fires twice, creates one charge. With the tasks block, a
+task that closes as completed fires its `completion` rules, and so does a
+project that completes. A `date` rule with a `recurrence` creates a charge for
+every occurrence up to the day, so a missed tick catches up. A `source` charge
+is the cost plus `markupBps` basis points, rounded to a minor unit, and the
+member named by `userId` can't approve it. A deposit invoice made another way
+creates no charge. Voiding an invoice returns its charges to `approved`.
+
+Charge states are `pending`, `approved`, `invoiced` and `voided`. Voiding
+needs `billable_time.manage`. A rule that has made charges can't be deleted;
+turn it off with `saveChargeRule(..., { active: false })`. Time still bills
+through `invoice`; the rate card covers it.
 
 ## Events
 
-`time_entry.invoiced` when time is billed. The
-[events page](/docs/extending/events) lists its payload.
+`time_entry.invoiced` when time is billed, and `billing_charge.approved` and
+`billing_charge.invoiced` as a charge moves on. The
+[events page](/docs/extending/events) lists their payloads.
 
 ## Without the client
 
