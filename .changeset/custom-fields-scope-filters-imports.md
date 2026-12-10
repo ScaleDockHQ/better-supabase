@@ -1,7 +1,0 @@
----
-"better-supabase": minor
----
-
-`custom-fields` reaches further. A field definition can be scoped to a parent record: `options.scopes` maps a record type to its scope types and the column that holds the parent's id (`{ deal: { pipeline: "pipeline_id" } }`), `customFields.scopeDefinition` sets or clears a scope, and `customFields.definitionsFor(subject)` returns the fields that apply to one record. A scoped field is refused on a record of another parent with `CUSTOM_FIELD_SCOPE_MISMATCH` (an import row fails with `IMPORT_ITEM_INVALID`), and `scope_field_definition` fails with `CUSTOM_FIELD_SCOPE_INVALID` for a scope type the record type doesn't declare. `field_definitions` gains the nullable `scope_type` and `scope_id` columns (module version 5).
-
-`page_deals` filters and sorts on custom values: `filters.fields` is `{ <key>: value | [values] }`, and the sorts `field` and `fieldNumber` take `filters.sortField`. The TypeScript lists take `"field.<key>"` filters and `field.<key>` or `fieldNumber.<key>` sorts for an entity whose list surface sets `customFields: true`. Sensitive and encrypted fields never filter or sort. Three definer helpers (`field_filter_subjects`, `field_sort_definition`, `field_sort_value`) read the values for a list that runs as the caller. `fieldValueItems(rows, { entity, keyColumn, columns })` maps the columns of a parsed CSV onto `field_value` import items.

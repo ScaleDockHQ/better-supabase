@@ -1,5 +1,0 @@
----
-"better-supabase": minor
----
-
-`approvals` can send an approver a link in an email that opens one request in a signed-in session and proposes a decision. The service role calls `approvals.issueLink({ id, approverId, decision })` and gets a single-use token, stored as a hash and bound to the approver, the request and the request as it was when the link was sent. `openLink(token)` resolves it for the signed-in user and `confirmLink({ token })` decides through `decide_approval`; a link never decides without a session. The link is refused with `APPROVAL_LINK_USED`, `APPROVAL_LINK_STALE` (the request changed), `APPROVAL_LINK_FORBIDDEN` (another user), `APPROVAL_LINK_EXPIRED` or `APPROVAL_LINK_NOT_FOUND`. `options.emailLinks` sets the link lifetime and, per `<subject type>.<action>`, an amount above which confirming needs a recent sign-in or a second factor (`APPROVAL_STEP_UP_REQUIRED`). New table `approval_links`; new functions `issue_approval_link`, `open_approval_link` and `confirm_approval_link`.
