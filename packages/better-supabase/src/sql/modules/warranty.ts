@@ -95,6 +95,8 @@ const NAMES: BlockSqlNames = {
     },
     lines: {
       name: "warranty_claim_lines",
+      app: {},
+      lifecycle: { tenant: "tenant", export: true },
       columns: {
         id: "id",
         tenant: "tenant_id",

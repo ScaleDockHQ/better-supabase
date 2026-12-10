@@ -6,7 +6,7 @@ import { getAllPages } from "@/lib/read-all-pages";
 import { tags } from "@/lib/supabase/generated.tags";
 import { bsb } from "@/lib/supabase/server";
 
-export type MaintenanceKind = "time" | "meter" | "rrule";
+export type MaintenanceKind = "time" | "meter" | "time_or_meter" | "rrule";
 
 export type MaintenancePriority = "low" | "normal" | "high" | "urgent";
 

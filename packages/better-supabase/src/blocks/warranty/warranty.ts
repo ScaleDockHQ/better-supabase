@@ -137,15 +137,18 @@ export interface Warranty {
    * Replaces a draft claim's lines; the amount becomes their total. Needs
    * `warranty.write`.
    */
-  setLines(
-    id: string,
-    lines: readonly WarrantyClaimLineInput[],
-  ): AsyncResult<WarrantyClaim>;
+  setLines(input: {
+    claimId: string;
+    lines: readonly WarrantyClaimLineInput[];
+  }): AsyncResult<WarrantyClaim>;
   /**
    * Books money the supplier paid or credited on an approved claim. The total
    * stays within the approved amount. Needs `warranty.decide`.
    */
-  recordReceipt(id: string, amount: bigint): AsyncResult<WarrantyClaim>;
+  recordReceipt(input: {
+    claimId: string;
+    amount: bigint;
+  }): AsyncResult<WarrantyClaim>;
   /**
    * Claims of the caller's organization, newest first. Needs `warranty.read`.
    *
@@ -303,16 +306,16 @@ export function createWarranty(options: WarrantyOptions): Warranty {
         },
         claim("decide_warranty_claim"),
       ),
-    setLines: (id, lines) =>
+    setLines: ({ claimId, lines }) =>
       call(
         "set_warranty_claim_lines",
-        { claim_id: id, lines: linesArg(lines) },
+        { claim_id: claimId, lines: linesArg(lines) },
         claim("set_warranty_claim_lines"),
       ),
-    recordReceipt: (id, amount) =>
+    recordReceipt: ({ claimId, amount }) =>
       call(
         "record_warranty_claim_receipt",
-        { claim_id: id, amount: amount.toString() },
+        { claim_id: claimId, amount: amount.toString() },
         claim("record_warranty_claim_receipt"),
       ),
     list: (list = {}) =>

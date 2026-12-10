@@ -188,11 +188,11 @@ A location hierarchy (site, building, unit) and an asset registry with tags, sta
 - Client: `assetsBlock` from `better-supabase/blocks/assets`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`
-- Works with: `accounting`, `bookings`, `tasks`, `outbox`, `audit`, `imports`
+- Works with: `accounting`, `bookings`, `tasks`, `orders`, `invoices`, `quotes`, `outbox`, `audit`, `imports`
 - Entities: `asset`, `asset_location`
 - Tables: `assets`, `asset_locations`
 - Permission keys: `assets.read`, `assets.manage`, `assets.assign`
-- Events (`AssetsEvents`): `asset.assigned`, `asset.created`, `asset.depreciated`, `asset.disposed`, `asset.released`, `asset.updated`, `asset_location.archived`, `asset_location.created`, `asset_location.restored`, `asset_location.updated`
+- Events (`AssetsEvents`): `asset.assigned`, `asset.created`, `asset.depreciated`, `asset.disposed`, `asset.merged`, `asset.released`, `asset.transferred`, `asset.updated`, `asset_location.archived`, `asset_location.created`, `asset_location.restored`, `asset_location.updated`
 
 ## dispatch
 
@@ -312,7 +312,7 @@ Warranty claims for an asset: the supplier or manufacturer, the covered amount, 
 - Entities: `warranty_claim`
 - Tables: `warranty_claims`
 - Permission keys: `warranty.read`, `warranty.write`, `warranty.decide`
-- Events (`WarrantyEvents`): `warranty_claim.closed`, `warranty_claim.created`, `warranty_claim.decided`, `warranty_claim.submitted`
+- Events (`WarrantyEvents`): `warranty_claim.closed`, `warranty_claim.created`, `warranty_claim.decided`, `warranty_claim.received`, `warranty_claim.submitted`
 
 ## lims
 
