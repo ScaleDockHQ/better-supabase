@@ -1115,7 +1115,7 @@
     "brotli": 452597
   },
   "/[locale]/(app)/settings/security/page": {
-    "raw": 1409709,
+    "raw": 1409940,
     "gzip": 452745,
     "brotli": 393661
   },
@@ -1350,12 +1350,12 @@
     "brotli": 457256
   },
   "/[locale]/(app)/workflows/runs/[run]/page": {
-    "raw": 1405099,
+    "raw": 1405279,
     "gzip": 450502,
     "brotli": 391956
   },
   "/[locale]/(app)/workflows/runs/page": {
-    "raw": 1640280,
+    "raw": 1640460,
     "gzip": 527122,
     "brotli": 459167
   },
@@ -1390,7 +1390,7 @@
     "brotli": 185484
   },
   "/[locale]/(auth)/oauth/consent/page": {
-    "raw": 1191743,
+    "raw": 1191904,
     "gzip": 379314,
     "brotli": 330116
   },
