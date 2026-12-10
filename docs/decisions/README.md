@@ -715,6 +715,7 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1338](1338-internal-record-shares-add-access-and-never-cross-tenants.md)            | Internal record shares add read or write on one record to one member, never delete, and never cross tenants                                                                                |
 | [1339](1339-setup-errors-get-their-own-sqlstate-and-error-kind.md)                   | Setup errors a tenant administrator must fix raise SQLSTATE `BSCFG` and map to the `configuration` error kind, not `not_found`                                                             |
 | [1353](1353-published-views-run-as-the-caller.md)                                    | A saved view publishes as a versioned, read-only list that runs as the caller and logs each read                                                                                           |
+| [1354](1354-approval-policy-test-and-overdue-digest.md)                              | Approval policies are dry-run over named probes, and overdue requests are digested per approver                                                                                            |
 
 ## Archive
 

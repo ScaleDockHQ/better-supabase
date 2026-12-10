@@ -102,7 +102,7 @@ function tenantlessType(ctx: BlockSqlContext, type: string): string {
 }
 
 /** The employees module when it renders tables the approvals SQL can read. */
-const employeesOf = (
+export const employeesOf = (
   ctx: BlockSqlContext,
 ): ReturnType<BlockSqlContext["of"]> | undefined =>
   ctx.installed("employees") && ctx.of("employees").mode !== "custom"
