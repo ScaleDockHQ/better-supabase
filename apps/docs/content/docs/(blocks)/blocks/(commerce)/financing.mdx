@@ -1,0 +1,241 @@
+---
+title: Financing
+description: Loans, hire purchase, and finance and operating leases with monthly annuity schedules, balloon and residual values, installments posted on the ledger, payoff quotes and early settlement.
+---
+
+`financing` records what a dealer, a garage or a lender finances: a loan, a
+hire purchase of a car or a tractor, or a finance or operating lease. It
+works out the monthly schedule, splits each installment into principal and
+interest, posts installments on the [ledger](/docs/blocks/ledger) when they
+fall due, quotes and settles an early payoff, and ends a lease with a
+purchase at the residual value or a return with excess usage charged.
+
+```bash
+better-supabase add financing
+```
+
+```ts
+import { createFinancing } from "better-supabase/blocks/financing";
+import { money } from "better-supabase/commerce";
+```
+
+The module requires `tenant`, `access`, `subjects`, `assets` and `ledger`.
+With `outbox` it records the `financing_agreement.*` events, and with `audit`
+every change is audited. Amounts are bigint minor units
+([ADR 0037](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/0037-money-on-the-wire.md)).
+It does not check credit or sign documents: run those before `create`, with
+[approvals](/docs/blocks/approvals) and [signatures](/docs/blocks/signatures)
+for example.
+
+## Kinds
+
+| Kind              | At the end                                                                        |
+| ----------------- | --------------------------------------------------------------------------------- |
+| `loan`            | repaid; the balloon, if any, is the last installment. No asset needed             |
+| `hire_purchase`   | repaid, and the asset is the borrower's; the balloon is the last installment      |
+| `finance_lease`   | the lessee buys the asset at the residual value (`balloon`), or it is returned    |
+| `operating_lease` | the asset comes back at the residual value, with usage past the allowance charged |
+
+## Tables
+
+| Table                    | Holds                                                                                                                      |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
+| `financing_agreements`   | The kind, the asset, the borrower, the price, down payment, fees, amount financed, rate, term, balloon, payment and meters |
+| `financing_installments` | One row per installment: the due date, amount, principal, interest, balance after it, and its ledger transaction           |
+
+Members with `financing.read` read every agreement and installment of the
+organization, and the default `member` role holds it. Writes go through the
+functions, which need `financing.manage`.
+
+## Permissions
+
+| Key                | Lets the caller                                                                 |
+| ------------------ | ------------------------------------------------------------------------------- |
+| `financing.read`   | read agreements and schedules, quote terms and a payoff                         |
+| `financing.manage` | create, activate, post installments, take payments, settle, complete, terminate |
+
+## Quote terms
+
+```ts
+const financing = createFinancing({ transport, tenant: organizationId });
+
+const quote = await financing
+  .quote({
+    kind: "hire_purchase",
+    price: money(3_000_000n, "EUR"),
+    downPayment: money(500_000n, "EUR"),
+    fees: money(25_000n, "EUR"),
+    annualRateBps: 599,
+    termMonths: 36,
+    balloon: money(1_000_000n, "EUR"),
+  })
+  .orThrow();
+```
+
+`quote` saves nothing. The amount financed is the price less the down
+payment plus the fees. The schedule is a monthly annuity: each installment
+pays the interest on the balance at the nominal yearly rate divided by 12
+(`annualRateBps` 599 is 5.99%), and the rest comes off the principal, so the
+balance reaches the balloon after `termMonths`. The last installment takes
+the rounding. The quote returns `payment`, `totalInterest`, `totalPayable`
+and every installment.
+
+## Create and activate
+
+```ts
+const agreement = await financing
+  .create({
+    kind: "hire_purchase",
+    assetId,
+    party: { type: "contacts", id: contactId },
+    price: money(3_000_000n, "EUR"),
+    downPayment: money(500_000n, "EUR"),
+    annualRateBps: 599,
+    termMonths: 36,
+    balloon: money(1_000_000n, "EUR"),
+    startsOn: Temporal.PlainDate.from("2027-01-15"),
+  })
+  .orThrow();
+
+await financing.activate({ agreementId: agreement.id }).orThrow();
+```
+
+`create` saves a draft and its schedule. Every kind but `loan` needs an
+asset. The first installment is due a month after `startsOn` unless
+`firstDueOn` says otherwise. `activate` puts the amount financed on the
+agreement's principal account, against the amount paid out (the price less
+the down payment) and the financed fees as income. Pass `startMeter` for an
+operating lease with a usage allowance.
+
+## Installments on the ledger
+
+```ts
+const posted = await financing.postDueInstallments().orThrow();
+
+await financing
+  .recordPayment({
+    agreementId: agreement.id,
+    payment: { amount: money(58_000n, "EUR"), reference: "sepa-2027-02" },
+  })
+  .orThrow();
+```
+
+`postDueInstallments` posts every scheduled installment of the
+organization's active agreements due on or before `through` (default
+today). An installment moves its principal off the principal account and its
+interest into income, and the amount onto what the borrower owes. Each posts
+once, so run it from a [scheduled job](/docs/blocks/queue) as often as you
+like; the SQL function `post_due_installments` with the service role and a
+null tenant runs for every organization.
+
+On the agreement, `outstandingPrincipal` is the principal not yet due,
+`balanceDue` what is due and unpaid, and `nextDue` the next installment.
+A payment with a `reference` returns the first payment when you record it
+again.
+
+## Pay off early
+
+```ts
+const payoff = await financing
+  .payoff({
+    agreementId: agreement.id,
+    on: Temporal.PlainDate.from("2027-05-30"),
+    fee: money(10_000n, "EUR"),
+  })
+  .orThrow();
+
+await financing
+  .settle({ agreementId: agreement.id, on: payoff.payoffOn, fee: payoff.fee })
+  .orThrow();
+```
+
+`payoff` adds up what is due and unpaid (installments due by then
+included), the outstanding principal, the interest accrued since the last
+installment due on a 365-day year, and a fee. `settle` makes that total
+due: it posts the installments due by then, moves the outstanding principal,
+the accrued interest and the fee onto what the borrower owes, and cancels
+the rest of the schedule. Record the borrower's payment with
+`recordPayment`.
+
+## End an agreement
+
+```ts
+await financing
+  .complete({ agreementId: lease.id, endMeter: 31_010, purchase: false })
+  .orThrow();
+```
+
+`complete` ends an agreement whose installments have all posted. A loan or
+hire purchase is repaid. A lease's residual value becomes due when
+`purchase` is true; otherwise the asset returns at that value. With
+`endMeter`, usage past the yearly `usageAllowance` over the term is charged
+at `excessPrice` per unit: 31 000 km over a two-year lease with 15 000 km a
+year is 1 000 km past it.
+
+`terminate` ends a draft without touching the ledger. On an active agreement
+(a default or a repossession) it cancels the rest of the schedule and calls
+in the outstanding principal, which becomes due at once.
+
+| Method                       | Returns                                               |
+| ---------------------------- | ----------------------------------------------------- |
+| `quote(terms)`               | the schedule, payment and totals, saved nowhere       |
+| `create(input)`              | the draft agreement                                   |
+| `activate({ agreementId })`  | the active agreement                                  |
+| `postDueInstallments()`      | how many installments posted                          |
+| `recordPayment(input)`       | the payment's transaction and the balance due         |
+| `payoff({ agreementId })`    | what paying off on a day takes                        |
+| `settle({ agreementId })`    | the settled agreement, with the payoff due            |
+| `complete({ agreementId })`  | the completed agreement                               |
+| `terminate({ agreementId })` | the terminated agreement                              |
+| `get(agreementId)`           | the agreement, with the principal and the balance due |
+| `list({ status, kind })`     | agreements, latest start first                        |
+| `installments(agreementId)`  | the schedule, in order                                |
+
+## Section
+
+The [financing binding](/docs/repository/record-bindings) lists a party's
+loans and leases on its record page, with what is due.
+
+## Merging parties
+
+When two records merge, the dropped record's agreements move to the kept
+record.
+
+## Errors
+
+| Hint                                 | Cause                                                                   |
+| ------------------------------------ | ----------------------------------------------------------------------- |
+| `FINANCING_FORBIDDEN`                | the caller lacks `financing.read` or `financing.manage`                 |
+| `FINANCING_PARTY_INVALID`            | the borrower isn't a record of the organization in `config.recordTypes` |
+| `FINANCING_ASSET_INVALID`            | the asset is unknown or not in the organization, or a lease has none    |
+| `FINANCING_TERMS_INVALID`            | the price, rate, term, balloon, dates, meters or currencies don't fit   |
+| `FINANCING_AGREEMENT_STATUS_INVALID` | the agreement isn't in a status that allows the change                  |
+| `FINANCING_PAYMENT_INVALID`          | the payment isn't above zero                                            |
+| `FINANCING_AGREEMENT_INVALID`        | a list filter or cursor is invalid                                      |
+| `FINANCING_AGREEMENT_NOT_FOUND`      | no agreement with this id that the caller can read                      |
+
+## Events
+
+`financing_agreement.created`, `financing_agreement.activated`,
+`financing_agreement.charged` (one installment posted),
+`financing_agreement.paid`, `financing_agreement.settled`,
+`financing_agreement.completed` and `financing_agreement.terminated`. The
+[events page](/docs/extending/events) lists their payloads.
+
+## Paging a list
+
+`list` is the capped convenience list; `financingAgreementPage` pages by
+keyset (ADR 1077). Sorts are `startsOn` and `createdAt`, latest first.
+Filters are `status`, `kind`, `assetId`, `partyType` and `partyId`, facets
+are `status` and `kind`, and `q` searches the title.
+`financingAgreementFacets` counts the values of each facet, and
+`financingAgreementCount` returns `{ value, exact }`.
+
+## Your own columns
+
+Columns you add to the `financing_agreements` table in your schema files are
+fields, and the client's `fields` schema types them.
+
+```sql title="supabase/schemas/financing.sql"
+alter table "better_supabase"."financing_agreements" add column "contract_number" text;
+```

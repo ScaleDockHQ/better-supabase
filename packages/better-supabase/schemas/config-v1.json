@@ -2367,6 +2367,7 @@
               "referrals",
               "relations",
               "reminders",
+              "rentals",
               "reserved-slugs",
               "reviews",
               "rfqs",
@@ -2567,6 +2568,7 @@
                   "referrals",
                   "relations",
                   "reminders",
+                  "rentals",
                   "reserved-slugs",
                   "reviews",
                   "rfqs",
@@ -3041,6 +3043,9 @@
             },
             "reminders": {
               "$ref": "#/$defs/blocks/reminders"
+            },
+            "rentals": {
+              "$ref": "#/$defs/blocks/rentals"
             },
             "reserved-slugs": {
               "$ref": "#/$defs/blocks/reserved-slugs"
@@ -8515,6 +8520,22 @@
               "ruleFormat": {
                 "type": "string",
                 "default": "rrule"
+              }
+            }
+          }
+        }
+      },
+      "rentals": {
+        "$ref": "#/$defs/moduleConfig",
+        "type": "object",
+        "properties": {
+          "options": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "noOverlap": {
+                "type": "boolean",
+                "default": false
               }
             }
           }

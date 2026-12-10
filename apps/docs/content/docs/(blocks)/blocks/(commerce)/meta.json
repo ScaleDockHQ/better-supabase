@@ -27,6 +27,8 @@
     "billable-time",
     "shipments",
     "leases",
+    "rentals",
+    "financing",
     "expenses",
     "donations",
     "commerce",

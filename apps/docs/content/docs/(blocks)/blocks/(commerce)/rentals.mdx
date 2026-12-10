@@ -1,0 +1,323 @@
+---
+title: Rentals
+description: Rent assets by the hour, day, night, week or month, hold them against overlap with a turnover buffer, hand them over with meter and fuel readings, and charge the return on the ledger.
+---
+
+`rentals` rents assets from the [assets](/docs/blocks/assets) block to
+parties such as contacts: cars and vans from a garage, tractors and machines
+from a dealer, or short-stay units from a property manager. Rates price the
+period, a reservation holds the asset against overlap, check-out and
+check-in record the meter and fuel, and the return adds late, usage, fuel and
+damage charges. When the rental closes, its charges post on the
+[ledger](/docs/blocks/ledger) and the deposit pays what it can of them.
+
+```bash
+better-supabase add rentals
+```
+
+```ts
+import { createRentals } from "better-supabase/blocks/rentals";
+import { money } from "better-supabase/commerce";
+```
+
+The module requires `tenant`, `access`, `subjects`, `assets` and `ledger`.
+With `outbox` it records the `rental.*` and `rental_rate.*` events, and with
+`audit` every change is audited. Amounts are bigint minor units
+([ADR 0037](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/0037-money-on-the-wire.md)).
+
+Use [leases](/docs/blocks/leases) for long-term lets with rent posted every
+period, and [financing](/docs/blocks/financing) for loans, hire purchase and
+vehicle leases repaid in installments. A business that rents short and long
+term installs both: they rent the same assets, so check
+`rentals.available` before you start a lease on a unit you also rent by the
+night.
+
+## Tables
+
+| Table          | Holds                                                                                                                                  |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `rental_rates` | A price per unit of time for one asset or an asset kind, with a season, a minimum stay, a usage allowance, late, usage and fuel prices |
+| `rentals`      | The asset, the renter, the period, the prices copied from the rate, the deposit, and the check-out and check-in readings               |
+| `rental_lines` | The charges of a rental: base rent, extras, late return, usage, fuel, damage, cleaning, fees and discounts                             |
+
+Members with `rentals.read` read every rate, rental and line of the
+organization, and the default `member` role holds it. Writes go through the
+functions, which need `rentals.manage`.
+
+## Permissions
+
+| Key              | Lets the caller                                                                |
+| ---------------- | ------------------------------------------------------------------------------ |
+| `rentals.read`   | read rates, rentals and lines, quote a period and list free assets             |
+| `rentals.manage` | save rates, reserve, block, hand over, take back, charge, close and take money |
+
+## Rates
+
+```ts
+const rentals = createRentals({ transport, tenant: organizationId });
+
+await rentals
+  .saveRate({
+    assetKind: "car",
+    name: "Day",
+    unit: "day",
+    price: money(5_000n, "EUR"),
+    includedUsage: 200,
+    usageUnit: "km",
+    overagePrice: money(25n, "EUR"),
+    latePrice: money(1_000n, "EUR"),
+    graceMinutes: 30,
+    fuelPrice: money(100n, "EUR"),
+    deposit: money(50_000n, "EUR"),
+    turnoverMinutes: 60,
+  })
+  .orThrow();
+```
+
+A rate names one asset (`assetId`) or every asset of a kind (`assetKind`).
+`unit` is `hour`, `day`, `night`, `week` or `month`. A period pays for the
+units it starts, so 25 hours at a day rate is two days. A `night` counts the
+nights slept instead: a 15:00 check-in and an 11:00 check-out the next day is
+one night. A week is 7 days and a month 30.
+
+| Field             | Means                                                                  |
+| ----------------- | ---------------------------------------------------------------------- |
+| `minUnits`        | the fewest units a rental pays for, such as a three-night minimum stay |
+| `seasonFrom`/`To` | the rate applies to rentals that start in these days                   |
+| `includedUsage`   | usage included per unit, such as 200 km a day or 8 engine hours a day  |
+| `usageUnit`       | the meter's unit, such as `km` or `hours`                              |
+| `overagePrice`    | per usage unit past the allowance                                      |
+| `latePrice`       | per started hour returned after the end and `graceMinutes`             |
+| `fuelPrice`       | per percentage point of fuel or charge missing on return               |
+| `deposit`         | the deposit a rental at this rate takes by default                     |
+| `turnoverMinutes` | how long the asset stays off rent after a rental, for cleaning         |
+
+Call `saveRate` with an `id` to change a rate, and `active: false` to retire
+it. A rental copies its prices when it is made, so a later change leaves
+existing rentals alone.
+
+## Quote and find a free asset
+
+```ts
+const quote = await rentals
+  .quote({
+    assetId,
+    startsAt: Temporal.Instant.from("2027-03-01T09:00:00Z"),
+    endsAt: Temporal.Instant.from("2027-03-03T09:00:00Z"),
+  })
+  .orThrow();
+
+const free = await rentals
+  .available({ kind: "car", startsAt, endsAt })
+  .orThrow();
+```
+
+Without a `rateId`, `quote` picks among the active rates whose season holds
+the start day: the asset's own before those of its kind, a seasonal rate
+before one for the whole year, then the cheapest for the period. So a six-day
+rental takes a weekly rate when one costs less than six days. `available` is
+`false` when another rental or block holds the asset, turnover included.
+`available()` lists the assets of a kind that no rental or block holds for
+the whole period.
+
+## Reserve, block and confirm
+
+```ts
+const rental = await rentals
+  .create({
+    assetId,
+    party: { type: "contacts", id: contactId },
+    startsAt,
+    endsAt,
+  })
+  .orThrow();
+
+await rentals.block({ assetId, startsAt, endsAt, reason: "Service" }).orThrow();
+```
+
+`create` reserves the asset and adds the base charge. It fails with
+`RENTAL_OVERLAP` while another reservation, rental on the road or block holds
+the asset from the start until the end plus the turnover. A rental that is
+on the road past its end keeps holding the asset until it comes back.
+`quote: true` saves a quote that holds nothing; `confirm` turns it into a
+reservation once the asset is still free. `unitPrice`, `deposit` and
+`turnoverMinutes` override the rate's values.
+
+`block` keeps an asset off rent for maintenance, a repair or an owner's stay.
+A block has no renter and no charges, and `cancel` removes it.
+
+`noOverlap: true` adds the `rentals_no_overlap_excl` exclusion constraint, so
+direct writes can't overlap either. The functions check overlap without it.
+
+## Hand over and take back
+
+```ts
+await rentals
+  .checkOut({
+    rentalId: rental.id,
+    handover: { meter: 10_000, fuel: 100, notes: "Scratch on the bumper" },
+  })
+  .orThrow();
+
+await rentals
+  .addLine({
+    rentalId: rental.id,
+    line: {
+      kind: "extra",
+      description: "Child seat",
+      quantity: 2,
+      unitPrice: money(500n, "EUR"),
+    },
+  })
+  .orThrow();
+
+await rentals
+  .checkIn({
+    rentalId: rental.id,
+    handover: {
+      meter: 10_450,
+      fuel: 80,
+      damages: [
+        { description: "Dent in the door", amount: money(7_500n, "EUR") },
+      ],
+    },
+  })
+  .orThrow();
+```
+
+`checkOut` records the meter, the fuel or charge level (0 to 100) and notes,
+and receives the deposit on the rental's deposit account. `checkIn` records
+the same on return and adds a line for each of these:
+
+- a late return: per started hour past the end, once the grace minutes are
+  over;
+- usage past the allowance: the meter's difference less the included usage
+  over the whole rental, such as km or engine hours;
+- fuel: per point below the level the asset left with;
+- each damage.
+
+With a `usageUnit`, both readings are also stored as
+[meter readings](/docs/blocks/assets) on the asset, so maintenance due by
+the meter sees them. Photos of the handover go on the rental through the
+[attachments](/docs/blocks/attachments) block.
+
+`addLine` adds an `extra`, `cleaning`, `damage`, `fee` or `discount` line to
+an open rental. A discount takes a positive price and subtracts it.
+`extend` moves the end of a quote, reservation or rental on the road and
+prices the base charge again.
+
+## Close and take payment
+
+```ts
+const closed = await rentals.close({ rentalId: rental.id }).orThrow();
+
+await rentals
+  .recordPayment({
+    rentalId: rental.id,
+    payment: { amount: closed.balanceDue, reference: "pos-0042" },
+  })
+  .orThrow();
+```
+
+`close` posts the lines not yet posted on the renter's receivable against
+rental income, in one transaction. The deposit then pays what it can of the
+balance (unless `applyDeposit: false`), and the rest of it goes back to the
+renter. `balanceDue` on the rental is the receivable's balance and
+`depositHeld` what the deposit account still holds. `cancel` with a `fee`
+charges a cancellation fee at once.
+
+| Method                           | Returns                                              |
+| -------------------------------- | ---------------------------------------------------- |
+| `saveRate(input)`                | the rate                                             |
+| `rates({ assetId })`             | the rates of an asset and its kind, or all           |
+| `quote(input)`                   | the price of a period and whether the asset is free  |
+| `available(input)`               | the free assets of a kind                            |
+| `create(input)`                  | the reservation or quote                             |
+| `block(input)`                   | the block                                            |
+| `confirm(rentalId)`              | the reservation                                      |
+| `extend({ rentalId, endsAt })`   | the rental with its new end and base charge          |
+| `checkOut({ rentalId, ... })`    | the rental on the road                               |
+| `checkIn({ rentalId, ... })`     | the returned rental with its return charges          |
+| `addLine({ rentalId, line })`    | the line                                             |
+| `close({ rentalId })`            | the closed rental, with `balanceDue` and the deposit |
+| `cancel({ rentalId, fee })`      | the cancelled rental                                 |
+| `recordPayment(input)`           | the payment's transaction and the balance due        |
+| `get(rentalId)`                  | the rental                                           |
+| `list({ status, assetId, ... })` | rentals and blocks, latest start first               |
+| `lines(rentalId)`                | the rental's charges, oldest first                   |
+
+## A calendar
+
+`list({ assetId, from, to })` returns the rentals and blocks that hold an
+asset in a window, which is what a calendar or a timeline per asset draws.
+
+## Short and long stays
+
+A property manager prices short stays with `night` rates, a minimum stay in
+`minUnits`, a season per rate, the cleaning fee as a `cleaning` line and the
+time to clean in `turnoverMinutes`. Weekly and monthly rates make mid-term
+stays cheaper per night, because `quote` takes the cheapest rate that covers
+the period. A tenancy of months or years with rent every period is a
+[lease](/docs/blocks/leases).
+
+## Section
+
+The [rentals binding](/docs/repository/record-bindings) lists a party's
+rentals on its record page, with what each owes.
+
+## Merging parties
+
+When two records merge, the dropped record's rentals move to the kept
+record.
+
+## Errors
+
+| Hint                      | Cause                                                                       |
+| ------------------------- | --------------------------------------------------------------------------- |
+| `RENTALS_FORBIDDEN`       | the caller lacks `rentals.read` or `rentals.manage`                         |
+| `RENTAL_ASSET_INVALID`    | the asset is unknown, retired or not in the organization                    |
+| `RENTAL_PARTY_INVALID`    | the renter isn't a record of the organization in `config.recordTypes`       |
+| `RENTAL_PERIOD_INVALID`   | the rental doesn't end after it starts                                      |
+| `RENTAL_RATE_INVALID`     | the rate has no asset or kind, or an invalid unit, price, date or amount    |
+| `RENTAL_RATE_NOT_FOUND`   | no active rate prices the asset for the period, or no rate with this id     |
+| `RENTAL_TERMS_INVALID`    | a price, deposit, turnover or fee is negative, or in another currency       |
+| `RENTAL_OVERLAP`          | another rental or block holds the asset in the period                       |
+| `RENTAL_STATUS_INVALID`   | the rental isn't in a status that allows the change, or it is a block       |
+| `RENTAL_HANDOVER_INVALID` | a handover's time, meter, fuel level or damage is invalid                   |
+| `RENTAL_LINE_INVALID`     | a line has no description, a bad kind or quantity, or discounts are too big |
+| `RENTAL_PAYMENT_INVALID`  | the payment isn't above zero                                                |
+| `RENTAL_INVALID`          | a list filter or cursor is invalid                                          |
+| `RENTAL_NOT_FOUND`        | no rental with this id that the caller can read                             |
+
+## Events
+
+`rental.created`, `rental.confirmed`, `rental.extended`,
+`rental.checked_out`, `rental.returned`, `rental.closed`,
+`rental.cancelled`, `rental.line_added`, `rental.paid`,
+`rental_rate.created` and `rental_rate.updated`. The
+[events page](/docs/extending/events) lists their payloads.
+
+## Paging a list
+
+`list` is the capped convenience list, with `pageSize` as its limit;
+`rentalPage` pages by keyset (ADR 1077). Sorts are `startsAt` and
+`createdAt`, latest first. Filters are `status`, `kind`, `assetId`,
+`partyType` and `partyId`, facets are `status`, `kind` and `assetId`, and `q`
+searches the title. `rentalFacets` counts the values of each facet under the
+same filters, and `rentalCount` returns `{ value, exact }`.
+
+```ts
+const page = await rentals
+  .rentalPage({ filters: { status: ["reserved", "checked_out"] }, limit: 50 })
+  .orThrow();
+```
+
+## Your own columns
+
+Columns you add to the `rentals` table in your schema files are fields, and
+the client's `fields` schema types them. `create` validates them before the
+call, and every read that returns a rental parses them under `fields`.
+
+```sql title="supabase/schemas/rentals.sql"
+alter table "better_supabase"."rentals" add column "driver_license" text;
+```

@@ -5602,6 +5602,76 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "subpath": null,
       "react": null,
       "docs": "/docs/blocks/sql"
+    },
+    {
+      "name": "rentals",
+      "title": "Rentals",
+      "category": "Billing & commerce",
+      "description": "Rentals of assets (vehicles, equipment, short-stay units) by the hour, day, night, week or month: rates with seasons, minimum stays and usage allowances, quotes and reservations held against overlap with a turnover buffer, maintenance blocks, check-out and check-in with meter and fuel readings, extras, and late, usage, fuel and damage charges posted on the ledger with the deposit applied.",
+      "requires": [
+        "memberships",
+        "permissions",
+        "subjects",
+        "assets",
+        "ledger"
+      ],
+      "integrates": [
+        "outbox",
+        "audit"
+      ],
+      "modes": [
+        "managed",
+        "custom"
+      ],
+      "events": [
+        "rental.cancelled",
+        "rental.checked_out",
+        "rental.closed",
+        "rental.confirmed",
+        "rental.created",
+        "rental.extended",
+        "rental.line_added",
+        "rental.paid",
+        "rental.returned",
+        "rental_rate.created",
+        "rental_rate.updated"
+      ],
+      "subpath": "better-supabase/blocks/rentals",
+      "react": null,
+      "docs": "/docs/blocks/sql"
+    },
+    {
+      "name": "financing",
+      "title": "Financing",
+      "category": "Billing & commerce",
+      "description": "Loans, hire purchase, and finance and operating leases of assets to parties: monthly annuity schedules with down payment, financed fees, APR, balloon or residual value, installments posted on the ledger when due and split into principal and interest, payoff quotes and early settlement, purchase or return at the end with excess usage charged, and termination that calls in the outstanding principal.",
+      "requires": [
+        "memberships",
+        "permissions",
+        "subjects",
+        "assets",
+        "ledger"
+      ],
+      "integrates": [
+        "outbox",
+        "audit"
+      ],
+      "modes": [
+        "managed",
+        "custom"
+      ],
+      "events": [
+        "financing_agreement.activated",
+        "financing_agreement.charged",
+        "financing_agreement.completed",
+        "financing_agreement.created",
+        "financing_agreement.paid",
+        "financing_agreement.settled",
+        "financing_agreement.terminated"
+      ],
+      "subpath": "better-supabase/blocks/financing",
+      "react": null,
+      "docs": "/docs/blocks/sql"
     }
   ],
   "presets": [
@@ -7842,7 +7912,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "partners",
         "projects",
         "rls-guard",
-        "record-shares"
+        "record-shares",
+        "rentals"
       ]
     }
   ]

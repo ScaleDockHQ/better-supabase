@@ -363,4 +363,6 @@ export const MODULE_PERMISSION_SCOPES: {
   },
   "payroll-export": { read: "tenant", export: "tenant" },
   tax: { read: "tenant", manage: "tenant" },
+  rentals: { read: "tenant", manage: "tenant" },
+  financing: { read: "tenant", manage: "tenant" },
 };

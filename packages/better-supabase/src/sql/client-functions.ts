@@ -186,6 +186,10 @@ const CLIENT_FUNCTIONS: Readonly<Record<string, string>> = {
   "lead-scoring": "lead_fields score_lead score_leads_due",
   leases:
     "activate_lease create_lease get_lease list_lease_charges list_leases post_due_rent record_rent_payment renew_lease terminate_lease",
+  financing:
+    "activate_financing_agreement complete_financing_agreement create_financing_agreement get_financing_agreement list_financing_agreements list_financing_installments post_due_installments quote_financing quote_financing_payoff record_financing_payment settle_financing_agreement terminate_financing_agreement",
+  rentals:
+    "add_rental_line block_rental_asset cancel_rental check_in_rental check_out_rental close_rental confirm_rental create_rental extend_rental get_rental list_available_rental_assets list_rental_lines list_rental_rates list_rentals quote_rental record_rental_payment save_rental_rate",
   leave:
     "accrue_leave accrue_leave_plan adjust_leave_balance archive_leave_type cancel_leave_request close_leave_year get_leave_request leave_balances leave_ledger_entries leave_working_days list_leave_requests list_leave_types page_leave_requests request_leave restore_leave_type split_leave_request update_leave_request upsert_leave_type",
   ledger:

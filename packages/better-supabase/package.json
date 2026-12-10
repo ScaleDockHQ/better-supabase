@@ -1614,6 +1614,16 @@
       "types": "./dist/blocks/leases/index.d.ts",
       "default": "./dist/blocks/leases/index.js"
     },
+    "./blocks/financing": {
+      "@better-supabase/source": "./src/blocks/financing/index.ts",
+      "types": "./dist/blocks/financing/index.d.ts",
+      "default": "./dist/blocks/financing/index.js"
+    },
+    "./blocks/rentals": {
+      "@better-supabase/source": "./src/blocks/rentals/index.ts",
+      "types": "./dist/blocks/rentals/index.d.ts",
+      "default": "./dist/blocks/rentals/index.js"
+    },
     "./blocks/expenses": {
       "@better-supabase/source": "./src/blocks/expenses/index.ts",
       "types": "./dist/blocks/expenses/index.d.ts",
@@ -2874,6 +2884,14 @@
       "./blocks/leases": {
         "types": "./dist/blocks/leases/index.d.ts",
         "default": "./dist/blocks/leases/index.js"
+      },
+      "./blocks/financing": {
+        "types": "./dist/blocks/financing/index.d.ts",
+        "default": "./dist/blocks/financing/index.js"
+      },
+      "./blocks/rentals": {
+        "types": "./dist/blocks/rentals/index.d.ts",
+        "default": "./dist/blocks/rentals/index.js"
       },
       "./blocks/expenses": {
         "types": "./dist/blocks/expenses/index.d.ts",

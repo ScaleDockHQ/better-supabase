@@ -73,6 +73,7 @@ import { fieldEncryptionBlock } from "./field-encryption/manifest.ts";
 import { fieldHistoryBlock } from "./field-history/manifest.ts";
 import { filespaceBlock } from "./filespace/manifest.ts";
 import { financeBlock } from "./finance/manifest.ts";
+import { financingBlock } from "./financing/manifest.ts";
 import { flagsBlock } from "./flags/manifest.ts";
 import { forecastsBlock } from "./forecasts/manifest.ts";
 import { formsBlock } from "./forms/manifest.ts";
@@ -150,6 +151,7 @@ import { recruitingBlock } from "./recruiting/manifest.ts";
 import { referralsBlock } from "./referrals/manifest.ts";
 import { relationsBlock } from "./relations/manifest.ts";
 import { remindersBlock } from "./reminders/manifest.ts";
+import { rentalsBlock } from "./rentals/manifest.ts";
 import { reservedSlugsBlock } from "./reserved-slugs/manifest.ts";
 import { reviewsBlock } from "./reviews/manifest.ts";
 import { rfqsBlock } from "./rfqs/manifest.ts";
@@ -269,6 +271,8 @@ export const BLOCK_MANIFESTS: readonly AnyBlock[] = [
   passesBlock,
   billableTimeBlock,
   leasesBlock,
+  financingBlock,
+  rentalsBlock,
   expensesBlock,
   donationsBlock,
   dispatchBlock,
