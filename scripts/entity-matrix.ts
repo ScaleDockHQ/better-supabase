@@ -46,6 +46,18 @@ function emitsOf(surface: EntitySurface, emitted: boolean): string {
   );
 }
 
+/**
+ * `y` for an editable entity whose update takes `expectedVersion`, `gap` for
+ * one that does not yet (ADR 1340).
+ */
+function expectedVersionOf(surface: EntitySurface): string {
+  if (surface.expectedVersion === true) {
+    return "y";
+  }
+
+  return surface.mutability === "editable" ? "gap" : NONE;
+}
+
 /** Pads a table the way the formatter does, so the generated text is stable. */
 function table(
   header: readonly string[],
@@ -114,12 +126,14 @@ export function entityMatrix(): string {
     flag(surface.realtime),
     flag(surface.offline !== undefined && surface.offline !== false),
     flag(surface.versioned),
+    expectedVersionOf(surface),
+    list(surface.idempotent),
   ]);
 
   return [
     START,
     "",
-    "Generated from the `entities` of every block manifest. `Emits` lists the methods that record an event and `No event` the mutating methods that record none (EX-1216). A `-` means the manifest does not declare the field yet.",
+    "Generated from the `entities` of every block manifest. `Emits` lists the methods that record an event and `No event` the mutating methods that record none (EX-1216). A `-` means the manifest does not declare the field yet. `Expected version` is `y` when an editable entity's update takes `expectedVersion` and `gap` when it does not yet, and `Idempotent` lists the methods that take an `idempotencyKey` (ADR 1340).",
     "",
     ...table(
       ["Category", "Blocks", "Entities", ...ENTITY_MUTABILITIES],
@@ -140,6 +154,8 @@ export function entityMatrix(): string {
         "Realtime",
         "Offline",
         "Versioned",
+        "Expected version",
+        "Idempotent",
       ],
       rows,
     ),
