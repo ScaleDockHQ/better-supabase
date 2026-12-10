@@ -1035,7 +1035,7 @@
     "brotli": 363537
   },
   "/[locale]/(app)/settings/members/page": {
-    "raw": 1605980,
+    "raw": 1606272,
     "gzip": 514199,
     "brotli": 447160
   },

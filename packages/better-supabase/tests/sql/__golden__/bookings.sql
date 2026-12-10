@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_073_bookings.sql
 -- better-supabase module: bookings
 -- @bsb-block bookings@1 managed
--- @bsb-hash sha256:7da2e4c7bbb89204fea0009622a90b1103f622df0f4012db8293b1ae192f89b0
+-- @bsb-hash sha256:d2dfc5e98dd1a3db2abbf1b539768ecc657926effc3c8880947d90f1f9d9b0b7
 -- Bookable resources with weekly hours and exceptions, services with durations and buffers, and bookings that a gist exclusion constraint (btree_gist) keeps from overlapping per seat. Parties take several seats and combine linked resources; a policy per service sets confirmation, deposits, a cancel window and fees; a waitlist offers freed slots. Holds expire; recurring series book every occurrence; a share link opens public booking; confirmed bookings mirror into the calendar and reminders.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -820,6 +820,12 @@ begin
       v_expires := now() + v_service."hold_for";
     end if;
   end if;
+  -- One placement per resource at a time, in resource order: a party takes
+  -- several seat rows, and two parties taking them at once could each wait on
+  -- the other's. The second placement then finds the seats taken.
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('bsb_booking_seats:' || x::text, 0))
+  from unnest(array[place_booking.resource] || coalesce(v_combined, '{}'::uuid[])) x
+  order by x;
   for v_attempt in 1..3 loop
     begin
       v_free := "better_supabase"."booking_free_seats"(place_booking.resource, v_blocked);
@@ -2294,7 +2300,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_073_bookings.sql
 -- better-supabase module: bookings
 -- @bsb-block bookings@1 managed
--- @bsb-hash sha256:356fa02236e30c0b7c429c31fef3974c946327484cbaf0861424efec9392b528
+-- @bsb-hash sha256:65d956f4e87e3cace2d867c7e301b9e1fec9fd8c581d5608bae3869696a6e8cd
 -- Bookable resources with weekly hours and exceptions, services with durations and buffers, and bookings that a gist exclusion constraint (btree_gist) keeps from overlapping per seat. Parties take several seats and combine linked resources; a policy per service sets confirmation, deposits, a cancel window and fees; a waitlist offers freed slots. Holds expire; recurring series book every occurrence; a share link opens public booking; confirmed bookings mirror into the calendar and reminders.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3119,6 +3125,12 @@ begin
       v_expires := now() + v_service."hold_for";
     end if;
   end if;
+  -- One placement per resource at a time, in resource order: a party takes
+  -- several seat rows, and two parties taking them at once could each wait on
+  -- the other's. The second placement then finds the seats taken.
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('bsb_booking_seats:' || x::text, 0))
+  from unnest(array[place_booking.resource] || coalesce(v_combined, '{}'::uuid[])) x
+  order by x;
   for v_attempt in 1..3 loop
     begin
       v_free := "better_supabase"."booking_free_seats"(place_booking.resource, v_blocked);
@@ -4922,7 +4934,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_073_bookings.sql
 -- better-supabase module: bookings
 -- @bsb-block bookings@1 managed
--- @bsb-hash sha256:185c3912bea1add2dab0498590ea85ef46d52a07d23658ec09b69f4887a18132
+-- @bsb-hash sha256:e3251a3eaa78283346e560179c49f6d48add8d7bc0c5ae40cd25acefca29fee6
 -- Bookable resources with weekly hours and exceptions, services with durations and buffers, and bookings that a gist exclusion constraint (btree_gist) keeps from overlapping per seat. Parties take several seats and combine linked resources; a policy per service sets confirmation, deposits, a cancel window and fees; a waitlist offers freed slots. Holds expire; recurring series book every occurrence; a share link opens public booking; confirmed bookings mirror into the calendar and reminders.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5746,6 +5758,12 @@ begin
       v_expires := now() + v_service."hold_for";
     end if;
   end if;
+  -- One placement per resource at a time, in resource order: a party takes
+  -- several seat rows, and two parties taking them at once could each wait on
+  -- the other's. The second placement then finds the seats taken.
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('bsb_booking_seats:' || x::text, 0))
+  from unnest(array[place_booking.resource] || coalesce(v_combined, '{}'::uuid[])) x
+  order by x;
   for v_attempt in 1..3 loop
     begin
       v_free := "app_private"."booking_free_seats"(place_booking.resource, v_blocked);
@@ -7220,7 +7238,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_073_bookings.sql
 -- better-supabase module: bookings
 -- @bsb-block bookings@1 managed
--- @bsb-hash sha256:2b5ad8bab5a6eb68fa6a8e9890e977734cf9d4c5cc24c03204efb1ae42744d87
+-- @bsb-hash sha256:945b184236788a8a72d1cf427b434952f32b2c7dd04a71492c102b5d85d708a8
 -- Bookable resources with weekly hours and exceptions, services with durations and buffers, and bookings that a gist exclusion constraint (btree_gist) keeps from overlapping per seat. Parties take several seats and combine linked resources; a policy per service sets confirmation, deposits, a cancel window and fees; a waitlist offers freed slots. Holds expire; recurring series book every occurrence; a share link opens public booking; confirmed bookings mirror into the calendar and reminders.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8039,6 +8057,12 @@ begin
       v_expires := now() + v_service."hold_for";
     end if;
   end if;
+  -- One placement per resource at a time, in resource order: a party takes
+  -- several seat rows, and two parties taking them at once could each wait on
+  -- the other's. The second placement then finds the seats taken.
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('bsb_booking_seats:' || x::text, 0))
+  from unnest(array[place_booking.resource] || coalesce(v_combined, '{}'::uuid[])) x
+  order by x;
   for v_attempt in 1..3 loop
     begin
       v_free := "better_supabase"."booking_free_seats"(place_booking.resource, v_blocked);
@@ -9872,7 +9896,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_073_bookings.sql
 -- better-supabase module: bookings
 -- @bsb-block bookings@1 managed
--- @bsb-hash sha256:35f6425b3ef23f00e12e7aea534bce849a9904a529fb5f77c47be08efae07b97
+-- @bsb-hash sha256:aefc3fbbb4c3c699c0ec54e7a0fcf843bac0340f92a9535792d91de1260b51a7
 -- Bookable resources with weekly hours and exceptions, services with durations and buffers, and bookings that a gist exclusion constraint (btree_gist) keeps from overlapping per seat. Parties take several seats and combine linked resources; a policy per service sets confirmation, deposits, a cancel window and fees; a waitlist offers freed slots. Holds expire; recurring series book every occurrence; a share link opens public booking; confirmed bookings mirror into the calendar and reminders.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10660,6 +10684,12 @@ begin
       v_expires := now() + v_service."hold_for";
     end if;
   end if;
+  -- One placement per resource at a time, in resource order: a party takes
+  -- several seat rows, and two parties taking them at once could each wait on
+  -- the other's. The second placement then finds the seats taken.
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('bsb_booking_seats:' || x::text, 0))
+  from unnest(array[place_booking.resource] || coalesce(v_combined, '{}'::uuid[])) x
+  order by x;
   for v_attempt in 1..3 loop
     begin
       v_free := "better_supabase"."booking_free_seats"(place_booking.resource, v_blocked);
@@ -12134,7 +12164,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_073_bookings.sql
 -- better-supabase module: bookings
 -- @bsb-block bookings@1 managed
--- @bsb-hash sha256:6b9391bae5a22599f4cffae91b71e5d75ab41cba6b4f87bbe22674ea16e5a9dd
+-- @bsb-hash sha256:2c8e50334989c0d25ed5d590d96a312ce8045790fac5078c168e7148c98b22ba
 -- Bookable resources with weekly hours and exceptions, services with durations and buffers, and bookings that a gist exclusion constraint (btree_gist) keeps from overlapping per seat. Parties take several seats and combine linked resources; a policy per service sets confirmation, deposits, a cancel window and fees; a waitlist offers freed slots. Holds expire; recurring series book every occurrence; a share link opens public booking; confirmed bookings mirror into the calendar and reminders.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12953,6 +12983,12 @@ begin
       v_expires := now() + v_service."hold_for";
     end if;
   end if;
+  -- One placement per resource at a time, in resource order: a party takes
+  -- several seat rows, and two parties taking them at once could each wait on
+  -- the other's. The second placement then finds the seats taken.
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('bsb_booking_seats:' || x::text, 0))
+  from unnest(array[place_booking.resource] || coalesce(v_combined, '{}'::uuid[])) x
+  order by x;
   for v_attempt in 1..3 loop
     begin
       v_free := "better_supabase"."booking_free_seats"(place_booking.resource, v_blocked);
