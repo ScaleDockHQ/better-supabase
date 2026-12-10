@@ -1,12 +1,15 @@
 import type { BlockSqlContext } from "../context.ts";
 import type { InventoryNames } from "./inventory-stock.ts";
 
+import { lineRateValue } from "../line-items-sql.ts";
 import { fail, userGrant } from "../shared.ts";
 import { movementLots } from "./inventory-ledger.ts";
 import { receiptSql } from "./inventory-procurement.ts";
 import {
+  closedStatus,
   linesCheck,
   linesVariantCheck,
+  overReceipt,
   purchaseOrderWrites,
   repeatVariants,
   UNIT_COST,
@@ -270,6 +273,13 @@ export function purchaseOrderFunctions(
   const canceled = (alias: string): string =>
     canceledOn ? ` - ${alias}.${pl("quantityCanceled")}` : "";
 
+  // With options.overReceipt a line can hold more than it owes, so what is
+  // still owed counts no lower than 0.
+  const tolerance = overReceipt(ctx);
+
+  const owedOf = (expression: string): string =>
+    tolerance === undefined ? expression : `greatest(${expression}, 0)`;
+
   const numbered = ctx.has("purchaseOrders", "number");
 
   // Tax lines exist when the line carries a rate and the table is there.
@@ -390,7 +400,7 @@ ${
     delete from ${lines} x where x.${pl("order")} = v_id;
   end if;
   insert into ${lines} (${pl("tenant")}, ${pl("order")}, ${pl("variant")}, ${pl("quantity")}, ${pl("unitCost")}${taxLines ? `, ${pl("taxRateBps")}${ctx.has("purchaseOrderLines", "taxCode") ? `, ${pl("taxCode")}` : ""}` : ""})
-  select upsert_purchase_order.tenant, v_id, (e ->> 'variantId')::uuid, (e ->> 'quantity')::numeric, (e ->> 'unitCost')::bigint${taxLines ? `, (e ->> 'taxRateBps')::integer${ctx.has("purchaseOrderLines", "taxCode") ? ", nullif(trim(e ->> 'taxCode'), '')" : ""}` : ""}
+  select upsert_purchase_order.tenant, v_id, (e ->> 'variantId')::uuid, (e ->> 'quantity')::numeric, (e ->> 'unitCost')::bigint${taxLines ? `, ${lineRateValue(ctx, "purchaseOrderLines", "taxRateBps", "(e ->> 'taxRateBps')::integer")}${ctx.has("purchaseOrderLines", "taxCode") ? ", nullif(trim(e ->> 'taxCode'), '')" : ""}` : ""}
   from jsonb_array_elements(upsert_purchase_order.lines) e;${taxLines ? rebuildTaxLines : ""}
   return jsonb_build_object('id', v_id, 'status', 'draft'${numbered ? `, 'number', (select x.${po("number")} from ${orders} x where x.${po("id")} = v_id)` : ""});${
     numbered
@@ -476,11 +486,15 @@ begin
     if v_line.id is null then
       ${fail("INVENTORY_LINE_NOT_FOUND", "a line isn't on this purchase order", "P0002")}
     end if;
-    if v_line.received + v_line.quantity > v_line.ordered then
-      ${fail("INVENTORY_OVER_RECEIPT", "a line would receive more than was ordered", "22023")}
+${
+  tolerance === Number.POSITIVE_INFINITY
+    ? ""
+    : `    if v_line.received + v_line.quantity > ${tolerance === undefined ? "v_line.ordered" : `v_line.ordered + v_line.ordered * ${tolerance} / 100.0`} then
+      ${fail("INVENTORY_OVER_RECEIPT", tolerance === undefined ? "a line would receive more than was ordered" : "a line would receive more than the over-receipt tolerance allows", "22023")}
     end if;
-    update ${lines} y set ${pl("received")} = y.${pl("received")} + v_line.quantity where y.${pl("id")} = v_line.id;
-    update ${levels} x set ${lv("incoming")} = greatest(x.${lv("incoming")} - v_line.quantity, 0), ${lv("updatedAt")} = now()
+`
+}    update ${lines} y set ${pl("received")} = y.${pl("received")} + v_line.quantity where y.${pl("id")} = v_line.id;
+    update ${levels} x set ${lv("incoming")} = greatest(x.${lv("incoming")} - ${tolerance === undefined ? "v_line.quantity" : "least(v_line.quantity, greatest(v_line.ordered - v_line.received, 0))"}, 0), ${lv("updatedAt")} = now()
     where x.${lv("variant")} = v_line.variant and x.${lv("location")} = v_row.location;
     ${(() => {
       const move = `perform ${moveStock(ctx, { tenant: "v_row.tenant", variant: "v_line.variant", location: "v_row.location", quantity: "v_line.quantity", reason: "'receipt'", referenceType: "'purchase_order'", referenceId: "receive_purchase_order.purchase_order::text", detail: "v_line.detail || jsonb_build_object('unitCost', v_line.unit_cost::text, 'currency', v_row.currency::text)" })};`;
@@ -494,7 +508,7 @@ begin
     end if;`;
     })()}${receipt.line}
   end loop;
-  select coalesce(sum(y.${pl("quantity")}${canceled("y")} - y.${pl("received")}), 0) into v_backordered
+  select coalesce(sum(${owedOf(`y.${pl("quantity")}${canceled("y")} - y.${pl("received")}`)}), 0) into v_backordered
   from ${lines} y where y.${pl("order")} = receive_purchase_order.purchase_order;
   v_status := case when v_backordered = 0 then 'received' else 'partially_received' end;
   update ${orders} x set ${po("status")} = ${ctx.cast("purchaseOrders", "status", "v_status")}, ${po("updatedAt")} = now()
@@ -549,7 +563,7 @@ begin
     update ${levels} x set ${lv("incoming")} = greatest(x.${lv("incoming")} - v_line.quantity, 0), ${lv("updatedAt")} = now()
     where x.${lv("variant")} = v_line.variant and x.${lv("location")} = v_row.location;
   end loop;
-  select coalesce(sum(y.${pl("quantity")} - y.${pl("quantityCanceled")} - y.${pl("received")}), 0), coalesce(sum(y.${pl("received")}), 0)
+  select coalesce(sum(${owedOf(`y.${pl("quantity")} - y.${pl("quantityCanceled")} - y.${pl("received")}`)}), 0), coalesce(sum(y.${pl("received")}), 0)
   into v_backordered, v_received from ${lines} y where y.${pl("order")} = cancel_purchase_order_quantity.purchase_order;
   v_status := case when v_backordered > 0 then v_row.status when v_received > 0 then 'received' else 'cancelled' end;
   update ${orders} x set ${po("status")} = ${ctx.cast("purchaseOrders", "status", "v_status")}, ${po("updatedAt")} = now()
@@ -579,7 +593,7 @@ begin
   end if;
   if v_row.status <> 'draft' then
     update ${levels} x set ${lv("incoming")} = greatest(x.${lv("incoming")} - y.owed, 0), ${lv("updatedAt")} = now()
-    from (select z.${pl("variant")} as variant, sum(z.${pl("quantity")}${canceled("z")} - z.${pl("received")}) as owed
+    from (select z.${pl("variant")} as variant, sum(${owedOf(`z.${pl("quantity")}${canceled("z")} - z.${pl("received")}`)}) as owed
       from ${lines} z where z.${pl("order")} = cancel_purchase_order.purchase_order group by z.${pl("variant")}) y
     where x.${lv("variant")} = y.variant and x.${lv("location")} = v_row.location;
   end if;
@@ -590,5 +604,37 @@ begin
 end;
 $$;
 ${userGrant(`${fn("cancel_purchase_order")}(uuid)`)}
-`;
+${
+  closedStatus(ctx)
+    ? `
+-- Closes a placed purchase order short (options.closedStatus): the supplier
+-- sends nothing more, so what is still on backorder stops counting as
+-- incoming. What was received stays. A received order can be closed too.
+create or replace function ${fn("close_purchase_order")}(purchase_order uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row record;
+begin
+  ${load("close_purchase_order")}
+  if v_row.status not in ('ordered', 'partially_received', 'received') then
+    ${statusError}
+  end if;
+  update ${levels} x set ${lv("incoming")} = greatest(x.${lv("incoming")} - y.owed, 0), ${lv("updatedAt")} = now()
+  from (select z.${pl("variant")} as variant, sum(greatest(z.${pl("quantity")}${canceled("z")} - z.${pl("received")}, 0)) as owed
+    from ${lines} z where z.${pl("order")} = close_purchase_order.purchase_order group by z.${pl("variant")}) y
+  where x.${lv("variant")} = y.variant and x.${lv("location")} = v_row.location and y.owed > 0;
+  update ${orders} x set ${po("status")} = ${ctx.value("purchaseOrders", "status", "closed")}, ${po("updatedAt")} = now()
+  where x.${po("id")} = close_purchase_order.purchase_order;
+  ${event("purchase_order.closed", "close_purchase_order", "'closed'")}
+  return true;
+end;
+$$;
+${userGrant(`${fn("close_purchase_order")}(uuid)`)}
+`
+    : ""
+}`;
 }
