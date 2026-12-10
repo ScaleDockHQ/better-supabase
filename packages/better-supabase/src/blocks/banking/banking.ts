@@ -27,6 +27,7 @@ import type {
   TRANSACTION_STATUSES,
 } from "../../sql/modules/banking-statuses.ts";
 import type { BlockOptions } from "../shared.ts";
+import type { BankFileDelivery } from "./delivery.ts";
 import type { BankFeed, BankFeedAccount } from "./feed.ts";
 import type { BankFeedProvider, BankLinkStart } from "./provider.ts";
 import type { BankReads } from "./reads.ts";
@@ -44,6 +45,7 @@ import { dbError } from "../../core/errors.ts";
 import { AsyncResult, err, ok } from "../../core/result.ts";
 import { amountText } from "../money-codec.ts";
 import { applyTemporal, blockCall, recordOf, recordsOf } from "../shared.ts";
+import { syncBankDelivery } from "./delivery.ts";
 import { bankFeedOf } from "./feed.ts";
 import { bankAccountListSurface, paymentBatchListSurface } from "./lists.ts";
 import {
@@ -132,6 +134,14 @@ export interface BankStatement {
 /** What one import added: a transaction seen before is skipped. */
 export interface BankStatementImport {
   readonly statement: BankStatement;
+  readonly imported: number;
+  readonly skipped: number;
+}
+
+/** What `syncDelivery` imported. */
+export interface BankDeliverySync {
+  /** Files read and imported. */
+  readonly files: number;
   readonly imported: number;
   readonly skipped: number;
 }
@@ -620,6 +630,24 @@ export interface Banking<
   notifyExpiringConsents(input?: {
     withinDays?: number;
   }): AsyncResult<readonly BankConnection[]>;
+  /**
+   * Reads the statement files a delivery service holds (CODA, MT940 or
+   * CAMT.053, `since` a day) and imports their statements into the account,
+   * then acknowledges each file. A statement for another IBAN than `iban` is
+   * left out. A transaction the account already holds, from a feed or an
+   * earlier file, is skipped, so a file delivered twice adds nothing. A file
+   * that can't be read stops the sync with `BANK_FILE_INVALID` and stays
+   * unacknowledged.
+   */
+  syncDelivery(input: {
+    accountId: string;
+    delivery: BankFileDelivery;
+    since?: BankDate;
+    /** Only import statements for this IBAN. */
+    iban?: string;
+    /** Pages read before the sync stops with an error. Default 200. */
+    maxPages?: number;
+  }): AsyncResult<BankDeliverySync>;
   /** Reads a bank feed's transactions since a day and imports them. */
   syncFeed(input: {
     accountId: string;
@@ -949,6 +977,7 @@ export function createBanking<
               }),
             );
       }),
+    syncDelivery: (input) => syncBankDelivery(client, input),
     syncFeed: ({ accountId, feed, sync }) =>
       AsyncResult.ok(bankFeedOf(feed))
         .andThen((checked) => checked.transactions(sync.accountRef, sync.since))
