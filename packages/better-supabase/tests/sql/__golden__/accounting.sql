@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:8aa87ecc0693e009b852ec013ceb26964b90f258cbbc9d040cf3200507b8eead
+-- @bsb-hash sha256:cb5426241d80b0e7dbfc9eccc457531ddaaeb83ed2caf73a6f0ecdb6262228f8
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -367,6 +367,54 @@ revoke execute on function "better_supabase"."accounting_entry_line_guard"() fro
 create trigger "bsb_accounting_entry_lines_guard" before insert or update or delete on "better_supabase"."accounting_entry_lines"
   for each row execute function "better_supabase"."accounting_entry_line_guard"('tenant_id');
 
+create or replace function "better_supabase"."ensure_accounting_defaults"(tenant uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_account uuid;
+  v_code text;
+  v_journal record;
+  v_n integer;
+begin
+  if not exists (
+    select 1 from "better_supabase"."accounting_account_roles" z join "better_supabase"."accounting_accounts" y on y."id" = z."account_id"
+    where z."tenant_id" = ensure_accounting_defaults.tenant and z."role" = 'suspense' and y."archived_at" is null
+  ) then
+    select q.code into v_code from unnest(array['1900', '9999', 'SUSPENSE']) with ordinality q(code, n)
+    where not exists (select 1 from "better_supabase"."accounting_accounts" y where y."tenant_id" = ensure_accounting_defaults.tenant and y."code" = q.code)
+    order by q.n limit 1;
+    v_code := coalesce(v_code, 'SUSPENSE-' || left(replace(gen_random_uuid()::text, '-', ''), 8));
+    insert into "better_supabase"."accounting_accounts" ("tenant_id", "code", "name", "type", "subtype", "normal_side")
+    values (ensure_accounting_defaults.tenant, v_code, 'Suspense', 'asset', 'current_asset', 'debit')
+    returning "id" into v_account;
+    insert into "better_supabase"."accounting_account_roles" ("tenant_id", "role", "account_id")
+    values (ensure_accounting_defaults.tenant, 'suspense', v_account)
+    on conflict ("tenant_id", "role") do update set "account_id" = excluded."account_id", "updated_at" = now();
+  end if;
+  for v_journal in select q.code, q.name, q.type from (values ('SAL', 'Sales', 'sales'), ('PUR', 'Purchases', 'purchase'), ('BNK', 'Bank', 'bank'), ('CSH', 'Cash', 'cash'), ('GEN', 'General', 'general')) q(code, name, type) loop
+    continue when exists (
+      select 1 from "better_supabase"."accounting_journals" y where y."tenant_id" = ensure_accounting_defaults.tenant and y."type" = v_journal.type
+    );
+    v_code := v_journal.code;
+    v_n := 1;
+    while exists (select 1 from "better_supabase"."accounting_journals" y where y."tenant_id" = ensure_accounting_defaults.tenant and y."code" = v_code) loop
+      v_n := v_n + 1;
+      v_code := v_journal.code || v_n::text;
+    end loop;
+    insert into "better_supabase"."accounting_journals" ("tenant_id", "code", "name", "type", "default_account_id")
+    values (ensure_accounting_defaults.tenant, v_code, v_journal.name, v_journal.type,
+      case when v_journal.type = 'bank' then (
+        select z."account_id" from "better_supabase"."accounting_account_roles" z where z."tenant_id" = ensure_accounting_defaults.tenant and z."role" = 'bank'
+      ) end);
+  end loop;
+end;
+$$;
+revoke execute on function "better_supabase"."ensure_accounting_defaults"(uuid) from public, anon, authenticated;
+
 -- Sets up accounting for an organization: its functional currency and the
 -- month its fiscal year starts, then the generic chart, its account roles and the default journals when it has none.
 -- Neither setting changes once entries post or periods exist.
@@ -422,6 +470,7 @@ begin
   if not exists (select 1 from "better_supabase"."accounting_accounts" y where y."tenant_id" = setup_accounting.tenant) then
     perform "better_supabase"."seed_accounting_defaults"(setup_accounting.tenant, 'generic');
   end if;
+  perform "better_supabase"."ensure_accounting_defaults"(setup_accounting.tenant);
   return jsonb_build_object('organizationId', v_row."tenant_id", 'functionalCurrency', v_row."functional_currency", 'fiscalYearStartMonth', v_row."fiscal_year_start_month", 'lockDate', v_row."lock_date", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
@@ -4310,7 +4359,7 @@ create index "accounting_budget_lines_tenant_idx" on "better_supabase"."accounti
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block-data accounting
--- @bsb-hash sha256:51851417a9dc349b1d7c5a2e3bd03d12ebf0417519b093f85ae57b6e24866f4a
+-- @bsb-hash sha256:c3ad92c9770246453fde729a222ca152f7b5728ebfa359175faf2e889f2802e4
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -4331,6 +4380,7 @@ cross join (values ('disposal_gain', '4910', 'Gains on asset disposals'), ('disp
 join "better_supabase"."accounting_accounts" y on y."tenant_id" = s."tenant_id" and y."code" = c.code and y."name" = c.name
 where not exists (select 1 from "better_supabase"."accounting_account_roles" z where z."tenant_id" = s."tenant_id" and z."role" = c.role)
 on conflict ("tenant_id", "role") do nothing;
+select "better_supabase"."ensure_accounting_defaults"(x."tenant_id") from "better_supabase"."accounting_settings" x;
 
 insert into better_supabase.blocks (name, version, mode)
 values ('accounting', 1, 'managed')
@@ -4340,7 +4390,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:b392c5d221735f31a609f44d016da852dbc6302478df2ba5d456262d32b9a3b7
+-- @bsb-hash sha256:02c8e8c76751e5dec6f4aba7ea3353ddb34244b34d927e02ce67ed5f861c3911
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4724,6 +4774,54 @@ revoke execute on function "better_supabase"."accounting_entry_line_guard"() fro
 create trigger "bsb_accounting_entry_lines_guard" before insert or update or delete on "better_supabase"."accounting_entry_lines"
   for each row execute function "better_supabase"."accounting_entry_line_guard"('tenant_id');
 
+create or replace function "better_supabase"."ensure_accounting_defaults"(tenant uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_account uuid;
+  v_code text;
+  v_journal record;
+  v_n integer;
+begin
+  if not exists (
+    select 1 from "better_supabase"."accounting_account_roles" z join "better_supabase"."accounting_accounts" y on y."id" = z."account_id"
+    where z."tenant_id" = ensure_accounting_defaults.tenant and z."role" = 'suspense' and y."archived_at" is null
+  ) then
+    select q.code into v_code from unnest(array['1900', '9999', 'SUSPENSE']) with ordinality q(code, n)
+    where not exists (select 1 from "better_supabase"."accounting_accounts" y where y."tenant_id" = ensure_accounting_defaults.tenant and y."code" = q.code)
+    order by q.n limit 1;
+    v_code := coalesce(v_code, 'SUSPENSE-' || left(replace(gen_random_uuid()::text, '-', ''), 8));
+    insert into "better_supabase"."accounting_accounts" ("tenant_id", "code", "name", "type", "subtype", "normal_side")
+    values (ensure_accounting_defaults.tenant, v_code, 'Suspense', 'asset', 'current_asset', 'debit')
+    returning "id" into v_account;
+    insert into "better_supabase"."accounting_account_roles" ("tenant_id", "role", "account_id")
+    values (ensure_accounting_defaults.tenant, 'suspense', v_account)
+    on conflict ("tenant_id", "role") do update set "account_id" = excluded."account_id", "updated_at" = now();
+  end if;
+  for v_journal in select q.code, q.name, q.type from (values ('SAL', 'Sales', 'sales'), ('PUR', 'Purchases', 'purchase'), ('BNK', 'Bank', 'bank'), ('CSH', 'Cash', 'cash'), ('GEN', 'General', 'general')) q(code, name, type) loop
+    continue when exists (
+      select 1 from "better_supabase"."accounting_journals" y where y."tenant_id" = ensure_accounting_defaults.tenant and y."type" = v_journal.type
+    );
+    v_code := v_journal.code;
+    v_n := 1;
+    while exists (select 1 from "better_supabase"."accounting_journals" y where y."tenant_id" = ensure_accounting_defaults.tenant and y."code" = v_code) loop
+      v_n := v_n + 1;
+      v_code := v_journal.code || v_n::text;
+    end loop;
+    insert into "better_supabase"."accounting_journals" ("tenant_id", "code", "name", "type", "default_account_id")
+    values (ensure_accounting_defaults.tenant, v_code, v_journal.name, v_journal.type,
+      case when v_journal.type = 'bank' then (
+        select z."account_id" from "better_supabase"."accounting_account_roles" z where z."tenant_id" = ensure_accounting_defaults.tenant and z."role" = 'bank'
+      ) end);
+  end loop;
+end;
+$$;
+revoke execute on function "better_supabase"."ensure_accounting_defaults"(uuid) from public, anon, authenticated;
+
 -- Sets up accounting for an organization: its functional currency and the
 -- month its fiscal year starts, then the generic chart, its account roles and the default journals when it has none.
 -- Neither setting changes once entries post or periods exist.
@@ -4779,6 +4877,7 @@ begin
   if not exists (select 1 from "better_supabase"."accounting_accounts" y where y."tenant_id" = setup_accounting.tenant) then
     perform "better_supabase"."seed_accounting_defaults"(setup_accounting.tenant, 'generic');
   end if;
+  perform "better_supabase"."ensure_accounting_defaults"(setup_accounting.tenant);
   return jsonb_build_object('organizationId', v_row."tenant_id", 'functionalCurrency', v_row."functional_currency", 'fiscalYearStartMonth', v_row."fiscal_year_start_month", 'lockDate', v_row."lock_date", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
@@ -8854,7 +8953,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block-data accounting
--- @bsb-hash sha256:51851417a9dc349b1d7c5a2e3bd03d12ebf0417519b093f85ae57b6e24866f4a
+-- @bsb-hash sha256:c3ad92c9770246453fde729a222ca152f7b5728ebfa359175faf2e889f2802e4
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -8875,6 +8974,7 @@ cross join (values ('disposal_gain', '4910', 'Gains on asset disposals'), ('disp
 join "better_supabase"."accounting_accounts" y on y."tenant_id" = s."tenant_id" and y."code" = c.code and y."name" = c.name
 where not exists (select 1 from "better_supabase"."accounting_account_roles" z where z."tenant_id" = s."tenant_id" and z."role" = c.role)
 on conflict ("tenant_id", "role") do nothing;
+select "better_supabase"."ensure_accounting_defaults"(x."tenant_id") from "better_supabase"."accounting_settings" x;
 
 insert into better_supabase.blocks (name, version, mode)
 values ('accounting', 1, 'managed')
@@ -8884,7 +8984,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:e9c3e91b631516ab57d6b6f82ef3d4604d511dcb9a5f0af9cc7738a0d3d36cb8
+-- @bsb-hash sha256:eec6f3a0f17b66685f7afb4d795228265403f33d9dbeb0ee68b835b3e354473e
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9255,6 +9355,54 @@ revoke execute on function "app_private"."accounting_entry_line_guard"() from pu
 create trigger "bsb_accounting_entry_lines_guard" before insert or update or delete on "app_private"."accounting_entry_lines"
   for each row execute function "app_private"."accounting_entry_line_guard"('tenant_id');
 
+create or replace function "app_private"."ensure_accounting_defaults"(tenant uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_account uuid;
+  v_code text;
+  v_journal record;
+  v_n integer;
+begin
+  if not exists (
+    select 1 from "app_private"."accounting_account_roles" z join "app_private"."accounting_accounts" y on y."id" = z."account_id"
+    where z."tenant_id" = ensure_accounting_defaults.tenant and z."role" = 'suspense' and y."archived_at" is null
+  ) then
+    select q.code into v_code from unnest(array['1900', '9999', 'SUSPENSE']) with ordinality q(code, n)
+    where not exists (select 1 from "app_private"."accounting_accounts" y where y."tenant_id" = ensure_accounting_defaults.tenant and y."code" = q.code)
+    order by q.n limit 1;
+    v_code := coalesce(v_code, 'SUSPENSE-' || left(replace(gen_random_uuid()::text, '-', ''), 8));
+    insert into "app_private"."accounting_accounts" ("tenant_id", "code", "name", "type", "subtype", "normal_side")
+    values (ensure_accounting_defaults.tenant, v_code, 'Suspense', 'asset', 'current_asset', 'debit')
+    returning "id" into v_account;
+    insert into "app_private"."accounting_account_roles" ("tenant_id", "role", "account_id")
+    values (ensure_accounting_defaults.tenant, 'suspense', v_account)
+    on conflict ("tenant_id", "role") do update set "account_id" = excluded."account_id", "updated_at" = now();
+  end if;
+  for v_journal in select q.code, q.name, q.type from (values ('SAL', 'Sales', 'sales'), ('PUR', 'Purchases', 'purchase'), ('BNK', 'Bank', 'bank'), ('CSH', 'Cash', 'cash'), ('GEN', 'General', 'general')) q(code, name, type) loop
+    continue when exists (
+      select 1 from "app_private"."accounting_journals" y where y."tenant_id" = ensure_accounting_defaults.tenant and y."type" = v_journal.type
+    );
+    v_code := v_journal.code;
+    v_n := 1;
+    while exists (select 1 from "app_private"."accounting_journals" y where y."tenant_id" = ensure_accounting_defaults.tenant and y."code" = v_code) loop
+      v_n := v_n + 1;
+      v_code := v_journal.code || v_n::text;
+    end loop;
+    insert into "app_private"."accounting_journals" ("tenant_id", "code", "name", "type", "default_account_id")
+    values (ensure_accounting_defaults.tenant, v_code, v_journal.name, v_journal.type,
+      case when v_journal.type = 'bank' then (
+        select z."account_id" from "app_private"."accounting_account_roles" z where z."tenant_id" = ensure_accounting_defaults.tenant and z."role" = 'bank'
+      ) end);
+  end loop;
+end;
+$$;
+revoke execute on function "app_private"."ensure_accounting_defaults"(uuid) from public, anon, authenticated;
+
 -- Sets up accounting for an organization: its functional currency and the
 -- month its fiscal year starts, then the generic chart, its account roles and the default journals when it has none.
 -- Neither setting changes once entries post or periods exist.
@@ -9310,6 +9458,7 @@ begin
   if not exists (select 1 from "app_private"."accounting_accounts" y where y."tenant_id" = setup_accounting.tenant) then
     perform "app_private"."seed_accounting_defaults"(setup_accounting.tenant, 'generic');
   end if;
+  perform "app_private"."ensure_accounting_defaults"(setup_accounting.tenant);
   return jsonb_build_object('organizationId', v_row."tenant_id", 'functionalCurrency', v_row."functional_currency", 'fiscalYearStartMonth', v_row."fiscal_year_start_month", 'lockDate', v_row."lock_date", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
@@ -13198,7 +13347,7 @@ create index "accounting_budget_lines_tenant_idx" on "app_private"."accounting_b
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block-data accounting
--- @bsb-hash sha256:2d89b36f94fe23b3ce3d73549640623580e89f96915313f0c025cdfeab632ea4
+-- @bsb-hash sha256:6529feedcaf90ba5eb3e0f355afb76a8ee630d3df19244677ebc63facb69a586
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -13219,6 +13368,7 @@ cross join (values ('disposal_gain', '4910', 'Gains on asset disposals'), ('disp
 join "app_private"."accounting_accounts" y on y."tenant_id" = s."tenant_id" and y."code" = c.code and y."name" = c.name
 where not exists (select 1 from "app_private"."accounting_account_roles" z where z."tenant_id" = s."tenant_id" and z."role" = c.role)
 on conflict ("tenant_id", "role") do nothing;
+select "app_private"."ensure_accounting_defaults"(x."tenant_id") from "app_private"."accounting_settings" x;
 
 insert into better_supabase.blocks (name, version, mode)
 values ('accounting', 1, 'managed')
@@ -13228,7 +13378,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:7decbe36f516e8509249b1ccdc9c20f70878364b918370556c04f60b4a788248
+-- @bsb-hash sha256:b2bb2114330039c79356430868e4589d429ff9f9483ec9e0c80175fc0f27026a
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -13594,6 +13744,54 @@ revoke execute on function "better_supabase"."accounting_entry_line_guard"() fro
 create trigger "bsb_accounting_entry_lines_guard" before insert or update or delete on "better_supabase"."accounting_entry_lines"
   for each row execute function "better_supabase"."accounting_entry_line_guard"('tenant_id');
 
+create or replace function "better_supabase"."ensure_accounting_defaults"(tenant uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_account uuid;
+  v_code text;
+  v_journal record;
+  v_n integer;
+begin
+  if not exists (
+    select 1 from "better_supabase"."accounting_account_roles" z join "better_supabase"."accounting_accounts" y on y."id" = z."account_id"
+    where z."tenant_id" = ensure_accounting_defaults.tenant and z."role" = 'suspense' and y."archived_at" is null
+  ) then
+    select q.code into v_code from unnest(array['1900', '9999', 'SUSPENSE']) with ordinality q(code, n)
+    where not exists (select 1 from "better_supabase"."accounting_accounts" y where y."tenant_id" = ensure_accounting_defaults.tenant and y."code" = q.code)
+    order by q.n limit 1;
+    v_code := coalesce(v_code, 'SUSPENSE-' || left(replace(gen_random_uuid()::text, '-', ''), 8));
+    insert into "better_supabase"."accounting_accounts" ("tenant_id", "code", "name", "type", "subtype", "normal_side")
+    values (ensure_accounting_defaults.tenant, v_code, 'Suspense', 'asset', 'current_asset', 'debit')
+    returning "id" into v_account;
+    insert into "better_supabase"."accounting_account_roles" ("tenant_id", "role", "account_id")
+    values (ensure_accounting_defaults.tenant, 'suspense', v_account)
+    on conflict ("tenant_id", "role") do update set "account_id" = excluded."account_id", "updated_at" = now();
+  end if;
+  for v_journal in select q.code, q.name, q.type from (values ('SAL', 'Sales', 'sales'), ('PUR', 'Purchases', 'purchase'), ('BNK', 'Bank', 'bank'), ('CSH', 'Cash', 'cash'), ('GEN', 'General', 'general')) q(code, name, type) loop
+    continue when exists (
+      select 1 from "better_supabase"."accounting_journals" y where y."tenant_id" = ensure_accounting_defaults.tenant and y."type" = v_journal.type
+    );
+    v_code := v_journal.code;
+    v_n := 1;
+    while exists (select 1 from "better_supabase"."accounting_journals" y where y."tenant_id" = ensure_accounting_defaults.tenant and y."code" = v_code) loop
+      v_n := v_n + 1;
+      v_code := v_journal.code || v_n::text;
+    end loop;
+    insert into "better_supabase"."accounting_journals" ("tenant_id", "code", "name", "type", "default_account_id")
+    values (ensure_accounting_defaults.tenant, v_code, v_journal.name, v_journal.type,
+      case when v_journal.type = 'bank' then (
+        select z."account_id" from "better_supabase"."accounting_account_roles" z where z."tenant_id" = ensure_accounting_defaults.tenant and z."role" = 'bank'
+      ) end);
+  end loop;
+end;
+$$;
+revoke execute on function "better_supabase"."ensure_accounting_defaults"(uuid) from public, anon, authenticated;
+
 -- Sets up accounting for an organization: its functional currency and the
 -- month its fiscal year starts, then the generic chart, its account roles and the default journals when it has none.
 -- Neither setting changes once entries post or periods exist.
@@ -13649,6 +13847,7 @@ begin
   if not exists (select 1 from "better_supabase"."accounting_accounts" y where y."tenant_id" = setup_accounting.tenant) then
     perform "better_supabase"."seed_accounting_defaults"(setup_accounting.tenant, 'generic');
   end if;
+  perform "better_supabase"."ensure_accounting_defaults"(setup_accounting.tenant);
   return jsonb_build_object('organizationId', v_row."tenant_id", 'functionalCurrency', v_row."functional_currency", 'fiscalYearStartMonth', v_row."fiscal_year_start_month", 'lockDate', v_row."lock_date", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
@@ -18072,7 +18271,7 @@ grant execute on function "api"."seed_accounting_defaults"(uuid, text, text) to 
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block-data accounting
--- @bsb-hash sha256:51851417a9dc349b1d7c5a2e3bd03d12ebf0417519b093f85ae57b6e24866f4a
+-- @bsb-hash sha256:c3ad92c9770246453fde729a222ca152f7b5728ebfa359175faf2e889f2802e4
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -18093,6 +18292,7 @@ cross join (values ('disposal_gain', '4910', 'Gains on asset disposals'), ('disp
 join "better_supabase"."accounting_accounts" y on y."tenant_id" = s."tenant_id" and y."code" = c.code and y."name" = c.name
 where not exists (select 1 from "better_supabase"."accounting_account_roles" z where z."tenant_id" = s."tenant_id" and z."role" = c.role)
 on conflict ("tenant_id", "role") do nothing;
+select "better_supabase"."ensure_accounting_defaults"(x."tenant_id") from "better_supabase"."accounting_settings" x;
 
 insert into better_supabase.blocks (name, version, mode)
 values ('accounting', 1, 'managed')
@@ -18102,7 +18302,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:8893a956c6ff5f8f3213882573176c22b05944edcb925eafe84c267f95240ae3
+-- @bsb-hash sha256:21b4ef48a70302c0f4cc82e891a5de096156b151f77316076f74243bdccb5bfc
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -18419,6 +18619,54 @@ revoke execute on function "better_supabase"."accounting_entry_line_guard"() fro
 create trigger "bsb_accounting_entry_lines_guard" before insert or update or delete on "better_supabase"."accounting_entry_lines"
   for each row execute function "better_supabase"."accounting_entry_line_guard"('tenant_id');
 
+create or replace function "better_supabase"."ensure_accounting_defaults"(tenant uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_account uuid;
+  v_code text;
+  v_journal record;
+  v_n integer;
+begin
+  if not exists (
+    select 1 from "better_supabase"."accounting_account_roles" z join "better_supabase"."accounting_accounts" y on y."id" = z."account_id"
+    where z."tenant_id" = ensure_accounting_defaults.tenant and z."role" = 'suspense' and y."archived_at" is null
+  ) then
+    select q.code into v_code from unnest(array['1900', '9999', 'SUSPENSE']) with ordinality q(code, n)
+    where not exists (select 1 from "better_supabase"."accounting_accounts" y where y."tenant_id" = ensure_accounting_defaults.tenant and y."code" = q.code)
+    order by q.n limit 1;
+    v_code := coalesce(v_code, 'SUSPENSE-' || left(replace(gen_random_uuid()::text, '-', ''), 8));
+    insert into "better_supabase"."accounting_accounts" ("tenant_id", "code", "name", "type", "subtype", "normal_side")
+    values (ensure_accounting_defaults.tenant, v_code, 'Suspense', 'asset', 'current_asset', 'debit')
+    returning "id" into v_account;
+    insert into "better_supabase"."accounting_account_roles" ("tenant_id", "role", "account_id")
+    values (ensure_accounting_defaults.tenant, 'suspense', v_account)
+    on conflict ("tenant_id", "role") do update set "account_id" = excluded."account_id", "updated_at" = now();
+  end if;
+  for v_journal in select q.code, q.name, q.type from (values ('SAL', 'Sales', 'sales'), ('PUR', 'Purchases', 'purchase'), ('BNK', 'Bank', 'bank'), ('CSH', 'Cash', 'cash'), ('GEN', 'General', 'general')) q(code, name, type) loop
+    continue when exists (
+      select 1 from "better_supabase"."accounting_journals" y where y."tenant_id" = ensure_accounting_defaults.tenant and y."type" = v_journal.type
+    );
+    v_code := v_journal.code;
+    v_n := 1;
+    while exists (select 1 from "better_supabase"."accounting_journals" y where y."tenant_id" = ensure_accounting_defaults.tenant and y."code" = v_code) loop
+      v_n := v_n + 1;
+      v_code := v_journal.code || v_n::text;
+    end loop;
+    insert into "better_supabase"."accounting_journals" ("tenant_id", "code", "name", "type", "default_account_id")
+    values (ensure_accounting_defaults.tenant, v_code, v_journal.name, v_journal.type,
+      case when v_journal.type = 'bank' then (
+        select z."account_id" from "better_supabase"."accounting_account_roles" z where z."tenant_id" = ensure_accounting_defaults.tenant and z."role" = 'bank'
+      ) end);
+  end loop;
+end;
+$$;
+revoke execute on function "better_supabase"."ensure_accounting_defaults"(uuid) from public, anon, authenticated;
+
 -- Sets up accounting for an organization: its functional currency and the
 -- month its fiscal year starts, then the generic chart, its account roles and the default journals when it has none.
 -- Neither setting changes once entries post or periods exist.
@@ -18474,6 +18722,7 @@ begin
   if not exists (select 1 from "better_supabase"."accounting_accounts" y where y."tenant_id" = setup_accounting.tenant) then
     perform "better_supabase"."seed_accounting_defaults"(setup_accounting.tenant, 'generic');
   end if;
+  perform "better_supabase"."ensure_accounting_defaults"(setup_accounting.tenant);
   return jsonb_build_object('organizationId', v_row."tenant_id", 'functionalCurrency', v_row."functional_currency", 'fiscalYearStartMonth', v_row."fiscal_year_start_month", 'lockDate', v_row."lock_date", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
@@ -22349,7 +22598,7 @@ create index if not exists "accounting_budget_lines_tenant_idx" on "better_supab
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block-data accounting
--- @bsb-hash sha256:51851417a9dc349b1d7c5a2e3bd03d12ebf0417519b093f85ae57b6e24866f4a
+-- @bsb-hash sha256:c3ad92c9770246453fde729a222ca152f7b5728ebfa359175faf2e889f2802e4
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -22370,6 +22619,7 @@ cross join (values ('disposal_gain', '4910', 'Gains on asset disposals'), ('disp
 join "better_supabase"."accounting_accounts" y on y."tenant_id" = s."tenant_id" and y."code" = c.code and y."name" = c.name
 where not exists (select 1 from "better_supabase"."accounting_account_roles" z where z."tenant_id" = s."tenant_id" and z."role" = c.role)
 on conflict ("tenant_id", "role") do nothing;
+select "better_supabase"."ensure_accounting_defaults"(x."tenant_id") from "better_supabase"."accounting_settings" x;
 
 insert into better_supabase.blocks (name, version, mode)
 values ('accounting', 1, 'managed')
@@ -22379,7 +22629,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:935c1981586391dccfabcec4769f03b6691cac2729083869d4ab393a9c1b0463
+-- @bsb-hash sha256:14d4856e7099bb53a7c58d9a1b7cfa77cc38a125f92fdbf3bcf8dcd626bdca74
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -22745,6 +22995,54 @@ revoke execute on function "better_supabase"."accounting_entry_line_guard"() fro
 create trigger "bsb_accounting_entry_lines_guard" before insert or update or delete on "better_supabase"."accounting_entry_lines"
   for each row execute function "better_supabase"."accounting_entry_line_guard"('org_id');
 
+create or replace function "better_supabase"."ensure_accounting_defaults"(tenant uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_account uuid;
+  v_code text;
+  v_journal record;
+  v_n integer;
+begin
+  if not exists (
+    select 1 from "better_supabase"."accounting_account_roles" z join "better_supabase"."accounting_accounts" y on y."id" = z."account_id"
+    where z."org_id" = ensure_accounting_defaults.tenant and z."role" = 'suspense' and y."archived_at" is null
+  ) then
+    select q.code into v_code from unnest(array['1900', '9999', 'SUSPENSE']) with ordinality q(code, n)
+    where not exists (select 1 from "better_supabase"."accounting_accounts" y where y."org_id" = ensure_accounting_defaults.tenant and y."code" = q.code)
+    order by q.n limit 1;
+    v_code := coalesce(v_code, 'SUSPENSE-' || left(replace(gen_random_uuid()::text, '-', ''), 8));
+    insert into "better_supabase"."accounting_accounts" ("org_id", "code", "name", "type", "subtype", "normal_side")
+    values (ensure_accounting_defaults.tenant, v_code, 'Suspense', 'asset', 'current_asset', 'debit')
+    returning "id" into v_account;
+    insert into "better_supabase"."accounting_account_roles" ("org_id", "role", "account_id")
+    values (ensure_accounting_defaults.tenant, 'suspense', v_account)
+    on conflict ("org_id", "role") do update set "account_id" = excluded."account_id", "updated_at" = now();
+  end if;
+  for v_journal in select q.code, q.name, q.type from (values ('SAL', 'Sales', 'sales'), ('PUR', 'Purchases', 'purchase'), ('BNK', 'Bank', 'bank'), ('CSH', 'Cash', 'cash'), ('GEN', 'General', 'general')) q(code, name, type) loop
+    continue when exists (
+      select 1 from "better_supabase"."accounting_journals" y where y."org_id" = ensure_accounting_defaults.tenant and y."type" = v_journal.type
+    );
+    v_code := v_journal.code;
+    v_n := 1;
+    while exists (select 1 from "better_supabase"."accounting_journals" y where y."org_id" = ensure_accounting_defaults.tenant and y."code" = v_code) loop
+      v_n := v_n + 1;
+      v_code := v_journal.code || v_n::text;
+    end loop;
+    insert into "better_supabase"."accounting_journals" ("org_id", "code", "name", "type", "default_account_id")
+    values (ensure_accounting_defaults.tenant, v_code, v_journal.name, v_journal.type,
+      case when v_journal.type = 'bank' then (
+        select z."account_id" from "better_supabase"."accounting_account_roles" z where z."org_id" = ensure_accounting_defaults.tenant and z."role" = 'bank'
+      ) end);
+  end loop;
+end;
+$$;
+revoke execute on function "better_supabase"."ensure_accounting_defaults"(uuid) from public, anon, authenticated;
+
 -- Sets up accounting for an organization: its functional currency and the
 -- month its fiscal year starts, then the generic chart, its account roles and the default journals when it has none.
 -- Neither setting changes once entries post or periods exist.
@@ -22800,6 +23098,7 @@ begin
   if not exists (select 1 from "better_supabase"."accounting_accounts" y where y."org_id" = setup_accounting.tenant) then
     perform "better_supabase"."seed_accounting_defaults"(setup_accounting.tenant, 'generic');
   end if;
+  perform "better_supabase"."ensure_accounting_defaults"(setup_accounting.tenant);
   return jsonb_build_object('organizationId', v_row."org_id", 'functionalCurrency', v_row."functional_currency", 'fiscalYearStartMonth', v_row."fiscal_year_start_month", 'lockDate', v_row."lock_date", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
@@ -26688,7 +26987,7 @@ create index "accounting_budget_lines_tenant_idx" on "better_supabase"."accounti
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block-data accounting
--- @bsb-hash sha256:7659325225fb8d2249b4c0fa3c33d3bce20a4a1b8b1efe4970177a999f2b8e56
+-- @bsb-hash sha256:5146b06df9b73a76f4ed77062a791e586d0b5021717f503951c9e3caba67b706
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -26709,6 +27008,7 @@ cross join (values ('disposal_gain', '4910', 'Gains on asset disposals'), ('disp
 join "better_supabase"."accounting_accounts" y on y."org_id" = s."org_id" and y."code" = c.code and y."name" = c.name
 where not exists (select 1 from "better_supabase"."accounting_account_roles" z where z."org_id" = s."org_id" and z."role" = c.role)
 on conflict ("org_id", "role") do nothing;
+select "better_supabase"."ensure_accounting_defaults"(x."org_id") from "better_supabase"."accounting_settings" x;
 
 insert into better_supabase.blocks (name, version, mode)
 values ('accounting', 1, 'managed')

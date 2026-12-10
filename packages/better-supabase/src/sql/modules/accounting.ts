@@ -13,7 +13,7 @@ import {
   accountingCloseFunctions,
   accountingReportFunctions,
 } from "./accounting-close.ts";
-import { seedDisposalAccounts } from "./accounting-data.ts";
+import { accountingData } from "./accounting-data.ts";
 import { accountingEntryFunctions } from "./accounting-entries.ts";
 import { accountingFxFunctions, fxContract } from "./accounting-fx.ts";
 import {
@@ -662,7 +662,7 @@ export const ACCOUNTING: BlockSqlDefinition = {
   names: NAMES,
   contract,
   build,
-  data: seedDisposalAccounts,
+  data: accountingData,
   seeds: accountingSeeds,
   internal: ["accounting_range_close_blockers", "accounting_close_range"],
   contributes: {

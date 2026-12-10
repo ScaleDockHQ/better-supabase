@@ -1,0 +1,170 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import type { PgliteConnection } from "../../../src/lite/runtime.ts";
+
+import { getLite, migrateLite } from "../../../src/lite/runtime.ts";
+import { renderBlocks as render } from "../../../src/sql/render.ts";
+
+const TENANT = "22222222-2222-4222-8222-222222222222";
+
+const ROLES = `
+do $$
+begin
+  if not exists (select 1 from pg_roles where rolname = 'supabase_auth_admin') then
+    create role supabase_auth_admin;
+  end if;
+end;
+$$;
+`;
+
+const ALLOW = `
+create or replace function better_supabase.can(scope text, scope_id uuid, permission text)
+returns boolean language sql stable as $$ select true $$;
+`;
+
+const SERVICE = `perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+  perform set_config('request.jwt.claim.role', 'service_role', true);`;
+
+const PARTIAL_CHART = `
+  ${SERVICE}
+  insert into better_supabase.accounting_accounts (tenant_id, code, name, type, subtype)
+  values ('${TENANT}', '1300', 'Debiteuren', 'asset', 'receivable'), ('${TENANT}', '8000', 'Omzet', 'income', 'revenue');
+  perform better_supabase.setup_accounting('${TENANT}', 'EUR', null);
+  perform better_supabase.open_fiscal_year('${TENANT}', 2026);
+  perform better_supabase.set_accounting_account_role('${TENANT}', 'receivable',
+    (select id from better_supabase.accounting_accounts where tenant_id = '${TENANT}' and code = '1300'));
+  perform better_supabase.set_accounting_account_role('${TENANT}', 'revenue',
+    (select id from better_supabase.accounting_accounts where tenant_id = '${TENANT}' and code = '8000'));
+`;
+
+const SUSPENSE = `(select r.account_id from better_supabase.accounting_account_roles r
+  where r.tenant_id = '${TENANT}' and r.role = 'suspense')`;
+
+const ISSUE_AND_PAY = `
+  v_invoice := (better_supabase.create_invoice('${TENANT}', '{"title":"Work","currency":"EUR"}'::jsonb,
+    '[{"description":"Work","unitAmount":"10000","currency":"EUR"}]'::jsonb) ->> 'id')::uuid;
+  perform better_supabase.issue_invoice(v_invoice, '2026-03-02');
+  perform better_supabase.record_invoice_payment(v_invoice, 10000, 'EUR', '2026-03-10T12:00:00Z', 'bank', 'pay-1');
+`;
+
+let connection: PgliteConnection | undefined;
+let scenario = 0;
+
+async function run(check: string): Promise<void> {
+  scenario += 1;
+
+  const tenant = `22222222-2222-4222-8222-${String(scenario).padStart(12, "0")}`;
+
+  await connection?.driver.exec(check.replaceAll(TENANT, tenant));
+}
+
+describe("the suspense account on Postgres", { timeout: 60_000 }, () => {
+  beforeAll(async () => {
+    const lite = await getLite();
+
+    if (!lite) {
+      throw new Error("@supabase/lite is a devDependency of these tests");
+    }
+
+    connection = await lite.createPgliteConnection();
+    await new lite.App({
+      connection,
+      auth: {
+        enabled: true,
+        jwt_secret: "x".repeat(32),
+        publishable_key: "sb_publishable_test",
+        secret_key: "sb_secret_test",
+      },
+    }).init();
+
+    const files = render(
+      [
+        "organizations",
+        "outbox",
+        "audit",
+        "subjects",
+        "ledger",
+        "tax",
+        "accounting",
+        "invoices",
+      ],
+      {},
+    );
+
+    await migrateLite(connection, [
+      ROLES,
+      ...files.filter((file) => file.kind === "schema").map((f) => f.contents),
+    ]);
+
+    for (const file of files.filter((each) => each.kind === "data")) {
+      await connection.driver.exec(file.contents);
+    }
+
+    await connection.driver.exec(ALLOW);
+  }, 120_000);
+
+  afterAll(async () => {
+    await connection?.close();
+  });
+
+  it("gives a partial chart a suspense account and a journal of every type", async () => {
+    await expect(
+      run(`do $$
+declare
+  v_types text[];
+begin
+  ${PARTIAL_CHART}
+  if ${SUSPENSE} is null then raise exception 'no suspense account'; end if;
+  if (select code from better_supabase.accounting_accounts where id = ${SUSPENSE}) <> '1900' then
+    raise exception 'suspense code %', (select code from better_supabase.accounting_accounts where id = ${SUSPENSE});
+  end if;
+  select array_agg(distinct type order by type) into v_types from better_supabase.accounting_journals where tenant_id = '${TENANT}';
+  if v_types <> array['bank', 'cash', 'general', 'purchase', 'sales'] then raise exception 'journals %', v_types; end if;
+  if (select count(*) from better_supabase.accounting_accounts where tenant_id = '${TENANT}') <> 3 then
+    raise exception 'setup touched the chart';
+  end if;
+  perform better_supabase.setup_accounting('${TENANT}', null, null);
+  if (select count(*) from better_supabase.accounting_journals where tenant_id = '${TENANT}') <> 5 then
+    raise exception 'a second setup added journals';
+  end if;
+end;
+$$;`),
+    ).resolves.toBeUndefined();
+  });
+
+  it("adds suspense to books set up before it was guaranteed, without a free 1900", async () => {
+    await expect(
+      run(`do $$
+begin
+  insert into better_supabase.accounting_settings (tenant_id, functional_currency) values ('${TENANT}', 'EUR');
+  insert into better_supabase.accounting_accounts (tenant_id, code, name, type) values ('${TENANT}', '1900', 'Other', 'asset');
+  perform better_supabase.ensure_accounting_defaults('${TENANT}');
+  if (select code from better_supabase.accounting_accounts where id = ${SUSPENSE}) <> '9999' then
+    raise exception 'suspense code %', (select code from better_supabase.accounting_accounts where id = ${SUSPENSE});
+  end if;
+end;
+$$;`),
+    ).resolves.toBeUndefined();
+  });
+
+  it("posts a payment to suspense when no account plays bank", async () => {
+    await expect(
+      run(`do $$
+declare
+  v_invoice uuid;
+  v_suspense bigint;
+  v_entry uuid;
+begin
+  ${PARTIAL_CHART}
+  ${ISSUE_AND_PAY}
+  select e.id into v_entry from better_supabase.accounting_entries e
+  where e.tenant_id = '${TENANT}' and e.source_type = 'invoice_payment' and e.status = 'posted';
+  if v_entry is null then raise exception 'the payment did not post'; end if;
+  select coalesce(sum(l.debit - l.credit), 0) into v_suspense from better_supabase.accounting_entry_lines l
+  where l.entry_id = v_entry and l.account_id = ${SUSPENSE};
+  if v_suspense <> 10000 then raise exception 'suspense % (want a 10000 debit)', v_suspense; end if;
+end;
+$$;`),
+    ).resolves.toBeUndefined();
+  });
+});

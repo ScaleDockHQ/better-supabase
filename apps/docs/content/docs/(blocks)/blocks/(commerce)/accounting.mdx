@@ -81,6 +81,14 @@ imports its own chart (a national chart such as RGS, through the
 [imports](/docs/blocks/imports) block or `saveAccount`) and maps the roles
 itself.
 
+Whatever the chart, `setup` makes sure the organization has an account that
+plays `suspense` and a journal of every type (sales, purchase, bank, cash and
+general), and leaves the accounts, roles and journals it has alone. The
+suspense account takes code `1900`, or `9999` or `SUSPENSE` when that code is
+taken. The module's data step does the same for every organization that set
+up accounting before this guarantee, so `better-supabase add --adopt` writes
+it into a data migration on upgrade.
+
 The chart is a declared default of the block. `seed_accounting_defaults(organization, variant)`
 adds the cost center and cost object dimensions, then a chart with its account
 roles and journals, and `setup` calls it for an organization that has no

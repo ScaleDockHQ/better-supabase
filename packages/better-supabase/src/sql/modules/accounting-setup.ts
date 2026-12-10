@@ -15,6 +15,8 @@ import {
   ACCOUNT_TYPES,
   accountingConfig,
   accountingSql,
+  DEFAULT_JOURNALS,
+  GENERIC_CHART,
   JOURNAL_TYPES,
   sqlList,
 } from "./accounting-shared.ts";
@@ -147,7 +149,67 @@ export function accountingSetupFunctions(ctx: BlockSqlContext): string {
   const notFound = (entity: string, what: string): string =>
     sql.notFound(entity, `${what} not found`);
 
+  const suspense = GENERIC_CHART.find((entry) => entry.role === "suspense");
+
+  const suspenseSubtype =
+    suspense !== undefined && config.subtypes.includes(suspense.subtype)
+      ? sqlString(suspense.subtype)
+      : "null";
+
+  const defaultJournals = DEFAULT_JOURNALS.map(
+    (journal) =>
+      `(${sqlString(journal.code)}, ${sqlString(journal.name)}, ${sqlString(journal.type)})`,
+  ).join(", ");
+
   return `
+create or replace function ${fn("ensure_accounting_defaults")}(tenant ${idType})
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_account uuid;
+  v_code text;
+  v_journal record;
+  v_n integer;
+begin
+  if not exists (
+    select 1 from ${roles} z join ${accounts} y on y.${a("id")} = z.${r("account")}
+    where z.${r("tenant")} = ensure_accounting_defaults.tenant and z.${r("role")} = 'suspense' and y.${a("archivedAt")} is null
+  ) then
+    select q.code into v_code from unnest(array[${sqlString(suspense?.code ?? "1900")}, '9999', 'SUSPENSE']) with ordinality q(code, n)
+    where not exists (select 1 from ${accounts} y where y.${a("tenant")} = ensure_accounting_defaults.tenant and y.${a("code")} = q.code)
+    order by q.n limit 1;
+    v_code := coalesce(v_code, 'SUSPENSE-' || left(replace(gen_random_uuid()::text, '-', ''), 8));
+    insert into ${accounts} (${a("tenant")}, ${a("code")}, ${a("name")}, ${a("type")}, ${a("subtype")}, ${a("normalSide")})
+    values (ensure_accounting_defaults.tenant, v_code, ${sqlString(suspense?.name ?? "Suspense")}, 'asset', ${suspenseSubtype}, 'debit')
+    returning ${a("id")} into v_account;
+    insert into ${roles} (${r("tenant")}, ${r("role")}, ${r("account")})
+    values (ensure_accounting_defaults.tenant, 'suspense', v_account)
+    on conflict (${r("tenant")}, ${r("role")}) do update set ${r("account")} = excluded.${r("account")}, ${r("updatedAt")} = now();
+  end if;
+  for v_journal in select q.code, q.name, q.type from (values ${defaultJournals}) q(code, name, type) loop
+    continue when exists (
+      select 1 from ${journals} y where y.${j("tenant")} = ensure_accounting_defaults.tenant and y.${j("type")} = v_journal.type
+    );
+    v_code := v_journal.code;
+    v_n := 1;
+    while exists (select 1 from ${journals} y where y.${j("tenant")} = ensure_accounting_defaults.tenant and y.${j("code")} = v_code) loop
+      v_n := v_n + 1;
+      v_code := v_journal.code || v_n::text;
+    end loop;
+    insert into ${journals} (${j("tenant")}, ${j("code")}, ${j("name")}, ${j("type")}, ${j("defaultAccount")})
+    values (ensure_accounting_defaults.tenant, v_code, v_journal.name, v_journal.type,
+      case when v_journal.type = 'bank' then (
+        select z.${r("account")} from ${roles} z where z.${r("tenant")} = ensure_accounting_defaults.tenant and z.${r("role")} = 'bank'
+      ) end);
+  end loop;
+end;
+$$;
+revoke execute on function ${fn("ensure_accounting_defaults")}(${idType}) from public, anon, authenticated;
+
 -- Sets up accounting for an organization: its functional currency and the
 -- month its fiscal year starts${config.chart === "generic" ? ", then the generic chart, its account roles and the default journals when it has none" : ""}.
 -- Neither setting changes once entries post or periods exist.
@@ -197,6 +259,7 @@ begin
   insert into ${dimensions} (${d("tenant")}, ${d("key")}, ${d("name")})
   values (setup_accounting.tenant, 'cost_center', 'Cost center'), (setup_accounting.tenant, 'cost_object', 'Cost object')
   on conflict (${d("tenant")}, ${d("key")}) do nothing;${chart}
+  perform ${fn("ensure_accounting_defaults")}(setup_accounting.tenant);
   return ${json.settings("v_row")};
 end;
 $$;
