@@ -20,6 +20,10 @@ import type { FilterQuery } from "../../list/filter-query.ts";
 import type { RecordRef } from "../../schema/types.ts";
 import type { BlockTemporalOptions } from "../shared.ts";
 import type { ApprovalLink, ApprovalLinkPreview } from "./links.ts";
+import type {
+  ApprovalPolicyFinding,
+  ApprovalPolicyProbe,
+} from "./policy-test.ts";
 
 import {
   allWithFields,
@@ -46,6 +50,7 @@ import {
 } from "../shared.ts";
 import { linkOf, linkPreviewOf } from "./links.ts";
 import { approvalListSurface } from "./lists.ts";
+import { findingOf } from "./policy-test.ts";
 
 export interface ApprovalsOptions<
   S extends StandardSchemaV1 | undefined = undefined,
@@ -536,6 +541,19 @@ export interface Approvals<F extends object = Record<never, never>> {
   ): AsyncResult<ApprovalTenantPolicy>;
   /** Deletes a tenant policy; `false` when it did not exist. */
   removePolicy(id: string): AsyncResult<boolean>;
+  /**
+   * Dry-runs the policies of a subject type and action for the organization,
+   * writing nothing. Each probe stands for a band, lowest first. Lists steps
+   * nobody can decide, approvers who are not members or cannot read approvals,
+   * a higher band that needs fewer steps than a lower one, and pending
+   * delegations that loop or outlive their request. An empty list means the
+   * policies hold. Needs `approvals.manage`.
+   */
+  policyTest(input: {
+    readonly subjectType: string;
+    readonly action: string;
+    readonly probes?: readonly ApprovalPolicyProbe[];
+  }): AsyncResult<readonly ApprovalPolicyFinding[]>;
   /**
    * Decides items of a pending request. Each item checks its own permission,
    * and one can't be approved while an item it depends on is pending or
@@ -1238,6 +1256,20 @@ export function createApprovals<
         "delete_approval_policy",
         { policy_id: id },
         (value) => value === true,
+      ),
+    policyTest: ({ subjectType, action, probes }) =>
+      tenantOr(false).andThen((organizationId) =>
+        call(
+          "approvals_policy_test",
+          {
+            tenant: organizationId,
+            subject_type: subjectType,
+            action,
+            probes: probes ?? null,
+          },
+          (value) =>
+            recordsOf(value, "approvals_policy_test").flatMap(findingOf),
+        ),
       ),
     requestAndWait: ({
       subject,

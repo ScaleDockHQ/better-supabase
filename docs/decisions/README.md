@@ -725,6 +725,8 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1341](1341-renamed-lifecycle-names-keep-a-deprecated-alias.md)                      | A renamed lifecycle name keeps a deprecated alias, and both events, for one minor release                                                                                                  |
 | [1349](1349-a-posting-setup-matrix-routes-sales-and-cost-accounts.md)                | A posting setup matrix by customer group and product group routes sales, discount, cost of goods and purchase accounts                                                                     |
 | [1350](1350-coda-import-and-a-file-delivery-port-in-banking.md)                      | CODA import maps into the statement types with the OGM as the match reference, and a file delivery port feeds `syncDelivery`                                                               |
+| [1353](1353-published-views-run-as-the-caller.md)                                    | A saved view publishes as a versioned, read-only list that runs as the caller and logs each read                                                                                           |
+| [1354](1354-approval-policy-test-and-overdue-digest.md)                              | Approval policies are dry-run over named probes, and overdue requests are digested per approver                                                                                            |
 
 ## Archive
 
