@@ -23,6 +23,10 @@ import {
   accountingOpeningFunctions,
 } from "./accounting-ledger.ts";
 import {
+  postingSetupFunctions,
+  postingSetupTables,
+} from "./accounting-posting-setup.ts";
+import {
   accountingPostingFunctions,
   accountingTaxReport,
 } from "./accounting-postings.ts";
@@ -212,6 +216,36 @@ const NAMES: BlockSqlNames = {
         role: "role",
         account: "account_id",
         updatedAt: "updated_at",
+      },
+    },
+    postingSetup: {
+      name: "accounting_posting_setup",
+      app: {},
+      lifecycle: tenantTable,
+      columns: {
+        tenant: "tenant_id",
+        customerGroup: "customer_group",
+        productGroup: "product_group",
+        salesAccount: "sales_account_id",
+        salesDiscountAccount: "sales_discount_account_id",
+        cogsAccount: "cogs_account_id",
+        purchaseAccount: "purchase_account_id",
+        createdAt: "created_at",
+        updatedAt: "updated_at",
+      },
+    },
+    postingGaps: {
+      name: "accounting_posting_gaps",
+      app: {},
+      lifecycle: tenantTable,
+      columns: {
+        tenant: "tenant_id",
+        customerGroup: "customer_group",
+        productGroup: "product_group",
+        kind: "kind",
+        uses: "uses",
+        firstSeenAt: "first_seen_at",
+        lastSeenAt: "last_seen_at",
       },
     },
     journals: {
@@ -409,7 +443,7 @@ function build(ctx: BlockSqlContext): string {
 -- currency, with dimensions, exchange rates, tax codes, reports and the
 -- period and year-end close, the documents other blocks book, tax reports
 -- and budgets.
-${accountingTables(ctx)}${accountingSetupFunctions(ctx)}${accountingEntryFunctions(ctx)}${accountingPostingFunctions(ctx)}${accountingCloseFunctions(ctx)}${accountingReportFunctions(ctx)}${accountingLedgerReports(ctx)}${accountingOpeningFunctions(ctx)}${accountingImportFunctions(ctx)}${accountingTaxReport(ctx)}${accountingBudgets(ctx)}${accountingFxFunctions(ctx)}${recognitionTables(ctx)}${recognitionFunctions(ctx)}`;
+${accountingTables(ctx)}${postingSetupTables(ctx)}${accountingSetupFunctions(ctx)}${postingSetupFunctions(ctx)}${accountingEntryFunctions(ctx)}${accountingPostingFunctions(ctx)}${accountingCloseFunctions(ctx)}${accountingReportFunctions(ctx)}${accountingLedgerReports(ctx)}${accountingOpeningFunctions(ctx)}${accountingImportFunctions(ctx)}${accountingTaxReport(ctx)}${accountingBudgets(ctx)}${accountingFxFunctions(ctx)}${recognitionTables(ctx)}${recognitionFunctions(ctx)}`;
 }
 
 const budgetContract: readonly BlockSqlContractFunction[] = [
@@ -478,6 +512,23 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
       args: ["{id}", "text", "uuid"],
       returns: "jsonb",
     },
+    {
+      name: "accounting_posting_account",
+      args: ["{id}", "text", "text", "text"],
+      returns: "uuid",
+    },
+    {
+      name: "upsert_accounting_posting_setup",
+      args: ["{id}", "text", "text", "uuid", "uuid", "uuid", "uuid"],
+      returns: "jsonb",
+    },
+    {
+      name: "delete_accounting_posting_setup",
+      args: ["{id}", "text", "text"],
+      returns: "jsonb",
+    },
+    { name: "list_accounting_posting_setup", args: ["{id}"], returns: "jsonb" },
+    { name: "list_accounting_posting_gaps", args: ["{id}"], returns: "jsonb" },
     {
       name: "page_accounting_accounts",
       args: ["{id}", "jsonb"],

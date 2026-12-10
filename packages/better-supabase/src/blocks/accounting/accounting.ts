@@ -23,6 +23,7 @@ import type { StandardSchemaV1 } from "../../core/standard.ts";
 import type { BlockTemporalOptions } from "../shared.ts";
 import type { AccountingFx, AccountingFxFeed } from "./fx.ts";
 import type { AccountingLedger } from "./ledger.ts";
+import type { AccountingPostingSetup } from "./posting-setup.ts";
 import type { AccountingPostings } from "./postings.ts";
 
 import { blockFields } from "../../core/block-fields.ts";
@@ -57,6 +58,7 @@ import {
   accountingAccountListSurface,
   accountingEntryListSurface,
 } from "./lists.ts";
+import { accountingPostingSetup } from "./posting-setup.ts";
 import { accountingPostings } from "./postings.ts";
 
 export interface AccountingOptions<
@@ -466,7 +468,11 @@ export interface FiscalYearClose {
 }
 
 export interface Accounting<F extends object = Record<never, never>>
-  extends AccountingPostings, AccountingLedger, AccountingFx {
+  extends
+    AccountingPostings,
+    AccountingPostingSetup,
+    AccountingLedger,
+    AccountingFx {
   /**
    * Sets the functional currency and fiscal year start, and with the `generic`
    * chart adds its accounts, roles and journals. Needs `accounting.manage`.
@@ -737,6 +743,7 @@ export function createAccounting<
         });
       }),
     ...accountingPostings(call),
+    ...accountingPostingSetup(call),
     ...accountingLedger(call),
     ...accountingFx(call, options.fxRates),
     setup: ({ organizationId, input = {} }) =>

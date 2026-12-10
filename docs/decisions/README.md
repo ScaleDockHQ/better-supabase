@@ -714,6 +714,8 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1337](1337-validate-e-invoices-at-the-access-point-with-an-offline-rule-subset.md)  | Validate e-invoices with the access point's validator, and offline with a listed subset of the official EN 16931, BIS 3.0 and NLCIUS rules; no XSLT processor                              |
 | [1338](1338-internal-record-shares-add-access-and-never-cross-tenants.md)            | Internal record shares add read or write on one record to one member, never delete, and never cross tenants                                                                                |
 | [1339](1339-setup-errors-get-their-own-sqlstate-and-error-kind.md)                   | Setup errors a tenant administrator must fix raise SQLSTATE `BSCFG` and map to the `configuration` error kind, not `not_found`                                                             |
+| [1349](1349-a-posting-setup-matrix-routes-sales-and-cost-accounts.md)                | A posting setup matrix by customer group and product group routes sales, discount, cost of goods and purchase accounts                                                                     |
+| [1350](1350-coda-import-and-a-file-delivery-port-in-banking.md)                      | CODA import maps into the statement types with the OGM as the match reference, and a file delivery port feeds `syncDelivery`                                                               |
 
 ## Archive
 
