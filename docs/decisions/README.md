@@ -715,6 +715,7 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1338](1338-internal-record-shares-add-access-and-never-cross-tenants.md)            | Internal record shares add read or write on one record to one member, never delete, and never cross tenants                                                                                |
 | [1339](1339-setup-errors-get-their-own-sqlstate-and-error-kind.md)                   | Setup errors a tenant administrator must fix raise SQLSTATE `BSCFG` and map to the `configuration` error kind, not `not_found`                                                             |
 | [1347](1347-periods-closing-state.md)                                                | Periods get a `closing` state that only a `periods.post_closing` holder can still post into                                                                                                |
+| [1348](1348-dimension-rules-and-allocations.md)                                      | Dimension hierarchies, defaults, rules and allocations live in `accounting`, applied when an entry posts                                                                                   |
 
 ## Archive
 

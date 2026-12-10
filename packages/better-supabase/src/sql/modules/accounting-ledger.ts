@@ -2,6 +2,7 @@ import type { BlockSqlContext } from "../context.ts";
 import type { ImportTargetContribution } from "../contributions.ts";
 
 import { fail, misconfigured, serviceGrant, userGrant } from "../shared.ts";
+import { dimensionFilter } from "./accounting-dimension-rules.ts";
 import { entryJson } from "./accounting-entries.ts";
 import { requireSettings } from "./accounting-setup.ts";
 import { accountingSql, entryMemoKey } from "./accounting-shared.ts";
@@ -277,7 +278,7 @@ as $$
       sum(case when accounting_column_balance.since is null or z.${e("entryDate")} >= accounting_column_balance.since then y.${l("credit")} else 0 end) as credit
     from ${lines} y join ${entries} z on z.${e("id")} = y.${l("entry")}
     where z.${e("tenant")} = accounting_column_balance.tenant and z.${e("status")} in ('posted', 'reversed')
-      and y.${l("dimensions")} @> coalesce(accounting_column_balance.dimensions, '{}'::jsonb)
+      and ${dimensionFilter(ctx, `y.${l("dimensions")}`, "accounting_column_balance.tenant", "coalesce(accounting_column_balance.dimensions, '{}'::jsonb)")}
       and (accounting_column_balance.until is null or z.${e("entryDate")} <= accounting_column_balance.until)
     group by y.${l("account")}
   ),

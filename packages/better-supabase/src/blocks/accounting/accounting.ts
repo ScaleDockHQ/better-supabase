@@ -21,6 +21,7 @@ import type { ErrorMapper } from "../../core/errors.ts";
 import type { Logger } from "../../core/logger.ts";
 import type { StandardSchemaV1 } from "../../core/standard.ts";
 import type { BlockTemporalOptions } from "../shared.ts";
+import type { AccountingDimensions, DimensionFilter } from "./dimensions.ts";
 import type { AccountingFx, AccountingFxFeed } from "./fx.ts";
 import type { AccountingLedger } from "./ledger.ts";
 import type { AccountingPostings } from "./postings.ts";
@@ -51,6 +52,7 @@ import {
   settingsOf,
   trialBalanceOf,
 } from "./decode.ts";
+import { accountingDimensions } from "./dimensions.ts";
 import { accountingFx } from "./fx.ts";
 import { accountingLedger } from "./ledger.ts";
 import {
@@ -256,6 +258,8 @@ export interface AccountingDimension {
     readonly id: string;
     readonly code: string;
     readonly name: string;
+    /** The value this one sits under, when the dimension has a hierarchy. */
+    readonly parentId?: string;
     readonly archivedAt?: Temporal.Instant;
   }[];
   readonly createdAt: Temporal.Instant;
@@ -376,7 +380,7 @@ export interface AccountingReportOptions {
   readonly since?: Temporal.PlainDate;
   readonly until?: Temporal.PlainDate;
   /** Only lines whose dimensions contain these keys and values. */
-  readonly dimensions?: Readonly<Record<string, string>>;
+  readonly dimensions?: DimensionFilter;
 }
 
 export interface TrialBalanceRow {
@@ -466,7 +470,11 @@ export interface FiscalYearClose {
 }
 
 export interface Accounting<F extends object = Record<never, never>>
-  extends AccountingPostings, AccountingLedger, AccountingFx {
+  extends
+    AccountingPostings,
+    AccountingLedger,
+    AccountingFx,
+    AccountingDimensions {
   /**
    * Sets the functional currency and fiscal year start, and with the `generic`
    * chart adds its accounts, roles and journals. Needs `accounting.manage`.
@@ -496,7 +504,7 @@ export interface Accounting<F extends object = Record<never, never>>
   yearToDate(input: {
     organizationId: string;
     asOf?: Temporal.PlainDate | undefined;
-    dimensions?: Readonly<Record<string, string>> | undefined;
+    dimensions?: DimensionFilter | undefined;
   }): AsyncResult<{
     readonly since: Temporal.PlainDate;
     readonly until: Temporal.PlainDate;
@@ -654,7 +662,7 @@ export interface Accounting<F extends object = Record<never, never>>
   balanceSheet(
     input: { organizationId: string } & {
       readonly asOf?: Temporal.PlainDate;
-      readonly dimensions?: Readonly<Record<string, string>>;
+      readonly dimensions?: DimensionFilter;
     },
   ): AsyncResult<BalanceSheet>;
   generalLedger(
@@ -737,6 +745,7 @@ export function createAccounting<
         });
       }),
     ...accountingPostings(call),
+    ...accountingDimensions(call),
     ...accountingLedger(call),
     ...accountingFx(call, options.fxRates),
     setup: ({ organizationId, input = {} }) =>

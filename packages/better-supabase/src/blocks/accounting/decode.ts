@@ -230,6 +230,7 @@ export function dimensionOf(value: unknown, fn: string): AccountingDimension {
       id: textOf(item["id"]),
       code: textOf(item["code"]),
       name: textOf(item["name"]),
+      ...optional("parentId", optionalText(item["parentId"])),
       ...optional("archivedAt", optionalInstant(item["archivedAt"])),
     })),
     createdAt: requiredInstant(row["createdAt"], "createdAt"),

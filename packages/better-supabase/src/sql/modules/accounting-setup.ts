@@ -48,7 +48,7 @@ export function accountingJson(ctx: BlockSqlContext): AccountingJson {
     period: (row) =>
       `jsonb_build_object('id', ${row}.${p("id")}, 'organizationId', ${row}.${p("tenant")}, 'fiscalYear', ${row}.${p("fiscalYear")}, 'number', ${row}.${p("number")}, 'startsOn', ${row}.${p("startsOn")}, 'endsOn', ${row}.${p("endsOn")}, 'status', ${row}.${p("status")}, 'closedAt', ${row}.${p("closedAt")}, 'closedBy', ${row}.${p("closedBy")}, 'lockedAt', ${row}.${p("lockedAt")}, 'lockedBy', ${row}.${p("lockedBy")})`,
     dimension: (row) =>
-      `jsonb_build_object('id', ${row}.${d("id")}, 'organizationId', ${row}.${d("tenant")}, 'key', ${row}.${d("key")}, 'name', ${row}.${d("name")}, 'values', coalesce((select jsonb_agg(jsonb_build_object('id', dv.${v("id")}, 'code', dv.${v("code")}, 'name', dv.${v("name")}, 'archivedAt', dv.${v("archivedAt")}) order by dv.${v("code")}) from ${ctx.table("dimensionValues")} dv where dv.${v("dimension")} = ${row}.${d("id")}), '[]'::jsonb), 'createdAt', ${row}.${d("createdAt")})`,
+      `jsonb_build_object('id', ${row}.${d("id")}, 'organizationId', ${row}.${d("tenant")}, 'key', ${row}.${d("key")}, 'name', ${row}.${d("name")}, 'values', coalesce((select jsonb_agg(jsonb_build_object('id', dv.${v("id")}, 'code', dv.${v("code")}, 'name', dv.${v("name")}${ctx.has("dimensionValues", "parent") ? `, 'parentId', dv.${v("parent")}` : ""}, 'archivedAt', dv.${v("archivedAt")}) order by dv.${v("code")}) from ${ctx.table("dimensionValues")} dv where dv.${v("dimension")} = ${row}.${d("id")}), '[]'::jsonb), 'createdAt', ${row}.${d("createdAt")})`,
   };
 }
 
