@@ -1,7 +1,0 @@
----
-"better-supabase": minor
----
-
-`sla` policies take `criteria` (a filter tree over the record type's rule fields, as `automations` rules do), `targets` (minutes per priority) and `calendarId` for a holiday calendar. New methods `saveCalendar`, `calendars` and `removeCalendar` manage calendars of `{ on, name }` dates that business-hours clocks skip, and `dueAt` takes `holidays`: a ticket opened Friday 16:00 with a four-hour target is due Monday 12:00, or Tuesday 12:00 when Monday is a holiday. A record takes the first matching policy (exact priority, then criteria, then the catch-all); the unique index now covers only policies without criteria. Clocks carry `failed`, which stays true after a breach and after a clock met late, and a late met clock records `sla.breached` once. `sla_due_at` takes a fourth `holidays date[]` argument.
-
-`assignment` queues take the strategies `load` (the member with the fewest open items, counted from the tasks block or from `blocks.assignment.on.<type>`) and `field` (the user a record field names), plus `hours`, `dailyCap` and `weeklyCap`. `assign` skips members on approved `leave` today (read when the leave block is installed, not required), outside the hours or at a cap, and passes the record to the next queue when none is available. Run `better-supabase upgrade` and generate a migration: the queue strategy check changes and the queue and clock tables gain columns.
