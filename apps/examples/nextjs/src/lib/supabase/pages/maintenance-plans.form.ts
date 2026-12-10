@@ -6,7 +6,7 @@ export const maintenancePlansCreateForm = defineEntityForm({
   entity: "maintenance.maintenance_plan",
   fields: [
     { name: "title", label: "Title", kind: "text", optional: false, nullable: false, minLength: 1, maxLength: 200 },
-    { name: "kind", label: "Kind", kind: "enum", optional: false, nullable: false, values: ["time", "meter", "rrule"] },
+    { name: "kind", label: "Kind", kind: "enum", optional: false, nullable: false, values: ["time", "meter", "rrule", "time_or_meter"] },
     { name: "everyDays", label: "Every days", kind: "number", optional: true, nullable: false, minimum: 1, description: "A time plan falls due this many days after the last one." },
     { name: "meterId", label: "Meter id", kind: "uuid", optional: true, nullable: false },
     { name: "everyValue", label: "Every value", kind: "text", optional: true, nullable: false, description: "A meter plan falls due this many units after the last one." },

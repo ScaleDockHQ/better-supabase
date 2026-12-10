@@ -16,11 +16,34 @@ import { triggerGrant, userGrant } from "../shared.ts";
 import { maintenanceSql } from "./maintenance-sql.ts";
 import {
   MAINTENANCE_CALIBRATION_RESULTS,
+  MAINTENANCE_PLAN_KINDS,
   MAINTENANCE_PRIORITIES,
 } from "./maintenance-values.ts";
 
 const list = (values: readonly string[]): string =>
   values.map((value) => `'${value}'`).join(", ");
+
+/**
+ * Whether an active plan with no open work order falls due by `at` on its date,
+ * or within `margin` units of its meter.
+ */
+function dueBy(
+  ctx: BlockSqlContext,
+  q: MaintenanceSql,
+  row: string,
+  at: string,
+  margin: string,
+): string {
+  const { m, p, meters } = q;
+
+  return `(${row}.${p("status")} = 'active'${ctx.has("plans", "archivedAt") ? ` and ${row}.${p("archivedAt")} is null` : ""} and ${row}.${p("workOrder")} is null and (
+      (${row}.${p("kind")} in ('time', 'rrule', 'time_or_meter') and ${row}.${p("nextDueAt")} <= ${at})
+      or (${row}.${p("kind")} in ('meter', 'time_or_meter') and exists (
+        select 1 from ${meters} z
+        where z.${m("id")} = ${row}.${p("meter")} and z.${m("reading")} + ${margin} >= coalesce(${row}.${p("lastDoneValue")}, 0) + ${row}.${p("everyValue")}
+      ))
+    ))`;
+}
 
 /** The plan json with its parts and whether it is due. */
 function planView(
@@ -31,13 +54,9 @@ function planView(
   const { m, s, p, meters, parts } = q;
 
   return `${q.planJson(row)} || jsonb_build_object(
-    'due', ${row}.${p("status")} = 'active'${ctx.has("plans", "archivedAt") ? ` and ${row}.${p("archivedAt")} is null` : ""} and ${row}.${p("workOrder")} is null and (
-      (${row}.${p("kind")} in ('time', 'rrule') and ${row}.${p("nextDueAt")} <= now())
-      or (${row}.${p("kind")} = 'meter' and exists (
-        select 1 from ${meters} z
-        where z.${m("id")} = ${row}.${p("meter")} and z.${m("reading")} >= coalesce(${row}.${p("lastDoneValue")}, 0) + ${row}.${p("everyValue")}
-      ))
-    ),
+    'due', ${dueBy(ctx, q, row, "now()", "0")},
+    'nextDueValue', case when ${row}.${p("kind")} in ('meter', 'time_or_meter') then (coalesce(${row}.${p("lastDoneValue")}, 0) + ${row}.${p("everyValue")})::text end,
+    'meterReading', (select z.${m("reading")}::text from ${meters} z where z.${m("id")} = ${row}.${p("meter")}),
     'parts', coalesce((
       select jsonb_agg(jsonb_build_object('id', y.${s("id")}, 'name', y.${s("name")}, 'quantity', y.${s("quantity")}::text, 'variantId', y.${s("variant")}) order by y.${s("name")}, y.${s("id")})
       from ${parts} y where y.${s("plan")} = ${row}.${p("id")}
@@ -102,10 +121,13 @@ function planFunctions(ctx: BlockSqlContext, q: MaintenanceSql): string {
   if v_kind = 'meter' and (v_meter is null or v_value is null or v_value <= 0 or v_days is not null) then
     ${q.invalid("a meter plan needs a meterId and an everyValue above 0")}
   end if;
+  if v_kind = 'time_or_meter' and (v_days is null or v_days < 1 or v_meter is null or v_value is null or v_value <= 0) then
+    ${q.invalid("a time_or_meter plan needs everyDays of at least 1, a meterId and an everyValue above 0")}
+  end if;
   if v_kind = 'rrule' and (v_rrule is null or v_dtstart is null or v_days is not null or v_meter is not null or v_value is not null) then
     ${q.invalid("a calendar plan needs an rrule and a dtstart, and no everyDays or meter")}
   end if;
-  if v_kind in ('time', 'meter') and (v_rrule is not null or v_dtstart is not null) then
+  if v_kind in ('time', 'meter', 'time_or_meter') and (v_rrule is not null or v_dtstart is not null) then
     ${q.invalid("only a plan of kind rrule takes an rrule and a dtstart")}
   end if;
   if v_kind = 'rrule' and (length(v_rrule) > 500 or v_rrule !~* '(^|[:;])FREQ=(DAILY|WEEKLY|MONTHLY|YEARLY)(;|$)') then
@@ -114,8 +136,8 @@ function planFunctions(ctx: BlockSqlContext, q: MaintenanceSql): string {
   if v_kind = 'rrule' and not exists (select 1 from pg_catalog.pg_timezone_names n where n.name = v_tz) then
     ${q.invalid("tz is an IANA time zone name")}
   end if;
-  if v_kind is null or v_kind not in ('time', 'meter', 'rrule') then
-    ${q.invalid("the kind is time, meter or rrule")}
+  if v_kind is null or v_kind not in (${list(MAINTENANCE_PLAN_KINDS)}) then
+    ${q.invalid("the kind is time, meter, rrule or time_or_meter")}
   end if;
   ${q.knownQualifications(tenant, "v_required")}
   if v_priority not in (${list(MAINTENANCE_PRIORITIES)}) then
@@ -188,6 +210,7 @@ begin
       v_rrule, v_dtstart, v_tz, v_required,
       case v_kind
         when 'time' then now() + v_days * interval '1 day'
+        when 'time_or_meter' then now() + v_days * interval '1 day'
         when 'rrule' then ${q.nextOccurrence("v_dtstart", "v_tz", "v_rrule", "now()")}
       end, auth.uid())
     returning * into v_row;${partsInsert(`v_row.${p("id")}`, `v_row.${p("tenant")}`, "create_maintenance_plan.input")}
@@ -263,6 +286,7 @@ begin
       ${p("rrule")} = v_rrule, ${p("dtstart")} = v_dtstart, ${p("tz")} = v_tz, ${p("requiredQualifications")} = v_required,
       ${p("nextDueAt")} = case v_kind
         when 'time' then coalesce(x.${p("lastDoneAt")}, x.${p("createdAt")}) + v_days * interval '1 day'
+        when 'time_or_meter' then coalesce(x.${p("lastDoneAt")}, x.${p("createdAt")}) + v_days * interval '1 day'
         when 'rrule' then case
           when update_maintenance_plan.changes ? 'rrule' or update_maintenance_plan.changes ? 'dtstart' or update_maintenance_plan.changes ? 'tz'
             then ${q.nextOccurrence("v_dtstart", "v_tz", "v_rrule", "now()")}
@@ -664,7 +688,8 @@ function dispatchFunctions(ctx: BlockSqlContext, q: MaintenanceSql): string {
       filterAny("status", `x.${p("status")}`),
       filterAny("kind", `x.${p("kind")}`),
       filterAny("assetId", `x.${p("asset")}`, "uuid"),
-      `(not ${filterFlag("due")} or (${planView(ctx, q, "x")} ->> 'due')::boolean)`,
+      `(not ${filterFlag("due")} or ${dueBy(ctx, q, "x", "now()", "0")})`,
+      `((${filterFirst("dueWithinDays")} is null and ${filterFirst("meterMargin")} is null) or ${dueBy(ctx, q, "x", `now() + coalesce(${filterFirst("dueWithinDays")}::integer, 0) * interval '1 day'`, `coalesce(${filterFirst("meterMargin")}::numeric, 0)`)})`,
       ...(ctx.has("plans", "archivedAt")
         ? [archivedListFilter("x", p("archivedAt"))]
         : []),
@@ -839,6 +864,7 @@ begin
     ${p("lastDoneValue")} = v_reading,
     ${p("nextDueAt")} = case x.${p("kind")}
       when 'time' then v_done + x.${p("everyDays")} * interval '1 day'
+      when 'time_or_meter' then v_done + x.${p("everyDays")} * interval '1 day'
       -- Done early counts for the occurrence it was due on; done late skips the missed ones.
       when 'rrule' then ${q.nextOccurrence(`x.${p("dtstart")}`, `x.${p("tz")}`, `x.${p("rrule")}`, `greatest(v_done, coalesce(x.${p("nextDueAt")}, v_done))`)}
     end,

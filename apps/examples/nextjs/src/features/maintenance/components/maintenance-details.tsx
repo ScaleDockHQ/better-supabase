@@ -92,15 +92,21 @@ export async function PlanDetail({ id, tab }: { id: string; tab: string }) {
       ? metersLoaded.data.find((row) => row.id === plan.meterId)
       : undefined;
 
+  const days = t("Every {days} days", { days: String(plan.everyDays ?? 0) });
+
+  const usage = t("Every {value} {unit}", {
+    value: trimmed(plan.everyValue),
+    unit: meter?.unit ?? "",
+  });
+
   const trigger =
     plan.kind === "time"
-      ? t("Every {days} days", { days: String(plan.everyDays ?? 0) })
+      ? days
       : plan.kind === "meter"
-        ? t("Every {value} {unit}", {
-            value: trimmed(plan.everyValue),
-            unit: meter?.unit ?? "",
-          })
-        : (plan.rrule ?? "–");
+        ? usage
+        : plan.kind === "time_or_meter"
+          ? `${days} / ${usage}`
+          : (plan.rrule ?? "–");
 
   return (
     <RecordDetailFrame

@@ -12,7 +12,10 @@ export const maintenancePlanInputSchema: EntitySchema<MaintenancePlanInput> =
     title: "MaintenancePlanInput",
     fields: {
       title: { kind: "string", minLength: 1, maxLength: 200 },
-      kind: { kind: "enum", values: ["time", "meter", "rrule"] },
+      kind: {
+        kind: "enum",
+        values: ["time", "meter", "rrule", "time_or_meter"],
+      },
       everyDays: {
         kind: "integer",
         optional: true,

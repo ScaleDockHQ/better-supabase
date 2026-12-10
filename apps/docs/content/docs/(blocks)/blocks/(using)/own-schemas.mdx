@@ -890,7 +890,8 @@ may be your own enum or domain.
   - `better_supabase.bin_slots`: `id`, `tenant_id`, `bin_id`, `walk_rank`, `capacity`, `updated_at`
   - `better_supabase.variant_sizes`: `id`, `tenant_id`, `variant_id`, `size`, `updated_at`
 - `warranty`
-  - `better_supabase.warranty_claims`: `id`, `tenant_id`, `title`, `supplier_id`, `manufacturer`, `asset_id`, `amount`, `currency`, `status`, `decision`, `decided_at`, `decided_by`, `created_by`, `created_at`, `updated_at`
+  - `better_supabase.warranty_claims`: `id`, `tenant_id`, `title`, `supplier_id`, `manufacturer`, `asset_id`, `amount`, `currency`, `status`, `decision`, `decided_at`, `decided_by`, `reference`, `source_type`, `source_id`, `approved_amount`, `received_amount`, `created_by`, `created_at`, `updated_at`
+  - `better_supabase.warranty_claim_lines`: `id`, `tenant_id`, `claim_id`, `position`, `kind`, `description`, `quantity`, `amount`, `serial`
 - `webhook-inbox`
   - `better_supabase.webhook_inbox`: `id`, `source`, `message_id`, `payload`, `status`, `attempts`, `available_at`, `locked_by`, `lock_expires_at`, `received_at`
 - `webhooks`

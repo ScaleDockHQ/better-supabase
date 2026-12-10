@@ -53,6 +53,38 @@ describe("assets module", () => {
     expect(linked).toContain("'bookingResources'");
   });
 
+  it("lets order, invoice and quote lines name an asset when those modules are installed", () => {
+    const alone = sqlOf(["assets"]);
+    expect(alone).not.toContain('"order_lines" add column');
+    expect(alone).toContain("'orderLines', '[]'::jsonb");
+
+    const linked = sqlOf(["orders", "invoices", "quotes", "assets"]);
+
+    for (const table of ["order_lines", "invoice_lines", "quote_lines"]) {
+      expect(linked).toContain(
+        `alter table "better_supabase"."${table}" add column asset_id uuid`,
+      );
+    }
+
+    expect(linked).toContain("when 'order_line' then");
+    expect(linked).toContain("when 'invoice_line' then");
+    expect(linked).toContain("when 'quote_line' then");
+  });
+
+  it("transfers ownership, fits parts and moves holders on a merge", () => {
+    const sql = sqlOf(["assets"], {
+      subjects: { company: { table: "app.companies", idType: "uuid" } },
+    });
+
+    expect(sql).toContain('"better_supabase"."transfer_asset"(asset_id uuid');
+    expect(sql).toContain('"better_supabase"."set_asset_parent"(asset_id uuid');
+    expect(sql).toContain("ASSETS_PARENT_CYCLE");
+    expect(sql).toContain("when 'app.companies' then array['company']");
+    expect(sql).toContain(
+      'update "better_supabase"."asset_assignments" x set "assignee_id" = v_keep',
+    );
+  });
+
   it("checks the location tree for cycles and other tenants", () => {
     const sql = sqlOf(["assets"]);
 

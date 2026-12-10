@@ -3,6 +3,8 @@ export {
   type Warranty,
   type WarrantyClaim,
   type WarrantyClaimInput,
+  type WarrantyClaimLine,
+  type WarrantyClaimLineInput,
   type WarrantyClaimListOptions,
   type WarrantyOptions,
 } from "./warranty.ts";
@@ -33,10 +35,12 @@ export { warrantyEvents } from "./events.ts";
 export type {
   WarrantyClaimDecidedEventData,
   WarrantyClaimEventData,
+  WarrantyClaimReceivedEventData,
   WarrantyEvents,
 } from "./events.ts";
 
 export type {
   WarrantyDecision,
+  WarrantyLineKind,
   WarrantyStatus,
 } from "../../sql/modules/warranty-values.ts";

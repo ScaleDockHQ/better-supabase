@@ -7,6 +7,7 @@ import type {
 } from "../context.ts";
 import type { BlockContributes } from "../contributions.ts";
 import type { BlockSqlDefinition } from "../module-types.ts";
+import type { WarrantyLineSql } from "./warranty-lines.ts";
 
 import { sqlIdent } from "../../core/template.ts";
 import {
@@ -25,6 +26,12 @@ import {
 } from "../shared.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 import { transitionTrigger } from "./state-machine.ts";
+import {
+  insertLines,
+  linesJson,
+  warrantyLineFunctions,
+  warrantyLinesTable,
+} from "./warranty-lines.ts";
 import { WARRANTY_STATUSES } from "./warranty-values.ts";
 
 const CLAIM = ["organizationId", "id", "title", "assetId", "status"] as const;
@@ -37,6 +44,10 @@ const EVENTS: BlockSqlEvents<WarrantyEvents> = {
     payload: [...CLAIM, "decision"],
   },
   "warranty_claim.closed": { subject: "warranty-claims", payload: CLAIM },
+  "warranty_claim.received": {
+    subject: "warranty-claims",
+    payload: [...CLAIM, "amount", "receivedAmount"],
+  },
 };
 
 const NAMES: BlockSqlNames = {
@@ -72,9 +83,30 @@ const NAMES: BlockSqlNames = {
         decision: "decision",
         decidedAt: "decided_at",
         decidedBy: "decided_by",
+        reference: "reference",
+        sourceType: "source_type",
+        sourceId: "source_id",
+        approvedAmount: "approved_amount",
+        receivedAmount: "received_amount",
         createdBy: "created_by",
         createdAt: "created_at",
         updatedAt: "updated_at",
+      },
+    },
+    lines: {
+      name: "warranty_claim_lines",
+      app: {},
+      lifecycle: { tenant: "tenant", export: true },
+      columns: {
+        id: "id",
+        tenant: "tenant_id",
+        claim: "claim_id",
+        position: "position",
+        kind: "kind",
+        description: "description",
+        quantity: "quantity",
+        amount: "amount",
+        serial: "serial",
       },
     },
   },
@@ -88,19 +120,7 @@ const UUID =
 
 const STATUSES = quoted(WARRANTY_STATUSES);
 
-interface WarrantySql {
-  readonly claims: string;
-  readonly c: (column: string) => string;
-  readonly read: string;
-  readonly write: string;
-  readonly decide: string;
-  readonly allowed: (tenant: string, permission: string) => string;
-  readonly invalid: (message: string) => string;
-  readonly forbidden: (message: string) => string;
-  readonly missing: string;
-  readonly transition: string;
-  readonly claim: (row: string) => string;
-}
+type WarrantySql = WarrantyLineSql;
 
 function warrantySql(ctx: BlockSqlContext): WarrantySql {
   const c = (column: string): string => ctx.col("claims", column);
@@ -108,9 +128,14 @@ function warrantySql(ctx: BlockSqlContext): WarrantySql {
   const write = ctx.permission("write", OPERATIONS["warranty.write"]);
   const decide = ctx.permission("decide", OPERATIONS["warranty.decide"]);
 
+  const l = (column: string): string => ctx.col("lines", column);
+  const lines = ctx.table("lines");
+
   return {
     claims: ctx.table("claims"),
+    lines,
     c,
+    l,
     read,
     write,
     decide,
@@ -145,7 +170,13 @@ function warrantySql(ctx: BlockSqlContext): WarrantySql {
     'status', ${row}.${c("status")},
     'decision', ${row}.${c("decision")},
     'decidedAt', ${row}.${c("decidedAt")},
-    'decidedBy', ${row}.${c("decidedBy")})`,
+    'decidedBy', ${row}.${c("decidedBy")},
+    'reference', ${row}.${c("reference")},
+    'sourceType', ${row}.${c("sourceType")},
+    'sourceId', ${row}.${c("sourceId")},
+    'approvedAmount', ${row}.${c("approvedAmount")}::text,
+    'receivedAmount', ${row}.${c("receivedAmount")}::text,
+    'lines', ${linesJson({ lines, l }, `${row}.${c("id")}`)})`,
   };
 }
 
@@ -182,17 +213,29 @@ create table if not exists ${claims} (
   ${c("decision")} text,
   ${c("decidedAt")} timestamptz,
   ${c("decidedBy")} uuid,
+  -- The supplier's return or RMA number.
+  ${c("reference")} text check (${c("reference")} is null or char_length(${c("reference")}) between 1 and 120),
+  -- The record the claim came from, such as the work order that replaced the part.
+  ${c("sourceType")} text check (${c("sourceType")} is null or ${c("sourceType")} ~ '^[a-z][a-z0-9_]{0,62}$'),
+  ${c("sourceId")} text,
+  -- What the supplier agreed to pay, at most amount, and what it paid so far.
+  ${c("approvedAmount")} bigint check (${c("approvedAmount")} is null or ${c("approvedAmount")} between 0 and ${c("amount")}),
+  ${c("receivedAmount")} bigint not null default 0 check (${c("receivedAmount")} >= 0),
   ${c("createdBy")} uuid,
   ${c("createdAt")} timestamptz not null default now(),
   ${c("updatedAt")} timestamptz not null default now(),
   -- A claim names the supplier, the manufacturer, or both.
   check (${c("supplier")} is not null or nullif(btrim(${c("manufacturer")}), '') is not null),
+  check ((${c("sourceType")} is null) = (${c("sourceId")} is null)),
+  check (${c("receivedAmount")} <= coalesce(${c("approvedAmount")}, 0)),
   unique (${c("tenant")}, ${c("id")})
 );
 create index if not exists ${index("asset_idx")} on ${claims} (${c("tenant")}, ${c("asset")});
 create index if not exists ${index("status_idx")} on ${claims} (${c("tenant")}, ${c("status")});
+create index if not exists ${index("source_idx")} on ${claims} (${c("tenant")}, ${c("sourceType")}, ${c("sourceId")}) where ${c("sourceId")} is not null;
 ${lockTable(claims, { read: true })}
-${readPolicy}`;
+${readPolicy}
+${warrantyLinesTable(ctx, q)}`;
 }
 
 function functions(ctx: BlockSqlContext): string {
@@ -210,7 +253,8 @@ function functions(ctx: BlockSqlContext): string {
       `x.${c("tenant")} = list_warranty_claims.tenant`,
       filterAny("status", `x.${c("status")}`),
       filterAny("assetId", `x.${c("asset")}`, "uuid"),
-      `(v_search is null or x.${c("title")} ilike v_search)`,
+      filterAny("sourceId", `x.${c("sourceId")}`),
+      `(v_search is null or x.${c("title")} ilike v_search or x.${c("reference")} ilike v_search)`,
     ],
     keys: [
       { expr: `x.${c("createdAt")}`, dir: "desc", type: "timestamptz" },
@@ -249,6 +293,10 @@ declare
   v_manufacturer text;
   v_amount text;
   v_currency text;
+  v_reference text;
+  v_source_type text;
+  v_source_id text;
+  v_lines jsonb;
 begin
   if not ${q.allowed("create_warranty_claim.tenant", q.write)} then
     ${q.forbidden("not allowed to write warranty claims")}
@@ -262,6 +310,13 @@ begin
   v_manufacturer := nullif(btrim(create_warranty_claim.input ->> 'manufacturer'), '');
   v_amount := create_warranty_claim.input ->> 'amount';
   v_currency := upper(btrim(create_warranty_claim.input ->> 'currency'));
+  v_reference := nullif(btrim(create_warranty_claim.input ->> 'reference'), '');
+  v_source_type := nullif(create_warranty_claim.input #>> '{source,type}', '');
+  v_source_id := nullif(create_warranty_claim.input #>> '{source,id}', '');
+  v_lines := create_warranty_claim.input -> 'lines';
+  if v_amount is null and v_lines is not null then
+    v_amount := '0';
+  end if;
   if v_title is null or char_length(v_title) not between 1 and 200 then
     ${q.invalid("title must be 1 to 200 characters")}
   end if;
@@ -280,13 +335,25 @@ begin
   if v_currency is null or v_currency !~ '^[A-Z]{3}$' then
     ${q.invalid("currency is an ISO 4217 code")}
   end if;
+  if (v_source_type is null) <> (v_source_id is null) or v_source_type !~ '^[a-z][a-z0-9_]{0,62}$' then
+    ${q.invalid("source is { type, id } with a lowercase type")}
+  end if;
+  if char_length(v_reference) > 120 then
+    ${q.invalid("reference is at most 120 characters")}
+  end if;
   insert into ${claims} (
     ${c("tenant")}, ${c("title")}, ${c("supplier")}, ${c("manufacturer")}, ${c("asset")},
-    ${c("amount")}, ${c("currency")}, ${c("createdBy")}
+    ${c("amount")}, ${c("currency")}, ${c("reference")}, ${c("sourceType")}, ${c("sourceId")}, ${c("createdBy")}
   ) values (
     create_warranty_claim.tenant, v_title, v_supplier::uuid, v_manufacturer, v_asset::uuid,
-    v_amount::bigint, v_currency, auth.uid()
+    v_amount::bigint, v_currency, v_reference, v_source_type, v_source_id, auth.uid()
   ) returning * into v_row;
+  if v_lines is not null then
+    ${insertLines(q, `v_row.${c("id")}`, `v_row.${c("tenant")}`, "v_lines")}
+    update ${claims} x set ${c("amount")} = coalesce((select sum(l.${q.l("amount")}) from ${q.lines} l where l.${q.l("claim")} = v_row.${c("id")}), 0)
+    where x.${c("id")} = v_row.${c("id")}
+    returning * into v_row;
+  end if;
   ${ctx.record({
     type: "warranty_claim.created",
     payload: `jsonb_build_object('organizationId', v_row.${c("tenant")}, 'id', v_row.${c("id")}, 'title', v_row.${c("title")}, 'assetId', v_row.${c("asset")}, 'status', v_row.${c("status")})`,
@@ -338,7 +405,7 @@ ${userGrant(`${fn("submit_warranty_claim")}(uuid)`)}
 -- submitted -> approved or denied, then either -> closed.
 -- Approving or denying stores the decision. Needs warranty.decide.
 -- The state machine allows the same edges when it is installed.
-create or replace function ${fn("decide_warranty_claim")}(claim_id uuid, next_status text, decision text)
+create or replace function ${fn("decide_warranty_claim")}(claim_id uuid, next_status text, decision text, approved_amount bigint default null)
 returns jsonb
 language plpgsql
 security definer
@@ -365,11 +432,22 @@ begin
   if decide_warranty_claim.next_status in ('approved', 'denied') and v_decision is null then
     ${q.invalid("a decision says why the claim was approved or denied")}
   end if;
+  if decide_warranty_claim.approved_amount is not null and (
+    decide_warranty_claim.next_status <> 'approved'
+    or decide_warranty_claim.approved_amount not between 0 and v_row.${c("amount")}
+  ) then
+    ${q.invalid("an approved amount comes with approved and is at most the claimed amount")}
+  end if;
   update ${claims} x set
     ${c("status")} = decide_warranty_claim.next_status,
     ${c("decision")} = case when decide_warranty_claim.next_status in ('approved', 'denied') then v_decision else x.${c("decision")} end,
     ${c("decidedAt")} = case when decide_warranty_claim.next_status in ('approved', 'denied') then now() else x.${c("decidedAt")} end,
     ${c("decidedBy")} = case when decide_warranty_claim.next_status in ('approved', 'denied') then auth.uid() else x.${c("decidedBy")} end,
+    ${c("approvedAmount")} = case decide_warranty_claim.next_status
+      when 'approved' then coalesce(decide_warranty_claim.approved_amount, x.${c("amount")})
+      when 'denied' then 0
+      else x.${c("approvedAmount")}
+    end,
     ${c("updatedAt")} = now()
   where x.${c("id")} = v_row.${c("id")}
   returning * into v_row;
@@ -393,7 +471,8 @@ begin
   return ${q.claim("v_row")};
 end;
 $$;
-${userGrant(`${fn("decide_warranty_claim")}(uuid, text, text)`)}
+${userGrant(`${fn("decide_warranty_claim")}(uuid, text, text, bigint)`)}
+${warrantyLineFunctions(ctx, q)}
 
 -- A claim by id. Needs warranty.read.
 create or replace function ${fn("get_warranty_claim")}(claim_id uuid)
@@ -502,7 +581,17 @@ function contract(): readonly BlockSqlContractFunction[] {
     { name: "get_warranty_claim", args: ["uuid"], returns: "jsonb" },
     {
       name: "decide_warranty_claim",
-      args: ["uuid", "text", "text"],
+      args: ["uuid", "text", "text", "bigint"],
+      returns: "jsonb",
+    },
+    {
+      name: "set_warranty_claim_lines",
+      args: ["uuid", "jsonb"],
+      returns: "jsonb",
+    },
+    {
+      name: "record_warranty_claim_receipt",
+      args: ["uuid", "bigint"],
       returns: "jsonb",
     },
     { name: "list_warranty_claims", args: ["{id}", "jsonb"], returns: "jsonb" },
@@ -532,7 +621,7 @@ export const WARRANTY: BlockSqlDefinition = {
   scopes: ["tenant"],
   title: "Warranty",
   description:
-    "Warranty claims for an asset: the supplier or manufacturer, the covered amount, a status, a decision and attachments on the claim.",
+    "Warranty claims for an asset: the supplier or manufacturer, part and labour lines with serials, the covered and approved amounts, receipts, a status, a decision and attachments on the claim.",
   requires: [
     "memberships",
     "permissions",

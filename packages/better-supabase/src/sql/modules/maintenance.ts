@@ -236,7 +236,8 @@ create table if not exists ${plans} (
   ${p("kind")} text not null check (${p("kind")} in (${list(MAINTENANCE_PLAN_KINDS)})),
   -- A time plan falls due every_days after it was last done.
   ${p("everyDays")} integer check (${p("everyDays")} is null or ${p("everyDays")} > 0),
-  -- A meter plan falls due every_value units of the meter after it was last done.
+  -- A meter plan falls due every_value units of the meter after it was last
+  -- done. A time_or_meter plan has both and falls due at whichever comes first.
   ${p("meter")} uuid,
   ${p("everyValue")} numeric check (${p("everyValue")} is null or ${p("everyValue")} > 0),
   ${p("priority")} text not null default 'normal' check (${p("priority")} in (${list(MAINTENANCE_PRIORITIES)})),
@@ -262,6 +263,7 @@ create table if not exists ${plans} (
   check (
     (${p("kind")} = 'time' and ${p("everyDays")} is not null and ${p("meter")} is null and ${p("everyValue")} is null and ${p("rrule")} is null)
     or (${p("kind")} = 'meter' and ${p("everyDays")} is null and ${p("meter")} is not null and ${p("everyValue")} is not null and ${p("rrule")} is null)
+    or (${p("kind")} = 'time_or_meter' and ${p("everyDays")} is not null and ${p("meter")} is not null and ${p("everyValue")} is not null and ${p("rrule")} is null)
     or (${p("kind")} = 'rrule' and ${p("everyDays")} is null and ${p("meter")} is null and ${p("everyValue")} is null and ${p("rrule")} is not null and ${p("dtstart")} is not null)
   )
 );${appKey("plans", "tenant_id", `${p("tenant")}, ${p("id")}`)}
