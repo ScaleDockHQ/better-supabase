@@ -7340,6 +7340,18 @@
               "autoEmbed": {
                 "type": "boolean",
                 "default": false
+              },
+              "priorityOrder": {
+                "type": "string",
+                "default": "desc"
+              },
+              "chunkIds": {
+                "type": "string",
+                "default": "key"
+              },
+              "driveNodes": {
+                "type": "boolean",
+                "default": false
               }
             }
           }

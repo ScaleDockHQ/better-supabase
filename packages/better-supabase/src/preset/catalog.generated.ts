@@ -1451,6 +1451,7 @@ export const PRESET_CATALOG: PresetCatalog = {
       "integrates": [
         "ai-chat",
         "ai-files",
+        "drive",
         "queue",
         "subjects",
         "teams"
@@ -1491,7 +1492,8 @@ export const PRESET_CATALOG: PresetCatalog = {
               "subjectType": "subject_type",
               "subjectId": "subject_id",
               "createdAt": "created_at",
-              "updatedAt": "updated_at"
+              "updatedAt": "updated_at",
+              "driveNode": "drive_node_id"
             }
           }
         },

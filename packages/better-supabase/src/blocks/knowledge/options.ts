@@ -11,6 +11,27 @@ export type KnowledgeSqlOptions = {
   readonly ingestQueue?: string;
   /** Sends pending chunks to an embedding worker with pg_net (ADR 0229). */
   readonly autoEmbed?: boolean;
+  /**
+   * The order collections rank in: `"desc"` (the default) puts a higher
+   * priority first, `"asc"` a lower one, for a priority where 1 comes before 100.
+   * Search, `list_knowledge_collections` and the collections page follow it,
+   * and a document without a collection ranks last either way.
+   */
+  readonly priorityDirection?: "asc" | "desc";
+  /**
+   * `"uuid"` gives each chunk a uuid in the chunks table's `id` column, which
+   * search returns as `chunk_id`. The block adds the column to its own table;
+   * over yours, map `columns.chunks.id`. Default `"key"`: the document id and
+   * idx joined by `#`.
+   */
+  readonly chunkIds?: "key" | "uuid";
+  /**
+   * `true` lets a document name the drive node it was made from, in the
+   * `driveNode` column (`drive_node_id`): `create_knowledge_document` takes
+   * `drive_node_id` and, with the drive block, checks the node is the tenant's.
+   * Default `false`.
+   */
+  readonly driveNodes?: boolean;
 };
 
 export const knowledgeSqlOptions: BlockOptionsSchema<KnowledgeSqlOptions> =
@@ -21,4 +42,7 @@ export const knowledgeSqlOptions: BlockOptionsSchema<KnowledgeSqlOptions> =
     embedQueue: option.string({ default: "knowledge_embed" }),
     ingestQueue: option.string({ default: "knowledge_ingest" }),
     autoEmbed: option.boolean({ default: false }),
+    priorityDirection: option.string<"asc" | "desc">({ default: "desc" }),
+    chunkIds: option.string<"key" | "uuid">({ default: "key" }),
+    driveNodes: option.boolean({ default: false }),
   });

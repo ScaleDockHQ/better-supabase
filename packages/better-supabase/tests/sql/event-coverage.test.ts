@@ -37,6 +37,8 @@ const NOT_LITERAL = [
   "access-requests: access_request.emergency_reviewed",
   "catalog: product_variant.archived",
   "catalog: product_variant.restored",
+  // Recorded only with blocks.inventory.options.closedStatus.
+  "inventory: purchase_order.closed",
   "drive: drive.download_blocked_changed",
   "drive: drive.created",
   "drive: drive.renamed",
