@@ -112,7 +112,8 @@ $$;
 
 -- Runs as this user with the claims your custom access token hook issues, as a
 -- real sign-in does. The hook defaults to auth.hook.custom_access_token of
--- config.toml at the time of gen; pass another as 'public.my_hook'.
+-- the Supabase config (config.toml, config.json or config.jsonc) at the time of
+-- gen; pass another as 'public.my_hook'.
 create or replace function tests.authenticate_as_issued(user_id uuid, hook text default ${layout.customAccessTokenHook === undefined ? "null" : sqlString(layout.customAccessTokenHook)})
 returns void
 language plpgsql
@@ -123,7 +124,7 @@ declare
   base_claims jsonb;
 begin
   if hook is null then
-    raise exception 'tests.authenticate_as_issued: set auth.hook.custom_access_token in config.toml, or pass the hook';
+    raise exception 'tests.authenticate_as_issued: set auth.hook.custom_access_token in the Supabase config, or pass the hook';
   end if;
   select jsonb_build_object('sub', u.id, 'role', 'authenticated', 'email', u.email, 'aud', 'authenticated', 'app_metadata', u.raw_app_meta_data, 'user_metadata', u.raw_user_meta_data)
     into base_claims from auth.users u where u.id = authenticate_as_issued.user_id;

@@ -156,8 +156,8 @@ The export changes nothing in the repo; never point it at `supabase/schemas`.
 
 ## The stack engine
 
-The fixture runs on the Supabase CLI's stack engine (`[experimental] stack =
-true` in `config.toml`, ADR 0032). `pnpm supabase:start` creates the stack on
+The fixture runs on the Supabase CLI's stack engine (`experimental.stack:
+true` in `supabase/config.jsonc`, ADR 0032). `pnpm supabase:start` creates the stack on
 the native runtime, without Docker. The runtime is fixed when a stack is
 created, and a plain `supabase start` picks Docker when it is running.
 
@@ -195,3 +195,12 @@ created, and a plain `supabase start` picks Docker when it is running.
 The integration suite creates functions and tables in the local database (for
 example `better_supabase.tenant_entitlements`). Run `pnpm supabase:reset`
 before `supabase db lint` or a schema export.
+
+## Supabase CLI 3 and agents
+
+After editing `supabase/config.jsonc`, run `pnpm exec supabase config validate
+--output-format json` and fix every error. CLI 3 runs `db`, `migration`,
+`inspect` and `gen types` against the local stack unless you pass `--remote`.
+Never pass `--remote` to a command that changes data, or `--yes` to any
+command, without the user's approval for that run. Read hosted state with
+`supabase logs --remote` and `supabase db query --remote --read-only`.

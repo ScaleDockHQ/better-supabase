@@ -1,5 +1,5 @@
 -- Large-tenant seed. A normal `supabase db reset` does not run this file:
--- config.toml lists only seed.sql. After a reset, load it once:
+-- config.jsonc lists only seed.sql. After a reset, load it once:
 --
 --   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/seed.scale.sql
 --
