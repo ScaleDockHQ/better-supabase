@@ -160,6 +160,8 @@ export const BLOCK_COVERAGE: Readonly<Record<string, CoverageEntry>> = {
   passes: at("/shop/passes"),
   "billable-time": at("/finance/billable-time"),
   leases: at("/property/leases"),
+  rentals: { planned: "Rental desk: rates, a calendar, check-out and check-in under /property/rentals." },
+  financing: { planned: "Finance desk: quote, agreement schedule and payoff under /finance/financing." },
   expenses: at("/finance/expenses"),
   donations: at("/shop/donations"),
   dispatch: declared("dispatch"),

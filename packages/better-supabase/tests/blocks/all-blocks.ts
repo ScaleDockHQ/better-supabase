@@ -72,6 +72,7 @@ import type { fieldEncryptionBlock } from "../../src/blocks/field-encryption/man
 import type { fieldHistoryBlock } from "../../src/blocks/field-history/manifest.ts";
 import type { filespaceBlock } from "../../src/blocks/filespace/manifest.ts";
 import type { financeBlock } from "../../src/blocks/finance/manifest.ts";
+import type { financingBlock } from "../../src/blocks/financing/manifest.ts";
 import type { flagsBlock } from "../../src/blocks/flags/manifest.ts";
 import type { forecastsBlock } from "../../src/blocks/forecasts/manifest.ts";
 import type { formsBlock } from "../../src/blocks/forms/manifest.ts";
@@ -149,6 +150,7 @@ import type { recruitingBlock } from "../../src/blocks/recruiting/manifest.ts";
 import type { referralsBlock } from "../../src/blocks/referrals/manifest.ts";
 import type { relationsBlock } from "../../src/blocks/relations/manifest.ts";
 import type { remindersBlock } from "../../src/blocks/reminders/manifest.ts";
+import type { rentalsBlock } from "../../src/blocks/rentals/manifest.ts";
 import type { reservedSlugsBlock } from "../../src/blocks/reserved-slugs/manifest.ts";
 import type { reviewsBlock } from "../../src/blocks/reviews/manifest.ts";
 import type { rfqsBlock } from "../../src/blocks/rfqs/manifest.ts";
@@ -272,6 +274,8 @@ export type AllBlocks = {
   readonly passes: typeof passesBlock;
   readonly "billable-time": typeof billableTimeBlock;
   readonly leases: typeof leasesBlock;
+  readonly financing: typeof financingBlock;
+  readonly rentals: typeof rentalsBlock;
   readonly expenses: typeof expensesBlock;
   readonly donations: typeof donationsBlock;
   readonly dispatch: typeof dispatchBlock;

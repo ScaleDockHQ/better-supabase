@@ -403,6 +403,9 @@ may be your own enum or domain.
   - `better_supabase.expenses`: `id`, `tenant_id`, `spent_on`, `amount`, `currency`, `submitted_at`, `reimbursed_at`, `created_at`, `updated_at`; typed: `status`
 - `field-history`
   - `better_supabase.field_changes`: `id`, `tenant_id`, `subject_type`, `subject_id`, `field`, `old_value`, `new_value`
+- `financing`
+  - `better_supabase.financing_agreements`: `id`, `tenant_id`, `asset_id`, `party_type`, `party_id`, `title`, `kind`, `status`, `currency`, `price`, `down_payment`, `fees`, `principal`, `annual_rate_bps`, `term_months`, `balloon`, `payment`, `starts_on`, `first_due_on`, `usage_allowance`, `usage_unit`, `excess_price`, `start_meter`, `end_meter`, `activated_at`, `ended_on`, `end_reason`, `metadata`, `created_by`, `created_at`, `updated_at`
+  - `better_supabase.financing_installments`: `id`, `tenant_id`, `agreement_id`, `sequence`, `kind`, `due_on`, `amount`, `principal`, `interest`, `balance_after`, `status`, `transaction_id`, `posted_at`
 - `flags`
   - `better_supabase.flags`: `key`, `type`, `variants`, `default_variant`, `enabled`, `rules`; typed: `type`
   - `better_supabase.flag_revisions`: `id`, `flag_key`, `revision`, `definition`, `message`, `changed_by`, `changed_at`
@@ -734,6 +737,10 @@ may be your own enum or domain.
   - `better_supabase.recurrence_rules`: `id`, `tenant_id`, `subject_type`, `subject_id`, `dtstart`, `tzid`
   - `better_supabase.reminders`: `id`, `tenant_id`, `subject_type`, `subject_id`, `user_id`, `method`, `offset_minutes`
   - `better_supabase.reminder_deliveries`: `id`, `reminder_id`, `occurrence_at`, `sent_at`
+- `rentals`
+  - `better_supabase.rental_rates`: `id`, `tenant_id`, `asset_id`, `asset_kind`, `name`, `unit`, `price`, `currency`, `min_units`, `season_from`, `season_to`, `included_usage`, `usage_unit`, `overage_price`, `late_price`, `grace_minutes`, `fuel_price`, `deposit`, `turnover_minutes`, `active`, `created_at`, `updated_at`
+  - `better_supabase.rentals`: `id`, `tenant_id`, `asset_id`, `kind`, `party_type`, `party_id`, `title`, `status`, `starts_at`, `ends_at`, `turnover_minutes`, `blocked_until`, `rate_id`, `unit`, `units`, `unit_price`, `currency`, `included_usage`, `usage_unit`, `overage_price`, `late_price`, `grace_minutes`, `fuel_price`, `deposit`, `checked_out_at`, `out_meter`, `out_fuel`, `out_notes`, `returned_at`, `in_meter`, `in_fuel`, `in_notes`, `closed_at`, `cancelled_at`, `cancel_reason`, `metadata`, `created_by`, `created_at`, `updated_at`
+  - `better_supabase.rental_lines`: `id`, `tenant_id`, `rental_id`, `kind`, `description`, `quantity`, `unit_price`, `amount`, `currency`, `transaction_id`, `created_by`, `created_at`
 - `reserved-slugs`
   - `better_supabase.reserved_slugs`: `slug`
 - `reviews`

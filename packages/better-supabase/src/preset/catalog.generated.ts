@@ -12897,6 +12897,209 @@ export const PRESET_CATALOG: PresetCatalog = {
         },
         "keys": {}
       }
+    },
+    {
+      "name": "rentals",
+      "title": "Rentals",
+      "category": "commerce",
+      "requires": [
+        "memberships",
+        "permissions",
+        "subjects",
+        "assets",
+        "ledger"
+      ],
+      "integrates": [
+        "outbox",
+        "audit"
+      ],
+      "manifest": "rentals",
+      "scopes": [
+        "tenant"
+      ],
+      "entities": {
+        "specs": {
+          "rental": {
+            "table": "rentals",
+            "singular": "rental",
+            "primary": true,
+            "subject": {
+              "title": "title",
+              "permissions": {
+                "read": "read",
+                "write": "manage"
+              },
+              "search": {
+                "title": "title",
+                "body": []
+              }
+            }
+          },
+          "rental_rate": {
+            "table": "rates",
+            "singular": "rental_rate"
+          }
+        },
+        "tables": {
+          "rentals": {
+            "name": "rentals",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "asset": "asset_id",
+              "kind": "kind",
+              "partyType": "party_type",
+              "partyId": "party_id",
+              "title": "title",
+              "status": "status",
+              "startsAt": "starts_at",
+              "endsAt": "ends_at",
+              "turnoverMinutes": "turnover_minutes",
+              "blockedUntil": "blocked_until",
+              "rate": "rate_id",
+              "unit": "unit",
+              "units": "units",
+              "unitPrice": "unit_price",
+              "currency": "currency",
+              "includedUsage": "included_usage",
+              "usageUnit": "usage_unit",
+              "overagePrice": "overage_price",
+              "latePrice": "late_price",
+              "graceMinutes": "grace_minutes",
+              "fuelPrice": "fuel_price",
+              "deposit": "deposit",
+              "checkedOutAt": "checked_out_at",
+              "outMeter": "out_meter",
+              "outFuel": "out_fuel",
+              "outNotes": "out_notes",
+              "returnedAt": "returned_at",
+              "inMeter": "in_meter",
+              "inFuel": "in_fuel",
+              "inNotes": "in_notes",
+              "closedAt": "closed_at",
+              "cancelledAt": "cancelled_at",
+              "cancelReason": "cancel_reason",
+              "metadata": "metadata",
+              "createdBy": "created_by",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          },
+          "rates": {
+            "name": "rental_rates",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "asset": "asset_id",
+              "assetKind": "asset_kind",
+              "name": "name",
+              "unit": "unit",
+              "price": "price",
+              "currency": "currency",
+              "minUnits": "min_units",
+              "seasonFrom": "season_from",
+              "seasonTo": "season_to",
+              "includedUsage": "included_usage",
+              "usageUnit": "usage_unit",
+              "overagePrice": "overage_price",
+              "latePrice": "late_price",
+              "graceMinutes": "grace_minutes",
+              "fuelPrice": "fuel_price",
+              "deposit": "deposit",
+              "turnoverMinutes": "turnover_minutes",
+              "active": "active",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          }
+        },
+        "keys": {
+          "read": "rentals.read",
+          "manage": "rentals.manage"
+        }
+      }
+    },
+    {
+      "name": "financing",
+      "title": "Financing",
+      "category": "commerce",
+      "requires": [
+        "memberships",
+        "permissions",
+        "subjects",
+        "assets",
+        "ledger"
+      ],
+      "integrates": [
+        "outbox",
+        "audit"
+      ],
+      "manifest": "financing",
+      "scopes": [
+        "tenant"
+      ],
+      "entities": {
+        "specs": {
+          "financing_agreement": {
+            "table": "agreements",
+            "singular": "financing_agreement",
+            "primary": true,
+            "subject": {
+              "title": "title",
+              "permissions": {
+                "read": "read",
+                "write": "manage"
+              },
+              "search": {
+                "title": "title",
+                "body": []
+              }
+            }
+          }
+        },
+        "tables": {
+          "agreements": {
+            "name": "financing_agreements",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "asset": "asset_id",
+              "partyType": "party_type",
+              "partyId": "party_id",
+              "title": "title",
+              "kind": "kind",
+              "status": "status",
+              "currency": "currency",
+              "price": "price",
+              "downPayment": "down_payment",
+              "fees": "fees",
+              "principal": "principal",
+              "annualRateBps": "annual_rate_bps",
+              "termMonths": "term_months",
+              "balloon": "balloon",
+              "payment": "payment",
+              "startsOn": "starts_on",
+              "firstDueOn": "first_due_on",
+              "usageAllowance": "usage_allowance",
+              "usageUnit": "usage_unit",
+              "excessPrice": "excess_price",
+              "startMeter": "start_meter",
+              "endMeter": "end_meter",
+              "activatedAt": "activated_at",
+              "endedOn": "ended_on",
+              "endReason": "end_reason",
+              "metadata": "metadata",
+              "createdBy": "created_by",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          }
+        },
+        "keys": {
+          "read": "financing.read",
+          "manage": "financing.manage"
+        }
+      }
     }
   ],
   "manifests": [
@@ -19141,6 +19344,881 @@ export const PRESET_CATALOG: PresetCatalog = {
           "filters": [
             "status",
             "unitId",
+            "partyType",
+            "partyId"
+          ],
+          "search": [
+            "title"
+          ]
+        }
+      }
+    },
+    {
+      "name": "financing",
+      "sql": [
+        "financing"
+      ],
+      "category": "commerce",
+      "client": {
+        "export": "financingBlock",
+        "subpath": "better-supabase/blocks/financing"
+      },
+      "consumes": {},
+      "provides": [],
+      "entityTypes": [
+        {
+          "name": "FinancingAgreement",
+          "fields": true
+        },
+        {
+          "name": "FinancingAgreementChargedEventData"
+        },
+        {
+          "name": "FinancingAgreementEventData"
+        },
+        {
+          "name": "FinancingAgreementInput",
+          "fields": true
+        },
+        {
+          "name": "FinancingAgreementPaidEventData"
+        }
+      ],
+      "entitySchemas": {
+        "financing_agreement": {
+          "input": {
+            "title": "FinancingAgreementInput",
+            "fields": {
+              "party": {
+                "kind": "json",
+                "description": "The borrower or lessee: `{ type, id }`."
+              },
+              "kind": {
+                "kind": "enum",
+                "values": [
+                  "loan",
+                  "hire_purchase",
+                  "finance_lease",
+                  "operating_lease"
+                ]
+              },
+              "assetId": {
+                "kind": "uuid",
+                "optional": true
+              },
+              "price": {
+                "kind": "custom"
+              },
+              "downPayment": {
+                "kind": "custom",
+                "optional": true
+              },
+              "fees": {
+                "kind": "custom",
+                "optional": true
+              },
+              "annualRateBps": {
+                "kind": "integer",
+                "minimum": 0,
+                "maximum": 100000
+              },
+              "termMonths": {
+                "kind": "integer",
+                "minimum": 1,
+                "maximum": 600
+              },
+              "balloon": {
+                "kind": "custom",
+                "optional": true
+              },
+              "startsOn": {
+                "kind": "plainDate",
+                "optional": true
+              },
+              "firstDueOn": {
+                "kind": "plainDate",
+                "optional": true
+              },
+              "usageAllowance": {
+                "kind": "number",
+                "optional": true,
+                "minimum": 0
+              },
+              "usageUnit": {
+                "kind": "string",
+                "optional": true,
+                "maxLength": 40
+              },
+              "excessPrice": {
+                "kind": "custom",
+                "optional": true
+              },
+              "title": {
+                "kind": "string",
+                "optional": true,
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "metadata": {
+                "kind": "json",
+                "optional": true
+              },
+              "fields": {
+                "kind": "json",
+                "optional": true,
+                "description": "The extra columns to set."
+              }
+            },
+            "jsonSchema": {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "title": "FinancingAgreementInput",
+              "type": "object",
+              "properties": {
+                "party": {
+                  "description": "The borrower or lessee: `{ type, id }`."
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "loan",
+                    "hire_purchase",
+                    "finance_lease",
+                    "operating_lease"
+                  ]
+                },
+                "assetId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "price": {
+                  "title": "Money",
+                  "type": "object",
+                  "properties": {
+                    "amount": {
+                      "type": "string",
+                      "pattern": "^-?\\d+$",
+                      "description": "The amount in minor units."
+                    },
+                    "currency": {
+                      "type": "string",
+                      "minLength": 3,
+                      "maxLength": 3
+                    }
+                  },
+                  "required": [
+                    "amount",
+                    "currency"
+                  ],
+                  "additionalProperties": false
+                },
+                "downPayment": {
+                  "title": "Money",
+                  "type": "object",
+                  "properties": {
+                    "amount": {
+                      "type": "string",
+                      "pattern": "^-?\\d+$",
+                      "description": "The amount in minor units."
+                    },
+                    "currency": {
+                      "type": "string",
+                      "minLength": 3,
+                      "maxLength": 3
+                    }
+                  },
+                  "required": [
+                    "amount",
+                    "currency"
+                  ],
+                  "additionalProperties": false
+                },
+                "fees": {
+                  "title": "Money",
+                  "type": "object",
+                  "properties": {
+                    "amount": {
+                      "type": "string",
+                      "pattern": "^-?\\d+$",
+                      "description": "The amount in minor units."
+                    },
+                    "currency": {
+                      "type": "string",
+                      "minLength": 3,
+                      "maxLength": 3
+                    }
+                  },
+                  "required": [
+                    "amount",
+                    "currency"
+                  ],
+                  "additionalProperties": false
+                },
+                "annualRateBps": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100000
+                },
+                "termMonths": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 600
+                },
+                "balloon": {
+                  "title": "Money",
+                  "type": "object",
+                  "properties": {
+                    "amount": {
+                      "type": "string",
+                      "pattern": "^-?\\d+$",
+                      "description": "The amount in minor units."
+                    },
+                    "currency": {
+                      "type": "string",
+                      "minLength": 3,
+                      "maxLength": 3
+                    }
+                  },
+                  "required": [
+                    "amount",
+                    "currency"
+                  ],
+                  "additionalProperties": false
+                },
+                "startsOn": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "firstDueOn": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "usageAllowance": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "usageUnit": {
+                  "type": "string",
+                  "maxLength": 40
+                },
+                "excessPrice": {
+                  "title": "Money",
+                  "type": "object",
+                  "properties": {
+                    "amount": {
+                      "type": "string",
+                      "pattern": "^-?\\d+$",
+                      "description": "The amount in minor units."
+                    },
+                    "currency": {
+                      "type": "string",
+                      "minLength": 3,
+                      "maxLength": 3
+                    }
+                  },
+                  "required": [
+                    "amount",
+                    "currency"
+                  ],
+                  "additionalProperties": false
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "metadata": {},
+                "fields": {
+                  "description": "The extra columns to set."
+                }
+              },
+              "required": [
+                "party",
+                "kind",
+                "price",
+                "annualRateBps",
+                "termMonths"
+              ],
+              "additionalProperties": false
+            },
+            "export": "financingAgreementInputSchema"
+          }
+        }
+      },
+      "record": [],
+      "events": {
+        "type": "FinancingEvents",
+        "types": [
+          "financing_agreement.created",
+          "financing_agreement.activated",
+          "financing_agreement.settled",
+          "financing_agreement.completed",
+          "financing_agreement.ended",
+          "financing_agreement.charged",
+          "financing_agreement.paid"
+        ]
+      },
+      "entityLists": {
+        "financing_agreement": {
+          "sorts": [
+            "startsOn",
+            "createdAt"
+          ],
+          "facets": [
+            "status",
+            "kind"
+          ],
+          "filters": [
+            "status",
+            "kind",
+            "assetId",
+            "partyType",
+            "partyId"
+          ],
+          "search": [
+            "title"
+          ]
+        }
+      }
+    },
+    {
+      "name": "rentals",
+      "sql": [
+        "rentals"
+      ],
+      "category": "commerce",
+      "client": {
+        "export": "rentalsBlock",
+        "subpath": "better-supabase/blocks/rentals"
+      },
+      "consumes": {},
+      "provides": [],
+      "entityTypes": [
+        {
+          "name": "AvailableRentalAsset"
+        },
+        {
+          "name": "Rental",
+          "fields": true
+        },
+        {
+          "name": "RentalEventData"
+        },
+        {
+          "name": "RentalHandover"
+        },
+        {
+          "name": "RentalInput",
+          "fields": true
+        },
+        {
+          "name": "RentalKind"
+        },
+        {
+          "name": "RentalLine"
+        },
+        {
+          "name": "RentalLineAddedEventData"
+        },
+        {
+          "name": "RentalLineInput"
+        },
+        {
+          "name": "RentalLineKind"
+        },
+        {
+          "name": "RentalListOptions"
+        },
+        {
+          "name": "RentalPaidEventData"
+        },
+        {
+          "name": "RentalPayment"
+        },
+        {
+          "name": "RentalPaymentInput"
+        },
+        {
+          "name": "RentalQuote"
+        },
+        {
+          "name": "RentalRate"
+        },
+        {
+          "name": "RentalRateEventData"
+        },
+        {
+          "name": "RentalRateInput"
+        },
+        {
+          "name": "RentalReturn"
+        },
+        {
+          "name": "Rentals",
+          "fields": true
+        },
+        {
+          "name": "RentalsEvents"
+        },
+        {
+          "name": "RentalsOptions"
+        },
+        {
+          "name": "RentalStatus"
+        },
+        {
+          "name": "RentalUnit"
+        }
+      ],
+      "entitySchemas": {
+        "rental": {
+          "input": {
+            "title": "RentalInput",
+            "fields": {
+              "assetId": {
+                "kind": "uuid",
+                "description": "The asset rented."
+              },
+              "party": {
+                "kind": "json",
+                "description": "The renter: `{ type, id }`."
+              },
+              "startsAt": {
+                "kind": "instant"
+              },
+              "endsAt": {
+                "kind": "instant"
+              },
+              "rateId": {
+                "kind": "uuid",
+                "optional": true
+              },
+              "unitPrice": {
+                "kind": "custom",
+                "optional": true
+              },
+              "deposit": {
+                "kind": "custom",
+                "optional": true
+              },
+              "turnoverMinutes": {
+                "kind": "integer",
+                "optional": true,
+                "minimum": 0
+              },
+              "quote": {
+                "kind": "boolean",
+                "optional": true
+              },
+              "title": {
+                "kind": "string",
+                "optional": true,
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "metadata": {
+                "kind": "json",
+                "optional": true
+              },
+              "fields": {
+                "kind": "json",
+                "optional": true,
+                "description": "The extra columns to set."
+              }
+            },
+            "jsonSchema": {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "title": "RentalInput",
+              "type": "object",
+              "properties": {
+                "assetId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "description": "The asset rented."
+                },
+                "party": {
+                  "description": "The renter: `{ type, id }`."
+                },
+                "startsAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "endsAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "rateId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "unitPrice": {
+                  "title": "Money",
+                  "type": "object",
+                  "properties": {
+                    "amount": {
+                      "type": "string",
+                      "pattern": "^-?\\d+$",
+                      "description": "The amount in minor units."
+                    },
+                    "currency": {
+                      "type": "string",
+                      "minLength": 3,
+                      "maxLength": 3
+                    }
+                  },
+                  "required": [
+                    "amount",
+                    "currency"
+                  ],
+                  "additionalProperties": false
+                },
+                "deposit": {
+                  "title": "Money",
+                  "type": "object",
+                  "properties": {
+                    "amount": {
+                      "type": "string",
+                      "pattern": "^-?\\d+$",
+                      "description": "The amount in minor units."
+                    },
+                    "currency": {
+                      "type": "string",
+                      "minLength": 3,
+                      "maxLength": 3
+                    }
+                  },
+                  "required": [
+                    "amount",
+                    "currency"
+                  ],
+                  "additionalProperties": false
+                },
+                "turnoverMinutes": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "quote": {
+                  "type": "boolean"
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "metadata": {},
+                "fields": {
+                  "description": "The extra columns to set."
+                }
+              },
+              "required": [
+                "assetId",
+                "party",
+                "startsAt",
+                "endsAt"
+              ],
+              "additionalProperties": false
+            },
+            "export": "rentalInputSchema"
+          }
+        },
+        "rental_rate": {
+          "input": {
+            "title": "RentalRateInput",
+            "fields": {
+              "id": {
+                "kind": "uuid",
+                "optional": true
+              },
+              "assetId": {
+                "kind": "uuid",
+                "optional": true
+              },
+              "assetKind": {
+                "kind": "string",
+                "optional": true,
+                "maxLength": 100
+              },
+              "name": {
+                "kind": "string",
+                "optional": true,
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "unit": {
+                "kind": "enum",
+                "values": [
+                  "hour",
+                  "day",
+                  "night",
+                  "week",
+                  "month"
+                ]
+              },
+              "price": {
+                "kind": "custom"
+              },
+              "minUnits": {
+                "kind": "integer",
+                "optional": true,
+                "minimum": 1
+              },
+              "seasonFrom": {
+                "kind": "plainDate",
+                "optional": true
+              },
+              "seasonTo": {
+                "kind": "plainDate",
+                "optional": true
+              },
+              "includedUsage": {
+                "kind": "number",
+                "optional": true
+              },
+              "usageUnit": {
+                "kind": "string",
+                "optional": true,
+                "maxLength": 41
+              },
+              "overagePrice": {
+                "kind": "custom",
+                "optional": true
+              },
+              "latePrice": {
+                "kind": "custom",
+                "optional": true
+              },
+              "graceMinutes": {
+                "kind": "integer",
+                "optional": true,
+                "minimum": 0
+              },
+              "fuelPrice": {
+                "kind": "custom",
+                "optional": true
+              },
+              "deposit": {
+                "kind": "custom",
+                "optional": true
+              },
+              "turnoverMinutes": {
+                "kind": "integer",
+                "optional": true,
+                "minimum": 0
+              },
+              "active": {
+                "kind": "boolean",
+                "optional": true
+              }
+            },
+            "jsonSchema": {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "title": "RentalRateInput",
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "assetId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "assetKind": {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "unit": {
+                  "type": "string",
+                  "enum": [
+                    "hour",
+                    "day",
+                    "night",
+                    "week",
+                    "month"
+                  ]
+                },
+                "price": {
+                  "title": "Money",
+                  "type": "object",
+                  "properties": {
+                    "amount": {
+                      "type": "string",
+                      "pattern": "^-?\\d+$",
+                      "description": "The amount in minor units."
+                    },
+                    "currency": {
+                      "type": "string",
+                      "minLength": 3,
+                      "maxLength": 3
+                    }
+                  },
+                  "required": [
+                    "amount",
+                    "currency"
+                  ],
+                  "additionalProperties": false
+                },
+                "minUnits": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "seasonFrom": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "seasonTo": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "includedUsage": {
+                  "type": "number"
+                },
+                "usageUnit": {
+                  "type": "string",
+                  "maxLength": 41
+                },
+                "overagePrice": {
+                  "title": "Money",
+                  "type": "object",
+                  "properties": {
+                    "amount": {
+                      "type": "string",
+                      "pattern": "^-?\\d+$",
+                      "description": "The amount in minor units."
+                    },
+                    "currency": {
+                      "type": "string",
+                      "minLength": 3,
+                      "maxLength": 3
+                    }
+                  },
+                  "required": [
+                    "amount",
+                    "currency"
+                  ],
+                  "additionalProperties": false
+                },
+                "latePrice": {
+                  "title": "Money",
+                  "type": "object",
+                  "properties": {
+                    "amount": {
+                      "type": "string",
+                      "pattern": "^-?\\d+$",
+                      "description": "The amount in minor units."
+                    },
+                    "currency": {
+                      "type": "string",
+                      "minLength": 3,
+                      "maxLength": 3
+                    }
+                  },
+                  "required": [
+                    "amount",
+                    "currency"
+                  ],
+                  "additionalProperties": false
+                },
+                "graceMinutes": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "fuelPrice": {
+                  "title": "Money",
+                  "type": "object",
+                  "properties": {
+                    "amount": {
+                      "type": "string",
+                      "pattern": "^-?\\d+$",
+                      "description": "The amount in minor units."
+                    },
+                    "currency": {
+                      "type": "string",
+                      "minLength": 3,
+                      "maxLength": 3
+                    }
+                  },
+                  "required": [
+                    "amount",
+                    "currency"
+                  ],
+                  "additionalProperties": false
+                },
+                "deposit": {
+                  "title": "Money",
+                  "type": "object",
+                  "properties": {
+                    "amount": {
+                      "type": "string",
+                      "pattern": "^-?\\d+$",
+                      "description": "The amount in minor units."
+                    },
+                    "currency": {
+                      "type": "string",
+                      "minLength": 3,
+                      "maxLength": 3
+                    }
+                  },
+                  "required": [
+                    "amount",
+                    "currency"
+                  ],
+                  "additionalProperties": false
+                },
+                "turnoverMinutes": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "active": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "unit",
+                "price"
+              ],
+              "additionalProperties": false
+            },
+            "export": "rentalRateInputSchema"
+          }
+        }
+      },
+      "record": [],
+      "events": {
+        "type": "RentalsEvents",
+        "types": [
+          "rental.created",
+          "rental.confirmed",
+          "rental.extended",
+          "rental.started",
+          "rental.returned",
+          "rental.closed",
+          "rental.cancelled",
+          "rental.line_added",
+          "rental.paid",
+          "rental_rate.created",
+          "rental_rate.updated"
+        ]
+      },
+      "entityLists": {
+        "rental": {
+          "sorts": [
+            "startsAt",
+            "createdAt"
+          ],
+          "facets": [
+            "status",
+            "kind",
+            "assetId"
+          ],
+          "filters": [
+            "status",
+            "kind",
+            "assetId",
             "partyType",
             "partyId"
           ],

@@ -862,6 +862,62 @@ export const leaseInput: z.ZodType<{ unitId: string; party: Json; startsOn: Temp
   fields: z.json().meta({ description: "The extra columns to set." }).exactOptional(),
 }).meta({ title: "LeaseInput" });
 
+export const financingAgreementInput: z.ZodType<{ party: Json; kind: "loan" | "hire_purchase" | "finance_lease" | "operating_lease"; assetId?: string; price: unknown; downPayment?: unknown; fees?: unknown; annualRateBps: number; termMonths: number; balloon?: unknown; startsOn?: Temporal.PlainDate; firstDueOn?: Temporal.PlainDate; usageAllowance?: number; usageUnit?: string; excessPrice?: unknown; title?: string; metadata?: Json; fields?: Json }> = z.object({
+  party: z.json().meta({ description: "The borrower or lessee: `{ type, id }`." }),
+  kind: z.enum(["loan", "hire_purchase", "finance_lease", "operating_lease"]),
+  assetId: z.guid().exactOptional(),
+  price: z.unknown(),
+  downPayment: z.unknown().exactOptional(),
+  fees: z.unknown().exactOptional(),
+  annualRateBps: z.int().min(0).max(100000),
+  termMonths: z.int().min(1).max(600),
+  balloon: z.unknown().exactOptional(),
+  startsOn: z.custom<Temporal.PlainDate>(isPlainDate).exactOptional(),
+  firstDueOn: z.custom<Temporal.PlainDate>(isPlainDate).exactOptional(),
+  usageAllowance: z.number().min(0).exactOptional(),
+  usageUnit: z.string().max(40).exactOptional(),
+  excessPrice: z.unknown().exactOptional(),
+  title: z.string().min(1).max(200).exactOptional(),
+  metadata: z.json().exactOptional(),
+  fields: z.json().meta({ description: "The extra columns to set." }).exactOptional(),
+}).meta({ title: "FinancingAgreementInput" });
+
+export const rentalInput: z.ZodType<{ assetId: string; party: Json; startsAt: Temporal.Instant; endsAt: Temporal.Instant; rateId?: string; unitPrice?: unknown; deposit?: unknown; turnoverMinutes?: number; quote?: boolean; title?: string; metadata?: Json; fields?: Json }> = z.object({
+  assetId: z.guid().meta({ description: "The asset rented." }),
+  party: z.json().meta({ description: "The renter: `{ type, id }`." }),
+  startsAt: z.custom<Temporal.Instant>(isInstant),
+  endsAt: z.custom<Temporal.Instant>(isInstant),
+  rateId: z.guid().exactOptional(),
+  unitPrice: z.unknown().exactOptional(),
+  deposit: z.unknown().exactOptional(),
+  turnoverMinutes: z.int().min(0).exactOptional(),
+  quote: z.boolean().exactOptional(),
+  title: z.string().min(1).max(200).exactOptional(),
+  metadata: z.json().exactOptional(),
+  fields: z.json().meta({ description: "The extra columns to set." }).exactOptional(),
+}).meta({ title: "RentalInput" });
+
+export const rentalRateInput: z.ZodType<{ id?: string; assetId?: string; assetKind?: string; name?: string; unit: "hour" | "day" | "night" | "week" | "month"; price: unknown; minUnits?: number; seasonFrom?: Temporal.PlainDate; seasonTo?: Temporal.PlainDate; includedUsage?: number; usageUnit?: string; overagePrice?: unknown; latePrice?: unknown; graceMinutes?: number; fuelPrice?: unknown; deposit?: unknown; turnoverMinutes?: number; active?: boolean }> = z.object({
+  id: z.guid().exactOptional(),
+  assetId: z.guid().exactOptional(),
+  assetKind: z.string().max(100).exactOptional(),
+  name: z.string().min(1).max(200).exactOptional(),
+  unit: z.enum(["hour", "day", "night", "week", "month"]),
+  price: z.unknown(),
+  minUnits: z.int().min(1).exactOptional(),
+  seasonFrom: z.custom<Temporal.PlainDate>(isPlainDate).exactOptional(),
+  seasonTo: z.custom<Temporal.PlainDate>(isPlainDate).exactOptional(),
+  includedUsage: z.number().exactOptional(),
+  usageUnit: z.string().max(41).exactOptional(),
+  overagePrice: z.unknown().exactOptional(),
+  latePrice: z.unknown().exactOptional(),
+  graceMinutes: z.int().min(0).exactOptional(),
+  fuelPrice: z.unknown().exactOptional(),
+  deposit: z.unknown().exactOptional(),
+  turnoverMinutes: z.int().min(0).exactOptional(),
+  active: z.boolean().exactOptional(),
+}).meta({ title: "RentalRateInput" });
+
 export const expenseReportInput: z.ZodType<{ title: string; currency: string; note?: string; fields?: Json }> = z.object({
   title: z.string().min(1).max(200),
   currency: z.string().min(3).max(3).meta({ description: "A three-letter currency code; every line is in it." }),

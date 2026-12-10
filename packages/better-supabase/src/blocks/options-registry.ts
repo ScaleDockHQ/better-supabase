@@ -103,6 +103,7 @@ import type { ReactionsSqlOptions } from "./reactions/options.ts";
 import type { ReferralsSqlOptions } from "./referrals/options.ts";
 import type { RelationsSqlOptions } from "./relations/options.ts";
 import type { RemindersSqlOptions } from "./reminders/options.ts";
+import type { RentalsSqlOptions } from "./rentals/options.ts";
 import type { ReservedSlugsSqlOptions } from "./reserved-slugs/options.ts";
 import type { ReviewsSqlOptions } from "./reviews/options.ts";
 import type { RisksSqlOptions } from "./risks/options.ts";
@@ -246,6 +247,7 @@ import { reactionsSqlOptions } from "./reactions/options.ts";
 import { referralsSqlOptions } from "./referrals/options.ts";
 import { relationsSqlOptions } from "./relations/options.ts";
 import { remindersSqlOptions } from "./reminders/options.ts";
+import { rentalsSqlOptions } from "./rentals/options.ts";
 import { reservedSlugsSqlOptions } from "./reserved-slugs/options.ts";
 import { reviewsSqlOptions } from "./reviews/options.ts";
 import { risksSqlOptions } from "./risks/options.ts";
@@ -353,6 +355,7 @@ export interface BlockOptionsRegistry {
   readonly expenses: ExpensesSqlOptions;
   readonly "field-encryption": FieldEncryptionSqlOptions;
   readonly "field-history": FieldHistorySqlOptions;
+  readonly financing: None;
   readonly forecasts: None;
   readonly forms: FormsSqlOptions;
   readonly goals: None;
@@ -391,6 +394,7 @@ export interface BlockOptionsRegistry {
   readonly knowledge: KnowledgeSqlOptions;
   readonly "lead-scoring": LeadScoringSqlOptions;
   readonly leases: LeasesSqlOptions;
+  readonly rentals: RentalsSqlOptions;
   readonly leave: LeaveSqlOptions;
   readonly ledger: None;
   readonly "legal-entities": LegalEntitiesSqlOptions;
@@ -553,6 +557,7 @@ export const BLOCK_OPTION_SCHEMAS: {
   flags: flagsSqlOptions,
   "field-encryption": fieldEncryptionSqlOptions,
   "field-history": fieldHistorySqlOptions,
+  financing: NO_OPTIONS,
   forecasts: NO_OPTIONS,
   forms: formsSqlOptions,
   goals: NO_OPTIONS,
@@ -575,6 +580,7 @@ export const BLOCK_OPTION_SCHEMAS: {
   knowledge: knowledgeSqlOptions,
   "lead-scoring": leadScoringSqlOptions,
   leases: leasesSqlOptions,
+  rentals: rentalsSqlOptions,
   leave: leaveSqlOptions,
   ledger: NO_OPTIONS,
   identities: identitiesSqlOptions,

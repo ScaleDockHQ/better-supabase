@@ -1,0 +1,12 @@
+-- better-supabase module: rentals
+-- @bsb-block-data rentals
+-- @bsb-hash sha256:156aba9cb9bb7bdf163e422b37b9185778994b3b2c1b36c8d4dfa1333e9743d3
+-- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
+-- after the schema migration to put them in a migration.
+-- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
+-- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
+
+insert into better_supabase.blocks (name, version, mode)
+values ('rentals', 1, 'managed')
+on conflict (name) do update
+  set version = excluded.version, mode = excluded.mode, updated_at = now();

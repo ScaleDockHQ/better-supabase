@@ -2293,6 +2293,7 @@
               "expenses",
               "field-encryption",
               "field-history",
+              "financing",
               "flags",
               "forecasts",
               "forms",
@@ -2367,6 +2368,7 @@
               "referrals",
               "relations",
               "reminders",
+              "rentals",
               "reserved-slugs",
               "reviews",
               "rfqs",
@@ -2493,6 +2495,7 @@
                   "expenses",
                   "field-encryption",
                   "field-history",
+                  "financing",
                   "flags",
                   "forecasts",
                   "forms",
@@ -2567,6 +2570,7 @@
                   "referrals",
                   "relations",
                   "reminders",
+                  "rentals",
                   "reserved-slugs",
                   "reviews",
                   "rfqs",
@@ -2820,6 +2824,9 @@
             "field-history": {
               "$ref": "#/$defs/blocks/field-history"
             },
+            "financing": {
+              "$ref": "#/$defs/blocks/financing"
+            },
             "flags": {
               "$ref": "#/$defs/blocks/flags"
             },
@@ -3041,6 +3048,9 @@
             },
             "reminders": {
               "$ref": "#/$defs/blocks/reminders"
+            },
+            "rentals": {
+              "$ref": "#/$defs/blocks/rentals"
             },
             "reserved-slugs": {
               "$ref": "#/$defs/blocks/reserved-slugs"
@@ -6734,6 +6744,17 @@
           }
         }
       },
+      "financing": {
+        "$ref": "#/$defs/moduleConfig",
+        "type": "object",
+        "properties": {
+          "options": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {}
+          }
+        }
+      },
       "flags": {
         "$ref": "#/$defs/moduleConfig",
         "type": "object",
@@ -8515,6 +8536,22 @@
               "ruleFormat": {
                 "type": "string",
                 "default": "rrule"
+              }
+            }
+          }
+        }
+      },
+      "rentals": {
+        "$ref": "#/$defs/moduleConfig",
+        "type": "object",
+        "properties": {
+          "options": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "noOverlap": {
+                "type": "boolean",
+                "default": false
               }
             }
           }

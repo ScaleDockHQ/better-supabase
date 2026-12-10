@@ -194,7 +194,11 @@ describe("drive module", () => {
     expect(number(modulePath(drive, {}))).toBe(
       number(modulePath(comments, {})) - 1,
     );
-    expect(ORDER.at(-2)).toBe("rls-guard");
+    expect(ORDER.slice(ORDER.indexOf("rls-guard") + 1)).toEqual([
+      "record-shares",
+      "rentals",
+      "financing",
+    ]);
   });
 
   it("creates the node and grant tables and links files to attachments", () => {
