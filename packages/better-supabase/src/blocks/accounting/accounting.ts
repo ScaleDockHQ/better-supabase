@@ -24,6 +24,7 @@ import type { BlockTemporalOptions } from "../shared.ts";
 import type { AccountingDimensions, DimensionFilter } from "./dimensions.ts";
 import type { AccountingFx, AccountingFxFeed } from "./fx.ts";
 import type { AccountingLedger } from "./ledger.ts";
+import type { AccountingPostingSetup } from "./posting-setup.ts";
 import type { AccountingPostings } from "./postings.ts";
 
 import { blockFields } from "../../core/block-fields.ts";
@@ -59,6 +60,7 @@ import {
   accountingAccountListSurface,
   accountingEntryListSurface,
 } from "./lists.ts";
+import { accountingPostingSetup } from "./posting-setup.ts";
 import { accountingPostings } from "./postings.ts";
 
 export interface AccountingOptions<
@@ -472,6 +474,7 @@ export interface FiscalYearClose {
 export interface Accounting<F extends object = Record<never, never>>
   extends
     AccountingPostings,
+    AccountingPostingSetup,
     AccountingLedger,
     AccountingFx,
     AccountingDimensions {
@@ -746,6 +749,7 @@ export function createAccounting<
       }),
     ...accountingPostings(call),
     ...accountingDimensions(call),
+    ...accountingPostingSetup(call),
     ...accountingLedger(call),
     ...accountingFx(call, options.fxRates),
     setup: ({ organizationId, input = {} }) =>

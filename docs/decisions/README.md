@@ -723,6 +723,8 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1352](1352-service-entitlements-resolve-per-job-from-versioned-coverages.md)        | Service entitlements resolve per job from versioned coverages; approval and override are their own permissions and a warning never blocks                                                  |
 | [1340](1340-write-safety-is-declared-per-entity-and-rolled-out-by-category.md)       | Write safety stays declared per entity and is rolled out by category; the gap lists and the entity matrix enforce it                                                                       |
 | [1341](1341-renamed-lifecycle-names-keep-a-deprecated-alias.md)                      | A renamed lifecycle name keeps a deprecated alias, and both events, for one minor release                                                                                                  |
+| [1349](1349-a-posting-setup-matrix-routes-sales-and-cost-accounts.md)                | A posting setup matrix by customer group and product group routes sales, discount, cost of goods and purchase accounts                                                                     |
+| [1350](1350-coda-import-and-a-file-delivery-port-in-banking.md)                      | CODA import maps into the statement types with the OGM as the match reference, and a file delivery port feeds `syncDelivery`                                                               |
 
 ## Archive
 

@@ -287,6 +287,45 @@ source type fails with `ACCOUNTING_SOURCE_INVALID`. A block contributes a
 source through the `accounting` [contribution](/docs/blocks#contributions)
 kind.
 
+### Posting setup
+
+The posting setup is a matrix from a customer group and a product group to the
+accounts a line posts to: sales, sales discount, cost of goods and purchase.
+A group is free text, and a row with no group is the default for every group.
+
+```ts
+await accounting.savePostingSetup({
+  organizationId,
+  input: { productGroup: "consulting", salesAccountId: consultingIncome },
+});
+await accounting.savePostingSetup({
+  organizationId,
+  input: { salesAccountId: otherIncome, cogsAccountId: costOfSales },
+});
+```
+
+A document line asks for an account by its role: `revenue` takes the sales
+account, `cogs` the cost of goods account, and `expense` on a purchase
+document the purchase account. A line can name `postingAccount` instead, and
+the early payment discount on an invoice asks for `sales_discount`. Per kind
+the most specific row that names an account wins: the product group first,
+then the customer group, then the default row. A source passes the groups as
+`customerGroup` on the document or the line and `productGroup` on the line.
+A line that names `accountId` or `accountCode` skips the matrix.
+
+When no row names an account for a line that carries a group, the line posts
+to the account of its role, Postgres raises a warning
+`ACCOUNTING_POSTING_SETUP_MISSING` and the combination is counted.
+`postingGaps` lists the combinations in use that no row covers yet, most used
+first. Tax lines keep following the tax code, so the matrix never moves VAT.
+Changing the matrix leaves posted entries alone: a line keeps the account it
+posted to. `savePostingSetup` and `deletePostingSetup` need
+`accounting.manage`, and `resolvePostingAccount` shows which account a pair of
+groups gets.
+
+Today no block passes groups: invoices post with the default row only, so a
+setup with a product group applies to sources an app writes itself.
+
 ## Dimensions, tax codes and exchange rates
 
 `saveDimension(organizationId, "project", "Project")` and
@@ -657,6 +696,7 @@ the balance sheet totals, net income, net tax and the trial balance on a page.
 | `ACCOUNTING_PERIOD_LOCKED`         | the period is locked; unlock it first                                          |
 | `ACCOUNTING_OPENING_POSTED`        | the year's opening entry is posted                                             |
 | `PERIOD_CLOSED`                    | the fiscal year is already closed                                              |
+| `ACCOUNTING_POSTING_SETUP_*`       | a posting setup is not allowed, not found or names no account                  |
 
 ## Events
 

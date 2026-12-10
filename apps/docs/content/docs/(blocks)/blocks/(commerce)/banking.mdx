@@ -1,6 +1,6 @@
 ---
 title: Banking
-description: Bank accounts with imported camt.053, MT940 and bank feed statements, invoice suggestions from RF and Dutch payment references, matches that record invoice payments, bank rules that book recurring lines, and a reconciliation status against the ledger.
+description: Bank accounts with imported camt.053, MT940, CODA and bank feed statements, invoice suggestions from RF and Dutch payment references, matches that record invoice payments, bank rules that book recurring lines, and a reconciliation status against the ledger.
 ---
 
 `banking` brings the bank into the books. Import a bank statement, and each
@@ -102,6 +102,42 @@ bank's entry reference; without one, the import derives it from the date,
 amount, counterparty, references and position in the statement. A
 transaction in another currency than the account's fails with
 `BANK_STATEMENT_INVALID`.
+
+### CODA files and file delivery
+
+`parseCoda(text)` reads a CODA file, the statement format Belgian banks
+deliver (version 2), into the same `ParsedBankStatement`s, with `format:
+"coda"`. It has no dependency. The old balance record (1) gives the account and
+opening balance, each movement (2.1 to 2.3) a signed amount, the dates, the
+counterparty and the communication, and the new balance record (8) the closing
+balance. A structured communication of type 101 is a Belgian OGM and comes out
+in `structuredReference` as `+++123/4567/89012+++`, so `suggestMatches` finds
+the invoice whose number is that OGM, with the reason `reference`.
+`ogmReference("2026000042")` builds an OGM for an invoice number, and `isOgm`
+checks one. The movement's `externalId` is its entry date, statement number and
+movement number, so a statement delivered again imports once.
+
+An accountant tool such as CCH Codabox collects CODA files for each bank
+mandate. A `BankFileDelivery` is the port for such a service: `files({ since,
+cursor })` returns pages of `{ id, content, format? }` and the optional
+`acknowledge(id)` tells the service a file is done. better-supabase bundles
+none. `syncDelivery({ accountId, delivery, since, iban })` reads every page,
+parses each file with `parseBankStatementFile` (CODA, MT940 or camt.053, read
+off the content when the service gives no format), imports the statements and
+acknowledges the file. A file that can't be read stops the sync with
+`BANK_FILE_INVALID` and stays unacknowledged. A service that pushes files by
+webhook calls `parseBankStatementFile` and `importStatement` itself.
+
+```ts
+const result = await db.banking
+  .syncDelivery({
+    accountId: account.id,
+    delivery: codabox,
+    iban: account.iban,
+  })
+  .orThrow();
+// result.files, result.imported and result.skipped
+```
 
 ## Matching
 

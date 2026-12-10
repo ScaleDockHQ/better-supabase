@@ -109,6 +109,14 @@ export type {
 } from "./dimensions.ts";
 
 export type {
+  AccountingPostingSetup,
+  PostingAccountKind,
+  PostingGap,
+  PostingSetup,
+  PostingSetupInput,
+} from "./posting-setup.ts";
+
+export type {
   AccountingBudget,
   AccountingBudgetInput,
   AccountingBudgetLine,
