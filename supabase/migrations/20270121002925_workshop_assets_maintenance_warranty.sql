@@ -1,3 +1,13 @@
+-- squawk-ignore-file constraint-missing-not-valid, adding-foreign-key-constraint
+-- The new checks and keys sit on columns and a table this migration adds, which
+-- are null or take a default, so the scan refuses nothing, and the tables hold a
+-- few rows per organization.
+-- squawk-ignore-file ban-drop-constraint
+-- Each dropped check is replaced below by one that allows the new plan kind and
+-- the approved amount.
+-- squawk-ignore-file ban-drop-function
+-- decide_warranty_claim is created again below with a trailing approved_amount
+-- argument that has a default, and the TypeScript clients pass named arguments.
 SET local check_function_bodies = off;
 
 ALTER TABLE "better_supabase"."maintenance_plans"

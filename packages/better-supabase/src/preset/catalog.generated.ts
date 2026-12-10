@@ -18006,6 +18006,9 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "AssetLocationStep"
         },
         {
+          "name": "AssetMergedEventData"
+        },
+        {
           "name": "AssetOwnership"
         },
         {
@@ -26827,7 +26830,16 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "WarrantyClaimInput"
         },
         {
+          "name": "WarrantyClaimLine"
+        },
+        {
+          "name": "WarrantyClaimLineInput"
+        },
+        {
           "name": "WarrantyClaimListOptions"
+        },
+        {
+          "name": "WarrantyClaimReceivedEventData"
         }
       ],
       "events": {
