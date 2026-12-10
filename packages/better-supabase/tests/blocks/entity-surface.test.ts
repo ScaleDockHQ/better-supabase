@@ -17,6 +17,7 @@ import {
   POWERSYNC_BLOCKS,
 } from "../../src/cli/powersync/streams.ts";
 import { EMIT_GAPS } from "./emit-gaps.ts";
+import { EMITS_UNDECLARED } from "./emits-undeclared.ts";
 
 /**
  * Every block declares the entities it owns (ADR 0689). `emit-gaps.ts` holds
@@ -120,6 +121,22 @@ describe("the entity surface of a manifest", () => {
     );
 
     expect(declared.toSorted()).toStrictEqual([...EMIT_GAPS].toSorted());
+  });
+
+  it("declares emits on every mutable entity, except the listed ones", () => {
+    const undeclared = BLOCK_MANIFESTS.flatMap((block) =>
+      entriesOf(block)
+        .filter(
+          ([, surface]) =>
+            surface.mutability !== "read-only" &&
+            Object.keys(surface.emits ?? {}).length === 0,
+        )
+        .map(([key]) => `${block.name}.${key}`),
+    );
+
+    expect(undeclared.toSorted()).toStrictEqual(
+      [...EMITS_UNDECLARED].toSorted(),
+    );
   });
 
   it("names the subject column of every entity with personal data", () => {

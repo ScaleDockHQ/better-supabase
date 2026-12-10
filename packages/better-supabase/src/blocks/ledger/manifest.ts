@@ -24,8 +24,11 @@ export const ledgerBlock: BlockOf<
   category: "commerce",
   entities: {
     ledger_account: { mutability: "state-machine", emits: { create: false } },
-    ledger_transaction: { mutability: "state-machine" },
-    ledger_hold: { mutability: "state-machine" },
+    ledger_transaction: {
+      mutability: "state-machine",
+      emits: { create: true },
+    },
+    ledger_hold: { mutability: "state-machine", emits: { create: true } },
   },
   concerns: ["lifecycle", "search"],
   description:
