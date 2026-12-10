@@ -44,6 +44,7 @@ const KINDS: readonly DbErrorKind[] = [
   "multiple_rows",
   "stale",
   "rate_limited",
+  "configuration",
   "unsupported",
   "unexpected",
 ];

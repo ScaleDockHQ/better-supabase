@@ -62,6 +62,7 @@ export function ErrorMessages({ children }: { children: ReactNode }) {
     invalid_value: generic,
     invalid_request: generic,
     max_affected: generic,
+    configuration: generic,
     unsupported: generic,
     unexpected: generic,
   });

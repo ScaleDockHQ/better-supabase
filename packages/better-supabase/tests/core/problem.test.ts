@@ -29,6 +29,27 @@ describe("a state conflict from a block function", () => {
   });
 });
 
+describe("a setup error from a block function", () => {
+  it("maps BSCFG to a configuration error that keeps the hint", () => {
+    const error = mapDbError({
+      code: "BSCFG",
+      message:
+        "the organization has no journal of the type this document books in",
+      hint: "ACCOUNTING_JOURNAL_NOT_FOUND",
+    });
+
+    expect(error).toMatchObject({
+      kind: "configuration",
+      status: 409,
+      hint: "ACCOUNTING_JOURNAL_NOT_FOUND",
+    });
+    expect(problemResponse(error).status).toBe(409);
+    expect(toProblem(error).type).toBe(
+      "https://bettersupabase.com/problems/configuration",
+    );
+  });
+});
+
 describe("rate_limited", () => {
   const error = mapDbError({
     code: "BS429",

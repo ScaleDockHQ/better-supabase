@@ -160,6 +160,7 @@ const PERMANENT_KINDS: ReadonlySet<DbErrorKind> = new Set<DbErrorKind>([
   "invalid_request",
   "max_affected",
   "multiple_rows",
+  "configuration",
   "unsupported",
 ]);
 
