@@ -714,6 +714,8 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1337](1337-validate-e-invoices-at-the-access-point-with-an-offline-rule-subset.md)  | Validate e-invoices with the access point's validator, and offline with a listed subset of the official EN 16931, BIS 3.0 and NLCIUS rules; no XSLT processor                              |
 | [1338](1338-internal-record-shares-add-access-and-never-cross-tenants.md)            | Internal record shares add read or write on one record to one member, never delete, and never cross tenants                                                                                |
 | [1339](1339-setup-errors-get-their-own-sqlstate-and-error-kind.md)                   | Setup errors a tenant administrator must fix raise SQLSTATE `BSCFG` and map to the `configuration` error kind, not `not_found`                                                             |
+| [1355](1355-dispatch-bookings-follow-work-orders-and-post-once.md)                   | Dispatch bookings drive the work order's status and a done work order posts once, with a journal for billable time                                                                         |
+| [1356](1356-rank-route-stops-by-sla-time-left.md)                                    | Route stops can be ranked by the time left on their SLA through a wrapper around any route optimizer                                                                                       |
 
 ## Archive
 

@@ -27,12 +27,15 @@ audited. Technicians are the organization's members who hold
 
 ## Tables
 
-| Table                  | Holds                                                                                                                                                                                          |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `work_orders`          | One job: `title`, `priority`, `status`, the `technician_id` and the slot (`starts_at`, `ends_at`), the `location_id`, `asset_id`, `booking_id`, record or `address`, and the time of each step |
-| `dispatch_routes`      | A technician's plan for one day, with `source` (`manual` or `optimizer`), the `optimizer` that planned it and `optimized_at`                                                                   |
-| `dispatch_route_stops` | The work orders of a route, by `position`, with the planned `travel_seconds`, `travel_meters` and `arrive_at` an optimizer stored                                                              |
-| `work_order_parts`     | The parts a job used: `name`, `quantity`, `unit`, and the `asset_id`, `variant_id` or inventory `location_id`                                                                                  |
+| Table                       | Holds                                                                                                                                                                                          |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `work_orders`               | One job: `title`, `priority`, `status`, the `technician_id` and the slot (`starts_at`, `ends_at`), the `location_id`, `asset_id`, `booking_id`, record or `address`, and the time of each step |
+| `dispatch_routes`           | A technician's plan for one day, with `source` (`manual` or `optimizer`), the `optimizer` that planned it and `optimized_at`                                                                   |
+| `dispatch_route_stops`      | The work orders of a route, by `position`, with the planned `travel_seconds`, `travel_meters` and `arrive_at` an optimizer stored                                                              |
+| `work_order_parts`          | The parts a job used: `name`, `quantity`, `unit`, and the `asset_id`, `variant_id` or inventory `location_id`                                                                                  |
+| `dispatch_bookings`         | One technician's visit to a work order: the slot, its own `status`, a `substatus` and `completes_work_order`                                                                                   |
+| `dispatch_booking_journals` | Working, travel and break time on a booking, each `billable` or not                                                                                                                            |
+| `work_order_postings`       | The one posting of a done work order: the billable `lines` and `billable_seconds`                                                                                                              |
 
 Every table is read through the functions only. Readers with `dispatch.read`
 see every work order, and a technician with `dispatch.work` sees and works
@@ -307,6 +310,118 @@ client. A re-plan that fails goes to `onError` (default: the logger) and never
 reaches the event. Moving a work order to another technician re-plans the new
 technician's day, not the old one's.
 
+## Rank stops by their SLA
+
+Pass `sla` to `optimizeRoute` and `replanRoute` to put the jobs that are about
+to breach their SLA first. The block does not know your SLAs, so you say when
+each work order's runs out, for example from the `sla` block:
+
+```ts
+await db.dispatch
+  .optimizeRoute({
+    technicianId,
+    day,
+    options: {
+      locate,
+      start: depot,
+      sla: {
+        deadline: (order) => deadlineByOrder.get(order.id),
+        urgentWithinMinutes: 120,
+      },
+    },
+  })
+  .orThrow();
+```
+
+A stop with `urgentWithinMinutes` (default 240) or fewer minutes left, or past
+its deadline, is driven to first, the one with the least time left first. The
+optimizer orders the rest from the last urgent stop and keeps its travel legs;
+the urgent stops get straight-line estimates. Stops that have started still
+come before all of them, and without an urgent stop the optimizer's own order
+stands. `slaWeightedOptimizer(optimizer, { deadlineOf })` is the same wrapper
+for a direct `optimizeStops` call. The route's `optimizer` reads
+`sla-weighted(<name>)`.
+
+Technician skills and certifications as a constraint are not part of the
+route: choose who can take a job when you book it.
+
+## Bookings
+
+A work order that takes several visits or several technicians has bookings.
+A booking is one technician's visit, with its own lifecycle, and the work
+order follows its bookings once it has one. Use bookings or the work order's
+own `schedule` and `setStatus` for a job, not both.
+
+```ts
+const booking = await db.dispatch
+  .createBooking({
+    workOrderId: order.id,
+    technicianId,
+    startsAt: Temporal.Instant.from("2030-01-07T09:00:00Z"),
+  })
+  .orThrow();
+
+await db.dispatch
+  .setBookingStatus({ id: booking.id, status: "on_site" })
+  .orThrow();
+await db.dispatch
+  .recordJournal({
+    bookingId: booking.id,
+    kind: "working",
+    startedAt: Temporal.Instant.from("2030-01-07T09:05:00Z"),
+    endedAt: Temporal.Instant.from("2030-01-07T10:35:00Z"),
+  })
+  .orThrow();
+await db.dispatch
+  .setBookingStatus({
+    id: booking.id,
+    status: "completed",
+    completesWorkOrder: true,
+  })
+  .orThrow();
+```
+
+| Booking status | Next                               | Who                                                               |
+| -------------- | ---------------------------------- | ----------------------------------------------------------------- |
+| `scheduled`    | `en_route`, `on_site`, `cancelled` | the booking's technician or a dispatcher; cancelling a dispatcher |
+| `en_route`     | `on_site`, `cancelled`             | the same                                                          |
+| `on_site`      | `completed`, `cancelled`           | the same                                                          |
+
+The database applies one mapping from bookings to the work order after every
+booking change (`workOrderProgress` is the same rule in TypeScript, and
+`progress(workOrderId)` reads it):
+
+| Bookings                                                                | Progress      | Work order status                             |
+| ----------------------------------------------------------------------- | ------------- | --------------------------------------------- |
+| none, or all cancelled                                                  | `unscheduled` | `unscheduled`, with its slot cleared          |
+| only scheduled                                                          | `scheduled`   | `scheduled`, in the earliest booking's slot   |
+| one on site or en route                                                 | `in_progress` | `on_site` or `en_route`                       |
+| one completed and one scheduled                                         | `in_progress` | `scheduled`, in the next booking's slot       |
+| all live bookings completed, or one completed with `completesWorkOrder` | `completed`   | `done`; the other live bookings are cancelled |
+
+A booking's slot may not overlap another live booking of the same technician
+(`DISPATCH_SLOT_TAKEN`). The work order's `technicianId` and slot show the
+booking that matters now, so the board and the technician day keep working.
+A tenant's own labels inside a status go in `substatus`.
+
+### Journal and posting
+
+`recordJournal` records `working`, `travel` or `break` time on a booking.
+Working and travel time are billable unless you pass `billable: false`. A
+break is never billable unless `blocks.dispatch.options.billableBreaks` is on
+and the entry says `billable: true`; otherwise the call fails with
+`DISPATCH_JOURNAL_INVALID`.
+
+`post(workOrderId)` is the back office step, and needs `dispatch.manage`, while
+the technician only completes bookings with `dispatch.work`. It needs a `done`
+work order without live bookings, and writes one posting with a line per
+technician and kind of billable time (`labor`, `travel`) and a line per part.
+Posting again returns the same posting with `created: false` and writes
+nothing, so the lines are never duplicated. After posting, bookings, journal
+entries and parts of the work order no longer change (`DISPATCH_POSTED`).
+`work_order.posted` carries the posting id, so a billing step can turn the lines
+into an invoice, and `posting(workOrderId)` reads them.
+
 ## Order home-care visits within a shift
 
 `planVisits` does the same for the bookings of one caregiver's shift. It orders
@@ -361,37 +476,41 @@ the status buttons. Both are in the Next.js example.
 
 ## Errors
 
-| Hint                                    | Cause                                                                           |
-| --------------------------------------- | ------------------------------------------------------------------------------- |
-| `DISPATCH_FORBIDDEN`                    | the caller lacks `dispatch.read` or `dispatch.manage`, or can't plan this route |
-| `DISPATCH_NOT_FOUND`                    | no work order with this id that the caller manages or works                     |
-| `DISPATCH_INVALID`                      | the title isn't 1 to 200 characters, or the priority is unknown                 |
-| `DISPATCH_SUBJECT_INVALID`              | only one of the record type and id was passed                                   |
-| `DISPATCH_SUBJECT_NOT_FOUND`            | the record doesn't exist in the organization                                    |
-| `DISPATCH_TECHNICIAN_REQUIRED`          | a slot was passed without a technician                                          |
-| `DISPATCH_TECHNICIAN_INVALID`           | the technician isn't a member with `dispatch.work`                              |
-| `DISPATCH_SLOT_INVALID`                 | the slot doesn't end after it starts                                            |
-| `DISPATCH_SLOT_TAKEN`                   | the technician already has a work order in that slot                            |
-| `DISPATCH_STATUS_INVALID`               | the work order has started, or is cancelled                                     |
-| `DISPATCH_TRANSITION_INVALID`           | the step isn't in the lifecycle                                                 |
-| `DISPATCH_RANGE_INVALID`                | the board spans more than 31 days                                               |
-| `DISPATCH_ROUTE_INVALID`                | a stop repeats, or isn't a live work order of the technician                    |
-| `DISPATCH_PART_INVALID`                 | the part has no name or a quantity of zero or less                              |
-| `DISPATCH_LOCATION_NOT_FOUND`           | the location doesn't exist in the organization                                  |
-| `DISPATCH_ASSET_NOT_FOUND`              | the asset doesn't exist in the organization                                     |
-| `DISPATCH_BOOKING_NOT_FOUND`            | the booking doesn't exist in the organization                                   |
-| `DISPATCH_VARIANT_NOT_FOUND`            | the product variant doesn't exist in the organization                           |
-| `DISPATCH_INVENTORY_LOCATION_NOT_FOUND` | the inventory location doesn't exist in the organization                        |
-| `DISPATCH_ASSETS_MISSING`               | a location or asset was named without the assets block                          |
-| `DISPATCH_BOOKINGS_MISSING`             | a booking was named without the bookings block                                  |
-| `DISPATCH_CATALOG_MISSING`              | a variant was named without the catalog block                                   |
-| `DISPATCH_INVENTORY_MISSING`            | an inventory location was named without the inventory block                     |
+| Hint                                    | Cause                                                                                                                               |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `DISPATCH_FORBIDDEN`                    | the caller lacks `dispatch.read` or `dispatch.manage`, or can't plan this route                                                     |
+| `DISPATCH_NOT_FOUND`                    | no work order with this id that the caller manages or works                                                                         |
+| `DISPATCH_INVALID`                      | the title isn't 1 to 200 characters, or the priority is unknown                                                                     |
+| `DISPATCH_SUBJECT_INVALID`              | only one of the record type and id was passed                                                                                       |
+| `DISPATCH_SUBJECT_NOT_FOUND`            | the record doesn't exist in the organization                                                                                        |
+| `DISPATCH_TECHNICIAN_REQUIRED`          | a slot was passed without a technician                                                                                              |
+| `DISPATCH_TECHNICIAN_INVALID`           | the technician isn't a member with `dispatch.work`                                                                                  |
+| `DISPATCH_SLOT_INVALID`                 | the slot doesn't end after it starts                                                                                                |
+| `DISPATCH_SLOT_TAKEN`                   | the technician already has a work order in that slot                                                                                |
+| `DISPATCH_STATUS_INVALID`               | the work order has started, or is cancelled                                                                                         |
+| `DISPATCH_TRANSITION_INVALID`           | the step isn't in the lifecycle                                                                                                     |
+| `DISPATCH_RANGE_INVALID`                | the board spans more than 31 days                                                                                                   |
+| `DISPATCH_ROUTE_INVALID`                | a stop repeats, or isn't a live work order of the technician                                                                        |
+| `DISPATCH_PART_INVALID`                 | the part has no name or a quantity of zero or less                                                                                  |
+| `DISPATCH_LOCATION_NOT_FOUND`           | the location doesn't exist in the organization                                                                                      |
+| `DISPATCH_ASSET_NOT_FOUND`              | the asset doesn't exist in the organization                                                                                         |
+| `DISPATCH_BOOKING_NOT_FOUND`            | the booking doesn't exist in the organization                                                                                       |
+| `DISPATCH_BOOKING_INVALID`              | a substatus isn't 1 to 60 characters, or `completesWorkOrder` on a booking that isn't completed                                     |
+| `DISPATCH_JOURNAL_INVALID`              | a journal entry is not working, travel or break time that ends after it starts, or a break marked billable without `billableBreaks` |
+| `DISPATCH_POSTED`                       | the work order is posted and can't change                                                                                           |
+| `DISPATCH_VARIANT_NOT_FOUND`            | the product variant doesn't exist in the organization                                                                               |
+| `DISPATCH_INVENTORY_LOCATION_NOT_FOUND` | the inventory location doesn't exist in the organization                                                                            |
+| `DISPATCH_ASSETS_MISSING`               | a location or asset was named without the assets block                                                                              |
+| `DISPATCH_BOOKINGS_MISSING`             | a booking was named without the bookings block                                                                                      |
+| `DISPATCH_CATALOG_MISSING`              | a variant was named without the catalog block                                                                                       |
+| `DISPATCH_INVENTORY_MISSING`            | an inventory location was named without the inventory block                                                                         |
 
 ## Events
 
 `work_order.created`, `work_order.updated`, `work_order.scheduled`,
 `work_order.unscheduled`, `work_order.status_changed`,
-`work_order.part_used` and `dispatch_route.planned` (with `source`, `manual` or `optimizer`). The
+`work_order.part_used`, `work_order.posted`, `dispatch_booking.created`,
+`dispatch_booking.status_changed` and `dispatch_route.planned` (with `source`, `manual` or `optimizer`). The
 [events page](/docs/extending/events) lists their payloads.
 
 ## Without the client
