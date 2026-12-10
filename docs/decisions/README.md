@@ -719,6 +719,8 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1348](1348-dimension-rules-and-allocations.md)                                      | Dimension hierarchies, defaults, rules and allocations live in `accounting`, applied when an entry posts                                                                                   |
 | [1342](1342-gate-plain-selects-behind-a-logged-read.md)                              | Gate plain selects on audited records behind `subject_read`, which logs the read (`reads.gate`)                                                                                            |
 | [1343](1343-upgrade-plan-lists-the-apps-own-tables.md)                               | `upgrade --plan` and the reviewed migration list the app's own tables that each upgrade step changes                                                                                       |
+| [1351](1351-charge-rules-queue-pending-charges-for-approval-before-invoicing.md)     | Charge rules queue pending charges for approval before invoicing; approval is its own permission and time stays on the rate card                                                           |
+| [1352](1352-service-entitlements-resolve-per-job-from-versioned-coverages.md)        | Service entitlements resolve per job from versioned coverages; approval and override are their own permissions and a warning never blocks                                                  |
 
 ## Archive
 

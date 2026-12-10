@@ -54,7 +54,7 @@ const CLIENT_FUNCTIONS: Readonly<Record<string, string>> = {
     "document_template_contract freeze_document get_document_template list_document_text_blocks page_document_templates render_document resolve_document_template set_document_template_active upsert_document_template upsert_document_text_block validate_document_template",
   tax: "compute_document_tax file_tax_return list_tax_codes list_tax_returns prepare_tax_return tax_rate_on upsert_tax_code upsert_tax_rate",
   "billable-time":
-    "delete_time_rate get_time_rate invoice_from_time list_invoiced_time page_time_rates project_costs set_time_rate time_rate unbilled_time wip_valuation",
+    "approve_charges delete_charge_rule delete_time_rate fire_charges get_time_rate invoice_charges invoice_from_time list_charge_rules list_charges list_invoiced_time page_time_rates project_costs save_charge_rule set_time_rate time_rate unbilled_time void_charges wip_valuation",
   billing:
     "billing_account billing_all_customers billing_all_invoices billing_all_subscriptions billing_customer billing_customer_details billing_customer_tenant billing_invoices billing_overview billing_payment_methods billing_plan_price billing_seat_count billing_status billing_subscription billing_subscription_item billing_tax_ids cancel_native_subscription create_native_subscription link_billing_account link_billing_customer prorate_change",
   bookings:
@@ -87,7 +87,7 @@ const CLIENT_FUNCTIONS: Readonly<Record<string, string>> = {
   content:
     "archive_content_entry create_content_entry get_content_entry list_content_entries public_content_entries public_content_entry publish_content_entry publish_due_content_entries restore_content_entry schedule_content_entry update_content_entry",
   contracts:
-    "create_contract delete_contract_obligation get_contract list_contracts page_contract_obligations page_contracts run_contract_renewals send_contract_for_signature set_contract_obligation_status transition_contract update_contract upsert_contract_obligation",
+    "activate_contract_coverage approve_contract_coverage create_contract delete_contract_obligation entitlement_price get_contract grant_warranty list_contract_coverages list_contracts page_contract_obligations page_contracts resolve_entitlement revise_contract_coverage run_contract_renewals save_contract_coverage send_contract_for_signature set_contract_obligation_status transition_contract update_contract upsert_contract_obligation",
   courses:
     "archive_course complete_course_lesson course_lesson course_outline course_progress delete_course_lesson delete_course_module enroll_in_course list_course_learners list_courses purge_course restore_course revoke_course_certificate start_course_lesson unenroll_from_course upsert_course upsert_course_lesson upsert_course_module verify_course_certificate",
   credentials: "credential_delete credential_get credential_set",

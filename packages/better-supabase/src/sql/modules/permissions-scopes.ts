@@ -233,7 +233,12 @@ export const MODULE_PERMISSION_SCOPES: {
   enrollments: { read: "tenant", enroll: "tenant", manage: "tenant" },
   guests: { read: "tenant", manage: "tenant" },
   passes: { read: "tenant", manage: "tenant", checkIn: "tenant" },
-  "billable-time": { read: "tenant", manage: "tenant", invoice: "tenant" },
+  "billable-time": {
+    read: "tenant",
+    manage: "tenant",
+    invoice: "tenant",
+    approve: "tenant",
+  },
   leases: { read: "tenant", manage: "tenant", maintain: "tenant" },
   expenses: {
     read: "tenant",
@@ -244,7 +249,13 @@ export const MODULE_PERMISSION_SCOPES: {
   donations: { read: "tenant", manage: "tenant" },
   dispatch: { read: "tenant", manage: "tenant", work: "tenant" },
   shipments: { read: "tenant", manage: "tenant" },
-  contracts: { read: "tenant", write: "tenant", manage: "tenant" },
+  contracts: {
+    read: "tenant",
+    write: "tenant",
+    manage: "tenant",
+    revise: "tenant",
+    override: "tenant",
+  },
   compliance: { read: "tenant", manage: "tenant", collect: "tenant" },
   acknowledgements: { read: "tenant", manage: "tenant", acknowledge: "tenant" },
   incidents: { read: "tenant", write: "tenant", manage: "tenant" },

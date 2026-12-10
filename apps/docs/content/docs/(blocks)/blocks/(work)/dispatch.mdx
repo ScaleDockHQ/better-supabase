@@ -104,6 +104,15 @@ hour. Creating, changing and scheduling need `dispatch.manage`.
 The [dispatch binding](/docs/repository/record-bindings) lists a record's work orders on
 its page, with `create` and `cancel` writes.
 
+## Entitlement lookup
+
+With the [contracts](/docs/blocks/contracts) block installed, a new work order
+comes back with an `entitlement` field: the coverage that applies to the work
+order's record and asset at its start (or now), with its source, SLA policy id
+and warning. It is the answer of `resolveEntitlement` for the whole job, and it
+never blocks creation or changes the work order; a failed lookup leaves the
+field `null`.
+
 ## Page through work orders
 
 `list` is the capped convenience list, and `get(id)` returns one work order or a `not_found` error.

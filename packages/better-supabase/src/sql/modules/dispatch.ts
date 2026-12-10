@@ -295,6 +295,23 @@ function functions(
     "uuid, text, text, text, uuid, uuid, text",
   );
 
+  // The entitlement lookup hook: with contracts installed, a new work order
+  // returns what covers it (source, price rule, response policy and a warning)
+  // next to the order. The lookup never blocks creation.
+  const entitlements =
+    ctx.installed("contracts") && ctx.of("contracts").manages;
+
+  const entitlementDeclare = entitlements ? "\n  v_entitlement jsonb;" : "";
+
+  const entitlementLookup = entitlements
+    ? `
+  begin
+    v_entitlement := ${ctx.of("contracts").fn("entitlement_for")}(create_work_order.tenant, create_work_order.subject_type, create_work_order.subject_id, create_work_order.asset_id, coalesce(v_starts, now()), null);
+  exception when others then
+    v_entitlement := null;
+  end;`
+    : "";
+
   const bookingDeclare =
     bookings === undefined ? "" : "\n  v_during tstzrange;";
 
@@ -322,7 +339,7 @@ as $$
 declare
   v_row ${orders}%rowtype;
   v_starts timestamptz := create_work_order.starts_at;
-  v_ends timestamptz := create_work_order.ends_at;${bookingDeclare}
+  v_ends timestamptz := create_work_order.ends_at;${bookingDeclare}${entitlementDeclare}
 begin
   if not ${allowed("create_work_order.tenant", manage)} then
     ${fail("DISPATCH_FORBIDDEN", "not allowed to manage work orders")}
@@ -358,8 +375,8 @@ ${slotChecks("create_work_order.tenant", "create_work_order.technician", "v_star
   ${createdRecord}
   if v_row.${w("status")} = 'scheduled' then
     ${scheduledRecord}
-  end if;
-  return ${orderJson("v_row")};
+  end if;${entitlementLookup}
+  return ${orderJson("v_row")}${entitlements ? " || jsonb_build_object('entitlement', v_entitlement)" : ""};
 end;
 $$;
 ${userGrant(`${fn("create_work_order")}(${idType}, text, text, text, uuid, uuid, uuid, text, text, text, uuid, timestamptz, timestamptz${fields.type})`)}
@@ -1018,7 +1035,15 @@ export const DISPATCH: BlockSqlDefinition = {
   description:
     "Field service work orders at asset locations: a schedule board of technicians' slots, a status lifecycle from scheduled to done, day routes with ordered stops, and the parts each job used, linked to assets or inventory when those blocks are installed.",
   requires: ["memberships", "permissions"],
-  integrates: ["outbox", "audit", "assets", "bookings", "catalog", "inventory"],
+  integrates: [
+    "outbox",
+    "audit",
+    "assets",
+    "bookings",
+    "catalog",
+    "inventory",
+    "contracts",
+  ],
   target: "schema",
   modes: ["managed", "custom"],
   names: DISPATCH_NAMES,

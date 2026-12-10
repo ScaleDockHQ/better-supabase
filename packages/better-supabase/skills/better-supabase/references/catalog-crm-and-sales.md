@@ -92,7 +92,7 @@ Contracts with counterparties from draft through review and signature to active,
 - Works with: `outbox`, `audit`
 - Entities: `contract`, `contract_obligation`
 - Tables: `contracts`, `contract_obligations`
-- Permission keys: `contracts.read`, `contracts.write`, `contracts.manage`
+- Permission keys: `contracts.read`, `contracts.write`, `contracts.manage`, `contracts.revise`, `contracts.override`
 - Events (`ContractsEvents`): `contract.created`, `contract.renewed`, `contract.status_changed`, `contract.updated`, `contract_obligation.created`, `contract_obligation.status_changed`, `contract_obligation.updated`
 
 ## mail-sync
