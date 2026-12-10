@@ -181,6 +181,15 @@ const NL_RGS_JOURNALS: readonly ChartJournal[] = [
   { code: "MEM", name: "Memoriaal", type: "general" },
 ];
 
+export const CHART_VARIANTS: readonly {
+  readonly variant: (typeof ACCOUNTING_VARIANTS)[number];
+  readonly chart: readonly ChartAccount[];
+  readonly journals: readonly ChartJournal[];
+}[] = [
+  { variant: "generic", chart: GENERIC_CHART, journals: DEFAULT_JOURNALS },
+  { variant: "nl-rgs", chart: NL_RGS_CHART, journals: NL_RGS_JOURNALS },
+];
+
 /**
  * One variant's accounts, account roles and journals, in the order they depend
  * on each other.

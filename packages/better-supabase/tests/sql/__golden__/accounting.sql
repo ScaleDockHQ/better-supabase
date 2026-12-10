@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:f545e3f0a7a210ccc8d14cce814303155964026a425773a6b4a9b8d42ef5baac
+-- @bsb-hash sha256:b1d863d999319e53b983d2a1483507b6d6ceb9375a63363655e44638f90b09df
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -379,23 +379,34 @@ declare
   v_code text;
   v_journal record;
   v_n integer;
+  v_variant text;
+  v_suspense record;
 begin
+  select q.variant into v_variant from (values
+      ('generic', 0, (select count(*) from "better_supabase"."accounting_accounts" y where y."tenant_id" = ensure_accounting_defaults.tenant and lower(y."name") in ('bank', 'cash', 'accounts receivable', 'inventory', 'work in progress', 'tax receivable', 'fixed assets', 'accumulated depreciation', 'suspense', 'accounts payable', 'tax payable', 'deferred revenue', 'share capital', 'retained earnings', 'revenue', 'exchange gains', 'gains on asset disposals', 'cost of goods sold', 'operating expenses', 'depreciation', 'exchange losses', 'losses on asset disposals'))
+      + (select count(*) from "better_supabase"."accounting_journals" y where y."tenant_id" = ensure_accounting_defaults.tenant and y."code" in ('SAL', 'PUR', 'BNK', 'CSH', 'GEN'))),
+      ('nl-rgs', 1, (select count(*) from "better_supabase"."accounting_accounts" y where y."tenant_id" = ensure_accounting_defaults.tenant and lower(y."name") in ('vaste activa', 'cumulatieve afschrijvingen', 'kas', 'bank', 'debiteuren', 'voorraad', 'onderhanden werk', 'te vorderen btw', 'kruisposten', 'eigen vermogen', 'overige reserves', 'crediteuren', 'te betalen btw', 'vooruitontvangen opbrengsten', 'bedrijfskosten', 'afschrijvingen', 'kostprijs van de omzet', 'omzet', 'koerswinsten', 'boekwinst op verkoop van activa', 'koersverliezen', 'boekverlies op verkoop van activa'))
+      + (select count(*) from "better_supabase"."accounting_journals" y where y."tenant_id" = ensure_accounting_defaults.tenant and y."code" in ('VK', 'IK', 'BNK', 'KAS', 'MEM')))) q(variant, n, score)
+  order by q.score desc, q.n limit 1;
   if not exists (
     select 1 from "better_supabase"."accounting_account_roles" z join "better_supabase"."accounting_accounts" y on y."id" = z."account_id"
     where z."tenant_id" = ensure_accounting_defaults.tenant and z."role" = 'suspense' and y."archived_at" is null
   ) then
-    select q.code into v_code from unnest(array['1900', '9999', 'SUSPENSE']) with ordinality q(code, n)
+    select q.code, q.name, q.subtype into v_suspense from (values ('generic', '1900', 'Suspense', 'current_asset'), ('nl-rgs', '1900', 'Kruisposten', 'current_asset')) q(variant, code, name, subtype)
+    where q.variant = v_variant;
+    select q.code into v_code from unnest(array[v_suspense.code, '9999', 'SUSPENSE']) with ordinality q(code, n)
     where not exists (select 1 from "better_supabase"."accounting_accounts" y where y."tenant_id" = ensure_accounting_defaults.tenant and y."code" = q.code)
     order by q.n limit 1;
     v_code := coalesce(v_code, 'SUSPENSE-' || left(replace(gen_random_uuid()::text, '-', ''), 8));
     insert into "better_supabase"."accounting_accounts" ("tenant_id", "code", "name", "type", "subtype", "normal_side")
-    values (ensure_accounting_defaults.tenant, v_code, 'Suspense', 'asset', 'current_asset', 'debit')
+    values (ensure_accounting_defaults.tenant, v_code, v_suspense.name, 'asset', v_suspense.subtype, 'debit')
     returning "id" into v_account;
     insert into "better_supabase"."accounting_account_roles" ("tenant_id", "role", "account_id")
     values (ensure_accounting_defaults.tenant, 'suspense', v_account)
     on conflict ("tenant_id", "role") do update set "account_id" = excluded."account_id", "updated_at" = now();
   end if;
-  for v_journal in select q.code, q.name, q.type from (values ('SAL', 'Sales', 'sales'), ('PUR', 'Purchases', 'purchase'), ('BNK', 'Bank', 'bank'), ('CSH', 'Cash', 'cash'), ('GEN', 'General', 'general')) q(code, name, type) loop
+  for v_journal in select q.code, q.name, q.type from (values ('generic', 0, 'SAL', 'Sales', 'sales'), ('generic', 1, 'PUR', 'Purchases', 'purchase'), ('generic', 2, 'BNK', 'Bank', 'bank'), ('generic', 3, 'CSH', 'Cash', 'cash'), ('generic', 4, 'GEN', 'General', 'general'), ('nl-rgs', 0, 'VK', 'Verkoop', 'sales'), ('nl-rgs', 1, 'IK', 'Inkoop', 'purchase'), ('nl-rgs', 2, 'BNK', 'Bank', 'bank'), ('nl-rgs', 3, 'KAS', 'Kas', 'cash'), ('nl-rgs', 4, 'MEM', 'Memoriaal', 'general')) q(variant, n, code, name, type)
+    where q.variant = v_variant order by q.n loop
     continue when exists (
       select 1 from "better_supabase"."accounting_journals" y where y."tenant_id" = ensure_accounting_defaults.tenant and y."type" = v_journal.type
     );
@@ -4401,7 +4412,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:98bf901e267b5513b17c4f1e7021dbda8a5ad25bf1271853b5b878fa94c4a0cd
+-- @bsb-hash sha256:db5db104d598357d45e3569ad134605b445007bf593e251926d73ec5ba494e19
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4797,23 +4808,34 @@ declare
   v_code text;
   v_journal record;
   v_n integer;
+  v_variant text;
+  v_suspense record;
 begin
+  select q.variant into v_variant from (values
+      ('generic', 0, (select count(*) from "better_supabase"."accounting_accounts" y where y."tenant_id" = ensure_accounting_defaults.tenant and lower(y."name") in ('bank', 'cash', 'accounts receivable', 'inventory', 'work in progress', 'tax receivable', 'fixed assets', 'accumulated depreciation', 'suspense', 'accounts payable', 'tax payable', 'deferred revenue', 'share capital', 'retained earnings', 'revenue', 'exchange gains', 'gains on asset disposals', 'cost of goods sold', 'operating expenses', 'depreciation', 'exchange losses', 'losses on asset disposals'))
+      + (select count(*) from "better_supabase"."accounting_journals" y where y."tenant_id" = ensure_accounting_defaults.tenant and y."code" in ('SAL', 'PUR', 'BNK', 'CSH', 'GEN'))),
+      ('nl-rgs', 1, (select count(*) from "better_supabase"."accounting_accounts" y where y."tenant_id" = ensure_accounting_defaults.tenant and lower(y."name") in ('vaste activa', 'cumulatieve afschrijvingen', 'kas', 'bank', 'debiteuren', 'voorraad', 'onderhanden werk', 'te vorderen btw', 'kruisposten', 'eigen vermogen', 'overige reserves', 'crediteuren', 'te betalen btw', 'vooruitontvangen opbrengsten', 'bedrijfskosten', 'afschrijvingen', 'kostprijs van de omzet', 'omzet', 'koerswinsten', 'boekwinst op verkoop van activa', 'koersverliezen', 'boekverlies op verkoop van activa'))
+      + (select count(*) from "better_supabase"."accounting_journals" y where y."tenant_id" = ensure_accounting_defaults.tenant and y."code" in ('VK', 'IK', 'BNK', 'KAS', 'MEM')))) q(variant, n, score)
+  order by q.score desc, q.n limit 1;
   if not exists (
     select 1 from "better_supabase"."accounting_account_roles" z join "better_supabase"."accounting_accounts" y on y."id" = z."account_id"
     where z."tenant_id" = ensure_accounting_defaults.tenant and z."role" = 'suspense' and y."archived_at" is null
   ) then
-    select q.code into v_code from unnest(array['1900', '9999', 'SUSPENSE']) with ordinality q(code, n)
+    select q.code, q.name, q.subtype into v_suspense from (values ('generic', '1900', 'Suspense', 'current_asset'), ('nl-rgs', '1900', 'Kruisposten', 'current_asset')) q(variant, code, name, subtype)
+    where q.variant = v_variant;
+    select q.code into v_code from unnest(array[v_suspense.code, '9999', 'SUSPENSE']) with ordinality q(code, n)
     where not exists (select 1 from "better_supabase"."accounting_accounts" y where y."tenant_id" = ensure_accounting_defaults.tenant and y."code" = q.code)
     order by q.n limit 1;
     v_code := coalesce(v_code, 'SUSPENSE-' || left(replace(gen_random_uuid()::text, '-', ''), 8));
     insert into "better_supabase"."accounting_accounts" ("tenant_id", "code", "name", "type", "subtype", "normal_side")
-    values (ensure_accounting_defaults.tenant, v_code, 'Suspense', 'asset', 'current_asset', 'debit')
+    values (ensure_accounting_defaults.tenant, v_code, v_suspense.name, 'asset', v_suspense.subtype, 'debit')
     returning "id" into v_account;
     insert into "better_supabase"."accounting_account_roles" ("tenant_id", "role", "account_id")
     values (ensure_accounting_defaults.tenant, 'suspense', v_account)
     on conflict ("tenant_id", "role") do update set "account_id" = excluded."account_id", "updated_at" = now();
   end if;
-  for v_journal in select q.code, q.name, q.type from (values ('SAL', 'Sales', 'sales'), ('PUR', 'Purchases', 'purchase'), ('BNK', 'Bank', 'bank'), ('CSH', 'Cash', 'cash'), ('GEN', 'General', 'general')) q(code, name, type) loop
+  for v_journal in select q.code, q.name, q.type from (values ('generic', 0, 'SAL', 'Sales', 'sales'), ('generic', 1, 'PUR', 'Purchases', 'purchase'), ('generic', 2, 'BNK', 'Bank', 'bank'), ('generic', 3, 'CSH', 'Cash', 'cash'), ('generic', 4, 'GEN', 'General', 'general'), ('nl-rgs', 0, 'VK', 'Verkoop', 'sales'), ('nl-rgs', 1, 'IK', 'Inkoop', 'purchase'), ('nl-rgs', 2, 'BNK', 'Bank', 'bank'), ('nl-rgs', 3, 'KAS', 'Kas', 'cash'), ('nl-rgs', 4, 'MEM', 'Memoriaal', 'general')) q(variant, n, code, name, type)
+    where q.variant = v_variant order by q.n loop
     continue when exists (
       select 1 from "better_supabase"."accounting_journals" y where y."tenant_id" = ensure_accounting_defaults.tenant and y."type" = v_journal.type
     );
@@ -9006,7 +9028,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:0bb0c556e0bb8061df76e810b6b6b9fb3c4cad0091065b97dc3a917922710388
+-- @bsb-hash sha256:a93c16065b382688906d3060b2660dfff990ce9acae2ed262fa42c8561611c30
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9389,23 +9411,34 @@ declare
   v_code text;
   v_journal record;
   v_n integer;
+  v_variant text;
+  v_suspense record;
 begin
+  select q.variant into v_variant from (values
+      ('generic', 0, (select count(*) from "app_private"."accounting_accounts" y where y."tenant_id" = ensure_accounting_defaults.tenant and lower(y."name") in ('bank', 'cash', 'accounts receivable', 'inventory', 'work in progress', 'tax receivable', 'fixed assets', 'accumulated depreciation', 'suspense', 'accounts payable', 'tax payable', 'deferred revenue', 'share capital', 'retained earnings', 'revenue', 'exchange gains', 'gains on asset disposals', 'cost of goods sold', 'operating expenses', 'depreciation', 'exchange losses', 'losses on asset disposals'))
+      + (select count(*) from "app_private"."accounting_journals" y where y."tenant_id" = ensure_accounting_defaults.tenant and y."code" in ('SAL', 'PUR', 'BNK', 'CSH', 'GEN'))),
+      ('nl-rgs', 1, (select count(*) from "app_private"."accounting_accounts" y where y."tenant_id" = ensure_accounting_defaults.tenant and lower(y."name") in ('vaste activa', 'cumulatieve afschrijvingen', 'kas', 'bank', 'debiteuren', 'voorraad', 'onderhanden werk', 'te vorderen btw', 'kruisposten', 'eigen vermogen', 'overige reserves', 'crediteuren', 'te betalen btw', 'vooruitontvangen opbrengsten', 'bedrijfskosten', 'afschrijvingen', 'kostprijs van de omzet', 'omzet', 'koerswinsten', 'boekwinst op verkoop van activa', 'koersverliezen', 'boekverlies op verkoop van activa'))
+      + (select count(*) from "app_private"."accounting_journals" y where y."tenant_id" = ensure_accounting_defaults.tenant and y."code" in ('VK', 'IK', 'BNK', 'KAS', 'MEM')))) q(variant, n, score)
+  order by q.score desc, q.n limit 1;
   if not exists (
     select 1 from "app_private"."accounting_account_roles" z join "app_private"."accounting_accounts" y on y."id" = z."account_id"
     where z."tenant_id" = ensure_accounting_defaults.tenant and z."role" = 'suspense' and y."archived_at" is null
   ) then
-    select q.code into v_code from unnest(array['1900', '9999', 'SUSPENSE']) with ordinality q(code, n)
+    select q.code, q.name, q.subtype into v_suspense from (values ('generic', '1900', 'Suspense', 'current_asset'), ('nl-rgs', '1900', 'Kruisposten', 'current_asset')) q(variant, code, name, subtype)
+    where q.variant = v_variant;
+    select q.code into v_code from unnest(array[v_suspense.code, '9999', 'SUSPENSE']) with ordinality q(code, n)
     where not exists (select 1 from "app_private"."accounting_accounts" y where y."tenant_id" = ensure_accounting_defaults.tenant and y."code" = q.code)
     order by q.n limit 1;
     v_code := coalesce(v_code, 'SUSPENSE-' || left(replace(gen_random_uuid()::text, '-', ''), 8));
     insert into "app_private"."accounting_accounts" ("tenant_id", "code", "name", "type", "subtype", "normal_side")
-    values (ensure_accounting_defaults.tenant, v_code, 'Suspense', 'asset', 'current_asset', 'debit')
+    values (ensure_accounting_defaults.tenant, v_code, v_suspense.name, 'asset', v_suspense.subtype, 'debit')
     returning "id" into v_account;
     insert into "app_private"."accounting_account_roles" ("tenant_id", "role", "account_id")
     values (ensure_accounting_defaults.tenant, 'suspense', v_account)
     on conflict ("tenant_id", "role") do update set "account_id" = excluded."account_id", "updated_at" = now();
   end if;
-  for v_journal in select q.code, q.name, q.type from (values ('SAL', 'Sales', 'sales'), ('PUR', 'Purchases', 'purchase'), ('BNK', 'Bank', 'bank'), ('CSH', 'Cash', 'cash'), ('GEN', 'General', 'general')) q(code, name, type) loop
+  for v_journal in select q.code, q.name, q.type from (values ('generic', 0, 'SAL', 'Sales', 'sales'), ('generic', 1, 'PUR', 'Purchases', 'purchase'), ('generic', 2, 'BNK', 'Bank', 'bank'), ('generic', 3, 'CSH', 'Cash', 'cash'), ('generic', 4, 'GEN', 'General', 'general'), ('nl-rgs', 0, 'VK', 'Verkoop', 'sales'), ('nl-rgs', 1, 'IK', 'Inkoop', 'purchase'), ('nl-rgs', 2, 'BNK', 'Bank', 'bank'), ('nl-rgs', 3, 'KAS', 'Kas', 'cash'), ('nl-rgs', 4, 'MEM', 'Memoriaal', 'general')) q(variant, n, code, name, type)
+    where q.variant = v_variant order by q.n loop
     continue when exists (
       select 1 from "app_private"."accounting_journals" y where y."tenant_id" = ensure_accounting_defaults.tenant and y."type" = v_journal.type
     );
@@ -13411,7 +13444,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:f4fe3f72e62027db5b16d56141db4372b9b19c376a151bef53722f06dccbcc80
+-- @bsb-hash sha256:bea5fba11735c5db69d4761047c54ab9a7b52f31095e745a5de0b3735115e681
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -13789,23 +13822,34 @@ declare
   v_code text;
   v_journal record;
   v_n integer;
+  v_variant text;
+  v_suspense record;
 begin
+  select q.variant into v_variant from (values
+      ('generic', 0, (select count(*) from "better_supabase"."accounting_accounts" y where y."tenant_id" = ensure_accounting_defaults.tenant and lower(y."name") in ('bank', 'cash', 'accounts receivable', 'inventory', 'work in progress', 'tax receivable', 'fixed assets', 'accumulated depreciation', 'suspense', 'accounts payable', 'tax payable', 'deferred revenue', 'share capital', 'retained earnings', 'revenue', 'exchange gains', 'gains on asset disposals', 'cost of goods sold', 'operating expenses', 'depreciation', 'exchange losses', 'losses on asset disposals'))
+      + (select count(*) from "better_supabase"."accounting_journals" y where y."tenant_id" = ensure_accounting_defaults.tenant and y."code" in ('SAL', 'PUR', 'BNK', 'CSH', 'GEN'))),
+      ('nl-rgs', 1, (select count(*) from "better_supabase"."accounting_accounts" y where y."tenant_id" = ensure_accounting_defaults.tenant and lower(y."name") in ('vaste activa', 'cumulatieve afschrijvingen', 'kas', 'bank', 'debiteuren', 'voorraad', 'onderhanden werk', 'te vorderen btw', 'kruisposten', 'eigen vermogen', 'overige reserves', 'crediteuren', 'te betalen btw', 'vooruitontvangen opbrengsten', 'bedrijfskosten', 'afschrijvingen', 'kostprijs van de omzet', 'omzet', 'koerswinsten', 'boekwinst op verkoop van activa', 'koersverliezen', 'boekverlies op verkoop van activa'))
+      + (select count(*) from "better_supabase"."accounting_journals" y where y."tenant_id" = ensure_accounting_defaults.tenant and y."code" in ('VK', 'IK', 'BNK', 'KAS', 'MEM')))) q(variant, n, score)
+  order by q.score desc, q.n limit 1;
   if not exists (
     select 1 from "better_supabase"."accounting_account_roles" z join "better_supabase"."accounting_accounts" y on y."id" = z."account_id"
     where z."tenant_id" = ensure_accounting_defaults.tenant and z."role" = 'suspense' and y."archived_at" is null
   ) then
-    select q.code into v_code from unnest(array['1900', '9999', 'SUSPENSE']) with ordinality q(code, n)
+    select q.code, q.name, q.subtype into v_suspense from (values ('generic', '1900', 'Suspense', 'current_asset'), ('nl-rgs', '1900', 'Kruisposten', 'current_asset')) q(variant, code, name, subtype)
+    where q.variant = v_variant;
+    select q.code into v_code from unnest(array[v_suspense.code, '9999', 'SUSPENSE']) with ordinality q(code, n)
     where not exists (select 1 from "better_supabase"."accounting_accounts" y where y."tenant_id" = ensure_accounting_defaults.tenant and y."code" = q.code)
     order by q.n limit 1;
     v_code := coalesce(v_code, 'SUSPENSE-' || left(replace(gen_random_uuid()::text, '-', ''), 8));
     insert into "better_supabase"."accounting_accounts" ("tenant_id", "code", "name", "type", "subtype", "normal_side")
-    values (ensure_accounting_defaults.tenant, v_code, 'Suspense', 'asset', 'current_asset', 'debit')
+    values (ensure_accounting_defaults.tenant, v_code, v_suspense.name, 'asset', v_suspense.subtype, 'debit')
     returning "id" into v_account;
     insert into "better_supabase"."accounting_account_roles" ("tenant_id", "role", "account_id")
     values (ensure_accounting_defaults.tenant, 'suspense', v_account)
     on conflict ("tenant_id", "role") do update set "account_id" = excluded."account_id", "updated_at" = now();
   end if;
-  for v_journal in select q.code, q.name, q.type from (values ('SAL', 'Sales', 'sales'), ('PUR', 'Purchases', 'purchase'), ('BNK', 'Bank', 'bank'), ('CSH', 'Cash', 'cash'), ('GEN', 'General', 'general')) q(code, name, type) loop
+  for v_journal in select q.code, q.name, q.type from (values ('generic', 0, 'SAL', 'Sales', 'sales'), ('generic', 1, 'PUR', 'Purchases', 'purchase'), ('generic', 2, 'BNK', 'Bank', 'bank'), ('generic', 3, 'CSH', 'Cash', 'cash'), ('generic', 4, 'GEN', 'General', 'general'), ('nl-rgs', 0, 'VK', 'Verkoop', 'sales'), ('nl-rgs', 1, 'IK', 'Inkoop', 'purchase'), ('nl-rgs', 2, 'BNK', 'Bank', 'bank'), ('nl-rgs', 3, 'KAS', 'Kas', 'cash'), ('nl-rgs', 4, 'MEM', 'Memoriaal', 'general')) q(variant, n, code, name, type)
+    where q.variant = v_variant order by q.n loop
     continue when exists (
       select 1 from "better_supabase"."accounting_journals" y where y."tenant_id" = ensure_accounting_defaults.tenant and y."type" = v_journal.type
     );
@@ -18346,7 +18390,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:f6a3f1b38e82908368daf9ecd331bb41c85698974f2c531cfb28ce14b02b864a
+-- @bsb-hash sha256:9b57ddcac77b54d755cc4350cf9242d4caa0873b50d107810cfb146b880ac4d1
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -18675,23 +18719,34 @@ declare
   v_code text;
   v_journal record;
   v_n integer;
+  v_variant text;
+  v_suspense record;
 begin
+  select q.variant into v_variant from (values
+      ('generic', 0, (select count(*) from "better_supabase"."accounting_accounts" y where y."tenant_id" = ensure_accounting_defaults.tenant and lower(y."name") in ('bank', 'cash', 'accounts receivable', 'inventory', 'work in progress', 'tax receivable', 'fixed assets', 'accumulated depreciation', 'suspense', 'accounts payable', 'tax payable', 'deferred revenue', 'share capital', 'retained earnings', 'revenue', 'exchange gains', 'gains on asset disposals', 'cost of goods sold', 'operating expenses', 'depreciation', 'exchange losses', 'losses on asset disposals'))
+      + (select count(*) from "better_supabase"."accounting_journals" y where y."tenant_id" = ensure_accounting_defaults.tenant and y."code" in ('SAL', 'PUR', 'BNK', 'CSH', 'GEN'))),
+      ('nl-rgs', 1, (select count(*) from "better_supabase"."accounting_accounts" y where y."tenant_id" = ensure_accounting_defaults.tenant and lower(y."name") in ('vaste activa', 'cumulatieve afschrijvingen', 'kas', 'bank', 'debiteuren', 'voorraad', 'onderhanden werk', 'te vorderen btw', 'kruisposten', 'eigen vermogen', 'overige reserves', 'crediteuren', 'te betalen btw', 'vooruitontvangen opbrengsten', 'bedrijfskosten', 'afschrijvingen', 'kostprijs van de omzet', 'omzet', 'koerswinsten', 'boekwinst op verkoop van activa', 'koersverliezen', 'boekverlies op verkoop van activa'))
+      + (select count(*) from "better_supabase"."accounting_journals" y where y."tenant_id" = ensure_accounting_defaults.tenant and y."code" in ('VK', 'IK', 'BNK', 'KAS', 'MEM')))) q(variant, n, score)
+  order by q.score desc, q.n limit 1;
   if not exists (
     select 1 from "better_supabase"."accounting_account_roles" z join "better_supabase"."accounting_accounts" y on y."id" = z."account_id"
     where z."tenant_id" = ensure_accounting_defaults.tenant and z."role" = 'suspense' and y."archived_at" is null
   ) then
-    select q.code into v_code from unnest(array['1900', '9999', 'SUSPENSE']) with ordinality q(code, n)
+    select q.code, q.name, q.subtype into v_suspense from (values ('generic', '1900', 'Suspense', 'current_asset'), ('nl-rgs', '1900', 'Kruisposten', 'current_asset')) q(variant, code, name, subtype)
+    where q.variant = v_variant;
+    select q.code into v_code from unnest(array[v_suspense.code, '9999', 'SUSPENSE']) with ordinality q(code, n)
     where not exists (select 1 from "better_supabase"."accounting_accounts" y where y."tenant_id" = ensure_accounting_defaults.tenant and y."code" = q.code)
     order by q.n limit 1;
     v_code := coalesce(v_code, 'SUSPENSE-' || left(replace(gen_random_uuid()::text, '-', ''), 8));
     insert into "better_supabase"."accounting_accounts" ("tenant_id", "code", "name", "type", "subtype", "normal_side")
-    values (ensure_accounting_defaults.tenant, v_code, 'Suspense', 'asset', 'current_asset', 'debit')
+    values (ensure_accounting_defaults.tenant, v_code, v_suspense.name, 'asset', v_suspense.subtype, 'debit')
     returning "id" into v_account;
     insert into "better_supabase"."accounting_account_roles" ("tenant_id", "role", "account_id")
     values (ensure_accounting_defaults.tenant, 'suspense', v_account)
     on conflict ("tenant_id", "role") do update set "account_id" = excluded."account_id", "updated_at" = now();
   end if;
-  for v_journal in select q.code, q.name, q.type from (values ('SAL', 'Sales', 'sales'), ('PUR', 'Purchases', 'purchase'), ('BNK', 'Bank', 'bank'), ('CSH', 'Cash', 'cash'), ('GEN', 'General', 'general')) q(code, name, type) loop
+  for v_journal in select q.code, q.name, q.type from (values ('generic', 0, 'SAL', 'Sales', 'sales'), ('generic', 1, 'PUR', 'Purchases', 'purchase'), ('generic', 2, 'BNK', 'Bank', 'bank'), ('generic', 3, 'CSH', 'Cash', 'cash'), ('generic', 4, 'GEN', 'General', 'general'), ('nl-rgs', 0, 'VK', 'Verkoop', 'sales'), ('nl-rgs', 1, 'IK', 'Inkoop', 'purchase'), ('nl-rgs', 2, 'BNK', 'Bank', 'bank'), ('nl-rgs', 3, 'KAS', 'Kas', 'cash'), ('nl-rgs', 4, 'MEM', 'Memoriaal', 'general')) q(variant, n, code, name, type)
+    where q.variant = v_variant order by q.n loop
     continue when exists (
       select 1 from "better_supabase"."accounting_journals" y where y."tenant_id" = ensure_accounting_defaults.tenant and y."type" = v_journal.type
     );
@@ -22684,7 +22739,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:89ef2a101f0cd206eb42183c4474cadf02621faf79f02d41dbd360141aa39cdd
+-- @bsb-hash sha256:9306d349740843f88bdf4bd80905ba0132fb5db24501093a783620b1eff2273e
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -23062,23 +23117,34 @@ declare
   v_code text;
   v_journal record;
   v_n integer;
+  v_variant text;
+  v_suspense record;
 begin
+  select q.variant into v_variant from (values
+      ('generic', 0, (select count(*) from "better_supabase"."accounting_accounts" y where y."org_id" = ensure_accounting_defaults.tenant and lower(y."name") in ('bank', 'cash', 'accounts receivable', 'inventory', 'work in progress', 'tax receivable', 'fixed assets', 'accumulated depreciation', 'suspense', 'accounts payable', 'tax payable', 'deferred revenue', 'share capital', 'retained earnings', 'revenue', 'exchange gains', 'gains on asset disposals', 'cost of goods sold', 'operating expenses', 'depreciation', 'exchange losses', 'losses on asset disposals'))
+      + (select count(*) from "better_supabase"."accounting_journals" y where y."org_id" = ensure_accounting_defaults.tenant and y."code" in ('SAL', 'PUR', 'BNK', 'CSH', 'GEN'))),
+      ('nl-rgs', 1, (select count(*) from "better_supabase"."accounting_accounts" y where y."org_id" = ensure_accounting_defaults.tenant and lower(y."name") in ('vaste activa', 'cumulatieve afschrijvingen', 'kas', 'bank', 'debiteuren', 'voorraad', 'onderhanden werk', 'te vorderen btw', 'kruisposten', 'eigen vermogen', 'overige reserves', 'crediteuren', 'te betalen btw', 'vooruitontvangen opbrengsten', 'bedrijfskosten', 'afschrijvingen', 'kostprijs van de omzet', 'omzet', 'koerswinsten', 'boekwinst op verkoop van activa', 'koersverliezen', 'boekverlies op verkoop van activa'))
+      + (select count(*) from "better_supabase"."accounting_journals" y where y."org_id" = ensure_accounting_defaults.tenant and y."code" in ('VK', 'IK', 'BNK', 'KAS', 'MEM')))) q(variant, n, score)
+  order by q.score desc, q.n limit 1;
   if not exists (
     select 1 from "better_supabase"."accounting_account_roles" z join "better_supabase"."accounting_accounts" y on y."id" = z."account_id"
     where z."org_id" = ensure_accounting_defaults.tenant and z."role" = 'suspense' and y."archived_at" is null
   ) then
-    select q.code into v_code from unnest(array['1900', '9999', 'SUSPENSE']) with ordinality q(code, n)
+    select q.code, q.name, q.subtype into v_suspense from (values ('generic', '1900', 'Suspense', 'current_asset'), ('nl-rgs', '1900', 'Kruisposten', 'current_asset')) q(variant, code, name, subtype)
+    where q.variant = v_variant;
+    select q.code into v_code from unnest(array[v_suspense.code, '9999', 'SUSPENSE']) with ordinality q(code, n)
     where not exists (select 1 from "better_supabase"."accounting_accounts" y where y."org_id" = ensure_accounting_defaults.tenant and y."code" = q.code)
     order by q.n limit 1;
     v_code := coalesce(v_code, 'SUSPENSE-' || left(replace(gen_random_uuid()::text, '-', ''), 8));
     insert into "better_supabase"."accounting_accounts" ("org_id", "code", "name", "type", "subtype", "normal_side")
-    values (ensure_accounting_defaults.tenant, v_code, 'Suspense', 'asset', 'current_asset', 'debit')
+    values (ensure_accounting_defaults.tenant, v_code, v_suspense.name, 'asset', v_suspense.subtype, 'debit')
     returning "id" into v_account;
     insert into "better_supabase"."accounting_account_roles" ("org_id", "role", "account_id")
     values (ensure_accounting_defaults.tenant, 'suspense', v_account)
     on conflict ("org_id", "role") do update set "account_id" = excluded."account_id", "updated_at" = now();
   end if;
-  for v_journal in select q.code, q.name, q.type from (values ('SAL', 'Sales', 'sales'), ('PUR', 'Purchases', 'purchase'), ('BNK', 'Bank', 'bank'), ('CSH', 'Cash', 'cash'), ('GEN', 'General', 'general')) q(code, name, type) loop
+  for v_journal in select q.code, q.name, q.type from (values ('generic', 0, 'SAL', 'Sales', 'sales'), ('generic', 1, 'PUR', 'Purchases', 'purchase'), ('generic', 2, 'BNK', 'Bank', 'bank'), ('generic', 3, 'CSH', 'Cash', 'cash'), ('generic', 4, 'GEN', 'General', 'general'), ('nl-rgs', 0, 'VK', 'Verkoop', 'sales'), ('nl-rgs', 1, 'IK', 'Inkoop', 'purchase'), ('nl-rgs', 2, 'BNK', 'Bank', 'bank'), ('nl-rgs', 3, 'KAS', 'Kas', 'cash'), ('nl-rgs', 4, 'MEM', 'Memoriaal', 'general')) q(variant, n, code, name, type)
+    where q.variant = v_variant order by q.n loop
     continue when exists (
       select 1 from "better_supabase"."accounting_journals" y where y."org_id" = ensure_accounting_defaults.tenant and y."type" = v_journal.type
     );

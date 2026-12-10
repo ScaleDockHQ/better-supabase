@@ -83,9 +83,13 @@ itself.
 
 Whatever the chart, `setup` makes sure the organization has an account that
 plays `suspense` and a journal of every type (sales, purchase, bank, cash and
-general), and leaves the accounts, roles and journals it has alone. The
-suspense account takes code `1900`, or `9999` or `SUSPENSE` when that code is
-taken. The module's data step does the same for every organization that set
+general), and leaves the accounts, roles and journals it has alone. It names
+them after the chart variant the organization's chart matches best, by account
+names and journal codes: an `nl-rgs` chart gets `1900 Kruisposten` and the
+journals `VK`, `IK`, `BNK`, `KAS` and `MEM`, and any other chart the generic
+`1900 Suspense` and `SAL`, `PUR`, `BNK`, `CSH` and `GEN`. A taken account code
+falls back to `9999`, then `SUSPENSE`, and a taken journal code gets a number
+(`SAL2`). The module's data step does the same for every organization that set
 up accounting before this guarantee, so `better-supabase add --adopt` writes
 it into a data migration on upgrade.
 

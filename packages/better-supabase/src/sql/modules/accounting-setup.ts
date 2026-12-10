@@ -10,13 +10,12 @@ import {
 } from "../list-template.ts";
 import { seedFunctionName } from "../seeds.ts";
 import { fail, misconfigured, userGrant } from "../shared.ts";
+import { CHART_VARIANTS } from "./accounting-seeds.ts";
 import {
   ACCOUNT_ROLES,
   ACCOUNT_TYPES,
   accountingConfig,
   accountingSql,
-  DEFAULT_JOURNALS,
-  GENERIC_CHART,
   JOURNAL_TYPES,
   sqlList,
 } from "./accounting-shared.ts";
@@ -149,17 +148,49 @@ export function accountingSetupFunctions(ctx: BlockSqlContext): string {
   const notFound = (entity: string, what: string): string =>
     sql.notFound(entity, `${what} not found`);
 
-  const suspense = GENERIC_CHART.find((entry) => entry.role === "suspense");
+  const variants = CHART_VARIANTS.map((entry, index) => {
+    const suspense = entry.chart.find((account) => account.role === "suspense");
 
-  const suspenseSubtype =
-    suspense !== undefined && config.subtypes.includes(suspense.subtype)
-      ? sqlString(suspense.subtype)
-      : "null";
+    return {
+      ...entry,
+      index,
+      suspense: {
+        code: suspense?.code ?? "1900",
+        name: suspense?.name ?? "Suspense",
+        subtype:
+          suspense !== undefined && config.subtypes.includes(suspense.subtype)
+            ? sqlString(suspense.subtype)
+            : "null",
+      },
+    };
+  });
 
-  const defaultJournals = DEFAULT_JOURNALS.map(
-    (journal) =>
-      `(${sqlString(journal.code)}, ${sqlString(journal.name)}, ${sqlString(journal.type)})`,
-  ).join(", ");
+  const score = (entry: (typeof variants)[number]): string =>
+    `(select count(*) from ${accounts} y where y.${a("tenant")} = ensure_accounting_defaults.tenant and lower(y.${a("name")}) in (${sqlList(entry.chart.map((account) => account.name.toLowerCase()))}))
+      + (select count(*) from ${journals} y where y.${j("tenant")} = ensure_accounting_defaults.tenant and y.${j("code")} in (${sqlList(entry.journals.map((journal) => journal.code))}))`;
+
+  const variantScores = variants
+    .map(
+      (entry) =>
+        `(${sqlString(entry.variant)}, ${String(entry.index)}, ${score(entry)})`,
+    )
+    .join(",\n      ");
+
+  const suspenseTemplates = variants
+    .map(
+      (entry) =>
+        `(${sqlString(entry.variant)}, ${sqlString(entry.suspense.code)}, ${sqlString(entry.suspense.name)}, ${entry.suspense.subtype})`,
+    )
+    .join(", ");
+
+  const journalTemplates = variants
+    .flatMap((entry) =>
+      entry.journals.map(
+        (journal, position) =>
+          `(${sqlString(entry.variant)}, ${String(position)}, ${sqlString(journal.code)}, ${sqlString(journal.name)}, ${sqlString(journal.type)})`,
+      ),
+    )
+    .join(", ");
 
   return `
 create or replace function ${fn("ensure_accounting_defaults")}(tenant ${idType})
@@ -174,23 +205,31 @@ declare
   v_code text;
   v_journal record;
   v_n integer;
+  v_variant text;
+  v_suspense record;
 begin
+  select q.variant into v_variant from (values
+      ${variantScores}) q(variant, n, score)
+  order by q.score desc, q.n limit 1;
   if not exists (
     select 1 from ${roles} z join ${accounts} y on y.${a("id")} = z.${r("account")}
     where z.${r("tenant")} = ensure_accounting_defaults.tenant and z.${r("role")} = 'suspense' and y.${a("archivedAt")} is null
   ) then
-    select q.code into v_code from unnest(array[${sqlString(suspense?.code ?? "1900")}, '9999', 'SUSPENSE']) with ordinality q(code, n)
+    select q.code, q.name, q.subtype into v_suspense from (values ${suspenseTemplates}) q(variant, code, name, subtype)
+    where q.variant = v_variant;
+    select q.code into v_code from unnest(array[v_suspense.code, '9999', 'SUSPENSE']) with ordinality q(code, n)
     where not exists (select 1 from ${accounts} y where y.${a("tenant")} = ensure_accounting_defaults.tenant and y.${a("code")} = q.code)
     order by q.n limit 1;
     v_code := coalesce(v_code, 'SUSPENSE-' || left(replace(gen_random_uuid()::text, '-', ''), 8));
     insert into ${accounts} (${a("tenant")}, ${a("code")}, ${a("name")}, ${a("type")}, ${a("subtype")}, ${a("normalSide")})
-    values (ensure_accounting_defaults.tenant, v_code, ${sqlString(suspense?.name ?? "Suspense")}, 'asset', ${suspenseSubtype}, 'debit')
+    values (ensure_accounting_defaults.tenant, v_code, v_suspense.name, 'asset', v_suspense.subtype, 'debit')
     returning ${a("id")} into v_account;
     insert into ${roles} (${r("tenant")}, ${r("role")}, ${r("account")})
     values (ensure_accounting_defaults.tenant, 'suspense', v_account)
     on conflict (${r("tenant")}, ${r("role")}) do update set ${r("account")} = excluded.${r("account")}, ${r("updatedAt")} = now();
   end if;
-  for v_journal in select q.code, q.name, q.type from (values ${defaultJournals}) q(code, name, type) loop
+  for v_journal in select q.code, q.name, q.type from (values ${journalTemplates}) q(variant, n, code, name, type)
+    where q.variant = v_variant order by q.n loop
     continue when exists (
       select 1 from ${journals} y where y.${j("tenant")} = ensure_accounting_defaults.tenant and y.${j("type")} = v_journal.type
     );

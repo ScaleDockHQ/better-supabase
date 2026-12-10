@@ -118,25 +118,50 @@ describe("the suspense account on Postgres", { timeout: 60_000 }, () => {
     await connection?.close();
   });
 
-  it("gives a partial chart a suspense account and a journal of every type", async () => {
+  it("gives a Dutch partial chart Kruisposten 1900 and the nl-rgs journals", async () => {
     await expect(
       run(`do $$
 declare
-  v_types text[];
+  v_journals text[];
 begin
   ${PARTIAL_CHART}
-  if ${SUSPENSE} is null then raise exception 'no suspense account'; end if;
-  if (select code from better_supabase.accounting_accounts where id = ${SUSPENSE}) <> '1900' then
-    raise exception 'suspense code %', (select code from better_supabase.accounting_accounts where id = ${SUSPENSE});
+  if (select code || ' ' || name from better_supabase.accounting_accounts where id = ${SUSPENSE}) is distinct from '1900 Kruisposten' then
+    raise exception 'suspense %', (select code || ' ' || name from better_supabase.accounting_accounts where id = ${SUSPENSE});
   end if;
-  select array_agg(distinct type order by type) into v_types from better_supabase.accounting_journals where tenant_id = '${TENANT}';
-  if v_types <> array['bank', 'cash', 'general', 'purchase', 'sales'] then raise exception 'journals %', v_types; end if;
+  select array_agg(code || ':' || type || ':' || name order by code) into v_journals from better_supabase.accounting_journals where tenant_id = '${TENANT}';
+  if v_journals <> array['BNK:bank:Bank', 'IK:purchase:Inkoop', 'KAS:cash:Kas', 'MEM:general:Memoriaal', 'VK:sales:Verkoop'] then
+    raise exception 'journals %', v_journals;
+  end if;
   if (select count(*) from better_supabase.accounting_accounts where tenant_id = '${TENANT}') <> 3 then
     raise exception 'setup touched the chart';
   end if;
   perform better_supabase.setup_accounting('${TENANT}', null, null);
   if (select count(*) from better_supabase.accounting_journals where tenant_id = '${TENANT}') <> 5 then
     raise exception 'a second setup added journals';
+  end if;
+end;
+$$;`),
+    ).resolves.toBeUndefined();
+  });
+
+  it("gives an English partial chart Suspense 1900 and the generic journals, keeping a taken code", async () => {
+    await expect(
+      run(`do $$
+declare
+  v_journals text[];
+begin
+  ${SERVICE}
+  insert into better_supabase.accounting_accounts (tenant_id, code, name, type, subtype)
+  values ('${TENANT}', '1200', 'Accounts receivable', 'asset', 'receivable');
+  insert into better_supabase.accounting_settings (tenant_id, functional_currency) values ('${TENANT}', 'EUR');
+  insert into better_supabase.accounting_journals (tenant_id, code, name, type) values ('${TENANT}', 'SAL', 'Old', 'general');
+  perform better_supabase.setup_accounting('${TENANT}', null, null);
+  if (select code || ' ' || name from better_supabase.accounting_accounts where id = ${SUSPENSE}) is distinct from '1900 Suspense' then
+    raise exception 'suspense %', (select code || ' ' || name from better_supabase.accounting_accounts where id = ${SUSPENSE});
+  end if;
+  select array_agg(code || ':' || type || ':' || name order by code) into v_journals from better_supabase.accounting_journals where tenant_id = '${TENANT}';
+  if v_journals <> array['BNK:bank:Bank', 'CSH:cash:Cash', 'PUR:purchase:Purchases', 'SAL:general:Old', 'SAL2:sales:Sales'] then
+    raise exception 'journals %', v_journals;
   end if;
 end;
 $$;`),
