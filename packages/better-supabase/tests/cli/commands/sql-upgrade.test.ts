@@ -23,11 +23,12 @@ vi.mock(import("../../../src/sql/index.ts"), async (original) => ({
       from: 1,
       to: 3,
       steps: [
-        { from: 1, description: "Nothing to run.", sql: "" },
+        { from: 1, description: "Nothing to run.", sql: "", adopted: [] },
         {
           from: 2,
           description: "Renames org_id to tenant_id.",
           sql: "alter table memberships rename column org_id to tenant_id;",
+          adopted: ["public.memberships"],
         },
       ],
     },
@@ -75,9 +76,26 @@ describe("sql upgrade with forward steps", () => {
     expect(done.output).toContain("  Renames org_id to tenant_id.");
     const migration = await readFile(join(root, path!), "utf-8");
     expect(migration).toContain(
-      "-- memberships: version 2 to 3. Renames org_id to tenant_id.\nalter table memberships rename column org_id to tenant_id;",
+      "-- memberships: version 2 to 3. Renames org_id to tenant_id.\n-- Changes your own table public.memberships.\nalter table memberships rename column org_id to tenant_id;",
     );
     expect(migration).not.toContain("Nothing to run.");
+  });
+
+  it("lists the tables of your own with --plan and writes nothing", async () => {
+    await sql(["sync"]);
+
+    const planned = await sql(["upgrade", "--plan"]);
+
+    expect(planned.code).toBe(0);
+    expect(planned.output).toContain("memberships: version 1 to 3");
+    expect(planned.output).toContain(
+      "changes your own table public.memberships",
+    );
+    expect(planned.output).toContain("Nothing was written.");
+    expect(planned.data).toMatchObject({ adopted: ["public.memberships"] });
+    await expect(readdir(join(root, "supabase"))).resolves.not.toContain(
+      "migrations",
+    );
   });
 
   it("marks the pg-delta migration as a reviewed hand migration", async () => {

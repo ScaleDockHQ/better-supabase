@@ -400,6 +400,7 @@ Side effects: Writes files.
 ```bash
 pnpm better-supabase upgrade
 pnpm better-supabase upgrade --check
+pnpm better-supabase upgrade --plan
 ```
 
 `upgrade` writes the module files of every block in the config again, with
@@ -411,7 +412,8 @@ options. Upgrades start at better-supabase 0.95: when an installed module is
 older than its 0.95 version, `upgrade` exits 1 with `config_invalid` and asks
 you to run `npx better-supabase@0.95 upgrade` first (see
 [Upgrading modules](/docs/blocks/sql#upgrading-modules)). `--check` exits 1 when a file differs and is the CI check,
-`--dry-run` prints the diff, and `--tests-dir <dir>` writes the pgTAP files
+`--dry-run` prints the diff, `--plan` writes nothing and lists each upgrade step
+with the tables of your own that it changes, and `--tests-dir <dir>` writes the pgTAP files
 somewhere other than `database.sql.testsDir`. Rendered modules are cached in
 `node_modules/.cache/better-supabase/render-blocks.json`, keyed on the block
 names, the layout and the CLI version, and a file whose hash line no longer
@@ -427,5 +429,15 @@ as `.new`. `upgrade` also removes block files that no installed block
 writes, unless they were edited by hand.
 Over a table your own schema already creates, a block adds only the columns it
 lacks; see [Your own schemas](/docs/blocks/own-schemas).
+
+An upgrade step reads a table through the block's `tables` mapping, so it
+alters your table, not a default-named one. `upgrade --plan` prints, for each
+step, the tables of your own it changes, and the reviewed migration that
+`upgrade` writes puts a `Changes your own table` comment above each such step,
+so you can read them before the migration runs. A step that moves rows between
+tables, such as the merges in
+[ADR 0131](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/0131-merge-overlapping-blocks.md),
+still needs its data step written for your table; `--plan` shows which of your
+tables it would touch.
 
 Side effects: Writes files.

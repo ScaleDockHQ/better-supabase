@@ -14,6 +14,11 @@ export const SQL_ARGS = {
     valueHint: "dir",
   },
   "dry-run": { type: "boolean", description: "Show what would be written" },
+  plan: {
+    type: "boolean",
+    description:
+      "With upgrade: write nothing and list each step with the tables of your own it alters",
+  },
   force: {
     type: "boolean",
     description: "Overwrite or remove block files that were edited by hand",

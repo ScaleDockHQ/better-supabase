@@ -153,10 +153,24 @@ export async function upgrade(
     renamed.length === 0 &&
     problems.length === 0;
 
+  const adopted = [
+    ...new Set(
+      plan.flatMap((entry) => entry.steps.flatMap((step) => step.adopted)),
+    ),
+  ].toSorted();
+
   const behind = plan.map(
     (entry) =>
       `${entry.module} is at version ${String(entry.from)}; the current version is ${String(entry.to)}`,
   );
+
+  if (args.plan === true) {
+    return {
+      code: 0,
+      output: planLines(plan, renamed, adopted, stale),
+      data: { ...data, adopted },
+    };
+  }
 
   if (args.check === true) {
     if (current) {
@@ -208,7 +222,11 @@ export async function upgrade(
         .filter((step) => step.sql !== "")
         .map(
           (step) =>
-            `-- ${entry.module}: version ${String(step.from)} to ${String(step.from + 1)}. ${step.description}\n${step.sql}`,
+            `-- ${entry.module}: version ${String(step.from)} to ${String(step.from + 1)}. ${step.description}${
+              step.adopted.length === 0
+                ? ""
+                : `\n-- Changes your own table ${step.adopted.join(", ")}.`
+            }\n${step.sql}`,
         ),
     ),
   ];
@@ -278,6 +296,43 @@ export async function upgrade(
           ),
     next: [await nextStep(config)],
   };
+}
+
+/**
+ * The `upgrade --plan` text: each module behind its version with its steps, the
+ * tables of the app's own that a step changes, and the files that differ.
+ */
+export function planLines(
+  plan: ReturnType<typeof upgradePlan>,
+  renamed: readonly string[],
+  adopted: readonly string[],
+  stale: readonly string[],
+): string {
+  const lines = [
+    ...plan.flatMap((entry) => [
+      `${entry.module}: version ${String(entry.from)} to ${String(entry.to)}`,
+      ...entry.steps.flatMap((step) => [
+        `  ${step.description}`,
+        ...(step.adopted.length === 0
+          ? []
+          : [`    changes your own table ${step.adopted.join(", ")}`]),
+      ]),
+    ]),
+    ...renamed.map((module) => `${module}: entity renames to apply`),
+    ...(stale.length > 0 ? [`Out of date: ${stale.join(", ")}.`] : []),
+  ];
+
+  if (lines.length === 0) {
+    return "SQL modules are at their current versions. Nothing to plan.";
+  }
+
+  return [
+    ...lines,
+    adopted.length === 0
+      ? "No table of your own changes."
+      : `Tables of your own that upgrade changes: ${adopted.join(", ")}.`,
+    "Nothing was written. Run `better-supabase upgrade` to write the steps.",
+  ].join("\n");
 }
 
 interface Installed {

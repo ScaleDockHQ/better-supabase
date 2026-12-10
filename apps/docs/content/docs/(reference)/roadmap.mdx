@@ -29,10 +29,13 @@ improvements, investigations and work that waits on someone outside the code.
 
 ### P2
 
-3. **Adopted tables in `upgrade`.** An adopted inbox `contacts` table, an
-   adopted `members` table for sequences and an adopted
-   `ai_document_versions` table are copied by hand today. `upgrade` should move
-   them as it moves a block's own tables. CLI work, medium.
+3. **Adopted tables in `upgrade`, the data steps.** `upgrade --plan` lists
+   the tables of your own that each step changes
+   ([ADR 1343](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/1343-upgrade-plan-lists-the-apps-own-tables.md)).
+   Still open: the data steps of the
+   [ADR 0131](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/0131-merge-overlapping-blocks.md)
+   merges (inbox `contacts`, sequences `members`, `ai_document_versions`) are
+   not written for a mapped table. CLI work, medium.
 4. **`purge` for deals and tasks.** Both have an archive but still name their
    hard delete `delete` (`delete_deal`, `delete_task`, `deal.deleted`,
    `task.deleted`). Rename them to `purge` as
