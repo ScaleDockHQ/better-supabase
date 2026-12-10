@@ -607,6 +607,51 @@ describe("createFunding", () => {
     expect(String(markArgs?.["payload_sha256"])).toMatch(/^[0-9a-f]{64}$/);
   });
 
+  it("holds a claim back from the channel until its approval is approved", async () => {
+    let status = "pending";
+    let sends = 0;
+
+    const t = fieldsTransport({
+      get_funding_claim: () => ({
+        ...CLAIM_WITH_LINES,
+        approvalId: "ap1",
+        approvalRequired: true,
+        approvalStatus: status,
+      }),
+      mark_funding_claim_sent: () => SENT,
+      request_funding_claim_approval: () => ({ ...CLAIM, approvalId: "ap1" }),
+    });
+
+    const funding = createFunding({
+      transport: t,
+      formats: [format],
+      channel: channelOf({
+        send: () => {
+          sends += 1;
+
+          return Promise.resolve({ externalRef: "vecozo-1" });
+        },
+      }),
+    });
+
+    const refused = await funding.send({ claimId: "k1" });
+
+    expect(refused.ok ? undefined : refused.error.hint).toBe(
+      "FUNDING_CLAIM_APPROVAL_REQUIRED",
+    );
+    expect(sends).toBe(0);
+
+    const asked = await funding.requestClaimApproval("k1").orThrow();
+
+    expect(asked.approvalId).toBe("ap1");
+    expect(t.calls.at(-1)?.[0]).toBe("request_funding_claim_approval");
+
+    status = "approved";
+    await funding.send({ claimId: "k1" }).orThrow();
+
+    expect(sends).toBe(1);
+  });
+
   it("refuses a send without the claim's format or a channel, and wraps a failing channel", async () => {
     const t = fieldsTransport({ get_funding_claim: () => CLAIM_WITH_LINES });
 

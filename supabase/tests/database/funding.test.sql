@@ -5,7 +5,7 @@
 -- approve or claim, and the Globex owner (…a3) sees none of it.
 -- Run with `supabase test db`.
 begin;
-select plan(22);
+select plan(31);
 
 select is(
   (select count(*) from pg_catalog.pg_tables
@@ -139,10 +139,49 @@ select throws_ok(
   'a draft claim takes no response'
 );
 
+select throws_ok(
+  $$select better_supabase.mark_funding_claim_sent((select id from ids where name = 'claim'), 'VZ-77', repeat('a', 64))$$,
+  '55000',
+  null,
+  'a claim without an approval cannot be sent'
+);
+select isnt(
+  better_supabase.request_funding_claim_approval((select id from ids where name = 'claim')) ->> 'approvalId',
+  null,
+  'requesting the approval keeps the request on the claim'
+);
+select is(
+  (select r.status from better_supabase.approval_requests r
+   join better_supabase.funding_claims c on c.approval_id = r.id where c.id = (select id from ids where name = 'claim')),
+  'pending',
+  'the request waits for a decision'
+);
+select is(
+  better_supabase.request_funding_claim_approval((select id from ids where name = 'claim')) ->> 'approvalId',
+  (select approval_id::text from better_supabase.funding_claims where id = (select id from ids where name = 'claim')),
+  'asking again keeps the pending request'
+);
+select throws_ok(
+  $$select better_supabase.mark_funding_claim_sent((select id from ids where name = 'claim'), 'VZ-77', repeat('a', 64))$$,
+  '55000',
+  null,
+  'a claim with a pending approval cannot be sent'
+);
+
+reset role;
+update better_supabase.approval_requests set status = 'approved'
+where id = (select approval_id from better_supabase.funding_claims where id = (select id from ids where name = 'claim'));
+select set_config(
+  'request.jwt.claims',
+  '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}',
+  true
+);
+set local role authenticated;
+
 select is(
   better_supabase.mark_funding_claim_sent((select id from ids where name = 'claim'), 'VZ-77', repeat('a', 64)) ->> 'status',
   'sent',
-  'marking the claim sent keeps the reference'
+  'an approved claim is sent and keeps the reference'
 );
 select is(
   better_supabase.record_funding_claim_response((select id from ids where name = 'claim'),
@@ -158,6 +197,55 @@ select is(
   2::bigint,
   'the deliveries of a rejected line go back to approved'
 );
+
+insert into ids values ('claim2', (better_supabase.build_funding_claim('00000000-0000-4000-8000-000000000001',
+  (select id from ids where name = 'funder'), current_date - 14, current_date, 'test') ->> 'id')::uuid);
+select better_supabase.request_funding_claim_approval((select id from ids where name = 'claim2'));
+
+reset role;
+update better_supabase.approval_requests set status = 'approved'
+where id = (select approval_id from better_supabase.funding_claims where id = (select id from ids where name = 'claim2'));
+select set_config(
+  'request.jwt.claims',
+  '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}',
+  true
+);
+set local role authenticated;
+
+select better_supabase.mark_funding_claim_sent((select id from ids where name = 'claim2'), 'VZ-78');
+select is(
+  better_supabase.record_funding_claim_response((select id from ids where name = 'claim2'), '[]') ->> 'status',
+  'accepted',
+  'a response that leaves the lines out accepts them'
+);
+
+reset role;
+select is(
+  (select sum(e.amount) from better_supabase.ledger_entries e
+   join better_supabase.ledger_accounts a on a.id = e.account_id
+   where a.tenant_id = '00000000-0000-4000-8000-000000000001' and a.code = 'funding:award:' || (select id from ids where name = 'award')::text),
+  17125::numeric,
+  'the award account holds the accepted amount'
+);
+select is(
+  (select sum(e.amount) from better_supabase.ledger_entries e
+   join better_supabase.ledger_accounts a on a.id = e.account_id
+   where a.tenant_id = '00000000-0000-4000-8000-000000000001' and a.managed_by = 'funding'),
+  0::numeric,
+  'the funding accounts balance'
+);
+select is(
+  (select count(*) from better_supabase.ledger_transactions
+   where tenant_id = '00000000-0000-4000-8000-000000000001' and kind = 'funding.claim_accepted'),
+  1::bigint,
+  'the accepted claim posted once'
+);
+select set_config(
+  'request.jwt.claims',
+  '{"sub":"00000000-0000-4000-8000-0000000000a2","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}',
+  true
+);
+set local role authenticated;
 
 select set_config(
   'request.jwt.claims',

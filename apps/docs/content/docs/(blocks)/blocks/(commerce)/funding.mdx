@@ -175,6 +175,36 @@ response leaves out is accepted. The deliveries of a rejected line go back to
 `invoiceClaim(claimId)` invoices the funder for the accepted lines once,
 through the invoices block's `create_invoice`.
 
+### Approval before a claim is sent
+
+With the [approvals](/docs/blocks/approvals) block installed, a claim cannot be
+sent until a request for it is approved. `requestClaimApproval(claimId)` files
+the request for a draft claim, under the organization's `funding_claim` `send`
+policy, or by default a holder of `funding.approve`. It is safe to call twice:
+a pending or approved request stays, and a rejected or cancelled one is
+replaced. The requester cannot approve their own request unless the policy
+allows it.
+
+`send` checks the request before it calls the channel, and `markSent` checks it
+in the database, so a claim that is not approved fails with
+`FUNDING_CLAIM_APPROVAL_REQUIRED` and nothing leaves the building. `claim`
+returns `approvalRequired` and `approvalStatus` so a screen can show where the
+claim stands. Without the approvals block nothing changes and `send` works as
+before. Deliveries keep their own `registered`, `approved` and `rejected`
+status; the request is about the claim.
+
+### The ledger
+
+With the [ledger](/docs/blocks/ledger) block installed, `recordResponse` posts
+the accepted lines of a claim once, as a `funding.claim_accepted` transaction.
+Each award has an account `funding:award:<awardId>` in the claim's currency
+(in minor units) that is debited by the accepted amount, and the credit goes to
+one account `funding:billed:<currency>` per organization. The transaction is
+idempotent per claim, so a repeated response does not post twice, and the
+accounts sum to zero. The balance of an award's account is what the funder
+accepted for it. Awards of units are not posted; `usage(awardId)` still answers
+what was awarded and used.
+
 ### Claim formats and channels
 
 The block doesn't ship a funder's file format or its portal. You pass them as
@@ -232,6 +262,7 @@ await testFundingClaimChannel(sandboxChannel, { claim, rendered });
 | `buildClaim(orgId, input)`                          | the draft claim with its lines                              |
 | `claim(claimId)`                                    | the claim with its lines and their deliveries               |
 | `claims(orgId, { status, funderId })`               | the claims, newest first                                    |
+| `requestClaimApproval(claimId)`                     | the draft claim with its approval request                   |
 | `send(claimId)`                                     | the sent claim                                              |
 | `markSent(claimId, { externalRef, payloadSha256 })` | the sent claim                                              |
 | `recordResponse(claimId, response)`                 | the answered claim with its lines                           |
@@ -253,22 +284,23 @@ returns.
 
 ## Errors
 
-| Hint                           | Cause                                                            |
-| ------------------------------ | ---------------------------------------------------------------- |
-| `FUNDING_FORBIDDEN`            | the caller lacks the permission                                  |
-| `FUNDING_INVALID`              | a field is invalid, such as zero units or an inverted range      |
-| `FUNDING_FUNDER_INVALID`       | the funder isn't a contact with the role `funder`                |
-| `FUNDING_PRODUCT_NOT_FOUND`    | no product with this id in the organization                      |
-| `FUNDING_AWARD_NOT_FOUND`      | no award with this id that the caller sees                       |
-| `FUNDING_AWARD_INACTIVE`       | the award isn't active on that day                               |
-| `FUNDING_DELIVERY_NOT_FOUND`   | no delivery with this id that the caller sees                    |
-| `FUNDING_DELIVERY_CLAIMED`     | a claim holds the delivery                                       |
-| `FUNDING_CLAIM_NOT_FOUND`      | no claim with this id that the caller sees                       |
-| `FUNDING_CLAIM_EMPTY`          | the funder has no approved deliveries in the period              |
-| `FUNDING_CLAIM_STATUS_INVALID` | the call doesn't fit the status, such as answering a draft       |
-| `FUNDING_FORMAT_UNKNOWN`       | the format isn't one of `formats`, or the client doesn't have it |
-| `FUNDING_NO_CHANNEL`           | `send` or `poll` without a channel, or one without `poll`        |
-| `FUNDING_CHANNEL_FAILED`       | the format or the channel threw                                  |
+| Hint                              | Cause                                                            |
+| --------------------------------- | ---------------------------------------------------------------- |
+| `FUNDING_FORBIDDEN`               | the caller lacks the permission                                  |
+| `FUNDING_INVALID`                 | a field is invalid, such as zero units or an inverted range      |
+| `FUNDING_FUNDER_INVALID`          | the funder isn't a contact with the role `funder`                |
+| `FUNDING_PRODUCT_NOT_FOUND`       | no product with this id in the organization                      |
+| `FUNDING_AWARD_NOT_FOUND`         | no award with this id that the caller sees                       |
+| `FUNDING_AWARD_INACTIVE`          | the award isn't active on that day                               |
+| `FUNDING_DELIVERY_NOT_FOUND`      | no delivery with this id that the caller sees                    |
+| `FUNDING_DELIVERY_CLAIMED`        | a claim holds the delivery                                       |
+| `FUNDING_CLAIM_NOT_FOUND`         | no claim with this id that the caller sees                       |
+| `FUNDING_CLAIM_EMPTY`             | the funder has no approved deliveries in the period              |
+| `FUNDING_CLAIM_STATUS_INVALID`    | the call doesn't fit the status, such as answering a draft       |
+| `FUNDING_CLAIM_APPROVAL_REQUIRED` | the claim's approval is missing, pending or rejected             |
+| `FUNDING_FORMAT_UNKNOWN`          | the format isn't one of `formats`, or the client doesn't have it |
+| `FUNDING_NO_CHANNEL`              | `send` or `poll` without a channel, or one without `poll`        |
+| `FUNDING_CHANNEL_FAILED`          | the format or the channel threw                                  |
 
 ## Events
 
@@ -280,9 +312,9 @@ returns.
 
 ## Not in this release
 
-Awards don't post to the [ledger](/docs/blocks/ledger) yet, and a claim
-doesn't wait for an [approval](/docs/blocks/approvals) before it is sent.
-Gate `send` in your own code until they do.
+Awards of units don't post to the ledger, only accepted claim lines do, and
+deliveries still use their own approval status instead of an approvals
+request.
 
 ## Without the client
 
