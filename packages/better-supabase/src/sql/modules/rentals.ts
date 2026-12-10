@@ -182,7 +182,7 @@ const NAMES: BlockSqlNames = {
 };
 
 /** The statuses whose rentals hold their asset. */
-export const HOLDING = "('reserved', 'checked_out')";
+const HOLDING = "('reserved', 'checked_out')";
 
 /** The exclusion that keeps an asset's held rentals from overlapping. */
 function rentalOverlap(ctx: BlockSqlContext): string {
