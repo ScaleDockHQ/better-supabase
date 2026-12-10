@@ -1,6 +1,6 @@
 ---
 title: Warranty
-description: Warranty claims for an asset, with the supplier or manufacturer, the covered amount, a status, a decision and attachments.
+description: Warranty claims for an asset, with the supplier or manufacturer, part and labour lines, the covered and approved amounts, receipts, a status, a decision and attachments.
 ---
 
 `warranty` keeps a claim against a supplier or a manufacturer for one asset.
@@ -40,9 +40,10 @@ and with `audit` every change is audited.
 
 ## Tables
 
-| Table             | Holds                                                                |
-| ----------------- | -------------------------------------------------------------------- |
-| `warranty_claims` | The claim: supplier or manufacturer, asset, amount, status, decision |
+| Table                  | Holds                                                                    |
+| ---------------------- | ------------------------------------------------------------------------ |
+| `warranty_claims`      | The claim: supplier or manufacturer, asset, amount, status, decision     |
+| `warranty_claim_lines` | A part, labour or other cost on a claim, with the replaced part's serial |
 
 A claim is a subject of type `warranty_claim`, so attachments hang off it.
 Members with `warranty.read` read the table. Writes go through the functions
@@ -94,3 +95,51 @@ A cursor belongs to the sort it came from.
 
 `amount` is the covered amount in the currency's minor units, stored as
 `bigint` and sent as text. `currency` is an ISO 4217 code.
+
+## Lines, source and reference
+
+A claim can list what it asks for. Each line is a `part`, `labour` or `other`
+cost with a `description`, a `quantity` (default 1), an `amount` (the line
+total in minor units) and, for a part, the `serial` of the part replaced. With
+`lines`, `createClaim` needs no `amount`: the claim amount is their total.
+`setLines({ claimId, lines })` replaces the lines of a draft claim. `reference` holds
+the supplier's return or RMA number, and `source` names the record the claim
+came from, such as the work order that replaced an e-bike battery. `list`
+filters by `sourceId`, and `q` also searches the reference.
+
+```ts
+const claim = await warranty
+  .createClaim({
+    title: "Battery failed after 8 months",
+    assetId: bike.id,
+    manufacturer: "Importer",
+    currency: "EUR",
+    reference: "RMA-1042",
+    source: { type: "work_order", id: workOrder.id },
+    lines: [
+      {
+        kind: "part",
+        description: "Battery 500 Wh",
+        amount: 18000n,
+        serial: "BAT-77",
+      },
+      {
+        kind: "labour",
+        description: "Diagnosis and swap",
+        quantity: "0.5",
+        amount: 4000n,
+      },
+    ],
+  })
+  .orThrow();
+```
+
+## Approved amount and receipts
+
+`decide(id, "approved", decision, { approvedAmount })` approves part of a
+claim, at most its amount; without `approvedAmount` the whole amount is
+approved, and a denial sets it to 0. `recordReceipt({ claimId, amount })` books money
+the supplier paid or credited on an approved claim and adds it to
+`receivedAmount`, which never passes the approved amount
+(`WARRANTY_RECEIPT_INVALID`). It needs `warranty.decide` and records
+`warranty_claim.received`.

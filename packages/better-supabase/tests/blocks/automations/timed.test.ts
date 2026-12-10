@@ -1,9 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type {
   BlockTransport,
   Rule,
   RuleEmail,
+  TimedRunReport,
 } from "../../../src/blocks/automations/index.ts";
 
 import {
@@ -19,7 +20,8 @@ import {
   timedRulesTick,
   timedValueRange,
 } from "../../../src/blocks/automations/index.ts";
-import { AsyncResult, ok } from "../../../src/core/result.ts";
+import { dbError } from "../../../src/core/errors.ts";
+import { AsyncResult, err, ok } from "../../../src/core/result.ts";
 
 const AT = Temporal.Instant.from("2026-10-14T08:00:00Z");
 
@@ -74,6 +76,34 @@ describe("timedValueRange", () => {
 
     expect(range.valueFrom.toString()).toBe("2026-10-14T05:00:00Z");
     expect(range.valueTo.toString()).toBe("2026-10-14T06:00:00Z");
+  });
+
+  it.each([
+    ["minute", "2026-10-14T07:58:00Z"],
+    ["hour", "2026-10-14T06:00:00Z"],
+    ["day", "2026-10-12T08:00:00Z"],
+    ["week", "2026-09-30T08:00:00Z"],
+    ["month", "2026-08-14T08:00:00Z"],
+  ] as const)("subtracts the offset in %ss", (unit, valueTo) => {
+    const range = timedValueRange(
+      rule({ timing: { field: "endDate", offset: 2, unit } }),
+      AT,
+      "UTC",
+    );
+
+    expect(range.valueTo.toString()).toBe(valueTo);
+  });
+
+  it("refuses to run without Temporal", () => {
+    const current = rule();
+
+    vi.stubGlobal("Temporal", undefined);
+
+    try {
+      expect(() => timedValueRange(current, AT, "UTC")).toThrow(/Temporal/);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("refuses a rule without timing", () => {
@@ -164,6 +194,128 @@ describe("createTimedRules", () => {
 
     expect(tick.ok).toBe(false);
     expect(tick.error?.message).toContain("r2: table missing");
+  });
+});
+
+describe("createTimedRules edge cases", () => {
+  const dispatcher = createRuleDispatcher({
+    actions: createActionRegistry([]),
+  });
+
+  it("skips a rule with no records and reads the default time zone", async () => {
+    const queries: { timeZone: string }[] = [];
+    let ran = 0;
+
+    const timed = createTimedRules({
+      rules: {
+        timedRules: () => AsyncResult.ok([rule()]),
+        runTimed: () => {
+          ran += 1;
+
+          return AsyncResult.ok([]);
+        },
+      },
+      dispatcher,
+      now: () => AT,
+      records: (query) => {
+        queries.push(query);
+
+        return [];
+      },
+    });
+
+    expect(await timed.run().orThrow()).toEqual({
+      rules: 1,
+      fired: 0,
+      failed: [],
+    });
+    expect(queries[0]?.timeZone).toBe("UTC");
+    expect(ran).toBe(0);
+  });
+
+  it("reads the clock when none is given, and reports a missing Temporal per rule", async () => {
+    const current = rule();
+
+    const timed = createTimedRules({
+      rules: {
+        timedRules: () => AsyncResult.ok([current]),
+        runTimed: () => AsyncResult.ok([]),
+      },
+      dispatcher,
+      records: () => [],
+    });
+
+    expect((await timed.run().orThrow()).failed).toEqual([]);
+
+    vi.stubGlobal("Temporal", undefined);
+
+    try {
+      const report = await timed.run().orThrow();
+
+      expect(report.failed).toHaveLength(1);
+      expect(report.failed[0]?.error).toContain("Temporal is not available");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("fires a hit whose record is gone without a payload, and passes the outcomes on", async () => {
+    const contexts: unknown[] = [];
+    const reported: unknown[] = [];
+
+    const timed = createTimedRules({
+      rules: {
+        timedRules: () => AsyncResult.ok([rule()]),
+        runTimed: () =>
+          AsyncResult.ok([
+            {
+              subjectId: "gone",
+              occurrence: "2026-10-13T22:00:00Z",
+              due: Temporal.Instant.from("2026-10-13T22:00:00Z"),
+              results: {},
+            },
+          ]),
+      },
+      dispatcher: createRuleDispatcher({
+        actions: createActionRegistry([
+          defineAction({
+            kind: "email",
+            title: "Send an email",
+            run: (call) => {
+              contexts.push(call.context);
+
+              return ok(null);
+            },
+          }),
+        ]),
+      }),
+      now: () => AT,
+      records: () => [{ id: "c1", subject: {} }],
+      onOutcomes: (input) => reported.push(input.subjectId),
+    });
+
+    await timed.run().orThrow();
+
+    expect(contexts[0]).not.toHaveProperty("payload");
+    expect(contexts[0]).toMatchObject({ eventId: "gone@2026-10-13T22:00:00Z" });
+    expect(reported).toEqual(["gone"]);
+  });
+
+  it("returns the run's own failure from the tick, and the report when no rule failed", async () => {
+    const failure = err(dbError("unexpected", "no rules"));
+
+    const tick = await timedRulesTick({
+      run: () =>
+        AsyncResult.from<TimedRunReport>(() => Promise.resolve(failure)),
+    })();
+
+    expect(tick).toBe(failure);
+
+    const clean = await timedRulesTick({
+      run: () => AsyncResult.ok({ rules: 1, fired: 0, failed: [] }),
+    })();
+
+    expect(clean.ok && clean.data).toEqual({ rules: 1, fired: 0, failed: [] });
   });
 });
 

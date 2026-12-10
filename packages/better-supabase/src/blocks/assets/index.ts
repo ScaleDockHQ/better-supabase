@@ -6,6 +6,7 @@ export {
   type AssetDepreciationRun,
   type AssetDetail,
   type AssetInput,
+  type AssetLineRef,
   type AssetLinks,
   type AssetLinkTarget,
   type AssetListOptions,
@@ -14,6 +15,7 @@ export {
   type AssetLocationInput,
   type AssetLocationPatch,
   type AssetLocationStep,
+  type AssetOwnership,
   type AssetPatch,
   type Assets,
   type AssetsNear,
@@ -57,6 +59,8 @@ export type {
   AssetEventData,
   AssetLocationEventData,
   AssetsEvents,
+  AssetMergedEventData,
+  AssetTransferredEventData,
 } from "./events.ts";
 
 export type { AssetsSqlOptions } from "./options.ts";

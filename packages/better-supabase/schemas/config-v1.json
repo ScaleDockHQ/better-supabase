@@ -2293,6 +2293,7 @@
               "expenses",
               "field-encryption",
               "field-history",
+              "financing",
               "flags",
               "forecasts",
               "forms",
@@ -2494,6 +2495,7 @@
                   "expenses",
                   "field-encryption",
                   "field-history",
+                  "financing",
                   "flags",
                   "forecasts",
                   "forms",
@@ -2821,6 +2823,9 @@
             },
             "field-history": {
               "$ref": "#/$defs/blocks/field-history"
+            },
+            "financing": {
+              "$ref": "#/$defs/blocks/financing"
             },
             "flags": {
               "$ref": "#/$defs/blocks/flags"
@@ -6736,6 +6741,17 @@
                 "default": false
               }
             }
+          }
+        }
+      },
+      "financing": {
+        "$ref": "#/$defs/moduleConfig",
+        "type": "object",
+        "properties": {
+          "options": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {}
           }
         }
       },

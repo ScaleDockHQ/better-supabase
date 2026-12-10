@@ -86,6 +86,13 @@ export interface MaintenancePlan {
   readonly workOrderId?: string;
   /** Whether a work order should be generated now. */
   readonly due: boolean;
+  /**
+   * The meter reading the plan falls due at, for a `meter` or `time_or_meter`
+   * plan. Decimal text.
+   */
+  readonly nextDueValue?: string;
+  /** The plan meter's latest reading, decimal text. */
+  readonly meterReading?: string;
   /** Set while the plan is archived. */
   readonly archivedAt?: Temporal.Instant;
   readonly parts: readonly MaintenancePart[];
@@ -187,6 +194,13 @@ export interface MaintenancePlanListOptions {
   readonly assetId?: string;
   /** Only the plans that are due now. */
   readonly due?: boolean;
+  /**
+   * Only the plans due within this many days, or within `meterMargin` units of
+   * their meter, whichever the plan uses. Either one alone also filters.
+   */
+  readonly dueWithinDays?: number;
+  /** Meter units ahead, as decimal text, such as `"20"` hours. */
+  readonly meterMargin?: string;
   /** `true` lists only the archived plans; archived plans are hidden otherwise. */
   readonly archived?: boolean;
   /** 1 to 200. Default 50. */
@@ -363,6 +377,8 @@ function planOf(value: unknown, fn: string): MaintenancePlan {
     tz: optionalText(row["tz"]) ?? "UTC",
     requiredQualifications: keysOf(row["requiredQualifications"]),
     due: row["due"] === true,
+    ...optional("nextDueValue", optionalText(row["nextDueValue"])),
+    ...optional("meterReading", optionalText(row["meterReading"])),
     ...optional("archivedAt", optionalInstant(row["archivedAt"])),
     parts: recordsOf(row["parts"] ?? [], fn).map((part) => partOf(part, fn)),
     createdAt: requiredInstant(row["createdAt"], "createdAt"),
@@ -525,6 +541,8 @@ export function createMaintenance(options: MaintenanceOptions): Maintenance {
               kind: list.kind,
               assetId: list.assetId,
               due: list.due,
+              dueWithinDays: list.dueWithinDays,
+              meterMargin: list.meterMargin,
               archived: list.archived,
               limit: list.limit,
               offset: list.offset,

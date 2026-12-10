@@ -1,8 +1,13 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-import type { PowerSyncSubject } from "../../../src/cli/powersync/streams.ts";
+import type { EntityOffline } from "../../../src/blocks/index.ts";
+import type {
+  PowerSyncInput,
+  PowerSyncSubject,
+} from "../../../src/cli/powersync/streams.ts";
 
+import { OFFLINE_RULES } from "../../../src/cli/powersync/offline-rules.ts";
 import { projectionsOf } from "../../../src/cli/powersync/projection.ts";
 import {
   offlineOf,
@@ -735,5 +740,339 @@ describe("powersyncOutput from the offline join declarations", () => {
     expect(await joined()).toContain("notifications_events:");
     expect(await joined()).toContain("memberships_organizations:");
     expect(offlineOf("teams").join).toBeUndefined();
+  });
+});
+
+describe("powersyncOutput over tables of every shape", () => {
+  const table = (columns: string) =>
+    new Map(columns.split(" ").map((name) => [name, "text"] as const));
+
+  const MEMBERS = [
+    "public.memberships",
+    "organization_id user_id role",
+  ] as const;
+
+  /** `[key, [table, columns]...]` entries, as the `own` map of the input. */
+  const owning = (
+    ...entries: [string, ...(readonly [string, string])[]][]
+  ): NonNullable<PowerSyncInput["own"]> =>
+    new Map(
+      entries.map(([key, ...tables]) => [
+        key,
+        new Map(tables.map(([name, columns]) => [name, table(columns)])),
+      ]),
+    );
+
+  const generate = (
+    block: PowerSyncInput["instances"][number]["block"],
+    own: NonNullable<PowerSyncInput["own"]>,
+    extra: Partial<PowerSyncInput> = {},
+  ) =>
+    powersyncOutput({
+      files: [],
+      instances: [{ key: block, block }],
+      own,
+      importFrom: "@powersync/common",
+      ...extra,
+    });
+
+  const roles = (block: string) => new Map([[block, ["nurse"]]]);
+
+  it.each([
+    [
+      "teams without a members table",
+      "teams",
+      owning(
+        ["memberships", MEMBERS],
+        ["teams", ["public.teams", "id name slug status organization_id"]],
+      ),
+      /found no teams team members table/,
+    ],
+    [
+      "teams without an organization column",
+      "teams",
+      owning(
+        ["memberships", MEMBERS],
+        [
+          "teams",
+          ["public.teams", "id name slug status"],
+          ["public.team_members", "team_id user_id"],
+        ],
+      ),
+      /teams teams has no organization column/,
+    ],
+    [
+      "memberships without a memberships table",
+      "memberships",
+      owning(["memberships", ["public.stray", "id"]]),
+      /found no memberships memberships table/,
+    ],
+    [
+      "attachments without an organization column",
+      "attachments",
+      owning(
+        ["memberships", MEMBERS],
+        [
+          "attachments",
+          ["public.attachments", "bucket object_path uploaded_by"],
+        ],
+      ),
+      /attachments and memberships share no organization column/,
+    ],
+    [
+      "notifications without the events table",
+      "notifications",
+      owning([
+        "notifications",
+        ["public.recipients", "event_id user_id read_at dismissed_at"],
+      ]),
+      /found no notifications table for the events stream/,
+    ],
+  ] as const)("refuses %s", async (_name, block, own, message) => {
+    await expect(generate(block, own)).rejects.toThrow(message);
+  });
+
+  it.each([
+    [
+      "observations tables lack an organization column",
+      "observations",
+      owning(
+        ["memberships", MEMBERS],
+        ["observations", ["public.observations", "id value"]],
+      ),
+    ],
+    [
+      "activity links have no activities table",
+      "activities",
+      owning(
+        ["memberships", MEMBERS],
+        [
+          "activities",
+          [
+            "public.activity_subjects",
+            "organization_id activity_id subject_type",
+          ],
+        ],
+      ),
+    ],
+  ] as const)("refuses a care block whose %s", async (_name, block, own) => {
+    await expect(
+      generate(block, own, { readRoles: roles(block) }),
+    ).rejects.toThrow(`found no ${block} tables with an organization column`);
+  });
+
+  it("refuses a block it has no streams for", async () => {
+    await expect(
+      generate(
+        // SAFETY: a block name outside the union reaches the exhaustive default.
+        "unknown" as never,
+        owning(["memberships", MEMBERS]),
+      ),
+    ).rejects.toThrow("unknown can't sync");
+  });
+
+  it("gates files on no role at all when the read key is granted to none", async () => {
+    const out = await generate(
+      "attachments",
+      owning(
+        ["memberships", MEMBERS],
+        [
+          "attachments",
+          [
+            "public.attachments",
+            "bucket object_path uploaded_by organization_id",
+          ],
+        ],
+      ),
+      { readRoles: new Map([["attachments", []]]) },
+    );
+
+    expect(out.streams).toContain("AND (FALSE)");
+
+    expect(out.streams).toContain(
+      "FROM public.attachments WHERE organization_id IN active_orgs AND organization_id IN reader_orgs",
+    );
+  });
+
+  it("leaves the activities and other tables a note stream can't use out", async () => {
+    const out = await generate(
+      "activities",
+      owning(
+        ["memberships", MEMBERS],
+        [
+          "activities",
+          ["public.activities", "tenant_id type title"],
+          ["public.unrelated", "tenant_id name"],
+        ],
+      ),
+      { readRoles: roles("activities") },
+    );
+
+    expect(out.tables["activities"]).toEqual(["activities"]);
+  });
+
+  it("keeps the id of a role set that has one", async () => {
+    const out = await generate(
+      "memberships",
+      owning(["memberships", MEMBERS]),
+      {
+        files: [
+          {
+            module: "memberships",
+            kind: "schema",
+            path: "roles.sql",
+            contents:
+              "create table public.membership_roles (\n  id uuid,\n  organization_id uuid,\n  user_id uuid,\n  role text,\n  primary key (organization_id, user_id, role)\n);\n",
+          },
+        ],
+      },
+    );
+
+    expect(out.streams).toContain(
+      'query: "SELECT * FROM public.membership_roles WHERE organization_id IN member_orgs"',
+    );
+  });
+});
+
+describe("powersyncOutput with changed offline rules", () => {
+  const rules = OFFLINE_RULES as Record<string, EntityOffline>;
+
+  const members = new Map([
+    [
+      "memberships",
+      new Map([
+        [
+          "public.memberships",
+          new Map([
+            ["organization_id", "uuid"],
+            ["user_id", "uuid"],
+            ["role", "text"],
+          ]),
+        ],
+      ]),
+    ],
+  ]);
+
+  const text = (columns: string) =>
+    new Map(columns.split(" ").map((name) => [name, "text"] as const));
+
+  const recipients = text("event_id user_id read_at dismissed_at");
+
+  /** Runs `generate` while `block` has `rule`, and puts the real rule back. */
+  async function withRule<T>(
+    block: string,
+    rule: EntityOffline,
+    generate: () => Promise<T>,
+  ): Promise<T> {
+    const original = rules[block]!;
+    rules[block] = rule;
+
+    try {
+      return await generate();
+    } finally {
+      rules[block] = original;
+    }
+  }
+
+  const output = (
+    block: "attachments" | "notifications" | "teams",
+    own: NonNullable<PowerSyncInput["own"]>,
+  ) =>
+    powersyncOutput({
+      files: [],
+      instances: [{ key: block, block }],
+      own,
+      importFrom: "@powersync/common",
+    });
+
+  it("refuses streams written for another scope than the block declares", async () => {
+    await expect(
+      withRule("teams", { scope: "user" }, () => output("teams", members)),
+    ).rejects.toThrow(
+      'the teams manifest declares the offline scope "user", and its streams are written for "tenant"',
+    );
+  });
+
+  it("streams a block that declares no joins without them", async () => {
+    const out = await withRule("attachments", { scope: "tenant" }, () =>
+      output(
+        "attachments",
+        new Map([
+          ...members,
+          [
+            "attachments",
+            new Map([
+              [
+                "public.attachments",
+                text("bucket object_path uploaded_by organization_id"),
+              ],
+            ]),
+          ],
+        ]),
+      ),
+    );
+
+    expect(out.streams).not.toContain("reader_orgs");
+
+    expect(out.streams).toContain(
+      'FROM public.attachments WHERE organization_id IN active_orgs"',
+    );
+  });
+
+  it("finds a join's table by the columns it lacks and skips an optional one that is missing", async () => {
+    const own = new Map([
+      [
+        "notifications",
+        new Map([
+          ["public.recipients", recipients],
+          ["public.events", text("id type")],
+        ]),
+      ],
+    ]);
+
+    const without = await withRule(
+      "notifications",
+      {
+        scope: "user",
+        join: [
+          {
+            kind: "referenced",
+            stream: "events",
+            table: { without: ["user_id"] },
+            column: "id",
+            parentColumn: "event_id",
+          },
+        ],
+      },
+      () => output("notifications", own),
+    );
+
+    expect(without.tables["notifications"]).toEqual(["recipients", "events"]);
+
+    const optional = await withRule(
+      "notifications",
+      {
+        scope: "user",
+        join: [
+          {
+            kind: "referenced",
+            stream: "audit",
+            table: { columns: ["nope"] },
+            column: "id",
+            parentColumn: "event_id",
+            optional: true,
+          },
+          {
+            kind: "owned",
+            stream: "prefs",
+            table: { columns: ["nope"] },
+            optional: true,
+          },
+        ],
+      },
+      () => output("notifications", own),
+    );
+
+    expect(optional.tables["notifications"]).toEqual(["recipients"]);
   });
 });

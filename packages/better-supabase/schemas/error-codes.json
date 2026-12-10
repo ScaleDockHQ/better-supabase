@@ -561,6 +561,14 @@
     "message": "asset not found"
   },
   {
+    "code": "ASSETS_PARENT_CYCLE",
+    "message": "an asset can"
+  },
+  {
+    "code": "ASSETS_PARENT_NOT_FOUND",
+    "message": "the parent asset doesn"
+  },
+  {
     "code": "ASSETS_POSTGIS_REQUIRED",
     "message": "areas need blocks.assets.options.postgis"
   },
@@ -6524,6 +6532,10 @@
   {
     "code": "WARRANTY_NOT_FOUND",
     "message": "no such warranty claim"
+  },
+  {
+    "code": "WARRANTY_RECEIPT_INVALID",
+    "message": "a receipt is above 0 and the total stays within the approved amount"
   },
   {
     "code": "WARRANTY_TRANSITION",

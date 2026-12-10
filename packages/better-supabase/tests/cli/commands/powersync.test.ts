@@ -7,13 +7,23 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import type { BlocksInput } from "../../../src/config/index.ts";
+
 import { configuredTasks } from "../../../src/cli/commands/gen-pipeline.ts";
-import { runPowerSync } from "../../../src/cli/commands/powersync.ts";
+import {
+  powersyncStreamsCommand,
+  runPowerSync,
+} from "../../../src/cli/commands/powersync.ts";
 import { hasMigrationSuffix } from "../../../src/cli/sql/migration-names.ts";
 import { resolveConfig } from "../../../src/config/index.ts";
+
+const SNAPSHOT = resolve(
+  import.meta.dirname,
+  "../../../../../supabase/snapshot.json",
+);
 
 const BLOCKS = {
   memberships: {},
@@ -202,5 +212,148 @@ create view public.job_attachments as
     expect(
       await readFile(join(root, "sync/sync-streams.yaml"), "utf-8"),
     ).not.toContain("attachments:");
+  });
+
+  const read = (path: string) => readFile(join(root, path), "utf-8");
+
+  const streams = async (
+    blocks: Record<string, object>,
+    instances: string[],
+    extra: object = {},
+  ) => {
+    const result = await runPowerSync(
+      resolveConfig(
+        {
+          database: { source: { snapshot: SNAPSHOT } },
+          // SAFETY: the test blocks are valid block entries; the record type is only wider.
+          blocks: blocks as BlocksInput,
+          gen: { powersync: { instances, ...extra } },
+        },
+        root,
+      ),
+      {},
+      now,
+    );
+
+    expect(result.code).toBe(0);
+
+    return read("powersync/sync-streams.yaml");
+  };
+
+  it("takes the adopted tables' columns from the snapshot, whichever way they are named", async () => {
+    await streams(
+      {
+        memberships: {
+          schema: "public",
+          tables: { memberships: "memberships" },
+        },
+        organizations: { tables: { organizations: "public.organizations" } },
+        notifications: { tables: { preferences: null } },
+        attachments: { tables: { attachments: "public.files" } },
+      },
+      ["memberships", "notifications"],
+    );
+
+    expect(await read("powersync/schema.ts")).toContain(
+      "export const memberships = new Table({",
+    );
+
+    expect(await read("powersync/sync-streams.yaml")).toContain(
+      "FROM public.memberships WHERE user_id = auth.user_id()",
+    );
+  });
+
+  it("streams a child table from the snapshot with the rows of its parent subject", async () => {
+    await mkdir(join(root, "supabase/schemas"), { recursive: true });
+    await writeFile(join(root, "supabase/schemas/010_app.sql"), jobsFile);
+
+    const yaml = await streams({ memberships: {} }, ["memberships"], {
+      children: [
+        { table: "public.tasks", parent: "job", column: "project_id" },
+      ],
+    });
+
+    expect(yaml).toContain(
+      "FROM public.tasks WHERE project_id IN (SELECT id FROM public.jobs WHERE organization_id IN active_orgs AND deleted_at IS NULL)",
+    );
+  });
+
+  it("names a subject after its table when the tag gives no type, and skips other tags", async () => {
+    await mkdir(join(root, "supabase/schemas"), { recursive: true });
+
+    await writeFile(
+      join(root, "supabase/schemas/010_app.sql"),
+      `create table public.visits (id uuid primary key, organization_id uuid not null);
+comment on table public.visits is '@bsb subject';
+create table public.notes (id uuid primary key);
+comment on table public.notes is '@bsb searchable';
+create view public.visit_attachments as
+  select id, tenant_id as organization_id, subject_id as visit_id from better_supabase.attachments where subject_type = 'visits';
+`,
+    );
+
+    expect(await streams(BLOCKS, ["memberships", "attachments"])).toContain(
+      "subject_id IN (SELECT id::text FROM public.visits WHERE organization_id IN active_orgs)",
+    );
+  });
+
+  it("adds only the tables a quoted earlier publication migration lacks", async () => {
+    await writeFile(
+      join(
+        root,
+        "supabase/migrations/20260101000000_powersync_publication.sql",
+      ),
+      'alter publication powersync add table "better_supabase"."notification_recipients";\n',
+    );
+
+    await runPowerSync(config(["notifications"]), {}, now);
+
+    const [, added] = await migrations();
+    const sql = await read(`supabase/migrations/${added}`);
+
+    expect(sql).toContain("notification_events");
+    expect(sql).not.toContain("notification_recipients");
+  });
+
+  it("creates the migrations folder when the project has none", async () => {
+    await rm(join(root, "supabase/migrations"), { recursive: true });
+
+    expect((await runPowerSync(config(["notifications"]), {}, now)).code).toBe(
+      0,
+    );
+
+    expect(await migrations()).toHaveLength(1);
+  });
+
+  it("streams files to every member when roles do not gate the read key", async () => {
+    const yaml = await streams(
+      { ...BLOCKS, permissions: { model: "catalog" } },
+      ["memberships", "attachments"],
+    );
+
+    expect(yaml).toContain("WHERE tenant_id IN active_orgs");
+    expect(yaml).not.toContain("reader_orgs");
+  });
+
+  it("runs from the command with the config of the project", async () => {
+    const run = powersyncStreamsCommand as unknown as {
+      run: (input: {
+        args: object;
+        data: unknown;
+      }) => Promise<{ code: number }>;
+    };
+
+    expect(
+      await run.run({
+        args: { check: true },
+        data: {
+          cwd: root,
+          config: config(["notifications"]),
+          io: {},
+          env: {},
+          json: false,
+        },
+      }),
+    ).toMatchObject({ code: 1 });
   });
 });

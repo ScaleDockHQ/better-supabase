@@ -41,7 +41,12 @@ export async function planStateLabels(): Promise<Record<string, string>> {
 export async function planKindLabels(): Promise<Record<string, string>> {
   const t = await getExtracted("maintenance");
 
-  return { time: t("Time"), meter: t("Meter"), rrule: t("Calendar") };
+  return {
+    time: t("Time"),
+    meter: t("Meter"),
+    time_or_meter: `${t("Time")} / ${t("Meter")}`,
+    rrule: t("Calendar"),
+  };
 }
 
 export async function priorityLabels(): Promise<Record<string, string>> {

@@ -49,7 +49,11 @@ functions below. A plan is a subject of type `maintenance_plan`.
 `meterId` and an `everyValue`, or an `rrule` plan with an `rrule` and a
 `dtstart`. A time plan falls due `everyDays` days after the last completion, or
 after the plan was created. A meter plan falls due when the reading is
-`everyValue` units above the reading at the last completion.
+`everyValue` units above the reading at the last completion. A
+`time_or_meter` plan takes `everyDays`, a `meterId` and an `everyValue` and
+falls due at whichever comes first, such as a tractor serviced every 500 hours
+or once a year. A meter plan carries `nextDueValue`, the reading it falls due
+at, and `meterReading`, the meter's latest reading.
 
 An `rrule` plan follows an [RFC 5545](https://www.rfc-editor.org/rfc/rfc5545)
 recurrence rule, such as `FREQ=MONTHLY;BYDAY=1MO`, expanded in the plan's `tz`
@@ -85,6 +89,15 @@ back to `maintenance.manage`, and replaces `deletePlan` (ADR 1043).
 `listPlans` filters by `status`, `kind`, `assetId`, `due` and `archived` (`true`
 lists only the archived plans; they are hidden otherwise), and each plan carries
 its parts and whether it is due now. An archived plan is never due.
+`dueWithinDays` and `meterMargin` list the plans that fall due soon: within that
+many days on their date, or within that many units of their meter, so a planner
+can call a farmer whose tractor is 20 hours from its service.
+
+```ts
+const soon = await db.maintenance
+  .listPlans({ dueWithinDays: 42, meterMargin: "20" })
+  .orThrow();
+```
 
 ## Qualifications
 

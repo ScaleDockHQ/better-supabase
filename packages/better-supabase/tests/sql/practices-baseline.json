@@ -57,8 +57,8 @@
     "security-definer-functions": 175
   },
   "assets": {
-    "security-definer-functions": 176,
-    "row-triggers": 18
+    "security-definer-functions": 200,
+    "row-triggers": 24
   },
   "assignment": {
     "security-definer-functions": 48
@@ -598,7 +598,7 @@
     "security-definer-functions": 210
   },
   "warranty": {
-    "security-definer-functions": 30,
+    "security-definer-functions": 42,
     "row-triggers": 12
   },
   "webhooks": {

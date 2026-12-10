@@ -3251,6 +3251,9 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "accounting",
         "bookings",
         "tasks",
+        "orders",
+        "invoices",
+        "quotes",
         "outbox",
         "audit",
         "imports"
@@ -3264,7 +3267,9 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "asset.created",
         "asset.depreciated",
         "asset.disposed",
+        "asset.merged",
         "asset.released",
+        "asset.transferred",
         "asset.updated",
         "asset_location.archived",
         "asset_location.created",
@@ -4843,6 +4848,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "warranty_claim.closed",
         "warranty_claim.created",
         "warranty_claim.decided",
+        "warranty_claim.received",
         "warranty_claim.submitted"
       ],
       "subpath": "better-supabase/blocks/warranty",
