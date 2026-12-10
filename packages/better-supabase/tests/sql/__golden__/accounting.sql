@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:e432f5c9523f71d4ae18fcdcef71c4cb10f25421c5da06e88f0c8d9cc8890911
+-- @bsb-hash sha256:64242027cff701fc97ab7fc3ba1834fc2f9f7f8ecc75080618b042a2afef9dd8
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -22,7 +22,7 @@ create table "better_supabase"."accounting_settings" (
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now()
 );
-alter table "better_supabase"."accounting_settings" add column "chart_variant" text constraint bsb_accounting_settings_chart_variant_check check ("chart_variant" is null or "chart_variant" in ('generic', 'nl-rgs'));
+alter table "better_supabase"."accounting_settings" add column "chart_variant" text;
 alter table "better_supabase"."accounting_settings" enable row level security;
 revoke all on "better_supabase"."accounting_settings" from public, anon, authenticated;
 grant select on "better_supabase"."accounting_settings" to authenticated;
@@ -367,6 +367,7 @@ $$;
 revoke execute on function "better_supabase"."accounting_entry_line_guard"() from public, anon, authenticated;
 create trigger "bsb_accounting_entry_lines_guard" before insert or update or delete on "better_supabase"."accounting_entry_lines"
   for each row execute function "better_supabase"."accounting_entry_line_guard"('tenant_id');
+
 create or replace function "better_supabase"."ensure_accounting_defaults"(tenant uuid, variant text default null)
 returns void
 language plpgsql
@@ -383,7 +384,7 @@ declare
   v_suspense record;
 begin
   v_variant := coalesce(ensure_accounting_defaults.variant, (select st."chart_variant" from "better_supabase"."accounting_settings" st where st."tenant_id" = ensure_accounting_defaults.tenant));
-  if v_variant is null then
+  if v_variant is null or v_variant not in ('generic', 'nl-rgs') then
     select q.variant into v_variant from (values
         ('generic', 0, (select count(*) from "better_supabase"."accounting_accounts" y where y."tenant_id" = ensure_accounting_defaults.tenant and lower(y."name") in ('bank', 'cash', 'accounts receivable', 'inventory', 'work in progress', 'tax receivable', 'fixed assets', 'accumulated depreciation', 'suspense', 'accounts payable', 'tax payable', 'deferred revenue', 'share capital', 'retained earnings', 'revenue', 'exchange gains', 'gains on asset disposals', 'cost of goods sold', 'operating expenses', 'depreciation', 'exchange losses', 'losses on asset disposals'))
       + (select count(*) from "better_supabase"."accounting_journals" y where y."tenant_id" = ensure_accounting_defaults.tenant and y."code" in ('SAL', 'PUR', 'BNK', 'CSH', 'GEN'))),
@@ -432,8 +433,7 @@ revoke execute on function "better_supabase"."ensure_accounting_defaults"(uuid, 
 -- Sets up accounting for an organization: its functional currency and the
 -- month its fiscal year starts, then the generic chart, its account roles and the default journals when it has none.
 -- Neither setting changes once entries post or periods exist.
-
-create or replace function "better_supabase"."setup_accounting"(tenant uuid, functional_currency text default null, fiscal_year_start_month integer default null, chart text default null)
+create or replace function "better_supabase"."setup_accounting"(tenant uuid, functional_currency text, fiscal_year_start_month integer, chart text)
 returns jsonb
 language plpgsql
 security definer
@@ -495,6 +495,17 @@ end;
 $$;
 revoke execute on function "better_supabase"."setup_accounting"(uuid, text, integer, text) from public, anon;
 grant execute on function "better_supabase"."setup_accounting"(uuid, text, integer, text) to authenticated, service_role;
+
+create or replace function "better_supabase"."setup_accounting"(tenant uuid, functional_currency text default null, fiscal_year_start_month integer default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$
+  select "better_supabase"."setup_accounting"(setup_accounting.tenant, setup_accounting.functional_currency, setup_accounting.fiscal_year_start_month, null::text)
+$$;
+revoke execute on function "better_supabase"."setup_accounting"(uuid, text, integer) from public, anon;
+grant execute on function "better_supabase"."setup_accounting"(uuid, text, integer) to authenticated, service_role;
 
 create or replace function "better_supabase"."get_accounting_settings"(tenant uuid)
 returns jsonb
@@ -4420,7 +4431,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:1affa725b33afb9e3670d67d20b5315d63d3ce51073dd4d2df43a08b37bd0e31
+-- @bsb-hash sha256:3b5a77604595d3c8e87e98b3b40012db518bef935134ff6c1e9673dd0a59e268
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4441,7 +4452,7 @@ create table "better_supabase"."accounting_settings" (
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now()
 );
-alter table "better_supabase"."accounting_settings" add column "chart_variant" text constraint bsb_accounting_settings_chart_variant_check check ("chart_variant" is null or "chart_variant" in ('generic', 'nl-rgs'));
+alter table "better_supabase"."accounting_settings" add column "chart_variant" text;
 alter table "better_supabase"."accounting_settings" enable row level security;
 revoke all on "better_supabase"."accounting_settings" from public, anon, authenticated;
 grant select on "better_supabase"."accounting_settings" to authenticated;
@@ -4804,6 +4815,7 @@ $$;
 revoke execute on function "better_supabase"."accounting_entry_line_guard"() from public, anon, authenticated;
 create trigger "bsb_accounting_entry_lines_guard" before insert or update or delete on "better_supabase"."accounting_entry_lines"
   for each row execute function "better_supabase"."accounting_entry_line_guard"('tenant_id');
+
 create or replace function "better_supabase"."ensure_accounting_defaults"(tenant uuid, variant text default null)
 returns void
 language plpgsql
@@ -4820,7 +4832,7 @@ declare
   v_suspense record;
 begin
   v_variant := coalesce(ensure_accounting_defaults.variant, (select st."chart_variant" from "better_supabase"."accounting_settings" st where st."tenant_id" = ensure_accounting_defaults.tenant));
-  if v_variant is null then
+  if v_variant is null or v_variant not in ('generic', 'nl-rgs') then
     select q.variant into v_variant from (values
         ('generic', 0, (select count(*) from "better_supabase"."accounting_accounts" y where y."tenant_id" = ensure_accounting_defaults.tenant and lower(y."name") in ('bank', 'cash', 'accounts receivable', 'inventory', 'work in progress', 'tax receivable', 'fixed assets', 'accumulated depreciation', 'suspense', 'accounts payable', 'tax payable', 'deferred revenue', 'share capital', 'retained earnings', 'revenue', 'exchange gains', 'gains on asset disposals', 'cost of goods sold', 'operating expenses', 'depreciation', 'exchange losses', 'losses on asset disposals'))
       + (select count(*) from "better_supabase"."accounting_journals" y where y."tenant_id" = ensure_accounting_defaults.tenant and y."code" in ('SAL', 'PUR', 'BNK', 'CSH', 'GEN'))),
@@ -4869,8 +4881,7 @@ revoke execute on function "better_supabase"."ensure_accounting_defaults"(uuid, 
 -- Sets up accounting for an organization: its functional currency and the
 -- month its fiscal year starts, then the generic chart, its account roles and the default journals when it has none.
 -- Neither setting changes once entries post or periods exist.
-
-create or replace function "better_supabase"."setup_accounting"(tenant uuid, functional_currency text default null, fiscal_year_start_month integer default null, chart text default null)
+create or replace function "better_supabase"."setup_accounting"(tenant uuid, functional_currency text, fiscal_year_start_month integer, chart text)
 returns jsonb
 language plpgsql
 security definer
@@ -4932,6 +4943,17 @@ end;
 $$;
 revoke execute on function "better_supabase"."setup_accounting"(uuid, text, integer, text) from public, anon;
 grant execute on function "better_supabase"."setup_accounting"(uuid, text, integer, text) to authenticated, service_role;
+
+create or replace function "better_supabase"."setup_accounting"(tenant uuid, functional_currency text default null, fiscal_year_start_month integer default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$
+  select "better_supabase"."setup_accounting"(setup_accounting.tenant, setup_accounting.functional_currency, setup_accounting.fiscal_year_start_month, null::text)
+$$;
+revoke execute on function "better_supabase"."setup_accounting"(uuid, text, integer) from public, anon;
+grant execute on function "better_supabase"."setup_accounting"(uuid, text, integer) to authenticated, service_role;
 
 create or replace function "better_supabase"."get_accounting_settings"(tenant uuid)
 returns jsonb
@@ -9044,7 +9066,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:a78b77579ffd8b7fefa9836b432e078c4a6662ecf9f723b32e03655414d4c844
+-- @bsb-hash sha256:481f09e84528be5575ca85ade0d817415fce024c06145b976999bc7477e08b70
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9070,7 +9092,7 @@ create table "app_private"."accounting_settings" (
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now()
 );
-alter table "app_private"."accounting_settings" add column "chart_variant" text constraint bsb_accounting_settings_chart_variant_check check ("chart_variant" is null or "chart_variant" in ('generic', 'nl-rgs'));
+alter table "app_private"."accounting_settings" add column "chart_variant" text;
 alter table "app_private"."accounting_settings" enable row level security;
 revoke all on "app_private"."accounting_settings" from public, anon, authenticated;
 grant select on "app_private"."accounting_settings" to authenticated;
@@ -9415,6 +9437,7 @@ $$;
 revoke execute on function "app_private"."accounting_entry_line_guard"() from public, anon, authenticated;
 create trigger "bsb_accounting_entry_lines_guard" before insert or update or delete on "app_private"."accounting_entry_lines"
   for each row execute function "app_private"."accounting_entry_line_guard"('tenant_id');
+
 create or replace function "app_private"."ensure_accounting_defaults"(tenant uuid, variant text default null)
 returns void
 language plpgsql
@@ -9431,7 +9454,7 @@ declare
   v_suspense record;
 begin
   v_variant := coalesce(ensure_accounting_defaults.variant, (select st."chart_variant" from "app_private"."accounting_settings" st where st."tenant_id" = ensure_accounting_defaults.tenant));
-  if v_variant is null then
+  if v_variant is null or v_variant not in ('generic', 'nl-rgs') then
     select q.variant into v_variant from (values
         ('generic', 0, (select count(*) from "app_private"."accounting_accounts" y where y."tenant_id" = ensure_accounting_defaults.tenant and lower(y."name") in ('bank', 'cash', 'accounts receivable', 'inventory', 'work in progress', 'tax receivable', 'fixed assets', 'accumulated depreciation', 'suspense', 'accounts payable', 'tax payable', 'deferred revenue', 'share capital', 'retained earnings', 'revenue', 'exchange gains', 'gains on asset disposals', 'cost of goods sold', 'operating expenses', 'depreciation', 'exchange losses', 'losses on asset disposals'))
       + (select count(*) from "app_private"."accounting_journals" y where y."tenant_id" = ensure_accounting_defaults.tenant and y."code" in ('SAL', 'PUR', 'BNK', 'CSH', 'GEN'))),
@@ -9480,8 +9503,7 @@ revoke execute on function "app_private"."ensure_accounting_defaults"(uuid, text
 -- Sets up accounting for an organization: its functional currency and the
 -- month its fiscal year starts, then the generic chart, its account roles and the default journals when it has none.
 -- Neither setting changes once entries post or periods exist.
-
-create or replace function "app_private"."setup_accounting"(tenant uuid, functional_currency text default null, fiscal_year_start_month integer default null, chart text default null)
+create or replace function "app_private"."setup_accounting"(tenant uuid, functional_currency text, fiscal_year_start_month integer, chart text)
 returns jsonb
 language plpgsql
 security definer
@@ -9543,6 +9565,17 @@ end;
 $$;
 revoke execute on function "app_private"."setup_accounting"(uuid, text, integer, text) from public, anon;
 grant execute on function "app_private"."setup_accounting"(uuid, text, integer, text) to authenticated, service_role;
+
+create or replace function "app_private"."setup_accounting"(tenant uuid, functional_currency text default null, fiscal_year_start_month integer default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$
+  select "app_private"."setup_accounting"(setup_accounting.tenant, setup_accounting.functional_currency, setup_accounting.fiscal_year_start_month, null::text)
+$$;
+revoke execute on function "app_private"."setup_accounting"(uuid, text, integer) from public, anon;
+grant execute on function "app_private"."setup_accounting"(uuid, text, integer) to authenticated, service_role;
 
 create or replace function "app_private"."get_accounting_settings"(tenant uuid)
 returns jsonb
@@ -13468,7 +13501,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:6aa6c4545ca94b2715f144212837a1023f5dff25f3fd5506265b00088ea305be
+-- @bsb-hash sha256:25e0741b0fb2adb9b318f1421b1870cb7649b743f904de4c7d5d70bb2af74b0f
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -13489,7 +13522,7 @@ create table "better_supabase"."accounting_settings" (
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now()
 );
-alter table "better_supabase"."accounting_settings" add column "chart_variant" text constraint bsb_accounting_settings_chart_variant_check check ("chart_variant" is null or "chart_variant" in ('generic', 'nl-rgs'));
+alter table "better_supabase"."accounting_settings" add column "chart_variant" text;
 alter table "better_supabase"."accounting_settings" enable row level security;
 revoke all on "better_supabase"."accounting_settings" from public, anon, authenticated;
 grant select on "better_supabase"."accounting_settings" to authenticated;
@@ -13834,6 +13867,7 @@ $$;
 revoke execute on function "better_supabase"."accounting_entry_line_guard"() from public, anon, authenticated;
 create trigger "bsb_accounting_entry_lines_guard" before insert or update or delete on "better_supabase"."accounting_entry_lines"
   for each row execute function "better_supabase"."accounting_entry_line_guard"('tenant_id');
+
 create or replace function "better_supabase"."ensure_accounting_defaults"(tenant uuid, variant text default null)
 returns void
 language plpgsql
@@ -13850,7 +13884,7 @@ declare
   v_suspense record;
 begin
   v_variant := coalesce(ensure_accounting_defaults.variant, (select st."chart_variant" from "better_supabase"."accounting_settings" st where st."tenant_id" = ensure_accounting_defaults.tenant));
-  if v_variant is null then
+  if v_variant is null or v_variant not in ('generic', 'nl-rgs') then
     select q.variant into v_variant from (values
         ('generic', 0, (select count(*) from "better_supabase"."accounting_accounts" y where y."tenant_id" = ensure_accounting_defaults.tenant and lower(y."name") in ('bank', 'cash', 'accounts receivable', 'inventory', 'work in progress', 'tax receivable', 'fixed assets', 'accumulated depreciation', 'suspense', 'accounts payable', 'tax payable', 'deferred revenue', 'share capital', 'retained earnings', 'revenue', 'exchange gains', 'gains on asset disposals', 'cost of goods sold', 'operating expenses', 'depreciation', 'exchange losses', 'losses on asset disposals'))
       + (select count(*) from "better_supabase"."accounting_journals" y where y."tenant_id" = ensure_accounting_defaults.tenant and y."code" in ('SAL', 'PUR', 'BNK', 'CSH', 'GEN'))),
@@ -13899,8 +13933,7 @@ revoke execute on function "better_supabase"."ensure_accounting_defaults"(uuid, 
 -- Sets up accounting for an organization: its functional currency and the
 -- month its fiscal year starts, then the generic chart, its account roles and the default journals when it has none.
 -- Neither setting changes once entries post or periods exist.
-
-create or replace function "better_supabase"."setup_accounting"(tenant uuid, functional_currency text default null, fiscal_year_start_month integer default null, chart text default null)
+create or replace function "better_supabase"."setup_accounting"(tenant uuid, functional_currency text, fiscal_year_start_month integer, chart text)
 returns jsonb
 language plpgsql
 security definer
@@ -13962,6 +13995,17 @@ end;
 $$;
 revoke execute on function "better_supabase"."setup_accounting"(uuid, text, integer, text) from public, anon;
 grant execute on function "better_supabase"."setup_accounting"(uuid, text, integer, text) to authenticated, service_role;
+
+create or replace function "better_supabase"."setup_accounting"(tenant uuid, functional_currency text default null, fiscal_year_start_month integer default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$
+  select "better_supabase"."setup_accounting"(setup_accounting.tenant, setup_accounting.functional_currency, setup_accounting.fiscal_year_start_month, null::text)
+$$;
+revoke execute on function "better_supabase"."setup_accounting"(uuid, text, integer) from public, anon;
+grant execute on function "better_supabase"."setup_accounting"(uuid, text, integer) to authenticated, service_role;
 
 create or replace function "better_supabase"."get_accounting_settings"(tenant uuid)
 returns jsonb
@@ -17860,7 +17904,7 @@ grant usage on schema "api" to anon, authenticated, service_role;
 -- Helpers for the module's policies and triggers have no entry point.
 
 
-create or replace function "api"."setup_accounting"(tenant uuid, functional_currency text default null, fiscal_year_start_month integer default null, chart text default null)
+create or replace function "api"."setup_accounting"(tenant uuid, functional_currency text, fiscal_year_start_month integer, chart text)
 returns jsonb
 language sql
 security invoker
@@ -17868,6 +17912,15 @@ set search_path = ''
 as $$ select "better_supabase"."setup_accounting"($1, $2, $3, $4) $$;
 revoke execute on function "api"."setup_accounting"(uuid, text, integer, text) from public, anon;
 grant execute on function "api"."setup_accounting"(uuid, text, integer, text) to authenticated, service_role;
+
+create or replace function "api"."setup_accounting"(tenant uuid, functional_currency text default null, fiscal_year_start_month integer default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."setup_accounting"($1, $2, $3) $$;
+revoke execute on function "api"."setup_accounting"(uuid, text, integer) from public, anon;
+grant execute on function "api"."setup_accounting"(uuid, text, integer) to authenticated, service_role;
 
 create or replace function "api"."get_accounting_settings"(tenant uuid)
 returns jsonb
@@ -18422,7 +18475,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:db12f4eab6f1b9b5ebc91e7302589001a805c3a0fecf85a485836ae41c31b5b7
+-- @bsb-hash sha256:360ef36dd43f96b90a724658b75383f2b9d1620e690b7a86953343615b7ce72f
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -18440,7 +18493,7 @@ alter table "better_supabase"."accounting_settings" add column if not exists "fi
 alter table "better_supabase"."accounting_settings" add column if not exists "lock_date" date;
 alter table "better_supabase"."accounting_settings" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."accounting_settings" add column if not exists "updated_at" timestamptz not null default now();
-alter table "better_supabase"."accounting_settings" add column if not exists "chart_variant" text constraint bsb_accounting_settings_chart_variant_check check ("chart_variant" is null or "chart_variant" in ('generic', 'nl-rgs'));
+alter table "better_supabase"."accounting_settings" add column if not exists "chart_variant" text;
 create unique index if not exists "accounting_settings_tenant_id_key" on "better_supabase"."accounting_settings" ("tenant_id");
 alter table "better_supabase"."accounting_settings" enable row level security;
 grant select on "better_supabase"."accounting_settings" to authenticated;
@@ -18739,6 +18792,7 @@ $$;
 revoke execute on function "better_supabase"."accounting_entry_line_guard"() from public, anon, authenticated;
 create trigger "bsb_accounting_entry_lines_guard" before insert or update or delete on "better_supabase"."accounting_entry_lines"
   for each row execute function "better_supabase"."accounting_entry_line_guard"('tenant_id');
+
 create or replace function "better_supabase"."ensure_accounting_defaults"(tenant uuid, variant text default null)
 returns void
 language plpgsql
@@ -18755,7 +18809,7 @@ declare
   v_suspense record;
 begin
   v_variant := coalesce(ensure_accounting_defaults.variant, (select st."chart_variant" from "better_supabase"."accounting_settings" st where st."tenant_id" = ensure_accounting_defaults.tenant));
-  if v_variant is null then
+  if v_variant is null or v_variant not in ('generic', 'nl-rgs') then
     select q.variant into v_variant from (values
         ('generic', 0, (select count(*) from "better_supabase"."accounting_accounts" y where y."tenant_id" = ensure_accounting_defaults.tenant and lower(y."name") in ('bank', 'cash', 'accounts receivable', 'inventory', 'work in progress', 'tax receivable', 'fixed assets', 'accumulated depreciation', 'suspense', 'accounts payable', 'tax payable', 'deferred revenue', 'share capital', 'retained earnings', 'revenue', 'exchange gains', 'gains on asset disposals', 'cost of goods sold', 'operating expenses', 'depreciation', 'exchange losses', 'losses on asset disposals'))
       + (select count(*) from "better_supabase"."accounting_journals" y where y."tenant_id" = ensure_accounting_defaults.tenant and y."code" in ('SAL', 'PUR', 'BNK', 'CSH', 'GEN'))),
@@ -18804,8 +18858,7 @@ revoke execute on function "better_supabase"."ensure_accounting_defaults"(uuid, 
 -- Sets up accounting for an organization: its functional currency and the
 -- month its fiscal year starts, then the generic chart, its account roles and the default journals when it has none.
 -- Neither setting changes once entries post or periods exist.
-
-create or replace function "better_supabase"."setup_accounting"(tenant uuid, functional_currency text default null, fiscal_year_start_month integer default null, chart text default null)
+create or replace function "better_supabase"."setup_accounting"(tenant uuid, functional_currency text, fiscal_year_start_month integer, chart text)
 returns jsonb
 language plpgsql
 security definer
@@ -18867,6 +18920,17 @@ end;
 $$;
 revoke execute on function "better_supabase"."setup_accounting"(uuid, text, integer, text) from public, anon;
 grant execute on function "better_supabase"."setup_accounting"(uuid, text, integer, text) to authenticated, service_role;
+
+create or replace function "better_supabase"."setup_accounting"(tenant uuid, functional_currency text default null, fiscal_year_start_month integer default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$
+  select "better_supabase"."setup_accounting"(setup_accounting.tenant, setup_accounting.functional_currency, setup_accounting.fiscal_year_start_month, null::text)
+$$;
+revoke execute on function "better_supabase"."setup_accounting"(uuid, text, integer) from public, anon;
+grant execute on function "better_supabase"."setup_accounting"(uuid, text, integer) to authenticated, service_role;
 
 create or replace function "better_supabase"."get_accounting_settings"(tenant uuid)
 returns jsonb
@@ -22779,7 +22843,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:0490ac2b50f84bd1bad66bd5a4d0963f2fda8cfde86f62ad0a4fa96a85d3c99d
+-- @bsb-hash sha256:3cb08fafb0a101cfe3cd2b14b508c0d3a28502fdf180ff12b1e01c9c2bc84803
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -22800,7 +22864,7 @@ create table "better_supabase"."accounting_settings" (
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now()
 );
-alter table "better_supabase"."accounting_settings" add column "chart_variant" text constraint bsb_accounting_settings_chart_variant_check check ("chart_variant" is null or "chart_variant" in ('generic', 'nl-rgs'));
+alter table "better_supabase"."accounting_settings" add column "chart_variant" text;
 alter table "better_supabase"."accounting_settings" enable row level security;
 revoke all on "better_supabase"."accounting_settings" from public, anon, authenticated;
 grant select on "better_supabase"."accounting_settings" to authenticated;
@@ -23145,6 +23209,7 @@ $$;
 revoke execute on function "better_supabase"."accounting_entry_line_guard"() from public, anon, authenticated;
 create trigger "bsb_accounting_entry_lines_guard" before insert or update or delete on "better_supabase"."accounting_entry_lines"
   for each row execute function "better_supabase"."accounting_entry_line_guard"('org_id');
+
 create or replace function "better_supabase"."ensure_accounting_defaults"(tenant uuid, variant text default null)
 returns void
 language plpgsql
@@ -23161,7 +23226,7 @@ declare
   v_suspense record;
 begin
   v_variant := coalesce(ensure_accounting_defaults.variant, (select st."chart_variant" from "better_supabase"."accounting_settings" st where st."org_id" = ensure_accounting_defaults.tenant));
-  if v_variant is null then
+  if v_variant is null or v_variant not in ('generic', 'nl-rgs') then
     select q.variant into v_variant from (values
         ('generic', 0, (select count(*) from "better_supabase"."accounting_accounts" y where y."org_id" = ensure_accounting_defaults.tenant and lower(y."name") in ('bank', 'cash', 'accounts receivable', 'inventory', 'work in progress', 'tax receivable', 'fixed assets', 'accumulated depreciation', 'suspense', 'accounts payable', 'tax payable', 'deferred revenue', 'share capital', 'retained earnings', 'revenue', 'exchange gains', 'gains on asset disposals', 'cost of goods sold', 'operating expenses', 'depreciation', 'exchange losses', 'losses on asset disposals'))
       + (select count(*) from "better_supabase"."accounting_journals" y where y."org_id" = ensure_accounting_defaults.tenant and y."code" in ('SAL', 'PUR', 'BNK', 'CSH', 'GEN'))),
@@ -23210,8 +23275,7 @@ revoke execute on function "better_supabase"."ensure_accounting_defaults"(uuid, 
 -- Sets up accounting for an organization: its functional currency and the
 -- month its fiscal year starts, then the generic chart, its account roles and the default journals when it has none.
 -- Neither setting changes once entries post or periods exist.
-
-create or replace function "better_supabase"."setup_accounting"(tenant uuid, functional_currency text default null, fiscal_year_start_month integer default null, chart text default null)
+create or replace function "better_supabase"."setup_accounting"(tenant uuid, functional_currency text, fiscal_year_start_month integer, chart text)
 returns jsonb
 language plpgsql
 security definer
@@ -23273,6 +23337,17 @@ end;
 $$;
 revoke execute on function "better_supabase"."setup_accounting"(uuid, text, integer, text) from public, anon;
 grant execute on function "better_supabase"."setup_accounting"(uuid, text, integer, text) to authenticated, service_role;
+
+create or replace function "better_supabase"."setup_accounting"(tenant uuid, functional_currency text default null, fiscal_year_start_month integer default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$
+  select "better_supabase"."setup_accounting"(setup_accounting.tenant, setup_accounting.functional_currency, setup_accounting.fiscal_year_start_month, null::text)
+$$;
+revoke execute on function "better_supabase"."setup_accounting"(uuid, text, integer) from public, anon;
+grant execute on function "better_supabase"."setup_accounting"(uuid, text, integer) to authenticated, service_role;
 
 create or replace function "better_supabase"."get_accounting_settings"(tenant uuid)
 returns jsonb

@@ -206,7 +206,6 @@ export function accountingSetupFunctions(ctx: BlockSqlContext): string {
     : "null::text";
 
   return `
-drop function if exists ${fn("ensure_accounting_defaults")}(${idType});
 create or replace function ${fn("ensure_accounting_defaults")}(tenant ${idType}, variant text default null)
 returns void
 language plpgsql
@@ -223,7 +222,7 @@ declare
   v_suspense record;
 begin
   v_variant := coalesce(ensure_accounting_defaults.variant, ${stored});
-  if v_variant is null then
+  if v_variant is null or v_variant not in (${sqlList(ACCOUNTING_VARIANTS)}) then
     select q.variant into v_variant from (values
         ${variantScores}) q(variant, n, score)
     order by q.score desc, q.n limit 1;
@@ -269,8 +268,7 @@ revoke execute on function ${fn("ensure_accounting_defaults")}(${idType}, text) 
 -- Sets up accounting for an organization: its functional currency and the
 -- month its fiscal year starts${config.chart === "generic" ? ", then the generic chart, its account roles and the default journals when it has none" : ""}.
 -- Neither setting changes once entries post or periods exist.
-drop function if exists ${fn("setup_accounting")}(${idType}, text, integer);
-create or replace function ${fn("setup_accounting")}(tenant ${idType}, functional_currency text default null, fiscal_year_start_month integer default null, chart text default null)
+create or replace function ${fn("setup_accounting")}(tenant ${idType}, functional_currency text, fiscal_year_start_month integer, chart text)
 returns jsonb
 language plpgsql
 security definer
@@ -324,6 +322,16 @@ begin
 end;
 $$;
 ${userGrant(`${fn("setup_accounting")}(${idType}, text, integer, text)`)}
+
+create or replace function ${fn("setup_accounting")}(tenant ${idType}, functional_currency text default null, fiscal_year_start_month integer default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$
+  select ${fn("setup_accounting")}(setup_accounting.tenant, setup_accounting.functional_currency, setup_accounting.fiscal_year_start_month, null::text)
+$$;
+${userGrant(`${fn("setup_accounting")}(${idType}, text, integer)`)}
 
 create or replace function ${fn("get_accounting_settings")}(tenant ${idType})
 returns jsonb
