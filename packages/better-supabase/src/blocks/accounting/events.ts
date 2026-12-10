@@ -25,6 +25,14 @@ export interface AccountingEntryPostedEventData {
   readonly total: string;
 }
 
+/** `accounting_account.archived` and `accounting_account.restored`. */
+export interface AccountingAccountEventData {
+  readonly organizationId: string;
+  readonly id: string;
+  readonly code: string;
+  readonly name: string;
+}
+
 /** `accounting_entry.reversed`: a posted entry was reversed by a new entry. */
 export interface AccountingEntryReversedEventData {
   readonly organizationId: string;
@@ -78,6 +86,8 @@ export interface AccountingBudgetEventData {
 
 /** The events of the `accounting` block: type to data. */
 export type AccountingEvents = {
+  readonly "accounting_account.archived": AccountingAccountEventData;
+  readonly "accounting_account.restored": AccountingAccountEventData;
   readonly "accounting_entry.posted": AccountingEntryPostedEventData;
   readonly "accounting_entry.reversed": AccountingEntryReversedEventData;
   readonly "accounting_period.closed": AccountingPeriodEventData;
@@ -91,6 +101,8 @@ export type AccountingEvents = {
 
 /** The `accounting` block's event types, for its manifest and `onBlockEvent`. */
 export const accountingEvents: Events<AccountingEvents> = defineEvents({
+  "accounting_account.archived": event<AccountingAccountEventData>(),
+  "accounting_account.restored": event<AccountingAccountEventData>(),
   "accounting_entry.posted": event<AccountingEntryPostedEventData>(),
   "accounting_entry.reversed": event<AccountingEntryReversedEventData>(),
   "accounting_period.closed": event<AccountingPeriodEventData>(),

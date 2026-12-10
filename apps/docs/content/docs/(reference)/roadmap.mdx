@@ -36,11 +36,11 @@ improvements, investigations and work that waits on someone outside the code.
    [ADR 0131](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/0131-merge-overlapping-blocks.md)
    merges (inbox `contacts`, sequences `members`, `ai_document_versions`) are
    not written for a mapped table. CLI work, medium.
-4. **`purge` for deals and tasks.** Both have an archive but still name their
-   hard delete `delete` (`delete_deal`, `delete_task`, `deal.deleted`,
-   `task.deleted`). Rename them to `purge` as
-   [ADR 1293](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/1293-archive-restore-and-purge.md) states, with a codemod
-   and the old-to-new table in the changeset. Breaking, medium.
+4. **`purge` for deals and tasks.** Done. Deals, tasks and initiatives name
+   their hard delete `purge` and record `deal.purged`, `task.purged` and
+   `initiative.purged`. The old functions, events and `remove` methods stay as
+   deprecated aliases for one minor release, with the old-to-new table in the
+   changeset ([ADR 1341](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/1341-renamed-lifecycle-names-keep-a-deprecated-alias.md)).
 5. **Funding on the ledger and approvals, the rest.** Claims now wait for an
    `approvals` request before they are sent, and accepted claim lines post to
    `ledger` per award ([ADR 1345](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/1345-funding-claims-use-approvals-and-the-ledger.md)).
@@ -60,16 +60,19 @@ improvements, investigations and work that waits on someone outside the code.
 ### P3
 
 8. **Write safety on every block.** `expectedVersion` and `STALE_WRITE` on
-   every update, `idempotencyKey` on every create and optimistic controller
-   handlers ship in a few blocks only (tasks, deals, ai-files and memory have
-   `expectedVersion`; about 23 of 196 block folders take `idempotencyKey`).
-   Decide the scope in an ADR before a rollout. Large.
-9. **Archive event gaps.** Shift templates, the medications catalog,
-   compliance policies and accounting accounts record no archive event; the
-   projects block has no client method to archive or restore an initiative; and
-   `blocks/name-registry.generated.ts` still lists dropped `delete_*` names.
-   [ADR 1293](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/1293-archive-restore-and-purge.md) has the details. Small
-   to medium.
+   every update and `idempotencyKey` on every create ship in a few blocks only
+   (tasks, deals and invoices have both; quotes have the key; memory and
+   ai-files have `expectedVersion`). [ADR 1340](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/1340-write-safety-is-declared-per-entity-and-rolled-out-by-category.md)
+   keeps the guard declared per entity and rolls it out by category; the gap
+   lists in `tests/blocks/write-safety-gaps.ts` and the entity matrix show what
+   is left, and the `If-Match` and `Idempotency-Key` headers in the generated
+   OpenAPI are the next step. Large.
+9. **Archive event gaps.** Done for shift templates, the medications catalog,
+   compliance policies and accounting accounts, and the projects block has
+   client methods to archive, restore and purge an initiative. Consents and
+   observations still record `<entity>.updated` for both. Regenerate
+   `blocks/name-registry.generated.ts` with `pnpm catalog`.
+   [ADR 1293](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/1293-archive-restore-and-purge.md) has the details.
 10. **Import checks.** The ordered-series import warning and chunk sort (scale
     brief item 1.22), and a doctor check for a watched search table that has no
     watch trigger. See [ADR 1294](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/1294-imports.md). Small to medium each.

@@ -26,6 +26,19 @@ describe("the entity matrix generated from the manifests", () => {
     }
   });
 
+  it("reports write safety on every editable entity", () => {
+    const matrix = entityMatrix();
+
+    expect(matrix).toContain("Expected version");
+    expect(matrix).toContain("Idempotent");
+
+    const invoice = matrix
+      .split("\n")
+      .find((line) => /^\| invoices\s+\|.*\| invoice\s+\|/.test(line));
+
+    expect(invoice).toMatch(/\| y\s+\| create\s+\|$/);
+  });
+
   it("returns undefined for a page without markers", () => {
     expect(withEntityMatrix("# No markers")).toBeUndefined();
   });

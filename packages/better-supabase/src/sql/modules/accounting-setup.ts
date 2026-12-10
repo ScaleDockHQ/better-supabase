@@ -98,6 +98,21 @@ export function accountingSetupFunctions(ctx: BlockSqlContext): string {
   const sql = accountingSql(ctx);
   const json = accountingJson(ctx);
 
+  const accountEvent = (type: string, verb: string): string =>
+    ctx.record({
+      type,
+      payload: `jsonb_build_object('organizationId', v_row.${a("tenant")}, 'id', v_row.${a("id")}, 'code', v_row.${a("code")}, 'name', v_row.${a("name")})`,
+      subject: `'accounting-accounts/' || v_row.${a("id")}::text`,
+      tenant: `v_row.${a("tenant")}`,
+      audit: {
+        category: "data",
+        targetType: "accounting_account",
+        recordId: `v_row.${a("id")}::text`,
+        targetLabel: `v_row.${a("code")}`,
+        summary: `'${verb} account ' || v_row.${a("code")}`,
+      },
+    });
+
   const accountIdKey = {
     expr: `x.${a("id")}`,
     dir: "asc",
@@ -474,6 +489,7 @@ as $$
 #variable_conflict use_column
 declare
   v_row ${accounts}%rowtype;
+  v_was timestamptz;
 begin
   select * into v_row from ${accounts} y where y.${a("id")} = archive_accounting_account.account_id for update;
   if not found then
@@ -491,10 +507,16 @@ begin
   ) then
     ${fail("ACCOUNTING_ACCOUNT_IN_USE", "the account is mapped to a role, a journal or a tax code", "55000")}
   end if;
+  v_was := v_row.${a("archivedAt")};
   update ${accounts} y set ${a("archivedAt")} = case when coalesce(archive_accounting_account.archived, true) then coalesce(y.${a("archivedAt")}, now()) end,
     ${a("updatedAt")} = now()
   where y.${a("id")} = v_row.${a("id")}
   returning * into v_row;
+  if coalesce(archive_accounting_account.archived, true) and v_was is null then
+    ${accountEvent("accounting_account.archived", "archived")}
+  elsif not coalesce(archive_accounting_account.archived, true) and v_was is not null then
+    ${accountEvent("accounting_account.restored", "restored")}
+  end if;
   return ${json.account("v_row")};
 end;
 $$;

@@ -721,6 +721,8 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1343](1343-upgrade-plan-lists-the-apps-own-tables.md)                               | `upgrade --plan` and the reviewed migration list the app's own tables that each upgrade step changes                                                                                       |
 | [1351](1351-charge-rules-queue-pending-charges-for-approval-before-invoicing.md)     | Charge rules queue pending charges for approval before invoicing; approval is its own permission and time stays on the rate card                                                           |
 | [1352](1352-service-entitlements-resolve-per-job-from-versioned-coverages.md)        | Service entitlements resolve per job from versioned coverages; approval and override are their own permissions and a warning never blocks                                                  |
+| [1340](1340-write-safety-is-declared-per-entity-and-rolled-out-by-category.md)       | Write safety stays declared per entity and is rolled out by category; the gap lists and the entity matrix enforce it                                                                       |
+| [1341](1341-renamed-lifecycle-names-keep-a-deprecated-alias.md)                      | A renamed lifecycle name keeps a deprecated alias, and both events, for one minor release                                                                                                  |
 
 ## Archive
 

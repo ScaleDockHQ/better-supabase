@@ -87,7 +87,7 @@ export const projectsBlock: BlockOf<
         update: true,
         archive: true,
         restore: true,
-        delete: true,
+        purge: true,
       },
     },
   },

@@ -350,6 +350,17 @@ export interface Deals<F extends object = Record<never, never>> {
   }): AsyncResult<boolean>;
   /** Brings an archived deal back and records `deal.restored`. */
   restore(dealId: string): AsyncResult<boolean>;
+  /**
+   * Hard-deletes a deal and records `deal.purged`. Needs `permissions.purge`
+   * (`manage` unless the app names one), or the deal's owner (ADR 1293).
+   */
+  purge(dealId: string): AsyncResult<boolean>;
+  /**
+   * Deprecated: the old name of `purge`. It records `deal.purged` and the old
+   * `deal.deleted`, and goes in the next minor release.
+   *
+   * @deprecated Use `purge`.
+   */
   remove(dealId: string): AsyncResult<boolean>;
   forecast(input: {
     organizationId: string;
@@ -807,6 +818,9 @@ export function createDeals<S extends StandardSchemaV1 | undefined = undefined>(
         { deal: dealId, archived: false },
         (value) => value === true,
       ),
+    purge: (dealId) =>
+      call("purge_deal", { deal: dealId }, (value) => value === true),
+    // oxlint-disable-next-line typescript/no-deprecated -- implements the deprecated alias of `purge`.
     remove: (dealId) =>
       call("delete_deal", { deal: dealId }, (value) => value === true),
     forecast: ({ organizationId, period }) => {

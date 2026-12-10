@@ -138,7 +138,7 @@ blocks: [
 An account has a `code` that is unique in the organization, a `type`
 (`asset`, `liability`, `equity`, `income` or `expense`), a subtype, an
 optional parent and currency, and `reconcilable`. `archiveAccount` hides an
-account from new entries and `restoreAccount(accountId)` brings it back. An account with posted lines keeps its type and
+account from new entries and `restoreAccount(accountId)` brings it back; they record `accounting_account.archived` and `accounting_account.restored`, and a call that changes nothing records nothing. An account with posted lines keeps its type and
 currency, and an account mapped to a role, a journal or a tax code can't be
 archived (`ACCOUNTING_ACCOUNT_IN_USE`).
 
@@ -663,7 +663,8 @@ the balance sheet totals, net income, net tax and the trial balance on a page.
 `accounting_entry.posted`, `accounting_entry.reversed`,
 `accounting_period.closed`, `accounting_period.reopened`,
 `accounting_period.locked`, `accounting_period.unlocked`, `fiscal_year.closed`, `accounting_budget.created` and
-`accounting_budget.updated`. The [events page](/docs/extending/events) lists their
+`accounting_budget.updated`, `accounting_account.archived` and
+`accounting_account.restored`. The [events page](/docs/extending/events) lists their
 payloads.
 
 ## Without the client

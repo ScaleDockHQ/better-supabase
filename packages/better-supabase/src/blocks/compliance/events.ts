@@ -37,6 +37,13 @@ export interface PolicyPublishedEventData {
   readonly number: number;
 }
 
+/** `compliance_policy.archived` and `compliance_policy.restored`. */
+export interface PolicyArchivedEventData {
+  readonly organizationId: string;
+  readonly policyId: string;
+  readonly title: string;
+}
+
 /** `control_framework.imported`: an OSCAL catalog became a framework. */
 export interface ControlFrameworkImportedEventData {
   readonly organizationId: string;
@@ -54,6 +61,8 @@ export type ComplianceEvents = {
   readonly "control.evidence_added": ControlEvidenceAddedEventData;
   readonly "evidence_task.missed": EvidenceTaskMissedEventData;
   readonly "compliance_policy.published": PolicyPublishedEventData;
+  readonly "compliance_policy.archived": PolicyArchivedEventData;
+  readonly "compliance_policy.restored": PolicyArchivedEventData;
   readonly "control_framework.imported": ControlFrameworkImportedEventData;
 };
 
@@ -64,5 +73,7 @@ export const complianceEvents: Events<ComplianceEvents> = defineEvents({
   "control.evidence_added": event<ControlEvidenceAddedEventData>(),
   "evidence_task.missed": event<EvidenceTaskMissedEventData>(),
   "compliance_policy.published": event<PolicyPublishedEventData>(),
+  "compliance_policy.archived": event<PolicyArchivedEventData>(),
+  "compliance_policy.restored": event<PolicyArchivedEventData>(),
   "control_framework.imported": event<ControlFrameworkImportedEventData>(),
 });

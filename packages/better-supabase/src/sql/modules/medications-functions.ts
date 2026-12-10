@@ -382,6 +382,20 @@ ${userGrant(`${fn("approve_medication_order")}(uuid, uuid)`)}
     "Medication prescribed",
   );
 
+  const catalogEvent = (event: string, verb: string): string =>
+    ctx.record({
+      type: event,
+      payload: `jsonb_build_object('organizationId', v_medication.${m("tenant")}, 'medicationId', v_medication.${m("id")}, 'name', v_medication.${m("name")})`,
+      subject: `'medications/' || v_medication.${m("id")}::text`,
+      tenant: `v_medication.${m("tenant")}`,
+      audit: {
+        category: "data",
+        targetType: "medication",
+        recordId: `v_medication.${m("id")}::text`,
+        summary: `'Medication ${verb}'`,
+      },
+    });
+
   return `
 -- Adds a medication to the organization's catalog, or changes one
 -- (medication_id). A code from a catalog other than custom is unique in the
@@ -449,9 +463,13 @@ begin
     ${medicationNotFound}
   end if;
   ${medicationGuard(ctx, `v_medication.${m("tenant")}`, medicationNotFound, prescribe, "not allowed to change the medication catalog")}
-  update ${medications} x set ${m("archivedAt")} = coalesce(x.${m("archivedAt")}, now())${touch("medications")}
+  if v_medication.${m("archivedAt")} is not null then
+    return ${medicationJson(ctx, "v_medication")};
+  end if;
+  update ${medications} x set ${m("archivedAt")} = now()${touch("medications")}
   where x.${m("id")} = v_medication.${m("id")}
   returning x.* into v_medication;
+  ${catalogEvent("medication.archived", "archived")}
   return ${medicationJson(ctx, "v_medication")};
 end;
 $$;
@@ -473,9 +491,13 @@ begin
     ${medicationNotFound}
   end if;
   ${medicationGuard(ctx, `v_medication.${m("tenant")}`, medicationNotFound, prescribe, "not allowed to change the medication catalog")}
+  if v_medication.${m("archivedAt")} is null then
+    return ${medicationJson(ctx, "v_medication")};
+  end if;
   update ${medications} x set ${m("archivedAt")} = null${touch("medications")}
   where x.${m("id")} = v_medication.${m("id")}
   returning x.* into v_medication;
+  ${catalogEvent("medication.restored", "restored")}
   return ${medicationJson(ctx, "v_medication")};
 end;
 $$;
