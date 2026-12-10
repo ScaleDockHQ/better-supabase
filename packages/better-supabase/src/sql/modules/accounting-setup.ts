@@ -325,11 +325,13 @@ ${userGrant(`${fn("setup_accounting")}(${idType}, text, integer, text)`)}
 
 create or replace function ${fn("setup_accounting")}(tenant ${idType}, functional_currency text default null, fiscal_year_start_month integer default null)
 returns jsonb
-language sql
+language plpgsql
 security invoker
 set search_path = ''
 as $$
-  select ${fn("setup_accounting")}(setup_accounting.tenant, setup_accounting.functional_currency, setup_accounting.fiscal_year_start_month, null::text)
+begin
+  return ${fn("setup_accounting")}(setup_accounting.tenant, setup_accounting.functional_currency, setup_accounting.fiscal_year_start_month, null::text);
+end;
 $$;
 ${userGrant(`${fn("setup_accounting")}(${idType}, text, integer)`)}
 

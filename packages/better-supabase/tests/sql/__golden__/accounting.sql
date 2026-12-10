@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:64242027cff701fc97ab7fc3ba1834fc2f9f7f8ecc75080618b042a2afef9dd8
+-- @bsb-hash sha256:bd3ccc96ac9c8ea88202dfee0f6eb5b143381da8e37402d0ad31083e1c01a43a
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -498,11 +498,13 @@ grant execute on function "better_supabase"."setup_accounting"(uuid, text, integ
 
 create or replace function "better_supabase"."setup_accounting"(tenant uuid, functional_currency text default null, fiscal_year_start_month integer default null)
 returns jsonb
-language sql
+language plpgsql
 security invoker
 set search_path = ''
 as $$
-  select "better_supabase"."setup_accounting"(setup_accounting.tenant, setup_accounting.functional_currency, setup_accounting.fiscal_year_start_month, null::text)
+begin
+  return "better_supabase"."setup_accounting"(setup_accounting.tenant, setup_accounting.functional_currency, setup_accounting.fiscal_year_start_month, null::text);
+end;
 $$;
 revoke execute on function "better_supabase"."setup_accounting"(uuid, text, integer) from public, anon;
 grant execute on function "better_supabase"."setup_accounting"(uuid, text, integer) to authenticated, service_role;
@@ -4431,7 +4433,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:3b5a77604595d3c8e87e98b3b40012db518bef935134ff6c1e9673dd0a59e268
+-- @bsb-hash sha256:6f9a06788f7d9ecd20a846e737a8ce082375d13d1efe8cfb1f9f8ccd3782bb48
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4946,11 +4948,13 @@ grant execute on function "better_supabase"."setup_accounting"(uuid, text, integ
 
 create or replace function "better_supabase"."setup_accounting"(tenant uuid, functional_currency text default null, fiscal_year_start_month integer default null)
 returns jsonb
-language sql
+language plpgsql
 security invoker
 set search_path = ''
 as $$
-  select "better_supabase"."setup_accounting"(setup_accounting.tenant, setup_accounting.functional_currency, setup_accounting.fiscal_year_start_month, null::text)
+begin
+  return "better_supabase"."setup_accounting"(setup_accounting.tenant, setup_accounting.functional_currency, setup_accounting.fiscal_year_start_month, null::text);
+end;
 $$;
 revoke execute on function "better_supabase"."setup_accounting"(uuid, text, integer) from public, anon;
 grant execute on function "better_supabase"."setup_accounting"(uuid, text, integer) to authenticated, service_role;
@@ -9066,7 +9070,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:481f09e84528be5575ca85ade0d817415fce024c06145b976999bc7477e08b70
+-- @bsb-hash sha256:1fae7c191cd72561d2809eeb9cfd658f96a84d368205b0d3cd80579cde1d15ca
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9568,11 +9572,13 @@ grant execute on function "app_private"."setup_accounting"(uuid, text, integer, 
 
 create or replace function "app_private"."setup_accounting"(tenant uuid, functional_currency text default null, fiscal_year_start_month integer default null)
 returns jsonb
-language sql
+language plpgsql
 security invoker
 set search_path = ''
 as $$
-  select "app_private"."setup_accounting"(setup_accounting.tenant, setup_accounting.functional_currency, setup_accounting.fiscal_year_start_month, null::text)
+begin
+  return "app_private"."setup_accounting"(setup_accounting.tenant, setup_accounting.functional_currency, setup_accounting.fiscal_year_start_month, null::text);
+end;
 $$;
 revoke execute on function "app_private"."setup_accounting"(uuid, text, integer) from public, anon;
 grant execute on function "app_private"."setup_accounting"(uuid, text, integer) to authenticated, service_role;
@@ -13501,7 +13507,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:25e0741b0fb2adb9b318f1421b1870cb7649b743f904de4c7d5d70bb2af74b0f
+-- @bsb-hash sha256:f241d383474d97c9bdbdb16fce317e5a1d27d53347b340cd972177e035cf710e
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -13998,11 +14004,13 @@ grant execute on function "better_supabase"."setup_accounting"(uuid, text, integ
 
 create or replace function "better_supabase"."setup_accounting"(tenant uuid, functional_currency text default null, fiscal_year_start_month integer default null)
 returns jsonb
-language sql
+language plpgsql
 security invoker
 set search_path = ''
 as $$
-  select "better_supabase"."setup_accounting"(setup_accounting.tenant, setup_accounting.functional_currency, setup_accounting.fiscal_year_start_month, null::text)
+begin
+  return "better_supabase"."setup_accounting"(setup_accounting.tenant, setup_accounting.functional_currency, setup_accounting.fiscal_year_start_month, null::text);
+end;
 $$;
 revoke execute on function "better_supabase"."setup_accounting"(uuid, text, integer) from public, anon;
 grant execute on function "better_supabase"."setup_accounting"(uuid, text, integer) to authenticated, service_role;
@@ -18475,7 +18483,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:360ef36dd43f96b90a724658b75383f2b9d1620e690b7a86953343615b7ce72f
+-- @bsb-hash sha256:ce57b1b8ee7f8400dc872d769bf521194da62c3cbc0a76675f808f5140520c35
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -18923,11 +18931,13 @@ grant execute on function "better_supabase"."setup_accounting"(uuid, text, integ
 
 create or replace function "better_supabase"."setup_accounting"(tenant uuid, functional_currency text default null, fiscal_year_start_month integer default null)
 returns jsonb
-language sql
+language plpgsql
 security invoker
 set search_path = ''
 as $$
-  select "better_supabase"."setup_accounting"(setup_accounting.tenant, setup_accounting.functional_currency, setup_accounting.fiscal_year_start_month, null::text)
+begin
+  return "better_supabase"."setup_accounting"(setup_accounting.tenant, setup_accounting.functional_currency, setup_accounting.fiscal_year_start_month, null::text);
+end;
 $$;
 revoke execute on function "better_supabase"."setup_accounting"(uuid, text, integer) from public, anon;
 grant execute on function "better_supabase"."setup_accounting"(uuid, text, integer) to authenticated, service_role;
@@ -22843,7 +22853,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:3cb08fafb0a101cfe3cd2b14b508c0d3a28502fdf180ff12b1e01c9c2bc84803
+-- @bsb-hash sha256:0534c3e7238545ea066a832ccf0dac43eb58ba9413d6c80b6b4218226513f59e
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -23340,11 +23350,13 @@ grant execute on function "better_supabase"."setup_accounting"(uuid, text, integ
 
 create or replace function "better_supabase"."setup_accounting"(tenant uuid, functional_currency text default null, fiscal_year_start_month integer default null)
 returns jsonb
-language sql
+language plpgsql
 security invoker
 set search_path = ''
 as $$
-  select "better_supabase"."setup_accounting"(setup_accounting.tenant, setup_accounting.functional_currency, setup_accounting.fiscal_year_start_month, null::text)
+begin
+  return "better_supabase"."setup_accounting"(setup_accounting.tenant, setup_accounting.functional_currency, setup_accounting.fiscal_year_start_month, null::text);
+end;
 $$;
 revoke execute on function "better_supabase"."setup_accounting"(uuid, text, integer) from public, anon;
 grant execute on function "better_supabase"."setup_accounting"(uuid, text, integer) to authenticated, service_role;
