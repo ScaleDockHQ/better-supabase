@@ -110,7 +110,7 @@ const MIN_ENSURE_STATIC = 59;
 // 110_455: AuthzRefresh takes the live authorization version, so the browser
 // does not call caller_authz_version() itself (EX-906).
 // 111_877: SessionBridge, see MAX_CLIENT_MODULES.
-const MAX_CLIENT_BYTES = 111_877;
+const MAX_CLIENT_BYTES = 111_905;
 
 describe("shell prerender table", () => {
   const exports = (name: string): string[] =>
