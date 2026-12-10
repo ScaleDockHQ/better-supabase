@@ -39,7 +39,17 @@ import { accountingSetupFunctions } from "./accounting-setup.ts";
 import { accountingConfig, ENTRY_RESERVED } from "./accounting-shared.ts";
 import { accountingTables } from "./accounting-tables.ts";
 
+const ACCOUNT = ["organizationId", "id", "code", "name"] as const;
+
 const EVENTS: BlockSqlEvents<AccountingEvents> = {
+  "accounting_account.archived": {
+    subject: "accounting-accounts",
+    payload: ACCOUNT,
+  },
+  "accounting_account.restored": {
+    subject: "accounting-accounts",
+    payload: ACCOUNT,
+  },
   "accounting_entry.posted": {
     subject: "accounting-entries",
     payload: [

@@ -180,7 +180,7 @@ describe("tasks block", () => {
       }),
       set_task_assignees: () => 2,
       archive_task: () => true,
-      delete_task: () => true,
+      purge_task: () => true,
       task_tree: () => [
         {
           id: "w1",
@@ -258,7 +258,7 @@ describe("tasks block", () => {
     ).toBe(2);
     expect(await items.archive({ taskId: "w1" }).orThrow()).toBe(true);
     expect(await items.restore("w1").orThrow()).toBe(true);
-    expect(await items.remove("w1").orThrow()).toBe(true);
+    expect(await items.purge("w1").orThrow()).toBe(true);
     expect((await items.tree("w1").orThrow())[0]).toMatchObject({
       depth: 0,
       progress: 50,
@@ -661,10 +661,11 @@ describe("tasks.create with custom values", () => {
     ]);
   });
 
-  it("archives and removes sets in one call each and reports skipped ids", async () => {
+  it("archives and purges sets in one call each and reports skipped ids", async () => {
     const t = transport({
       archive_tasks: () => ({ ids: ["w1"], skipped: ["w2"] }),
-      delete_tasks: () => ({ ids: ["w1", "w2"], skipped: [] }),
+      purge_tasks: () => ({ ids: ["w1", "w2"], skipped: [] }),
+      delete_tasks: () => ({ ids: ["w1", "w1x"], skipped: [] }),
     });
 
     const tasks = createTasks({ transport: t });
@@ -678,7 +679,7 @@ describe("tasks.create with custom values", () => {
       skipped: ["w2"],
     });
 
-    await expect(tasks.remove(["w1", "w2"]).orThrow()).resolves.toEqual({
+    await expect(tasks.purge(["w1", "w2"]).orThrow()).resolves.toEqual({
       ids: ["w1", "w2"],
       skipped: [],
     });
@@ -686,7 +687,7 @@ describe("tasks.create with custom values", () => {
     expect(t.calls).toEqual([
       ["archive_tasks", { ids: ["w1", "w2"], archived: false }],
       ["archive_tasks", { ids: ["w1", "w2"], archived: false }],
-      ["delete_tasks", { ids: ["w1", "w2"] }],
+      ["purge_tasks", { ids: ["w1", "w2"] }],
     ]);
   });
 
@@ -721,8 +722,8 @@ describe("tasks.create with custom values", () => {
     expect(!tooMany.ok && tooMany.error.hint).toBe("BULK_TOO_MANY");
   });
 
-  it("removes the task when a value is refused", async () => {
-    const t = transport({ create_task: () => ROW, delete_task: () => true });
+  it("purges the task when a value is refused", async () => {
+    const t = transport({ create_task: () => ROW, purge_task: () => true });
 
     const setValue = vi.fn(() =>
       AsyncResult.err(dbError("invalid_value", "no")),
@@ -736,7 +737,7 @@ describe("tasks.create with custom values", () => {
     expect(result.ok).toBe(false);
     expect(t.calls.map((each) => each[0])).toEqual([
       "create_task",
-      "delete_task",
+      "purge_task",
     ]);
   });
 

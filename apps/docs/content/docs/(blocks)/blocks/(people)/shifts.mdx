@@ -85,8 +85,10 @@ end at or before the start runs into the next day, so `22:00` to `06:00` is a
 night shift. `weekdays` are ISO weekdays, 1 (Monday) to 7 (Sunday).
 `generate` covers at most 92 days and skips days that already have the
 template's shift, so running it twice creates nothing new. `archiveTemplate`
-stops a template from generating; its shifts stay. `restoreTemplate` lets it
-generate again.
+stops a template from generating and records `shift_template.archived`; its
+shifts stay. `restoreTemplate` lets it generate again and records
+`shift_template.restored`. Archiving an archived template, or restoring an
+active one, changes nothing and records nothing.
 
 ## Shifts
 
@@ -256,15 +258,16 @@ blocks: [
 
 ## Events
 
-| Event                       | Data                                                                            |
-| --------------------------- | ------------------------------------------------------------------------------- |
-| `shift.created`             | `organizationId`, `shiftId`, `teamId`, `startsAt`, `endsAt`, `status`           |
-| `shift.published`           | `organizationId`, `shiftId`, `teamId`, `startsAt`, `endsAt`                     |
-| `shift.cancelled`           | the same shift fields, with `reason`                                            |
-| `shift_assignment.created`  | `organizationId`, `shiftId`, `assignmentId`, `userId`, `startsAt`, `endsAt`     |
-| `shift_assignment.released` | the same assignment fields, with `reason`                                       |
-| `shift_swap.requested`      | `organizationId`, `swapId`, `assignmentId`, `shiftId`, `fromUserId`, `toUserId` |
-| `shift_swap.decided`        | the same swap fields, with `status`                                             |
+| Event                                                | Data                                                                            |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `shift.created`                                      | `organizationId`, `shiftId`, `teamId`, `startsAt`, `endsAt`, `status`           |
+| `shift.published`                                    | `organizationId`, `shiftId`, `teamId`, `startsAt`, `endsAt`                     |
+| `shift.cancelled`                                    | the same shift fields, with `reason`                                            |
+| `shift_assignment.created`                           | `organizationId`, `shiftId`, `assignmentId`, `userId`, `startsAt`, `endsAt`     |
+| `shift_assignment.released`                          | the same assignment fields, with `reason`                                       |
+| `shift_swap.requested`                               | `organizationId`, `swapId`, `assignmentId`, `shiftId`, `fromUserId`, `toUserId` |
+| `shift_swap.decided`                                 | the same swap fields, with `status`                                             |
+| `shift_template.archived`, `shift_template.restored` | `organizationId`, `shiftTemplateId`, `name`                                     |
 
 A released assignment's `reason` is the planner's text, `shift_canceled`,
 `swapped` or `request_rejected`. With notifications installed, a member hears

@@ -302,10 +302,18 @@ begin
   if not ${allowed(`v_row.${p("tenant")}`, manage)} then
     ${forbidden("not allowed to manage policies")}
   end if;
-  update ${policies} x set ${p("archivedAt")} = coalesce(x.${p("archivedAt")}, now())${touch}
+  if v_row.${p("archivedAt")} is not null then
+    return ${policyJson("v_row")};
+  end if;
+  update ${policies} x set ${p("archivedAt")} = now()${touch}
     where x.${p("id")} = v_row.${p("id")}
     returning * into v_row;
   perform ${assignment("drop_acknowledgement_assignment", "")};
+  ${policyRecord(
+    "compliance_policy.archived",
+    `jsonb_build_object('organizationId', v_row.${p("tenant")}, 'policyId', v_row.${p("id")}, 'title', v_row.${p("title")})`,
+    `'archived policy ' || v_row.${p("title")}`,
+  )}
   return ${policyJson("v_row")};
 end;
 $$;
@@ -337,6 +345,11 @@ begin
     if v_row.${p("requiresAck")} then
       perform ${assignment("place_acknowledgement_assignment", ", null")};
     end if;
+    ${policyRecord(
+      "compliance_policy.restored",
+      `jsonb_build_object('organizationId', v_row.${p("tenant")}, 'policyId', v_row.${p("id")}, 'title', v_row.${p("title")})`,
+      `'restored policy ' || v_row.${p("title")}`,
+    )}
   end if;
   return ${policyJson("v_row")};
 end;

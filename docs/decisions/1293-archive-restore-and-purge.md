@@ -174,20 +174,20 @@ new ending verb that needs an exception, or a purge that needs a new key.
 | `expenses`                  | category: `archiveCategory`; expense: none | category: `restoreCategory`        | `purgeExpense`                            | The expense status is the archive; `deleteSubmitted` keeps its name               | [0839](archive/0839-pair-every-archive-with-a-restore.md), [1082](archive/1082-purge-an-expense-and-keep-its-status-as-the-archive.md)                                                                     |
 | `teams`                     | `archive`                                  | `restore`                          | `purge`, `purge_team`                     | First rename of `delete` to `purge`; `team_member` keeps `delete`                 | [0851](archive/0851-purge-is-the-hard-delete-of-a-record-with-an-archive.md)                                                                                                                               |
 | `legal-entities`            | `archive` (not the default entity)         | `restore` (before lane I)          | none                                      | Unchanged by lane I                                                               | [1024](archive/1024-restore-aliases-for-archive-flags.md)                                                                                                                                                  |
-| `deals`                     | `archive_deal(archived)`                   | `restore`                          | none; `delete` stays                      | See Open items                                                                    | [1024](archive/1024-restore-aliases-for-archive-flags.md)                                                                                                                                                  |
-| `tasks`                     | `archive_task(s)(archived)`                | `restore` (id or ids)              | none; `delete` stays                      | Projects record `project.restored`; see Open items                                | [1024](archive/1024-restore-aliases-for-archive-flags.md)                                                                                                                                                  |
+| `deals`                     | `archive_deal(archived)`                   | `restore`                          | `purge`, `purge_deal`                     | `delete_deal` and `remove` are deprecated aliases (1341)                          | [1024](archive/1024-restore-aliases-for-archive-flags.md)                                                                                                                                                  |
+| `tasks`                     | `archive_task(s)(archived)`                | `restore` (id or ids)              | `purge` (id or ids), `purge_task(s)`      | `delete_task(s)` and `remove` are deprecated aliases (1341)                       | [1024](archive/1024-restore-aliases-for-archive-flags.md)                                                                                                                                                  |
 | `messaging`, `channels`     | `archive_conversation`, `archive_channel`  | `restore`                          | none                                      | Both record `conversation.restored`                                               | [1024](archive/1024-restore-aliases-for-archive-flags.md)                                                                                                                                                  |
 | `collections`               | `archive_collection(archived)`             | `restore`                          | none                                      |                                                                                   | [1024](archive/1024-restore-aliases-for-archive-flags.md)                                                                                                                                                  |
-| `accounting`                | `archive_accounting_account(archived)`     | `restoreAccount`                   | none                                      | Accounts record no events                                                         | [1024](archive/1024-restore-aliases-for-archive-flags.md)                                                                                                                                                  |
+| `accounting`                | `archive_accounting_account(archived)`     | `restoreAccount`                   | none                                      | Records `accounting_account.archived` and `.restored`                             | [1024](archive/1024-restore-aliases-for-archive-flags.md)                                                                                                                                                  |
 | `cases`                     | `archiveKind`                              | `restoreKind`                      | none                                      | `case_action` keeps `delete`                                                      | [1025](archive/1025-restore-for-blocks-without-one.md)                                                                                                                                                     |
 | `lims`                      | `archiveMethod`                            | `restoreMethod`                    | none                                      |                                                                                   | [1025](archive/1025-restore-for-blocks-without-one.md)                                                                                                                                                     |
 | `contacts`                  | `archive_company`, `archive_person` (flag) | `restoreCompany`, `restorePerson`  | none                                      |                                                                                   | [1025](archive/1025-restore-for-blocks-without-one.md)                                                                                                                                                     |
 | `consents`                  | `archivePurpose`                           | `restorePurpose`                   | none                                      | Records `consent_purpose.updated`, not `archived` or `restored`                   | [1025](archive/1025-restore-for-blocks-without-one.md)                                                                                                                                                     |
-| `shifts`                    | `archiveTemplate`                          | `restoreTemplate`                  | none                                      | Templates record no events                                                        | [1025](archive/1025-restore-for-blocks-without-one.md)                                                                                                                                                     |
+| `shifts`                    | `archiveTemplate`                          | `restoreTemplate`                  | none                                      | Records `shift_template.archived` and `.restored`                                 | [1025](archive/1025-restore-for-blocks-without-one.md)                                                                                                                                                     |
 | `observations`              | `archiveDefinition`                        | `restoreDefinition`                | none                                      | Records `observation_definition.updated`                                          | [1025](archive/1025-restore-for-blocks-without-one.md)                                                                                                                                                     |
 | `assets`                    | `archiveLocation`                          | `restoreLocation`                  | none                                      | A restored location needs an active parent                                        | [1026](archive/1026-restore-for-the-remaining-archive-blocks.md)                                                                                                                                           |
-| `medications`               | `archiveMedication`                        | `restoreMedication`                | none                                      | The catalog records no events                                                     | [1026](archive/1026-restore-for-the-remaining-archive-blocks.md)                                                                                                                                           |
-| `compliance`                | `archivePolicy`                            | `restorePolicy`                    | none                                      | No events; restore places the every-member assignment again                       | [1026](archive/1026-restore-for-the-remaining-archive-blocks.md)                                                                                                                                           |
+| `medications`               | `archiveMedication`                        | `restoreMedication`                | none                                      | Records `medication.archived` and `.restored`                                     | [1026](archive/1026-restore-for-the-remaining-archive-blocks.md)                                                                                                                                           |
+| `compliance`                | `archivePolicy`                            | `restorePolicy`                    | none                                      | Records `compliance_policy.archived` and `.restored`                              | [1026](archive/1026-restore-for-the-remaining-archive-blocks.md)                                                                                                                                           |
 | `content`                   | `archive`                                  | `restore`, as a draft              | none                                      |                                                                                   | [1026](archive/1026-restore-for-the-remaining-archive-blocks.md)                                                                                                                                           |
 | `option-sets`               | `archiveItem`                              | `restoreItem`                      | none                                      |                                                                                   | [1026](archive/1026-restore-for-the-remaining-archive-blocks.md)                                                                                                                                           |
 | `pipelines`                 | `archive`, `archiveStage`                  | `restore`, `restoreStage`          | none                                      | A restored pipeline is not the default; moved records stay moved                  | [1026](archive/1026-restore-for-the-remaining-archive-blocks.md)                                                                                                                                           |
@@ -253,25 +253,33 @@ new ending verb that needs an exception, or a purge that needs a new key.
 
 ## Open items
 
-- `deals` and `tasks` have an archive and still name their hard delete
-  `delete` (`delete_deal`, `delete_task`, `delete_tasks`, events
-  `deal.deleted` and `task.deleted`). ADR 0851 says these rename to `purge`,
-  and no absorbed ADR decides otherwise.
-- The projects block's `archive_initiative(initiative, archived)` records
-  `initiative.archived` even when it clears the flag, records no
-  `initiative.restored`, and has no client `archive` or `restore` method.
-- Four archive pairs record no `archived` or `restored` event: shift
-  templates, the medication catalog, compliance policies and accounting
-  accounts. Consents and observations record `<entity>.updated` for both.
-  ADRs 1024 to 1026 accepted this per block; it still falls short of the
-  event rule of ADR 0839.
+- Done on 2026-12-10 ([1341](1341-renamed-lifecycle-names-keep-a-deprecated-alias.md)):
+  `deals`, `tasks` and initiatives name their hard delete `purge`, with
+  `purge_deal`, `purge_task`, `purge_tasks`, `purge_initiative` and the events
+  `deal.purged`, `task.purged` and `initiative.purged`. The old functions,
+  events and the `remove` method stay as deprecated aliases for one minor
+  release. `initiative.restored` was already recorded, and the projects block
+  gained `archiveInitiative`, `restoreInitiative` and `purgeInitiative`.
+- Done on 2026-12-10: shift templates, the medication catalog, compliance
+  policies and accounting accounts record `<entity>.archived` and
+  `<entity>.restored`, and an archive or restore that changes nothing records
+  nothing. Consents and observations still record `<entity>.updated` for both.
+  ADRs 1024 to 1026 accepted this per block; it falls short of the event rule
+  of ADR 0839 and is the one open archive-event gap.
 - ADR 1024 listed a facilities restore (`maintenance_request.restored`). The
   facilities block is gone, and leases now holds maintenance requests, so the
   row no longer applies.
 - `blocks/name-registry.generated.ts` still lists the old `delete_*` names next
   to the `purge_*` ones for several blocks (agents, care rules, field
   definitions, enrollment programs, form submissions, score models, teams).
-  The migrations drop those functions; the registry entries are worth a check.
+  The modules no longer name them, so `pnpm catalog` drops them; run it.
+- `tests/sql/purge-names.test.ts` fails on a record with an archive that
+  defines `delete_<x>` and no `purge_<x>`. `invoices.delete_invoice` is the one
+  listed exception, because a draft is deleted, not purged.
+- Remove the deprecated `delete_deal`, `delete_task`, `delete_tasks` and
+  `remove_initiative` functions, the `deal.deleted`, `task.deleted` and
+  `initiative.deleted` events and the `remove` methods in the next minor
+  release.
 
 ## Alternatives considered
 

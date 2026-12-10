@@ -52,7 +52,7 @@ export const accountingBlock: BlockOf<
     accounting_account: {
       ...accountingAccountListSurface,
       mutability: "editable",
-      emits: { update: false },
+      emits: { update: false, archive: true, restore: true },
     },
     accounting_journal: { mutability: "editable", emits: { update: false } },
     accounting_period: { mutability: "state-machine" },

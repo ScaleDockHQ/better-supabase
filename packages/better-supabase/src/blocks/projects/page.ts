@@ -85,6 +85,21 @@ export function projectPage(
       initiativeId: string;
       projectId: string;
     }): AsyncResult<boolean>;
+    /**
+     * Archives an initiative and records `initiative.archived`. Archiving an
+     * archived initiative changes nothing and records nothing.
+     */
+    archiveInitiative(initiativeId: string): AsyncResult<boolean>;
+    /**
+     * Brings an archived initiative back and records `initiative.restored`.
+     * Restoring an active initiative changes nothing and records nothing.
+     */
+    restoreInitiative(initiativeId: string): AsyncResult<boolean>;
+    /**
+     * Hard-deletes an archived initiative and records `initiative.purged` (ADR
+     * 1293).
+     */
+    purgeInitiative(initiativeId: string): AsyncResult<boolean>;
   },
   | "overview"
   | "cards"
@@ -94,6 +109,9 @@ export function projectPage(
   | "saveInitiative"
   | "pageInitiatives"
   | "linkInitiative"
+  | "archiveInitiative"
+  | "restoreInitiative"
+  | "purgeInitiative"
 > {
   const call = blockCall(options.transport, options.schema, options.mappers);
 
@@ -205,6 +223,24 @@ export function projectPage(
       call(
         "link_initiative_project",
         { initiative: initiativeId, project: projectId },
+        (value) => value === true,
+      ),
+    archiveInitiative: (initiativeId) =>
+      call(
+        "archive_initiative",
+        { initiative: initiativeId, archived: true },
+        (value) => value === true,
+      ),
+    restoreInitiative: (initiativeId) =>
+      call(
+        "archive_initiative",
+        { initiative: initiativeId, archived: false },
+        (value) => value === true,
+      ),
+    purgeInitiative: (initiativeId) =>
+      call(
+        "purge_initiative",
+        { initiative: initiativeId },
         (value) => value === true,
       ),
   };

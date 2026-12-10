@@ -175,6 +175,20 @@ export function shiftFunctions(ctx: BlockSqlContext): string {
   const shiftEvent = (event: string, extraPairs: string, summary: string) =>
     shiftRecord(ctx, event, "v_row", extraPairs, summary);
 
+  const templateEvent = (event: string, verb: string): string =>
+    ctx.record({
+      type: event,
+      payload: `jsonb_build_object('organizationId', v_row.${t("tenant")}, 'shiftTemplateId', v_row.${t("id")}, 'name', v_row.${t("name")})`,
+      subject: `'shifts/templates/' || v_row.${t("id")}::text`,
+      tenant: `v_row.${t("tenant")}`,
+      audit: {
+        category: "data",
+        targetType: "shift_template",
+        recordId: `v_row.${t("id")}::text`,
+        summary: `'Shift template ${verb}'`,
+      },
+    });
+
   const assigned = `coalesce((select jsonb_agg(x.${a("user")}) from ${assignments} x where x.${a("shift")} = v_row.${s("id")} and x.${a("status")} = 'assigned'), '[]'::jsonb)`;
 
   const notifyPublished = notifyShift(ctx, {
@@ -282,9 +296,13 @@ begin
   if not ${allowed(`v_row.${t("tenant")}`, write)} then
     ${forbidden("not allowed to plan shifts")}
   end if;
-  update ${templates} x set ${t("archivedAt")} = coalesce(x.${t("archivedAt")}, now())${touch("templates")}
+  if v_row.${t("archivedAt")} is not null then
+    return ${templateJson(ctx, "v_row")};
+  end if;
+  update ${templates} x set ${t("archivedAt")} = now()${touch("templates")}
   where x.${t("id")} = v_row.${t("id")}
   returning x.* into v_row;
+  ${templateEvent("shift_template.archived", "archived")}
   return ${templateJson(ctx, "v_row")};
 end;
 $$;
@@ -309,9 +327,13 @@ begin
   if not ${allowed(`v_row.${t("tenant")}`, write)} then
     ${forbidden("not allowed to plan shifts")}
   end if;
+  if v_row.${t("archivedAt")} is null then
+    return ${templateJson(ctx, "v_row")};
+  end if;
   update ${templates} x set ${t("archivedAt")} = null${touch("templates")}
   where x.${t("id")} = v_row.${t("id")}
   returning x.* into v_row;
+  ${templateEvent("shift_template.restored", "restored")}
   return ${templateJson(ctx, "v_row")};
 end;
 $$;

@@ -714,6 +714,8 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1337](1337-validate-e-invoices-at-the-access-point-with-an-offline-rule-subset.md)  | Validate e-invoices with the access point's validator, and offline with a listed subset of the official EN 16931, BIS 3.0 and NLCIUS rules; no XSLT processor                              |
 | [1338](1338-internal-record-shares-add-access-and-never-cross-tenants.md)            | Internal record shares add read or write on one record to one member, never delete, and never cross tenants                                                                                |
 | [1339](1339-setup-errors-get-their-own-sqlstate-and-error-kind.md)                   | Setup errors a tenant administrator must fix raise SQLSTATE `BSCFG` and map to the `configuration` error kind, not `not_found`                                                             |
+| [1340](1340-write-safety-is-declared-per-entity-and-rolled-out-by-category.md)       | Write safety stays declared per entity and is rolled out by category; the gap lists and the entity matrix enforce it                                                                       |
+| [1341](1341-renamed-lifecycle-names-keep-a-deprecated-alias.md)                      | A renamed lifecycle name keeps a deprecated alias, and both events, for one minor release                                                                                                  |
 
 ## Archive
 

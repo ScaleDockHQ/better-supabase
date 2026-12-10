@@ -96,7 +96,7 @@ const CLIENT_FUNCTIONS: Readonly<Record<string, string>> = {
   "data-lifecycle":
     "anonymize_due archive_fiscal_rows cancel_organization_deletion claim_data_export complete_data_export data_export_rows data_restore_tables delete_retention_policy due_organization_deletions erase_data_subject expired_data_exports extend_data_subject_request fail_data_export forget_data_exports fulfil_data_subject_request get_data_export get_data_subject_request get_fiscal_retention list_data_exports list_fiscal_archive list_legal_holds list_retention_policies open_data_subject_request organization_credential_refs organization_deletion organization_deletions_of page_data_subject_requests place_legal_hold purge_fiscal_archive purge_organization refuse_data_subject_request release_legal_hold request_data_export request_organization_deletion request_subject_export set_fiscal_retention set_retention_policy stamp_fiscal_retention verify_data_subject_request",
   deals:
-    "archive_deal close_deal create_deal deal_board deal_forecast deal_health delete_deal get_deal list_deals_for_subject page_deals reopen_deal set_deal_contacts set_deal_lines set_deal_members update_deals",
+    "archive_deal close_deal create_deal deal_board deal_forecast deal_health delete_deal get_deal list_deals_for_subject page_deals purge_deal reopen_deal set_deal_contacts set_deal_lines set_deal_members update_deals",
   dispatch:
     "create_work_order delete_work_order_part dispatch_board get_work_order list_work_order_parts list_work_orders optimize_dispatch_route page_work_orders plan_dispatch_route record_work_order_part schedule_work_order set_work_order_status technician_day unschedule_work_order update_work_order",
   documents:
@@ -240,7 +240,7 @@ const CLIENT_FUNCTIONS: Readonly<Record<string, string>> = {
     "archive_post create_post get_post list_posts merge_posts page_post_boards page_posts purge_post restore_post set_post_state update_post upsert_post_board vote_on_post",
   profiles: "my_profile profile_emails update_my_profile",
   projects:
-    "link_initiative_project page_initiatives page_project_updates save_initiative save_project_update",
+    "archive_initiative link_initiative_project page_initiatives page_project_updates purge_initiative save_initiative save_project_update",
   promotions:
     "apply_promotion_code create_promotion_codes delete_promotion delete_promotion_code remove_promotion_code set_promotion_active upsert_promotion",
   push: "prune_push_tokens push_tokens_for register_push_device unregister_push_device",
@@ -303,7 +303,7 @@ const CLIENT_FUNCTIONS: Readonly<Record<string, string>> = {
     "can_subject can_subject_for create_subject_member end_subject_member list_subject_members my_subjects my_work record_summary subject_titles subject_types",
   tags: "create_tag delete_tag get_tag list_tags page_tags rank_tag subject_tags subjects_tags tag untag update_tag",
   tasks:
-    "accept_task archive_project archive_task archive_tasks claim_next_task claim_task clone_project clone_task close_task create_task create_tasks decline_task delegate_task delete_task delete_task_checklist_item delete_tasks get_iteration get_project get_task hold_task iteration_burnup list_task_checklist list_tasks mark_duplicate page_iterations page_milestones page_projects page_tasks release_task_claim release_task_hold remove_iteration remove_milestone remove_project renew_task_claim save_iteration_cadence save_milestone set_task_assignees snooze_task task_stage_times task_tree update_tasks upsert_iteration upsert_project upsert_task_checklist_item",
+    "accept_task archive_project archive_task archive_tasks claim_next_task claim_task clone_project clone_task close_task create_task create_tasks decline_task delegate_task delete_task delete_task_checklist_item delete_tasks get_iteration get_project get_task hold_task iteration_burnup list_task_checklist list_tasks mark_duplicate page_iterations page_milestones page_projects page_tasks purge_task purge_tasks release_task_claim release_task_hold remove_iteration remove_milestone remove_project renew_task_claim save_iteration_cadence save_milestone set_task_assignees snooze_task task_stage_times task_tree update_tasks upsert_iteration upsert_project upsert_task_checklist_item",
   teams:
     "archive_team create_team create_team_member delete_team_member get_team list_teams purge_team purge_teams update_team",
   templates:
