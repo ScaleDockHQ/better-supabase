@@ -1,17 +1,13 @@
 SET local check_function_bodies = off;
 
-DROP FUNCTION "api"."setup_accounting"(uuid, text, integer);
-
-DROP FUNCTION "better_supabase"."setup_accounting"(uuid, text, integer);
-
 ALTER TABLE "better_supabase"."accounting_settings"
   ADD COLUMN "chart_variant" text;
 
 CREATE OR REPLACE FUNCTION api.setup_accounting (
   tenant                  uuid,
-  functional_currency     text    DEFAULT NULL::text,
-  fiscal_year_start_month integer DEFAULT NULL::integer,
-  chart                   text    DEFAULT NULL::text
+  functional_currency     text,
+  fiscal_year_start_month integer,
+  chart                   text
 )
   RETURNS jsonb
   LANGUAGE sql
@@ -527,7 +523,7 @@ declare
   v_suspense record;
 begin
   v_variant := coalesce(ensure_accounting_defaults.variant, (select st."chart_variant" from "better_supabase"."accounting_settings" st where st."tenant_id" = ensure_accounting_defaults.tenant));
-  if v_variant is null then
+  if v_variant is null or v_variant not in ('generic', 'nl-rgs') then
     select q.variant into v_variant from (values
         ('generic', 0, (select count(*) from "better_supabase"."accounting_accounts" y where y."tenant_id" = ensure_accounting_defaults.tenant and lower(y."name") in ('bank', 'cash', 'accounts receivable', 'inventory', 'work in progress', 'tax receivable', 'fixed assets', 'accumulated depreciation', 'suspense', 'accounts payable', 'tax payable', 'deferred revenue', 'share capital', 'retained earnings', 'revenue', 'exchange gains', 'gains on asset disposals', 'cost of goods sold', 'operating expenses', 'depreciation', 'exchange losses', 'losses on asset disposals'))
       + (select count(*) from "better_supabase"."accounting_journals" y where y."tenant_id" = ensure_accounting_defaults.tenant and y."code" in ('SAL', 'PUR', 'BNK', 'CSH', 'GEN'))),
@@ -876,8 +872,22 @@ $function$;
 CREATE OR REPLACE FUNCTION better_supabase.setup_accounting (
   tenant                  uuid,
   functional_currency     text    DEFAULT NULL::text,
-  fiscal_year_start_month integer DEFAULT NULL::integer,
-  chart                   text    DEFAULT NULL::text
+  fiscal_year_start_month integer DEFAULT NULL::integer
+)
+  RETURNS jsonb
+  LANGUAGE plpgsql
+  SET search_path TO ''
+  AS $function$
+begin
+  return "better_supabase"."setup_accounting"(setup_accounting.tenant, setup_accounting.functional_currency, setup_accounting.fiscal_year_start_month, null::text);
+end;
+$function$;
+
+CREATE OR REPLACE FUNCTION better_supabase.setup_accounting (
+  tenant                  uuid,
+  functional_currency     text,
+  fiscal_year_start_month integer,
+  chart                   text
 )
   RETURNS jsonb
   LANGUAGE plpgsql
@@ -938,9 +948,6 @@ begin
   return jsonb_build_object('organizationId', v_row."tenant_id", 'functionalCurrency', v_row."functional_currency", 'fiscalYearStartMonth', v_row."fiscal_year_start_month", 'lockDate', v_row."lock_date", 'chart', v_row."chart_variant", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $function$;
-
-ALTER TABLE "better_supabase"."accounting_settings"
-  ADD CONSTRAINT "bsb_accounting_settings_chart_variant_check" CHECK (((chart_variant IS NULL) OR (chart_variant = ANY (ARRAY['generic'::text, 'nl-rgs'::text]))));
 
 REVOKE ALL ON FUNCTION "api"."setup_accounting"(uuid, text, integer, text) FROM PUBLIC;
 
