@@ -2739,6 +2739,8 @@
     },
     "slowTests": {
       "tests/eve-world/tests/encryption.test.ts > run data on the Supabase World > keeps the canary out of every workflow table when a key is set": 11167,
+      "tests/eve-world/tests/lifecycle.test.ts > a parked hook survives a restart > answers an approval on a second server process": 10677,
+      "tests/eve-world/tests/lifecycle.test.ts > session idle timeout > ends the session after the configured idle time": 8777,
       "tests/validation-large-app/src/sync-check.test.ts > doctor on the installed fixture > reports only findings about the fixture's own schema and config": 30008,
       "tests/validation-presets/src/presets.test.ts > installing a named preset > everything applies as one migration": 11366
     }
