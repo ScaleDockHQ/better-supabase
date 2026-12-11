@@ -45,7 +45,7 @@ select is(
   'the pending charge holds the fee'
 );
 select throws_ok(
-  $$select better_supabase.invoice_charges('00000000-0000-4000-8000-000000000001')$$,
+  $$select better_supabase.invoice_charges('00000000-0000-4000-8000-000000000001', '{}'::jsonb)$$,
   'P0002',
   null,
   'a pending charge is not invoiced'
@@ -56,7 +56,7 @@ select lives_ok(
   'the admin approves the charge'
 );
 select is(
-  better_supabase.invoice_charges('00000000-0000-4000-8000-000000000001') ->> 'total',
+  better_supabase.invoice_charges('00000000-0000-4000-8000-000000000001', '{}'::jsonb) ->> 'total',
   '120000',
   'the approved charge goes on a draft invoice'
 );

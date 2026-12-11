@@ -27,8 +27,8 @@ select is(
 select is(
   better_supabase.resolve_entitlement('00000000-0000-4000-8000-000000000001', 'customer',
     '00000000-0000-4000-8000-00000000a001', '00000000-0000-4000-8000-00000000e001', '2026-09-01T10:00:00Z') ->> 'warning',
-  'not_covered',
-  'after the warranty, with no contract coverage, nothing applies'
+  'expired',
+  'after the warranty, with no contract coverage, the warranty reads as expired'
 );
 select is(
   (better_supabase.save_contract_coverage('00000000-0000-4000-8000-000000000001', jsonb_build_object(
@@ -45,9 +45,9 @@ select set_config(
 
 select throws_ok(
   $$select better_supabase.approve_contract_coverage(id) from better_supabase.contract_coverages where status = 'draft'$$,
-  '42501',
+  'P0002',
   null,
-  'a member can''t approve a coverage'
+  'a member can''t approve a coverage and does not learn it exists'
 );
 select throws_ok(
   $$select better_supabase.entitlement_price('00000000-0000-4000-8000-000000000001', 'labour', 12000, null, null,
