@@ -2287,6 +2287,8 @@
               "deadlines",
               "deals",
               "dispatch",
+              "document-lifecycle",
+              "document-links",
               "document-templates",
               "documents",
               "domains",
@@ -2489,6 +2491,8 @@
                   "deadlines",
                   "deals",
                   "dispatch",
+                  "document-lifecycle",
+                  "document-links",
                   "document-templates",
                   "documents",
                   "domains",
@@ -2789,6 +2793,12 @@
             },
             "dispatch": {
               "$ref": "#/$defs/blocks/dispatch"
+            },
+            "document-lifecycle": {
+              "$ref": "#/$defs/blocks/document-lifecycle"
+            },
+            "document-links": {
+              "$ref": "#/$defs/blocks/document-links"
             },
             "document-templates": {
               "$ref": "#/$defs/blocks/document-templates"
@@ -6434,6 +6444,28 @@
                 "default": false
               }
             }
+          }
+        }
+      },
+      "document-lifecycle": {
+        "$ref": "#/$defs/moduleConfig",
+        "type": "object",
+        "properties": {
+          "options": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {}
+          }
+        }
+      },
+      "document-links": {
+        "$ref": "#/$defs/moduleConfig",
+        "type": "object",
+        "properties": {
+          "options": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {}
           }
         }
       },

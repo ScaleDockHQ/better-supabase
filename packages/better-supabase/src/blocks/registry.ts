@@ -57,6 +57,8 @@ import { dataLifecycleBlock } from "./data-lifecycle/manifest.ts";
 import { deadlinesBlock } from "./deadlines/manifest.ts";
 import { dealsBlock } from "./deals/manifest.ts";
 import { dispatchBlock } from "./dispatch/manifest.ts";
+import { documentLifecycleBlock } from "./document-lifecycle/manifest.ts";
+import { documentLinksBlock } from "./document-links/manifest.ts";
 import { documentTemplatesBlock } from "./document-templates/manifest.ts";
 import { documentsBlock } from "./documents/manifest.ts";
 import { domainsBlock } from "./domains/manifest.ts";
@@ -314,6 +316,8 @@ export const BLOCK_MANIFESTS: readonly AnyBlock[] = [
   payrollExportBlock,
   taxBlock,
   documentTemplatesBlock,
+  documentLifecycleBlock,
+  documentLinksBlock,
   shiftsBlock,
   consentsBlock,
   observationsBlock,

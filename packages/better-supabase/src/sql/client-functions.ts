@@ -186,6 +186,10 @@ const CLIENT_FUNCTIONS: Readonly<Record<string, string>> = {
   "lead-scoring": "lead_fields score_lead score_leads_due",
   leases:
     "activate_lease create_lease get_lease list_lease_charges list_leases post_due_rent record_rent_payment renew_lease terminate_lease",
+  "document-links":
+    "close_document copy_document get_document_closure get_document_lines link_documents list_document_links release_document_links reopen_document",
+  "document-lifecycle":
+    "amend_document cancel_document get_lifecycle_document list_lifecycle_documents submit_document",
   financing:
     "activate_financing_agreement complete_financing_agreement create_financing_agreement get_financing_agreement list_financing_agreements list_financing_installments post_due_installments quote_financing quote_financing_payoff record_financing_payment settle_financing_agreement terminate_financing_agreement",
   rentals:

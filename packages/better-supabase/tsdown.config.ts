@@ -173,6 +173,8 @@ const entries = [
   "blocks/tax/index",
   "blocks/legal-entities/index",
   "blocks/document-templates/index",
+  "blocks/document-lifecycle/index",
+  "blocks/document-links/index",
   "blocks/funding/index",
   "blocks/payroll-export/index",
   "blocks/shifts/index",

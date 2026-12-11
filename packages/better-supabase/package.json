@@ -1354,6 +1354,16 @@
       "types": "./dist/blocks/document-templates/index.d.ts",
       "default": "./dist/blocks/document-templates/index.js"
     },
+    "./blocks/document-lifecycle": {
+      "@better-supabase/source": "./src/blocks/document-lifecycle/index.ts",
+      "types": "./dist/blocks/document-lifecycle/index.d.ts",
+      "default": "./dist/blocks/document-lifecycle/index.js"
+    },
+    "./blocks/document-links": {
+      "@better-supabase/source": "./src/blocks/document-links/index.ts",
+      "types": "./dist/blocks/document-links/index.d.ts",
+      "default": "./dist/blocks/document-links/index.js"
+    },
     "./blocks/dam": {
       "@better-supabase/source": "./src/blocks/dam/index.ts",
       "types": "./dist/blocks/dam/index.d.ts",
@@ -2676,6 +2686,14 @@
       "./blocks/document-templates": {
         "types": "./dist/blocks/document-templates/index.d.ts",
         "default": "./dist/blocks/document-templates/index.js"
+      },
+      "./blocks/document-lifecycle": {
+        "types": "./dist/blocks/document-lifecycle/index.d.ts",
+        "default": "./dist/blocks/document-lifecycle/index.js"
+      },
+      "./blocks/document-links": {
+        "types": "./dist/blocks/document-links/index.d.ts",
+        "default": "./dist/blocks/document-links/index.js"
       },
       "./blocks/dam": {
         "types": "./dist/blocks/dam/index.d.ts",

@@ -5715,6 +5715,69 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "subpath": "better-supabase/blocks/financing",
       "react": null,
       "docs": "/docs/blocks/financing"
+    },
+    {
+      "name": "document-lifecycle",
+      "title": "Document lifecycle",
+      "category": "Billing & commerce",
+      "description": "Submit, cancel and amend for any record type: a submitted record is read-only for every role, a cancelled record is final, and an amended copy is a new draft linked to the original and named with -1, -2 after it. Invoices, quotes, timesheets and payroll runs have presets; app tables name their own frozen columns. Cancel fails while a live document was copied from the record.",
+      "requires": [
+        "memberships",
+        "permissions"
+      ],
+      "integrates": [
+        "outbox",
+        "audit",
+        "document-links",
+        "invoices",
+        "quotes",
+        "time-entries",
+        "payroll-export"
+      ],
+      "modes": [
+        "managed",
+        "custom"
+      ],
+      "events": [
+        "lifecycle_document.amended",
+        "lifecycle_document.cancelled",
+        "lifecycle_document.submitted"
+      ],
+      "subpath": "better-supabase/blocks/document-lifecycle",
+      "react": null,
+      "docs": "/docs/blocks/sql"
+    },
+    {
+      "name": "document-links",
+      "title": "Document links",
+      "category": "Billing & commerce",
+      "description": "Links between documents with the open quantity of every source line: copy a quote to an order, an order to a delivery or an invoice in parts, refuse a copy that takes more than a line has left, hand the quantity back when the copy is cancelled, refuse to cancel a document while a live copy of it exists, and close a document without a ledger or stock effect instead of cancelling it. A document pending approval can't be copied, closed or cancelled.",
+      "requires": [
+        "memberships",
+        "permissions"
+      ],
+      "integrates": [
+        "outbox",
+        "audit",
+        "approvals",
+        "orders",
+        "invoices",
+        "quotes",
+        "document-lifecycle"
+      ],
+      "modes": [
+        "managed",
+        "custom"
+      ],
+      "events": [
+        "document_closure.closed",
+        "document_closure.reopened",
+        "document_link.created",
+        "document_link.released"
+      ],
+      "subpath": "better-supabase/blocks/document-links",
+      "react": null,
+      "docs": "/docs/blocks/sql"
     }
   ],
   "presets": [

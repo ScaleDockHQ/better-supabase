@@ -63,6 +63,8 @@ import { DATA_LIFECYCLE } from "./modules/data-lifecycle.ts";
 import { DEADLINES } from "./modules/deadlines.ts";
 import { DEALS } from "./modules/deals.ts";
 import { DISPATCH } from "./modules/dispatch.ts";
+import { DOCUMENT_LIFECYCLE } from "./modules/document-lifecycle.ts";
+import { DOCUMENT_LINKS } from "./modules/document-links.ts";
 import { DOCUMENT_TEMPLATES } from "./modules/document-templates.ts";
 import { DOCUMENTS } from "./modules/documents.ts";
 import { DOMAINS } from "./modules/domains.ts";
@@ -488,6 +490,8 @@ export const SQL_MODULES: Readonly<Record<string, BlockSql>> =
       built(RECORD_SHARES),
       built(RENTALS),
       built(FINANCING),
+      built(DOCUMENT_LIFECYCLE),
+      built(DOCUMENT_LINKS),
     ].map((module) => [module.name, module]),
   );
 

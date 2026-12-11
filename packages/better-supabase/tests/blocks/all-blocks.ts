@@ -56,6 +56,8 @@ import type { dataLifecycleBlock } from "../../src/blocks/data-lifecycle/manifes
 import type { deadlinesBlock } from "../../src/blocks/deadlines/manifest.ts";
 import type { dealsBlock } from "../../src/blocks/deals/manifest.ts";
 import type { dispatchBlock } from "../../src/blocks/dispatch/manifest.ts";
+import type { documentLifecycleBlock } from "../../src/blocks/document-lifecycle/manifest.ts";
+import type { documentLinksBlock } from "../../src/blocks/document-links/manifest.ts";
 import type { documentTemplatesBlock } from "../../src/blocks/document-templates/manifest.ts";
 import type { documentsBlock } from "../../src/blocks/documents/manifest.ts";
 import type { domainsBlock } from "../../src/blocks/domains/manifest.ts";
@@ -325,6 +327,8 @@ export type AllBlocks = {
   readonly banking: typeof bankingBlock;
   readonly tax: typeof taxBlock;
   readonly "document-templates": typeof documentTemplatesBlock;
+  readonly "document-lifecycle": typeof documentLifecycleBlock;
+  readonly "document-links": typeof documentLinksBlock;
   readonly funding: typeof fundingBlock;
   readonly "payroll-export": typeof payrollExportBlock;
   readonly courses: typeof coursesBlock;

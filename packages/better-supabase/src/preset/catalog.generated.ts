@@ -13255,6 +13255,142 @@ export const PRESET_CATALOG: PresetCatalog = {
           "manage": "financing.manage"
         }
       }
+    },
+    {
+      "name": "document-lifecycle",
+      "title": "Document lifecycle",
+      "category": "commerce",
+      "requires": [
+        "memberships",
+        "permissions"
+      ],
+      "integrates": [
+        "outbox",
+        "audit",
+        "document-links",
+        "invoices",
+        "quotes",
+        "time-entries",
+        "payroll-export"
+      ],
+      "manifest": "document-lifecycle",
+      "scopes": [
+        "tenant"
+      ],
+      "entities": {
+        "specs": {
+          "lifecycle_document": {
+            "table": "states",
+            "singular": "lifecycle_document",
+            "primary": true
+          }
+        },
+        "tables": {
+          "states": {
+            "name": "lifecycle_documents",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "documentType": "document_type",
+              "documentId": "document_id",
+              "docstatus": "docstatus",
+              "name": "name",
+              "rootName": "root_name",
+              "amendment": "amendment",
+              "amendedFrom": "amended_from",
+              "submittedAt": "submitted_at",
+              "submittedBy": "submitted_by",
+              "cancelledAt": "cancelled_at",
+              "cancelledBy": "cancelled_by",
+              "cancelReason": "cancel_reason",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          }
+        },
+        "keys": {
+          "read": "document_lifecycle.read",
+          "submit": "document_lifecycle.submit",
+          "cancel": "document_lifecycle.cancel",
+          "amend": "document_lifecycle.amend"
+        }
+      }
+    },
+    {
+      "name": "document-links",
+      "title": "Document links",
+      "category": "commerce",
+      "requires": [
+        "memberships",
+        "permissions"
+      ],
+      "integrates": [
+        "outbox",
+        "audit",
+        "approvals",
+        "orders",
+        "invoices",
+        "quotes",
+        "document-lifecycle"
+      ],
+      "manifest": "document-links",
+      "scopes": [
+        "tenant"
+      ],
+      "entities": {
+        "specs": {
+          "document_link": {
+            "table": "links",
+            "singular": "document_link",
+            "primary": true
+          },
+          "document_closure": {
+            "table": "closures",
+            "singular": "document_closure"
+          }
+        },
+        "tables": {
+          "links": {
+            "name": "document_links",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "sourceType": "source_type",
+              "sourceId": "source_id",
+              "sourceLine": "source_line_id",
+              "targetType": "target_type",
+              "targetId": "target_id",
+              "targetLine": "target_line_id",
+              "quantity": "quantity",
+              "amount": "amount",
+              "createdBy": "created_by",
+              "createdAt": "created_at",
+              "releasedAt": "released_at",
+              "releasedBy": "released_by",
+              "releaseReason": "release_reason"
+            }
+          },
+          "closures": {
+            "name": "document_closures",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "documentType": "document_type",
+              "documentId": "document_id",
+              "closedAt": "closed_at",
+              "closedBy": "closed_by",
+              "closeReason": "close_reason",
+              "reopenedAt": "reopened_at",
+              "reopenedBy": "reopened_by"
+            }
+          }
+        },
+        "keys": {
+          "read": "document_links.read",
+          "link": "document_links.link",
+          "close": "document_links.close"
+        }
+      }
     }
   ],
   "manifests": [
@@ -31278,6 +31414,73 @@ export const PRESET_CATALOG: PresetCatalog = {
             "name",
             "documentType",
             "body"
+          ]
+        }
+      }
+    },
+    {
+      "name": "document-lifecycle",
+      "sql": [
+        "document-lifecycle"
+      ],
+      "category": "commerce",
+      "client": {
+        "export": "documentLifecycleBlock",
+        "subpath": "better-supabase/blocks/document-lifecycle"
+      },
+      "consumes": {},
+      "provides": [],
+      "entityLists": {
+        "lifecycle_document": {
+          "sorts": [
+            "createdAt"
+          ],
+          "facets": [
+            "documentType",
+            "docstatus"
+          ],
+          "filters": [
+            "documentType",
+            "docstatus",
+            "amendedFrom"
+          ],
+          "search": [
+            "name"
+          ]
+        }
+      }
+    },
+    {
+      "name": "document-links",
+      "sql": [
+        "document-links"
+      ],
+      "category": "commerce",
+      "client": {
+        "export": "documentLinksBlock",
+        "subpath": "better-supabase/blocks/document-links"
+      },
+      "consumes": {},
+      "provides": [],
+      "entityLists": {
+        "document_link": {
+          "sorts": [
+            "createdAt"
+          ],
+          "facets": [
+            "sourceType",
+            "targetType"
+          ],
+          "filters": [
+            "sourceType",
+            "sourceId",
+            "targetType",
+            "targetId",
+            "live"
+          ],
+          "search": [
+            "sourceId",
+            "targetId"
           ]
         }
       }
