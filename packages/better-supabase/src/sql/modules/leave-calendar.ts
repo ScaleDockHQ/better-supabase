@@ -15,11 +15,11 @@ import {
   leaveConfidentialReader,
 } from "./leave-owner.ts";
 
-export const LEAVE_CALENDAR_DAYS = 400;
+const LEAVE_CALENDAR_DAYS = 400;
 
 const LEAVE_CALENDAR_ROWS = 2000;
 
-export function leaveCalendarAccess(
+function leaveCalendarAccess(
   ctx: BlockSqlContext,
   tenant: string,
   read: string,
