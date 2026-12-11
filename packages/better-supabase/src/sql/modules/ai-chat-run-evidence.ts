@@ -75,7 +75,11 @@ export function runAgentName(ctx: BlockSqlContext, row: string): string {
   const agents = ctx.of("agents");
   const g = (column: string): string => agents.col("agents", column);
 
-  return `, 'agent_name', (select ag.${g("name")} from ${agents.table("agents")} ag where ag.${g("id")}::text = ${row}.${ctx.col("runs", "agent")} and ag.${g("tenant")} = ${row}.${ctx.col("runs", "tenant")})`;
+  const agent = `${row}.${ctx.col("runs", "agent")}`;
+
+  // The cast stays behind the pattern, so an agent id that is no uuid names
+  // no agent, and the agents' key serves the lookup.
+  return `, 'agent_name', (select ag.${g("name")} from ${agents.table("agents")} ag where ag.${g("id")} = (case when ${agent} ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then ${agent}::uuid end) and ag.${g("tenant")} = ${row}.${ctx.col("runs", "tenant")})`;
 }
 
 /** `jsonb_build_object` of an `ai_run_events` row. */
