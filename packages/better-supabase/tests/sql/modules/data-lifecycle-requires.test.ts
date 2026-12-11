@@ -54,6 +54,19 @@ const sqlOf = (options: Readonly<Record<string, unknown>>): string =>
     .map((file) => file.contents)
     .join("\n");
 
+/** The body of claim_data_export, the one function exportRequires changes. */
+const claimOf = (sql: string): string => {
+  const start = sql.indexOf(
+    'create or replace function "better_supabase"."claim_data_export"',
+  );
+
+  if (start === -1) {
+    throw new Error("claim_data_export is not in the rendered SQL");
+  }
+
+  return sql.slice(start, sql.indexOf("$$;", start));
+};
+
 describe("data-lifecycle exportRequires", BOOT, () => {
   it("leaves out the tables whose key the requester lacks and lists them", async () => {
     const files = renderBlocks(["data-lifecycle"], {
@@ -123,7 +136,9 @@ $$;`,
   });
 
   it("renders nothing extra without the option", () => {
-    expect(sqlOf({ tables: OPTIONS.tables })).not.toContain("'skipped'");
+    expect(claimOf(sqlOf({ tables: OPTIONS.tables }))).not.toContain(
+      "'skipped'",
+    );
   });
 
   it("refuses a table organization exports don't read and a bad key", () => {
@@ -157,9 +172,11 @@ $$;`,
         .map((file) => file.contents)
         .join("\n");
 
-    expect(auto({ contracts: "compensation.read" })).toContain("'skipped'");
+    expect(claimOf(auto({ contracts: "compensation.read" }))).toContain(
+      "'skipped'",
+    );
     expect(
-      auto({ contracts: "compensation.read" }, ["public.contracts"]),
+      claimOf(auto({ contracts: "compensation.read" }, ["public.contracts"])),
     ).toContain("'skipped'");
     expect(() =>
       auto({ contrcts: "compensation.read" }, ["public.contracts"]),
