@@ -7,6 +7,7 @@ import type {
 
 import {
   commonFreeTime,
+  defaultWorkingHoursOf,
   freeBusyOf,
   workingHoursOf,
 } from "../../../src/blocks/calendar/availability.ts";
@@ -346,5 +347,119 @@ describe("calendar availability client", () => {
         })
         .orThrow(),
     ).toBe(0);
+  });
+});
+
+describe("default working hours", () => {
+  function recorder(results: Record<string, unknown>) {
+    const calls: { fn: string; args: Record<string, unknown> }[] = [];
+
+    const transport = {
+      call(_schema: string, fn: string, args: Record<string, unknown>) {
+        calls.push({ fn, args });
+
+        return Promise.resolve(results[fn]);
+      },
+    };
+
+    return { calls, calendar: createCalendar({ transport, schema: "app" }) };
+  }
+
+  it("reads no default week as null", () => {
+    expect(defaultWorkingHoursOf(null)).toBeNull();
+    expect(defaultWorkingHoursOf(undefined)).toBeNull();
+  });
+
+  it("reads the default week with its breaks", () => {
+    expect(
+      defaultWorkingHoursOf({
+        tz: null,
+        hours: [
+          { weekday: 1, start: "09:00", end: "17:00" },
+          { weekday: 8, start: "09:00", end: "17:00" },
+        ],
+        breaks: [
+          {
+            weekday: 1,
+            start: "12:00",
+            end: "12:30",
+            paid: true,
+            label: "Lunch",
+          },
+          { weekday: 2, start: "15:00", end: "15:15" },
+          { weekday: 0, start: "10:00", end: "10:15" },
+        ],
+      }),
+    ).toEqual({
+      tz: "UTC",
+      hours: [{ weekday: 1, start: "09:00", end: "17:00" }],
+      breaks: [
+        {
+          weekday: 1,
+          start: "12:00",
+          end: "12:30",
+          paid: true,
+          label: "Lunch",
+        },
+        { weekday: 2, start: "15:00", end: "15:15", paid: false },
+      ],
+    });
+  });
+
+  it("keeps the employee a working week belongs to", () => {
+    expect(
+      workingHoursOf([
+        {
+          employeeId: "emp",
+          tz: "Europe/Amsterdam",
+          hours: [{ weekday: 2, start: "08:00", end: "16:00" }],
+        },
+      ]),
+    ).toEqual([
+      {
+        employeeId: "emp",
+        tz: "Europe/Amsterdam",
+        hours: [{ weekday: 2, start: "08:00", end: "16:00" }],
+      },
+    ]);
+  });
+
+  it("sets, reads and filters by employee", async () => {
+    const { calls, calendar } = recorder({
+      set_calendar_default_hours: 3,
+      get_calendar_default_hours: null,
+      list_calendar_working_hours: [],
+    });
+
+    expect(
+      await calendar
+        .setDefaultWorkingHours({
+          organizationId: "org",
+          tz: "Europe/Amsterdam",
+          hours: [{ weekday: 1, start: "09:00", end: "17:00" }],
+        })
+        .orThrow(),
+    ).toBe(3);
+    expect(await calendar.defaultWorkingHours("org").orThrow()).toBeNull();
+    await calendar
+      .workingHours({ organizationId: "org", employeeIds: ["emp"] })
+      .orThrow();
+
+    expect(calls).toEqual([
+      {
+        fn: "set_calendar_default_hours",
+        args: {
+          tenant: "org",
+          tz: "Europe/Amsterdam",
+          hours: [{ weekday: 1, start: "09:00", end: "17:00" }],
+          breaks: [],
+        },
+      },
+      { fn: "get_calendar_default_hours", args: { tenant: "org" } },
+      {
+        fn: "list_calendar_working_hours",
+        args: { tenant: "org", user_ids: null, employee_ids: ["emp"] },
+      },
+    ]);
   });
 });

@@ -2,6 +2,7 @@ import type { BlockSqlContext } from "../context.ts";
 
 import { sqlString } from "../../core/template.ts";
 import { extraFieldsJson } from "../shared.ts";
+import { shiftPeople } from "./shifts-owner.ts";
 import { teamIdType } from "./teams.ts";
 
 const WHERE = "blocks.shifts.options";
@@ -109,7 +110,10 @@ export function assignmentJson(ctx: BlockSqlContext, row: string): string {
   const field = (column: string): string =>
     optionalField(ctx, "assignments", row, column);
 
-  return `jsonb_build_object('id', ${a("id")}, 'organizationId', ${a("tenant")}, 'shiftId', ${a("shift")}, 'userId', ${a("user")}, 'status', ${a("status")}, 'startsAt', ${a("startsAt")}, 'endsAt', ${a("endsAt")}, 'assignedBy', ${field("assignedBy")}, 'createdAt', ${field("createdAt")}, 'updatedAt', ${field("updatedAt")})`;
+  const people = shiftPeople(ctx);
+  const person = `${row}.${people.col("assignments")}`;
+
+  return `jsonb_build_object('id', ${a("id")}, 'organizationId', ${a("tenant")}, 'shiftId', ${a("shift")}, 'userId', ${people.userOf(person)}${people.json(person)}, 'status', ${a("status")}, 'startsAt', ${a("startsAt")}, 'endsAt', ${a("endsAt")}, 'assignedBy', ${field("assignedBy")}, 'createdAt', ${field("createdAt")}, 'updatedAt', ${field("updatedAt")})`;
 }
 
 /** The JSON of a shift swap row. */
@@ -119,7 +123,9 @@ export function swapJson(ctx: BlockSqlContext, row: string): string {
   const field = (column: string): string =>
     optionalField(ctx, "swaps", row, column);
 
-  return `jsonb_build_object('id', ${w("id")}, 'organizationId', ${w("tenant")}, 'assignmentId', ${w("assignment")}, 'fromUserId', ${w("fromUser")}, 'toUserId', ${w("toUser")}, 'status', ${w("status")}, 'approvalId', ${field("approval")}, 'note', ${field("note")}, 'decidedBy', ${field("decidedBy")}, 'decidedAt', ${w("decidedAt")}, 'createdAt', ${field("createdAt")})`;
+  const people = shiftPeople(ctx);
+
+  return `jsonb_build_object('id', ${w("id")}, 'organizationId', ${w("tenant")}, 'assignmentId', ${w("assignment")}, 'fromUserId', ${people.userOf(w("fromUser"))}, 'toUserId', ${people.userOf(w("toUser"))}${people.swapJson(row)}, 'status', ${w("status")}, 'approvalId', ${field("approval")}, 'note', ${field("note")}, 'decidedBy', ${field("decidedBy")}, 'decidedAt', ${w("decidedAt")}, 'createdAt', ${field("createdAt")})`;
 }
 
 /** The JSON of a shift availability row. */
@@ -130,7 +136,10 @@ export function availabilityJson(ctx: BlockSqlContext, row: string): string {
   const field = (column: string): string =>
     optionalField(ctx, "availability", row, column);
 
-  return `jsonb_build_object('id', ${v("id")}, 'organizationId', ${v("tenant")}, 'userId', ${v("user")}, 'onDate', ${v("onDate")}, 'fromTime', to_char(${v("fromTime")}, 'HH24:MI'), 'untilTime', to_char(${v("untilTime")}, 'HH24:MI'), 'kind', ${v("kind")}, 'note', ${field("note")}, 'createdAt', ${field("createdAt")})`;
+  const people = shiftPeople(ctx);
+  const person = `${row}.${people.col("availability")}`;
+
+  return `jsonb_build_object('id', ${v("id")}, 'organizationId', ${v("tenant")}, 'userId', ${people.userOf(person)}${people.json(person)}, 'onDate', ${v("onDate")}, 'fromTime', to_char(${v("fromTime")}, 'HH24:MI'), 'untilTime', to_char(${v("untilTime")}, 'HH24:MI'), 'kind', ${v("kind")}, 'note', ${field("note")}, 'createdAt', ${field("createdAt")})`;
 }
 
 /**
@@ -171,9 +180,12 @@ export function assignmentRecord(
   const a = (column: string): string =>
     `${row}.${ctx.col("assignments", column)}`;
 
+  const people = shiftPeople(ctx);
+  const person = `${row}.${people.col("assignments")}`;
+
   return ctx.record({
     type: event,
-    payload: `jsonb_build_object('organizationId', ${a("tenant")}, 'shiftId', ${a("shift")}, 'assignmentId', ${a("id")}, 'userId', ${a("user")}, 'startsAt', ${a("startsAt")}, 'endsAt', ${a("endsAt")}${extra})`,
+    payload: `jsonb_build_object('organizationId', ${a("tenant")}, 'shiftId', ${a("shift")}, 'assignmentId', ${a("id")}, 'userId', ${people.userOf(person)}${people.json(person)}, 'startsAt', ${a("startsAt")}, 'endsAt', ${a("endsAt")}${extra})`,
     subject: `'shifts/' || ${a("shift")}::text`,
     tenant: a("tenant"),
     audit: {

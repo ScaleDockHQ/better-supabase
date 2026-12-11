@@ -93,6 +93,10 @@ const OPTIONAL = new Set([
   "approval_policy.created",
   "approval_policy.updated",
   "approval_policy.deleted",
+  // Recorded only with blocks.inventory.options.closedStatus.
+  "purchase_order.closed",
+  // Recorded only with blocks.invoices.options.dunningEvidence.
+  "invoice.reminder_sent",
   // Recorded only with blocks.imports.options.mappingProfiles.
   "import_mapping.created",
   "import_mapping.updated",

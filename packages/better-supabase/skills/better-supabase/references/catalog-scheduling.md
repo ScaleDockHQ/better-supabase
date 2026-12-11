@@ -29,7 +29,7 @@ Calendars, events with RFC 5545 recurrence (RRULE, EXDATE and per-occurrence ove
 - Client: `calendarBlock` from `better-supabase/blocks/calendar`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `recurrence`
-- Works with: `share-links`, `reminders`, `outbox`, `leave`, `organizations`
+- Works with: `share-links`, `reminders`, `outbox`, `leave`, `organizations`, `employees`
 - Entities: `calendar_event`, `calendar`
 - Tables: `calendar_events`, `calendars`
 - Permission keys: `calendar.manage`, `calendar.write`, `calendar.read`

@@ -450,4 +450,72 @@ describe("invoices collections", () => {
       { code: "INVOICE_CREDIT_LIMIT_EXCEEDED", message: "over", limit: 1000n },
     ]);
   });
+
+  it("records a reminder the app sent and reads its evidence", async () => {
+    const t = transport({
+      record_invoice_reminder: () => ({
+        id: "h1",
+        invoiceId: "i1",
+        kind: "reminder",
+        level: 1,
+        balance: "1000",
+      }),
+      list_invoice_dunning_history: () => [
+        {
+          kind: "reminder",
+          level: 1,
+          fee: "0",
+          balance: "1000",
+          at: "2026-10-31T06:00:00Z",
+          recipient: "billing@example.com",
+          providerMessageId: "m1",
+          attachments: ["inv.pdf"],
+          metadata: { workflowRunId: "w1" },
+          sentBy: null,
+        },
+        {
+          kind: "reminder",
+          level: 2,
+          fee: "0",
+          balance: "1000",
+          at: "2026-11-30T06:00:00Z",
+        },
+      ],
+    });
+
+    const invoices = createInvoices({ transport: t });
+
+    const recorded = await invoices
+      .recordReminder({
+        invoiceId: "i1",
+        level: 1,
+        evidence: { recipient: "billing@example.com" },
+      })
+      .orThrow();
+
+    expect(recorded).toEqual({
+      id: "h1",
+      invoiceId: "i1",
+      level: 1,
+      balance: 1000n,
+    });
+    expect(t.calls[0]).toEqual([
+      "record_invoice_reminder",
+      {
+        invoice: "i1",
+        level: 1,
+        evidence: { recipient: "billing@example.com" },
+      },
+    ]);
+
+    const [first, second] = await invoices.dunningHistory("i1").orThrow();
+
+    expect(first?.evidence).toEqual({
+      recipient: "billing@example.com",
+      providerMessageId: "m1",
+      attachments: ["inv.pdf"],
+      metadata: { workflowRunId: "w1" },
+    });
+    expect(second?.evidence).toBeUndefined();
+  });
 });

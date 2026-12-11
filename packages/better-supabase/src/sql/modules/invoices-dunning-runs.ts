@@ -2,9 +2,20 @@ import type { BlockSqlContext, BlockSqlTableSpec } from "../context.ts";
 import type { CollectionHelpers } from "./invoices-collections.ts";
 import type { InvoiceNames } from "./invoices-names.ts";
 
+import { sqlString } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { fail, userGrant, conflict } from "../shared.ts";
 import { lockModuleTable } from "./over-app.ts";
+
+/** The logical evidence columns of the history table. */
+const EVIDENCE_COLUMNS = [
+  "recipient",
+  "subject",
+  "providerMessageId",
+  "attachments",
+  "metadata",
+  "sentBy",
+] as const;
 
 /**
  * The `invoice_dunning_runs` table: one run of `run_invoice_dunning` per
@@ -73,9 +84,48 @@ export const DUNNING_HISTORY_TABLE: BlockSqlTableSpec = {
     balance: "balance",
     note: "note",
     createdAt: "created_at",
+    recipient: "recipient",
+    subject: "subject",
+    providerMessageId: "provider_message_id",
+    attachments: "attachments",
+    metadata: "metadata",
+    sentBy: "sent_by",
   },
-  optional: ["run", "textKey", "templateKey", "note"],
+  optional: ["run", "textKey", "templateKey", "note", ...EVIDENCE_COLUMNS],
 };
+
+/**
+ * Evidence of a sent reminder on a history row, with `options.dunningEvidence`:
+ * logical column, its type on the block's own table and the key of the
+ * `evidence` object that fills it.
+ */
+const EVIDENCE: readonly {
+  readonly column: string;
+  readonly type: string;
+  readonly key: string;
+}[] = [
+  { column: "recipient", type: "text", key: "recipient" },
+  { column: "subject", type: "text", key: "subject" },
+  { column: "providerMessageId", type: "text", key: "providerMessageId" },
+  { column: "attachments", type: "jsonb", key: "attachments" },
+  { column: "metadata", type: "jsonb", key: "metadata" },
+  { column: "sentBy", type: "uuid", key: "sentBy" },
+];
+
+/**
+ * `options.dunningEvidence`: history rows keep evidence of the reminder that
+ * went out, and `record_invoice_reminder` records one the app sent itself.
+ */
+export function dunningEvidence(ctx: BlockSqlContext): boolean {
+  return ctx.flag("dunningEvidence", false) && hasRuns(ctx);
+}
+
+/** The evidence columns the history table has, with the option on. */
+function evidenceColumns(ctx: BlockSqlContext): typeof EVIDENCE {
+  return dunningEvidence(ctx)
+    ? EVIDENCE.filter((entry) => ctx.has("dunningHistory", entry.column))
+    : [];
+}
 
 /** Whether the three run tables exist next to the levels. */
 export function hasRuns(ctx: BlockSqlContext): boolean {
@@ -173,7 +223,16 @@ create table if not exists ${history} (
   ${h("createdAt")} timestamptz not null default clock_timestamp()
 );
 create index if not exists ${ctx.naming.rename("invoice_dunning_history_invoice_idx")} on ${history} (${h("invoice")}, ${h("createdAt")});
-${has("dunningHistory", "run") ? `create index if not exists ${ctx.naming.rename("invoice_dunning_history_run_idx")} on ${history} (${h("run")}) where ${h("run")} is not null;\n` : ""}${lockModuleTable(ctx, "dunningHistory", { read: true })}
+${has("dunningHistory", "run") ? `create index if not exists ${ctx.naming.rename("invoice_dunning_history_run_idx")} on ${history} (${h("run")}) where ${h("run")} is not null;\n` : ""}${
+    ctx.owns("dunningHistory")
+      ? evidenceColumns(ctx)
+          .map(
+            (entry) =>
+              `alter table ${history} add column if not exists ${h(entry.column)} ${entry.type};\n`,
+          )
+          .join("")
+      : ""
+  }${lockModuleTable(ctx, "dunningHistory", { read: true })}
 ${readPolicy("invoice_dunning_history_read", h("tenant"), history)}
 `;
 }
@@ -300,6 +359,13 @@ export function dunningRunFunctions(
     ? `x.${y("run")}`
     : "null::uuid";
 
+  const evidence = evidenceColumns(ctx);
+
+  // The evidence of a sent reminder, as the keys record_invoice_reminder takes.
+  const histEvidence = evidence
+    .map((entry) => `, '${entry.key}', x.${y(entry.column)}`)
+    .join("");
+
   const runMissing = fail(
     "INVOICE_DUNNING_RUN_NOT_FOUND",
     "no such dunning run",
@@ -399,14 +465,14 @@ begin
   end if;
   return coalesce((
     select jsonb_agg(jsonb_build_object('kind', x.${y("kind")}, 'level', x.${y("level")}, 'textKey', ${histText}, 'templateKey', ${histTemplate},
-      'fee', x.${y("fee")}::text, 'balance', x.${y("balance")}::text, 'note', ${histNote}, 'runId', ${histRunId}, 'at', x.${y("createdAt")})
+      'fee', x.${y("fee")}::text, 'balance', x.${y("balance")}::text, 'note', ${histNote}, 'runId', ${histRunId}, 'at', x.${y("createdAt")}${histEvidence})
       order by x.${y("createdAt")}, x.${y("id")})
     from ${history} x where x.${y("invoice")} = list_invoice_dunning_history.invoice
   ), '[]'::jsonb);
 end;
 $$;
 ${userGrant(`${fn("list_invoice_dunning_history")}(uuid)`)}
-`;
+${dunningEvidence(ctx) ? recordReminder(ctx, n, h, evidence) : ""}`;
 
   if (!hasHandOver(ctx)) {
     return reads;
@@ -465,5 +531,94 @@ begin
 end;
 $$;
 ${userGrant(`${fn("hand_over_to_collection")}(uuid[], text, text)`)}
+`;
+}
+
+/**
+ * `record_invoice_reminder`: a history row for a reminder the app sent itself,
+ * outside `run_invoice_dunning`, with its evidence.
+ */
+function recordReminder(
+  ctx: BlockSqlContext,
+  n: InvoiceNames,
+  h: CollectionHelpers,
+  evidence: typeof EVIDENCE,
+): string {
+  const { fn, t } = n;
+  const { i } = h;
+  const history = ctx.table("dunningHistory");
+  const y = (column: string): string => ctx.col("dunningHistory", column);
+  const levels = ctx.table("dunningLevels");
+  const d = (column: string): string => ctx.col("dunningLevels", column);
+  const sales = ctx.has("invoices", "direction");
+
+  // Each value takes the column's own type through jsonb_populate_record, so
+  // attachments fill a jsonb column or a text[] one alike.
+  const value = (entry: (typeof EVIDENCE)[number]): string =>
+    entry.column === "sentBy"
+      ? `coalesce((jsonb_populate_record(null::${history}, jsonb_build_object(${sqlString(ctx.colName("dunningHistory", entry.column))}, case when ${n.service} then v_evidence -> 'sentBy' end))).${y(entry.column)}, auth.uid())`
+      : `(jsonb_populate_record(null::${history}, jsonb_build_object(${sqlString(ctx.colName("dunningHistory", entry.column))}, v_evidence -> ${sqlString(entry.key)}))).${y(entry.column)}`;
+
+  const columns = evidence.map((entry) => `, ${y(entry.column)}`).join("");
+  const values = evidence.map((entry) => `, ${value(entry)}`).join("");
+
+  return `
+-- Records a reminder the app sent itself, outside run_invoice_dunning, such
+-- as a "send reminder now" button: a history row of kind reminder with its
+-- evidence ({ recipient, subject, providerMessageId, attachments, metadata,
+-- and sentBy for the service role }). level, when given, is the reminder
+-- level the reminder stands for: the invoice reaches it, so the timer doesn't
+-- send it again. No fee is charged. Records invoice.reminder_sent. Needs
+-- invoices.collect. Returns the history row.
+create or replace function ${fn("record_invoice_reminder")}(invoice uuid, level integer default null, evidence jsonb default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row ${t("invoices")};
+  v_evidence jsonb := coalesce(record_invoice_reminder.evidence, '{}'::jsonb);
+  v_level integer;
+  v_id uuid;
+begin
+  if jsonb_typeof(v_evidence) <> 'object'
+    or (v_evidence ? 'recipient' and jsonb_typeof(v_evidence -> 'recipient') <> 'string')
+    or (v_evidence ? 'subject' and jsonb_typeof(v_evidence -> 'subject') <> 'string')
+    or (v_evidence ? 'providerMessageId' and jsonb_typeof(v_evidence -> 'providerMessageId') <> 'string')
+    or (v_evidence ? 'attachments' and jsonb_typeof(v_evidence -> 'attachments') <> 'array')
+    or (v_evidence ? 'metadata' and jsonb_typeof(v_evidence -> 'metadata') <> 'object')
+    or length(v_evidence ->> 'recipient') > 320 or length(v_evidence ->> 'subject') > 1000 then
+    ${fail("INVOICE_REMINDER_INVALID", "evidence is an object of a recipient, subject and provider message id (text), attachments (an array) and metadata (an object)", "22023")}
+  end if;
+  select * into v_row from ${t("invoices")} x where x.${i("id")} = record_invoice_reminder.invoice and ${h.can("x", n.collect)} for update;
+  if v_row.${i("id")} is null then
+    ${fail("INVOICE_NOT_FOUND", "no such invoice you can edit", "P0002")}
+  end if;
+  if not ${h.kd(`v_row.${i("kind")}`, ["invoice"])} or ${h.st(`v_row.${i("status")}`, ["issued", "partially_paid"], true)}${sales ? ` or v_row.${i("direction")} <> 'sales'` : ""} then
+    ${fail("INVOICE_NOT_PAYABLE", "only an open sales invoice gets a reminder", "55000")}
+  end if;
+  if record_invoice_reminder.level is not null and not exists (
+    select 1 from ${levels} l where l.${d("tenant")} = v_row.${i("tenant")} and l.${d("level")} = record_invoice_reminder.level
+  ) then
+    ${fail("INVOICE_DUNNING_LEVEL_NOT_FOUND", "the organization has no such reminder level", "P0002")}
+  end if;
+  v_level := greatest(v_row.${i("dunningLevel")}, coalesce(record_invoice_reminder.level, 0));
+  if v_level <> v_row.${i("dunningLevel")} then
+    update ${t("invoices")} x set
+      ${i("dunningLevel")} = v_level,
+      ${i("dunningAt")} = now(),
+      ${i("updatedAt")} = now()
+    where x.${i("id")} = v_row.${i("id")}
+    returning * into v_row;
+  end if;
+  insert into ${history} (${y("tenant")}, ${y("invoice")}, ${y("kind")}, ${y("level")}, ${y("balance")}${columns})
+  values (v_row.${i("tenant")}, v_row.${i("id")}, 'reminder', coalesce(record_invoice_reminder.level, v_row.${i("dunningLevel")}), ${h.balance("v_row")}${values})
+  returning ${y("id")} into v_id;
+  ${h.record("invoice.reminder_sent", "v_row", `, 'level', coalesce(record_invoice_reminder.level, v_row.${i("dunningLevel")}), 'balance', ${h.balance("v_row")}::text, 'historyId', v_id`, true)}
+  return jsonb_build_object('id', v_id, 'invoiceId', v_row.${i("id")}, 'kind', 'reminder', 'level', coalesce(record_invoice_reminder.level, v_row.${i("dunningLevel")}), 'balance', ${h.balance("v_row")}::text);
+end;
+$$;
+${userGrant(`${fn("record_invoice_reminder")}(uuid, integer, jsonb)`)}
 `;
 }

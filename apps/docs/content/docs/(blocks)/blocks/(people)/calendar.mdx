@@ -224,6 +224,75 @@ automatically; the member answers those.
 | `setWorkingHours(organizationId, input)`   | Replaces a member's hours; managers pass `userId` to set someone else's |
 | `workingHours(organizationId, userIds?)`   | The hours of the members that set them                                  |
 | `freeBusy(organizationId, userIds, range)` | Busy, out-of-office, focus and working-hours ranges per member          |
+| `setDefaultWorkingHours(input)`            | Replaces the organization's default week, with `workingHours.defaults`  |
+| `defaultWorkingHours(organizationId)`      | The default week, or `null`                                             |
+
+### Employees, rotas and a default week
+
+`options.workingHours` changes how working hours are kept. Each part is off by
+default, and a default render is the same as without it.
+
+| Key           | Default        | Does                                                                              |
+| ------------- | -------------- | --------------------------------------------------------------------------------- |
+| `owner`       | `"user"`       | `"employee"` keys hours by a row of the [employees](/docs/blocks/employees) block |
+| `cycleWeeks`  | `1`            | Weeks in the rota, 1 to 4; each stretch takes a `week`                            |
+| `cycleAnchor` | `"2001-01-01"` | The Monday week 1 starts on                                                       |
+| `defaults`    | `false`        | An organization default week with breaks (`calendar_default_hours`)               |
+
+```ts title="better-supabase.config.ts"
+blocks: [
+  { block: "employees" },
+  {
+    block: "calendar",
+    options: {
+      workingHours: {
+        owner: "employee",
+        cycleWeeks: 2,
+        cycleAnchor: "2026-01-05",
+        defaults: true,
+      },
+    },
+  },
+],
+```
+
+With `owner: "employee"`, `setWorkingHours` takes `employeeId` (an employee
+without an account has hours too), a member sets their own employee's hours,
+and `workingHours` takes `employeeIds` and returns `employeeId` next to
+`userId`. Free/busy still asks by user, through the employee's account.
+
+With `cycleWeeks: 2`, a stretch with `week: 2` applies in every second week,
+counted from `cycleAnchor`; a stretch without `week` is week 1.
+
+With `defaults: true`, `setDefaultWorkingHours` stores the organization's week
+and its breaks, and free/busy uses it for everyone who set no hours of their
+own. An unpaid break comes off those working hours; a paid break (`paid:
+true`) stays in them. Breaks apply only to people on the default week, so a
+member with their own hours keeps them as they are.
+
+```ts
+await calendar
+  .setDefaultWorkingHours({
+    organizationId,
+    tz: "Europe/Amsterdam",
+    hours: [1, 2, 3, 4, 5].map((weekday) => ({
+      weekday,
+      start: "08:30",
+      end: "17:00",
+    })),
+    breaks: [1, 2, 3, 4, 5].map((weekday) => ({
+      weekday,
+      start: "12:00",
+      end: "12:30",
+      label: "Lunch",
+    })),
+  })
+  .orThrow();
+```
+
+A stretch ends after it starts on the same day; a night shift is two
+stretches, one up to `24:00` and one from `00:00` the next day. Set these
+options when you install the block, since they change the table's columns.
 
 To offer an appointment schedule (a link where others book time with a
 member), use the [bookings block](/docs/blocks/bookings#appointment-schedules)

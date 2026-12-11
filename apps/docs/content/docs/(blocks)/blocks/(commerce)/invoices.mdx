@@ -640,6 +640,49 @@ open sales invoices to a collection agency. It needs `invoices.collect`, sets
 `INVOICE_HAND_OVER_INVALID`, `INVOICE_ALREADY_HANDED_OVER` or
 `INVOICE_NOT_PAYABLE`.
 
+### Reminder evidence and reminders the app sends
+
+`dunningEvidence: true` keeps evidence of each reminder on the dunning
+history, and adds `recordReminder` for a reminder the app sent itself, such as
+a "send reminder now" button or a workflow step:
+
+```ts title="better-supabase.config.ts"
+blocks: [{ block: "invoices", options: { dunningEvidence: true } }],
+```
+
+```ts
+await invoices
+  .recordReminder({
+    invoiceId,
+    level: 1,
+    evidence: {
+      recipient: "billing@example.com",
+      subject: "Payment reminder INV-1",
+      providerMessageId: sent.id,
+      attachments: ["invoices/inv-1.pdf"],
+      metadata: { workflowRunId },
+    },
+  })
+  .orThrow();
+```
+
+The history row has the kind `reminder` and the evidence: `recipient`,
+`subject`, `providerMessageId`, `attachments` (a list), `metadata` (an object)
+and `sentBy` (the caller, or the `sentBy` the service role passes).
+`dunningHistory` returns them as `evidence`. `level`, when given, is a reminder
+level of the organization (`INVOICE_DUNNING_LEVEL_NOT_FOUND` otherwise): the
+invoice reaches it, so `runDunning` sends only the levels after it. No fee is
+charged. It needs `invoices.collect`, refuses an invoice that is not an open
+sales invoice with `INVOICE_NOT_PAYABLE` and evidence of the wrong shape with
+`INVOICE_REMINDER_INVALID`, and records `invoice.reminder_sent`.
+
+The block adds the evidence columns to its own history table. Over your own
+table, such as an `invoice_reminder_sends` log, map `tables.dunningHistory`
+and the evidence columns you keep (`recipient`, `subject`,
+`providerMessageId`, `attachments`, `metadata`, `sentBy`), and map the others
+to `null`. Each value takes the column's type, so `attachments` fills a
+`jsonb` or a `text[]` column.
+
 ## Discount matrix
 
 With `options.discountMatrix: true` and the [catalog](/docs/blocks/catalog) block installed, `set_invoice_lines` prices each line that names a catalog variant through the [discount matrix](/docs/blocks/catalog#discount-groups-and-the-matrix) for the invoice's company (else its contact) on the day the lines are set. A line without a `discountBps` takes the rule's discount, and a line without a `unitAmount` takes the rule's fixed price. Values on the line win. The option is off by default.
@@ -895,6 +938,7 @@ Aging has no separate read to add: `aging` already returns the buckets for sales
 | `invoice.discount_applied`                                                                                                         | the invoice, with `reference`, `amount` and `balance`                                                                                         |
 | `invoice.approved`                                                                                                                 | the invoice, with `level` and `approvalStatus`                                                                                                |
 | `invoice.collection_started`                                                                                                       | the invoice, with `agencyPartyId`, `balance` and `level`                                                                                      |
+| `invoice.reminder_sent`                                                                                                            | the invoice, with `level`, `balance` and `historyId` (with `options.dunningEvidence`)                                                         |
 | `invoice.totals_corrected`                                                                                                         | the invoice, with `oldTotal`, `newTotal`, `oldTaxTotal`, `newTaxTotal` and `needsCorrectingEntry` (sent only with `options.correctionEvents`) |
 
 Send the customer's reminder from `invoice.dunning_escalated` with an outbox sink that renders its `templateKey`, or build your own sequence with a [workflow](/docs/blocks/workflows) that waits until the due date and checks the balance.

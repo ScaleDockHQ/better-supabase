@@ -28,10 +28,29 @@ export interface WeeklyHours {
   readonly weekday: 1 | 2 | 3 | 4 | 5 | 6 | 7;
   readonly start: string;
   readonly end: string;
+  /** The rota week, 1 to `workingHours.cycleWeeks`; missing means 1. */
+  readonly week?: number;
+}
+
+/** A default break: weekly hours that come off the default working hours. */
+export interface DefaultBreak extends WeeklyHours {
+  /** A paid break counts as worked time and stays in the working hours. */
+  readonly paid?: boolean;
+  readonly label?: string;
+}
+
+/** The organization's default week (`workingHours.defaults`). */
+export interface DefaultWorkingHours {
+  readonly tz: string;
+  readonly hours: readonly WeeklyHours[];
+  readonly breaks: readonly DefaultBreak[];
 }
 
 export interface WorkingHours {
-  readonly userId: string;
+  /** Missing for an employee without an account (`owner: "employee"`). */
+  readonly userId?: string;
+  /** With `workingHours.owner: "employee"`. */
+  readonly employeeId?: string;
   readonly tz: string;
   readonly hours: readonly WeeklyHours[];
 }
@@ -43,6 +62,11 @@ export interface WorkingHoursInput {
   readonly hours: readonly WeeklyHours[];
   /** Default the signed-in user; calendar managers can set anyone's. */
   readonly userId?: string;
+  /**
+   * With `workingHours.owner: "employee"`: the employee, which wins over
+   * `userId`. Default the signed-in user's employee.
+   */
+  readonly employeeId?: string;
 }
 
 /** A half-open range of instants. */
@@ -105,26 +129,69 @@ export function freeBusyOf(value: unknown): FreeBusy[] {
 
 /** A `list_calendar_working_hours` result. */
 export function workingHoursOf(value: unknown): WorkingHours[] {
-  return recordsOf(value, "list_calendar_working_hours").map((row) => ({
-    userId: textOf(row["userId"]),
-    tz: optionalText(row["tz"]) ?? "UTC",
-    hours: recordsOf(row["hours"], "hours").flatMap((hour) => {
-      const weekday = Number(hour["weekday"]);
+  return recordsOf(value, "list_calendar_working_hours").map((row) => {
+    const userId = optionalText(row["userId"]);
+    const employeeId = optionalText(row["employeeId"]);
 
-      if (!WEEKDAYS.has(weekday)) {
-        return [];
-      }
+    return {
+      ...(userId === undefined ? {} : { userId }),
+      ...(employeeId === undefined ? {} : { employeeId }),
+      tz: optionalText(row["tz"]) ?? "UTC",
+      hours: weeklyHoursOf(row["hours"], "hours"),
+    };
+  });
+}
 
-      return [
-        {
-          // SAFETY: WEEKDAYS holds exactly the values of the weekday union.
-          weekday: weekday as WeeklyHours["weekday"],
-          start: textOf(hour["start"]),
-          end: textOf(hour["end"]),
-        },
-      ];
+/** A `get_calendar_default_hours` result, or `null` without one. */
+export function defaultWorkingHoursOf(
+  value: unknown,
+): DefaultWorkingHours | null {
+  if (value === null || value === undefined) {
+    return null;
+  }
+
+  const [row] = recordsOf([value], "get_calendar_default_hours");
+
+  return {
+    tz: optionalText(row?.["tz"]) ?? "UTC",
+    hours: weeklyHoursOf(row?.["hours"] ?? [], "hours"),
+    breaks: recordsOf(row?.["breaks"] ?? [], "breaks").flatMap((item) => {
+      const [hour] = weeklyHoursOf([item], "breaks");
+      const label = optionalText(item["label"]);
+
+      return hour === undefined
+        ? []
+        : [
+            {
+              ...hour,
+              paid: item["paid"] === true,
+              ...(label === undefined ? {} : { label }),
+            },
+          ];
     }),
-  }));
+  };
+}
+
+function weeklyHoursOf(value: unknown, fn: string): WeeklyHours[] {
+  return recordsOf(value, fn).flatMap((hour) => {
+    const weekday = Number(hour["weekday"]);
+
+    if (!WEEKDAYS.has(weekday)) {
+      return [];
+    }
+
+    return [
+      {
+        // SAFETY: WEEKDAYS holds exactly the values of the weekday union.
+        weekday: weekday as WeeklyHours["weekday"],
+        start: textOf(hour["start"]),
+        end: textOf(hour["end"]),
+        ...(hour["week"] === undefined || hour["week"] === null
+          ? {}
+          : { week: Number(hour["week"]) }),
+      },
+    ];
+  });
 }
 
 const ms = (instant: Temporal.Instant): number => instant.epochMilliseconds;

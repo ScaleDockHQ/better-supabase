@@ -1451,6 +1451,7 @@ export const PRESET_CATALOG: PresetCatalog = {
       "integrates": [
         "ai-chat",
         "ai-files",
+        "drive",
         "queue",
         "subjects",
         "teams"
@@ -1491,7 +1492,8 @@ export const PRESET_CATALOG: PresetCatalog = {
               "subjectType": "subject_type",
               "subjectId": "subject_id",
               "createdAt": "created_at",
-              "updatedAt": "updated_at"
+              "updatedAt": "updated_at",
+              "driveNode": "drive_node_id"
             }
           }
         },
@@ -2408,7 +2410,8 @@ export const PRESET_CATALOG: PresetCatalog = {
         "reminders",
         "outbox",
         "leave",
-        "organizations"
+        "organizations",
+        "employees"
       ],
       "manifest": "calendar",
       "scopes": [
@@ -8385,6 +8388,7 @@ export const PRESET_CATALOG: PresetCatalog = {
               "type": "type_id",
               "holderType": "holder_type",
               "holderId": "holder_id",
+              "level": "level",
               "grantedOn": "granted_on",
               "expiresOn": "expires_on",
               "revokedAt": "revoked_at",
@@ -8424,6 +8428,7 @@ export const PRESET_CATALOG: PresetCatalog = {
               "type": "type_id",
               "targetType": "target_type",
               "targetValue": "target_value",
+              "minLevel": "min_level",
               "createdAt": "created_at"
             }
           }
@@ -8682,6 +8687,7 @@ export const PRESET_CATALOG: PresetCatalog = {
               "tenant": "tenant_id",
               "shift": "shift_id",
               "user": "user_id",
+              "employee": "employee_id",
               "status": "status",
               "startsAt": "starts_at",
               "endsAt": "ends_at",
@@ -8712,6 +8718,7 @@ export const PRESET_CATALOG: PresetCatalog = {
               "id": "id",
               "tenant": "tenant_id",
               "user": "user_id",
+              "employee": "employee_id",
               "onDate": "on_date",
               "fromTime": "from_time",
               "untilTime": "until_time",
@@ -24446,6 +24453,9 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "QualificationHolderType"
         },
         {
+          "name": "QualificationRecordCheck"
+        },
+        {
           "name": "QualificationRequirement"
         },
         {
@@ -24457,6 +24467,12 @@ export const PRESET_CATALOG: PresetCatalog = {
         },
         {
           "name": "QualificationsEvents"
+        },
+        {
+          "name": "QualificationShortfall"
+        },
+        {
+          "name": "QualificationShortfallStatus"
         },
         {
           "name": "QualificationsOptions"
@@ -24503,7 +24519,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "values": [
                   "member",
                   "company",
-                  "asset"
+                  "asset",
+                  "employee"
                 ],
                 "array": true
               },
@@ -24553,7 +24570,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                     "enum": [
                       "member",
                       "company",
-                      "asset"
+                      "asset",
+                      "employee"
                     ]
                   }
                 },
@@ -24602,7 +24620,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "values": [
                   "member",
                   "company",
-                  "asset"
+                  "asset",
+                  "employee"
                 ]
               },
               "holderId": {
@@ -24622,6 +24641,12 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "kind": "string",
                 "optional": true,
                 "maxLength": 10000
+              },
+              "level": {
+                "kind": "integer",
+                "optional": true,
+                "minimum": 1,
+                "maximum": 5
               },
               "fields": {
                 "kind": "json",
@@ -24644,7 +24669,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                   "enum": [
                     "member",
                     "company",
-                    "asset"
+                    "asset",
+                    "employee"
                   ]
                 },
                 "holderId": {
@@ -24663,6 +24689,11 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "evidenceNote": {
                   "type": "string",
                   "maxLength": 10000
+                },
+                "level": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 5
                 },
                 "fields": {
                   "description": "The extra columns, keyed by database name."
@@ -31558,6 +31589,10 @@ export const PRESET_CATALOG: PresetCatalog = {
               "userId": {
                 "kind": "uuid",
                 "optional": true
+              },
+              "employeeId": {
+                "kind": "uuid",
+                "optional": true
               }
             },
             "jsonSchema": {
@@ -31594,6 +31629,10 @@ export const PRESET_CATALOG: PresetCatalog = {
                   "maxLength": 10000
                 },
                 "userId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "employeeId": {
                   "type": "string",
                   "format": "uuid"
                 }
@@ -34215,6 +34254,7 @@ export const PRESET_CATALOG: PresetCatalog = {
           "purchase_order.placed",
           "purchase_order.received",
           "purchase_order.cancelled",
+          "purchase_order.closed",
           "purchase_order.line_cancelled",
           "purchase_requisition.created",
           "purchase_requisition.approved",
@@ -34524,6 +34564,7 @@ export const PRESET_CATALOG: PresetCatalog = {
           "invoice.dunning_escalated",
           "invoice.dunning_paused",
           "invoice.collection_started",
+          "invoice.reminder_sent",
           "invoice.allocated",
           "invoice.unallocated",
           "invoice.discount_applied",

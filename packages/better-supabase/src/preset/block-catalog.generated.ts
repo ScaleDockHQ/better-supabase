@@ -1206,6 +1206,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "integrates": [
         "ai-chat",
         "ai-files",
+        "drive",
         "queue",
         "subjects",
         "teams"
@@ -1803,7 +1804,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "reminders",
         "outbox",
         "leave",
-        "organizations"
+        "organizations",
+        "employees"
       ],
       "modes": [
         "managed",

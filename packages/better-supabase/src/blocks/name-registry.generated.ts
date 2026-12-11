@@ -477,7 +477,8 @@ export interface BlockNameRegistry {
       readonly "attendees": "id" | "tenant" | "event" | "email" | "name" | "user" | "role" | "response" | "subjectType" | "subjectId" | "organizer" | "optional";
       readonly "alarms": "id" | "tenant" | "event" | "user" | "method" | "offsetMinutes" | "related" | "at" | "repeat" | "repeatMinutes" | "description" | "summary" | "createdAt";
       readonly "defaultAlarms": "id" | "tenant" | "calendar" | "allDay" | "method" | "offsetMinutes" | "anchor" | "createdAt";
-      readonly "workingHours": "id" | "tenant" | "user" | "weekday" | "startsAt" | "endsAt" | "tz";
+      readonly "workingHours": "id" | "tenant" | "user" | "employee" | "weekday" | "cycleWeek" | "startsAt" | "endsAt" | "tz";
+      readonly "defaultHours": "id" | "tenant" | "kind" | "weekday" | "cycleWeek" | "startsAt" | "endsAt" | "paid" | "label" | "tz";
       readonly "grants": "id" | "tenant" | "calendar" | "user" | "role" | "createdAt";
       readonly "rules": "id" | "tenant" | "event" | "rrule" | "freq" | "interval" | "count" | "until" | "byDay" | "byMonthDay" | "byMonth" | "bySetPos";
       readonly "recurrenceDates": "id" | "tenant" | "event" | "kind" | "at";
@@ -1379,7 +1380,7 @@ export interface BlockNameRegistry {
       readonly "dunningLevels": "id" | "tenant" | "level" | "daysAfterDue" | "templateKey" | "textKey" | "fee" | "final" | "createdAt" | "updatedAt";
       readonly "dunningRuns": "id" | "tenant" | "asOf" | "createdBy" | "createdAt";
       readonly "dunningRunItems": "id" | "tenant" | "run" | "party" | "invoice" | "level" | "textKey" | "templateKey" | "fee" | "balance" | "dueOn" | "createdAt";
-      readonly "dunningHistory": "id" | "tenant" | "invoice" | "run" | "kind" | "level" | "textKey" | "templateKey" | "fee" | "balance" | "note" | "createdAt";
+      readonly "dunningHistory": "id" | "tenant" | "invoice" | "run" | "kind" | "level" | "textKey" | "templateKey" | "fee" | "balance" | "note" | "createdAt" | "recipient" | "subject" | "providerMessageId" | "attachments" | "metadata" | "sentBy";
       readonly "allocations": "id" | "tenant" | "reference" | "party" | "invoice" | "source" | "amount" | "discount" | "payment" | "discountPayment" | "allocatedOn" | "unallocatedAt" | "createdBy" | "createdAt";
       readonly "openItems": "tenant" | "party" | "side" | "documentType" | "document" | "currency" | "dueOn" | "issuedOn" | "gross" | "balance";
       readonly "lineSources": "id" | "tenant" | "invoice" | "position" | "source" | "sourceId" | "sourceLine" | "orderLine" | "quantity" | "createdAt";
@@ -1408,16 +1409,16 @@ export interface BlockNameRegistry {
   };
   readonly "knowledge": {
     readonly tables: {
-      readonly "documents": "id" | "tenant" | "owner" | "scope" | "scopeId" | "file" | "title" | "source" | "metadata" | "status" | "error" | "chunkCount" | "model" | "collection" | "subjectType" | "subjectId" | "createdAt" | "updatedAt";
+      readonly "documents": "id" | "tenant" | "owner" | "scope" | "scopeId" | "file" | "title" | "source" | "metadata" | "status" | "error" | "chunkCount" | "model" | "collection" | "subjectType" | "subjectId" | "createdAt" | "updatedAt" | "driveNode";
       readonly "collections": "id" | "tenant" | "name" | "description" | "visibility" | "priority" | "createdBy" | "createdAt" | "updatedAt";
       readonly "collectionGrants": "collection" | "tenant" | "user" | "team" | "createdAt";
-      readonly "chunks": "document" | "index" | "content" | "tokens" | "embedding" | "hash" | "metadata" | "tsv";
+      readonly "chunks": "id" | "document" | "index" | "content" | "tokens" | "embedding" | "hash" | "metadata" | "tsv";
     };
     readonly functions: "create_knowledge_collection" | "create_knowledge_document" | "delete_knowledge_collection" | "delete_knowledge_document" | "fail_knowledge_document" | "get_knowledge_collection" | "get_knowledge_document" | "knowledge_collection_readable" | "knowledge_search" | "list_knowledge_collection_grants" | "list_knowledge_collections" | "list_knowledge_documents" | "page_knowledge_collections" | "page_knowledge_documents" | "pending_knowledge_chunks" | "pending_knowledge_documents" | "reembed_knowledge" | "set_knowledge_collection_grant" | "set_knowledge_embeddings" | "update_knowledge_collection" | "write_knowledge_chunks";
     readonly actions: "read" | "write" | "manage";
     readonly hooks: never;
     readonly entities: {
-      readonly "knowledge_document": "id" | "tenant_id" | "owner_id" | "scope" | "scope_id" | "file_id" | "title" | "source" | "metadata" | "status" | "error" | "chunk_count" | "embedding_model" | "collection_id" | "subject_type" | "subject_id" | "created_at" | "updated_at";
+      readonly "knowledge_document": "id" | "tenant_id" | "owner_id" | "scope" | "scope_id" | "file_id" | "title" | "source" | "metadata" | "status" | "error" | "chunk_count" | "embedding_model" | "collection_id" | "subject_type" | "subject_id" | "created_at" | "updated_at" | "drive_node_id";
     };
     readonly primary: "knowledge_document";
   };
@@ -1985,16 +1986,16 @@ export interface BlockNameRegistry {
   readonly "qualifications": {
     readonly tables: {
       readonly "types": "id" | "tenant" | "key" | "name" | "description" | "holderTypes" | "validForMonths" | "evidenceRequired" | "course" | "archivedAt" | "createdAt" | "updatedAt";
-      readonly "requirements": "id" | "tenant" | "type" | "targetType" | "targetValue" | "createdAt";
-      readonly "qualifications": "id" | "tenant" | "type" | "holderType" | "holderId" | "grantedOn" | "expiresOn" | "revokedAt" | "revokeReason" | "evidenceAttachment" | "evidenceNote" | "source" | "sourceId" | "grantedBy" | "notifiedStatus" | "createdAt" | "updatedAt";
+      readonly "requirements": "id" | "tenant" | "type" | "targetType" | "targetValue" | "minLevel" | "createdAt";
+      readonly "qualifications": "id" | "tenant" | "type" | "holderType" | "holderId" | "level" | "grantedOn" | "expiresOn" | "revokedAt" | "revokeReason" | "evidenceAttachment" | "evidenceNote" | "source" | "sourceId" | "grantedBy" | "notifiedStatus" | "createdAt" | "updatedAt";
     };
     readonly functions: "archive_qualification_type" | "create_qualification_requirement" | "delete_qualification_requirement" | "get_qualification_type" | "grant_qualification" | "list_qualification_requirements" | "list_qualification_types" | "notify_expiring_qualifications" | "page_qualification_types" | "qualification_gaps" | "qualifications_of" | "qualified_holders" | "restore_qualification_type" | "revoke_qualification" | "upsert_qualification_type";
     readonly actions: "read" | "grant" | "manage";
     readonly hooks: "before_qualification_type_save" | "after_qualification_type_save" | "before_qualification_grant" | "after_qualification_grant" | "before_qualification_revoke" | "after_qualification_revoke";
     readonly entities: {
-      readonly "qualification": "id" | "tenant_id" | "type_id" | "holder_type" | "holder_id" | "granted_on" | "expires_on" | "revoked_at" | "revoke_reason" | "evidence_attachment_id" | "evidence_note" | "source" | "source_id" | "granted_by" | "notified_status" | "created_at" | "updated_at";
+      readonly "qualification": "id" | "tenant_id" | "type_id" | "holder_type" | "holder_id" | "level" | "granted_on" | "expires_on" | "revoked_at" | "revoke_reason" | "evidence_attachment_id" | "evidence_note" | "source" | "source_id" | "granted_by" | "notified_status" | "created_at" | "updated_at";
       readonly "qualification_type": "id" | "tenant_id" | "key" | "name" | "description" | "holder_types" | "valid_for_months" | "evidence_required" | "course_id" | "archived_at" | "created_at" | "updated_at";
-      readonly "qualification_requirement": "id" | "tenant_id" | "type_id" | "target_type" | "target_value" | "created_at";
+      readonly "qualification_requirement": "id" | "tenant_id" | "type_id" | "target_type" | "target_value" | "min_level" | "created_at";
     };
     readonly primary: "qualification";
   };
@@ -2333,7 +2334,7 @@ export interface BlockNameRegistry {
     readonly tables: {
       readonly "links": "id" | "tenant" | "subjectType" | "subjectId" | "tokenHash" | "role" | "version" | "expiresAt" | "revokedAt" | "maxUses" | "useCount" | "createdBy" | "leaf" | "versionId" | "createdAt" | "lastUsedAt" | "passwordHash" | "downloadAllowed";
       readonly "views": "id" | "tenant" | "subjectType" | "subjectId" | "version" | "viewerKind" | "viewer" | "firstViewedAt" | "lastViewedAt" | "viewCount";
-      readonly "state": "subjectType" | "subjectId" | "user" | "starredAt" | "lastOpenedAt";
+      readonly "state": "subjectType" | "subjectId" | "user" | "starredAt" | "lastOpenedAt" | "recordTenant";
     };
     readonly functions: "create_share_link" | "list_share_links" | "record_view" | "resolve_share_link" | "revoke_share_link" | "set_user_state";
     readonly actions: "create" | "read";
@@ -2347,9 +2348,9 @@ export interface BlockNameRegistry {
     readonly tables: {
       readonly "templates": "id" | "tenant" | "name" | "team" | "location" | "startsTime" | "endsTime" | "breakMinutes" | "headcount" | "requiredQualifications" | "weekdays" | "archivedAt" | "createdAt" | "updatedAt";
       readonly "shifts": "id" | "tenant" | "template" | "team" | "location" | "startsAt" | "endsAt" | "breakMinutes" | "headcount" | "requiredQualifications" | "status" | "note" | "publishedAt" | "canceledAt" | "createdBy" | "createdAt" | "updatedAt";
-      readonly "assignments": "id" | "tenant" | "shift" | "user" | "status" | "startsAt" | "endsAt" | "assignedBy" | "createdAt" | "updatedAt";
+      readonly "assignments": "id" | "tenant" | "shift" | "user" | "employee" | "status" | "startsAt" | "endsAt" | "assignedBy" | "createdAt" | "updatedAt";
       readonly "swaps": "id" | "tenant" | "assignment" | "fromUser" | "toUser" | "status" | "approval" | "note" | "decidedBy" | "decidedAt" | "createdAt";
-      readonly "availability": "id" | "tenant" | "user" | "onDate" | "fromTime" | "untilTime" | "kind" | "note" | "createdAt";
+      readonly "availability": "id" | "tenant" | "user" | "employee" | "onDate" | "fromTime" | "untilTime" | "kind" | "note" | "createdAt";
     };
     readonly functions: "archive_shift_template" | "assign_shift" | "cancel_shift" | "decide_shift_request" | "decide_shift_swap" | "generate_shifts" | "list_shift_availability" | "list_shift_templates" | "my_shifts" | "publish_shifts" | "request_open_shift" | "request_shift_swap" | "restore_shift_template" | "roster" | "set_shift_availability" | "shift_assignment_check" | "shift_hours" | "unassign_shift" | "upsert_shift" | "upsert_shift_template";
     readonly actions: "read" | "write" | "request" | "manage";
@@ -2357,9 +2358,9 @@ export interface BlockNameRegistry {
     readonly entities: {
       readonly "shift": "id" | "tenant_id" | "template_id" | "team_id" | "location_id" | "starts_at" | "ends_at" | "break_minutes" | "headcount" | "required_qualifications" | "status" | "note" | "published_at" | "canceled_at" | "created_by" | "created_at" | "updated_at";
       readonly "shift_template": "id" | "tenant_id" | "name" | "team_id" | "location_id" | "starts_time" | "ends_time" | "break_minutes" | "headcount" | "required_qualifications" | "weekdays" | "archived_at" | "created_at" | "updated_at";
-      readonly "shift_assignment": "id" | "tenant_id" | "shift_id" | "user_id" | "status" | "starts_at" | "ends_at" | "assigned_by" | "created_at" | "updated_at";
+      readonly "shift_assignment": "id" | "tenant_id" | "shift_id" | "user_id" | "employee_id" | "status" | "starts_at" | "ends_at" | "assigned_by" | "created_at" | "updated_at";
       readonly "shift_swap": "id" | "tenant_id" | "assignment_id" | "from_id" | "to_id" | "status" | "approval_id" | "note" | "decided_by" | "decided_at" | "created_at";
-      readonly "shift_availability": "id" | "tenant_id" | "user_id" | "on_date" | "from_time" | "until_time" | "kind" | "note" | "created_at";
+      readonly "shift_availability": "id" | "tenant_id" | "user_id" | "employee_id" | "on_date" | "from_time" | "until_time" | "kind" | "note" | "created_at";
     };
     readonly primary: "shift";
   };

@@ -3,6 +3,7 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import type { Result } from "../../src/core/result.ts";
 
+import { createQualifications } from "../../src/blocks/qualifications/index.ts";
 import { createShifts } from "../../src/blocks/shifts/index.ts";
 import { sqlTransport } from "../../src/core/block-transport.ts";
 import { BlockSession, dbUrl, reachable } from "./block-session.ts";
@@ -230,6 +231,176 @@ describe.skipIf(!live)("shifts", () => {
           "shift_swap.decided",
         ]),
       );
+    } finally {
+      await s.close();
+    }
+  });
+
+  it("plans employees without an account with owner employee", async () => {
+    const s = await BlockSession.open(pool);
+    const schema = "sh_employee_it";
+
+    try {
+      await s.install(
+        [
+          "organizations",
+          "outbox",
+          "notifications",
+          "employees",
+          "time-entries",
+          "qualifications",
+          "shifts",
+        ],
+        {
+          // Teams and approvals render before employees and point at its table,
+          // so employees stay in the stack's schema.
+          modules: {
+            "time-entries": { schema },
+            qualifications: {
+              schema,
+              options: { holderTypes: ["member", "employee"] },
+            },
+            shifts: { schema, options: { owner: "employee" } },
+          },
+        },
+      );
+
+      const owner = await s.user("owner");
+      const ada = await s.user("ada");
+      const org = await s.organization(owner, { member: ada });
+      await s.service();
+      const adaEmployee = await s.value<string>("gen_random_uuid()");
+      const crew = await s.value<string>("gen_random_uuid()");
+      await s.client.query(
+        `insert into better_supabase.employees (id, tenant_id, user_id, name) values ($1, $2, $3, 'Ada'), ($4, $2, null, 'Crew')`,
+        [adaEmployee, org, ada.id, crew],
+      );
+
+      const shifts = createShifts({ transport: sqlTransport(s.sql), schema });
+
+      const qualifications = createQualifications({
+        transport: sqlTransport(s.sql),
+        schema,
+      });
+
+      await s.as(owner);
+      await qualifications
+        .saveType({
+          organizationId: org,
+          input: {
+            key: "forklift",
+            name: "Forklift",
+            holderTypes: ["employee"],
+          },
+        })
+        .orThrow();
+
+      const day = today().add({ days: 3 });
+
+      const shift = await shifts
+        .upsert({
+          organizationId: org,
+          input: {
+            startsAt: at(day, "06:00"),
+            endsAt: at(day, "14:00"),
+            requiredQualifications: ["forklift"],
+          },
+        })
+        .orThrow();
+
+      expect(
+        await shifts.assign({ shiftId: shift.id, employeeId: crew }).then(hint),
+      ).toBe("SHIFT_ASSIGNMENT_UNQUALIFIED");
+
+      await qualifications
+        .grant({
+          organizationId: org,
+          input: {
+            typeKey: "forklift",
+            holderType: "employee",
+            holderId: crew,
+          },
+        })
+        .orThrow();
+
+      const crewShift = await shifts
+        .assign({ shiftId: shift.id, employeeId: crew })
+        .orThrow();
+
+      expect(crewShift).toMatchObject({ status: "assigned", employeeId: crew });
+      expect(crewShift.userId).toBeUndefined();
+
+      const late = await shifts
+        .upsert({
+          organizationId: org,
+          input: { startsAt: at(day, "14:00"), endsAt: at(day, "22:00") },
+        })
+        .orThrow();
+
+      expect(
+        await shifts.assign({ shiftId: late.id, userId: ada.id }).orThrow(),
+      ).toMatchObject({ employeeId: adaEmployee, userId: ada.id });
+
+      expect(
+        await shifts
+          .setAvailability({
+            organizationId: org,
+            input: {
+              onDate: day.add({ days: 1 }),
+              kind: "unavailable",
+              employeeId: crew,
+            },
+          })
+          .orThrow(),
+      ).toMatchObject({ employeeId: crew, kind: "unavailable" });
+
+      const hours = await shifts
+        .hours({ organizationId: org, weekStart: day })
+        .orThrow();
+
+      expect(hours.find((row) => row.employeeId === crew)).toMatchObject({
+        shifts: 1,
+        plannedHours: 8,
+      });
+
+      await shifts
+        .publish({ organizationId: org, from: day, until: day })
+        .orThrow();
+      await s.as(ada);
+
+      const mine = await shifts.myShifts().orThrow();
+
+      expect(mine.map((row) => row.id)).toEqual([late.id]);
+      expect(
+        await shifts
+          .setAvailability({
+            organizationId: org,
+            input: { onDate: day, kind: "unavailable", employeeId: crew },
+          })
+          .then(hint),
+      ).toBe("SHIFT_FORBIDDEN");
+      expect(
+        await shifts
+          .setAvailability({
+            organizationId: org,
+            input: { onDate: day.add({ days: 2 }), kind: "preferred" },
+          })
+          .orThrow(),
+      ).toMatchObject({ employeeId: adaEmployee, userId: ada.id });
+
+      const swap = await shifts
+        .requestSwap({
+          assignmentId: mine[0]?.assignment.id ?? "",
+          toEmployeeId: crew,
+        })
+        .orThrow();
+
+      expect(swap).toMatchObject({
+        fromEmployeeId: adaEmployee,
+        toEmployeeId: crew,
+        fromUserId: ada.id,
+      });
+      expect(swap.toUserId).toBeUndefined();
     } finally {
       await s.close();
     }

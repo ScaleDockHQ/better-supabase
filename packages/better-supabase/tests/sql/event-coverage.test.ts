@@ -37,6 +37,8 @@ const NOT_LITERAL = [
   "access-requests: access_request.emergency_reviewed",
   "catalog: product_variant.archived",
   "catalog: product_variant.restored",
+  // Recorded only with blocks.inventory.options.closedStatus.
+  "inventory: purchase_order.closed",
   "drive: drive.download_blocked_changed",
   "drive: drive.created",
   "drive: drive.renamed",
@@ -65,6 +67,8 @@ const NOT_LITERAL = [
   "tasks: task.unblocked",
   "invoices: invoice.archived",
   "invoices: invoice.restored",
+  // Recorded only with blocks.invoices.options.dunningEvidence.
+  "invoices: invoice.reminder_sent",
   "passes: pass.credit_used",
   "passes: pass.credit_refunded",
   "expenses: expense_report.rejected",

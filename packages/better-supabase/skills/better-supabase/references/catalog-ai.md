@@ -52,7 +52,7 @@ Documents and chunks for retrieval with an embedding and a tsvector each, scoped
 - Client: `knowledgeBlock` from `better-supabase/blocks/knowledge`
 - Modes: `managed`
 - Requires: `memberships`, `permissions`, `vector-search`
-- Works with: `ai-chat`, `ai-files`, `queue`, `subjects`, `teams`
+- Works with: `ai-chat`, `ai-files`, `drive`, `queue`, `subjects`, `teams`
 - Entities: `knowledge_document`
 - Tables: `knowledge_documents`
 - Permission keys: `knowledge.read`, `knowledge.write`, `knowledge.manage`

@@ -19,7 +19,10 @@ import type { CalendarAlarm, CalendarDefaultAlarm } from "./alarms.ts";
 import type {
   CalendarEventKind,
   CalendarTransparency,
+  DefaultBreak,
+  DefaultWorkingHours,
   FreeBusy,
+  WeeklyHours,
   WorkingHours,
   WorkingHoursInput,
 } from "./availability.ts";
@@ -67,6 +70,7 @@ import { alarmOf, defaultAlarmOf, reminderOf } from "./alarms.ts";
 import {
   CALENDAR_EVENT_KINDS,
   CALENDAR_TRANSPARENCIES,
+  defaultWorkingHoursOf,
   freeBusyOf,
   workingHoursOf,
 } from "./availability.ts";
@@ -403,7 +407,24 @@ export interface Calendar<F extends object = Record<never, never>> {
   workingHours(input: {
     organizationId: string;
     userIds?: readonly string[] | undefined;
+    /** With `workingHours.owner: "employee"`. */
+    employeeIds?: readonly string[] | undefined;
   }): AsyncResult<WorkingHours[]>;
+  /**
+   * Replaces the organization's default week (`workingHours.defaults`), which
+   * free/busy uses for people without hours of their own. Unpaid breaks come
+   * off it. Needs calendar manage. Returns how many stretches.
+   */
+  setDefaultWorkingHours(input: {
+    organizationId: string;
+    tz: string;
+    hours: readonly WeeklyHours[];
+    breaks?: readonly DefaultBreak[] | undefined;
+  }): AsyncResult<number>;
+  /** The organization's default week, or `null` without one. */
+  defaultWorkingHours(
+    organizationId: string,
+  ): AsyncResult<DefaultWorkingHours | null>;
   /**
    * When each member is busy in the range (at most 62 days, 100 members):
    * events on calendars they own, invitations they haven't declined,
@@ -1095,17 +1116,40 @@ export function createCalendar<
           user_id: input.userId ?? null,
           tz: input.tz,
           hours: input.hours.map((hour) => ({ ...hour })),
+          ...(input.employeeId === undefined
+            ? {}
+            : { employee_id: input.employeeId }),
         },
         (value) => Number(value ?? 0),
       ),
-    workingHours: ({ organizationId, userIds }) =>
+    workingHours: ({ organizationId, userIds, employeeIds }) =>
       call(
         "list_calendar_working_hours",
         {
           tenant: organizationId,
           user_ids: userIds === undefined ? null : [...userIds],
+          ...(employeeIds === undefined
+            ? {}
+            : { employee_ids: [...employeeIds] }),
         },
         workingHoursOf,
+      ),
+    setDefaultWorkingHours: ({ organizationId, tz, hours, breaks }) =>
+      call(
+        "set_calendar_default_hours",
+        {
+          tenant: organizationId,
+          tz,
+          hours: hours.map((hour) => ({ ...hour })),
+          breaks: (breaks ?? []).map((item) => ({ ...item })),
+        },
+        (value) => Number(value ?? 0),
+      ),
+    defaultWorkingHours: (organizationId) =>
+      call(
+        "get_calendar_default_hours",
+        { tenant: organizationId },
+        defaultWorkingHoursOf,
       ),
     freeBusy: ({ organizationId, userIds, range }) =>
       call(

@@ -1195,20 +1195,21 @@ export const contentEntryInput: z.ZodType<{ type: string; locale?: string; slug:
   translationOf: z.guid().exactOptional(),
 }).meta({ title: "ContentEntryInput" });
 
-export const qualificationInput: z.ZodType<{ typeKey: string; holderType: "member" | "company" | "asset"; holderId: string; grantedOn?: Temporal.PlainDate; evidenceAttachmentId?: string; evidenceNote?: string; fields?: Json }> = z.object({
+export const qualificationInput: z.ZodType<{ typeKey: string; holderType: "member" | "company" | "asset" | "employee"; holderId: string; grantedOn?: Temporal.PlainDate; evidenceAttachmentId?: string; evidenceNote?: string; level?: number; fields?: Json }> = z.object({
   typeKey: z.string().min(1).max(64),
-  holderType: z.enum(["member", "company", "asset"]),
+  holderType: z.enum(["member", "company", "asset", "employee"]),
   holderId: z.string().min(1).max(200),
   grantedOn: z.custom<Temporal.PlainDate>(isPlainDate).exactOptional(),
   evidenceAttachmentId: z.guid().exactOptional(),
   evidenceNote: z.string().max(10000).exactOptional(),
+  level: z.int().min(1).max(5).exactOptional(),
   fields: z.json().meta({ description: "The extra columns, keyed by database name." }).exactOptional(),
 }).meta({ title: "QualificationGrantInput" });
 
-export const qualificationTypeInput: z.ZodType<{ key: string; name: string; holderTypes: ("member" | "company" | "asset")[]; validForMonths?: number; evidenceRequired?: boolean; courseId?: string; description?: string; typeId?: string }> = z.object({
+export const qualificationTypeInput: z.ZodType<{ key: string; name: string; holderTypes: ("member" | "company" | "asset" | "employee")[]; validForMonths?: number; evidenceRequired?: boolean; courseId?: string; description?: string; typeId?: string }> = z.object({
   key: z.string().min(1).max(64),
   name: z.string().min(1).max(200),
-  holderTypes: z.array(z.enum(["member", "company", "asset"])),
+  holderTypes: z.array(z.enum(["member", "company", "asset", "employee"])),
   validForMonths: z.int().min(1).max(240).exactOptional(),
   evidenceRequired: z.boolean().exactOptional(),
   courseId: z.guid().exactOptional(),
@@ -1601,13 +1602,14 @@ export const shiftTemplateInput: z.ZodType<{ name: string; startsTime: string; e
   templateId: z.guid().exactOptional(),
 }).meta({ title: "ShiftTemplateInput" });
 
-export const shiftAvailabilityInput: z.ZodType<{ onDate: Temporal.PlainDate; kind: "available" | "unavailable" | "preferred"; fromTime?: string; untilTime?: string; note?: string; userId?: string }> = z.object({
+export const shiftAvailabilityInput: z.ZodType<{ onDate: Temporal.PlainDate; kind: "available" | "unavailable" | "preferred"; fromTime?: string; untilTime?: string; note?: string; userId?: string; employeeId?: string }> = z.object({
   onDate: z.custom<Temporal.PlainDate>(isPlainDate),
   kind: z.enum(["available", "unavailable", "preferred"]),
   fromTime: z.string().min(5).max(8).meta({ description: "A time of day, HH:MM." }).exactOptional(),
   untilTime: z.string().min(5).max(8).meta({ description: "A time of day, HH:MM." }).exactOptional(),
   note: z.string().max(10000).exactOptional(),
   userId: z.guid().exactOptional(),
+  employeeId: z.guid().exactOptional(),
 }).meta({ title: "ShiftAvailabilityInput" });
 
 export const consentPurposeInput: z.ZodType<{ key: string; title: string; version?: string; description?: string; legalBasis?: "consent" | "contract" | "legal_obligation" | "vital_interest" | "public_task" | "legitimate_interest"; requiresSignature?: boolean; validMonths?: number; system?: boolean }> = z.object({

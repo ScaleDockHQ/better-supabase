@@ -236,6 +236,7 @@ const NAMES: BlockSqlNames = {
     "correctionEvents",
     "templates",
     "requireParty",
+    "dunningEvidence",
   ],
   tables: {
     invoices: {

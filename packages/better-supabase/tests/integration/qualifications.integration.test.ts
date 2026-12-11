@@ -193,4 +193,248 @@ describe.skipIf(!live)("qualifications", () => {
       await s.close();
     }
   });
+
+  it("checks employees without an account against a record's levelled requirements", async () => {
+    const s = await BlockSession.open(pool);
+    const schema = "q_employee_it";
+
+    try {
+      await s.rows(
+        `create table public.bsb_q_jobs (
+           id uuid primary key default gen_random_uuid(),
+           organization_id uuid not null,
+           name text not null
+         )`,
+      );
+      await s.rows("grant select on public.bsb_q_jobs to authenticated");
+      await s.install(
+        ["organizations", "outbox", "employees", "subjects", "qualifications"],
+        {
+          subjects: {
+            job: { table: "public.bsb_q_jobs", idType: "uuid", title: "name" },
+          },
+          modules: {
+            employees: { schema },
+            qualifications: {
+              schema,
+              options: {
+                holderTypes: ["member", "employee"],
+                levels: true,
+                records: true,
+              },
+            },
+          },
+        },
+      );
+
+      const owner = await s.user("owner");
+      const ada = await s.user("ada");
+      const org = await s.organization(owner, { member: ada });
+      await s.service();
+      const adaEmployee = await s.value<string>("gen_random_uuid()");
+      const crew = await s.value<string>("gen_random_uuid()");
+      const novice = await s.value<string>("gen_random_uuid()");
+      await s.client.query(
+        `insert into ${schema}.employees (id, tenant_id, user_id, name, job_title) values ($1, $2, $3, 'Ada', 'Welder'), ($4, $2, null, 'Crew', 'Welder'), ($5, $2, null, 'Novice', 'Welder')`,
+        [adaEmployee, org, ada.id, crew, novice],
+      );
+
+      const [created] = await s.rows<{ id: string }>(
+        "insert into public.bsb_q_jobs (organization_id, name) values ($1, 'Weld the frame') returning id",
+        [org],
+      );
+
+      const job = created?.id ?? "";
+
+      const qualifications = createQualifications({
+        transport: sqlTransport(s.sql),
+        schema,
+      });
+
+      await s.as(owner);
+
+      const welding = await qualifications
+        .saveType({
+          organizationId: org,
+          input: {
+            key: "welding",
+            name: "Welding",
+            holderTypes: ["employee"],
+            validForMonths: 24,
+          },
+        })
+        .orThrow();
+
+      expect(
+        await qualifications
+          .requireForRecord({
+            typeId: welding.id,
+            subjectType: "job",
+            subjectId: crypto.randomUUID(),
+          })
+          .then(hint),
+      ).toBe("QUALIFICATION_REQUIREMENT_INVALID");
+
+      const requirement = await qualifications
+        .requireForRecord({
+          typeId: welding.id,
+          subjectType: "job",
+          subjectId: job,
+          minLevel: 3,
+        })
+        .orThrow();
+
+      expect(requirement).toMatchObject({
+        targetType: "record",
+        targetValue: `job:${job}`,
+        minLevel: 3,
+      });
+
+      await qualifications
+        .addRequirement({
+          typeId: welding.id,
+          targetType: "job_title",
+          targetValue: "welder",
+        })
+        .orThrow();
+
+      const crewHolding = await qualifications
+        .grant({
+          organizationId: org,
+          input: {
+            typeKey: "welding",
+            holderType: "employee",
+            holderId: crew,
+            level: 4,
+          },
+        })
+        .orThrow();
+
+      expect(crewHolding).toMatchObject({ holderId: crew, level: 4 });
+
+      await qualifications
+        .grant({
+          organizationId: org,
+          input: {
+            typeKey: "welding",
+            holderType: "employee",
+            holderId: novice,
+            level: 1,
+          },
+        })
+        .orThrow();
+
+      expect(
+        await qualifications
+          .grant({
+            organizationId: org,
+            input: {
+              typeKey: "welding",
+              holderType: "employee",
+              holderId: crypto.randomUUID(),
+            },
+          })
+          .then(hint),
+      ).toBe("QUALIFICATION_HOLDER_INVALID");
+      expect(
+        await qualifications
+          .grant({
+            organizationId: org,
+            input: {
+              typeKey: "welding",
+              holderType: "employee",
+              holderId: novice,
+              level: 9,
+            },
+          })
+          .then(hint),
+      ).toBe("QUALIFICATION_INVALID");
+
+      const checked = await qualifications
+        .checkRecord({
+          organizationId: org,
+          subjectType: "job",
+          subjectId: job,
+          holderType: "employee",
+          holderIds: [crew, novice, adaEmployee],
+        })
+        .orThrow();
+
+      expect(checked).toEqual([
+        { holderId: crew, qualified: true, missing: [] },
+        {
+          holderId: novice,
+          qualified: false,
+          missing: [
+            expect.objectContaining({
+              typeKey: "welding",
+              status: "below_level",
+              requiredLevel: 3,
+              level: 1,
+            }),
+          ],
+        },
+        {
+          holderId: adaEmployee,
+          qualified: false,
+          missing: [expect.objectContaining({ status: "missing" })],
+        },
+      ]);
+
+      // Two years on, the crew's holding has expired.
+      expect(
+        (
+          await qualifications
+            .checkRecord({
+              organizationId: org,
+              subjectType: "job",
+              subjectId: job,
+              holderType: "employee",
+              holderIds: [crew],
+              on: today().add({ years: 3 }),
+            })
+            .orThrow()
+        )[0]?.missing,
+      ).toEqual([expect.objectContaining({ status: "expired" })]);
+
+      // The job title requirement reaches employees without an account.
+      expect(
+        await qualifications
+          .gaps({ organizationId: org, holderType: "employee" })
+          .orThrow(),
+      ).toEqual([
+        expect.objectContaining({
+          holderId: adaEmployee,
+          holderTitle: "Ada",
+          status: "missing",
+        }),
+      ]);
+
+      // Ada reads her own holdings and gaps through her employee row.
+      await qualifications
+        .grant({
+          organizationId: org,
+          input: {
+            typeKey: "welding",
+            holderType: "employee",
+            holderId: adaEmployee,
+            level: 3,
+          },
+        })
+        .orThrow();
+      await s.asRole(ada);
+      expect(
+        await qualifications
+          .of({ holderType: "employee", holderId: adaEmployee })
+          .orThrow(),
+      ).toEqual([expect.objectContaining({ level: 3 })]);
+      expect(
+        await qualifications
+          .of({ holderType: "employee", holderId: crew })
+          .orThrow(),
+      ).toEqual([]);
+    } finally {
+      await s.close();
+    }
+  });
 });
