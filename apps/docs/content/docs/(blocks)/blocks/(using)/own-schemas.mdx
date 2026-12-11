@@ -244,6 +244,11 @@ may be your own enum or domain.
   - `better_supabase.calendar_grants`, once mapped: `id`, `tenant_id`, `calendar_id`, `user_id`, `role`; typed: `role`
   - `better_supabase.calendar_event_rules`, once mapped: `event_id`; typed: `freq`, `by_day`, `by_month_day`, `by_month`, `by_set_pos`
   - `better_supabase.calendar_event_dates`, once mapped: `id`, `event_id`, `kind`, `starts_at`; typed: `kind`
+- `campaigns`
+  - `better_supabase.campaigns`: `id`, `tenant_id`, `key`, `name`, `channel`, `status`, `segment_id`, `subject_type`, `subject_line`, `body_text`, `body_html`, `template_id`, `consent_purpose`, `throttle_per_minute`, `scheduled_at`, `launched_at`, `completed_at`, `recipient_count`, `created_by`, `created_at`, `updated_at`
+  - `better_supabase.campaign_recipients`: `id`, `campaign_id`, `tenant_id`, `subject_type`, `subject_id`, `address`, `variables`, `status`, `reason`, `provider`, `provider_message_id`, `error`, `claimed_at`, `sent_at`, `opened_at`, `clicked_at`, `replied_at`, `created_at`, `updated_at`
+  - `better_supabase.campaign_suppressions`: `id`, `tenant_id`, `channel`, `address`, `reason`, `source`, `campaign_id`, `detail`, `created_by`, `created_at`
+  - `better_supabase.campaign_conversions`: `id`, `campaign_id`, `recipient_id`, `tenant_id`, `subject_type`, `subject_id`, `reference`, `value`, `currency`, `occurred_at`, `detail`
 - `care-plans`
   - `better_supabase.care_plans`: `id`, `tenant_id`, `subject_type`, `subject_id`, `title`, `status`, `version`, `starts_on`, `review_on`, `owner_id`, `signature_id`, `agreed_at`, `published_at`, `published_by`, `archived_at`, `review_notified_for`, `created_at`, `updated_at`
   - `better_supabase.care_plan_problems`: `id`, `tenant_id`, `plan_id`, `code_system`, `code`, `title`, `description`, `status`, `rank`, `created_at`, `updated_at`
@@ -865,6 +870,9 @@ may be your own enum or domain.
 - `teams`
   - `better_supabase.teams`: `id`, `tenant_id`, `name`, `slug`, `description`, `status`, `created_by`, `created_at`, `updated_at`
   - `better_supabase.team_members`: `team_id`, `user_id`, `tenant_id`, `created_at`
+- `telephony`
+  - `better_supabase.calls`: `id`, `tenant_id`, `direction`, `status`, `from_number`, `to_number`, `number_id`, `subject_type`, `subject_id`, `user_id`, `started_at`, `answered_at`, `ended_at`, `duration_seconds`, `recording_path`, `recording_consent`, `transcript`, `summary`, `provider`, `provider_call_id`, `created_at`, `updated_at`
+  - `better_supabase.phone_numbers`: `id`, `tenant_id`, `e164`, `label`, `provider`, `provider_ref`, `forward_to`, `recording_mode`, `status`, `created_at`, `updated_at`
 - `templates`
   - `better_supabase.templates`: `id`, `tenant_id`, `type`, `name`, `language`, `created_at`, `updated_at`; typed: `scope`
   - `better_supabase.template_versions`: `id`, `template_id`, `version`, `body`, `hash`, `published_at`, `created_at`

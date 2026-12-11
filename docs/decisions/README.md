@@ -730,6 +730,8 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1355](1355-dispatch-bookings-follow-work-orders-and-post-once.md)                   | Dispatch bookings drive the work order's status and a done work order posts once, with a journal for billable time                                                                         |
 | [1356](1356-rank-route-stops-by-sla-time-left.md)                                    | Route stops can be ranked by the time left on their SLA through a wrapper around any route optimizer                                                                                       |
 | [1357](1357-blocks-follow-the-scaledock-standards-by-default.md)                     | Blocks follow the ScaleDock standards by default; data conventions are ratcheted over the rendered SQL, and the remaining deviations are listed                                            |
+| [1375](1375-campaigns-send-to-a-segment.md)                                          | Campaigns send to a segment with consent and suppression checked when a recipient is claimed, not at launch                                                                                |
+| [1376](1376-telephony-keeps-numbers-and-a-call-log.md)                               | Telephony keeps phone numbers and a call log behind a provider port, with recording governed by the number and the call's consent                                                          |
 | [1377](1377-forms-grow-into-surveys.md)                                              | Forms grow into surveys with scale and matrix questions, time limits and per-question results, not a second engine                                                                         |
 
 ## Archive

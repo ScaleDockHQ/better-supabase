@@ -2263,6 +2263,7 @@
               "bookings",
               "bulk-actions",
               "calendar",
+              "campaigns",
               "care-plans",
               "cases",
               "catalog",
@@ -2406,6 +2407,7 @@
               "tasks",
               "tax",
               "teams",
+              "telephony",
               "templates",
               "tills",
               "time-entries",
@@ -2465,6 +2467,7 @@
                   "bookings",
                   "bulk-actions",
                   "calendar",
+                  "campaigns",
                   "care-plans",
                   "cases",
                   "catalog",
@@ -2608,6 +2611,7 @@
                   "tasks",
                   "tax",
                   "teams",
+                  "telephony",
                   "templates",
                   "tills",
                   "time-entries",
@@ -2717,6 +2721,9 @@
             },
             "calendar": {
               "$ref": "#/$defs/blocks/calendar"
+            },
+            "campaigns": {
+              "$ref": "#/$defs/blocks/campaigns"
             },
             "care-plans": {
               "$ref": "#/$defs/blocks/care-plans"
@@ -3146,6 +3153,9 @@
             },
             "teams": {
               "$ref": "#/$defs/blocks/teams"
+            },
+            "telephony": {
+              "$ref": "#/$defs/blocks/telephony"
             },
             "templates": {
               "$ref": "#/$defs/blocks/templates"
@@ -5936,6 +5946,19 @@
                 "type": "boolean",
                 "default": false
               }
+            }
+          }
+        }
+      },
+      "campaigns": {
+        "$ref": "#/$defs/moduleConfig",
+        "type": "object",
+        "properties": {
+          "options": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "addresses": {}
             }
           }
         }
@@ -9166,6 +9189,19 @@
                 "type": "boolean",
                 "default": false
               }
+            }
+          }
+        }
+      },
+      "telephony": {
+        "$ref": "#/$defs/moduleConfig",
+        "type": "object",
+        "properties": {
+          "options": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "parties": {}
             }
           }
         }

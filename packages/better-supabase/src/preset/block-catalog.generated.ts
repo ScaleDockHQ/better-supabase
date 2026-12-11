@@ -5715,6 +5715,75 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "subpath": "better-supabase/blocks/financing",
       "react": null,
       "docs": "/docs/blocks/financing"
+    },
+    {
+      "name": "campaigns",
+      "title": "Campaigns",
+      "category": "CRM & sales",
+      "description": "Marketing campaigns to a segment: per-channel consent checked at send time, a suppression list that holds an address back on one channel or every channel, throttled batches for your sender, bounce, complaint and one-click unsubscribe feedback, and conversions attributed to the campaign that reached the record.",
+      "requires": [
+        "memberships",
+        "permissions",
+        "subjects",
+        "segments"
+      ],
+      "integrates": [
+        "consents",
+        "outbox",
+        "audit",
+        "data-lifecycle"
+      ],
+      "modes": [
+        "managed"
+      ],
+      "events": [
+        "campaign.cancelled",
+        "campaign.created",
+        "campaign.launched",
+        "campaign.sent",
+        "campaign.updated",
+        "campaign_conversion.recorded",
+        "campaign_recipient.bounced",
+        "campaign_recipient.complained",
+        "campaign_recipient.skipped",
+        "campaign_recipient.unsubscribed",
+        "campaign_suppression.created",
+        "campaign_suppression.deleted"
+      ],
+      "subpath": "better-supabase/blocks/campaigns",
+      "react": null,
+      "docs": "/docs/blocks/campaigns"
+    },
+    {
+      "name": "telephony",
+      "title": "Telephony",
+      "category": "CRM & sales",
+      "description": "Phone numbers and a call log behind a provider port: calls from a provider's webhooks or logged by hand, linked to the contact or record whose phone matches, with recording kept only as the number's mode and the caller's consent allow.",
+      "requires": [
+        "memberships",
+        "permissions",
+        "subjects"
+      ],
+      "integrates": [
+        "outbox",
+        "audit",
+        "data-lifecycle"
+      ],
+      "modes": [
+        "managed"
+      ],
+      "events": [
+        "call.completed",
+        "call.linked",
+        "call.missed",
+        "call.started",
+        "phone_number.created",
+        "phone_number.deleted",
+        "phone_number.updated"
+      ],
+      "subpath": "better-supabase/blocks/telephony",
+      "react": null,
+      "docs": "/docs/blocks/telephony"
     }
   ],
   "presets": [

@@ -330,7 +330,9 @@ expose the module schema itself.
 | [Contacts](/docs/blocks/contacts)                                   | `better-supabase/blocks/contacts`                                                                             | `contacts`                                            |
 | [Activities](/docs/blocks/activities)                               | `better-supabase/blocks/activities`                                                                           | `activities`                                          |
 | [Mail sync](/docs/blocks/mail-sync)                                 | `better-supabase/blocks/mail-sync`                                                                            | `mail-sync`                                           |
+| [Campaigns](/docs/blocks/campaigns)                                 | `better-supabase/blocks/campaigns`                                                                            | `campaigns`                                           |
 | [Segments](/docs/blocks/segments)                                   | `better-supabase/blocks/segments`                                                                             | `segments`                                            |
+| [Telephony](/docs/blocks/telephony)                                 | `better-supabase/blocks/telephony`                                                                            | `telephony`                                           |
 | [Assignment](/docs/blocks/assignment)                               | `better-supabase/blocks/assignment`                                                                           | `assignment`                                          |
 | [Enrichment](/docs/blocks/enrichment)                               | `better-supabase/blocks/enrichment`                                                                           | `enrichment`                                          |
 | [Sequences](/docs/blocks/sequences)                                 | `better-supabase/blocks/sequences`                                                                            | `sequences`                                           |
@@ -595,6 +597,8 @@ events to the [outbox](/docs/blocks/outbox) when the outbox is installed.
 | `record-shares` | `memberships`, `permissions` | `outbox`, `audit`, `subjects`, `tasks` |
 | `rentals` | `memberships`, `permissions`, `subjects`, `assets`, `ledger` | `outbox`, `audit` |
 | `financing` | `memberships`, `permissions`, `subjects`, `assets`, `ledger` | `outbox`, `audit` |
+| `campaigns` | `memberships`, `permissions`, `subjects`, `segments` | `consents`, `outbox`, `audit`, `data-lifecycle` |
+| `telephony` | `memberships`, `permissions`, `subjects` | `outbox`, `audit`, `data-lifecycle` |
 
 {/* module-matrix:end */}
 

@@ -278,6 +278,13 @@ export const MODULE_PERMISSION_SCOPES: {
   "legal-entities": { read: "tenant", manage: "tenant" },
   "document-templates": { read: "tenant", manage: "tenant" },
   segments: { read: "tenant", write: "tenant" },
+  campaigns: {
+    read: "tenant",
+    write: "tenant",
+    send: "tenant",
+    manage: "tenant",
+  },
+  telephony: { read: "tenant", write: "tenant", manage: "tenant" },
   assignment: { read: "tenant", manage: "tenant", assign: "tenant" },
   enrichment: { read: "tenant", run: "tenant" },
   forecasts: { read: "tenant", snapshot: "tenant" },

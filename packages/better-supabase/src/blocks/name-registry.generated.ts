@@ -495,6 +495,24 @@ export interface BlockNameRegistry {
     };
     readonly primary: "calendar_event";
   };
+  readonly "campaigns": {
+    readonly tables: {
+      readonly "campaigns": "id" | "tenant" | "key" | "name" | "channel" | "status" | "segment" | "subjectType" | "subjectLine" | "bodyText" | "bodyHtml" | "templateId" | "consentPurpose" | "throttle" | "scheduledAt" | "launchedAt" | "completedAt" | "recipientCount" | "createdBy" | "createdAt" | "updatedAt";
+      readonly "recipients": "id" | "campaign" | "tenant" | "subjectType" | "subjectId" | "address" | "variables" | "status" | "reason" | "provider" | "providerMessageId" | "error" | "claimedAt" | "sentAt" | "openedAt" | "clickedAt" | "repliedAt" | "createdAt" | "updatedAt";
+      readonly "suppressions": "id" | "tenant" | "channel" | "address" | "reason" | "source" | "campaign" | "detail" | "createdBy" | "createdAt";
+      readonly "conversions": "id" | "campaign" | "recipient" | "tenant" | "subjectType" | "subjectId" | "reference" | "value" | "currency" | "occurredAt" | "detail";
+    };
+    readonly functions: "add_campaign_suppression" | "campaign_settle" | "campaign_stats" | "cancel_campaign" | "claim_campaign_batch" | "get_campaign" | "is_campaign_address_suppressed" | "launch_campaign" | "list_campaign_recipients" | "list_campaign_suppressions" | "page_campaigns" | "record_campaign_conversion" | "record_campaign_delivery" | "record_campaign_feedback" | "remove_campaign_suppression" | "unsubscribe_campaign_address" | "upsert_campaign";
+    readonly actions: "read" | "write" | "send" | "manage";
+    readonly hooks: never;
+    readonly entities: {
+      readonly "campaign": "id" | "tenant_id" | "key" | "name" | "channel" | "status" | "segment_id" | "subject_type" | "subject_line" | "body_text" | "body_html" | "template_id" | "consent_purpose" | "throttle_per_minute" | "scheduled_at" | "launched_at" | "completed_at" | "recipient_count" | "created_by" | "created_at" | "updated_at";
+      readonly "campaign_recipient": "id" | "campaign_id" | "tenant_id" | "subject_type" | "subject_id" | "address" | "variables" | "status" | "reason" | "provider" | "provider_message_id" | "error" | "claimed_at" | "sent_at" | "opened_at" | "clicked_at" | "replied_at" | "created_at" | "updated_at";
+      readonly "campaign_suppression": "id" | "tenant_id" | "channel" | "address" | "reason" | "source" | "campaign_id" | "detail" | "created_by" | "created_at";
+      readonly "campaign_conversion": "id" | "campaign_id" | "recipient_id" | "tenant_id" | "subject_type" | "subject_id" | "reference" | "value" | "currency" | "occurred_at" | "detail";
+    };
+    readonly primary: "campaign";
+  };
   readonly "care-plans": {
     readonly tables: {
       readonly "plans": "id" | "tenant" | "subjectType" | "subjectId" | "title" | "status" | "version" | "startsOn" | "reviewOn" | "owner" | "signature" | "agreedAt" | "publishedVersion" | "publishedAt" | "publishedBy" | "archivedAt" | "reviewNotifiedFor" | "createdBy" | "createdAt" | "updatedAt";
@@ -1112,7 +1130,7 @@ export interface BlockNameRegistry {
       readonly "submissions": "id" | "tenant" | "form" | "version" | "subjectType" | "subjectId" | "respondent" | "answers" | "status" | "source" | "reviewedBy" | "reviewedAt" | "archivedAt" | "createdAt" | "submittedAt" | "updatedAt" | "score" | "maxScore" | "passed";
       readonly "answerKeys": "version" | "tenant" | "answers" | "createdAt";
     };
-    readonly functions: "archive_form_submission" | "create_form" | "delete_form_submission" | "form_answer_matches" | "form_answer_merge" | "form_answer_split" | "form_condition_holds" | "form_condition_schema" | "form_correct_fits" | "form_field_schema" | "form_nps" | "form_resolve" | "form_schema" | "form_score" | "form_submission_save" | "get_form" | "get_form_submission" | "get_form_version" | "list_form_submissions" | "list_forms" | "page_form_submissions" | "publish_form_version" | "purge_form_submission" | "restore_form_submission" | "review_form_submission" | "submit_form" | "update_form";
+    readonly functions: "archive_form_submission" | "create_form" | "delete_form_submission" | "form_answer_matches" | "form_answer_merge" | "form_answer_split" | "form_condition_holds" | "form_condition_schema" | "form_correct_fits" | "form_field_schema" | "form_nps" | "form_resolve" | "form_results" | "form_schema" | "form_score" | "form_submission_save" | "get_form" | "get_form_submission" | "get_form_version" | "list_form_submissions" | "list_forms" | "page_form_submissions" | "publish_form_version" | "purge_form_submission" | "restore_form_submission" | "review_form_submission" | "submit_form" | "update_form";
     readonly actions: "read" | "manage" | "submit" | "review" | "purge";
     readonly hooks: "before_form_publish" | "after_form_publish" | "before_form_submission" | "after_form_submission" | "before_public_form_submission";
     readonly entities: {
@@ -2544,6 +2562,20 @@ export interface BlockNameRegistry {
       readonly "team": "id" | "tenant_id" | "name" | "slug" | "description" | "status" | "created_by" | "created_at" | "updated_at";
     };
     readonly primary: "team";
+  };
+  readonly "telephony": {
+    readonly tables: {
+      readonly "calls": "id" | "tenant" | "direction" | "status" | "fromNumber" | "toNumber" | "number" | "subjectType" | "subjectId" | "userId" | "startedAt" | "answeredAt" | "endedAt" | "durationSeconds" | "recordingPath" | "recordingConsent" | "transcript" | "summary" | "provider" | "providerCallId" | "createdAt" | "updatedAt";
+      readonly "numbers": "id" | "tenant" | "e164" | "label" | "provider" | "providerRef" | "forwardTo" | "recordingMode" | "status" | "createdAt" | "updatedAt";
+    };
+    readonly functions: "call_upsert" | "calls_of" | "delete_phone_number" | "get_call" | "list_phone_numbers" | "log_call" | "page_calls" | "record_call" | "update_call" | "upsert_phone_number";
+    readonly actions: "read" | "write" | "manage";
+    readonly hooks: never;
+    readonly entities: {
+      readonly "call": "id" | "tenant_id" | "direction" | "status" | "from_number" | "to_number" | "number_id" | "subject_type" | "subject_id" | "user_id" | "started_at" | "answered_at" | "ended_at" | "duration_seconds" | "recording_path" | "recording_consent" | "transcript" | "summary" | "provider" | "provider_call_id" | "created_at" | "updated_at";
+      readonly "phone_number": "id" | "tenant_id" | "e164" | "label" | "provider" | "provider_ref" | "forward_to" | "recording_mode" | "status" | "created_at" | "updated_at";
+    };
+    readonly primary: "call";
   };
   readonly "templates": {
     readonly tables: {

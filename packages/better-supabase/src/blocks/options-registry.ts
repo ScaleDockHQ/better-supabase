@@ -21,6 +21,7 @@ import type { BillingSqlOptions } from "./billing/options.ts";
 import type { BookingsSqlOptions } from "./bookings/options.ts";
 import type { BulkActionsSqlOptions } from "./bulk-actions/options.ts";
 import type { CalendarSqlOptions } from "./calendar/options.ts";
+import type { CampaignsSqlOptions } from "./campaigns/options.ts";
 import type { CarePlansSqlOptions } from "./care-plans/options.ts";
 import type { CasesSqlOptions } from "./cases/options.ts";
 import type { CatalogSqlOptions } from "./catalog/options.ts";
@@ -126,6 +127,7 @@ import type { SubjectsSqlOptions } from "./subjects/options.ts";
 import type { TagsSqlOptions } from "./tags/options.ts";
 import type { TasksSqlOptions } from "./tasks/options.ts";
 import type { TeamsSqlOptions } from "./teams/options.ts";
+import type { TelephonySqlOptions } from "./telephony/options.ts";
 import type { TemplatesSqlOptions } from "./templates/options.ts";
 import type { TimeEntriesSqlOptions } from "./time-entries/options.ts";
 import type { TrashSqlOptions } from "./trash/options.ts";
@@ -164,6 +166,7 @@ import { billingSqlOptions } from "./billing/options.ts";
 import { bookingsSqlOptions } from "./bookings/options.ts";
 import { bulkActionsSqlOptions } from "./bulk-actions/options.ts";
 import { calendarSqlOptions } from "./calendar/options.ts";
+import { campaignsSqlOptions } from "./campaigns/options.ts";
 import { carePlansSqlOptions } from "./care-plans/options.ts";
 import { casesSqlOptions } from "./cases/options.ts";
 import { catalogSqlOptions } from "./catalog/options.ts";
@@ -270,6 +273,7 @@ import { subjectsSqlOptions } from "./subjects/options.ts";
 import { tagsSqlOptions } from "./tags/options.ts";
 import { tasksSqlOptions } from "./tasks/options.ts";
 import { teamsSqlOptions } from "./teams/options.ts";
+import { telephonySqlOptions } from "./telephony/options.ts";
 import { templatesSqlOptions } from "./templates/options.ts";
 import { timeEntriesSqlOptions } from "./time-entries/options.ts";
 import { trashSqlOptions } from "./trash/options.ts";
@@ -451,6 +455,8 @@ export interface BlockOptionsRegistry {
   readonly search: SearchSqlOptions;
   readonly "security-events": SecurityEventsSqlOptions;
   readonly segments: SegmentsSqlOptions;
+  readonly telephony: TelephonySqlOptions;
+  readonly campaigns: CampaignsSqlOptions;
   readonly sequences: SequencesSqlOptions;
   readonly "service-accounts": None;
   readonly sessions: SessionsSqlOptions;
@@ -649,6 +655,8 @@ export const BLOCK_OPTION_SCHEMAS: {
   search: searchSqlOptions,
   "security-events": securityEventsSqlOptions,
   segments: segmentsSqlOptions,
+  telephony: telephonySqlOptions,
+  campaigns: campaignsSqlOptions,
   sequences: sequencesSqlOptions,
   "service-accounts": NO_OPTIONS,
   sessions: sessionsSqlOptions,

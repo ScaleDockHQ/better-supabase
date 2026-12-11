@@ -39,6 +39,7 @@ import { BILLING } from "./modules/billing.ts";
 import { BOOKINGS } from "./modules/bookings.ts";
 import { BULK } from "./modules/bulk-actions.ts";
 import { CALENDAR } from "./modules/calendar.ts";
+import { CAMPAIGNS } from "./modules/campaigns.ts";
 import { CARE_PLANS } from "./modules/care-plans.ts";
 import { CASES } from "./modules/cases.ts";
 import { CATALOG } from "./modules/catalog.ts";
@@ -181,6 +182,7 @@ import { TAGS } from "./modules/tags.ts";
 import { WORK_ITEMS } from "./modules/tasks.ts";
 import { TAX } from "./modules/tax.ts";
 import { TEAMS } from "./modules/teams.ts";
+import { TELEPHONY } from "./modules/telephony.ts";
 import { TEMPLATES } from "./modules/templates.ts";
 import { TILLS } from "./modules/tills.ts";
 import { TIME_ENTRIES } from "./modules/time-entries.ts";
@@ -488,6 +490,8 @@ export const SQL_MODULES: Readonly<Record<string, BlockSql>> =
       built(RECORD_SHARES),
       built(RENTALS),
       built(FINANCING),
+      built(CAMPAIGNS),
+      built(TELEPHONY),
     ].map((module) => [module.name, module]),
   );
 
