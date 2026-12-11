@@ -14,24 +14,19 @@ import { lockModuleTable } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
 /** Where a coverage comes from. */
-export const COVERAGE_SOURCES = ["contract", "warranty"] as const;
+const COVERAGE_SOURCES = ["contract", "warranty"] as const;
 
 /** How a covered line is priced. */
-export const COVERAGE_PRICE_RULES = ["included", "discount", "rate"] as const;
+const COVERAGE_PRICE_RULES = ["included", "discount", "rate"] as const;
 
 /**
  * A coverage is revised as a new version, which must be approved to take
  * effect.
  */
-export const COVERAGE_STATUSES = [
-  "draft",
-  "approved",
-  "active",
-  "retired",
-] as const;
+const COVERAGE_STATUSES = ["draft", "approved", "active", "retired"] as const;
 
 /** The kinds of job line a coverage can cover. */
-export const COVERAGE_LINES = ["labour", "parts", "travel"] as const;
+const COVERAGE_LINES = ["labour", "parts", "travel"] as const;
 
 const list = (values: readonly string[]): string =>
   values.map((value) => sqlString(value)).join(", ");

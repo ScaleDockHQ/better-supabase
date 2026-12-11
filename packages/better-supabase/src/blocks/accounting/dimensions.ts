@@ -44,7 +44,7 @@ export function dimensionFilterOf(value: unknown): DimensionFilter {
   );
 }
 
-export const DEFAULT_SOURCES: readonly DimensionDefaultSource[] = [
+const DEFAULT_SOURCES: readonly DimensionDefaultSource[] = [
   "account",
   "party",
   "dimension_value",
@@ -53,15 +53,12 @@ export const DEFAULT_SOURCES: readonly DimensionDefaultSource[] = [
 /** What a dimension rule applies to. */
 export type DimensionRuleScope = "account" | "account_type";
 
-export const RULE_SCOPES: readonly DimensionRuleScope[] = [
-  "account",
-  "account_type",
-];
+const RULE_SCOPES: readonly DimensionRuleScope[] = ["account", "account_type"];
 
 /** How a rule treats a dimension on a line. */
 export type DimensionRuleMode = "code_mandatory" | "same_code" | "no_code";
 
-export const RULE_MODES: readonly DimensionRuleMode[] = [
+const RULE_MODES: readonly DimensionRuleMode[] = [
   "code_mandatory",
   "same_code",
   "no_code",
@@ -70,7 +67,7 @@ export const RULE_MODES: readonly DimensionRuleMode[] = [
 /** How an allocation weighs its targets. */
 export type AllocationBasis = "percentage" | "statistical";
 
-export const BASES: readonly AllocationBasis[] = ["percentage", "statistical"];
+const BASES: readonly AllocationBasis[] = ["percentage", "statistical"];
 
 export interface AccountingDimensionDefault {
   readonly id: string;

@@ -77,7 +77,7 @@ export const claimApprovals = (ctx: BlockSqlContext): boolean =>
   managed(ctx, "approvals") !== undefined && ctx.has("claims", "approval");
 
 /** Whether accepted claim lines post to the ledger block. */
-export const claimLedger = (ctx: BlockSqlContext): boolean =>
+const claimLedger = (ctx: BlockSqlContext): boolean =>
   managed(ctx, "ledger") !== undefined;
 
 /** The subject type of a claim's approval request. */
@@ -85,7 +85,7 @@ export const claimApprovalSubject = (ctx: BlockSqlContext): string =>
   ctx.naming.rename("funding_claim");
 
 /** The action of a claim's approval request. */
-export const CLAIM_APPROVAL_ACTION = "send";
+const CLAIM_APPROVAL_ACTION = "send";
 
 /** The policy a claim's approval snapshots when none covers it. */
 function claimDefaultPolicy(ctx: BlockSqlContext): string {

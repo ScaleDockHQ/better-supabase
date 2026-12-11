@@ -9,26 +9,16 @@ import { moduleOperations } from "./permissions-model.ts";
 import { projectType, taskType } from "./tasks.ts";
 
 /** What a charge rule bills. Time stays with `invoice_from_time`. */
-export const CHARGE_KINDS = ["fixed_fee", "expense", "purchase"] as const;
+const CHARGE_KINDS = ["fixed_fee", "expense", "purchase"] as const;
 
 /** What makes a rule generate a charge. */
-export const CHARGE_TRIGGERS = [
-  "completion",
-  "date",
-  "percent",
-  "source",
-] as const;
+const CHARGE_TRIGGERS = ["completion", "date", "percent", "source"] as const;
 
 /** How often a date rule repeats. */
-export const CHARGE_RECURRENCES = ["monthly", "quarterly", "yearly"] as const;
+const CHARGE_RECURRENCES = ["monthly", "quarterly", "yearly"] as const;
 
 /** Where a charge is in review. */
-export const CHARGE_STATUSES = [
-  "pending",
-  "approved",
-  "invoiced",
-  "voided",
-] as const;
+const CHARGE_STATUSES = ["pending", "approved", "invoiced", "voided"] as const;
 
 const list = (values: readonly string[]): string =>
   values.map((value) => sqlString(value)).join(", ");

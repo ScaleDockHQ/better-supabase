@@ -11,7 +11,7 @@ import { appUniqueIndex, lockModuleTable } from "./over-app.ts";
  * with `postingAccount`, or gets one from its role: `revenue` takes `sales`,
  * `cogs` takes `cogs`, and `expense` on a purchase document takes `purchase`.
  */
-export const POSTING_ACCOUNT_KINDS = [
+const POSTING_ACCOUNT_KINDS = [
   "sales",
   "sales_discount",
   "cogs",

@@ -1,5 +1,5 @@
 /** Builds 128 character CODA records from the 1-based positions of the guide. */
-export function record(fields: readonly (readonly [number, string])[]): string {
+function record(fields: readonly (readonly [number, string])[]): string {
   const chars = Array.from({ length: 128 }, () => " ");
 
   for (const [position, value] of fields) {

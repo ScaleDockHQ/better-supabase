@@ -7,27 +7,27 @@ import { accountingSql, sqlList } from "./accounting-shared.ts";
 import { appUniqueIndex, lockModuleTable } from "./over-app.ts";
 
 /** What a default dimension value comes from, in the order of its priority. */
-export const DIMENSION_DEFAULT_SOURCES = [
+const DIMENSION_DEFAULT_SOURCES = [
   "account",
   "party",
   "dimension_value",
 ] as const;
 
 /** What a rule applies to: one account or every account of a type. */
-export const DIMENSION_RULE_SCOPES = ["account", "account_type"] as const;
+const DIMENSION_RULE_SCOPES = ["account", "account_type"] as const;
 
 /** `code_mandatory`, `same_code` (one value) or `no_code` (none). */
-export const DIMENSION_RULE_MODES = [
+const DIMENSION_RULE_MODES = [
   "code_mandatory",
   "same_code",
   "no_code",
 ] as const;
 
 /** How an allocation weighs its targets. */
-export const ALLOCATION_BASES = ["percentage", "statistical"] as const;
+const ALLOCATION_BASES = ["percentage", "statistical"] as const;
 
 /** The entry source types a post never applies defaults or rules to. */
-export const DIMENSION_EXEMPT_SOURCES = [
+const DIMENSION_EXEMPT_SOURCES = [
   "fx_revaluation",
   "fiscal_year",
   "opening_balance",

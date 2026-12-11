@@ -34,16 +34,6 @@ export interface PolicyTestKit {
   readonly notify: boolean;
 }
 
-/** The finding kinds `approvals_policy_test` reports. */
-export const POLICY_FINDING_KINDS = [
-  "no_eligible_approver",
-  "approver_not_member",
-  "approver_lacks_permission",
-  "limit_inversion",
-  "delegation_cycle",
-  "expired_delegation",
-] as const;
-
 /**
  * `approval_step_users`: the users a step's approvers object names in a tenant,
  * as a set: listed users, members with the role, team members, holders of the

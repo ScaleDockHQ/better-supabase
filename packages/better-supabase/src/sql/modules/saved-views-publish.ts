@@ -4,7 +4,7 @@ import { sqlIdent } from "../../core/template.ts";
 import { fail, userGrant } from "../shared.ts";
 
 /** The value types a published column can declare. */
-export const PUBLISHED_COLUMN_TYPES = [
+const PUBLISHED_COLUMN_TYPES = [
   "text",
   "number",
   "boolean",
@@ -14,25 +14,25 @@ export const PUBLISHED_COLUMN_TYPES = [
 ] as const;
 
 /** The channels a published view is read through. */
-export const PUBLISHED_CHANNELS = ["api", "csv", "odata", "mcp"] as const;
+const PUBLISHED_CHANNELS = ["api", "csv", "odata", "mcp"] as const;
 
 /** Rows one call of a published view returns unless the publisher sets a cap. */
-export const PUBLISHED_ROW_CAP_DEFAULT = 1000;
+const PUBLISHED_ROW_CAP_DEFAULT = 1000;
 
 /** The most rows a publisher can allow one call. */
-export const PUBLISHED_ROW_CAP_MAX = 10_000;
+const PUBLISHED_ROW_CAP_MAX = 10_000;
 
 /** A tool name: lower snake case, 1 to 63 characters, starting with a letter. */
-export const PUBLISHED_TOOL_NAME_PATTERN = "^[a-z][a-z0-9_]{0,62}$";
+const PUBLISHED_TOOL_NAME_PATTERN = "^[a-z][a-z0-9_]{0,62}$";
 
 /** A published column name: a key of the list's row, 1 to 63 characters. */
-export const PUBLISHED_COLUMN_NAME_PATTERN = "^[A-Za-z_][A-Za-z0-9_.]{0,62}$";
+const PUBLISHED_COLUMN_NAME_PATTERN = "^[A-Za-z_][A-Za-z0-9_.]{0,62}$";
 
 const textList = (values: readonly string[]): string =>
   values.map((value) => `'${value}'`).join(", ");
 
 /** The logical columns the publish feature adds to the views table. */
-export const PUBLISH_COLUMN_KEYS = [
+const PUBLISH_COLUMN_KEYS = [
   "published",
   "toolName",
   "publishedVersion",

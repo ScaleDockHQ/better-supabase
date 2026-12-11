@@ -133,7 +133,7 @@ const defined = <T extends object>(values: T): Defined<T> =>
     Object.entries(values).filter(([, value]) => value !== undefined),
   ) as Defined<T>;
 
-export function bookingOf(value: unknown, fn: string): WorkOrderBooking {
+function bookingOf(value: unknown, fn: string): WorkOrderBooking {
   const row = recordOf(value, fn);
 
   return {
@@ -159,7 +159,7 @@ export function bookingOf(value: unknown, fn: string): WorkOrderBooking {
   };
 }
 
-export function journalOf(value: unknown, fn: string): BookingJournalEntry {
+function journalOf(value: unknown, fn: string): BookingJournalEntry {
   const row = recordOf(value, fn);
 
   return {
@@ -201,7 +201,7 @@ function lineOf(value: unknown, fn: string): PostingLine {
   };
 }
 
-export function postingOf(value: unknown, fn: string): WorkOrderPosting {
+function postingOf(value: unknown, fn: string): WorkOrderPosting {
   const row = recordOf(value, fn);
 
   return {
