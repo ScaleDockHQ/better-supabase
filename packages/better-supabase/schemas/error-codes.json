@@ -1794,6 +1794,10 @@
     "message": "an item needs data.table and a data.row object"
   },
   {
+    "code": "DATA_RETENTION_FORBIDDEN",
+    "message": "Only the service role applies record retention"
+  },
+  {
     "code": "DEADLINE_APPROVAL_REQUIRED",
     "message": "a rule set version is approved through an approval request"
   },

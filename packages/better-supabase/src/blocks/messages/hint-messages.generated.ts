@@ -615,6 +615,7 @@ export const BLOCK_HINT_MESSAGES: Readonly<Record<BlockHint, string>> = {
   "DATA_RESTORE_ROW_INVALID": "An item needs data.table and a data.row object.",
   "DATA_RESTORE_TABLE": "Data restore table.",
   "DATA_RESTORE_UNKNOWN": "Data restore unknown.",
+  "DATA_RETENTION_FORBIDDEN": "Only the service role applies record retention.",
   "DEADLINE_FORBIDDEN": "Only the service role may save rule set versions.",
   "DEADLINE_INVALID": "N is a whole number from 0 to 3650.",
   "DEADLINE_NOT_FOUND": "No such deadline.",
