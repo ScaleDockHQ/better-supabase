@@ -166,7 +166,7 @@ await assets.assign({
   conditionOut: "New, in its case",
 });
 await assets.acknowledge(drill.id);
-await assets.release(drill.id, { conditionIn: "Chuck worn" });
+await assets.release({ assetId: drill.id, conditionIn: "Chuck worn" });
 ```
 
 Assignments over your own table take these as the optional columns

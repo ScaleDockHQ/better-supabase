@@ -463,7 +463,7 @@ describe("createAssets", () => {
       })
       .orThrow();
     const acknowledged = await assets.acknowledge("a1").orThrow();
-    await assets.release("a1", { conditionIn: "Scratched" }).orThrow();
+    await assets.release({ assetId: "a1", conditionIn: "Scratched" }).orThrow();
     const history = await assets.ownershipHistory({ assetId: "a1" }).orThrow();
 
     const owned = await assets

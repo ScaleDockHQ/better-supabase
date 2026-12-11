@@ -411,8 +411,7 @@ export interface Assets {
   ): AsyncResult<Asset>;
   /** Ends the assignment; `conditionIn` records the condition it came back in. */
   release(
-    assetId: string,
-    options?: { readonly conditionIn?: string },
+    input: string | { readonly assetId: string; readonly conditionIn?: string },
   ): AsyncResult<Asset>;
   /**
    * The holder confirms they received the asset. The member who holds it, or a
@@ -957,12 +956,18 @@ export function createAssets(options: AssetsOptions): Assets {
         },
         (value) => assetOf(value, "assign_asset"),
       ),
-    release: (assetId, release = {}) =>
-      call(
+    release: (input) => {
+      const release = typeof input === "string" ? { assetId: input } : input;
+
+      return call(
         "release_asset",
-        { asset_id: assetId, ...optional("condition_in", release.conditionIn) },
+        {
+          asset_id: release.assetId,
+          ...optional("condition_in", release.conditionIn),
+        },
         (value) => assetOf(value, "release_asset"),
-      ),
+      );
+    },
     acknowledge: (assetId) =>
       call("acknowledge_asset_assignment", { asset_id: assetId }, (value) =>
         assignmentOf(value, "acknowledge_asset_assignment"),
