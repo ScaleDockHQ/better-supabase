@@ -11,19 +11,16 @@ export const QUALIFICATION_RESERVED = [
 ] as const;
 
 /** The holders a qualification type may name by default. */
-export const HOLDER_TYPES = ["member", "company", "asset"] as const;
+const HOLDER_TYPES = ["member", "company", "asset"] as const;
 
 /**
  * Every holder type `holderTypes` accepts: the defaults and `employee`, a row
  * of the employees block's table, for people without an account.
  */
-export const ALL_HOLDER_TYPES: readonly string[] = [
-  ...HOLDER_TYPES,
-  "employee",
-];
+const ALL_HOLDER_TYPES: readonly string[] = [...HOLDER_TYPES, "employee"];
 
 /** What a requirement targets, and the holder type each one applies to. */
-export const TARGET_TYPES = {
+const TARGET_TYPES = {
   role: "member",
   team: "member",
   job_title: "member",

@@ -142,12 +142,17 @@ async function loadShift(
     requiredQualifications: shift.requiredQualifications,
     people: shift.assignments
       .filter((assignment) => assignment.status !== "released")
-      .map((assignment) => ({
-        id: assignment.id,
-        userId: assignment.userId,
-        name: names.get(assignment.userId) ?? assignment.userId,
-        status: assignment.status,
-      })),
+      .map((assignment) => {
+        // The example keeps the default owner, so every assignment names a user.
+        const userId = assignment.userId ?? assignment.employeeId ?? "";
+
+        return {
+          id: assignment.id,
+          userId,
+          name: names.get(userId) ?? userId,
+          status: assignment.status,
+        };
+      }),
   };
 }
 

@@ -42,7 +42,7 @@ export interface UserState {
 }
 
 /** `blocks.share-links.options.stateSubjectType`, checked. */
-export function stateSubjectType(links: BlockSqlContext): string | undefined {
+function stateSubjectType(links: BlockSqlContext): string | undefined {
   const raw = links.option("stateSubjectType");
 
   if (raw === undefined || !links.hasTable("state")) {
