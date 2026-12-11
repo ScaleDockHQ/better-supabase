@@ -303,6 +303,7 @@ export const MODULE_PERMISSION_SCOPES: {
     post: "tenant",
     close: "tenant",
     manage: "tenant",
+    consolidate: "tenant",
   },
   consents: { read: "tenant", record: "tenant", manage: "tenant" },
   observations: { read: "tenant", record: "tenant", manage: "tenant" },

@@ -3,9 +3,9 @@
     "security-definer-functions": 41
   },
   "accounting": {
-    "security-definer-functions": 318,
-    "row-triggers": 78,
-    "fractional-number-column": 6
+    "security-definer-functions": 402,
+    "row-triggers": 90,
+    "fractional-number-column": 8
   },
   "acknowledgements": {
     "security-definer-functions": 66

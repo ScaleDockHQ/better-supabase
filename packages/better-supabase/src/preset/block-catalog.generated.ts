@@ -4320,6 +4320,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "accounting_budget.updated",
         "accounting_entry.posted",
         "accounting_entry.reversed",
+        "accounting_interentity.posted",
         "accounting_period.closed",
         "accounting_period.locked",
         "accounting_period.reopened",

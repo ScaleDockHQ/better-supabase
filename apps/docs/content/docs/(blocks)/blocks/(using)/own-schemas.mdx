@@ -80,6 +80,13 @@ may be your own enum or domain.
   - `better_supabase.accounting_allocation_rules`: `id`, `tenant_id`, `name`, `source_account_id`, `source_dimensions`, `dimension_id`, `basis`, `active`, `created_at`, `updated_at`
   - `better_supabase.accounting_allocation_targets`: `id`, `tenant_id`, `rule_id`, `value_id`, `weight`
   - `better_supabase.accounting_allocation_runs`: `id`, `tenant_id`, `rule_id`, `period_id`, `entry_id`, `amount`, `created_by`, `created_at`
+  - `better_supabase.accounting_consolidation_settings`: `tenant_id`, `presentation_currency`, `translation_account_id`, `rate_types`, `created_at`, `updated_at`
+  - `better_supabase.accounting_entities`: `id`, `tenant_id`, `code`, `name`, `currency`, `legal_entity_id`, `created_at`
+  - `better_supabase.accounting_interentity_accounts`: `id`, `tenant_id`, `entity_code`, `counterparty_code`, `due_from_account_id`, `due_to_account_id`, `updated_at`
+  - `better_supabase.accounting_interentity_links`: `id`, `tenant_id`, `from_entity`, `to_entity`, `from_entry_id`, `to_entry_id`, `amount`, `currency`, `created_by`, `created_at`
+  - `better_supabase.accounting_consolidation_rates`: `tenant_id`, `base`, `quote`, `as_of`, `rate_type`, `rate`, `created_at`
+  - `better_supabase.accounting_consolidation_groups`: `id`, `tenant_id`, `code`, `name`, `created_at`
+  - `better_supabase.accounting_consolidation_members`: `tenant_id`, `group_id`, `entity_code`
   - `better_supabase.accounting_fx_rates`: `tenant_id`, `base`, `quote`, `on_date`, `rate`, `created_at`
   - `better_supabase.accounting_opening_balances`: `id`, `tenant_id`, `fiscal_year`, `account_id`, `party_id`, `amount`, `source`, `created_at`, `updated_at`
   - `better_supabase.accounting_budgets`: `id`, `tenant_id`, `name`, `fiscal_year`, `status`, `created_by`, `created_at`, `updated_at`

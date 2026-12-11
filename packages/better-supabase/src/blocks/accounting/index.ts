@@ -109,6 +109,20 @@ export type {
 } from "./dimensions.ts";
 
 export type {
+  AccountingConsolidation,
+  AccountingConsolidationSettings,
+  AccountingEntity,
+  ConsolidationGroup,
+  ConsolidationLine,
+  ConsolidationRate,
+  ConsolidationRateType,
+  ConsolidationReport,
+  InterentityAccounts,
+  InterentityInput,
+  InterentityLink,
+} from "./consolidation.ts";
+
+export type {
   AccountingPostingSetup,
   PostingAccountKind,
   PostingGap,
@@ -143,6 +157,7 @@ export { accountingEvents } from "./events.ts";
 export type {
   AccountingEntryPostedEventData,
   AccountingBudgetEventData,
+  AccountingInterentityPostedEventData,
   AccountingEntryReversedEventData,
   AccountingEvents,
   AccountingPeriodEventData,

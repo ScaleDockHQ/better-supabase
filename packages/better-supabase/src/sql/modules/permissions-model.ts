@@ -624,6 +624,7 @@ export const OPERATIONS = {
   "accounting.post": "accounting.post",
   "accounting.close": "accounting.close",
   "accounting.manage": "accounting.manage",
+  "accounting.consolidate": "accounting.consolidate",
   "consents.read": "consents.read",
   "consents.record": "consents.record",
   "consents.manage": "consents.manage",

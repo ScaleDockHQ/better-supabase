@@ -8809,6 +8809,14 @@ export const PRESET_CATALOG: PresetCatalog = {
           "accounting_budget": {
             "table": "budgets",
             "singular": "accounting_budget"
+          },
+          "accounting_entity": {
+            "table": "entities",
+            "singular": "accounting_entity"
+          },
+          "accounting_interentity": {
+            "table": "interentityLinks",
+            "singular": "accounting_interentity"
           }
         },
         "tables": {
@@ -8914,6 +8922,33 @@ export const PRESET_CATALOG: PresetCatalog = {
               "createdAt": "created_at",
               "updatedAt": "updated_at"
             }
+          },
+          "entities": {
+            "name": "accounting_entities",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "code": "code",
+              "name": "name",
+              "currency": "currency",
+              "legalEntity": "legal_entity_id",
+              "createdAt": "created_at"
+            }
+          },
+          "interentityLinks": {
+            "name": "accounting_interentity_links",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "fromEntity": "from_entity",
+              "toEntity": "to_entity",
+              "fromEntry": "from_entry_id",
+              "toEntry": "to_entry_id",
+              "amount": "amount",
+              "currency": "currency",
+              "createdBy": "created_by",
+              "createdAt": "created_at"
+            }
           }
         },
         "keys": {
@@ -8921,7 +8956,8 @@ export const PRESET_CATALOG: PresetCatalog = {
           "write": "accounting.write",
           "post": "accounting.post",
           "close": "accounting.close",
-          "manage": "accounting.manage"
+          "manage": "accounting.manage",
+          "consolidate": "accounting.consolidate"
         }
       }
     },
@@ -14300,7 +14336,8 @@ export const PRESET_CATALOG: PresetCatalog = {
           "accounting_period.unlocked",
           "fiscal_year.closed",
           "accounting_budget.created",
-          "accounting_budget.updated"
+          "accounting_budget.updated",
+          "accounting_interentity.posted"
         ]
       },
       "schedules": [
