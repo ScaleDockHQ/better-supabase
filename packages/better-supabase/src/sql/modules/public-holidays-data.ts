@@ -39,7 +39,7 @@ const rule = (
  * drops a national day (Scotland's summer bank holiday, for one) the calendar's
  * dates are edited by hand.
  */
-export const REGION_HOLIDAYS: Readonly<
+const REGION_HOLIDAYS: Readonly<
   Record<string, Readonly<Record<string, readonly HolidayRule[]>>>
 > = {
   DE: {
@@ -89,15 +89,6 @@ const rows = (rules: readonly HolidayRule[]): HolidayRow[] =>
 
       return [`${on.year}-${two(on.month)}-${two(on.day)}`, each.name];
     }),
-  );
-
-/** The time zone of a country's built-in holiday set. */
-export const COUNTRY_ZONES: Readonly<Record<string, string>> =
-  Object.fromEntries(
-    Object.entries(HOLIDAYS).map(([locale, set]) => [
-      COUNTRIES[locale] ?? locale,
-      set.tz,
-    ]),
   );
 
 /**

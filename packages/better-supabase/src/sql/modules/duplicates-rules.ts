@@ -1,7 +1,6 @@
 import type { Subject } from "../subjects.ts";
 
 import { isRecord } from "../../core/guards.ts";
-import { sqlIdent } from "../../core/template.ts";
 import { quotedTable } from "../shared.ts";
 
 /** How a match key is normalized before two records are compared. */
@@ -176,7 +175,3 @@ export function duplicateRule(
     drop: drop ?? "delete",
   };
 }
-
-/** `s."column"`, for the subject alias the id helpers use. */
-export const subjectColumn = (column: string): string =>
-  `s.${sqlIdent(column)}`;

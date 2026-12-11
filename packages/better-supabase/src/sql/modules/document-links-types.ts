@@ -75,9 +75,6 @@ const BUILTINS: Readonly<Record<string, Builtin>> = {
   quote: { block: "quotes", table: "quotes" },
 };
 
-/** The record types a built-in preset can fill in without a `table`. */
-export const BUILTIN_LINK_TYPES: readonly string[] = Object.keys(BUILTINS);
-
 function columnName(where: string, value: unknown): string {
   if (typeof value !== "string" || !COLUMN.test(value)) {
     throw new TypeError(`${where} must be a column name`);

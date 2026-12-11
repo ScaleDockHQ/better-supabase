@@ -37,7 +37,7 @@ export function optional<K extends string, V>(
   };
 }
 
-export function optionalInstant(
+function optionalInstant(
   value: unknown,
   field: string,
 ): Temporal.Instant | undefined {
@@ -46,7 +46,7 @@ export function optionalInstant(
     : requiredInstant(value, field);
 }
 
-export function metadataOf(value: unknown): Readonly<Record<string, unknown>> {
+function metadataOf(value: unknown): Readonly<Record<string, unknown>> {
   return isRecord(value) ? value : {};
 }
 

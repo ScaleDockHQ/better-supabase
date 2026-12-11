@@ -111,17 +111,13 @@ export const CONSOLIDATION_TABLES: NonNullable<BlockSqlNames["tables"]> = {
 };
 
 /** The rate types a consolidation rate is stored under. */
-export const CONSOLIDATION_RATE_TYPES = [
-  "average",
-  "closing",
-  "historical",
-] as const;
+const CONSOLIDATION_RATE_TYPES = ["average", "closing", "historical"] as const;
 
 /**
  * The rate type each account type translates at unless the settings say
  * otherwise.
  */
-export const DEFAULT_RATE_TYPES = {
+const DEFAULT_RATE_TYPES = {
   asset: "closing",
   liability: "closing",
   equity: "historical",

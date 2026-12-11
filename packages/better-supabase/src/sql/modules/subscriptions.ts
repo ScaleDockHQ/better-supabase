@@ -99,14 +99,6 @@ const EVENTS: BlockSqlEvents<SubscriptionsEvents> = {
   "subscription_plan.updated": { subject: "subscription-plans", payload: PLAN },
 };
 
-/** The statuses of a subscription. */
-export const SUBSCRIPTION_STATUSES = [
-  "draft",
-  "active",
-  "paused",
-  "closed",
-] as const;
-
 const NAMES: BlockSqlNames = {
   entities: {
     subscription: {
