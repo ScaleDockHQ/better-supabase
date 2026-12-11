@@ -104,6 +104,10 @@ const VARIANTS: readonly Variant[] = [
   },
 ];
 
+const TENANT_RENAMED: Variant = VARIANTS.find(
+  (each) => each.name === "tenant column renamed",
+)!;
+
 /** Modules that refuse a renamed column on a table they create or keep in Vault. */
 const KEEPS_TENANT: ReadonlySet<string> = new Set([
   "credentials",
@@ -180,13 +184,19 @@ function render(variant: Variant, module: string): string {
 
 export function registerGoldenSnapshots(names: readonly string[]): void {
   describe("SQL module output", () => {
-    it.each(names)("%s renders the golden SQL", async (module) => {
-      const out = VARIANTS.filter((variant) => variant.applies(module))
-        .map((variant) => render(variant, module))
-        .join("\n");
+    // A module renders once per variant: up to 15 s in the unit time budget,
+    // and past the 20 s default on a loaded CI shard (tasks in run 48764787332).
+    it.each(names)(
+      "%s renders the golden SQL",
+      { timeout: 60_000 },
+      async (module) => {
+        const out = VARIANTS.filter((variant) => variant.applies(module))
+          .map((variant) => render(variant, module))
+          .join("\n");
 
-      await expect(out).toMatchFileSnapshot(`__golden__/${module}.sql`);
-    });
+        await expect(out).toMatchFileSnapshot(`__golden__/${module}.sql`);
+      },
+    );
 
     // Here and not in one test over every module: that rendered each module in
     // every variant again, past 180 s with coverage on a CI runner, while these
@@ -207,6 +217,33 @@ export function registerGoldenSnapshots(names: readonly string[]): void {
         });
 
         expect(unstamped).toEqual([]);
+      },
+    );
+
+    // Per module in these shards, on their cached renders: over every module
+    // in one test it took past the 20 s default on a loaded CI shard (run
+    // 48764787332).
+    it.each(names.filter((module) => TENANT_RENAMED.applies(module)))(
+      "%s names no tenant_id column once every tenant column is renamed",
+      (module) => {
+        const files = filesOf(TENANT_RENAMED, module);
+
+        const left =
+          "error" in files
+            ? [`${module}: ${String(files.error)}`]
+            : files
+                .filter((file) => file.module === module)
+                .flatMap((file) =>
+                  file.contents
+                    .split("\n")
+                    .map((line) =>
+                      line.replace(COMMENT, "").replaceAll(LITERAL, "''"),
+                    )
+                    .filter((line) => TENANT_ID.test(line))
+                    .map((line) => line.trim()),
+                );
+
+        expect(left).toEqual([]);
       },
     );
   });
@@ -260,34 +297,6 @@ export function registerGoldenChecks(): void {
           .filter((file) => blockFileState(file.contents) !== "clean")
           .map((file) => file.path),
       ).toEqual([]);
-    });
-
-    it("names no tenant_id column once every tenant column is renamed", () => {
-      const variant = VARIANTS.find(
-        (each) => each.name === "tenant column renamed",
-      );
-
-      const left = NAMES.filter((module) => variant?.applies(module)).flatMap(
-        (module) => {
-          const files = variant === undefined ? [] : filesOf(variant, module);
-
-          return "error" in files
-            ? [`${module}: ${String(files.error)}`]
-            : files
-                .filter((file) => file.module === module)
-                .flatMap((file) =>
-                  file.contents
-                    .split("\n")
-                    .map((line) =>
-                      line.replace(COMMENT, "").replaceAll(LITERAL, "''"),
-                    )
-                    .filter((line) => TENANT_ID.test(line))
-                    .map((line) => `${module}: ${line.trim()}`),
-                );
-        },
-      );
-
-      expect(left).toEqual([]);
     });
 
     it("gives every table one owning module", () => {
