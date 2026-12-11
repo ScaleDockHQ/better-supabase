@@ -1,4 +1,3 @@
-import type { InstanceOn } from "../../config/blocks.ts";
 import type {
   AnyBlocksConfig,
   AppColumnConfig,
@@ -6,6 +5,7 @@ import type {
   AppTableConfig,
   AppTableEventKind,
   AppTableEvents,
+  InstanceOn,
   JsonTypeConfig,
   ResolvedConfig,
   ResolvedExpose,

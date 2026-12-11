@@ -1,6 +1,6 @@
 import type { ResolvedConfig } from "../config/index.ts";
 
-import { withBlockSubjects } from "../config/block-subjects.ts";
+import { withBlockSubjects } from "../config/index.ts";
 import { parseBsbComment } from "../sql/bsb-tags.ts";
 import { factsOf } from "./schema-reader/index.ts";
 import { columnTagComments } from "./tag-comments.ts";

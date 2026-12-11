@@ -236,6 +236,7 @@ export type {
   OwnTablePolicies,
   EntitiesConfig,
   EntityConfig,
+  InstanceOn,
 } from "./blocks.ts";
 
 export {
@@ -246,6 +247,7 @@ export {
   blockSubjectTypes,
   registeredSubjectTypes,
   subjectsOf,
+  withBlockSubjects,
 } from "./block-subjects.ts";
 
 export type { BlockEntity } from "./block-subjects.ts";
