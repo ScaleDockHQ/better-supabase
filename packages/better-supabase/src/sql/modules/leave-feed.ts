@@ -236,6 +236,21 @@ function employeeName(ctx: BlockSqlContext, row: string): string {
 const read = (ctx: BlockSqlContext): string =>
   ctx.permission("read", moduleOperations("leave").read);
 
+export function leaveHiddenType(ctx: BlockSqlContext, type: string): string {
+  const { hideTypes, typeKey } = leaveFeedExtras(ctx);
+
+  if (hideTypes.length === 0) {
+    return "false";
+  }
+
+  const key =
+    typeKey === undefined
+      ? leaveTypeKey(ctx, type)
+      : `${type}.${sqlIdent(typeKey)}::text`;
+
+  return `coalesce(${key} = any (${sqlString(`{${hideTypes.join(",")}}`)}::text[]), false)`;
+}
+
 /**
  * The `leave_feed` share-links subject: its id is the organization's id, and a
  * member who reads everyone's leave can share it.

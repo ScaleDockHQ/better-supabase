@@ -3,7 +3,78 @@ import type { BlockSqlContext } from "../context.ts";
 import { sqlString } from "../../core/template.ts";
 import { fail, raise, SERVICE_CALLER } from "../shared.ts";
 import { manyRoles, membershipRolesTable } from "./membership-roles.ts";
+import { roleNameOf } from "./memberships.ts";
 import { checkRole, roleValue } from "./organizations-roles.ts";
+
+export interface TransferGuardDeps {
+  readonly tenant: string;
+  readonly user: string;
+  readonly m: string;
+}
+
+export function suspendedOwnerSql(
+  d: TransferGuardDeps,
+  disabledAt: string | undefined,
+): string {
+  return disabledAt === undefined
+    ? ""
+    : `
+  if exists (select 1 from ${d.m} m where m.${d.tenant} = organization and m.${d.user} = new_owner and m.${disabledAt} is not null) then
+    ${fail("ORGANIZATION_MEMBER_SUSPENDED", "The new owner is suspended")}
+  end if;`;
+}
+
+function newOwnerRoleSql(ctx: BlockSqlContext, d: TransferGuardDeps): string {
+  const roles = ctx.list("transferOwnershipRoles", []);
+
+  if (roles.length === 0) {
+    return "";
+  }
+
+  const allowed = `array[${roles.map((role) => sqlString(role)).join(", ")}]::text[]`;
+
+  const holds = manyRoles(ctx.of("memberships"))
+    ? `exists (select 1 from ${membershipRolesTable(ctx.of("memberships"))} mr where mr.${d.tenant} = organization and mr.${d.user} = new_owner and mr."role" = any (${allowed}))`
+    : `exists (select 1 from ${d.m} m where m.${d.tenant} = organization and m.${d.user} = new_owner and ${roleNameOf(ctx.of("memberships"), "m")} = any (${allowed}))`;
+
+  return `
+  if not ${holds} then
+    ${fail("ORGANIZATION_NEW_OWNER_ROLE", "The new owner must hold a role that may receive ownership")}
+  end if;`;
+}
+
+function recentSignInSql(ctx: BlockSqlContext): string {
+  const within = ctx.text("transferOwnershipWithin", "");
+
+  if (within === "") {
+    return "";
+  }
+
+  return `
+  if not (${SERVICE_CALLER}) and coalesce((
+    select to_timestamp(max((a.entry ->> 'timestamp')::double precision))
+    from jsonb_array_elements(case when jsonb_typeof(auth.jwt() -> 'amr') = 'array' then auth.jwt() -> 'amr' else '[]'::jsonb end) a(entry)
+    where jsonb_typeof(a.entry) = 'object' and jsonb_typeof(a.entry -> 'timestamp') = 'number'
+  ) < now() - ${sqlString(within)}::interval, true) then
+    ${fail("ORGANIZATION_REAUTHENTICATION_REQUIRED", "Sign in again to transfer ownership", "28000")}
+  end if;`;
+}
+
+export function transferGuardsSql(
+  ctx: BlockSqlContext,
+  d: TransferGuardDeps,
+): string {
+  return `${recentSignInSql(ctx)}${newOwnerRoleSql(ctx, d)}
+  ${beforeTransferHook(ctx)}`;
+}
+
+function beforeTransferHook(ctx: BlockSqlContext): string {
+  return ctx.hook("before_ownership_transfer", [
+    [ctx.idType, "organization"],
+    ["uuid", "new_owner"],
+    ["text", "former_role"],
+  ]);
+}
 
 /** The parts of the organizations module `transfer_ownership_for` uses. */
 export interface TransferForDeps {
@@ -95,6 +166,7 @@ begin
   if better_supabase.user_disabled(new_owner) then
     ${fail("ORGANIZATION_FORBIDDEN", "The new owner is disabled")}
   end if;${d.suspendedOwner}
+  ${beforeTransferHook(ctx)}
   select coalesce(array_agg(m.${d.user}), '{}') into v_previous from ${d.memberships} m
   where m.${d.tenant} = organization and m.${d.user} <> new_owner and ${d.isOwner("m")};
 ${demote}  ${d.change("new_owner", "owner")}

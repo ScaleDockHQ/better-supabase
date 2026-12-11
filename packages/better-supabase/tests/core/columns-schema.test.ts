@@ -1,5 +1,7 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
 
+import type { Catalog } from "../../src/blocks/catalog/catalog.ts";
+import type { FieldsOf } from "../../src/core/block-fields.ts";
 import type { StandardSchemaV1 } from "../../src/core/standard.ts";
 
 import { generatedOptions } from "../../src/blocks/block-config.ts";
@@ -162,5 +164,23 @@ describe("columnsSchema types", () => {
 
   it("rejects a value that is not an object", () => {
     expect(issues("row")).toEqual(["Expected an object"]);
+  });
+});
+
+describe("generated fields in a typed block update", () => {
+  it("accepts a not null column with a default on its own", () => {
+    const options = generatedOptions({
+      schema: "better_supabase",
+      options: {},
+      columns: { needs_review: "boolean not null default false", sku: "text" },
+    } as const);
+
+    type Update = Parameters<
+      Catalog<FieldsOf<typeof options.fields>>["updateProduct"]
+    >[0]["input"];
+
+    expectTypeOf<{ needs_review: false }>().toExtend<Update>();
+    expectTypeOf<{ sku: null }>().toExtend<Update>();
+    expectTypeOf<{ needs_review: null }>().not.toExtend<Update>();
   });
 });

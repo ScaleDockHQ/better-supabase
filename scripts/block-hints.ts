@@ -1,8 +1,9 @@
 /**
  * Builds `src/blocks/hint-codes.generated.ts`: the hint codes each block's
  * errors carry, as string literal unions. They come from the `hint = '…'` the
- * `raise` and `fail` helpers render into the block's SQL with default options,
- * and from the `hint: "…"` literals in the block's TypeScript client.
+ * `raise` and `fail` helpers render into the block's SQL with default options
+ * and with the guard options in `OPTION_GUARDS`, and from the `hint: "…"`
+ * literals in the block's TypeScript client.
  */
 import { globSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -29,6 +30,23 @@ function readLoggedFiles(names: readonly string[]) {
     return renderBlocks([...names, "subjects", "audit"], {
       subjects: READ_SUBJECT,
     });
+  } catch {
+    return [];
+  }
+}
+
+const OPTION_GUARDS = {
+  organizations: {
+    options: {
+      transferOwnershipRoles: ["admin"],
+      transferOwnershipWithin: "10 minutes",
+    },
+  },
+} as const;
+
+function optionGuardFiles(names: readonly string[]) {
+  try {
+    return renderBlocks(names, { modules: OPTION_GUARDS });
   } catch {
     return [];
   }
@@ -62,6 +80,7 @@ function renderModuleSql(module: string): string {
           renderBlocks(each, { subjects: TEAM_SUBJECT }),
         ),
         ...readLoggedFiles(names),
+        ...optionGuardFiles(names),
       ]
         .filter((file) => file.module === module)
         .map((file) => file.contents)

@@ -157,6 +157,26 @@ export interface LeaveFeedBusy {
   readonly updatedAt: Temporal.Instant;
 }
 
+/**
+ * One approved absence on the team calendar: who is away and when. `typeId`,
+ * `type` and `color` are missing for a type in `options.feed.hideTypes` and for
+ * another member's confidential type.
+ */
+export interface LeaveCalendarEntry {
+  readonly id: string;
+  readonly userId?: string;
+  readonly employeeId?: string;
+  readonly typeId?: string;
+  readonly type?: string;
+  readonly color?: string;
+  readonly startsOn: Temporal.PlainDate;
+  /** Inclusive. */
+  readonly endsOn: Temporal.PlainDate;
+  readonly partial: LeavePartial;
+  readonly startPart?: LeavePartial;
+  readonly endPart?: LeavePartial;
+}
+
 /** What a leave feed share link reads. */
 export interface LeaveFeed {
   readonly organizationId: string;
@@ -454,6 +474,17 @@ export interface Leave<F extends object = Record<never, never>> {
    * longer read everyone's leave.
    */
   feed(token: string): AsyncResult<LeaveFeed | null>;
+  /**
+   * The approved leave that overlaps `from` to `to` (at most 400 days),
+   * earliest first, for a team calendar. Needs the read permission or the key
+   * `permissions.calendar` names, and leaves out pending and rejected requests,
+   * notes, amounts and balances.
+   */
+  calendar(input: {
+    organizationId: string;
+    from: Temporal.PlainDate;
+    to: Temporal.PlainDate;
+  }): AsyncResult<readonly LeaveCalendarEntry[]>;
   /**
    * The leave requests of one owner, earliest first, at most `limit` (default
    * 100, up to 500): the requests of the employee when the subject's `type` is
@@ -934,6 +965,28 @@ export function createLeave<S extends StandardSchemaV1 | undefined = undefined>(
           })),
         };
       }),
+    calendar: ({ organizationId, from, to }) =>
+      call(
+        "leave_calendar",
+        {
+          tenant: organizationId,
+          starts: from.toString(),
+          ends: to.toString(),
+        },
+        (value) =>
+          recordsOf(value, "leave_calendar").map((entry) => ({
+            id: textOf(entry["id"]),
+            ...owners(entry),
+            ...optional("typeId", optionalText(entry["typeId"])),
+            ...optional("type", optionalText(entry["type"])),
+            ...optional("color", optionalText(entry["color"])),
+            startsOn: dateOf(entry["startsOn"]),
+            endsOn: dateOf(entry["endsOn"]),
+            partial: enumOrThrow(entry["partial"], PARTIALS, "leave partial"),
+            ...optional("startPart", optionalPart(entry["startPart"])),
+            ...optional("endPart", optionalPart(entry["endPart"])),
+          })),
+      ),
     list: ({ organizationId, ...list }) =>
       call(
         "list_leave_requests",

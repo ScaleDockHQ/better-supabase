@@ -1,6 +1,6 @@
 -- better-supabase module: organizations
 -- @bsb-block organizations@2 managed
--- @bsb-hash sha256:aead7ee57523bb49d048681ab1cc331434f8d4ae4567daa6ffd90a71d245730f
+-- @bsb-hash sha256:cddcbe9370e51a6682f82699c186eebd372965b72933667e6f3e120652ebe437
 -- create_organization(attrs) with slug rules and an after-create hook, a deferred owner check, an assignment ceiling, and member functions (role change, remove, leave, transfer ownership) on the access contract.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -493,6 +493,14 @@ begin
   if exists (select 1 from "better_supabase"."memberships" m where m."organization_id" = organization and m."user_id" = new_owner and m."disabled_at" is not null) then
     raise exception 'The new owner is suspended' using errcode = '42501', hint = 'ORGANIZATION_MEMBER_SUSPENDED';
   end if;
+  declare
+    v_hook regprocedure := to_regprocedure('"public"."before_ownership_transfer"(uuid, uuid, text)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid, $2::uuid, $3::text)', v_hook::oid::regproc)
+        using organization, new_owner, former_role;
+    end if;
+  end;
   -- One statement for both rows, so a statement-level guard on the number of
   -- owners sees the transfer as a whole.
   update "better_supabase"."memberships" m set "role" = case
@@ -554,6 +562,14 @@ begin
   if exists (select 1 from "better_supabase"."memberships" m where m."organization_id" = organization and m."user_id" = new_owner and m."disabled_at" is not null) then
     raise exception 'The new owner is suspended' using errcode = '42501', hint = 'ORGANIZATION_MEMBER_SUSPENDED';
   end if;
+  declare
+    v_hook regprocedure := to_regprocedure('"public"."before_ownership_transfer"(uuid, uuid, text)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid, $2::uuid, $3::text)', v_hook::oid::regproc)
+        using organization, new_owner, former_role;
+    end if;
+  end;
   select coalesce(array_agg(m."user_id"), '{}') into v_previous from "better_supabase"."memberships" m
   where m."organization_id" = organization and m."user_id" <> new_owner and m."role" = 'owner';
   update "better_supabase"."memberships" m set "role" = case

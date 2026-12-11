@@ -182,3 +182,95 @@ $$;`,
     );
   });
 });
+
+describe("transfer_ownership guards", { timeout: 120_000 }, () => {
+  const now = "extract(epoch from now())::bigint";
+
+  const claims = (user: string, age: string): string =>
+    `perform set_config('request.jwt.claims', jsonb_build_object('sub', '${user}', 'role', 'authenticated', 'amr', jsonb_build_array(jsonb_build_object('method', 'password', 'timestamp', ${now} - ${age})))::text, true);`;
+
+  it("refuses a new owner without an allowed role and accepts an admin", async () => {
+    await expect(
+      run(
+        { organizations: { options: { transferOwnershipRoles: ["admin"] } } },
+        `do $$
+declare
+  v_hint text;
+begin
+  ${claims(ANN, "0")}
+  ${expectHint(`perform better_supabase.transfer_ownership('${TENANT}', '${BEN}')`, "ORGANIZATION_NEW_OWNER_ROLE")}
+  update better_supabase.memberships set role = 'admin' where organization_id = '${TENANT}' and user_id = '${BEN}';
+  ${claims(ANN, "0")}
+  perform better_supabase.transfer_ownership('${TENANT}', '${BEN}');
+  if ${role(BEN)} <> 'owner' or ${role(ANN)} <> 'admin' then
+    raise exception 'Ben is %, Ann is %', ${role(BEN)}, ${role(ANN)};
+  end if;
+  set constraints all immediate;
+end;
+$$;`,
+      ),
+    ).resolves.toBeUndefined();
+  });
+
+  it("refuses a caller who signed in too long ago or without an amr timestamp", async () => {
+    await expect(
+      run(
+        {
+          organizations: { options: { transferOwnershipWithin: "10 minutes" } },
+        },
+        `do $$
+declare
+  v_hint text;
+begin
+  ${claims(ANN, "601")}
+  ${expectHint(`perform better_supabase.transfer_ownership('${TENANT}', '${BEN}')`, "ORGANIZATION_REAUTHENTICATION_REQUIRED")}
+  ${as(`{"sub":"${ANN}","role":"authenticated","amr":["pwd"]}`)}
+  ${expectHint(`perform better_supabase.transfer_ownership('${TENANT}', '${BEN}')`, "ORGANIZATION_REAUTHENTICATION_REQUIRED")}
+  ${claims(ANN, "60")}
+  perform better_supabase.transfer_ownership('${TENANT}', '${BEN}');
+  if ${role(BEN)} <> 'owner' then
+    raise exception 'Ben is %', ${role(BEN)};
+  end if;
+  set constraints all immediate;
+end;
+$$;`,
+      ),
+    ).resolves.toBeUndefined();
+  });
+
+  it("runs before_ownership_transfer, which can refuse the transfer", async () => {
+    await expect(
+      run(
+        {},
+        `create or replace function public.before_ownership_transfer(organization uuid, new_owner uuid, former_role text)
+returns void language plpgsql as $$
+begin
+  raise exception 'not today' using errcode = '42501', hint = 'APP_TRANSFER_BLOCKED';
+end;
+$$;
+do $$
+declare
+  v_hint text;
+begin
+  ${claims(ANN, "0")}
+  ${expectHint(`perform better_supabase.transfer_ownership('${TENANT}', '${BEN}')`, "APP_TRANSFER_BLOCKED")}
+  ${as('{"role":"service_role"}')}
+  ${expectHint(`perform better_supabase.transfer_ownership_for('${TENANT}', '${BEN}', 'Handover')`, "APP_TRANSFER_BLOCKED")}
+  if ${role(BEN)} <> 'member' then
+    raise exception 'Ben is %', ${role(BEN)};
+  end if;
+end;
+$$;`,
+      ),
+    ).resolves.toBeUndefined();
+  });
+
+  it("renders no guard without the options", () => {
+    const sql = renderBlocks(["organizations"], {})
+      .map((file) => file.contents)
+      .join("\n");
+
+    expect(sql).not.toContain("ORGANIZATION_NEW_OWNER_ROLE");
+    expect(sql).not.toContain("ORGANIZATION_REAUTHENTICATION_REQUIRED");
+  });
+});

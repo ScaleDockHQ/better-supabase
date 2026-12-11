@@ -1455,8 +1455,8 @@ export interface BlockNameRegistry {
       readonly "requests": "id" | "tenant" | "user" | "employee" | "type" | "startsOn" | "endsOn" | "partial" | "startPart" | "endPart" | "amount" | "note" | "approval" | "approvedAt" | "cancelledAt" | "cancelledBy" | "createdAt" | "updatedAt" | "rejectedAt" | "decidedBy" | "decisionNote";
       readonly "balances": "id" | "tenant" | "user" | "employee" | "type" | "kind" | "amount" | "effectiveOn" | "expiresOn" | "request" | "note" | "key" | "createdBy" | "createdAt";
     };
-    readonly functions: "accrue_leave" | "accrue_leave_plan" | "adjust_leave_balance" | "approve_leave_request" | "archive_leave_type" | "cancel_leave_request" | "close_leave_year" | "decide_leave_request" | "get_leave_request" | "leave_approval_decided" | "leave_available" | "leave_balances" | "leave_close_range" | "leave_is_mine" | "leave_ledger_entries" | "leave_post" | "leave_posted" | "leave_range_close_blockers" | "leave_working_days" | "list_leave_requests" | "list_leave_types" | "page_leave_requests" | "request_leave" | "restore_leave_type" | "split_leave_request" | "update_leave_request" | "upsert_leave_type";
-    readonly actions: "request" | "read" | "approve" | "manage" | "readConfidential" | "reapprove";
+    readonly functions: "accrue_leave" | "accrue_leave_plan" | "adjust_leave_balance" | "approve_leave_request" | "archive_leave_type" | "cancel_leave_request" | "close_leave_year" | "decide_leave_request" | "get_leave_request" | "leave_approval_decided" | "leave_available" | "leave_balances" | "leave_calendar" | "leave_close_range" | "leave_is_mine" | "leave_ledger_entries" | "leave_post" | "leave_posted" | "leave_range_close_blockers" | "leave_working_days" | "list_leave_requests" | "list_leave_types" | "page_leave_requests" | "request_leave" | "restore_leave_type" | "split_leave_request" | "update_leave_request" | "upsert_leave_type";
+    readonly actions: "request" | "read" | "approve" | "manage" | "readConfidential" | "reapprove" | "calendar";
     readonly hooks: "before_leave_request" | "after_leave_request";
     readonly entities: {
       readonly "leave_request": "id" | "tenant_id" | "user_id" | "employee_id" | "type_id" | "starts_on" | "ends_on" | "partial" | "start_part" | "end_part" | "amount" | "note" | "approval_id" | "approved_at" | "cancelled_at" | "cancelled_by" | "created_at" | "updated_at" | "rejected_at" | "decided_by" | "decision_note";
@@ -1806,7 +1806,7 @@ export interface BlockNameRegistry {
     };
     readonly functions: "create_member_role" | "create_organization" | "delete_member" | "delete_member_role" | "delete_organization" | "ensure_organization_owner" | "guard_membership" | "guard_membership_identity" | "guard_membership_role" | "import_organization_profile" | "leave_organization" | "list_members" | "list_my_organizations" | "mark_used" | "organization_overview" | "organization_profile_updated_at" | "organization_slug_problem" | "page_organization_members" | "resume_member" | "sole_owned_organizations" | "suspend_member" | "switch_organization" | "transfer_ownership" | "transfer_ownership_for" | "update_member_role" | "update_member_roles" | "update_organization";
     readonly actions: "update" | "delete" | "listMembers" | "removeMember" | "suspendMember" | "updateRole" | "transferOwnership" | "create" | "readPlatform" | "updatePlatform" | "deletePlatform" | "updateRolePlatform" | "removeMemberPlatform" | "transferOwnershipPlatform" | "insertMember" | "insertMemberPlatform";
-    readonly hooks: "before_organization_create" | "after_organization_create" | "before_organization_update" | "after_organization_update" | "after_member_change";
+    readonly hooks: "before_organization_create" | "after_organization_create" | "before_organization_update" | "after_organization_update" | "after_member_change" | "before_ownership_transfer";
     readonly entities: {};
     readonly primary: never;
   };

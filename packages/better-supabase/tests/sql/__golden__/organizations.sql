@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_021_organizations.sql
 -- better-supabase module: organizations
 -- @bsb-block organizations@2 managed
--- @bsb-hash sha256:dc571f9aa65adfe0269a1380f0dfeba345372f15468dff9f8378a5c67fcf15fc
+-- @bsb-hash sha256:ee9ca9a537b4ce9f27d0660c1a6d277b377b83d12b938edd6af67be1766b81fe
 -- create_organization(attrs) with slug rules and an after-create hook, a deferred owner check, an assignment ceiling, and member functions (role change, remove, leave, transfer ownership) on the access contract.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -508,6 +508,14 @@ begin
   if exists (select 1 from "better_supabase"."memberships" m where m."organization_id" = organization and m."user_id" = new_owner and m."disabled_at" is not null) then
     raise exception 'The new owner is suspended' using errcode = '42501', hint = 'ORGANIZATION_MEMBER_SUSPENDED';
   end if;
+  declare
+    v_hook regprocedure := to_regprocedure('"public"."before_ownership_transfer"(uuid, uuid, text)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid, $2::uuid, $3::text)', v_hook::oid::regproc)
+        using organization, new_owner, former_role;
+    end if;
+  end;
   -- One statement for both rows, so a statement-level guard on the number of
   -- owners sees the transfer as a whole.
   update "better_supabase"."memberships" m set "role" = case
@@ -569,6 +577,14 @@ begin
   if exists (select 1 from "better_supabase"."memberships" m where m."organization_id" = organization and m."user_id" = new_owner and m."disabled_at" is not null) then
     raise exception 'The new owner is suspended' using errcode = '42501', hint = 'ORGANIZATION_MEMBER_SUSPENDED';
   end if;
+  declare
+    v_hook regprocedure := to_regprocedure('"public"."before_ownership_transfer"(uuid, uuid, text)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid, $2::uuid, $3::text)', v_hook::oid::regproc)
+        using organization, new_owner, former_role;
+    end if;
+  end;
   select coalesce(array_agg(m."user_id"), '{}') into v_previous from "better_supabase"."memberships" m
   where m."organization_id" = organization and m."user_id" <> new_owner and m."role" = 'owner';
   update "better_supabase"."memberships" m set "role" = case
@@ -1287,7 +1303,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_021_organizations.sql
 -- better-supabase module: organizations
 -- @bsb-block organizations@2 managed
--- @bsb-hash sha256:bd913e11e5a6b2a8f53fd43d756474d14440649f8c4361d0eed3bc6f0ca4c2d8
+-- @bsb-hash sha256:bfb24e7a7a7b0b769da3ceedb6170a301e012cf2da88aa6c37bea0837d573806
 -- create_organization(attrs) with slug rules and an after-create hook, a deferred owner check, an assignment ceiling, and member functions (role change, remove, leave, transfer ownership) on the access contract.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1844,6 +1860,14 @@ begin
   if exists (select 1 from "better_supabase"."memberships" m where m."organization_id" = organization and m."user_id" = new_owner and m."disabled_at" is not null) then
     raise exception 'The new owner is suspended' using errcode = '42501', hint = 'ORGANIZATION_MEMBER_SUSPENDED';
   end if;
+  declare
+    v_hook regprocedure := to_regprocedure('"public"."before_ownership_transfer"(uuid, uuid, text)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid, $2::uuid, $3::text)', v_hook::oid::regproc)
+        using organization, new_owner, former_role;
+    end if;
+  end;
   -- One statement for both rows, so a statement-level guard on the number of
   -- owners sees the transfer as a whole.
   update "better_supabase"."memberships" m set "role" = case
@@ -1913,6 +1937,14 @@ begin
   if exists (select 1 from "better_supabase"."memberships" m where m."organization_id" = organization and m."user_id" = new_owner and m."disabled_at" is not null) then
     raise exception 'The new owner is suspended' using errcode = '42501', hint = 'ORGANIZATION_MEMBER_SUSPENDED';
   end if;
+  declare
+    v_hook regprocedure := to_regprocedure('"public"."before_ownership_transfer"(uuid, uuid, text)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid, $2::uuid, $3::text)', v_hook::oid::regproc)
+        using organization, new_owner, former_role;
+    end if;
+  end;
   select coalesce(array_agg(m."user_id"), '{}') into v_previous from "better_supabase"."memberships" m
   where m."organization_id" = organization and m."user_id" <> new_owner and m."role" = 'owner';
   update "better_supabase"."memberships" m set "role" = case
@@ -2920,7 +2952,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_021_organizations.sql
 -- better-supabase module: organizations
 -- @bsb-block organizations@2 managed
--- @bsb-hash sha256:894bdebb1bd5baf95359567598fa3b44e7518e2553f333e5143c9caa35cc1f86
+-- @bsb-hash sha256:9c5c220aacd7bb91bd95ad2ab64c3296aa897b9f98ae1e1ce715173b726c648c
 -- create_organization(attrs) with slug rules and an after-create hook, a deferred owner check, an assignment ceiling, and member functions (role change, remove, leave, transfer ownership) on the access contract.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3433,6 +3465,14 @@ begin
   if exists (select 1 from "better_supabase"."memberships" m where m."organization_id" = organization and m."user_id" = new_owner and m."disabled_at" is not null) then
     raise exception 'The new owner is suspended' using errcode = '42501', hint = 'ORGANIZATION_MEMBER_SUSPENDED';
   end if;
+  declare
+    v_hook regprocedure := to_regprocedure('"public"."before_ownership_transfer"(uuid, uuid, text)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid, $2::uuid, $3::text)', v_hook::oid::regproc)
+        using organization, new_owner, former_role;
+    end if;
+  end;
   -- One statement for both rows, so a statement-level guard on the number of
   -- owners sees the transfer as a whole.
   update "better_supabase"."memberships" m set "role" = case
@@ -3494,6 +3534,14 @@ begin
   if exists (select 1 from "better_supabase"."memberships" m where m."organization_id" = organization and m."user_id" = new_owner and m."disabled_at" is not null) then
     raise exception 'The new owner is suspended' using errcode = '42501', hint = 'ORGANIZATION_MEMBER_SUSPENDED';
   end if;
+  declare
+    v_hook regprocedure := to_regprocedure('"public"."before_ownership_transfer"(uuid, uuid, text)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid, $2::uuid, $3::text)', v_hook::oid::regproc)
+        using organization, new_owner, former_role;
+    end if;
+  end;
   select coalesce(array_agg(m."user_id"), '{}') into v_previous from "better_supabase"."memberships" m
   where m."organization_id" = organization and m."user_id" <> new_owner and m."role" = 'owner';
   update "better_supabase"."memberships" m set "role" = case
@@ -4212,7 +4260,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_021_organizations.sql
 -- better-supabase module: organizations
 -- @bsb-block organizations@2 managed
--- @bsb-hash sha256:afda55a2e6788fae4e16888c4faf5a90faea7afe1061c9bb27b444212257767b
+-- @bsb-hash sha256:8ed8411cf7f73366d0a893ca304821a05756abfdc62877c4ce293c5c00bfac29
 -- create_organization(attrs) with slug rules and an after-create hook, a deferred owner check, an assignment ceiling, and member functions (role change, remove, leave, transfer ownership) on the access contract.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4719,6 +4767,14 @@ begin
   if exists (select 1 from "better_supabase"."memberships" m where m."organization_id" = organization and m."user_id" = new_owner and m."disabled_at" is not null) then
     raise exception 'The new owner is suspended' using errcode = '42501', hint = 'ORGANIZATION_MEMBER_SUSPENDED';
   end if;
+  declare
+    v_hook regprocedure := to_regprocedure('"public"."before_ownership_transfer"(uuid, uuid, text)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid, $2::uuid, $3::text)', v_hook::oid::regproc)
+        using organization, new_owner, former_role;
+    end if;
+  end;
   -- One statement for both rows, so a statement-level guard on the number of
   -- owners sees the transfer as a whole.
   update "better_supabase"."memberships" m set "role" = case
@@ -4780,6 +4836,14 @@ begin
   if exists (select 1 from "better_supabase"."memberships" m where m."organization_id" = organization and m."user_id" = new_owner and m."disabled_at" is not null) then
     raise exception 'The new owner is suspended' using errcode = '42501', hint = 'ORGANIZATION_MEMBER_SUSPENDED';
   end if;
+  declare
+    v_hook regprocedure := to_regprocedure('"public"."before_ownership_transfer"(uuid, uuid, text)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid, $2::uuid, $3::text)', v_hook::oid::regproc)
+        using organization, new_owner, former_role;
+    end if;
+  end;
   select coalesce(array_agg(m."user_id"), '{}') into v_previous from "better_supabase"."memberships" m
   where m."organization_id" = organization and m."user_id" <> new_owner and m."role" = 'owner';
   update "better_supabase"."memberships" m set "role" = case
@@ -5707,7 +5771,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_021_organizations.sql
 -- better-supabase module: organizations
 -- @bsb-block organizations@2 managed
--- @bsb-hash sha256:3d09505628718afac7dc538434a66691a401be3d23de481aa8836852ec57fc25
+-- @bsb-hash sha256:fda544275bc9651c996e54b1914d779528d63c8b98fa00b7bd7abc7e9e0a29b2
 -- create_organization(attrs) with slug rules and an after-create hook, a deferred owner check, an assignment ceiling, and member functions (role change, remove, leave, transfer ownership) on the access contract.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6209,6 +6273,14 @@ begin
   if exists (select 1 from "better_supabase"."memberships" m where m."organization_id" = organization and m."user_id" = new_owner and m."disabled_at" is not null) then
     raise exception 'The new owner is suspended' using errcode = '42501', hint = 'ORGANIZATION_MEMBER_SUSPENDED';
   end if;
+  declare
+    v_hook regprocedure := to_regprocedure('"public"."before_ownership_transfer"(uuid, uuid, text)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid, $2::uuid, $3::text)', v_hook::oid::regproc)
+        using organization, new_owner, former_role;
+    end if;
+  end;
   -- One statement for both rows, so a statement-level guard on the number of
   -- owners sees the transfer as a whole.
   update "better_supabase"."memberships" m set "role" = case
@@ -6270,6 +6342,14 @@ begin
   if exists (select 1 from "better_supabase"."memberships" m where m."organization_id" = organization and m."user_id" = new_owner and m."disabled_at" is not null) then
     raise exception 'The new owner is suspended' using errcode = '42501', hint = 'ORGANIZATION_MEMBER_SUSPENDED';
   end if;
+  declare
+    v_hook regprocedure := to_regprocedure('"public"."before_ownership_transfer"(uuid, uuid, text)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid, $2::uuid, $3::text)', v_hook::oid::regproc)
+        using organization, new_owner, former_role;
+    end if;
+  end;
   select coalesce(array_agg(m."user_id"), '{}') into v_previous from "better_supabase"."memberships" m
   where m."organization_id" = organization and m."user_id" <> new_owner and m."role" = 'owner';
   update "better_supabase"."memberships" m set "role" = case
@@ -6979,7 +7059,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_021_organizations.sql
 -- better-supabase module: organizations
 -- @bsb-block organizations@2 managed
--- @bsb-hash sha256:2f17fc1b45a98a4b5bfe95da79b6a4afc6cd9e7221b5b279f88e95c86f96f579
+-- @bsb-hash sha256:bb98b2963c2a669b31fd14856f6c54b8f16e315b4c323f8e7814071aedc6a149
 -- create_organization(attrs) with slug rules and an after-create hook, a deferred owner check, an assignment ceiling, and member functions (role change, remove, leave, transfer ownership) on the access contract.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7486,6 +7566,14 @@ begin
   if exists (select 1 from "better_supabase"."memberships" m where m."org_id" = organization and m."user_id" = new_owner and m."disabled_at" is not null) then
     raise exception 'The new owner is suspended' using errcode = '42501', hint = 'ORGANIZATION_MEMBER_SUSPENDED';
   end if;
+  declare
+    v_hook regprocedure := to_regprocedure('"public"."before_ownership_transfer"(uuid, uuid, text)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid, $2::uuid, $3::text)', v_hook::oid::regproc)
+        using organization, new_owner, former_role;
+    end if;
+  end;
   -- One statement for both rows, so a statement-level guard on the number of
   -- owners sees the transfer as a whole.
   update "better_supabase"."memberships" m set "role" = case
@@ -7547,6 +7635,14 @@ begin
   if exists (select 1 from "better_supabase"."memberships" m where m."org_id" = organization and m."user_id" = new_owner and m."disabled_at" is not null) then
     raise exception 'The new owner is suspended' using errcode = '42501', hint = 'ORGANIZATION_MEMBER_SUSPENDED';
   end if;
+  declare
+    v_hook regprocedure := to_regprocedure('"public"."before_ownership_transfer"(uuid, uuid, text)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid, $2::uuid, $3::text)', v_hook::oid::regproc)
+        using organization, new_owner, former_role;
+    end if;
+  end;
   select coalesce(array_agg(m."user_id"), '{}') into v_previous from "better_supabase"."memberships" m
   where m."org_id" = organization and m."user_id" <> new_owner and m."role" = 'owner';
   update "better_supabase"."memberships" m set "role" = case

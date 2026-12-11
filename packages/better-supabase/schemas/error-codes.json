@@ -3812,6 +3812,10 @@
     "message": "this request is more than the available balance"
   },
   {
+    "code": "LEAVE_CALENDAR_RANGE",
+    "message": "the leave calendar needs a range of at most 400 days"
+  },
+  {
     "code": "LEAVE_EFFECTIVE_UNSUPPORTED",
     "message": "this leave balances table has no effective date column"
   },
@@ -3822,6 +3826,10 @@
   {
     "code": "LEAVE_EXPIRY_UNSUPPORTED",
     "message": "this leave balances table has no expiry column"
+  },
+  {
+    "code": "LEAVE_FORBIDDEN",
+    "message": "not allowed to read the leave calendar"
   },
   {
     "code": "LEAVE_KEY_UNSUPPORTED",
@@ -4703,6 +4711,10 @@
     "message": "The new owner is suspended"
   },
   {
+    "code": "ORGANIZATION_NEW_OWNER_ROLE",
+    "message": "The new owner must hold a role that may receive ownership"
+  },
+  {
     "code": "ORGANIZATION_NOT_MEMBER",
     "message": "Not a member"
   },
@@ -4720,6 +4732,10 @@
   {
     "code": "ORGANIZATION_REASON_REQUIRED",
     "message": "A reason is required"
+  },
+  {
+    "code": "ORGANIZATION_REAUTHENTICATION_REQUIRED",
+    "message": "Sign in again to transfer ownership"
   },
   {
     "code": "ORGANIZATION_ROLE_CEILING",

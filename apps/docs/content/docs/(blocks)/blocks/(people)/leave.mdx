@@ -318,6 +318,20 @@ blocks: [
 
 A column derived from another one works too, such as `is_confidential boolean generated always as (category = 'sick') stored`. A feed shows confidential leave only while the link's creator holds the key.
 
+### A team calendar without the details
+
+`calendar({ organizationId, from, to })` (or `leave_calendar(tenant, starts, ends)`) returns the approved leave that overlaps a range of at most 400 days: who is away (`userId`, and `employeeId` with employees), the dates and the part of the day, and the type's `typeId`, `type` and `color`. It leaves out pending, rejected and cancelled requests, notes, amounts and balances, and the type of a type in `options.feed.hideTypes` or of another member's confidential type, so sick leave shows as an absence without its type. Members with `leave.read` can call it. Name a key in `permissions.calendar` to open it to members who should see the calendar but not each request: without `leave.read` they still read only their own requests, balances and ledger, and their reports' with `options.owner: "employee"`. Without `permissions.calendar`, nothing changes. A feed still needs `leave.read`, because its entries carry amounts and fields.
+
+```ts title="better-supabase.config.ts"
+blocks: [
+  {
+    block: "leave",
+    options: { feed: { hideTypes: ["sick"] } },
+    permissions: { read: "time_off.read", calendar: "time_off.calendar" },
+  },
+],
+```
+
 ### Changes to approved leave go back to approval
 
 By default only a manager changes approved leave, and it stays approved. With `options.reapprove: true`, the requester may change their own approved leave too, and the change goes back to approval: the taken leave returns to the balance, `approvedAt` (and without the approvals block `decidedBy` and `decisionNote`) is cleared, and the request is pending again, with a new approval request when the approvals block runs. A type with `autoApprove` is approved and booked again at once. `permissions.reapprove` names a key whose holders may change anyone's leave the same way, whether or not `options.reapprove` is set. A manager's change keeps the leave approved as before.
@@ -378,6 +392,7 @@ leave: {
 | `LEAVE_REQUEST_CLOSED`    | the request is already cancelled or decided, or only approved leave is split                        |
 | `LEAVE_EMPLOYEE_INVALID`  | no employee has this id, or the caller has no employee record                                       |
 | `LEAVE_PERIOD_CLOSED`     | the periods block locked or closed the leave year the request starts in                             |
+| `LEAVE_CALENDAR_RANGE`    | the calendar range is missing, out of order or longer than 400 days                                 |
 
 ## On a record page
 
