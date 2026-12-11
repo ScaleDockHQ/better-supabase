@@ -1,6 +1,6 @@
 -- better-supabase module: forms
 -- @bsb-block forms@3 managed
--- @bsb-hash sha256:a76275c8f64eef3f07d5673a481d5337a63a77dcf410d967d295e0e5167c6f11
+-- @bsb-hash sha256:bdcdefa66be92ba23b2bd8c21845f360fdd3b6b1d240c9ba24773dbbc9017659
 -- Forms with numbered versions (steps and show or skip logic), a draft-07 JSON Schema per version that validates every submission, drafts, public links through share-links with a rate limit and a bot-check hook, handlers that turn a submission into a record, scoring against an answer key respondents can't read, and NPS rollups.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -124,6 +124,13 @@ begin
     when 'multi' then jsonb_build_object('type', 'array', 'items', jsonb_build_object('type', 'string', 'enum', v_values), 'uniqueItems', true)
       || jsonb_strip_nulls(jsonb_build_object('minItems', coalesce(field -> 'min', v_floor), 'maxItems', field -> 'max'))
     when 'nps' then '{"type": "integer", "minimum": 0, "maximum": 10}'::jsonb
+    when 'scale' then jsonb_build_object('type', 'integer', 'minimum', coalesce(field -> 'min', '1'::jsonb), 'maximum', coalesce(field -> 'max', '5'::jsonb))
+    when 'matrix' then jsonb_build_object('type', 'object', 'additionalProperties', false,
+        'properties', coalesce((select jsonb_object_agg(r.value ->> 'value', jsonb_build_object('type', 'string', 'enum', v_values))
+          from jsonb_array_elements(coalesce(field -> 'rows', '[]'::jsonb)) r(value)), '{}'::jsonb))
+      || case when field -> 'required' = 'true'::jsonb and jsonb_array_length(coalesce(field -> 'rows', '[]'::jsonb)) > 0
+        then jsonb_build_object('required', (select jsonb_agg(r.value -> 'value' order by r.ord)
+          from jsonb_array_elements(field -> 'rows') with ordinality as r(value, ord))) else '{}'::jsonb end
     else '{}'::jsonb
   end;
   return v_out || jsonb_strip_nulls(jsonb_build_object('title', field -> 'label', 'description', field -> 'help'));
@@ -215,7 +222,7 @@ declare
   v_keys text[] := '{}';
   v_scored boolean := false;
 begin
-  v_errors := extensions.jsonschema_validation_errors('{"$schema":"http://json-schema.org/draft-07/schema#","type":"object","required":["steps"],"additionalProperties":false,"properties":{"steps":{"type":"array","minItems":1,"maxItems":50,"items":{"type":"object","required":["key","fields"],"additionalProperties":false,"properties":{"key":{"type":"string","pattern":"^[a-z][a-zA-Z0-9_]{0,62}$"},"title":{"type":"string","maxLength":200},"description":{"type":"string","maxLength":2000},"showIf":{"type":"object","required":["field"],"minProperties":2,"maxProperties":2,"additionalProperties":false,"properties":{"field":{"type":"string","pattern":"^[a-z][a-zA-Z0-9_]{0,62}$"},"equals":{},"in":{"type":"array","minItems":1,"maxItems":500},"filled":{"const":true}}},"fields":{"type":"array","minItems":1,"maxItems":200,"items":{"type":"object","required":["key"],"anyOf":[{"required":["label"]},{"required":["customField"]}],"additionalProperties":false,"properties":{"key":{"type":"string","pattern":"^[a-z][a-zA-Z0-9_]{0,62}$"},"label":{"type":"string","minLength":1,"maxLength":200},"autocomplete":{"type":"string","pattern":"^(?:on|off|(?:section-[a-z0-9-]{1,64} )?(?:(?:shipping|billing) )?(?:(?:home|work|mobile|fax|pager) )?(?:name|honorific-prefix|given-name|additional-name|family-name|honorific-suffix|nickname|username|new-password|current-password|one-time-code|organization-title|organization|street-address|address-line1|address-line2|address-line3|address-level4|address-level3|address-level2|address-level1|country|country-name|postal-code|cc-name|cc-given-name|cc-additional-name|cc-family-name|cc-number|cc-exp|cc-exp-month|cc-exp-year|cc-csc|cc-type|transaction-currency|transaction-amount|language|bday|bday-day|bday-month|bday-year|sex|url|photo|tel|tel-country-code|tel-national|tel-area-code|tel-local|tel-local-prefix|tel-local-suffix|tel-extension|email|impp)(?: webauthn)?)$"},"type":{"enum":["text","textarea","email","url","number","integer","date","bool","consent","option","multi","json","nps"]},"required":{"type":"boolean"},"help":{"type":"string","maxLength":1000},"placeholder":{"type":"string","maxLength":200},"options":{"type":"array","minItems":1,"maxItems":500,"items":{"type":"object","required":["value","label"],"additionalProperties":false,"properties":{"value":{"type":"string","minLength":1,"maxLength":200},"label":{"type":"string","minLength":1,"maxLength":200}}}},"min":{"type":"number"},"max":{"type":"number"},"minLength":{"type":"integer","minimum":0},"maxLength":{"type":"integer","minimum":1},"pattern":{"type":"string","maxLength":500},"showIf":{"type":"object","required":["field"],"minProperties":2,"maxProperties":2,"additionalProperties":false,"properties":{"field":{"type":"string","pattern":"^[a-z][a-zA-Z0-9_]{0,62}$"},"equals":{},"in":{"type":"array","minItems":1,"maxItems":500},"filled":{"const":true}}},"customField":{"type":"string","pattern":"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"},"correct":{},"points":{"type":"number","minimum":0,"maximum":10000},"meta":{"type":"object","maxProperties":20}}}}}}},"scoring":{"type":"object","additionalProperties":false,"properties":{"passMark":{"type":"number","minimum":0,"maximum":100}}}}}'::json, definition::json);
+  v_errors := extensions.jsonschema_validation_errors('{"$schema":"http://json-schema.org/draft-07/schema#","type":"object","required":["steps"],"additionalProperties":false,"properties":{"steps":{"type":"array","minItems":1,"maxItems":50,"items":{"type":"object","required":["key","fields"],"additionalProperties":false,"properties":{"key":{"type":"string","pattern":"^[a-z][a-zA-Z0-9_]{0,62}$"},"title":{"type":"string","maxLength":200},"description":{"type":"string","maxLength":2000},"showIf":{"type":"object","required":["field"],"minProperties":2,"maxProperties":2,"additionalProperties":false,"properties":{"field":{"type":"string","pattern":"^[a-z][a-zA-Z0-9_]{0,62}$"},"equals":{},"in":{"type":"array","minItems":1,"maxItems":500},"filled":{"const":true}}},"fields":{"type":"array","minItems":1,"maxItems":200,"items":{"type":"object","required":["key"],"anyOf":[{"required":["label"]},{"required":["customField"]}],"additionalProperties":false,"properties":{"key":{"type":"string","pattern":"^[a-z][a-zA-Z0-9_]{0,62}$"},"label":{"type":"string","minLength":1,"maxLength":200},"autocomplete":{"type":"string","pattern":"^(?:on|off|(?:section-[a-z0-9-]{1,64} )?(?:(?:shipping|billing) )?(?:(?:home|work|mobile|fax|pager) )?(?:name|honorific-prefix|given-name|additional-name|family-name|honorific-suffix|nickname|username|new-password|current-password|one-time-code|organization-title|organization|street-address|address-line1|address-line2|address-line3|address-level4|address-level3|address-level2|address-level1|country|country-name|postal-code|cc-name|cc-given-name|cc-additional-name|cc-family-name|cc-number|cc-exp|cc-exp-month|cc-exp-year|cc-csc|cc-type|transaction-currency|transaction-amount|language|bday|bday-day|bday-month|bday-year|sex|url|photo|tel|tel-country-code|tel-national|tel-area-code|tel-local|tel-local-prefix|tel-local-suffix|tel-extension|email|impp)(?: webauthn)?)$"},"type":{"enum":["text","textarea","email","url","number","integer","date","bool","consent","option","multi","json","nps","scale","matrix"]},"required":{"type":"boolean"},"help":{"type":"string","maxLength":1000},"placeholder":{"type":"string","maxLength":200},"options":{"type":"array","minItems":1,"maxItems":500,"items":{"type":"object","required":["value","label"],"additionalProperties":false,"properties":{"value":{"type":"string","minLength":1,"maxLength":200},"label":{"type":"string","minLength":1,"maxLength":200}}}},"rows":{"type":"array","minItems":1,"maxItems":500,"items":{"type":"object","required":["value","label"],"additionalProperties":false,"properties":{"value":{"type":"string","minLength":1,"maxLength":200},"label":{"type":"string","minLength":1,"maxLength":200}}}},"min":{"type":"number"},"max":{"type":"number"},"minLength":{"type":"integer","minimum":0},"maxLength":{"type":"integer","minimum":1},"pattern":{"type":"string","maxLength":500},"showIf":{"type":"object","required":["field"],"minProperties":2,"maxProperties":2,"additionalProperties":false,"properties":{"field":{"type":"string","pattern":"^[a-z][a-zA-Z0-9_]{0,62}$"},"equals":{},"in":{"type":"array","minItems":1,"maxItems":500},"filled":{"const":true}}},"customField":{"type":"string","pattern":"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"},"correct":{},"points":{"type":"number","minimum":0,"maximum":10000},"meta":{"type":"object","maxProperties":20}}}}}}},"scoring":{"type":"object","additionalProperties":false,"properties":{"passMark":{"type":"number","minimum":0,"maximum":100}}},"timeLimit":{"type":"integer","minimum":10,"maximum":86400}}}'::json, definition::json);
   if cardinality(v_errors) > 0 then
     raise exception 'the form definition is invalid: %', array_to_string(v_errors, '; ')
       using errcode = '22023', detail = to_jsonb(v_errors)::text, hint = 'FORM_DEFINITION_INVALID';
@@ -268,6 +275,14 @@ begin
         v_problem := format('field %s needs options', v_field ->> 'key');
         exit steps;
       end if;
+      if (v_field ->> 'type') = 'matrix' and (coalesce(jsonb_array_length(v_field -> 'options'), 0) = 0 or coalesce(jsonb_array_length(v_field -> 'rows'), 0) = 0) then
+        v_problem := format('field %s needs rows and options', v_field ->> 'key');
+        exit steps;
+      end if;
+      if (v_field ->> 'type') = 'scale' and coalesce((v_field ->> 'min')::numeric, 1) >= coalesce((v_field ->> 'max')::numeric, 5) then
+        v_problem := format('field %s: min must be below max', v_field ->> 'key');
+        exit steps;
+      end if;
       if v_field ? 'pattern' then
         begin
           perform '' ~ (v_field ->> 'pattern');
@@ -282,7 +297,7 @@ begin
           v_problem := format('field %s: correct can''t be null', v_field ->> 'key');
           exit steps;
         end if;
-        if (v_field ->> 'type') in ('consent', 'json', 'nps') then
+        if (v_field ->> 'type') in ('consent', 'json', 'nps', 'matrix') then
           v_problem := format('field %s: a %s field can''t have a correct answer', v_field ->> 'key', v_field ->> 'type');
           exit steps;
         end if;
@@ -307,7 +322,8 @@ begin
       using errcode = '22023', detail = to_jsonb(v_errors)::text, hint = 'FORM_DEFINITION_INVALID';
   end if;
   return jsonb_build_object('steps', v_steps)
-    || case when definition ? 'scoring' then jsonb_build_object('scoring', definition -> 'scoring') else '{}'::jsonb end;
+    || case when definition ? 'scoring' then jsonb_build_object('scoring', definition -> 'scoring') else '{}'::jsonb end
+    || case when definition ? 'timeLimit' then jsonb_build_object('timeLimit', definition -> 'timeLimit') else '{}'::jsonb end;
 end;
 $$;
 revoke execute on function "better_supabase"."form_resolve"(uuid, jsonb) from public, anon, authenticated;
@@ -329,6 +345,10 @@ as $$
     when 'number' then jsonb_typeof(field -> 'correct') = 'number'
     when 'integer' then case when jsonb_typeof(field -> 'correct') = 'number'
       then (field ->> 'correct')::numeric = trunc((field ->> 'correct')::numeric) else false end
+    when 'scale' then case when jsonb_typeof(field -> 'correct') = 'number'
+      then (field ->> 'correct')::numeric = trunc((field ->> 'correct')::numeric)
+        and (field ->> 'correct')::numeric between coalesce((field ->> 'min')::numeric, 1) and coalesce((field ->> 'max')::numeric, 5)
+      else false end
     when 'bool' then jsonb_typeof(field -> 'correct') = 'boolean'
     when 'option' then jsonb_typeof(field -> 'correct') = 'string'
       and exists (select 1 from jsonb_array_elements(coalesce(field -> 'options', '[]'::jsonb)) o where o -> 'value' = field -> 'correct')
@@ -1187,6 +1207,7 @@ declare
   v_schema jsonb;
   v_definition jsonb;
   v_grade jsonb;
+  v_limit integer;
   v_errors text[];
   v_row "better_supabase"."form_submissions"%rowtype;
   v_link jsonb;
@@ -1218,6 +1239,10 @@ begin
     end if;
     v_grade := "better_supabase"."form_score"(v_definition, (select a."answers" from "better_supabase"."form_answer_keys" a where a."version_id" = v_form."current_version_id"), form_submission_save.answers);
   end if;
+  v_limit := (v_definition ->> 'timeLimit')::integer;
+  if v_limit is not null and form_submission_save.submission_id is null then
+    raise exception 'this form is timed: start it before submitting' using errcode = '55000', hint = 'FORM_TIME_NOT_STARTED';
+  end if;
   if form_submission_save.submission_id is not null then
     select * into v_row from "better_supabase"."form_submissions" x where x."id" = form_submission_save.submission_id for update;
     if not found or v_row."form_id" <> form_submission_save.form_id or v_row."respondent_id" is distinct from form_submission_save.respondent then
@@ -1225,6 +1250,9 @@ begin
     end if;
     if v_row."status" <> 'draft' then
       raise exception 'only a draft submission can change' using errcode = '55000', hint = 'FORM_SUBMISSION_LOCKED';
+    end if;
+    if v_limit is not null and now() > v_row."created_at" + make_interval(secs => v_limit + 5) then
+      raise exception 'the time limit of this form has passed' using errcode = '55000', hint = 'FORM_TIME_EXPIRED';
     end if;
     update "better_supabase"."form_submissions" x set
       "version_id" = v_form."current_version_id",
@@ -1315,6 +1343,8 @@ begin
     when 'lease' then exists (select 1 from "better_supabase"."leases" s where s."id" = (submit_form.subject_id)::uuid and s."tenant_id" = v_tenant) and coalesce(better_supabase.can('tenant', v_tenant, 'leases.read'), false)
     when 'rental' then exists (select 1 from "better_supabase"."rentals" s where s."id" = (submit_form.subject_id)::uuid and s."tenant_id" = v_tenant) and coalesce(better_supabase.can('tenant', v_tenant, 'rentals.read'), false)
     when 'financing_agreement' then exists (select 1 from "better_supabase"."financing_agreements" s where s."id" = (submit_form.subject_id)::uuid and s."tenant_id" = v_tenant) and coalesce(better_supabase.can('tenant', v_tenant, 'financing.read'), false)
+    when 'subscription' then exists (select 1 from "better_supabase"."subscriptions" s where s."id" = (submit_form.subject_id)::uuid and s."tenant_id" = v_tenant) and coalesce(better_supabase.can('tenant', v_tenant, 'subscriptions.read'), false)
+    when 'value_wallet' then exists (select 1 from "better_supabase"."value_wallets" s where s."id" = (submit_form.subject_id)::uuid and s."tenant_id" = v_tenant) and coalesce(better_supabase.can('tenant', v_tenant, 'stored_value.read'), false)
     when 'expense_report' then exists (select 1 from "better_supabase"."expense_reports" s where s."id" = (submit_form.subject_id)::uuid and s."tenant_id" = v_tenant) and coalesce(better_supabase.can('tenant', v_tenant, 'expenses.read'), false)
     when 'expense_line' then exists (select 1 from "better_supabase"."expense_lines" s where s."id" = (submit_form.subject_id)::uuid and s."tenant_id" = v_tenant) and coalesce(better_supabase.can('tenant', v_tenant, 'expenses.read'), false)
     when 'donation_fund' then exists (select 1 from "better_supabase"."donation_funds" s where s."id" = (submit_form.subject_id)::uuid and s."tenant_id" = v_tenant) and coalesce(better_supabase.can('tenant', v_tenant, 'donations.read'), false)
@@ -1407,7 +1437,8 @@ grant execute on function "better_supabase"."get_public_form"(text) to anon, aut
 -- right-most x-forwarded-for hop) gets options.publicLimit submissions per
 -- form when the rate-limit module is installed, and before_public_form_submission
 -- receives the bot-check token to refuse it.
-create or replace function "better_supabase"."submit_public_form"(token text, answers jsonb, bot_token text default null)
+
+create or replace function "better_supabase"."submit_public_form"(token text, answers jsonb, bot_token text default null, submission_id uuid default null)
 returns jsonb
 language plpgsql
 security definer
@@ -1460,12 +1491,72 @@ begin
         using v_form_id, submit_public_form.answers, submit_public_form.bot_token;
     end if;
   end;
-  v_result := "better_supabase"."form_submission_save"(v_form_id, submit_public_form.answers, null, null, auth.uid(), 'public', false, null);
+  v_result := "better_supabase"."form_submission_save"(v_form_id, submit_public_form.answers, null, null, auth.uid(), 'public', false, submit_public_form.submission_id);
   return jsonb_build_object('id', v_result -> 'id', 'status', v_result -> 'status', 'submittedAt', v_result -> 'submittedAt');
 end;
 $$;
-revoke all on function "better_supabase"."submit_public_form"(text, jsonb, text) from public;
-grant execute on function "better_supabase"."submit_public_form"(text, jsonb, text) to anon, authenticated, service_role;
+revoke all on function "better_supabase"."submit_public_form"(text, jsonb, text, uuid) from public;
+grant execute on function "better_supabase"."submit_public_form"(text, jsonb, text, uuid) to anon, authenticated, service_role;
+
+-- Starts a public respondent's attempt: saves an empty draft and returns its
+-- id, when it started and the form's time limit in seconds (null when the
+-- form is untimed). A timed form takes a submission only from such a draft,
+-- through submit_public_form's submission_id, within the limit. Counts
+-- against the same rate limit as a submission.
+create or replace function "better_supabase"."start_public_form"(token text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_form_id uuid;
+  v_headers jsonb;
+  v_caller text;
+  v_allowed boolean;
+  v_retry integer;
+  v_result jsonb;
+  v_definition jsonb;
+begin
+  select x."id" into v_form_id
+  from "better_supabase"."share_links" k
+  join "better_supabase"."forms" x on x."id"::text = k."subject_id" and x."tenant_id" = k."tenant_id"
+  where k."token_hash" = encode(extensions.digest(convert_to(start_public_form.token, 'utf8'), 'sha256'), 'hex')
+    and k."subject_type" = 'form'
+    and k."revoked_at" is null
+    and (k."expires_at" is null or k."expires_at" > now())
+    and (k."max_uses" is null or k."use_count" < k."max_uses")
+    and k."password_hash" is null
+    and k."role" = 'respond';
+  if v_form_id is null then
+    raise exception 'this form link isn''t valid' using errcode = 'P0002', hint = 'FORM_LINK_INVALID';
+  end if;
+  v_headers := nullif(current_setting('request.headers', true), '')::jsonb;
+  v_caller := coalesce(auth.uid()::text, 'ip:' || coalesce(nullif(trim(reverse(split_part(reverse(v_headers ->> 'x-forwarded-for'), ',', 1))), ''), 'unknown'));
+  select h.allowed, h.retry_after into v_allowed, v_retry
+    from "better_supabase"."hit_rate_limit"('forms:' || v_form_id::text, v_caller, 20, 'PT1H'::interval) h;
+  if not v_allowed then
+    raise sqlstate 'PGRST' using
+      message = json_build_object(
+        'code', 'BS429',
+        'message', 'Rate limit for this form exceeded: 20 submissions per PT1H',
+        'details', format('Retry after %s seconds.', v_retry),
+        'hint', null
+      )::text,
+      detail = json_build_object(
+        'status', 429,
+        'status_text', 'Too Many Requests',
+        'headers', json_build_object('Retry-After', v_retry::text)
+      )::text;
+  end if;
+  v_result := "better_supabase"."form_submission_save"(v_form_id, '{}'::jsonb, null, null, auth.uid(), 'public', true, null);
+  select x."definition" into v_definition from "better_supabase"."form_versions" x
+  where x."id" = (select y."current_version_id" from "better_supabase"."forms" y where y."id" = v_form_id);
+  return jsonb_build_object('id', v_result -> 'id', 'startedAt', v_result -> 'createdAt', 'timeLimit', v_definition -> 'timeLimit');
+end;
+$$;
+revoke all on function "better_supabase"."start_public_form"(text) from public;
+grant execute on function "better_supabase"."start_public_form"(text) to anon, authenticated, service_role;
 
 create or replace function "better_supabase"."get_form_submission"(submission_id uuid)
 returns jsonb
@@ -1598,6 +1689,89 @@ end;
 $$;
 revoke execute on function "better_supabase"."form_nps"(uuid, text, timestamptz, timestamptz, text) from public, anon;
 grant execute on function "better_supabase"."form_nps"(uuid, text, timestamptz, timestamptz, text) to authenticated, service_role;
+
+
+-- The survey results of the form's current version over the submitted and
+-- accepted answers between since and until: { submissions, passed,
+-- averagePercent, fields: [{ key, label, type, responses, counts?, rows?,
+-- average?, min?, max? }] }. Choice fields count each value, multi fields each
+-- chosen value, matrix fields the chosen column per row, and numeric fields add
+-- an average, a minimum and a maximum. Needs forms.review.
+create or replace function "better_supabase"."form_results"(form_id uuid, since timestamptz default null, until timestamptz default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_form "better_supabase"."forms"%rowtype;
+  v_result jsonb;
+begin
+  select * into v_form from "better_supabase"."forms" x where x."id" = form_results.form_id;
+  if not found then
+    raise exception 'form not found' using errcode = 'P0002', hint = 'FORM_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_form."tenant_id", 'forms.read'), false)) then
+    raise exception 'form not found' using errcode = 'P0002', hint = 'FORM_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_form."tenant_id", 'forms.review'), false)) then
+    raise exception 'not allowed to read this form''s results' using errcode = '42501', hint = 'FORM_FORBIDDEN';
+  end if;
+  with sub as (
+    select x."answers" as a, x."score" as score, x."max_score" as max_score, x."passed" as passed
+    from "better_supabase"."form_submissions" x
+    where x."form_id" = form_results.form_id
+      and x."status" in ('submitted', 'accepted')
+      and x."archived_at" is null
+      and (form_results.since is null or x."submitted_at" >= form_results.since)
+      and (form_results.until is null or x."submitted_at" < form_results.until)
+  ), fields as (
+    select q.field, p.step_ord, q.field_ord
+    from "better_supabase"."form_versions" x
+    cross join lateral jsonb_array_elements(x."definition" -> 'steps') with ordinality as p(step, step_ord)
+    cross join lateral jsonb_array_elements(p.step -> 'fields') with ordinality as q(field, field_ord)
+    where x."id" = v_form."current_version_id"
+  )
+  select jsonb_build_object(
+    'submissions', (select count(*) from sub),
+    'passed', (select count(*) filter (where sub.passed) from sub),
+    'averagePercent', (select round(avg(sub.score * 100.0 / nullif(sub.max_score, 0)), 1) from sub),
+    'fields', coalesce((
+      select jsonb_agg(jsonb_build_object('key', kt.k, 'label', f.field -> 'label', 'type', kt.t,
+        'responses', (select count(*) from sub where sub.a -> kt.k is not null
+          and sub.a -> kt.k not in ('null'::jsonb, '""'::jsonb, '[]'::jsonb, '{}'::jsonb)))
+        || case
+          when kt.t in ('option', 'bool', 'scale', 'nps') then jsonb_build_object('counts', (
+            select coalesce(jsonb_object_agg(c.v, c.n), '{}'::jsonb)
+            from (select sub.a ->> kt.k as v, count(*) as n from sub
+              where jsonb_typeof(sub.a -> kt.k) in ('string', 'number', 'boolean') group by 1) c))
+          when kt.t = 'multi' then jsonb_build_object('counts', (
+            select coalesce(jsonb_object_agg(c.v, c.n), '{}'::jsonb)
+            from (select e.value as v, count(*) as n from sub
+              cross join lateral jsonb_array_elements_text(case when jsonb_typeof(sub.a -> kt.k) = 'array' then sub.a -> kt.k else '[]'::jsonb end) as e(value)
+              group by 1) c))
+          when kt.t = 'matrix' then jsonb_build_object('rows', (
+            select coalesce(jsonb_object_agg(r.row_value, r.columns), '{}'::jsonb)
+            from (select c.row_value, jsonb_object_agg(c.column_value, c.n) as columns
+              from (select e.key as row_value, e.value as column_value, count(*) as n from sub
+                cross join lateral jsonb_each_text(case when jsonb_typeof(sub.a -> kt.k) = 'object' then sub.a -> kt.k else '{}'::jsonb end) as e(key, value)
+                group by 1, 2) c
+              group by c.row_value) r))
+          else '{}'::jsonb end
+        || case when kt.t in ('number', 'integer', 'scale', 'nps') then (
+          select jsonb_build_object('average', round(avg(z.n), 2), 'min', min(z.n), 'max', max(z.n))
+          from (select (sub.a ->> kt.k)::numeric as n from sub where jsonb_typeof(sub.a -> kt.k) = 'number') z)
+          else '{}'::jsonb end
+        order by f.step_ord, f.field_ord)
+      from fields f
+      cross join lateral (select f.field ->> 'key' as k, f.field ->> 'type' as t) kt), '[]'::jsonb))
+  into v_result;
+  return v_result;
+end;
+$$;
+revoke execute on function "better_supabase"."form_results"(uuid, timestamptz, timestamptz) from public, anon;
+grant execute on function "better_supabase"."form_results"(uuid, timestamptz, timestamptz) to authenticated, service_role;
 
 
 create or replace function "better_supabase"."review_form_submission"(submission_id uuid, status text)
@@ -1952,14 +2126,23 @@ as $$ select "better_supabase"."get_public_form"($1) $$;
 revoke execute on function "api"."get_public_form"(text) from public;
 grant execute on function "api"."get_public_form"(text) to anon, authenticated, service_role;
 
-create or replace function "api"."submit_public_form"(token text, answers jsonb, bot_token text default null)
+create or replace function "api"."submit_public_form"(token text, answers jsonb, bot_token text default null, submission_id uuid default null)
 returns jsonb
 language sql
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."submit_public_form"($1, $2, $3) $$;
-revoke execute on function "api"."submit_public_form"(text, jsonb, text) from public;
-grant execute on function "api"."submit_public_form"(text, jsonb, text) to anon, authenticated, service_role;
+as $$ select "better_supabase"."submit_public_form"($1, $2, $3, $4) $$;
+revoke execute on function "api"."submit_public_form"(text, jsonb, text, uuid) from public;
+grant execute on function "api"."submit_public_form"(text, jsonb, text, uuid) to anon, authenticated, service_role;
+
+create or replace function "api"."start_public_form"(token text)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."start_public_form"($1) $$;
+revoke execute on function "api"."start_public_form"(text) from public;
+grant execute on function "api"."start_public_form"(text) to anon, authenticated, service_role;
 
 create or replace function "api"."get_form_submission"(submission_id uuid)
 returns jsonb
@@ -1990,6 +2173,16 @@ set search_path = ''
 as $$ select "better_supabase"."form_nps"($1, $2, $3, $4, $5) $$;
 revoke execute on function "api"."form_nps"(uuid, text, timestamptz, timestamptz, text) from public, anon;
 grant execute on function "api"."form_nps"(uuid, text, timestamptz, timestamptz, text) to authenticated, service_role;
+
+create or replace function "api"."form_results"(form_id uuid, since timestamptz default null, until timestamptz default null)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."form_results"($1, $2, $3) $$;
+revoke execute on function "api"."form_results"(uuid, timestamptz, timestamptz) from public, anon;
+grant execute on function "api"."form_results"(uuid, timestamptz, timestamptz) to authenticated, service_role;
 
 create or replace function "api"."review_form_submission"(submission_id uuid, status text)
 returns jsonb

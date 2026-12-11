@@ -8483,7 +8483,15 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "reports",
         "sync",
         "campaigns",
-        "telephony"
+        "telephony",
+        "field-access",
+        "row-scopes",
+        "public-holidays",
+        "attendance",
+        "sick-leave",
+        "time-rules",
+        "project-budgets",
+        "duplicates"
       ]
     }
   ]

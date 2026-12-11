@@ -1,7 +1,7 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_192_telephony.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_199_telephony.sql
 -- better-supabase module: telephony
 -- @bsb-block telephony@1 managed
--- @bsb-hash sha256:ab84189ce85d1cd542c7764746d77d86077e21a4c2c673d053c83af3f1f1c8df
+-- @bsb-hash sha256:cfc09bb59958d30862bd6c7537a93fdf5c3ab6e4ad8c7b1d6fd03ab5bfc3766f
 -- Phone numbers and a call log behind a provider port: calls from a provider's webhooks or logged by hand, linked to the contact or record whose phone matches, with recording kept only as the number's mode and the caller's consent allow.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -71,7 +71,8 @@ create policy bsb_calls_read on "better_supabase"."calls"
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('telephony.read'))));
 
 -- Creates or changes a phone number: number is { id?, e164, label?, provider,
--- providerRef?, forwardTo?, recordingMode? (off, consent, always), status? }.
+-- providerRef?, forwardTo?, recordingMode? (off, consent, always), status?,
+-- expectedVersion? (the updatedAt read; a changed number is STALE_WRITE) }.
 -- Needs telephony.manage. A number belongs to one organization.
 create or replace function "better_supabase"."upsert_phone_number"(tenant uuid, number jsonb)
 returns jsonb
@@ -99,6 +100,10 @@ begin
     where x."id" = v_id and x."tenant_id" = upsert_phone_number.tenant for update;
     if v_old."id" is null then
       raise exception 'No phone number in this organization has this id' using errcode = 'P0002', hint = 'CALL_NUMBER_NOT_FOUND';
+    end if;
+    -- expectedVersion is the updatedAt the caller read.
+    if number ? 'expectedVersion' and v_old."updated_at" is distinct from (number ->> 'expectedVersion')::timestamptz then
+      raise exception 'the phone number changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
     end if;
   end if;
   if v_old."id" is null then
@@ -334,8 +339,8 @@ revoke execute on function "better_supabase"."log_call"(uuid, jsonb) from public
 grant execute on function "better_supabase"."log_call"(uuid, jsonb) to authenticated, service_role;
 
 -- Changes what a person adds to a call: patch is { summary?, transcript?,
--- subjectType?, subjectId? }; both subject keys null unlink it. Needs
--- telephony.write.
+-- subjectType?, subjectId?, expectedVersion? }; both subject keys null unlink
+-- it. Needs telephony.write.
 create or replace function "better_supabase"."update_call"(call uuid, patch jsonb)
 returns jsonb
 language plpgsql
@@ -355,6 +360,10 @@ begin
   end if;
   if not coalesce(better_supabase.can('tenant', v_old."tenant_id", 'telephony.write'), false) then
     raise exception 'You need telephony.write to change a call' using errcode = '42501', hint = 'CALL_FORBIDDEN';
+  end if;
+  -- expectedVersion is the updatedAt the caller read.
+  if patch ? 'expectedVersion' and v_old."updated_at" is distinct from (patch ->> 'expectedVersion')::timestamptz then
+    raise exception 'the call changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
   end if;
   update "better_supabase"."calls" x set
     "summary" = case when patch ? 'summary' then nullif(patch ->> 'summary', '') else x."summary" end,
@@ -692,7 +701,7 @@ create trigger bsb_updated_at before update on "better_supabase"."phone_numbers"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_192_telephony.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_199_telephony.sql
 -- better-supabase module: telephony
 -- @bsb-block-data telephony
 -- @bsb-hash sha256:41629ad2c8c002b4a5b06257435443c872d0c196faecbf0c953b6cbc4fb02585
@@ -706,10 +715,10 @@ values ('telephony', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_192_telephony.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_199_telephony.sql
 -- better-supabase module: telephony
 -- @bsb-block telephony@1 managed
--- @bsb-hash sha256:a0bd313118300269418646540f12a26862aac7615de11c3fd9b39ec41f3d53cf
+-- @bsb-hash sha256:eb2ea0bb42de6948ce332278041f320658606d391db1f58eb6195429faaafe5f
 -- Phone numbers and a call log behind a provider port: calls from a provider's webhooks or logged by hand, linked to the contact or record whose phone matches, with recording kept only as the number's mode and the caller's consent allow.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -779,7 +788,8 @@ create policy bsb_calls_read on "better_supabase"."calls"
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('telephony.read'))));
 
 -- Creates or changes a phone number: number is { id?, e164, label?, provider,
--- providerRef?, forwardTo?, recordingMode? (off, consent, always), status? }.
+-- providerRef?, forwardTo?, recordingMode? (off, consent, always), status?,
+-- expectedVersion? (the updatedAt read; a changed number is STALE_WRITE) }.
 -- Needs telephony.manage. A number belongs to one organization.
 create or replace function "better_supabase"."upsert_phone_number"(tenant uuid, number jsonb)
 returns jsonb
@@ -807,6 +817,10 @@ begin
     where x."id" = v_id and x."tenant_id" = upsert_phone_number.tenant for update;
     if v_old."id" is null then
       raise exception 'No phone number in this organization has this id' using errcode = 'P0002', hint = 'CALL_NUMBER_NOT_FOUND';
+    end if;
+    -- expectedVersion is the updatedAt the caller read.
+    if number ? 'expectedVersion' and v_old."updated_at" is distinct from (number ->> 'expectedVersion')::timestamptz then
+      raise exception 'the phone number changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
     end if;
   end if;
   if v_old."id" is null then
@@ -1069,8 +1083,8 @@ revoke execute on function "better_supabase"."log_call"(uuid, jsonb) from public
 grant execute on function "better_supabase"."log_call"(uuid, jsonb) to authenticated, service_role;
 
 -- Changes what a person adds to a call: patch is { summary?, transcript?,
--- subjectType?, subjectId? }; both subject keys null unlink it. Needs
--- telephony.write.
+-- subjectType?, subjectId?, expectedVersion? }; both subject keys null unlink
+-- it. Needs telephony.write.
 create or replace function "better_supabase"."update_call"(call uuid, patch jsonb)
 returns jsonb
 language plpgsql
@@ -1090,6 +1104,10 @@ begin
   end if;
   if not coalesce(better_supabase.can('tenant', v_old."tenant_id", 'telephony.write'), false) then
     raise exception 'You need telephony.write to change a call' using errcode = '42501', hint = 'CALL_FORBIDDEN';
+  end if;
+  -- expectedVersion is the updatedAt the caller read.
+  if patch ? 'expectedVersion' and v_old."updated_at" is distinct from (patch ->> 'expectedVersion')::timestamptz then
+    raise exception 'the call changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
   end if;
   update "better_supabase"."calls" x set
     "summary" = case when patch ? 'summary' then nullif(patch ->> 'summary', '') else x."summary" end,
@@ -1431,7 +1449,7 @@ create trigger bsb_updated_at before update on "better_supabase"."phone_numbers"
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.calls deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"call","event_prefix":"call"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.phone_numbers deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"phone_number","event_prefix":"phone_number"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_192_telephony.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_199_telephony.sql
 -- better-supabase module: telephony
 -- @bsb-block-data telephony
 -- @bsb-hash sha256:41629ad2c8c002b4a5b06257435443c872d0c196faecbf0c953b6cbc4fb02585
@@ -1445,10 +1463,10 @@ values ('telephony', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_192_telephony.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_199_telephony.sql
 -- better-supabase module: telephony
 -- @bsb-block telephony@1 managed
--- @bsb-hash sha256:28e0a8f6d66dbb72f9d0dcbba6015689fd4448f74b258cd302a65db92a5a35cf
+-- @bsb-hash sha256:501efa78902a1969dd2beb1bc2e91c8d868f6e1216ce03ed5804c048c0e71819
 -- Phone numbers and a call log behind a provider port: calls from a provider's webhooks or logged by hand, linked to the contact or record whose phone matches, with recording kept only as the number's mode and the caller's consent allow.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1523,7 +1541,8 @@ create policy bsb_calls_read on "app_private"."calls"
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('telephony.read'))));
 
 -- Creates or changes a phone number: number is { id?, e164, label?, provider,
--- providerRef?, forwardTo?, recordingMode? (off, consent, always), status? }.
+-- providerRef?, forwardTo?, recordingMode? (off, consent, always), status?,
+-- expectedVersion? (the updatedAt read; a changed number is STALE_WRITE) }.
 -- Needs telephony.manage. A number belongs to one organization.
 create or replace function "app_private"."upsert_phone_number"(tenant uuid, number jsonb)
 returns jsonb
@@ -1551,6 +1570,10 @@ begin
     where x."id" = v_id and x."tenant_id" = upsert_phone_number.tenant for update;
     if v_old."id" is null then
       raise exception 'No phone number in this organization has this id' using errcode = 'P0002', hint = 'CALL_NUMBER_NOT_FOUND';
+    end if;
+    -- expectedVersion is the updatedAt the caller read.
+    if number ? 'expectedVersion' and v_old."updated_at" is distinct from (number ->> 'expectedVersion')::timestamptz then
+      raise exception 'the phone number changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
     end if;
   end if;
   if v_old."id" is null then
@@ -1786,8 +1809,8 @@ revoke execute on function "app_private"."log_call"(uuid, jsonb) from public, an
 grant execute on function "app_private"."log_call"(uuid, jsonb) to authenticated, service_role;
 
 -- Changes what a person adds to a call: patch is { summary?, transcript?,
--- subjectType?, subjectId? }; both subject keys null unlink it. Needs
--- telephony.write.
+-- subjectType?, subjectId?, expectedVersion? }; both subject keys null unlink
+-- it. Needs telephony.write.
 create or replace function "app_private"."update_call"(call uuid, patch jsonb)
 returns jsonb
 language plpgsql
@@ -1807,6 +1830,10 @@ begin
   end if;
   if not coalesce(better_supabase.can('tenant', v_old."tenant_id", 'telephony.write'), false) then
     raise exception 'You need telephony.write to change a call' using errcode = '42501', hint = 'CALL_FORBIDDEN';
+  end if;
+  -- expectedVersion is the updatedAt the caller read.
+  if patch ? 'expectedVersion' and v_old."updated_at" is distinct from (patch ->> 'expectedVersion')::timestamptz then
+    raise exception 'the call changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
   end if;
   update "app_private"."calls" x set
     "summary" = case when patch ? 'summary' then nullif(patch ->> 'summary', '') else x."summary" end,
@@ -2144,7 +2171,7 @@ create trigger bsb_updated_at before update on "app_private"."phone_numbers"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_192_telephony.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_199_telephony.sql
 -- better-supabase module: telephony
 -- @bsb-block-data telephony
 -- @bsb-hash sha256:41629ad2c8c002b4a5b06257435443c872d0c196faecbf0c953b6cbc4fb02585
@@ -2158,10 +2185,10 @@ values ('telephony', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_192_telephony.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_199_telephony.sql
 -- better-supabase module: telephony
 -- @bsb-block telephony@1 managed
--- @bsb-hash sha256:d28db7ae54a3f0585d50987b2ee290b2e2b1ff712522f57fbb77cee4c127698c
+-- @bsb-hash sha256:3dc0f53a8c21a618a1e212f8c8a2b93a3084e4c226c8e291283cddffa4d89c7a
 -- Phone numbers and a call log behind a provider port: calls from a provider's webhooks or logged by hand, linked to the contact or record whose phone matches, with recording kept only as the number's mode and the caller's consent allow.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2231,7 +2258,8 @@ create policy bsb_calls_read on "better_supabase"."calls"
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('telephony.read'))));
 
 -- Creates or changes a phone number: number is { id?, e164, label?, provider,
--- providerRef?, forwardTo?, recordingMode? (off, consent, always), status? }.
+-- providerRef?, forwardTo?, recordingMode? (off, consent, always), status?,
+-- expectedVersion? (the updatedAt read; a changed number is STALE_WRITE) }.
 -- Needs telephony.manage. A number belongs to one organization.
 create or replace function "better_supabase"."upsert_phone_number"(tenant uuid, number jsonb)
 returns jsonb
@@ -2259,6 +2287,10 @@ begin
     where x."id" = v_id and x."tenant_id" = upsert_phone_number.tenant for update;
     if v_old."id" is null then
       raise exception 'No phone number in this organization has this id' using errcode = 'P0002', hint = 'CALL_NUMBER_NOT_FOUND';
+    end if;
+    -- expectedVersion is the updatedAt the caller read.
+    if number ? 'expectedVersion' and v_old."updated_at" is distinct from (number ->> 'expectedVersion')::timestamptz then
+      raise exception 'the phone number changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
     end if;
   end if;
   if v_old."id" is null then
@@ -2494,8 +2526,8 @@ revoke execute on function "better_supabase"."log_call"(uuid, jsonb) from public
 grant execute on function "better_supabase"."log_call"(uuid, jsonb) to authenticated, service_role;
 
 -- Changes what a person adds to a call: patch is { summary?, transcript?,
--- subjectType?, subjectId? }; both subject keys null unlink it. Needs
--- telephony.write.
+-- subjectType?, subjectId?, expectedVersion? }; both subject keys null unlink
+-- it. Needs telephony.write.
 create or replace function "better_supabase"."update_call"(call uuid, patch jsonb)
 returns jsonb
 language plpgsql
@@ -2515,6 +2547,10 @@ begin
   end if;
   if not coalesce(better_supabase.can('tenant', v_old."tenant_id", 'telephony.write'), false) then
     raise exception 'You need telephony.write to change a call' using errcode = '42501', hint = 'CALL_FORBIDDEN';
+  end if;
+  -- expectedVersion is the updatedAt the caller read.
+  if patch ? 'expectedVersion' and v_old."updated_at" is distinct from (patch ->> 'expectedVersion')::timestamptz then
+    raise exception 'the call changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
   end if;
   update "better_supabase"."calls" x set
     "summary" = case when patch ? 'summary' then nullif(patch ->> 'summary', '') else x."summary" end,
@@ -2941,7 +2977,7 @@ as $$ select "better_supabase"."calls_of"($1, $2, $3) $$;
 revoke execute on function "api"."calls_of"(text, text, integer) from public, anon;
 grant execute on function "api"."calls_of"(text, text, integer) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_192_telephony.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_199_telephony.sql
 -- better-supabase module: telephony
 -- @bsb-block-data telephony
 -- @bsb-hash sha256:41629ad2c8c002b4a5b06257435443c872d0c196faecbf0c953b6cbc4fb02585
@@ -2955,10 +2991,10 @@ values ('telephony', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_192_telephony.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_199_telephony.sql
 -- better-supabase module: telephony
 -- @bsb-block telephony@1 managed
--- @bsb-hash sha256:df7b627aaf5ef0f9f481d430b8799c43747b0f9af2b457d3eb0a158429c8ddb3
+-- @bsb-hash sha256:dd8fe6fcb8ae92d9ccbc4f19e712644b54440cad51e9260046fd7cbac0be3e75
 -- Phone numbers and a call log behind a provider port: calls from a provider's webhooks or logged by hand, linked to the contact or record whose phone matches, with recording kept only as the number's mode and the caller's consent allow.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3021,7 +3057,8 @@ create policy bsb_calls_select on "better_supabase"."calls"
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('telephony.read'))));
 
 -- Creates or changes a phone number: number is { id?, e164, label?, provider,
--- providerRef?, forwardTo?, recordingMode? (off, consent, always), status? }.
+-- providerRef?, forwardTo?, recordingMode? (off, consent, always), status?,
+-- expectedVersion? (the updatedAt read; a changed number is STALE_WRITE) }.
 -- Needs telephony.manage. A number belongs to one organization.
 create or replace function "better_supabase"."upsert_phone_number"(tenant uuid, number jsonb)
 returns jsonb
@@ -3049,6 +3086,10 @@ begin
     where x."id" = v_id and x."tenant_id" = upsert_phone_number.tenant for update;
     if v_old."id" is null then
       raise exception 'No phone number in this organization has this id' using errcode = 'P0002', hint = 'CALL_NUMBER_NOT_FOUND';
+    end if;
+    -- expectedVersion is the updatedAt the caller read.
+    if number ? 'expectedVersion' and v_old."updated_at" is distinct from (number ->> 'expectedVersion')::timestamptz then
+      raise exception 'the phone number changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
     end if;
   end if;
   if v_old."id" is null then
@@ -3284,8 +3325,8 @@ revoke execute on function "better_supabase"."log_call"(uuid, jsonb) from public
 grant execute on function "better_supabase"."log_call"(uuid, jsonb) to authenticated, service_role;
 
 -- Changes what a person adds to a call: patch is { summary?, transcript?,
--- subjectType?, subjectId? }; both subject keys null unlink it. Needs
--- telephony.write.
+-- subjectType?, subjectId?, expectedVersion? }; both subject keys null unlink
+-- it. Needs telephony.write.
 create or replace function "better_supabase"."update_call"(call uuid, patch jsonb)
 returns jsonb
 language plpgsql
@@ -3305,6 +3346,10 @@ begin
   end if;
   if not coalesce(better_supabase.can('tenant', v_old."tenant_id", 'telephony.write'), false) then
     raise exception 'You need telephony.write to change a call' using errcode = '42501', hint = 'CALL_FORBIDDEN';
+  end if;
+  -- expectedVersion is the updatedAt the caller read.
+  if patch ? 'expectedVersion' and v_old."updated_at" is distinct from (patch ->> 'expectedVersion')::timestamptz then
+    raise exception 'the call changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
   end if;
   update "better_supabase"."calls" x set
     "summary" = case when patch ? 'summary' then nullif(patch ->> 'summary', '') else x."summary" end,
@@ -3642,7 +3687,7 @@ create trigger bsb_updated_at before update on "better_supabase"."phone_numbers"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_192_telephony.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_199_telephony.sql
 -- better-supabase module: telephony
 -- @bsb-block-data telephony
 -- @bsb-hash sha256:41629ad2c8c002b4a5b06257435443c872d0c196faecbf0c953b6cbc4fb02585
@@ -3656,10 +3701,10 @@ values ('telephony', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_192_telephony.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_199_telephony.sql
 -- better-supabase module: telephony
 -- @bsb-block telephony@1 managed
--- @bsb-hash sha256:de0423a6eb812afbcdb624e5c9ec15878b6b0d8fbb7ddb02f6d28490070b03b1
+-- @bsb-hash sha256:c39a3315dac06263320bca1396ed117e2abaeb0cd492b1f4ac854f8ce02a0980
 -- Phone numbers and a call log behind a provider port: calls from a provider's webhooks or logged by hand, linked to the contact or record whose phone matches, with recording kept only as the number's mode and the caller's consent allow.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3729,7 +3774,8 @@ create policy bsb_calls_read on "better_supabase"."calls"
   using ("org_id" = any(array(select better_supabase.tenant_ids_with('telephony.read'))));
 
 -- Creates or changes a phone number: number is { id?, e164, label?, provider,
--- providerRef?, forwardTo?, recordingMode? (off, consent, always), status? }.
+-- providerRef?, forwardTo?, recordingMode? (off, consent, always), status?,
+-- expectedVersion? (the updatedAt read; a changed number is STALE_WRITE) }.
 -- Needs telephony.manage. A number belongs to one organization.
 create or replace function "better_supabase"."upsert_phone_number"(tenant uuid, number jsonb)
 returns jsonb
@@ -3757,6 +3803,10 @@ begin
     where x."id" = v_id and x."org_id" = upsert_phone_number.tenant for update;
     if v_old."id" is null then
       raise exception 'No phone number in this organization has this id' using errcode = 'P0002', hint = 'CALL_NUMBER_NOT_FOUND';
+    end if;
+    -- expectedVersion is the updatedAt the caller read.
+    if number ? 'expectedVersion' and v_old."updated_at" is distinct from (number ->> 'expectedVersion')::timestamptz then
+      raise exception 'the phone number changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
     end if;
   end if;
   if v_old."id" is null then
@@ -3992,8 +4042,8 @@ revoke execute on function "better_supabase"."log_call"(uuid, jsonb) from public
 grant execute on function "better_supabase"."log_call"(uuid, jsonb) to authenticated, service_role;
 
 -- Changes what a person adds to a call: patch is { summary?, transcript?,
--- subjectType?, subjectId? }; both subject keys null unlink it. Needs
--- telephony.write.
+-- subjectType?, subjectId?, expectedVersion? }; both subject keys null unlink
+-- it. Needs telephony.write.
 create or replace function "better_supabase"."update_call"(call uuid, patch jsonb)
 returns jsonb
 language plpgsql
@@ -4013,6 +4063,10 @@ begin
   end if;
   if not coalesce(better_supabase.can('tenant', v_old."org_id", 'telephony.write'), false) then
     raise exception 'You need telephony.write to change a call' using errcode = '42501', hint = 'CALL_FORBIDDEN';
+  end if;
+  -- expectedVersion is the updatedAt the caller read.
+  if patch ? 'expectedVersion' and v_old."updated_at" is distinct from (patch ->> 'expectedVersion')::timestamptz then
+    raise exception 'the call changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
   end if;
   update "better_supabase"."calls" x set
     "summary" = case when patch ? 'summary' then nullif(patch ->> 'summary', '') else x."summary" end,
@@ -4350,7 +4404,7 @@ create trigger bsb_updated_at before update on "better_supabase"."phone_numbers"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_192_telephony.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_199_telephony.sql
 -- better-supabase module: telephony
 -- @bsb-block-data telephony
 -- @bsb-hash sha256:41629ad2c8c002b4a5b06257435443c872d0c196faecbf0c953b6cbc4fb02585

@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_193_sick_leave.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_204_sick_leave.sql
 -- better-supabase module: sick-leave
 -- @bsb-block sick-leave@1 managed
 -- @bsb-hash sha256:b1eb4103ebce48147c9df1649661330ebf399e90ae2aa513ce6bbcaa96291b42
@@ -344,7 +344,7 @@ create trigger bsb_updated_at before update on "better_supabase"."sick_leave_cas
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_193_sick_leave.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_204_sick_leave.sql
 -- better-supabase module: sick-leave
 -- @bsb-block-data sick-leave
 -- @bsb-hash sha256:dc40440f8747dc90c135ca745be9d5a01fc6076a00dafa14e2c91e26722fa840
@@ -358,7 +358,7 @@ values ('sick-leave', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_193_sick_leave.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_204_sick_leave.sql
 -- better-supabase module: sick-leave
 -- @bsb-block sick-leave@1 managed
 -- @bsb-hash sha256:310c27acfc6dda7a030821d9ff742df749c600f2c1239f60cebd47169f0aab3a
@@ -738,7 +738,7 @@ create trigger bsb_updated_at before update on "better_supabase"."sick_leave_cas
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.sick_leave_cases deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"sick_leave_case","event_prefix":"sick_leave_case"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_193_sick_leave.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_204_sick_leave.sql
 -- better-supabase module: sick-leave
 -- @bsb-block-data sick-leave
 -- @bsb-hash sha256:dc40440f8747dc90c135ca745be9d5a01fc6076a00dafa14e2c91e26722fa840
@@ -752,7 +752,7 @@ values ('sick-leave', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_193_sick_leave.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_204_sick_leave.sql
 -- better-supabase module: sick-leave
 -- @bsb-block sick-leave@1 managed
 -- @bsb-hash sha256:de11c2a6301f620e855b29648a131ff2bb570200d25ad3196db0b19f207149de
@@ -1103,7 +1103,7 @@ create trigger bsb_updated_at before update on "app_private"."sick_leave_cases"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_193_sick_leave.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_204_sick_leave.sql
 -- better-supabase module: sick-leave
 -- @bsb-block-data sick-leave
 -- @bsb-hash sha256:dc40440f8747dc90c135ca745be9d5a01fc6076a00dafa14e2c91e26722fa840
@@ -1117,7 +1117,7 @@ values ('sick-leave', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_193_sick_leave.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_204_sick_leave.sql
 -- better-supabase module: sick-leave
 -- @bsb-block sick-leave@1 managed
 -- @bsb-hash sha256:aac412dc15c0947b44365a7bc8c7cad135a792823f6f1c8075f4968de295690c
@@ -1524,7 +1524,7 @@ as $$ select "better_supabase"."sick_leave_days"($1, $2, $3) $$;
 revoke execute on function "api"."sick_leave_days"(uuid, text, text) from public, anon;
 grant execute on function "api"."sick_leave_days"(uuid, text, text) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_193_sick_leave.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_204_sick_leave.sql
 -- better-supabase module: sick-leave
 -- @bsb-block-data sick-leave
 -- @bsb-hash sha256:dc40440f8747dc90c135ca745be9d5a01fc6076a00dafa14e2c91e26722fa840
@@ -1538,7 +1538,7 @@ values ('sick-leave', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_193_sick_leave.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_204_sick_leave.sql
 -- better-supabase module: sick-leave
 -- @bsb-block sick-leave@1 managed
 -- @bsb-hash sha256:e237eb239391e5060894eeac855382d211cb2465d460964c61766b2e042ea297
@@ -1876,7 +1876,7 @@ create trigger bsb_updated_at before update on "better_supabase"."sick_leave_cas
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_193_sick_leave.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_204_sick_leave.sql
 -- better-supabase module: sick-leave
 -- @bsb-block-data sick-leave
 -- @bsb-hash sha256:dc40440f8747dc90c135ca745be9d5a01fc6076a00dafa14e2c91e26722fa840
@@ -1890,7 +1890,7 @@ values ('sick-leave', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_193_sick_leave.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_204_sick_leave.sql
 -- better-supabase module: sick-leave
 -- @bsb-block sick-leave@1 managed
 -- @bsb-hash sha256:a89e7734744ffa02b0e5da0be714c8081a7b3046dbad5774a7f9d741f4f9e94c
@@ -2236,7 +2236,7 @@ create trigger bsb_updated_at before update on "better_supabase"."sick_leave_cas
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_193_sick_leave.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_204_sick_leave.sql
 -- better-supabase module: sick-leave
 -- @bsb-block-data sick-leave
 -- @bsb-hash sha256:dc40440f8747dc90c135ca745be9d5a01fc6076a00dafa14e2c91e26722fa840

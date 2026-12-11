@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_191_document_lifecycle.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_193_document_lifecycle.sql
 -- better-supabase module: document-lifecycle
 -- @bsb-block document-lifecycle@1 managed
 -- @bsb-hash sha256:4c7ade9bf848743af20d5c73142104bc68caac2b32d925a412245beb4a3b3b7a
@@ -633,7 +633,7 @@ create trigger bsb_updated_at before update on "better_supabase"."lifecycle_docu
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_191_document_lifecycle.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_193_document_lifecycle.sql
 -- better-supabase module: document-lifecycle
 -- @bsb-block-data document-lifecycle
 -- @bsb-hash sha256:2eeade303bebf86fdc2494cf6d729e6c576f399e0180286de0c28af1373d370f
@@ -647,7 +647,7 @@ values ('document-lifecycle', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_191_document_lifecycle.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_193_document_lifecycle.sql
 -- better-supabase module: document-lifecycle
 -- @bsb-block document-lifecycle@1 managed
 -- @bsb-hash sha256:8a96bc2930e33d7ec62c122ac138a59eb4d9d8272acfb54ea66d22e08bf67650
@@ -1317,7 +1317,7 @@ create trigger bsb_updated_at before update on "better_supabase"."lifecycle_docu
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.lifecycle_documents deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"lifecycle_document","event_prefix":"lifecycle_document"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_191_document_lifecycle.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_193_document_lifecycle.sql
 -- better-supabase module: document-lifecycle
 -- @bsb-block-data document-lifecycle
 -- @bsb-hash sha256:2eeade303bebf86fdc2494cf6d729e6c576f399e0180286de0c28af1373d370f
@@ -1331,7 +1331,7 @@ values ('document-lifecycle', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_191_document_lifecycle.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_193_document_lifecycle.sql
 -- better-supabase module: document-lifecycle
 -- @bsb-block document-lifecycle@1 managed
 -- @bsb-hash sha256:e5fce209bb21f4663458c74b6a200cee44cdb8535a6667365383929af8dc260a
@@ -1971,7 +1971,7 @@ create trigger bsb_updated_at before update on "app_private"."lifecycle_document
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_191_document_lifecycle.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_193_document_lifecycle.sql
 -- better-supabase module: document-lifecycle
 -- @bsb-block-data document-lifecycle
 -- @bsb-hash sha256:2eeade303bebf86fdc2494cf6d729e6c576f399e0180286de0c28af1373d370f
@@ -1985,7 +1985,7 @@ values ('document-lifecycle', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_191_document_lifecycle.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_193_document_lifecycle.sql
 -- better-supabase module: document-lifecycle
 -- @bsb-block document-lifecycle@1 managed
 -- @bsb-hash sha256:02974aba2b366ae30704bacfe0ada9877c50946165647fb98ae8d1f993677a0c
@@ -2671,7 +2671,7 @@ as $$ select "better_supabase"."list_lifecycle_documents"($1, $2) $$;
 revoke execute on function "api"."list_lifecycle_documents"(uuid, jsonb) from public, anon;
 grant execute on function "api"."list_lifecycle_documents"(uuid, jsonb) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_191_document_lifecycle.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_193_document_lifecycle.sql
 -- better-supabase module: document-lifecycle
 -- @bsb-block-data document-lifecycle
 -- @bsb-hash sha256:2eeade303bebf86fdc2494cf6d729e6c576f399e0180286de0c28af1373d370f
@@ -2685,7 +2685,7 @@ values ('document-lifecycle', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_191_document_lifecycle.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_193_document_lifecycle.sql
 -- better-supabase module: document-lifecycle
 -- @bsb-block document-lifecycle@1 managed
 -- @bsb-hash sha256:071e3c1bff421e86c7f760c0c63cb0f81d03633e401083f9d36e5555b8f6591b
@@ -3320,7 +3320,7 @@ create trigger bsb_updated_at before update on "better_supabase"."lifecycle_docu
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_191_document_lifecycle.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_193_document_lifecycle.sql
 -- better-supabase module: document-lifecycle
 -- @bsb-block-data document-lifecycle
 -- @bsb-hash sha256:2eeade303bebf86fdc2494cf6d729e6c576f399e0180286de0c28af1373d370f

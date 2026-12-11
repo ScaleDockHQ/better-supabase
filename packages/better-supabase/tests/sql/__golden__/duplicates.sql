@@ -1,7 +1,7 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_191_duplicates.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_207_duplicates.sql
 -- better-supabase module: duplicates
 -- @bsb-block duplicates@1 managed
--- @bsb-hash sha256:e9a76df966fa2338886423a0f1dedd1f13a81589ce3011172560514e37e1a44b
+-- @bsb-hash sha256:585b653445524effe17786f82afd59a598327346fca21f87e0e74c8efaf59961
 -- Duplicate detection and merge across record types: matching rules per type on normalized email, phone, identifier and name, a queue of candidate pairs, and a merge that moves every reference to the survivor, keeps an audit record and leaves a redirect from the merged id.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -174,8 +174,8 @@ begin
   if merge_duplicates.subject_type is null or merge_duplicates.subject_type not in (null) then
     raise exception 'this record type isn''t set up for duplicate detection' using errcode = '22023', hint = 'DUPLICATE_SUBJECT_UNSUPPORTED';
   end if;
-  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(better_supabase.can('tenant', merge_duplicates.tenant, 'duplicates.merge'), false) and true and true)) then
-    raise exception 'not allowed to merge these records' using errcode = '42501', hint = 'DUPLICATE_FORBIDDEN';
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', merge_duplicates.tenant, 'duplicates.merge'), false)) then
+    raise exception 'not allowed to merge records' using errcode = '42501', hint = 'DUPLICATE_FORBIDDEN';
   end if;
   if merge_duplicates.keep = merge_duplicates.drop then
     raise exception 'keep and drop must be different records' using errcode = '22023', hint = 'DUPLICATE_MERGE_INVALID';
@@ -186,6 +186,9 @@ begin
       and x."merged_id" in (merge_duplicates.keep, merge_duplicates.drop)
   ) then
     raise exception 'one of the records was already merged into another' using errcode = 'PT409', hint = 'DUPLICATE_ALREADY_MERGED';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (true and true)) then
+    raise exception 'not allowed to merge these records' using errcode = '42501', hint = 'DUPLICATE_FORBIDDEN';
   end if;
   declare
     v_hook regprocedure := to_regprocedure('"public"."before_duplicate_merge_create"(uuid, text, text, text)');
@@ -203,6 +206,7 @@ begin
     and x."record_a" = least(merge_duplicates.keep, merge_duplicates.drop)
     and x."record_b" = greatest(merge_duplicates.keep, merge_duplicates.drop)
     and x."status" in ('open', 'stale');
+  null;
   null;
   declare
     v_hook regprocedure := to_regprocedure('"public"."after_duplicate_merge_create"(uuid)');
@@ -333,7 +337,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."duplicate_candidates
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_191_duplicates.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_207_duplicates.sql
 -- better-supabase module: duplicates
 -- @bsb-block-data duplicates
 -- @bsb-hash sha256:8986176901345b4f8a47c86c1f03274c444e5bfa05d9d2b4824e3f59ed8d1994
@@ -347,10 +351,10 @@ values ('duplicates', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_191_duplicates.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_207_duplicates.sql
 -- better-supabase module: duplicates
 -- @bsb-block duplicates@1 managed
--- @bsb-hash sha256:907c959b9ea324fd7b4e40c04d1029ba84c2c6302e05cb59e138568f72530e7e
+-- @bsb-hash sha256:ce721557ce68b03dc09696fc1f8426ddd01bd496ac0e857805fe10de1a45a2d0
 -- Duplicate detection and merge across record types: matching rules per type on normalized email, phone, identifier and name, a queue of candidate pairs, and a merge that moves every reference to the survivor, keeps an audit record and leaves a redirect from the merged id.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -532,8 +536,8 @@ begin
   if merge_duplicates.subject_type is null or merge_duplicates.subject_type not in (null) then
     raise exception 'this record type isn''t set up for duplicate detection' using errcode = '22023', hint = 'DUPLICATE_SUBJECT_UNSUPPORTED';
   end if;
-  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(better_supabase.can('tenant', merge_duplicates.tenant, 'duplicates.merge'), false) and true and true)) then
-    raise exception 'not allowed to merge these records' using errcode = '42501', hint = 'DUPLICATE_FORBIDDEN';
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', merge_duplicates.tenant, 'duplicates.merge'), false)) then
+    raise exception 'not allowed to merge records' using errcode = '42501', hint = 'DUPLICATE_FORBIDDEN';
   end if;
   if merge_duplicates.keep = merge_duplicates.drop then
     raise exception 'keep and drop must be different records' using errcode = '22023', hint = 'DUPLICATE_MERGE_INVALID';
@@ -544,6 +548,9 @@ begin
       and x."merged_id" in (merge_duplicates.keep, merge_duplicates.drop)
   ) then
     raise exception 'one of the records was already merged into another' using errcode = 'PT409', hint = 'DUPLICATE_ALREADY_MERGED';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (true and true)) then
+    raise exception 'not allowed to merge these records' using errcode = '42501', hint = 'DUPLICATE_FORBIDDEN';
   end if;
   declare
     v_hook regprocedure := to_regprocedure('"public"."before_duplicate_merge_create"(uuid, text, text, text)');
@@ -561,6 +568,7 @@ begin
     and x."record_a" = least(merge_duplicates.keep, merge_duplicates.drop)
     and x."record_b" = greatest(merge_duplicates.keep, merge_duplicates.drop)
     and x."status" in ('open', 'stale');
+  perform "better_supabase".emit_event('duplicate_merge.created', jsonb_build_object('organizationId', v_merge."tenant_id", 'subjectType', v_merge."subject_type", 'subjectId', v_merge."survivor_id", 'mergedId', v_merge."merged_id", 'mergeId', v_merge."id"), 'duplicate-merges/' || v_merge."id"::text, (v_merge."tenant_id")::text, null, 'better-supabase/duplicates');
   perform "better_supabase".emit_event('subject.merged', jsonb_build_object('organizationId', v_merge."tenant_id", 'subjectType', v_merge."subject_type", 'subjectId', v_merge."survivor_id", 'mergedId', v_merge."merged_id", 'mergeId', v_merge."id"), 'duplicate-merges/' || v_merge."id"::text, (v_merge."tenant_id")::text, null, 'better-supabase/duplicates');
   perform better_supabase.audit_event(
     event_type => 'subject.merged',
@@ -704,7 +712,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."duplicate_candidates
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.duplicate_candidates deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"duplicate_candidate","event_prefix":"duplicate_candidate"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.duplicate_merges deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"duplicate_merge","event_prefix":"duplicate_merge"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_191_duplicates.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_207_duplicates.sql
 -- better-supabase module: duplicates
 -- @bsb-block-data duplicates
 -- @bsb-hash sha256:8986176901345b4f8a47c86c1f03274c444e5bfa05d9d2b4824e3f59ed8d1994
@@ -718,10 +726,10 @@ values ('duplicates', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_191_duplicates.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_207_duplicates.sql
 -- better-supabase module: duplicates
 -- @bsb-block duplicates@1 managed
--- @bsb-hash sha256:6f8f9ed9b6716dd692962b8576b88a03287184a1a20585408fec107f10f108fa
+-- @bsb-hash sha256:45ef7e37f8cfa18244b36c25dee751e21703a658f76d87c4020fe6a2a6c6aa65
 -- Duplicate detection and merge across record types: matching rules per type on normalized email, phone, identifier and name, a queue of candidate pairs, and a merge that moves every reference to the survivor, keeps an audit record and leaves a redirect from the merged id.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -899,8 +907,8 @@ begin
   if merge_duplicates.subject_type is null or merge_duplicates.subject_type not in (null) then
     raise exception 'this record type isn''t set up for duplicate detection' using errcode = '22023', hint = 'DUPLICATE_SUBJECT_UNSUPPORTED';
   end if;
-  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(better_supabase.can('tenant', merge_duplicates.tenant, 'duplicates.merge'), false) and true and true)) then
-    raise exception 'not allowed to merge these records' using errcode = '42501', hint = 'DUPLICATE_FORBIDDEN';
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', merge_duplicates.tenant, 'duplicates.merge'), false)) then
+    raise exception 'not allowed to merge records' using errcode = '42501', hint = 'DUPLICATE_FORBIDDEN';
   end if;
   if merge_duplicates.keep = merge_duplicates.drop then
     raise exception 'keep and drop must be different records' using errcode = '22023', hint = 'DUPLICATE_MERGE_INVALID';
@@ -911,6 +919,9 @@ begin
       and x."merged_id" in (merge_duplicates.keep, merge_duplicates.drop)
   ) then
     raise exception 'one of the records was already merged into another' using errcode = 'PT409', hint = 'DUPLICATE_ALREADY_MERGED';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (true and true)) then
+    raise exception 'not allowed to merge these records' using errcode = '42501', hint = 'DUPLICATE_FORBIDDEN';
   end if;
   declare
     v_hook regprocedure := to_regprocedure('"public"."before_duplicate_merge_create"(uuid, text, text, text)');
@@ -928,6 +939,7 @@ begin
     and x."record_a" = least(merge_duplicates.keep, merge_duplicates.drop)
     and x."record_b" = greatest(merge_duplicates.keep, merge_duplicates.drop)
     and x."status" in ('open', 'stale');
+  null;
   null;
   declare
     v_hook regprocedure := to_regprocedure('"public"."after_duplicate_merge_create"(uuid)');
@@ -1058,7 +1070,7 @@ create policy bsb_tenant_scope_delete on "app_private"."duplicate_candidates" as
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_191_duplicates.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_207_duplicates.sql
 -- better-supabase module: duplicates
 -- @bsb-block-data duplicates
 -- @bsb-hash sha256:8986176901345b4f8a47c86c1f03274c444e5bfa05d9d2b4824e3f59ed8d1994
@@ -1072,10 +1084,10 @@ values ('duplicates', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_191_duplicates.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_207_duplicates.sql
 -- better-supabase module: duplicates
 -- @bsb-block duplicates@1 managed
--- @bsb-hash sha256:9786ae203b4d4105948d8f3c7d4a7a7e700c9ed3df827788d54619b33f4eb3a2
+-- @bsb-hash sha256:8a23557d7f4ca324f5c6db057d27ce0e24df3a8efc4870aad8fa486007384151
 -- Duplicate detection and merge across record types: matching rules per type on normalized email, phone, identifier and name, a queue of candidate pairs, and a merge that moves every reference to the survivor, keeps an audit record and leaves a redirect from the merged id.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1248,8 +1260,8 @@ begin
   if merge_duplicates.subject_type is null or merge_duplicates.subject_type not in (null) then
     raise exception 'this record type isn''t set up for duplicate detection' using errcode = '22023', hint = 'DUPLICATE_SUBJECT_UNSUPPORTED';
   end if;
-  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(better_supabase.can('tenant', merge_duplicates.tenant, 'duplicates.merge'), false) and true and true)) then
-    raise exception 'not allowed to merge these records' using errcode = '42501', hint = 'DUPLICATE_FORBIDDEN';
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', merge_duplicates.tenant, 'duplicates.merge'), false)) then
+    raise exception 'not allowed to merge records' using errcode = '42501', hint = 'DUPLICATE_FORBIDDEN';
   end if;
   if merge_duplicates.keep = merge_duplicates.drop then
     raise exception 'keep and drop must be different records' using errcode = '22023', hint = 'DUPLICATE_MERGE_INVALID';
@@ -1260,6 +1272,9 @@ begin
       and x."merged_id" in (merge_duplicates.keep, merge_duplicates.drop)
   ) then
     raise exception 'one of the records was already merged into another' using errcode = 'PT409', hint = 'DUPLICATE_ALREADY_MERGED';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (true and true)) then
+    raise exception 'not allowed to merge these records' using errcode = '42501', hint = 'DUPLICATE_FORBIDDEN';
   end if;
   declare
     v_hook regprocedure := to_regprocedure('"public"."before_duplicate_merge_create"(uuid, text, text, text)');
@@ -1277,6 +1292,7 @@ begin
     and x."record_a" = least(merge_duplicates.keep, merge_duplicates.drop)
     and x."record_b" = greatest(merge_duplicates.keep, merge_duplicates.drop)
     and x."status" in ('open', 'stale');
+  null;
   null;
   declare
     v_hook regprocedure := to_regprocedure('"public"."after_duplicate_merge_create"(uuid)');
@@ -1477,7 +1493,7 @@ as $$ select "better_supabase"."list_duplicate_merges"($1, $2, $3, $4) $$;
 revoke execute on function "api"."list_duplicate_merges"(uuid, text, integer, integer) from public, anon;
 grant execute on function "api"."list_duplicate_merges"(uuid, text, integer, integer) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_191_duplicates.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_207_duplicates.sql
 -- better-supabase module: duplicates
 -- @bsb-block-data duplicates
 -- @bsb-hash sha256:8986176901345b4f8a47c86c1f03274c444e5bfa05d9d2b4824e3f59ed8d1994
@@ -1491,10 +1507,10 @@ values ('duplicates', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_191_duplicates.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_207_duplicates.sql
 -- better-supabase module: duplicates
 -- @bsb-block duplicates@1 managed
--- @bsb-hash sha256:9be024da941f0ac0ad840f668be20e99f2e4e5564e23e1ae4bafde2322cce8e2
+-- @bsb-hash sha256:dba220215906840e65a2f235db2a62839f608c9d9ff90906bf7daece12028a08
 -- Duplicate detection and merge across record types: matching rules per type on normalized email, phone, identifier and name, a queue of candidate pairs, and a merge that moves every reference to the survivor, keeps an audit record and leaves a redirect from the merged id.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1662,8 +1678,8 @@ begin
   if merge_duplicates.subject_type is null or merge_duplicates.subject_type not in (null) then
     raise exception 'this record type isn''t set up for duplicate detection' using errcode = '22023', hint = 'DUPLICATE_SUBJECT_UNSUPPORTED';
   end if;
-  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(better_supabase.can('tenant', merge_duplicates.tenant, 'duplicates.merge'), false) and true and true)) then
-    raise exception 'not allowed to merge these records' using errcode = '42501', hint = 'DUPLICATE_FORBIDDEN';
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', merge_duplicates.tenant, 'duplicates.merge'), false)) then
+    raise exception 'not allowed to merge records' using errcode = '42501', hint = 'DUPLICATE_FORBIDDEN';
   end if;
   if merge_duplicates.keep = merge_duplicates.drop then
     raise exception 'keep and drop must be different records' using errcode = '22023', hint = 'DUPLICATE_MERGE_INVALID';
@@ -1674,6 +1690,9 @@ begin
       and x."merged_id" in (merge_duplicates.keep, merge_duplicates.drop)
   ) then
     raise exception 'one of the records was already merged into another' using errcode = 'PT409', hint = 'DUPLICATE_ALREADY_MERGED';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (true and true)) then
+    raise exception 'not allowed to merge these records' using errcode = '42501', hint = 'DUPLICATE_FORBIDDEN';
   end if;
   declare
     v_hook regprocedure := to_regprocedure('"public"."before_duplicate_merge_create"(uuid, text, text, text)');
@@ -1691,6 +1710,7 @@ begin
     and x."record_a" = least(merge_duplicates.keep, merge_duplicates.drop)
     and x."record_b" = greatest(merge_duplicates.keep, merge_duplicates.drop)
     and x."status" in ('open', 'stale');
+  null;
   null;
   declare
     v_hook regprocedure := to_regprocedure('"public"."after_duplicate_merge_create"(uuid)');
@@ -1821,7 +1841,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."duplicate_candidates
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_191_duplicates.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_207_duplicates.sql
 -- better-supabase module: duplicates
 -- @bsb-block-data duplicates
 -- @bsb-hash sha256:8986176901345b4f8a47c86c1f03274c444e5bfa05d9d2b4824e3f59ed8d1994
@@ -1835,10 +1855,10 @@ values ('duplicates', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_191_duplicates.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_207_duplicates.sql
 -- better-supabase module: duplicates
 -- @bsb-block duplicates@1 managed
--- @bsb-hash sha256:a7f74c43dc768c3d8d788d917be7865f6df7be5a39bf41989f357d02cbe8ba60
+-- @bsb-hash sha256:f2f5150ae9646da561396029e9d3c884efe92ed676ee2e561e0c0aeedb0f20e3
 -- Duplicate detection and merge across record types: matching rules per type on normalized email, phone, identifier and name, a queue of candidate pairs, and a merge that moves every reference to the survivor, keeps an audit record and leaves a redirect from the merged id.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2011,8 +2031,8 @@ begin
   if merge_duplicates.subject_type is null or merge_duplicates.subject_type not in (null) then
     raise exception 'this record type isn''t set up for duplicate detection' using errcode = '22023', hint = 'DUPLICATE_SUBJECT_UNSUPPORTED';
   end if;
-  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(better_supabase.can('tenant', merge_duplicates.tenant, 'duplicates.merge'), false) and true and true)) then
-    raise exception 'not allowed to merge these records' using errcode = '42501', hint = 'DUPLICATE_FORBIDDEN';
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', merge_duplicates.tenant, 'duplicates.merge'), false)) then
+    raise exception 'not allowed to merge records' using errcode = '42501', hint = 'DUPLICATE_FORBIDDEN';
   end if;
   if merge_duplicates.keep = merge_duplicates.drop then
     raise exception 'keep and drop must be different records' using errcode = '22023', hint = 'DUPLICATE_MERGE_INVALID';
@@ -2023,6 +2043,9 @@ begin
       and x."merged_id" in (merge_duplicates.keep, merge_duplicates.drop)
   ) then
     raise exception 'one of the records was already merged into another' using errcode = 'PT409', hint = 'DUPLICATE_ALREADY_MERGED';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (true and true)) then
+    raise exception 'not allowed to merge these records' using errcode = '42501', hint = 'DUPLICATE_FORBIDDEN';
   end if;
   declare
     v_hook regprocedure := to_regprocedure('"public"."before_duplicate_merge_create"(uuid, text, text, text)');
@@ -2040,6 +2063,7 @@ begin
     and x."record_a" = least(merge_duplicates.keep, merge_duplicates.drop)
     and x."record_b" = greatest(merge_duplicates.keep, merge_duplicates.drop)
     and x."status" in ('open', 'stale');
+  null;
   null;
   declare
     v_hook regprocedure := to_regprocedure('"public"."after_duplicate_merge_create"(uuid)');
@@ -2170,7 +2194,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."duplicate_candidates
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_191_duplicates.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_207_duplicates.sql
 -- better-supabase module: duplicates
 -- @bsb-block-data duplicates
 -- @bsb-hash sha256:8986176901345b4f8a47c86c1f03274c444e5bfa05d9d2b4824e3f59ed8d1994

@@ -13369,7 +13369,7 @@ export const PRESET_CATALOG: PresetCatalog = {
               "closeReason": "close_reason",
               "inException": "in_exception",
               "exceptionReason": "exception_reason",
-              "exceptionSince": "exception_since",
+              "exceptionSince": "exception_at",
               "autopay": "autopay",
               "customerRef": "customer_ref",
               "paymentMethodRef": "payment_method_ref",
@@ -14336,8 +14336,8 @@ export const PRESET_CATALOG: PresetCatalog = {
               "id": "id",
               "tenant": "tenant_id",
               "userId": "user_id",
-              "clockIn": "clock_in",
-              "clockOut": "clock_out",
+              "clockIn": "clock_in_at",
+              "clockOut": "clock_out_at",
               "breakSeconds": "break_seconds",
               "source": "source",
               "location": "location",
@@ -15257,6 +15257,9 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "AccountingDimensionValueInput"
         },
         {
+          "name": "AccountingEntity"
+        },
+        {
           "name": "AccountingEntry",
           "fields": true
         },
@@ -15272,6 +15275,9 @@ export const PRESET_CATALOG: PresetCatalog = {
         },
         {
           "name": "AccountingEntryStatus"
+        },
+        {
+          "name": "AccountingInterentityPostedEventData"
         },
         {
           "name": "AccountingJournal"
@@ -19426,7 +19432,38 @@ export const PRESET_CATALOG: PresetCatalog = {
         "subpath": "better-supabase/blocks/duplicates"
       },
       "consumes": {},
-      "provides": []
+      "provides": [],
+      "entityTypes": [
+        {
+          "name": "DuplicateCandidate"
+        },
+        {
+          "name": "DuplicateCandidateRejectedEventData"
+        },
+        {
+          "name": "DuplicateCandidatesOptions"
+        },
+        {
+          "name": "DuplicateCandidateStatus"
+        },
+        {
+          "name": "DuplicateMerge"
+        },
+        {
+          "name": "DuplicateMergeCreatedEventData"
+        },
+        {
+          "name": "DuplicateMergesOptions"
+        }
+      ],
+      "events": {
+        "type": "DuplicatesEvents",
+        "types": [
+          "duplicate_candidate.rejected",
+          "duplicate_merge.created",
+          "subject.merged"
+        ]
+      }
     },
     {
       "name": "reviews",
@@ -21235,6 +21272,25 @@ export const PRESET_CATALOG: PresetCatalog = {
       },
       "consumes": {},
       "provides": [],
+      "entityTypes": [
+        {
+          "name": "TimeRuleProfile",
+          "fields": true
+        },
+        {
+          "name": "TimeRuleProfileEventData"
+        },
+        {
+          "name": "TimeRuleProfileInput",
+          "fields": true
+        },
+        {
+          "name": "TimeRuleRun"
+        },
+        {
+          "name": "TimeRuleRunEventData"
+        }
+      ],
       "entitySchemas": {
         "time_rule_profile": {
           "input": {
@@ -21344,6 +21400,15 @@ export const PRESET_CATALOG: PresetCatalog = {
             "export": "timeRuleProfileInputSchema"
           }
         }
+      },
+      "events": {
+        "type": "TimeRulesEvents",
+        "types": [
+          "time_rule_profile.updated",
+          "time_rule_profile.deleted",
+          "time_rule_run.applied",
+          "time_rule_run.reversed"
+        ]
       }
     },
     {
@@ -21358,6 +21423,22 @@ export const PRESET_CATALOG: PresetCatalog = {
       },
       "consumes": {},
       "provides": [],
+      "entityTypes": [
+        {
+          "name": "HolidayCalendar",
+          "fields": true
+        },
+        {
+          "name": "HolidayCalendarEventData"
+        },
+        {
+          "name": "HolidayCalendarInput",
+          "fields": true
+        },
+        {
+          "name": "HolidayCalendarSeededEventData"
+        }
+      ],
       "entitySchemas": {
         "holiday_calendar": {
           "input": {
@@ -21418,6 +21499,13 @@ export const PRESET_CATALOG: PresetCatalog = {
             "export": "holidayCalendarInputSchema"
           }
         }
+      },
+      "events": {
+        "type": "PublicHolidaysEvents",
+        "types": [
+          "holiday_calendar.created",
+          "holiday_calendar.seeded"
+        ]
       }
     },
     {
@@ -21432,6 +21520,12 @@ export const PRESET_CATALOG: PresetCatalog = {
       },
       "consumes": {},
       "provides": [],
+      "entityTypes": [
+        {
+          "name": "AttendanceRecord",
+          "fields": true
+        }
+      ],
       "entitySchemas": {
         "attendance_record": {
           "input": {
@@ -21510,6 +21604,14 @@ export const PRESET_CATALOG: PresetCatalog = {
             "export": "clockInInputSchema"
           }
         }
+      },
+      "events": {
+        "type": "AttendanceEvents",
+        "types": [
+          "attendance.clocked_in",
+          "attendance.clocked_out",
+          "attendance.corrected"
+        ]
       }
     },
     {
@@ -21524,6 +21626,12 @@ export const PRESET_CATALOG: PresetCatalog = {
       },
       "consumes": {},
       "provides": [],
+      "entityTypes": [
+        {
+          "name": "SickLeaveCase",
+          "fields": true
+        }
+      ],
       "entitySchemas": {
         "sick_leave_case": {
           "input": {
@@ -21593,6 +21701,14 @@ export const PRESET_CATALOG: PresetCatalog = {
             "export": "reportSickInputSchema"
           }
         }
+      },
+      "events": {
+        "type": "SickLeaveEvents",
+        "types": [
+          "sick_leave.reported",
+          "sick_leave.updated",
+          "sick_leave.recovered"
+        ]
       }
     },
     {
@@ -21607,6 +21723,44 @@ export const PRESET_CATALOG: PresetCatalog = {
       },
       "consumes": {},
       "provides": [],
+      "entityTypes": [
+        {
+          "name": "ProjectBudget",
+          "fields": true
+        },
+        {
+          "name": "ProjectBudgetCheck"
+        },
+        {
+          "name": "ProjectBudgetEventData"
+        },
+        {
+          "name": "ProjectBudgetInput",
+          "fields": true
+        },
+        {
+          "name": "ProjectBudgetLine"
+        },
+        {
+          "name": "ProjectBudgetLineInput"
+        },
+        {
+          "name": "ProjectBudgetMode"
+        },
+        {
+          "name": "ProjectBudgets",
+          "fields": true
+        },
+        {
+          "name": "ProjectBudgetsEvents"
+        },
+        {
+          "name": "ProjectBudgetsOptions"
+        },
+        {
+          "name": "ProjectBudgetStatus"
+        }
+      ],
       "entitySchemas": {
         "project_budget": {
           "input": {
@@ -21748,6 +21902,14 @@ export const PRESET_CATALOG: PresetCatalog = {
             "export": "projectBudgetInputSchema"
           }
         }
+      },
+      "events": {
+        "type": "ProjectBudgetsEvents",
+        "types": [
+          "project_budget.created",
+          "project_budget.updated",
+          "project_budget.deleted"
+        ]
       }
     },
     {
@@ -22310,6 +22472,118 @@ export const PRESET_CATALOG: PresetCatalog = {
       },
       "consumes": {},
       "provides": [],
+      "entityTypes": [
+        {
+          "name": "BilledSubscriptionPeriod"
+        },
+        {
+          "name": "Subscription",
+          "fields": true
+        },
+        {
+          "name": "SubscriptionAddonInput"
+        },
+        {
+          "name": "SubscriptionBillingMode"
+        },
+        {
+          "name": "SubscriptionBillingRun"
+        },
+        {
+          "name": "SubscriptionChange"
+        },
+        {
+          "name": "SubscriptionChangeEventData"
+        },
+        {
+          "name": "SubscriptionChangeInput"
+        },
+        {
+          "name": "SubscriptionChangeKind"
+        },
+        {
+          "name": "SubscriptionChangeStatus"
+        },
+        {
+          "name": "SubscriptionChargeDue"
+        },
+        {
+          "name": "SubscriptionChargeError"
+        },
+        {
+          "name": "SubscriptionChargeEventData"
+        },
+        {
+          "name": "SubscriptionChargeStatus"
+        },
+        {
+          "name": "SubscriptionCollectOutcome"
+        },
+        {
+          "name": "SubscriptionEntry"
+        },
+        {
+          "name": "SubscriptionEventData"
+        },
+        {
+          "name": "SubscriptionInput"
+        },
+        {
+          "name": "SubscriptionIntervalUnit"
+        },
+        {
+          "name": "SubscriptionInvoicedEventData"
+        },
+        {
+          "name": "SubscriptionLine"
+        },
+        {
+          "name": "SubscriptionListOptions"
+        },
+        {
+          "name": "SubscriptionMetrics"
+        },
+        {
+          "name": "SubscriptionPaymentInput"
+        },
+        {
+          "name": "SubscriptionPaymentOutcome"
+        },
+        {
+          "name": "SubscriptionPeriod"
+        },
+        {
+          "name": "SubscriptionPlan"
+        },
+        {
+          "name": "SubscriptionPlanEventData"
+        },
+        {
+          "name": "SubscriptionPlanInput"
+        },
+        {
+          "name": "SubscriptionPlanPrice"
+        },
+        {
+          "name": "Subscriptions",
+          "fields": true
+        },
+        {
+          "name": "SubscriptionSchedulePeriod"
+        },
+        {
+          "name": "SubscriptionsEvents"
+        },
+        {
+          "name": "SubscriptionsOptions"
+        },
+        {
+          "name": "SubscriptionsSqlOptions"
+        },
+        {
+          "name": "SubscriptionStatus"
+        }
+      ],
       "entitySchemas": {
         "subscription": {
           "input": {
@@ -22318,6 +22592,13 @@ export const PRESET_CATALOG: PresetCatalog = {
               "planId": {
                 "kind": "uuid",
                 "description": "The plan to subscribe to."
+              },
+              "idempotencyKey": {
+                "kind": "string",
+                "optional": true,
+                "minLength": 1,
+                "maxLength": 255,
+                "description": "Makes a retry return the first subscription."
               },
               "party": {
                 "kind": "json",
@@ -22405,6 +22686,12 @@ export const PRESET_CATALOG: PresetCatalog = {
                   "format": "uuid",
                   "description": "The plan to subscribe to."
                 },
+                "idempotencyKey": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 255,
+                  "description": "Makes a retry return the first subscription."
+                },
                 "party": {
                   "description": "The customer: `{ type, id }`."
                 },
@@ -22482,6 +22769,18 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "kind": "uuid",
                 "optional": true
               },
+              "idempotencyKey": {
+                "kind": "string",
+                "optional": true,
+                "minLength": 1,
+                "maxLength": 255,
+                "description": "Makes a retry of a create return the first plan."
+              },
+              "expectedVersion": {
+                "kind": "instant",
+                "optional": true,
+                "description": "The plan's `updatedAt` as you read it; a newer plan is a `STALE_WRITE` conflict."
+              },
               "code": {
                 "kind": "string",
                 "minLength": 1,
@@ -22558,6 +22857,17 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "id": {
                   "type": "string",
                   "format": "uuid"
+                },
+                "idempotencyKey": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 255,
+                  "description": "Makes a retry of a create return the first plan."
+                },
+                "expectedVersion": {
+                  "type": "string",
+                  "format": "date-time",
+                  "description": "The plan's `updatedAt` as you read it; a newer plan is a `STALE_WRITE` conflict."
                 },
                 "code": {
                   "type": "string",
@@ -22645,6 +22955,26 @@ export const PRESET_CATALOG: PresetCatalog = {
         }
       },
       "record": [],
+      "events": {
+        "type": "SubscriptionsEvents",
+        "types": [
+          "subscription.created",
+          "subscription.activated",
+          "subscription.paused",
+          "subscription.resumed",
+          "subscription.renewed",
+          "subscription.closed",
+          "subscription.exception_cleared",
+          "subscription.invoiced",
+          "subscription.charged",
+          "subscription.charge_failed",
+          "subscription.changed",
+          "subscription.upsold",
+          "subscription.end_scheduled",
+          "subscription_plan.created",
+          "subscription_plan.updated"
+        ]
+      },
       "entityLists": {
         "subscription": {
           "sorts": [
@@ -22681,6 +23011,49 @@ export const PRESET_CATALOG: PresetCatalog = {
       },
       "consumes": {},
       "provides": [],
+      "entityTypes": [
+        {
+          "name": "ValueLot"
+        },
+        {
+          "name": "ValueLotSource"
+        },
+        {
+          "name": "ValueLotStatus"
+        },
+        {
+          "name": "ValueMovement"
+        },
+        {
+          "name": "ValueMovementEventData"
+        },
+        {
+          "name": "ValueMovementKind"
+        },
+        {
+          "name": "ValueMovementsResult",
+          "fields": true
+        },
+        {
+          "name": "ValueWallet",
+          "fields": true
+        },
+        {
+          "name": "ValueWalletEventData"
+        },
+        {
+          "name": "ValueWalletKind"
+        },
+        {
+          "name": "ValueWalletListOptions"
+        },
+        {
+          "name": "ValueWalletStatus"
+        },
+        {
+          "name": "ValueWalletTarget"
+        }
+      ],
       "entitySchemas": {
         "value_wallet": {
           "input": {
@@ -22827,6 +23200,18 @@ export const PRESET_CATALOG: PresetCatalog = {
         }
       },
       "record": [],
+      "events": {
+        "type": "StoredValueEvents",
+        "types": [
+          "value_wallet.opened",
+          "value_wallet.closed",
+          "value_movement.issued",
+          "value_movement.consumed",
+          "value_movement.expired",
+          "value_movement.refunded",
+          "value_movement.restored"
+        ]
+      },
       "entityLists": {
         "value_wallet": {
           "sorts": [
@@ -22861,7 +23246,131 @@ export const PRESET_CATALOG: PresetCatalog = {
         "subpath": "better-supabase/blocks/reports"
       },
       "consumes": {},
-      "provides": []
+      "provides": [],
+      "entityTypes": [
+        {
+          "name": "Report",
+          "fields": true
+        },
+        {
+          "name": "ReportAggregate"
+        },
+        {
+          "name": "ReportBucket"
+        },
+        {
+          "name": "ReportCell"
+        },
+        {
+          "name": "ReportCheck"
+        },
+        {
+          "name": "ReportColumnInfo"
+        },
+        {
+          "name": "ReportColumnType"
+        },
+        {
+          "name": "ReportDashboard"
+        },
+        {
+          "name": "ReportDashboardRun"
+        },
+        {
+          "name": "ReportDefinition"
+        },
+        {
+          "name": "ReportDeletedEventData"
+        },
+        {
+          "name": "ReportEntity"
+        },
+        {
+          "name": "ReportEntityColumn"
+        },
+        {
+          "name": "ReportEventData"
+        },
+        {
+          "name": "ReportExport"
+        },
+        {
+          "name": "ReportExportEventData"
+        },
+        {
+          "name": "ReportExportFormat"
+        },
+        {
+          "name": "ReportExportStatus"
+        },
+        {
+          "name": "ReportFilterNode"
+        },
+        {
+          "name": "ReportGrouping"
+        },
+        {
+          "name": "ReportIssue"
+        },
+        {
+          "name": "ReportMeasure"
+        },
+        {
+          "name": "ReportPanel"
+        },
+        {
+          "name": "ReportPanelInput"
+        },
+        {
+          "name": "ReportPanelRun"
+        },
+        {
+          "name": "ReportPivot"
+        },
+        {
+          "name": "ReportRun"
+        },
+        {
+          "name": "Reports",
+          "fields": true
+        },
+        {
+          "name": "ReportsEvents"
+        },
+        {
+          "name": "ReportsOptions"
+        },
+        {
+          "name": "ReportSort"
+        },
+        {
+          "name": "ReportValues"
+        },
+        {
+          "name": "ReportVisibility"
+        },
+        {
+          "name": "RunReportOptions"
+        },
+        {
+          "name": "SaveReportInput",
+          "fields": true
+        }
+      ],
+      "events": {
+        "type": "ReportsEvents",
+        "types": [
+          "report.created",
+          "report.updated",
+          "report.deleted",
+          "report_dashboard.created",
+          "report_dashboard.updated",
+          "report_dashboard.deleted",
+          "report_export.requested",
+          "report_export.completed",
+          "report_export.failed"
+        ]
+      }
     },
     {
       "name": "sync",
@@ -22874,7 +23383,54 @@ export const PRESET_CATALOG: PresetCatalog = {
         "subpath": "better-supabase/blocks/sync"
       },
       "consumes": {},
-      "provides": []
+      "provides": [],
+      "entityTypes": [
+        {
+          "name": "ClaimedSyncState"
+        },
+        {
+          "name": "SyncConnection",
+          "fields": true
+        },
+        {
+          "name": "SyncConnectionDeletedEventData"
+        },
+        {
+          "name": "SyncConnectionEventData"
+        },
+        {
+          "name": "SyncConnectionInfo"
+        },
+        {
+          "name": "SyncConnectionStatus"
+        },
+        {
+          "name": "SyncIdMap"
+        },
+        {
+          "name": "SyncState"
+        },
+        {
+          "name": "SyncStateEventData"
+        },
+        {
+          "name": "SyncStateFailedEventData"
+        },
+        {
+          "name": "SyncStateSyncedEventData"
+        }
+      ],
+      "events": {
+        "type": "SyncEvents",
+        "types": [
+          "sync_connection.created",
+          "sync_connection.updated",
+          "sync_connection.deleted",
+          "sync_state.synced",
+          "sync_state.failed",
+          "sync_state.conflicted"
+        ]
+      }
     },
     {
       "name": "field-access",
@@ -22901,6 +23457,29 @@ export const PRESET_CATALOG: PresetCatalog = {
       },
       "consumes": {},
       "provides": [],
+      "entityTypes": [
+        {
+          "name": "ResolvedRowScope"
+        },
+        {
+          "name": "RowScope"
+        },
+        {
+          "name": "RowScopeEventData"
+        },
+        {
+          "name": "RowScopeKind"
+        },
+        {
+          "name": "RowScopeRelation"
+        },
+        {
+          "name": "RowScopes"
+        },
+        {
+          "name": "RowScopesOptions"
+        }
+      ],
       "entityPermissions": {
         "row_scope": {
           "manage": "row-scopes.manage"
@@ -33785,6 +34364,22 @@ export const PRESET_CATALOG: PresetCatalog = {
       },
       "consumes": {},
       "provides": [],
+      "entityTypes": [
+        {
+          "name": "LifecycleDocument"
+        },
+        {
+          "name": "LifecycleDocumentEventData"
+        }
+      ],
+      "events": {
+        "type": "DocumentLifecycleEvents",
+        "types": [
+          "lifecycle_document.submitted",
+          "lifecycle_document.cancelled",
+          "lifecycle_document.amended"
+        ]
+      },
       "entityLists": {
         "lifecycle_document": {
           "sorts": [
@@ -33817,6 +34412,41 @@ export const PRESET_CATALOG: PresetCatalog = {
       },
       "consumes": {},
       "provides": [],
+      "entityTypes": [
+        {
+          "name": "DocumentClosure"
+        },
+        {
+          "name": "DocumentClosureEventData"
+        },
+        {
+          "name": "DocumentLink"
+        },
+        {
+          "name": "DocumentLinkEventData"
+        },
+        {
+          "name": "DocumentLinkListOptions"
+        },
+        {
+          "name": "DocumentLinks"
+        },
+        {
+          "name": "DocumentLinksEvents"
+        },
+        {
+          "name": "DocumentLinksOptions"
+        }
+      ],
+      "events": {
+        "type": "DocumentLinksEvents",
+        "types": [
+          "document_link.created",
+          "document_link.released",
+          "document_closure.closed",
+          "document_closure.reopened"
+        ]
+      },
       "entityLists": {
         "document_link": {
           "sorts": [
@@ -33851,7 +34481,53 @@ export const PRESET_CATALOG: PresetCatalog = {
         "subpath": "better-supabase/blocks/print-formats"
       },
       "consumes": {},
-      "provides": []
+      "provides": [],
+      "entityTypes": [
+        {
+          "name": "Letterhead"
+        },
+        {
+          "name": "LetterheadEventData"
+        },
+        {
+          "name": "LetterheadInput"
+        },
+        {
+          "name": "PrintedDocument"
+        },
+        {
+          "name": "PrintedDocumentEventData"
+        },
+        {
+          "name": "PrintFormat"
+        },
+        {
+          "name": "PrintFormatEventData"
+        },
+        {
+          "name": "PrintFormatInput"
+        },
+        {
+          "name": "PrintFormats"
+        },
+        {
+          "name": "PrintFormatsEvents"
+        },
+        {
+          "name": "PrintFormatsOptions"
+        },
+        {
+          "name": "ResolvedPrintFormat"
+        }
+      ],
+      "events": {
+        "type": "PrintFormatsEvents",
+        "types": [
+          "letterhead.saved",
+          "print_format.saved",
+          "printed_document.created"
+        ]
+      }
     },
     {
       "name": "shifts",
@@ -36342,6 +37018,9 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "FormField"
         },
         {
+          "name": "FormFieldResult"
+        },
+        {
           "name": "FormFieldType"
         },
         {
@@ -36359,6 +37038,9 @@ export const PRESET_CATALOG: PresetCatalog = {
         },
         {
           "name": "FormOption"
+        },
+        {
+          "name": "FormResults"
         },
         {
           "name": "Forms",
@@ -38456,6 +39138,32 @@ export const PRESET_CATALOG: PresetCatalog = {
       },
       "consumes": {},
       "provides": [],
+      "entityTypes": [
+        {
+          "name": "Call"
+        },
+        {
+          "name": "CallDirection"
+        },
+        {
+          "name": "CallInput"
+        },
+        {
+          "name": "CallStatus"
+        },
+        {
+          "name": "DialedCall"
+        },
+        {
+          "name": "PhoneNumber"
+        },
+        {
+          "name": "PhoneNumberInput"
+        },
+        {
+          "name": "ProviderCall"
+        }
+      ],
       "entitySchemas": {
         "call": {
           "input": {
@@ -38702,6 +39410,11 @@ export const PRESET_CATALOG: PresetCatalog = {
                   "disabled"
                 ],
                 "optional": true
+              },
+              "expectedVersion": {
+                "kind": "instant",
+                "optional": true,
+                "description": "The number's `updatedAt` as you read it, with `id`; a newer number is a `STALE_WRITE` conflict."
               }
             },
             "jsonSchema": {
@@ -38760,6 +39473,11 @@ export const PRESET_CATALOG: PresetCatalog = {
                     "active",
                     "disabled"
                   ]
+                },
+                "expectedVersion": {
+                  "type": "string",
+                  "format": "date-time",
+                  "description": "The number's `updatedAt` as you read it, with `id`; a newer number is a `STALE_WRITE` conflict."
                 }
               },
               "additionalProperties": false
@@ -38804,6 +39522,68 @@ export const PRESET_CATALOG: PresetCatalog = {
       },
       "consumes": {},
       "provides": [],
+      "entityTypes": [
+        {
+          "name": "Campaign"
+        },
+        {
+          "name": "CampaignAddressColumns"
+        },
+        {
+          "name": "CampaignChannel"
+        },
+        {
+          "name": "CampaignConversion"
+        },
+        {
+          "name": "CampaignDelivery"
+        },
+        {
+          "name": "CampaignDispatchReport"
+        },
+        {
+          "name": "CampaignFeedbackKind"
+        },
+        {
+          "name": "CampaignInput"
+        },
+        {
+          "name": "CampaignMessage"
+        },
+        {
+          "name": "CampaignRecipient"
+        },
+        {
+          "name": "CampaignRecipientStatus"
+        },
+        {
+          "name": "Campaigns"
+        },
+        {
+          "name": "CampaignSender"
+        },
+        {
+          "name": "CampaignsOptions"
+        },
+        {
+          "name": "CampaignsSqlOptions"
+        },
+        {
+          "name": "CampaignStats"
+        },
+        {
+          "name": "CampaignStatus"
+        },
+        {
+          "name": "CampaignSuppression"
+        },
+        {
+          "name": "CampaignSuppressionReason"
+        },
+        {
+          "name": "CampaignUnsubscribeOptions"
+        }
+      ],
       "entitySchemas": {
         "campaign": {
           "input": {

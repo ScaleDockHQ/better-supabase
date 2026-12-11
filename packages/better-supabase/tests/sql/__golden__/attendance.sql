@@ -1,7 +1,7 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_192_attendance.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_203_attendance.sql
 -- better-supabase module: attendance
 -- @bsb-block attendance@1 managed
--- @bsb-hash sha256:c5da7ab96365d0515bbccdf4757cf1b794bb62255cb6adedcd7a6ebd698ecb1d
+-- @bsb-hash sha256:2d52a8758d36d68806fbe3de461c4a7cb696e7a1478342a840d78200b296e6b1
 -- Clock in and clock out records per person with breaks, one open record at a time, corrections with a reason, and daily hours per person that mark public holidays.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -16,8 +16,8 @@ create table "better_supabase"."attendance_records" (
   "id" uuid primary key default gen_random_uuid(),
   "tenant_id" uuid not null,
   "user_id" uuid not null,
-  "clock_in" timestamptz not null,
-  "clock_out" timestamptz,
+  "clock_in_at" timestamptz not null,
+  "clock_out_at" timestamptz,
   "break_seconds" integer not null default 0 constraint bsb_attendance_records_break_seconds_check check ("break_seconds" >= 0),
   "source" text not null default 'web' constraint bsb_attendance_records_source_check check ("source" in ('web', 'mobile', 'kiosk', 'manual')),
   "location" text constraint bsb_attendance_records_location_check check ("location" is null or length("location") <= 200),
@@ -27,11 +27,11 @@ create table "better_supabase"."attendance_records" (
   "correction_reason" text constraint bsb_attendance_records_correction_reason_check check ("correction_reason" is null or length("correction_reason") <= 2000),
   "created_by" uuid,
   "created_at" timestamptz not null default now(),
-  constraint bsb_attendance_records_check check ("clock_out" is null or "clock_out" > "clock_in"),
-  constraint bsb_attendance_records_check1 check ("clock_out" is null or "break_seconds" <= extract(epoch from "clock_out" - "clock_in"))
+  constraint bsb_attendance_records_check check ("clock_out_at" is null or "clock_out_at" > "clock_in_at"),
+  constraint bsb_attendance_records_check1 check ("clock_out_at" is null or "break_seconds" <= extract(epoch from "clock_out_at" - "clock_in_at"))
 );
-create unique index "attendance_records_open_key" on "better_supabase"."attendance_records" ("tenant_id", "user_id") where "clock_out" is null;
-create index "attendance_records_user_idx" on "better_supabase"."attendance_records" ("tenant_id", "user_id", "clock_in" desc);
+create unique index "attendance_records_open_key" on "better_supabase"."attendance_records" ("tenant_id", "user_id") where "clock_out_at" is null;
+create index "attendance_records_user_idx" on "better_supabase"."attendance_records" ("tenant_id", "user_id", "clock_in_at" desc);
 alter table "better_supabase"."attendance_records" enable row level security;
 revoke all on "better_supabase"."attendance_records" from public, anon, authenticated;
 grant select on "better_supabase"."attendance_records" to authenticated;
@@ -70,7 +70,7 @@ begin
     raise exception 'not allowed to record attendance' using errcode = '42501', hint = 'ATTENDANCE_FORBIDDEN';
   end if;
   begin
-    insert into "better_supabase"."attendance_records" ("tenant_id", "user_id", "clock_in", "source", "location", "note", "created_by")
+    insert into "better_supabase"."attendance_records" ("tenant_id", "user_id", "clock_in_at", "source", "location", "note", "created_by")
     values (clock_in.tenant, v_user, v_at, coalesce(nullif(clock_in.source, ''), 'web'), nullif(trim(clock_in.location), ''), nullif(trim(clock_in.note), ''), (select auth.uid()))
     returning * into v_row;
   exception
@@ -81,9 +81,9 @@ begin
   end;
   null;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'userId', v_row."user_id",
-      'clockIn', v_row."clock_in", 'clockOut', v_row."clock_out", 'breakSeconds', v_row."break_seconds",
-      'workedSeconds', case when v_row."clock_out" is null then null
-        else (extract(epoch from v_row."clock_out" - v_row."clock_in") - v_row."break_seconds")::integer end,
+      'clockIn', v_row."clock_in_at", 'clockOut', v_row."clock_out_at", 'breakSeconds', v_row."break_seconds",
+      'workedSeconds', case when v_row."clock_out_at" is null then null
+        else (extract(epoch from v_row."clock_out_at" - v_row."clock_in_at") - v_row."break_seconds")::integer end,
       'source', v_row."source", 'location', v_row."location", 'note', v_row."note",
       'correctedAt', v_row."corrected_at", 'correctionReason', v_row."correction_reason", 'createdAt', v_row."created_at");
 end;
@@ -119,12 +119,12 @@ begin
     raise exception 'not allowed to record attendance' using errcode = '42501', hint = 'ATTENDANCE_FORBIDDEN';
   end if;
   select * into v_row from "better_supabase"."attendance_records" x
-    where x."tenant_id" = clock_out.tenant and x."user_id" = v_user and x."clock_out" is null for update;
+    where x."tenant_id" = clock_out.tenant and x."user_id" = v_user and x."clock_out_at" is null for update;
   if not found then
     raise exception 'the person is not clocked in' using errcode = 'P0002', hint = 'ATTENDANCE_NOT_CLOCKED_IN';
   end if;
   begin
-    update "better_supabase"."attendance_records" x set "clock_out" = v_at, "break_seconds" = coalesce(clock_out.break_seconds, 0)
+    update "better_supabase"."attendance_records" x set "clock_out_at" = v_at, "break_seconds" = coalesce(clock_out.break_seconds, 0)
     where x."id" = v_row."id" returning * into v_row;
   exception
     when check_violation then
@@ -132,9 +132,9 @@ begin
   end;
   null;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'userId', v_row."user_id",
-      'clockIn', v_row."clock_in", 'clockOut', v_row."clock_out", 'breakSeconds', v_row."break_seconds",
-      'workedSeconds', case when v_row."clock_out" is null then null
-        else (extract(epoch from v_row."clock_out" - v_row."clock_in") - v_row."break_seconds")::integer end,
+      'clockIn', v_row."clock_in_at", 'clockOut', v_row."clock_out_at", 'breakSeconds', v_row."break_seconds",
+      'workedSeconds', case when v_row."clock_out_at" is null then null
+        else (extract(epoch from v_row."clock_out_at" - v_row."clock_in_at") - v_row."break_seconds")::integer end,
       'source', v_row."source", 'location', v_row."location", 'note', v_row."note",
       'correctedAt', v_row."corrected_at", 'correctionReason', v_row."correction_reason", 'createdAt', v_row."created_at");
 end;
@@ -158,14 +158,18 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_row from "better_supabase"."attendance_records" x where x."id" = correct_attendance.record_id for update;
-  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'attendance.manage'), false)) then
+  if not found or not ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'attendance.read'), false)) or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'attendance.manage'), false))
+      or (v_row."user_id" = (select auth.uid()) and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'attendance.record'), false)))) then
     raise exception 'no such attendance record you can read' using errcode = 'P0002', hint = 'ATTENDANCE_RECORD_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'attendance.manage'), false)) then
+    raise exception 'not allowed to record attendance' using errcode = '42501', hint = 'ATTENDANCE_FORBIDDEN';
   end if;
   if nullif(trim(correct_attendance.reason), '') is null or correct_attendance.clock_in is null then
     raise exception 'a correction has a clock-in time and a reason' using errcode = '22023', hint = 'ATTENDANCE_INVALID';
   end if;
   begin
-    update "better_supabase"."attendance_records" x set "clock_in" = correct_attendance.clock_in, "clock_out" = correct_attendance.clock_out,
+    update "better_supabase"."attendance_records" x set "clock_in_at" = correct_attendance.clock_in, "clock_out_at" = correct_attendance.clock_out,
       "break_seconds" = coalesce(correct_attendance.break_seconds, 0), "corrected_at" = now(),
       "corrected_by" = (select auth.uid()), "correction_reason" = trim(correct_attendance.reason)
     where x."id" = v_row."id" returning * into v_row;
@@ -177,9 +181,9 @@ begin
   end;
   null;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'userId', v_row."user_id",
-      'clockIn', v_row."clock_in", 'clockOut', v_row."clock_out", 'breakSeconds', v_row."break_seconds",
-      'workedSeconds', case when v_row."clock_out" is null then null
-        else (extract(epoch from v_row."clock_out" - v_row."clock_in") - v_row."break_seconds")::integer end,
+      'clockIn', v_row."clock_in_at", 'clockOut', v_row."clock_out_at", 'breakSeconds', v_row."break_seconds",
+      'workedSeconds', case when v_row."clock_out_at" is null then null
+        else (extract(epoch from v_row."clock_out_at" - v_row."clock_in_at") - v_row."break_seconds")::integer end,
       'source', v_row."source", 'location', v_row."location", 'note', v_row."note",
       'correctedAt', v_row."corrected_at", 'correctionReason', v_row."correction_reason", 'createdAt', v_row."created_at");
 end;
@@ -205,15 +209,15 @@ begin
   end if;
   return (
     select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'userId', x."user_id",
-      'clockIn', x."clock_in", 'clockOut', x."clock_out", 'breakSeconds', x."break_seconds",
-      'workedSeconds', case when x."clock_out" is null then null
-        else (extract(epoch from x."clock_out" - x."clock_in") - x."break_seconds")::integer end,
+      'clockIn', x."clock_in_at", 'clockOut', x."clock_out_at", 'breakSeconds', x."break_seconds",
+      'workedSeconds', case when x."clock_out_at" is null then null
+        else (extract(epoch from x."clock_out_at" - x."clock_in_at") - x."break_seconds")::integer end,
       'source', x."source", 'location', x."location", 'note', x."note",
-      'correctedAt', x."corrected_at", 'correctionReason', x."correction_reason", 'createdAt', x."created_at") order by x."clock_in" desc), '[]'::jsonb)
+      'correctedAt', x."corrected_at", 'correctionReason', x."correction_reason", 'createdAt', x."created_at") order by x."clock_in_at" desc), '[]'::jsonb)
     from "better_supabase"."attendance_records" x
     where x."tenant_id" = list_attendance.tenant
       and (list_attendance.user_id is null or x."user_id" = list_attendance.user_id)
-      and (x."clock_in" at time zone list_attendance.time_zone)::date between list_attendance.from_date and list_attendance.to_date
+      and (x."clock_in_at" at time zone list_attendance.time_zone)::date between list_attendance.from_date and list_attendance.to_date
   );
 end;
 $$;
@@ -241,15 +245,15 @@ begin
       'open', d.open, 'holiday', null)
       order by d.day, d.user_id), '[]'::jsonb)
     from (
-      select x."user_id" as user_id, (x."clock_in" at time zone attendance_summary.time_zone)::date as day,
-        sum(case when x."clock_out" is null then 0
-          else extract(epoch from x."clock_out" - x."clock_in") - x."break_seconds" end)::integer as worked,
-        count(*)::integer as records, bool_or(x."clock_out" is null) as open
+      select x."user_id" as user_id, (x."clock_in_at" at time zone attendance_summary.time_zone)::date as day,
+        sum(case when x."clock_out_at" is null then 0
+          else extract(epoch from x."clock_out_at" - x."clock_in_at") - x."break_seconds" end)::integer as worked,
+        count(*)::integer as records, bool_or(x."clock_out_at" is null) as open
       from "better_supabase"."attendance_records" x
       where x."tenant_id" = attendance_summary.tenant
         and (attendance_summary.user_id is null or x."user_id" = attendance_summary.user_id)
-        and (x."clock_in" at time zone attendance_summary.time_zone)::date between attendance_summary.from_date and attendance_summary.to_date
-      group by x."user_id", (x."clock_in" at time zone attendance_summary.time_zone)::date
+        and (x."clock_in_at" at time zone attendance_summary.time_zone)::date between attendance_summary.from_date and attendance_summary.to_date
+      group by x."user_id", (x."clock_in_at" at time zone attendance_summary.time_zone)::date
     ) d
   );
 end;
@@ -277,7 +281,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."attendance_records" 
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_192_attendance.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_203_attendance.sql
 -- better-supabase module: attendance
 -- @bsb-block-data attendance
 -- @bsb-hash sha256:56b08bd0a7a64c6ad28ac5a1063b955378ec33c3dfb731164ed8d9ab0e2486f5
@@ -291,10 +295,10 @@ values ('attendance', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_192_attendance.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_203_attendance.sql
 -- better-supabase module: attendance
 -- @bsb-block attendance@1 managed
--- @bsb-hash sha256:c3f1caf5edad8c921950b92c24e02b474c625a5926ed6171ed7372c6cb40dec9
+-- @bsb-hash sha256:bedc19f78bfa3c1be82cb20f6f2fb5452abacbb9332ce829affab41398c6dafa
 -- Clock in and clock out records per person with breaks, one open record at a time, corrections with a reason, and daily hours per person that mark public holidays.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -309,8 +313,8 @@ create table "better_supabase"."attendance_records" (
   "id" uuid primary key default gen_random_uuid(),
   "tenant_id" uuid not null,
   "user_id" uuid not null,
-  "clock_in" timestamptz not null,
-  "clock_out" timestamptz,
+  "clock_in_at" timestamptz not null,
+  "clock_out_at" timestamptz,
   "break_seconds" integer not null default 0 constraint bsb_attendance_records_break_seconds_check check ("break_seconds" >= 0),
   "source" text not null default 'web' constraint bsb_attendance_records_source_check check ("source" in ('web', 'mobile', 'kiosk', 'manual')),
   "location" text constraint bsb_attendance_records_location_check check ("location" is null or length("location") <= 200),
@@ -320,11 +324,11 @@ create table "better_supabase"."attendance_records" (
   "correction_reason" text constraint bsb_attendance_records_correction_reason_check check ("correction_reason" is null or length("correction_reason") <= 2000),
   "created_by" uuid,
   "created_at" timestamptz not null default now(),
-  constraint bsb_attendance_records_check check ("clock_out" is null or "clock_out" > "clock_in"),
-  constraint bsb_attendance_records_check1 check ("clock_out" is null or "break_seconds" <= extract(epoch from "clock_out" - "clock_in"))
+  constraint bsb_attendance_records_check check ("clock_out_at" is null or "clock_out_at" > "clock_in_at"),
+  constraint bsb_attendance_records_check1 check ("clock_out_at" is null or "break_seconds" <= extract(epoch from "clock_out_at" - "clock_in_at"))
 );
-create unique index "attendance_records_open_key" on "better_supabase"."attendance_records" ("tenant_id", "user_id") where "clock_out" is null;
-create index "attendance_records_user_idx" on "better_supabase"."attendance_records" ("tenant_id", "user_id", "clock_in" desc);
+create unique index "attendance_records_open_key" on "better_supabase"."attendance_records" ("tenant_id", "user_id") where "clock_out_at" is null;
+create index "attendance_records_user_idx" on "better_supabase"."attendance_records" ("tenant_id", "user_id", "clock_in_at" desc);
 alter table "better_supabase"."attendance_records" enable row level security;
 revoke all on "better_supabase"."attendance_records" from public, anon, authenticated;
 grant select on "better_supabase"."attendance_records" to authenticated;
@@ -363,7 +367,7 @@ begin
     raise exception 'not allowed to record attendance' using errcode = '42501', hint = 'ATTENDANCE_FORBIDDEN';
   end if;
   begin
-    insert into "better_supabase"."attendance_records" ("tenant_id", "user_id", "clock_in", "source", "location", "note", "created_by")
+    insert into "better_supabase"."attendance_records" ("tenant_id", "user_id", "clock_in_at", "source", "location", "note", "created_by")
     values (clock_in.tenant, v_user, v_at, coalesce(nullif(clock_in.source, ''), 'web'), nullif(trim(clock_in.location), ''), nullif(trim(clock_in.note), ''), (select auth.uid()))
     returning * into v_row;
   exception
@@ -372,7 +376,7 @@ begin
     when check_violation then
       raise exception 'source is web, mobile, kiosk or manual, and the note is up to 2000 characters' using errcode = '22023', hint = 'ATTENDANCE_INVALID';
   end;
-  perform "better_supabase".emit_event('attendance.clocked_in', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'clockIn', v_row."clock_in", 'clockOut', v_row."clock_out", 'source', v_row."source"), 'attendance-records/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/attendance');
+  perform "better_supabase".emit_event('attendance.clocked_in', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'clockIn', v_row."clock_in_at", 'clockOut', v_row."clock_out_at", 'source', v_row."source"), 'attendance-records/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/attendance');
   perform better_supabase.audit_event(
     event_type => 'attendance.clocked_in',
     category => 'data',
@@ -381,12 +385,12 @@ begin
     target_label => v_row."user_id"::text,
     summary => 'clocked in',
     tenant => (v_row."tenant_id")::uuid,
-    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'clockIn', v_row."clock_in", 'clockOut', v_row."clock_out", 'source', v_row."source")
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'clockIn', v_row."clock_in_at", 'clockOut', v_row."clock_out_at", 'source', v_row."source")
   );
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'userId', v_row."user_id",
-      'clockIn', v_row."clock_in", 'clockOut', v_row."clock_out", 'breakSeconds', v_row."break_seconds",
-      'workedSeconds', case when v_row."clock_out" is null then null
-        else (extract(epoch from v_row."clock_out" - v_row."clock_in") - v_row."break_seconds")::integer end,
+      'clockIn', v_row."clock_in_at", 'clockOut', v_row."clock_out_at", 'breakSeconds', v_row."break_seconds",
+      'workedSeconds', case when v_row."clock_out_at" is null then null
+        else (extract(epoch from v_row."clock_out_at" - v_row."clock_in_at") - v_row."break_seconds")::integer end,
       'source', v_row."source", 'location', v_row."location", 'note', v_row."note",
       'correctedAt', v_row."corrected_at", 'correctionReason', v_row."correction_reason", 'createdAt', v_row."created_at");
 end;
@@ -422,18 +426,18 @@ begin
     raise exception 'not allowed to record attendance' using errcode = '42501', hint = 'ATTENDANCE_FORBIDDEN';
   end if;
   select * into v_row from "better_supabase"."attendance_records" x
-    where x."tenant_id" = clock_out.tenant and x."user_id" = v_user and x."clock_out" is null for update;
+    where x."tenant_id" = clock_out.tenant and x."user_id" = v_user and x."clock_out_at" is null for update;
   if not found then
     raise exception 'the person is not clocked in' using errcode = 'P0002', hint = 'ATTENDANCE_NOT_CLOCKED_IN';
   end if;
   begin
-    update "better_supabase"."attendance_records" x set "clock_out" = v_at, "break_seconds" = coalesce(clock_out.break_seconds, 0)
+    update "better_supabase"."attendance_records" x set "clock_out_at" = v_at, "break_seconds" = coalesce(clock_out.break_seconds, 0)
     where x."id" = v_row."id" returning * into v_row;
   exception
     when check_violation then
       raise exception 'clock out after clocking in, and take off no more break than the time worked' using errcode = '22023', hint = 'ATTENDANCE_INVALID';
   end;
-  perform "better_supabase".emit_event('attendance.clocked_out', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'clockIn', v_row."clock_in", 'clockOut', v_row."clock_out", 'source', v_row."source"), 'attendance-records/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/attendance');
+  perform "better_supabase".emit_event('attendance.clocked_out', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'clockIn', v_row."clock_in_at", 'clockOut', v_row."clock_out_at", 'source', v_row."source"), 'attendance-records/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/attendance');
   perform better_supabase.audit_event(
     event_type => 'attendance.clocked_out',
     category => 'data',
@@ -442,12 +446,12 @@ begin
     target_label => v_row."user_id"::text,
     summary => 'clocked out',
     tenant => (v_row."tenant_id")::uuid,
-    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'clockIn', v_row."clock_in", 'clockOut', v_row."clock_out", 'source', v_row."source")
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'clockIn', v_row."clock_in_at", 'clockOut', v_row."clock_out_at", 'source', v_row."source")
   );
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'userId', v_row."user_id",
-      'clockIn', v_row."clock_in", 'clockOut', v_row."clock_out", 'breakSeconds', v_row."break_seconds",
-      'workedSeconds', case when v_row."clock_out" is null then null
-        else (extract(epoch from v_row."clock_out" - v_row."clock_in") - v_row."break_seconds")::integer end,
+      'clockIn', v_row."clock_in_at", 'clockOut', v_row."clock_out_at", 'breakSeconds', v_row."break_seconds",
+      'workedSeconds', case when v_row."clock_out_at" is null then null
+        else (extract(epoch from v_row."clock_out_at" - v_row."clock_in_at") - v_row."break_seconds")::integer end,
       'source', v_row."source", 'location', v_row."location", 'note', v_row."note",
       'correctedAt', v_row."corrected_at", 'correctionReason', v_row."correction_reason", 'createdAt', v_row."created_at");
 end;
@@ -471,14 +475,18 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_row from "better_supabase"."attendance_records" x where x."id" = correct_attendance.record_id for update;
-  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'attendance.manage'), false)) then
+  if not found or not ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'attendance.read'), false)) or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'attendance.manage'), false))
+      or (v_row."user_id" = (select auth.uid()) and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'attendance.record'), false)))) then
     raise exception 'no such attendance record you can read' using errcode = 'P0002', hint = 'ATTENDANCE_RECORD_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'attendance.manage'), false)) then
+    raise exception 'not allowed to record attendance' using errcode = '42501', hint = 'ATTENDANCE_FORBIDDEN';
   end if;
   if nullif(trim(correct_attendance.reason), '') is null or correct_attendance.clock_in is null then
     raise exception 'a correction has a clock-in time and a reason' using errcode = '22023', hint = 'ATTENDANCE_INVALID';
   end if;
   begin
-    update "better_supabase"."attendance_records" x set "clock_in" = correct_attendance.clock_in, "clock_out" = correct_attendance.clock_out,
+    update "better_supabase"."attendance_records" x set "clock_in_at" = correct_attendance.clock_in, "clock_out_at" = correct_attendance.clock_out,
       "break_seconds" = coalesce(correct_attendance.break_seconds, 0), "corrected_at" = now(),
       "corrected_by" = (select auth.uid()), "correction_reason" = trim(correct_attendance.reason)
     where x."id" = v_row."id" returning * into v_row;
@@ -488,7 +496,7 @@ begin
     when check_violation then
       raise exception 'clock out after clocking in, and take off no more break than the time worked' using errcode = '22023', hint = 'ATTENDANCE_INVALID';
   end;
-  perform "better_supabase".emit_event('attendance.corrected', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'clockIn', v_row."clock_in", 'clockOut', v_row."clock_out", 'source', v_row."source"), 'attendance-records/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/attendance');
+  perform "better_supabase".emit_event('attendance.corrected', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'clockIn', v_row."clock_in_at", 'clockOut', v_row."clock_out_at", 'source', v_row."source"), 'attendance-records/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/attendance');
   perform better_supabase.audit_event(
     event_type => 'attendance.corrected',
     category => 'data',
@@ -497,12 +505,12 @@ begin
     target_label => v_row."user_id"::text,
     summary => 'corrected an attendance record',
     tenant => (v_row."tenant_id")::uuid,
-    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'clockIn', v_row."clock_in", 'clockOut', v_row."clock_out", 'source', v_row."source")
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'clockIn', v_row."clock_in_at", 'clockOut', v_row."clock_out_at", 'source', v_row."source")
   );
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'userId', v_row."user_id",
-      'clockIn', v_row."clock_in", 'clockOut', v_row."clock_out", 'breakSeconds', v_row."break_seconds",
-      'workedSeconds', case when v_row."clock_out" is null then null
-        else (extract(epoch from v_row."clock_out" - v_row."clock_in") - v_row."break_seconds")::integer end,
+      'clockIn', v_row."clock_in_at", 'clockOut', v_row."clock_out_at", 'breakSeconds', v_row."break_seconds",
+      'workedSeconds', case when v_row."clock_out_at" is null then null
+        else (extract(epoch from v_row."clock_out_at" - v_row."clock_in_at") - v_row."break_seconds")::integer end,
       'source', v_row."source", 'location', v_row."location", 'note', v_row."note",
       'correctedAt', v_row."corrected_at", 'correctionReason', v_row."correction_reason", 'createdAt', v_row."created_at");
 end;
@@ -528,15 +536,15 @@ begin
   end if;
   return (
     select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'userId', x."user_id",
-      'clockIn', x."clock_in", 'clockOut', x."clock_out", 'breakSeconds', x."break_seconds",
-      'workedSeconds', case when x."clock_out" is null then null
-        else (extract(epoch from x."clock_out" - x."clock_in") - x."break_seconds")::integer end,
+      'clockIn', x."clock_in_at", 'clockOut', x."clock_out_at", 'breakSeconds', x."break_seconds",
+      'workedSeconds', case when x."clock_out_at" is null then null
+        else (extract(epoch from x."clock_out_at" - x."clock_in_at") - x."break_seconds")::integer end,
       'source', x."source", 'location', x."location", 'note', x."note",
-      'correctedAt', x."corrected_at", 'correctionReason', x."correction_reason", 'createdAt', x."created_at") order by x."clock_in" desc), '[]'::jsonb)
+      'correctedAt', x."corrected_at", 'correctionReason', x."correction_reason", 'createdAt', x."created_at") order by x."clock_in_at" desc), '[]'::jsonb)
     from "better_supabase"."attendance_records" x
     where x."tenant_id" = list_attendance.tenant
       and (list_attendance.user_id is null or x."user_id" = list_attendance.user_id)
-      and (x."clock_in" at time zone list_attendance.time_zone)::date between list_attendance.from_date and list_attendance.to_date
+      and (x."clock_in_at" at time zone list_attendance.time_zone)::date between list_attendance.from_date and list_attendance.to_date
   );
 end;
 $$;
@@ -564,15 +572,15 @@ begin
       'open', d.open, 'holiday', case when attendance_summary.country is null then null else "better_supabase"."public_holiday_name"(attendance_summary.tenant, d.day, attendance_summary.country, attendance_summary.region) end)
       order by d.day, d.user_id), '[]'::jsonb)
     from (
-      select x."user_id" as user_id, (x."clock_in" at time zone attendance_summary.time_zone)::date as day,
-        sum(case when x."clock_out" is null then 0
-          else extract(epoch from x."clock_out" - x."clock_in") - x."break_seconds" end)::integer as worked,
-        count(*)::integer as records, bool_or(x."clock_out" is null) as open
+      select x."user_id" as user_id, (x."clock_in_at" at time zone attendance_summary.time_zone)::date as day,
+        sum(case when x."clock_out_at" is null then 0
+          else extract(epoch from x."clock_out_at" - x."clock_in_at") - x."break_seconds" end)::integer as worked,
+        count(*)::integer as records, bool_or(x."clock_out_at" is null) as open
       from "better_supabase"."attendance_records" x
       where x."tenant_id" = attendance_summary.tenant
         and (attendance_summary.user_id is null or x."user_id" = attendance_summary.user_id)
-        and (x."clock_in" at time zone attendance_summary.time_zone)::date between attendance_summary.from_date and attendance_summary.to_date
-      group by x."user_id", (x."clock_in" at time zone attendance_summary.time_zone)::date
+        and (x."clock_in_at" at time zone attendance_summary.time_zone)::date between attendance_summary.from_date and attendance_summary.to_date
+      group by x."user_id", (x."clock_in_at" at time zone attendance_summary.time_zone)::date
     ) d
   );
 end;
@@ -603,7 +611,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."attendance_records" 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.attendance_records deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"attendance_record","event_prefix":"attendance_record"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_192_attendance.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_203_attendance.sql
 -- better-supabase module: attendance
 -- @bsb-block-data attendance
 -- @bsb-hash sha256:56b08bd0a7a64c6ad28ac5a1063b955378ec33c3dfb731164ed8d9ab0e2486f5
@@ -617,10 +625,10 @@ values ('attendance', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_192_attendance.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_203_attendance.sql
 -- better-supabase module: attendance
 -- @bsb-block attendance@1 managed
--- @bsb-hash sha256:bf89414b8d221d120d30bbc3b58d1e7aa0522a9552f21c2e7f87eb1cf1f591fe
+-- @bsb-hash sha256:ee7a992c12534c0bcd97da7f899ab29259328059fbb73c53f0864fb5caa6e95d
 -- Clock in and clock out records per person with breaks, one open record at a time, corrections with a reason, and daily hours per person that mark public holidays.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -640,8 +648,8 @@ create table "app_private"."attendance_records" (
   "id" uuid primary key default gen_random_uuid(),
   "tenant_id" uuid not null,
   "user_id" uuid not null,
-  "clock_in" timestamptz not null,
-  "clock_out" timestamptz,
+  "clock_in_at" timestamptz not null,
+  "clock_out_at" timestamptz,
   "break_seconds" integer not null default 0 constraint bsb_attendance_records_break_seconds_check check ("break_seconds" >= 0),
   "source" text not null default 'web' constraint bsb_attendance_records_source_check check ("source" in ('web', 'mobile', 'kiosk', 'manual')),
   "location" text constraint bsb_attendance_records_location_check check ("location" is null or length("location") <= 200),
@@ -651,11 +659,11 @@ create table "app_private"."attendance_records" (
   "correction_reason" text constraint bsb_attendance_records_correction_reason_check check ("correction_reason" is null or length("correction_reason") <= 2000),
   "created_by" uuid,
   "created_at" timestamptz not null default now(),
-  constraint bsb_attendance_records_check check ("clock_out" is null or "clock_out" > "clock_in"),
-  constraint bsb_attendance_records_check1 check ("clock_out" is null or "break_seconds" <= extract(epoch from "clock_out" - "clock_in"))
+  constraint bsb_attendance_records_check check ("clock_out_at" is null or "clock_out_at" > "clock_in_at"),
+  constraint bsb_attendance_records_check1 check ("clock_out_at" is null or "break_seconds" <= extract(epoch from "clock_out_at" - "clock_in_at"))
 );
-create unique index "attendance_records_open_key" on "app_private"."attendance_records" ("tenant_id", "user_id") where "clock_out" is null;
-create index "attendance_records_user_idx" on "app_private"."attendance_records" ("tenant_id", "user_id", "clock_in" desc);
+create unique index "attendance_records_open_key" on "app_private"."attendance_records" ("tenant_id", "user_id") where "clock_out_at" is null;
+create index "attendance_records_user_idx" on "app_private"."attendance_records" ("tenant_id", "user_id", "clock_in_at" desc);
 alter table "app_private"."attendance_records" enable row level security;
 revoke all on "app_private"."attendance_records" from public, anon, authenticated;
 grant select on "app_private"."attendance_records" to authenticated;
@@ -694,7 +702,7 @@ begin
     raise exception 'not allowed to record attendance' using errcode = '42501', hint = 'ATTENDANCE_FORBIDDEN';
   end if;
   begin
-    insert into "app_private"."attendance_records" ("tenant_id", "user_id", "clock_in", "source", "location", "note", "created_by")
+    insert into "app_private"."attendance_records" ("tenant_id", "user_id", "clock_in_at", "source", "location", "note", "created_by")
     values (clock_in.tenant, v_user, v_at, coalesce(nullif(clock_in.source, ''), 'web'), nullif(trim(clock_in.location), ''), nullif(trim(clock_in.note), ''), (select auth.uid()))
     returning * into v_row;
   exception
@@ -705,9 +713,9 @@ begin
   end;
   null;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'userId', v_row."user_id",
-      'clockIn', v_row."clock_in", 'clockOut', v_row."clock_out", 'breakSeconds', v_row."break_seconds",
-      'workedSeconds', case when v_row."clock_out" is null then null
-        else (extract(epoch from v_row."clock_out" - v_row."clock_in") - v_row."break_seconds")::integer end,
+      'clockIn', v_row."clock_in_at", 'clockOut', v_row."clock_out_at", 'breakSeconds', v_row."break_seconds",
+      'workedSeconds', case when v_row."clock_out_at" is null then null
+        else (extract(epoch from v_row."clock_out_at" - v_row."clock_in_at") - v_row."break_seconds")::integer end,
       'source', v_row."source", 'location', v_row."location", 'note', v_row."note",
       'correctedAt', v_row."corrected_at", 'correctionReason', v_row."correction_reason", 'createdAt', v_row."created_at");
 end;
@@ -743,12 +751,12 @@ begin
     raise exception 'not allowed to record attendance' using errcode = '42501', hint = 'ATTENDANCE_FORBIDDEN';
   end if;
   select * into v_row from "app_private"."attendance_records" x
-    where x."tenant_id" = clock_out.tenant and x."user_id" = v_user and x."clock_out" is null for update;
+    where x."tenant_id" = clock_out.tenant and x."user_id" = v_user and x."clock_out_at" is null for update;
   if not found then
     raise exception 'the person is not clocked in' using errcode = 'P0002', hint = 'ATTENDANCE_NOT_CLOCKED_IN';
   end if;
   begin
-    update "app_private"."attendance_records" x set "clock_out" = v_at, "break_seconds" = coalesce(clock_out.break_seconds, 0)
+    update "app_private"."attendance_records" x set "clock_out_at" = v_at, "break_seconds" = coalesce(clock_out.break_seconds, 0)
     where x."id" = v_row."id" returning * into v_row;
   exception
     when check_violation then
@@ -756,9 +764,9 @@ begin
   end;
   null;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'userId', v_row."user_id",
-      'clockIn', v_row."clock_in", 'clockOut', v_row."clock_out", 'breakSeconds', v_row."break_seconds",
-      'workedSeconds', case when v_row."clock_out" is null then null
-        else (extract(epoch from v_row."clock_out" - v_row."clock_in") - v_row."break_seconds")::integer end,
+      'clockIn', v_row."clock_in_at", 'clockOut', v_row."clock_out_at", 'breakSeconds', v_row."break_seconds",
+      'workedSeconds', case when v_row."clock_out_at" is null then null
+        else (extract(epoch from v_row."clock_out_at" - v_row."clock_in_at") - v_row."break_seconds")::integer end,
       'source', v_row."source", 'location', v_row."location", 'note', v_row."note",
       'correctedAt', v_row."corrected_at", 'correctionReason', v_row."correction_reason", 'createdAt', v_row."created_at");
 end;
@@ -782,14 +790,18 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_row from "app_private"."attendance_records" x where x."id" = correct_attendance.record_id for update;
-  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'attendance.manage'), false)) then
+  if not found or not ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'attendance.read'), false)) or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'attendance.manage'), false))
+      or (v_row."user_id" = (select auth.uid()) and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'attendance.record'), false)))) then
     raise exception 'no such attendance record you can read' using errcode = 'P0002', hint = 'ATTENDANCE_RECORD_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'attendance.manage'), false)) then
+    raise exception 'not allowed to record attendance' using errcode = '42501', hint = 'ATTENDANCE_FORBIDDEN';
   end if;
   if nullif(trim(correct_attendance.reason), '') is null or correct_attendance.clock_in is null then
     raise exception 'a correction has a clock-in time and a reason' using errcode = '22023', hint = 'ATTENDANCE_INVALID';
   end if;
   begin
-    update "app_private"."attendance_records" x set "clock_in" = correct_attendance.clock_in, "clock_out" = correct_attendance.clock_out,
+    update "app_private"."attendance_records" x set "clock_in_at" = correct_attendance.clock_in, "clock_out_at" = correct_attendance.clock_out,
       "break_seconds" = coalesce(correct_attendance.break_seconds, 0), "corrected_at" = now(),
       "corrected_by" = (select auth.uid()), "correction_reason" = trim(correct_attendance.reason)
     where x."id" = v_row."id" returning * into v_row;
@@ -801,9 +813,9 @@ begin
   end;
   null;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'userId', v_row."user_id",
-      'clockIn', v_row."clock_in", 'clockOut', v_row."clock_out", 'breakSeconds', v_row."break_seconds",
-      'workedSeconds', case when v_row."clock_out" is null then null
-        else (extract(epoch from v_row."clock_out" - v_row."clock_in") - v_row."break_seconds")::integer end,
+      'clockIn', v_row."clock_in_at", 'clockOut', v_row."clock_out_at", 'breakSeconds', v_row."break_seconds",
+      'workedSeconds', case when v_row."clock_out_at" is null then null
+        else (extract(epoch from v_row."clock_out_at" - v_row."clock_in_at") - v_row."break_seconds")::integer end,
       'source', v_row."source", 'location', v_row."location", 'note', v_row."note",
       'correctedAt', v_row."corrected_at", 'correctionReason', v_row."correction_reason", 'createdAt', v_row."created_at");
 end;
@@ -829,15 +841,15 @@ begin
   end if;
   return (
     select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'userId', x."user_id",
-      'clockIn', x."clock_in", 'clockOut', x."clock_out", 'breakSeconds', x."break_seconds",
-      'workedSeconds', case when x."clock_out" is null then null
-        else (extract(epoch from x."clock_out" - x."clock_in") - x."break_seconds")::integer end,
+      'clockIn', x."clock_in_at", 'clockOut', x."clock_out_at", 'breakSeconds', x."break_seconds",
+      'workedSeconds', case when x."clock_out_at" is null then null
+        else (extract(epoch from x."clock_out_at" - x."clock_in_at") - x."break_seconds")::integer end,
       'source', x."source", 'location', x."location", 'note', x."note",
-      'correctedAt', x."corrected_at", 'correctionReason', x."correction_reason", 'createdAt', x."created_at") order by x."clock_in" desc), '[]'::jsonb)
+      'correctedAt', x."corrected_at", 'correctionReason', x."correction_reason", 'createdAt', x."created_at") order by x."clock_in_at" desc), '[]'::jsonb)
     from "app_private"."attendance_records" x
     where x."tenant_id" = list_attendance.tenant
       and (list_attendance.user_id is null or x."user_id" = list_attendance.user_id)
-      and (x."clock_in" at time zone list_attendance.time_zone)::date between list_attendance.from_date and list_attendance.to_date
+      and (x."clock_in_at" at time zone list_attendance.time_zone)::date between list_attendance.from_date and list_attendance.to_date
   );
 end;
 $$;
@@ -865,15 +877,15 @@ begin
       'open', d.open, 'holiday', null)
       order by d.day, d.user_id), '[]'::jsonb)
     from (
-      select x."user_id" as user_id, (x."clock_in" at time zone attendance_summary.time_zone)::date as day,
-        sum(case when x."clock_out" is null then 0
-          else extract(epoch from x."clock_out" - x."clock_in") - x."break_seconds" end)::integer as worked,
-        count(*)::integer as records, bool_or(x."clock_out" is null) as open
+      select x."user_id" as user_id, (x."clock_in_at" at time zone attendance_summary.time_zone)::date as day,
+        sum(case when x."clock_out_at" is null then 0
+          else extract(epoch from x."clock_out_at" - x."clock_in_at") - x."break_seconds" end)::integer as worked,
+        count(*)::integer as records, bool_or(x."clock_out_at" is null) as open
       from "app_private"."attendance_records" x
       where x."tenant_id" = attendance_summary.tenant
         and (attendance_summary.user_id is null or x."user_id" = attendance_summary.user_id)
-        and (x."clock_in" at time zone attendance_summary.time_zone)::date between attendance_summary.from_date and attendance_summary.to_date
-      group by x."user_id", (x."clock_in" at time zone attendance_summary.time_zone)::date
+        and (x."clock_in_at" at time zone attendance_summary.time_zone)::date between attendance_summary.from_date and attendance_summary.to_date
+      group by x."user_id", (x."clock_in_at" at time zone attendance_summary.time_zone)::date
     ) d
   );
 end;
@@ -901,7 +913,7 @@ create policy bsb_tenant_scope_delete on "app_private"."attendance_records" as r
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_192_attendance.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_203_attendance.sql
 -- better-supabase module: attendance
 -- @bsb-block-data attendance
 -- @bsb-hash sha256:56b08bd0a7a64c6ad28ac5a1063b955378ec33c3dfb731164ed8d9ab0e2486f5
@@ -915,10 +927,10 @@ values ('attendance', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_192_attendance.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_203_attendance.sql
 -- better-supabase module: attendance
 -- @bsb-block attendance@1 managed
--- @bsb-hash sha256:e9aa4714761bb3b51a8d507b3340c649a66463b3d264fd74793431e34faefddd
+-- @bsb-hash sha256:c4ae2cf1b1d0552cce845f5840caa5112d1a0eedd1112db1c932d5aa0640bdd8
 -- Clock in and clock out records per person with breaks, one open record at a time, corrections with a reason, and daily hours per person that mark public holidays.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -933,8 +945,8 @@ create table "better_supabase"."attendance_records" (
   "id" uuid primary key default gen_random_uuid(),
   "tenant_id" uuid not null,
   "user_id" uuid not null,
-  "clock_in" timestamptz not null,
-  "clock_out" timestamptz,
+  "clock_in_at" timestamptz not null,
+  "clock_out_at" timestamptz,
   "break_seconds" integer not null default 0 constraint bsb_attendance_records_break_seconds_check check ("break_seconds" >= 0),
   "source" text not null default 'web' constraint bsb_attendance_records_source_check check ("source" in ('web', 'mobile', 'kiosk', 'manual')),
   "location" text constraint bsb_attendance_records_location_check check ("location" is null or length("location") <= 200),
@@ -944,11 +956,11 @@ create table "better_supabase"."attendance_records" (
   "correction_reason" text constraint bsb_attendance_records_correction_reason_check check ("correction_reason" is null or length("correction_reason") <= 2000),
   "created_by" uuid,
   "created_at" timestamptz not null default now(),
-  constraint bsb_attendance_records_check check ("clock_out" is null or "clock_out" > "clock_in"),
-  constraint bsb_attendance_records_check1 check ("clock_out" is null or "break_seconds" <= extract(epoch from "clock_out" - "clock_in"))
+  constraint bsb_attendance_records_check check ("clock_out_at" is null or "clock_out_at" > "clock_in_at"),
+  constraint bsb_attendance_records_check1 check ("clock_out_at" is null or "break_seconds" <= extract(epoch from "clock_out_at" - "clock_in_at"))
 );
-create unique index "attendance_records_open_key" on "better_supabase"."attendance_records" ("tenant_id", "user_id") where "clock_out" is null;
-create index "attendance_records_user_idx" on "better_supabase"."attendance_records" ("tenant_id", "user_id", "clock_in" desc);
+create unique index "attendance_records_open_key" on "better_supabase"."attendance_records" ("tenant_id", "user_id") where "clock_out_at" is null;
+create index "attendance_records_user_idx" on "better_supabase"."attendance_records" ("tenant_id", "user_id", "clock_in_at" desc);
 alter table "better_supabase"."attendance_records" enable row level security;
 revoke all on "better_supabase"."attendance_records" from public, anon, authenticated;
 grant select on "better_supabase"."attendance_records" to authenticated;
@@ -987,7 +999,7 @@ begin
     raise exception 'not allowed to record attendance' using errcode = '42501', hint = 'ATTENDANCE_FORBIDDEN';
   end if;
   begin
-    insert into "better_supabase"."attendance_records" ("tenant_id", "user_id", "clock_in", "source", "location", "note", "created_by")
+    insert into "better_supabase"."attendance_records" ("tenant_id", "user_id", "clock_in_at", "source", "location", "note", "created_by")
     values (clock_in.tenant, v_user, v_at, coalesce(nullif(clock_in.source, ''), 'web'), nullif(trim(clock_in.location), ''), nullif(trim(clock_in.note), ''), (select auth.uid()))
     returning * into v_row;
   exception
@@ -998,9 +1010,9 @@ begin
   end;
   null;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'userId', v_row."user_id",
-      'clockIn', v_row."clock_in", 'clockOut', v_row."clock_out", 'breakSeconds', v_row."break_seconds",
-      'workedSeconds', case when v_row."clock_out" is null then null
-        else (extract(epoch from v_row."clock_out" - v_row."clock_in") - v_row."break_seconds")::integer end,
+      'clockIn', v_row."clock_in_at", 'clockOut', v_row."clock_out_at", 'breakSeconds', v_row."break_seconds",
+      'workedSeconds', case when v_row."clock_out_at" is null then null
+        else (extract(epoch from v_row."clock_out_at" - v_row."clock_in_at") - v_row."break_seconds")::integer end,
       'source', v_row."source", 'location', v_row."location", 'note', v_row."note",
       'correctedAt', v_row."corrected_at", 'correctionReason', v_row."correction_reason", 'createdAt', v_row."created_at");
 end;
@@ -1036,12 +1048,12 @@ begin
     raise exception 'not allowed to record attendance' using errcode = '42501', hint = 'ATTENDANCE_FORBIDDEN';
   end if;
   select * into v_row from "better_supabase"."attendance_records" x
-    where x."tenant_id" = clock_out.tenant and x."user_id" = v_user and x."clock_out" is null for update;
+    where x."tenant_id" = clock_out.tenant and x."user_id" = v_user and x."clock_out_at" is null for update;
   if not found then
     raise exception 'the person is not clocked in' using errcode = 'P0002', hint = 'ATTENDANCE_NOT_CLOCKED_IN';
   end if;
   begin
-    update "better_supabase"."attendance_records" x set "clock_out" = v_at, "break_seconds" = coalesce(clock_out.break_seconds, 0)
+    update "better_supabase"."attendance_records" x set "clock_out_at" = v_at, "break_seconds" = coalesce(clock_out.break_seconds, 0)
     where x."id" = v_row."id" returning * into v_row;
   exception
     when check_violation then
@@ -1049,9 +1061,9 @@ begin
   end;
   null;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'userId', v_row."user_id",
-      'clockIn', v_row."clock_in", 'clockOut', v_row."clock_out", 'breakSeconds', v_row."break_seconds",
-      'workedSeconds', case when v_row."clock_out" is null then null
-        else (extract(epoch from v_row."clock_out" - v_row."clock_in") - v_row."break_seconds")::integer end,
+      'clockIn', v_row."clock_in_at", 'clockOut', v_row."clock_out_at", 'breakSeconds', v_row."break_seconds",
+      'workedSeconds', case when v_row."clock_out_at" is null then null
+        else (extract(epoch from v_row."clock_out_at" - v_row."clock_in_at") - v_row."break_seconds")::integer end,
       'source', v_row."source", 'location', v_row."location", 'note', v_row."note",
       'correctedAt', v_row."corrected_at", 'correctionReason', v_row."correction_reason", 'createdAt', v_row."created_at");
 end;
@@ -1075,14 +1087,18 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_row from "better_supabase"."attendance_records" x where x."id" = correct_attendance.record_id for update;
-  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'attendance.manage'), false)) then
+  if not found or not ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'attendance.read'), false)) or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'attendance.manage'), false))
+      or (v_row."user_id" = (select auth.uid()) and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'attendance.record'), false)))) then
     raise exception 'no such attendance record you can read' using errcode = 'P0002', hint = 'ATTENDANCE_RECORD_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'attendance.manage'), false)) then
+    raise exception 'not allowed to record attendance' using errcode = '42501', hint = 'ATTENDANCE_FORBIDDEN';
   end if;
   if nullif(trim(correct_attendance.reason), '') is null or correct_attendance.clock_in is null then
     raise exception 'a correction has a clock-in time and a reason' using errcode = '22023', hint = 'ATTENDANCE_INVALID';
   end if;
   begin
-    update "better_supabase"."attendance_records" x set "clock_in" = correct_attendance.clock_in, "clock_out" = correct_attendance.clock_out,
+    update "better_supabase"."attendance_records" x set "clock_in_at" = correct_attendance.clock_in, "clock_out_at" = correct_attendance.clock_out,
       "break_seconds" = coalesce(correct_attendance.break_seconds, 0), "corrected_at" = now(),
       "corrected_by" = (select auth.uid()), "correction_reason" = trim(correct_attendance.reason)
     where x."id" = v_row."id" returning * into v_row;
@@ -1094,9 +1110,9 @@ begin
   end;
   null;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'userId', v_row."user_id",
-      'clockIn', v_row."clock_in", 'clockOut', v_row."clock_out", 'breakSeconds', v_row."break_seconds",
-      'workedSeconds', case when v_row."clock_out" is null then null
-        else (extract(epoch from v_row."clock_out" - v_row."clock_in") - v_row."break_seconds")::integer end,
+      'clockIn', v_row."clock_in_at", 'clockOut', v_row."clock_out_at", 'breakSeconds', v_row."break_seconds",
+      'workedSeconds', case when v_row."clock_out_at" is null then null
+        else (extract(epoch from v_row."clock_out_at" - v_row."clock_in_at") - v_row."break_seconds")::integer end,
       'source', v_row."source", 'location', v_row."location", 'note', v_row."note",
       'correctedAt', v_row."corrected_at", 'correctionReason', v_row."correction_reason", 'createdAt', v_row."created_at");
 end;
@@ -1122,15 +1138,15 @@ begin
   end if;
   return (
     select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'userId', x."user_id",
-      'clockIn', x."clock_in", 'clockOut', x."clock_out", 'breakSeconds', x."break_seconds",
-      'workedSeconds', case when x."clock_out" is null then null
-        else (extract(epoch from x."clock_out" - x."clock_in") - x."break_seconds")::integer end,
+      'clockIn', x."clock_in_at", 'clockOut', x."clock_out_at", 'breakSeconds', x."break_seconds",
+      'workedSeconds', case when x."clock_out_at" is null then null
+        else (extract(epoch from x."clock_out_at" - x."clock_in_at") - x."break_seconds")::integer end,
       'source', x."source", 'location', x."location", 'note', x."note",
-      'correctedAt', x."corrected_at", 'correctionReason', x."correction_reason", 'createdAt', x."created_at") order by x."clock_in" desc), '[]'::jsonb)
+      'correctedAt', x."corrected_at", 'correctionReason', x."correction_reason", 'createdAt', x."created_at") order by x."clock_in_at" desc), '[]'::jsonb)
     from "better_supabase"."attendance_records" x
     where x."tenant_id" = list_attendance.tenant
       and (list_attendance.user_id is null or x."user_id" = list_attendance.user_id)
-      and (x."clock_in" at time zone list_attendance.time_zone)::date between list_attendance.from_date and list_attendance.to_date
+      and (x."clock_in_at" at time zone list_attendance.time_zone)::date between list_attendance.from_date and list_attendance.to_date
   );
 end;
 $$;
@@ -1158,15 +1174,15 @@ begin
       'open', d.open, 'holiday', null)
       order by d.day, d.user_id), '[]'::jsonb)
     from (
-      select x."user_id" as user_id, (x."clock_in" at time zone attendance_summary.time_zone)::date as day,
-        sum(case when x."clock_out" is null then 0
-          else extract(epoch from x."clock_out" - x."clock_in") - x."break_seconds" end)::integer as worked,
-        count(*)::integer as records, bool_or(x."clock_out" is null) as open
+      select x."user_id" as user_id, (x."clock_in_at" at time zone attendance_summary.time_zone)::date as day,
+        sum(case when x."clock_out_at" is null then 0
+          else extract(epoch from x."clock_out_at" - x."clock_in_at") - x."break_seconds" end)::integer as worked,
+        count(*)::integer as records, bool_or(x."clock_out_at" is null) as open
       from "better_supabase"."attendance_records" x
       where x."tenant_id" = attendance_summary.tenant
         and (attendance_summary.user_id is null or x."user_id" = attendance_summary.user_id)
-        and (x."clock_in" at time zone attendance_summary.time_zone)::date between attendance_summary.from_date and attendance_summary.to_date
-      group by x."user_id", (x."clock_in" at time zone attendance_summary.time_zone)::date
+        and (x."clock_in_at" at time zone attendance_summary.time_zone)::date between attendance_summary.from_date and attendance_summary.to_date
+      group by x."user_id", (x."clock_in_at" at time zone attendance_summary.time_zone)::date
     ) d
   );
 end;
@@ -1245,7 +1261,7 @@ as $$ select "better_supabase"."attendance_summary"($1, $2, $3, $4, $5, $6, $7) 
 revoke execute on function "api"."attendance_summary"(uuid, date, date, uuid, text, text, text) from public, anon;
 grant execute on function "api"."attendance_summary"(uuid, date, date, uuid, text, text, text) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_192_attendance.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_203_attendance.sql
 -- better-supabase module: attendance
 -- @bsb-block-data attendance
 -- @bsb-hash sha256:56b08bd0a7a64c6ad28ac5a1063b955378ec33c3dfb731164ed8d9ab0e2486f5
@@ -1259,10 +1275,10 @@ values ('attendance', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_192_attendance.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_203_attendance.sql
 -- better-supabase module: attendance
 -- @bsb-block attendance@1 managed
--- @bsb-hash sha256:3d5c045d891cc346295f3986fcb2c7726c074216b211ecbeeeb6e9717a5c5dfd
+-- @bsb-hash sha256:06adc1840a8e2891dca34cba7489a883a47f193cece139257d123dc87f707144
 -- Clock in and clock out records per person with breaks, one open record at a time, corrections with a reason, and daily hours per person that mark public holidays.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1277,8 +1293,8 @@ on conflict (name) do update
 alter table "better_supabase"."attendance_records" add column if not exists "id" uuid default gen_random_uuid();
 alter table "better_supabase"."attendance_records" add column if not exists "tenant_id" uuid;
 alter table "better_supabase"."attendance_records" add column if not exists "user_id" uuid;
-alter table "better_supabase"."attendance_records" add column if not exists "clock_in" timestamptz;
-alter table "better_supabase"."attendance_records" add column if not exists "clock_out" timestamptz;
+alter table "better_supabase"."attendance_records" add column if not exists "clock_in_at" timestamptz;
+alter table "better_supabase"."attendance_records" add column if not exists "clock_out_at" timestamptz;
 alter table "better_supabase"."attendance_records" add column if not exists "break_seconds" integer not null default 0 constraint bsb_attendance_records_break_seconds_check check ("break_seconds" >= 0);
 alter table "better_supabase"."attendance_records" add column if not exists "source" text not null default 'web' constraint bsb_attendance_records_source_check check ("source" in ('web', 'mobile', 'kiosk', 'manual'));
 alter table "better_supabase"."attendance_records" add column if not exists "location" text constraint bsb_attendance_records_location_check check ("location" is null or length("location") <= 200);
@@ -1288,8 +1304,8 @@ alter table "better_supabase"."attendance_records" add column if not exists "cor
 alter table "better_supabase"."attendance_records" add column if not exists "correction_reason" text constraint bsb_attendance_records_correction_reason_check check ("correction_reason" is null or length("correction_reason") <= 2000);
 alter table "better_supabase"."attendance_records" add column if not exists "created_by" uuid;
 alter table "better_supabase"."attendance_records" add column if not exists "created_at" timestamptz not null default now();
-create unique index if not exists "attendance_records_open_key" on "better_supabase"."attendance_records" ("tenant_id", "user_id") where "clock_out" is null;
-create index if not exists "attendance_records_user_idx" on "better_supabase"."attendance_records" ("tenant_id", "user_id", "clock_in" desc);
+create unique index if not exists "attendance_records_open_key" on "better_supabase"."attendance_records" ("tenant_id", "user_id") where "clock_out_at" is null;
+create index if not exists "attendance_records_user_idx" on "better_supabase"."attendance_records" ("tenant_id", "user_id", "clock_in_at" desc);
 alter table "better_supabase"."attendance_records" enable row level security;
 grant select on "better_supabase"."attendance_records" to authenticated;
 grant all on "better_supabase"."attendance_records" to service_role;
@@ -1327,7 +1343,7 @@ begin
     raise exception 'not allowed to record attendance' using errcode = '42501', hint = 'ATTENDANCE_FORBIDDEN';
   end if;
   begin
-    insert into "better_supabase"."attendance_records" ("tenant_id", "user_id", "clock_in", "source", "location", "note", "created_by")
+    insert into "better_supabase"."attendance_records" ("tenant_id", "user_id", "clock_in_at", "source", "location", "note", "created_by")
     values (clock_in.tenant, v_user, v_at, coalesce(nullif(clock_in.source, ''), 'web'), nullif(trim(clock_in.location), ''), nullif(trim(clock_in.note), ''), (select auth.uid()))
     returning * into v_row;
   exception
@@ -1338,9 +1354,9 @@ begin
   end;
   null;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'userId', v_row."user_id",
-      'clockIn', v_row."clock_in", 'clockOut', v_row."clock_out", 'breakSeconds', v_row."break_seconds",
-      'workedSeconds', case when v_row."clock_out" is null then null
-        else (extract(epoch from v_row."clock_out" - v_row."clock_in") - v_row."break_seconds")::integer end,
+      'clockIn', v_row."clock_in_at", 'clockOut', v_row."clock_out_at", 'breakSeconds', v_row."break_seconds",
+      'workedSeconds', case when v_row."clock_out_at" is null then null
+        else (extract(epoch from v_row."clock_out_at" - v_row."clock_in_at") - v_row."break_seconds")::integer end,
       'source', v_row."source", 'location', v_row."location", 'note', v_row."note",
       'correctedAt', v_row."corrected_at", 'correctionReason', v_row."correction_reason", 'createdAt', v_row."created_at");
 end;
@@ -1376,12 +1392,12 @@ begin
     raise exception 'not allowed to record attendance' using errcode = '42501', hint = 'ATTENDANCE_FORBIDDEN';
   end if;
   select * into v_row from "better_supabase"."attendance_records" x
-    where x."tenant_id" = clock_out.tenant and x."user_id" = v_user and x."clock_out" is null for update;
+    where x."tenant_id" = clock_out.tenant and x."user_id" = v_user and x."clock_out_at" is null for update;
   if not found then
     raise exception 'the person is not clocked in' using errcode = 'P0002', hint = 'ATTENDANCE_NOT_CLOCKED_IN';
   end if;
   begin
-    update "better_supabase"."attendance_records" x set "clock_out" = v_at, "break_seconds" = coalesce(clock_out.break_seconds, 0)
+    update "better_supabase"."attendance_records" x set "clock_out_at" = v_at, "break_seconds" = coalesce(clock_out.break_seconds, 0)
     where x."id" = v_row."id" returning * into v_row;
   exception
     when check_violation then
@@ -1389,9 +1405,9 @@ begin
   end;
   null;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'userId', v_row."user_id",
-      'clockIn', v_row."clock_in", 'clockOut', v_row."clock_out", 'breakSeconds', v_row."break_seconds",
-      'workedSeconds', case when v_row."clock_out" is null then null
-        else (extract(epoch from v_row."clock_out" - v_row."clock_in") - v_row."break_seconds")::integer end,
+      'clockIn', v_row."clock_in_at", 'clockOut', v_row."clock_out_at", 'breakSeconds', v_row."break_seconds",
+      'workedSeconds', case when v_row."clock_out_at" is null then null
+        else (extract(epoch from v_row."clock_out_at" - v_row."clock_in_at") - v_row."break_seconds")::integer end,
       'source', v_row."source", 'location', v_row."location", 'note', v_row."note",
       'correctedAt', v_row."corrected_at", 'correctionReason', v_row."correction_reason", 'createdAt', v_row."created_at");
 end;
@@ -1415,14 +1431,18 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_row from "better_supabase"."attendance_records" x where x."id" = correct_attendance.record_id for update;
-  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'attendance.manage'), false)) then
+  if not found or not ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'attendance.read'), false)) or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'attendance.manage'), false))
+      or (v_row."user_id" = (select auth.uid()) and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'attendance.record'), false)))) then
     raise exception 'no such attendance record you can read' using errcode = 'P0002', hint = 'ATTENDANCE_RECORD_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'attendance.manage'), false)) then
+    raise exception 'not allowed to record attendance' using errcode = '42501', hint = 'ATTENDANCE_FORBIDDEN';
   end if;
   if nullif(trim(correct_attendance.reason), '') is null or correct_attendance.clock_in is null then
     raise exception 'a correction has a clock-in time and a reason' using errcode = '22023', hint = 'ATTENDANCE_INVALID';
   end if;
   begin
-    update "better_supabase"."attendance_records" x set "clock_in" = correct_attendance.clock_in, "clock_out" = correct_attendance.clock_out,
+    update "better_supabase"."attendance_records" x set "clock_in_at" = correct_attendance.clock_in, "clock_out_at" = correct_attendance.clock_out,
       "break_seconds" = coalesce(correct_attendance.break_seconds, 0), "corrected_at" = now(),
       "corrected_by" = (select auth.uid()), "correction_reason" = trim(correct_attendance.reason)
     where x."id" = v_row."id" returning * into v_row;
@@ -1434,9 +1454,9 @@ begin
   end;
   null;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'userId', v_row."user_id",
-      'clockIn', v_row."clock_in", 'clockOut', v_row."clock_out", 'breakSeconds', v_row."break_seconds",
-      'workedSeconds', case when v_row."clock_out" is null then null
-        else (extract(epoch from v_row."clock_out" - v_row."clock_in") - v_row."break_seconds")::integer end,
+      'clockIn', v_row."clock_in_at", 'clockOut', v_row."clock_out_at", 'breakSeconds', v_row."break_seconds",
+      'workedSeconds', case when v_row."clock_out_at" is null then null
+        else (extract(epoch from v_row."clock_out_at" - v_row."clock_in_at") - v_row."break_seconds")::integer end,
       'source', v_row."source", 'location', v_row."location", 'note', v_row."note",
       'correctedAt', v_row."corrected_at", 'correctionReason', v_row."correction_reason", 'createdAt', v_row."created_at");
 end;
@@ -1462,15 +1482,15 @@ begin
   end if;
   return (
     select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'userId', x."user_id",
-      'clockIn', x."clock_in", 'clockOut', x."clock_out", 'breakSeconds', x."break_seconds",
-      'workedSeconds', case when x."clock_out" is null then null
-        else (extract(epoch from x."clock_out" - x."clock_in") - x."break_seconds")::integer end,
+      'clockIn', x."clock_in_at", 'clockOut', x."clock_out_at", 'breakSeconds', x."break_seconds",
+      'workedSeconds', case when x."clock_out_at" is null then null
+        else (extract(epoch from x."clock_out_at" - x."clock_in_at") - x."break_seconds")::integer end,
       'source', x."source", 'location', x."location", 'note', x."note",
-      'correctedAt', x."corrected_at", 'correctionReason', x."correction_reason", 'createdAt', x."created_at") order by x."clock_in" desc), '[]'::jsonb)
+      'correctedAt', x."corrected_at", 'correctionReason', x."correction_reason", 'createdAt', x."created_at") order by x."clock_in_at" desc), '[]'::jsonb)
     from "better_supabase"."attendance_records" x
     where x."tenant_id" = list_attendance.tenant
       and (list_attendance.user_id is null or x."user_id" = list_attendance.user_id)
-      and (x."clock_in" at time zone list_attendance.time_zone)::date between list_attendance.from_date and list_attendance.to_date
+      and (x."clock_in_at" at time zone list_attendance.time_zone)::date between list_attendance.from_date and list_attendance.to_date
   );
 end;
 $$;
@@ -1498,15 +1518,15 @@ begin
       'open', d.open, 'holiday', null)
       order by d.day, d.user_id), '[]'::jsonb)
     from (
-      select x."user_id" as user_id, (x."clock_in" at time zone attendance_summary.time_zone)::date as day,
-        sum(case when x."clock_out" is null then 0
-          else extract(epoch from x."clock_out" - x."clock_in") - x."break_seconds" end)::integer as worked,
-        count(*)::integer as records, bool_or(x."clock_out" is null) as open
+      select x."user_id" as user_id, (x."clock_in_at" at time zone attendance_summary.time_zone)::date as day,
+        sum(case when x."clock_out_at" is null then 0
+          else extract(epoch from x."clock_out_at" - x."clock_in_at") - x."break_seconds" end)::integer as worked,
+        count(*)::integer as records, bool_or(x."clock_out_at" is null) as open
       from "better_supabase"."attendance_records" x
       where x."tenant_id" = attendance_summary.tenant
         and (attendance_summary.user_id is null or x."user_id" = attendance_summary.user_id)
-        and (x."clock_in" at time zone attendance_summary.time_zone)::date between attendance_summary.from_date and attendance_summary.to_date
-      group by x."user_id", (x."clock_in" at time zone attendance_summary.time_zone)::date
+        and (x."clock_in_at" at time zone attendance_summary.time_zone)::date between attendance_summary.from_date and attendance_summary.to_date
+      group by x."user_id", (x."clock_in_at" at time zone attendance_summary.time_zone)::date
     ) d
   );
 end;
@@ -1534,7 +1554,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."attendance_records" 
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_192_attendance.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_203_attendance.sql
 -- better-supabase module: attendance
 -- @bsb-block-data attendance
 -- @bsb-hash sha256:56b08bd0a7a64c6ad28ac5a1063b955378ec33c3dfb731164ed8d9ab0e2486f5
@@ -1548,10 +1568,10 @@ values ('attendance', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_192_attendance.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_203_attendance.sql
 -- better-supabase module: attendance
 -- @bsb-block attendance@1 managed
--- @bsb-hash sha256:b601034d2da40b5f495e2e4d9630898632c7098e6a3ffc81d997df69967018a2
+-- @bsb-hash sha256:4ccc5264b9db939aefa53f67682f3a5994f81dd6671df96fcfdfc3f24942d287
 -- Clock in and clock out records per person with breaks, one open record at a time, corrections with a reason, and daily hours per person that mark public holidays.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1566,8 +1586,8 @@ create table "better_supabase"."attendance_records" (
   "id" uuid primary key default gen_random_uuid(),
   "org_id" uuid not null,
   "user_id" uuid not null,
-  "clock_in" timestamptz not null,
-  "clock_out" timestamptz,
+  "clock_in_at" timestamptz not null,
+  "clock_out_at" timestamptz,
   "break_seconds" integer not null default 0 constraint bsb_attendance_records_break_seconds_check check ("break_seconds" >= 0),
   "source" text not null default 'web' constraint bsb_attendance_records_source_check check ("source" in ('web', 'mobile', 'kiosk', 'manual')),
   "location" text constraint bsb_attendance_records_location_check check ("location" is null or length("location") <= 200),
@@ -1577,11 +1597,11 @@ create table "better_supabase"."attendance_records" (
   "correction_reason" text constraint bsb_attendance_records_correction_reason_check check ("correction_reason" is null or length("correction_reason") <= 2000),
   "created_by" uuid,
   "created_at" timestamptz not null default now(),
-  constraint bsb_attendance_records_check check ("clock_out" is null or "clock_out" > "clock_in"),
-  constraint bsb_attendance_records_check1 check ("clock_out" is null or "break_seconds" <= extract(epoch from "clock_out" - "clock_in"))
+  constraint bsb_attendance_records_check check ("clock_out_at" is null or "clock_out_at" > "clock_in_at"),
+  constraint bsb_attendance_records_check1 check ("clock_out_at" is null or "break_seconds" <= extract(epoch from "clock_out_at" - "clock_in_at"))
 );
-create unique index "attendance_records_open_key" on "better_supabase"."attendance_records" ("org_id", "user_id") where "clock_out" is null;
-create index "attendance_records_user_idx" on "better_supabase"."attendance_records" ("org_id", "user_id", "clock_in" desc);
+create unique index "attendance_records_open_key" on "better_supabase"."attendance_records" ("org_id", "user_id") where "clock_out_at" is null;
+create index "attendance_records_user_idx" on "better_supabase"."attendance_records" ("org_id", "user_id", "clock_in_at" desc);
 alter table "better_supabase"."attendance_records" enable row level security;
 revoke all on "better_supabase"."attendance_records" from public, anon, authenticated;
 grant select on "better_supabase"."attendance_records" to authenticated;
@@ -1620,7 +1640,7 @@ begin
     raise exception 'not allowed to record attendance' using errcode = '42501', hint = 'ATTENDANCE_FORBIDDEN';
   end if;
   begin
-    insert into "better_supabase"."attendance_records" ("org_id", "user_id", "clock_in", "source", "location", "note", "created_by")
+    insert into "better_supabase"."attendance_records" ("org_id", "user_id", "clock_in_at", "source", "location", "note", "created_by")
     values (clock_in.tenant, v_user, v_at, coalesce(nullif(clock_in.source, ''), 'web'), nullif(trim(clock_in.location), ''), nullif(trim(clock_in.note), ''), (select auth.uid()))
     returning * into v_row;
   exception
@@ -1631,9 +1651,9 @@ begin
   end;
   null;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'userId', v_row."user_id",
-      'clockIn', v_row."clock_in", 'clockOut', v_row."clock_out", 'breakSeconds', v_row."break_seconds",
-      'workedSeconds', case when v_row."clock_out" is null then null
-        else (extract(epoch from v_row."clock_out" - v_row."clock_in") - v_row."break_seconds")::integer end,
+      'clockIn', v_row."clock_in_at", 'clockOut', v_row."clock_out_at", 'breakSeconds', v_row."break_seconds",
+      'workedSeconds', case when v_row."clock_out_at" is null then null
+        else (extract(epoch from v_row."clock_out_at" - v_row."clock_in_at") - v_row."break_seconds")::integer end,
       'source', v_row."source", 'location', v_row."location", 'note', v_row."note",
       'correctedAt', v_row."corrected_at", 'correctionReason', v_row."correction_reason", 'createdAt', v_row."created_at");
 end;
@@ -1669,12 +1689,12 @@ begin
     raise exception 'not allowed to record attendance' using errcode = '42501', hint = 'ATTENDANCE_FORBIDDEN';
   end if;
   select * into v_row from "better_supabase"."attendance_records" x
-    where x."org_id" = clock_out.tenant and x."user_id" = v_user and x."clock_out" is null for update;
+    where x."org_id" = clock_out.tenant and x."user_id" = v_user and x."clock_out_at" is null for update;
   if not found then
     raise exception 'the person is not clocked in' using errcode = 'P0002', hint = 'ATTENDANCE_NOT_CLOCKED_IN';
   end if;
   begin
-    update "better_supabase"."attendance_records" x set "clock_out" = v_at, "break_seconds" = coalesce(clock_out.break_seconds, 0)
+    update "better_supabase"."attendance_records" x set "clock_out_at" = v_at, "break_seconds" = coalesce(clock_out.break_seconds, 0)
     where x."id" = v_row."id" returning * into v_row;
   exception
     when check_violation then
@@ -1682,9 +1702,9 @@ begin
   end;
   null;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'userId', v_row."user_id",
-      'clockIn', v_row."clock_in", 'clockOut', v_row."clock_out", 'breakSeconds', v_row."break_seconds",
-      'workedSeconds', case when v_row."clock_out" is null then null
-        else (extract(epoch from v_row."clock_out" - v_row."clock_in") - v_row."break_seconds")::integer end,
+      'clockIn', v_row."clock_in_at", 'clockOut', v_row."clock_out_at", 'breakSeconds', v_row."break_seconds",
+      'workedSeconds', case when v_row."clock_out_at" is null then null
+        else (extract(epoch from v_row."clock_out_at" - v_row."clock_in_at") - v_row."break_seconds")::integer end,
       'source', v_row."source", 'location', v_row."location", 'note', v_row."note",
       'correctedAt', v_row."corrected_at", 'correctionReason', v_row."correction_reason", 'createdAt', v_row."created_at");
 end;
@@ -1708,14 +1728,18 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_row from "better_supabase"."attendance_records" x where x."id" = correct_attendance.record_id for update;
-  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."org_id", 'attendance.manage'), false)) then
+  if not found or not ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."org_id", 'attendance.read'), false)) or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."org_id", 'attendance.manage'), false))
+      or (v_row."user_id" = (select auth.uid()) and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."org_id", 'attendance.record'), false)))) then
     raise exception 'no such attendance record you can read' using errcode = 'P0002', hint = 'ATTENDANCE_RECORD_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."org_id", 'attendance.manage'), false)) then
+    raise exception 'not allowed to record attendance' using errcode = '42501', hint = 'ATTENDANCE_FORBIDDEN';
   end if;
   if nullif(trim(correct_attendance.reason), '') is null or correct_attendance.clock_in is null then
     raise exception 'a correction has a clock-in time and a reason' using errcode = '22023', hint = 'ATTENDANCE_INVALID';
   end if;
   begin
-    update "better_supabase"."attendance_records" x set "clock_in" = correct_attendance.clock_in, "clock_out" = correct_attendance.clock_out,
+    update "better_supabase"."attendance_records" x set "clock_in_at" = correct_attendance.clock_in, "clock_out_at" = correct_attendance.clock_out,
       "break_seconds" = coalesce(correct_attendance.break_seconds, 0), "corrected_at" = now(),
       "corrected_by" = (select auth.uid()), "correction_reason" = trim(correct_attendance.reason)
     where x."id" = v_row."id" returning * into v_row;
@@ -1727,9 +1751,9 @@ begin
   end;
   null;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'userId', v_row."user_id",
-      'clockIn', v_row."clock_in", 'clockOut', v_row."clock_out", 'breakSeconds', v_row."break_seconds",
-      'workedSeconds', case when v_row."clock_out" is null then null
-        else (extract(epoch from v_row."clock_out" - v_row."clock_in") - v_row."break_seconds")::integer end,
+      'clockIn', v_row."clock_in_at", 'clockOut', v_row."clock_out_at", 'breakSeconds', v_row."break_seconds",
+      'workedSeconds', case when v_row."clock_out_at" is null then null
+        else (extract(epoch from v_row."clock_out_at" - v_row."clock_in_at") - v_row."break_seconds")::integer end,
       'source', v_row."source", 'location', v_row."location", 'note', v_row."note",
       'correctedAt', v_row."corrected_at", 'correctionReason', v_row."correction_reason", 'createdAt', v_row."created_at");
 end;
@@ -1755,15 +1779,15 @@ begin
   end if;
   return (
     select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."org_id", 'userId', x."user_id",
-      'clockIn', x."clock_in", 'clockOut', x."clock_out", 'breakSeconds', x."break_seconds",
-      'workedSeconds', case when x."clock_out" is null then null
-        else (extract(epoch from x."clock_out" - x."clock_in") - x."break_seconds")::integer end,
+      'clockIn', x."clock_in_at", 'clockOut', x."clock_out_at", 'breakSeconds', x."break_seconds",
+      'workedSeconds', case when x."clock_out_at" is null then null
+        else (extract(epoch from x."clock_out_at" - x."clock_in_at") - x."break_seconds")::integer end,
       'source', x."source", 'location', x."location", 'note', x."note",
-      'correctedAt', x."corrected_at", 'correctionReason', x."correction_reason", 'createdAt', x."created_at") order by x."clock_in" desc), '[]'::jsonb)
+      'correctedAt', x."corrected_at", 'correctionReason', x."correction_reason", 'createdAt', x."created_at") order by x."clock_in_at" desc), '[]'::jsonb)
     from "better_supabase"."attendance_records" x
     where x."org_id" = list_attendance.tenant
       and (list_attendance.user_id is null or x."user_id" = list_attendance.user_id)
-      and (x."clock_in" at time zone list_attendance.time_zone)::date between list_attendance.from_date and list_attendance.to_date
+      and (x."clock_in_at" at time zone list_attendance.time_zone)::date between list_attendance.from_date and list_attendance.to_date
   );
 end;
 $$;
@@ -1791,15 +1815,15 @@ begin
       'open', d.open, 'holiday', null)
       order by d.day, d.user_id), '[]'::jsonb)
     from (
-      select x."user_id" as user_id, (x."clock_in" at time zone attendance_summary.time_zone)::date as day,
-        sum(case when x."clock_out" is null then 0
-          else extract(epoch from x."clock_out" - x."clock_in") - x."break_seconds" end)::integer as worked,
-        count(*)::integer as records, bool_or(x."clock_out" is null) as open
+      select x."user_id" as user_id, (x."clock_in_at" at time zone attendance_summary.time_zone)::date as day,
+        sum(case when x."clock_out_at" is null then 0
+          else extract(epoch from x."clock_out_at" - x."clock_in_at") - x."break_seconds" end)::integer as worked,
+        count(*)::integer as records, bool_or(x."clock_out_at" is null) as open
       from "better_supabase"."attendance_records" x
       where x."org_id" = attendance_summary.tenant
         and (attendance_summary.user_id is null or x."user_id" = attendance_summary.user_id)
-        and (x."clock_in" at time zone attendance_summary.time_zone)::date between attendance_summary.from_date and attendance_summary.to_date
-      group by x."user_id", (x."clock_in" at time zone attendance_summary.time_zone)::date
+        and (x."clock_in_at" at time zone attendance_summary.time_zone)::date between attendance_summary.from_date and attendance_summary.to_date
+      group by x."user_id", (x."clock_in_at" at time zone attendance_summary.time_zone)::date
     ) d
   );
 end;
@@ -1827,7 +1851,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."attendance_records" 
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_192_attendance.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_203_attendance.sql
 -- better-supabase module: attendance
 -- @bsb-block-data attendance
 -- @bsb-hash sha256:56b08bd0a7a64c6ad28ac5a1063b955378ec33c3dfb731164ed8d9ab0e2486f5

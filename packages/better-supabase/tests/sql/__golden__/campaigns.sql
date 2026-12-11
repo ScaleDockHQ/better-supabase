@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_191_campaigns.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_198_campaigns.sql
 -- better-supabase module: campaigns
 -- @bsb-block campaigns@1 managed
 -- @bsb-hash sha256:81bebce8eeda0d332c66eaf589fa615f24dd96f7a9e6860bb08ab1f19d47148f
@@ -1135,7 +1135,7 @@ create trigger bsb_updated_at before update on "better_supabase"."campaign_recip
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_191_campaigns.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_198_campaigns.sql
 -- better-supabase module: campaigns
 -- @bsb-block-data campaigns
 -- @bsb-hash sha256:10f23da678ce3aebfd450699d43d2230c1546a430fec7baf16f84605ab19e601
@@ -1149,7 +1149,7 @@ values ('campaigns', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_191_campaigns.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_198_campaigns.sql
 -- better-supabase module: campaigns
 -- @bsb-block campaigns@1 managed
 -- @bsb-hash sha256:4c3abc32de9aadc0fb17695f79693e052d5c3b16b201c8964e6a1b9c6a691a4d
@@ -2334,7 +2334,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.campaign_suppressions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"campaign_suppression","event_prefix":"campaign_suppression"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.campaign_conversions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"campaign_conversion","event_prefix":"campaign_conversion"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_191_campaigns.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_198_campaigns.sql
 -- better-supabase module: campaigns
 -- @bsb-block-data campaigns
 -- @bsb-hash sha256:10f23da678ce3aebfd450699d43d2230c1546a430fec7baf16f84605ab19e601
@@ -2348,7 +2348,7 @@ values ('campaigns', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_191_campaigns.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_198_campaigns.sql
 -- better-supabase module: campaigns
 -- @bsb-block campaigns@1 managed
 -- @bsb-hash sha256:739dfff239707b72a88d2a520b1770db0cedc2c56ecbf2045b68e50ee04aeaf3
@@ -3490,7 +3490,7 @@ create trigger bsb_updated_at before update on "app_private"."campaign_recipient
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_191_campaigns.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_198_campaigns.sql
 -- better-supabase module: campaigns
 -- @bsb-block-data campaigns
 -- @bsb-hash sha256:10f23da678ce3aebfd450699d43d2230c1546a430fec7baf16f84605ab19e601
@@ -3504,7 +3504,7 @@ values ('campaigns', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_191_campaigns.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_198_campaigns.sql
 -- better-supabase module: campaigns
 -- @bsb-block campaigns@1 managed
 -- @bsb-hash sha256:fa3323e6144c6e06ac8b680b37c246dfbfad59831d6a37162e8e3ced2092e4ae
@@ -4785,7 +4785,7 @@ as $$ select "better_supabase"."record_campaign_conversion"($1, $2, $3, $4, $5, 
 revoke execute on function "api"."record_campaign_conversion"(uuid, text, text, text, bigint, text, text, integer, jsonb) from public, anon;
 grant execute on function "api"."record_campaign_conversion"(uuid, text, text, text, bigint, text, text, integer, jsonb) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_191_campaigns.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_198_campaigns.sql
 -- better-supabase module: campaigns
 -- @bsb-block-data campaigns
 -- @bsb-hash sha256:10f23da678ce3aebfd450699d43d2230c1546a430fec7baf16f84605ab19e601
@@ -4799,7 +4799,7 @@ values ('campaigns', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_191_campaigns.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_198_campaigns.sql
 -- better-supabase module: campaigns
 -- @bsb-block campaigns@1 managed
 -- @bsb-hash sha256:8f0bd638e669503cfcdb8fa4b08141fc8a3f6f31f63b7515a1509ab53327e168
@@ -5924,7 +5924,7 @@ create trigger bsb_updated_at before update on "better_supabase"."campaign_recip
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_191_campaigns.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_198_campaigns.sql
 -- better-supabase module: campaigns
 -- @bsb-block-data campaigns
 -- @bsb-hash sha256:10f23da678ce3aebfd450699d43d2230c1546a430fec7baf16f84605ab19e601
@@ -5938,7 +5938,7 @@ values ('campaigns', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_191_campaigns.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_198_campaigns.sql
 -- better-supabase module: campaigns
 -- @bsb-block campaigns@1 managed
 -- @bsb-hash sha256:ab748ef5f6b7cfacbfd3901227f0796be559f2a571ddc80f688155d4e07a2d11
@@ -7075,7 +7075,7 @@ create trigger bsb_updated_at before update on "better_supabase"."campaign_recip
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_191_campaigns.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_198_campaigns.sql
 -- better-supabase module: campaigns
 -- @bsb-block-data campaigns
 -- @bsb-hash sha256:10f23da678ce3aebfd450699d43d2230c1546a430fec7baf16f84605ab19e601

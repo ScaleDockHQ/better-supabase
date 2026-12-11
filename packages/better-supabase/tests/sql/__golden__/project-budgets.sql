@@ -1,7 +1,7 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_191_project_budgets.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_206_project_budgets.sql
 -- better-supabase module: project-budgets
 -- @bsb-block project-budgets@1 managed
--- @bsb-hash sha256:cfc3329b066be8cf01de92d89bc32d78e88ca6b90156e8c53bff7166685c76f0
+-- @bsb-hash sha256:e663c67a5ca0ef6b9413e65e4b5a4af1382134c3809223b94d1548d8f2b762d6
 -- Hours and money budgets per project with lines per work item or person, actuals from time entries at the rate card's cost and from invoiced time, warn and stop thresholds, a profitability view with margin, unbilled work ageing and a billing preview.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -233,8 +233,11 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_row from "better_supabase"."project_budgets" x where x."project_id" = delete_project_budget.project_id;
-  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'project_budgets.manage'), false)) then
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'project_budgets.read'), false)) then
     raise exception 'the project has no budget' using errcode = 'P0002', hint = 'PROJECT_BUDGET_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'project_budgets.manage'), false)) then
+    raise exception 'not allowed to manage project budgets' using errcode = '42501', hint = 'PROJECT_BUDGET_FORBIDDEN';
   end if;
   v_result := jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'projectId', v_row."project_id",
       'name', v_row."name", 'currency', v_row."currency", 'hoursBudget', v_row."hours_budget",
@@ -637,7 +640,7 @@ create trigger bsb_updated_at before update on "better_supabase"."project_budget
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_191_project_budgets.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_206_project_budgets.sql
 -- better-supabase module: project-budgets
 -- @bsb-block-data project-budgets
 -- @bsb-hash sha256:9c5009c40951f3cf59a207824900c5b6570a4b022f838101bbd57a94859a555f
@@ -651,10 +654,10 @@ values ('project-budgets', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_191_project_budgets.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_206_project_budgets.sql
 -- better-supabase module: project-budgets
 -- @bsb-block project-budgets@1 managed
--- @bsb-hash sha256:e1f71a14bae5f9efbcba2b4e4d52df4da87368c7f993338f59ac7835c4f8fe4d
+-- @bsb-hash sha256:42c6a78f7e055484fd5acb3e9cf3cde0c06f0964dc17d1bfd4e3b6813681e349
 -- Hours and money budgets per project with lines per work item or person, actuals from time entries at the rate card's cost and from invoiced time, warn and stop thresholds, a profitability view with margin, unbilled work ageing and a billing preview.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -906,8 +909,11 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_row from "better_supabase"."project_budgets" x where x."project_id" = delete_project_budget.project_id;
-  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'project_budgets.manage'), false)) then
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'project_budgets.read'), false)) then
     raise exception 'the project has no budget' using errcode = 'P0002', hint = 'PROJECT_BUDGET_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'project_budgets.manage'), false)) then
+    raise exception 'not allowed to manage project budgets' using errcode = '42501', hint = 'PROJECT_BUDGET_FORBIDDEN';
   end if;
   v_result := jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'projectId', v_row."project_id",
       'name', v_row."name", 'currency', v_row."currency", 'hoursBudget', v_row."hours_budget",
@@ -1323,7 +1329,7 @@ create trigger bsb_updated_at before update on "better_supabase"."project_budget
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.project_budgets deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"project_budget","event_prefix":"project_budget"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_191_project_budgets.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_206_project_budgets.sql
 -- better-supabase module: project-budgets
 -- @bsb-block-data project-budgets
 -- @bsb-hash sha256:9c5009c40951f3cf59a207824900c5b6570a4b022f838101bbd57a94859a555f
@@ -1337,10 +1343,10 @@ values ('project-budgets', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_191_project_budgets.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_206_project_budgets.sql
 -- better-supabase module: project-budgets
 -- @bsb-block project-budgets@1 managed
--- @bsb-hash sha256:8c708a03ca0003a1426f106cd5fc03e0876483a665aa93b45387bcec11fc4547
+-- @bsb-hash sha256:b51361a7be35e7ff501c54736b6ee1216032dc9a77085b733e1fc3def9eeab36
 -- Hours and money budgets per project with lines per work item or person, actuals from time entries at the rate card's cost and from invoiced time, warn and stop thresholds, a profitability view with margin, unbilled work ageing and a billing preview.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1577,8 +1583,11 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_row from "app_private"."project_budgets" x where x."project_id" = delete_project_budget.project_id;
-  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'project_budgets.manage'), false)) then
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'project_budgets.read'), false)) then
     raise exception 'the project has no budget' using errcode = 'P0002', hint = 'PROJECT_BUDGET_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'project_budgets.manage'), false)) then
+    raise exception 'not allowed to manage project budgets' using errcode = '42501', hint = 'PROJECT_BUDGET_FORBIDDEN';
   end if;
   v_result := jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'projectId', v_row."project_id",
       'name', v_row."name", 'currency', v_row."currency", 'hoursBudget', v_row."hours_budget",
@@ -1981,7 +1990,7 @@ create trigger bsb_updated_at before update on "app_private"."project_budgets"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_191_project_budgets.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_206_project_budgets.sql
 -- better-supabase module: project-budgets
 -- @bsb-block-data project-budgets
 -- @bsb-hash sha256:9c5009c40951f3cf59a207824900c5b6570a4b022f838101bbd57a94859a555f
@@ -1995,10 +2004,10 @@ values ('project-budgets', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_191_project_budgets.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_206_project_budgets.sql
 -- better-supabase module: project-budgets
 -- @bsb-block project-budgets@1 managed
--- @bsb-hash sha256:2958460e2d7f11fca104efdb887559fb8f56c6f3c5cdb36ca5f3e25faf66eb3c
+-- @bsb-hash sha256:133da1886c2a72cfb72a99a637f1cef689f2de7f3cdb6c17b466790183462781
 -- Hours and money budgets per project with lines per work item or person, actuals from time entries at the rate card's cost and from invoiced time, warn and stop thresholds, a profitability view with margin, unbilled work ageing and a billing preview.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2230,8 +2239,11 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_row from "better_supabase"."project_budgets" x where x."project_id" = delete_project_budget.project_id;
-  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'project_budgets.manage'), false)) then
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'project_budgets.read'), false)) then
     raise exception 'the project has no budget' using errcode = 'P0002', hint = 'PROJECT_BUDGET_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'project_budgets.manage'), false)) then
+    raise exception 'not allowed to manage project budgets' using errcode = '42501', hint = 'PROJECT_BUDGET_FORBIDDEN';
   end if;
   v_result := jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'projectId', v_row."project_id",
       'name', v_row."name", 'currency', v_row."currency", 'hoursBudget', v_row."hours_budget",
@@ -2716,7 +2728,7 @@ as $$ select "better_supabase"."project_billing_preview"($1) $$;
 revoke execute on function "api"."project_billing_preview"(uuid) from public, anon;
 grant execute on function "api"."project_billing_preview"(uuid) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_191_project_budgets.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_206_project_budgets.sql
 -- better-supabase module: project-budgets
 -- @bsb-block-data project-budgets
 -- @bsb-hash sha256:9c5009c40951f3cf59a207824900c5b6570a4b022f838101bbd57a94859a555f
@@ -2730,10 +2742,10 @@ values ('project-budgets', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_191_project_budgets.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_206_project_budgets.sql
 -- better-supabase module: project-budgets
 -- @bsb-block project-budgets@1 managed
--- @bsb-hash sha256:c6f70a69a8c726af2ed2dfce97b799eabbee9999af66a7a7ba2803bc3047828a
+-- @bsb-hash sha256:9e741e9f05a7c23358219d31e8bbf265fda0436379ef4e8da57ef500eb14da02
 -- Hours and money budgets per project with lines per work item or person, actuals from time entries at the rate card's cost and from invoiced time, warn and stop thresholds, a profitability view with margin, unbilled work ageing and a billing preview.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2956,8 +2968,11 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_row from "better_supabase"."project_budgets" x where x."project_id" = delete_project_budget.project_id;
-  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'project_budgets.manage'), false)) then
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'project_budgets.read'), false)) then
     raise exception 'the project has no budget' using errcode = 'P0002', hint = 'PROJECT_BUDGET_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'project_budgets.manage'), false)) then
+    raise exception 'not allowed to manage project budgets' using errcode = '42501', hint = 'PROJECT_BUDGET_FORBIDDEN';
   end if;
   v_result := jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'projectId', v_row."project_id",
       'name', v_row."name", 'currency', v_row."currency", 'hoursBudget', v_row."hours_budget",
@@ -3360,7 +3375,7 @@ create trigger bsb_updated_at before update on "better_supabase"."project_budget
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_191_project_budgets.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_206_project_budgets.sql
 -- better-supabase module: project-budgets
 -- @bsb-block-data project-budgets
 -- @bsb-hash sha256:9c5009c40951f3cf59a207824900c5b6570a4b022f838101bbd57a94859a555f
@@ -3374,10 +3389,10 @@ values ('project-budgets', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_191_project_budgets.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_206_project_budgets.sql
 -- better-supabase module: project-budgets
 -- @bsb-block project-budgets@1 managed
--- @bsb-hash sha256:a5c4b427d27e7f638cca844ecdd07b26ea8823d428482c5f9267d3959c2211bb
+-- @bsb-hash sha256:dd2b8c48308451711068afc79d6b4323ff8eb59b43acb18915750141aa485a4d
 -- Hours and money budgets per project with lines per work item or person, actuals from time entries at the rate card's cost and from invoiced time, warn and stop thresholds, a profitability view with margin, unbilled work ageing and a billing preview.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3609,8 +3624,11 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_row from "better_supabase"."project_budgets" x where x."project_id" = delete_project_budget.project_id;
-  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."org_id", 'project_budgets.manage'), false)) then
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."org_id", 'project_budgets.read'), false)) then
     raise exception 'the project has no budget' using errcode = 'P0002', hint = 'PROJECT_BUDGET_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."org_id", 'project_budgets.manage'), false)) then
+    raise exception 'not allowed to manage project budgets' using errcode = '42501', hint = 'PROJECT_BUDGET_FORBIDDEN';
   end if;
   v_result := jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'projectId', v_row."project_id",
       'name', v_row."name", 'currency', v_row."currency", 'hoursBudget', v_row."hours_budget",
@@ -4013,7 +4031,7 @@ create trigger bsb_updated_at before update on "better_supabase"."project_budget
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_191_project_budgets.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_206_project_budgets.sql
 -- better-supabase module: project-budgets
 -- @bsb-block-data project-budgets
 -- @bsb-hash sha256:9c5009c40951f3cf59a207824900c5b6570a4b022f838101bbd57a94859a555f

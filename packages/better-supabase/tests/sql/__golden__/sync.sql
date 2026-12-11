@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_197_sync.sql
 -- better-supabase module: sync
 -- @bsb-block sync@1 managed
--- @bsb-hash sha256:64150cc0cf0ae796d37ad3ce083922496fa8e151d5b4635ed20ff029dccfc3f6
+-- @bsb-hash sha256:339a569b3e50ff5cb805b229fec8c0cd11e7b112a794410ead8ef46629c214a0
 -- Outbound sync to outside systems such as accounting packages: connections with credentials held by reference, id maps between local and remote records, a status per record with leases, retries with backoff and rate limit holds, pull cursors and webhook de-duplication, behind a provider port.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -131,7 +131,7 @@ create index sync_connection_webhook_keys_received_idx on "better_supabase"."syn
 alter table "better_supabase"."sync_connection_webhook_keys" enable row level security;
 revoke all on "better_supabase"."sync_connection_webhook_keys" from public, anon, authenticated;
 grant all on "better_supabase"."sync_connection_webhook_keys" to service_role;
-create or replace function "better_supabase"."connect_sync"(tenant uuid, provider text, name text default 'default', credential_ref jsonb default null, scopes text[] default '{}', settings jsonb default '{}', conflict_policy jsonb default '{}', accept_terms boolean default false)
+create or replace function "better_supabase"."connect_sync"(tenant uuid, provider text, name text default 'default', credential_ref jsonb default null, scopes text[] default '{}', settings jsonb default '{}', conflict_policy jsonb default '{}', accept_terms boolean default false, expected_version timestamptz default null)
 returns jsonb
 language plpgsql
 security definer
@@ -175,6 +175,10 @@ begin
   select * into v_row from "better_supabase"."sync_connections"
     where "tenant_id" = connect_sync.tenant and "provider" = connect_sync.provider and "name" = connect_sync.name for update;
   v_inserted := not found;
+  -- expected_version is the updatedAt the caller read.
+  if connect_sync.expected_version is not null and (v_inserted or v_row."updated_at" is distinct from connect_sync.expected_version) then
+    raise exception 'the connection changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
+  end if;
   if v_inserted then
     insert into "better_supabase"."sync_connections" ("tenant_id", "provider", "name", "status", "credential_ref", "scopes", "settings", "conflict_policy", "terms_accepted_at", "terms_accepted_by", "created_by")
     values (connect_sync.tenant, connect_sync.provider, connect_sync.name,
@@ -210,12 +214,12 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'provider', v_row."provider", 'name', v_row."name", 'status', v_row."status", 'hasCredential', v_row."credential_ref" is not null, 'scopes', to_jsonb(v_row."scopes"), 'settings', v_row."settings", 'conflictPolicy', v_row."conflict_policy", 'termsAcceptedAt', v_row."terms_accepted_at", 'termsAcceptedBy', v_row."terms_accepted_by", 'blockedUntil', v_row."blocked_until", 'lastSyncedAt', v_row."last_synced_at", 'lastError', v_row."last_error", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'counts', coalesce((select jsonb_object_agg(q.status, q.n) from (select y."status" as status, count(*) as n from "better_supabase"."sync_states" y where y."connection_id" = v_row."id" group by y."status") q), '{}'::jsonb));
 end;
 $$;
-revoke execute on function "better_supabase"."connect_sync"(uuid, text, text, jsonb, text[], jsonb, jsonb, boolean) from public, anon;
-grant execute on function "better_supabase"."connect_sync"(uuid, text, text, jsonb, text[], jsonb, jsonb, boolean) to authenticated, service_role;
+revoke execute on function "better_supabase"."connect_sync"(uuid, text, text, jsonb, text[], jsonb, jsonb, boolean, timestamptz) from public, anon;
+grant execute on function "better_supabase"."connect_sync"(uuid, text, text, jsonb, text[], jsonb, jsonb, boolean, timestamptz) to authenticated, service_role;
 
 -- Pauses, resumes or disables a connection. Resuming clears a rate limit
 -- hold and the last error, and needs a credential.
-create or replace function "better_supabase"."set_sync_connection_status"(connection_id uuid, status text)
+create or replace function "better_supabase"."set_sync_connection_status"(connection_id uuid, status text, expected_version timestamptz default null)
 returns jsonb
 language plpgsql
 security definer
@@ -235,6 +239,9 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_conn."tenant_id", 'sync.manage'), false)) then
     raise exception 'changing a sync connection needs the sync.manage permission' using errcode = '42501', hint = 'SYNC_FORBIDDEN';
   end if;
+  if set_sync_connection_status.expected_version is not null and v_conn."updated_at" is distinct from set_sync_connection_status.expected_version then
+    raise exception 'the connection changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
+  end if;
   if set_sync_connection_status.status is null or set_sync_connection_status.status not in ('active', 'paused', 'disabled') then
     raise exception 'status is active, paused or disabled' using errcode = '22023', hint = 'SYNC_INVALID';
   end if;
@@ -251,8 +258,8 @@ begin
   return jsonb_build_object('id', v_conn."id", 'organizationId', v_conn."tenant_id", 'provider', v_conn."provider", 'name', v_conn."name", 'status', v_conn."status", 'hasCredential', v_conn."credential_ref" is not null, 'scopes', to_jsonb(v_conn."scopes"), 'settings', v_conn."settings", 'conflictPolicy', v_conn."conflict_policy", 'termsAcceptedAt', v_conn."terms_accepted_at", 'termsAcceptedBy', v_conn."terms_accepted_by", 'blockedUntil', v_conn."blocked_until", 'lastSyncedAt', v_conn."last_synced_at", 'lastError', v_conn."last_error", 'createdAt', v_conn."created_at", 'updatedAt', v_conn."updated_at", 'counts', coalesce((select jsonb_object_agg(q.status, q.n) from (select y."status" as status, count(*) as n from "better_supabase"."sync_states" y where y."connection_id" = v_conn."id" group by y."status") q), '{}'::jsonb));
 end;
 $$;
-revoke execute on function "better_supabase"."set_sync_connection_status"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."set_sync_connection_status"(uuid, text) to authenticated, service_role;
+revoke execute on function "better_supabase"."set_sync_connection_status"(uuid, text, timestamptz) from public, anon;
+grant execute on function "better_supabase"."set_sync_connection_status"(uuid, text, timestamptz) to authenticated, service_role;
 
 -- Deletes a connection with its id maps and states. Answers the credential_ref
 -- it held, so the caller can revoke the secret in the credential provider.
@@ -980,7 +987,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_197_sync.sql
 -- better-supabase module: sync
 -- @bsb-block sync@1 managed
--- @bsb-hash sha256:e95ec1ac5bb6701d3e49576cf2ffaa79eb69c29d4c814fb56f69f615df8521b4
+-- @bsb-hash sha256:41e0d43e9ffa5b6d8c8072cb3f945420c5fe4c4fcd212ca7e78c4507b645e4b6
 -- Outbound sync to outside systems such as accounting packages: connections with credentials held by reference, id maps between local and remote records, a status per record with leases, retries with backoff and rate limit holds, pull cursors and webhook de-duplication, behind a provider port.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1110,7 +1117,7 @@ create index sync_connection_webhook_keys_received_idx on "better_supabase"."syn
 alter table "better_supabase"."sync_connection_webhook_keys" enable row level security;
 revoke all on "better_supabase"."sync_connection_webhook_keys" from public, anon, authenticated;
 grant all on "better_supabase"."sync_connection_webhook_keys" to service_role;
-create or replace function "better_supabase"."connect_sync"(tenant uuid, provider text, name text default 'default', credential_ref jsonb default null, scopes text[] default '{}', settings jsonb default '{}', conflict_policy jsonb default '{}', accept_terms boolean default false)
+create or replace function "better_supabase"."connect_sync"(tenant uuid, provider text, name text default 'default', credential_ref jsonb default null, scopes text[] default '{}', settings jsonb default '{}', conflict_policy jsonb default '{}', accept_terms boolean default false, expected_version timestamptz default null)
 returns jsonb
 language plpgsql
 security definer
@@ -1154,6 +1161,10 @@ begin
   select * into v_row from "better_supabase"."sync_connections"
     where "tenant_id" = connect_sync.tenant and "provider" = connect_sync.provider and "name" = connect_sync.name for update;
   v_inserted := not found;
+  -- expected_version is the updatedAt the caller read.
+  if connect_sync.expected_version is not null and (v_inserted or v_row."updated_at" is distinct from connect_sync.expected_version) then
+    raise exception 'the connection changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
+  end if;
   if v_inserted then
     insert into "better_supabase"."sync_connections" ("tenant_id", "provider", "name", "status", "credential_ref", "scopes", "settings", "conflict_policy", "terms_accepted_at", "terms_accepted_by", "created_by")
     values (connect_sync.tenant, connect_sync.provider, connect_sync.name,
@@ -1207,12 +1218,12 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'provider', v_row."provider", 'name', v_row."name", 'status', v_row."status", 'hasCredential', v_row."credential_ref" is not null, 'scopes', to_jsonb(v_row."scopes"), 'settings', v_row."settings", 'conflictPolicy', v_row."conflict_policy", 'termsAcceptedAt', v_row."terms_accepted_at", 'termsAcceptedBy', v_row."terms_accepted_by", 'blockedUntil', v_row."blocked_until", 'lastSyncedAt', v_row."last_synced_at", 'lastError', v_row."last_error", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'counts', coalesce((select jsonb_object_agg(q.status, q.n) from (select y."status" as status, count(*) as n from "better_supabase"."sync_states" y where y."connection_id" = v_row."id" group by y."status") q), '{}'::jsonb));
 end;
 $$;
-revoke execute on function "better_supabase"."connect_sync"(uuid, text, text, jsonb, text[], jsonb, jsonb, boolean) from public, anon;
-grant execute on function "better_supabase"."connect_sync"(uuid, text, text, jsonb, text[], jsonb, jsonb, boolean) to authenticated, service_role;
+revoke execute on function "better_supabase"."connect_sync"(uuid, text, text, jsonb, text[], jsonb, jsonb, boolean, timestamptz) from public, anon;
+grant execute on function "better_supabase"."connect_sync"(uuid, text, text, jsonb, text[], jsonb, jsonb, boolean, timestamptz) to authenticated, service_role;
 
 -- Pauses, resumes or disables a connection. Resuming clears a rate limit
 -- hold and the last error, and needs a credential.
-create or replace function "better_supabase"."set_sync_connection_status"(connection_id uuid, status text)
+create or replace function "better_supabase"."set_sync_connection_status"(connection_id uuid, status text, expected_version timestamptz default null)
 returns jsonb
 language plpgsql
 security definer
@@ -1231,6 +1242,9 @@ begin
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_conn."tenant_id", 'sync.manage'), false)) then
     raise exception 'changing a sync connection needs the sync.manage permission' using errcode = '42501', hint = 'SYNC_FORBIDDEN';
+  end if;
+  if set_sync_connection_status.expected_version is not null and v_conn."updated_at" is distinct from set_sync_connection_status.expected_version then
+    raise exception 'the connection changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
   end if;
   if set_sync_connection_status.status is null or set_sync_connection_status.status not in ('active', 'paused', 'disabled') then
     raise exception 'status is active, paused or disabled' using errcode = '22023', hint = 'SYNC_INVALID';
@@ -1257,8 +1271,8 @@ begin
   return jsonb_build_object('id', v_conn."id", 'organizationId', v_conn."tenant_id", 'provider', v_conn."provider", 'name', v_conn."name", 'status', v_conn."status", 'hasCredential', v_conn."credential_ref" is not null, 'scopes', to_jsonb(v_conn."scopes"), 'settings', v_conn."settings", 'conflictPolicy', v_conn."conflict_policy", 'termsAcceptedAt', v_conn."terms_accepted_at", 'termsAcceptedBy', v_conn."terms_accepted_by", 'blockedUntil', v_conn."blocked_until", 'lastSyncedAt', v_conn."last_synced_at", 'lastError', v_conn."last_error", 'createdAt', v_conn."created_at", 'updatedAt', v_conn."updated_at", 'counts', coalesce((select jsonb_object_agg(q.status, q.n) from (select y."status" as status, count(*) as n from "better_supabase"."sync_states" y where y."connection_id" = v_conn."id" group by y."status") q), '{}'::jsonb));
 end;
 $$;
-revoke execute on function "better_supabase"."set_sync_connection_status"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."set_sync_connection_status"(uuid, text) to authenticated, service_role;
+revoke execute on function "better_supabase"."set_sync_connection_status"(uuid, text, timestamptz) from public, anon;
+grant execute on function "better_supabase"."set_sync_connection_status"(uuid, text, timestamptz) to authenticated, service_role;
 
 -- Deletes a connection with its id maps and states. Answers the credential_ref
 -- it held, so the caller can revoke the secret in the credential provider.
@@ -2018,7 +2032,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_197_sync.sql
 -- better-supabase module: sync
 -- @bsb-block sync@1 managed
--- @bsb-hash sha256:d1927c2b3084f13c632f896500abad87f2877e05e584141b353224a64ccaf12c
+-- @bsb-hash sha256:bf477a02407af7cf5e5bb60c232e76965e05444f82cfcebaaf9a977c08d4c362
 -- Outbound sync to outside systems such as accounting packages: connections with credentials held by reference, id maps between local and remote records, a status per record with leases, retries with backoff and rate limit holds, pull cursors and webhook de-duplication, behind a provider port.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2154,7 +2168,7 @@ create index sync_connection_webhook_keys_received_idx on "app_private"."sync_co
 alter table "app_private"."sync_connection_webhook_keys" enable row level security;
 revoke all on "app_private"."sync_connection_webhook_keys" from public, anon, authenticated;
 grant all on "app_private"."sync_connection_webhook_keys" to service_role;
-create or replace function "app_private"."connect_sync"(tenant uuid, provider text, name text default 'default', credential_ref jsonb default null, scopes text[] default '{}', settings jsonb default '{}', conflict_policy jsonb default '{}', accept_terms boolean default false)
+create or replace function "app_private"."connect_sync"(tenant uuid, provider text, name text default 'default', credential_ref jsonb default null, scopes text[] default '{}', settings jsonb default '{}', conflict_policy jsonb default '{}', accept_terms boolean default false, expected_version timestamptz default null)
 returns jsonb
 language plpgsql
 security definer
@@ -2198,6 +2212,10 @@ begin
   select * into v_row from "app_private"."sync_connections"
     where "tenant_id" = connect_sync.tenant and "provider" = connect_sync.provider and "name" = connect_sync.name for update;
   v_inserted := not found;
+  -- expected_version is the updatedAt the caller read.
+  if connect_sync.expected_version is not null and (v_inserted or v_row."updated_at" is distinct from connect_sync.expected_version) then
+    raise exception 'the connection changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
+  end if;
   if v_inserted then
     insert into "app_private"."sync_connections" ("tenant_id", "provider", "name", "status", "credential_ref", "scopes", "settings", "conflict_policy", "terms_accepted_at", "terms_accepted_by", "created_by")
     values (connect_sync.tenant, connect_sync.provider, connect_sync.name,
@@ -2233,12 +2251,12 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'provider', v_row."provider", 'name', v_row."name", 'status', v_row."status", 'hasCredential', v_row."credential_ref" is not null, 'scopes', to_jsonb(v_row."scopes"), 'settings', v_row."settings", 'conflictPolicy', v_row."conflict_policy", 'termsAcceptedAt', v_row."terms_accepted_at", 'termsAcceptedBy', v_row."terms_accepted_by", 'blockedUntil', v_row."blocked_until", 'lastSyncedAt', v_row."last_synced_at", 'lastError', v_row."last_error", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'counts', coalesce((select jsonb_object_agg(q.status, q.n) from (select y."status" as status, count(*) as n from "app_private"."sync_states" y where y."connection_id" = v_row."id" group by y."status") q), '{}'::jsonb));
 end;
 $$;
-revoke execute on function "app_private"."connect_sync"(uuid, text, text, jsonb, text[], jsonb, jsonb, boolean) from public, anon;
-grant execute on function "app_private"."connect_sync"(uuid, text, text, jsonb, text[], jsonb, jsonb, boolean) to authenticated, service_role;
+revoke execute on function "app_private"."connect_sync"(uuid, text, text, jsonb, text[], jsonb, jsonb, boolean, timestamptz) from public, anon;
+grant execute on function "app_private"."connect_sync"(uuid, text, text, jsonb, text[], jsonb, jsonb, boolean, timestamptz) to authenticated, service_role;
 
 -- Pauses, resumes or disables a connection. Resuming clears a rate limit
 -- hold and the last error, and needs a credential.
-create or replace function "app_private"."set_sync_connection_status"(connection_id uuid, status text)
+create or replace function "app_private"."set_sync_connection_status"(connection_id uuid, status text, expected_version timestamptz default null)
 returns jsonb
 language plpgsql
 security definer
@@ -2258,6 +2276,9 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_conn."tenant_id", 'sync.manage'), false)) then
     raise exception 'changing a sync connection needs the sync.manage permission' using errcode = '42501', hint = 'SYNC_FORBIDDEN';
   end if;
+  if set_sync_connection_status.expected_version is not null and v_conn."updated_at" is distinct from set_sync_connection_status.expected_version then
+    raise exception 'the connection changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
+  end if;
   if set_sync_connection_status.status is null or set_sync_connection_status.status not in ('active', 'paused', 'disabled') then
     raise exception 'status is active, paused or disabled' using errcode = '22023', hint = 'SYNC_INVALID';
   end if;
@@ -2274,8 +2295,8 @@ begin
   return jsonb_build_object('id', v_conn."id", 'organizationId', v_conn."tenant_id", 'provider', v_conn."provider", 'name', v_conn."name", 'status', v_conn."status", 'hasCredential', v_conn."credential_ref" is not null, 'scopes', to_jsonb(v_conn."scopes"), 'settings', v_conn."settings", 'conflictPolicy', v_conn."conflict_policy", 'termsAcceptedAt', v_conn."terms_accepted_at", 'termsAcceptedBy', v_conn."terms_accepted_by", 'blockedUntil', v_conn."blocked_until", 'lastSyncedAt', v_conn."last_synced_at", 'lastError', v_conn."last_error", 'createdAt', v_conn."created_at", 'updatedAt', v_conn."updated_at", 'counts', coalesce((select jsonb_object_agg(q.status, q.n) from (select y."status" as status, count(*) as n from "app_private"."sync_states" y where y."connection_id" = v_conn."id" group by y."status") q), '{}'::jsonb));
 end;
 $$;
-revoke execute on function "app_private"."set_sync_connection_status"(uuid, text) from public, anon;
-grant execute on function "app_private"."set_sync_connection_status"(uuid, text) to authenticated, service_role;
+revoke execute on function "app_private"."set_sync_connection_status"(uuid, text, timestamptz) from public, anon;
+grant execute on function "app_private"."set_sync_connection_status"(uuid, text, timestamptz) to authenticated, service_role;
 
 -- Deletes a connection with its id maps and states. Answers the credential_ref
 -- it held, so the caller can revoke the secret in the credential provider.
@@ -3003,7 +3024,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_197_sync.sql
 -- better-supabase module: sync
 -- @bsb-block sync@1 managed
--- @bsb-hash sha256:5647441237e6fbce73c564be7c0d489a016febe5294eccc0408f227a6c7b43d4
+-- @bsb-hash sha256:3453e9216e456cf67f6351544ea9f6d9f06256a11414d178c375b092abb66eda
 -- Outbound sync to outside systems such as accounting packages: connections with credentials held by reference, id maps between local and remote records, a status per record with leases, retries with backoff and rate limit holds, pull cursors and webhook de-duplication, behind a provider port.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3133,7 +3154,7 @@ create index sync_connection_webhook_keys_received_idx on "better_supabase"."syn
 alter table "better_supabase"."sync_connection_webhook_keys" enable row level security;
 revoke all on "better_supabase"."sync_connection_webhook_keys" from public, anon, authenticated;
 grant all on "better_supabase"."sync_connection_webhook_keys" to service_role;
-create or replace function "better_supabase"."connect_sync"(tenant uuid, provider text, name text default 'default', credential_ref jsonb default null, scopes text[] default '{}', settings jsonb default '{}', conflict_policy jsonb default '{}', accept_terms boolean default false)
+create or replace function "better_supabase"."connect_sync"(tenant uuid, provider text, name text default 'default', credential_ref jsonb default null, scopes text[] default '{}', settings jsonb default '{}', conflict_policy jsonb default '{}', accept_terms boolean default false, expected_version timestamptz default null)
 returns jsonb
 language plpgsql
 security definer
@@ -3177,6 +3198,10 @@ begin
   select * into v_row from "better_supabase"."sync_connections"
     where "tenant_id" = connect_sync.tenant and "provider" = connect_sync.provider and "name" = connect_sync.name for update;
   v_inserted := not found;
+  -- expected_version is the updatedAt the caller read.
+  if connect_sync.expected_version is not null and (v_inserted or v_row."updated_at" is distinct from connect_sync.expected_version) then
+    raise exception 'the connection changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
+  end if;
   if v_inserted then
     insert into "better_supabase"."sync_connections" ("tenant_id", "provider", "name", "status", "credential_ref", "scopes", "settings", "conflict_policy", "terms_accepted_at", "terms_accepted_by", "created_by")
     values (connect_sync.tenant, connect_sync.provider, connect_sync.name,
@@ -3212,12 +3237,12 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'provider', v_row."provider", 'name', v_row."name", 'status', v_row."status", 'hasCredential', v_row."credential_ref" is not null, 'scopes', to_jsonb(v_row."scopes"), 'settings', v_row."settings", 'conflictPolicy', v_row."conflict_policy", 'termsAcceptedAt', v_row."terms_accepted_at", 'termsAcceptedBy', v_row."terms_accepted_by", 'blockedUntil', v_row."blocked_until", 'lastSyncedAt', v_row."last_synced_at", 'lastError', v_row."last_error", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'counts', coalesce((select jsonb_object_agg(q.status, q.n) from (select y."status" as status, count(*) as n from "better_supabase"."sync_states" y where y."connection_id" = v_row."id" group by y."status") q), '{}'::jsonb));
 end;
 $$;
-revoke execute on function "better_supabase"."connect_sync"(uuid, text, text, jsonb, text[], jsonb, jsonb, boolean) from public, anon;
-grant execute on function "better_supabase"."connect_sync"(uuid, text, text, jsonb, text[], jsonb, jsonb, boolean) to authenticated, service_role;
+revoke execute on function "better_supabase"."connect_sync"(uuid, text, text, jsonb, text[], jsonb, jsonb, boolean, timestamptz) from public, anon;
+grant execute on function "better_supabase"."connect_sync"(uuid, text, text, jsonb, text[], jsonb, jsonb, boolean, timestamptz) to authenticated, service_role;
 
 -- Pauses, resumes or disables a connection. Resuming clears a rate limit
 -- hold and the last error, and needs a credential.
-create or replace function "better_supabase"."set_sync_connection_status"(connection_id uuid, status text)
+create or replace function "better_supabase"."set_sync_connection_status"(connection_id uuid, status text, expected_version timestamptz default null)
 returns jsonb
 language plpgsql
 security definer
@@ -3237,6 +3262,9 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_conn."tenant_id", 'sync.manage'), false)) then
     raise exception 'changing a sync connection needs the sync.manage permission' using errcode = '42501', hint = 'SYNC_FORBIDDEN';
   end if;
+  if set_sync_connection_status.expected_version is not null and v_conn."updated_at" is distinct from set_sync_connection_status.expected_version then
+    raise exception 'the connection changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
+  end if;
   if set_sync_connection_status.status is null or set_sync_connection_status.status not in ('active', 'paused', 'disabled') then
     raise exception 'status is active, paused or disabled' using errcode = '22023', hint = 'SYNC_INVALID';
   end if;
@@ -3253,8 +3281,8 @@ begin
   return jsonb_build_object('id', v_conn."id", 'organizationId', v_conn."tenant_id", 'provider', v_conn."provider", 'name', v_conn."name", 'status', v_conn."status", 'hasCredential', v_conn."credential_ref" is not null, 'scopes', to_jsonb(v_conn."scopes"), 'settings', v_conn."settings", 'conflictPolicy', v_conn."conflict_policy", 'termsAcceptedAt', v_conn."terms_accepted_at", 'termsAcceptedBy', v_conn."terms_accepted_by", 'blockedUntil', v_conn."blocked_until", 'lastSyncedAt', v_conn."last_synced_at", 'lastError', v_conn."last_error", 'createdAt', v_conn."created_at", 'updatedAt', v_conn."updated_at", 'counts', coalesce((select jsonb_object_agg(q.status, q.n) from (select y."status" as status, count(*) as n from "better_supabase"."sync_states" y where y."connection_id" = v_conn."id" group by y."status") q), '{}'::jsonb));
 end;
 $$;
-revoke execute on function "better_supabase"."set_sync_connection_status"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."set_sync_connection_status"(uuid, text) to authenticated, service_role;
+revoke execute on function "better_supabase"."set_sync_connection_status"(uuid, text, timestamptz) from public, anon;
+grant execute on function "better_supabase"."set_sync_connection_status"(uuid, text, timestamptz) to authenticated, service_role;
 
 -- Deletes a connection with its id maps and states. Answers the credential_ref
 -- it held, so the caller can revoke the secret in the credential provider.
@@ -3969,23 +3997,23 @@ create trigger bsb_updated_at before update on "better_supabase"."sync_connectio
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."connect_sync"(tenant uuid, provider text, name text default 'default', credential_ref jsonb default null, scopes text[] default '{}', settings jsonb default '{}', conflict_policy jsonb default '{}', accept_terms boolean default false)
+create or replace function "api"."connect_sync"(tenant uuid, provider text, name text default 'default', credential_ref jsonb default null, scopes text[] default '{}', settings jsonb default '{}', conflict_policy jsonb default '{}', accept_terms boolean default false, expected_version timestamptz default null)
 returns jsonb
 language sql
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."connect_sync"($1, $2, $3, $4, $5, $6, $7, $8) $$;
-revoke execute on function "api"."connect_sync"(uuid, text, text, jsonb, text[], jsonb, jsonb, boolean) from public, anon;
-grant execute on function "api"."connect_sync"(uuid, text, text, jsonb, text[], jsonb, jsonb, boolean) to authenticated, service_role;
+as $$ select "better_supabase"."connect_sync"($1, $2, $3, $4, $5, $6, $7, $8, $9) $$;
+revoke execute on function "api"."connect_sync"(uuid, text, text, jsonb, text[], jsonb, jsonb, boolean, timestamptz) from public, anon;
+grant execute on function "api"."connect_sync"(uuid, text, text, jsonb, text[], jsonb, jsonb, boolean, timestamptz) to authenticated, service_role;
 
-create or replace function "api"."set_sync_connection_status"(connection_id uuid, status text)
+create or replace function "api"."set_sync_connection_status"(connection_id uuid, status text, expected_version timestamptz default null)
 returns jsonb
 language sql
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."set_sync_connection_status"($1, $2) $$;
-revoke execute on function "api"."set_sync_connection_status"(uuid, text) from public, anon;
-grant execute on function "api"."set_sync_connection_status"(uuid, text) to authenticated, service_role;
+as $$ select "better_supabase"."set_sync_connection_status"($1, $2, $3) $$;
+revoke execute on function "api"."set_sync_connection_status"(uuid, text, timestamptz) from public, anon;
+grant execute on function "api"."set_sync_connection_status"(uuid, text, timestamptz) to authenticated, service_role;
 
 create or replace function "api"."delete_sync_connection"(connection_id uuid)
 returns jsonb
@@ -4174,7 +4202,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_197_sync.sql
 -- better-supabase module: sync
 -- @bsb-block sync@1 managed
--- @bsb-hash sha256:6f4ab45a2c231b9843780d8440b6199b9b881a9f74786c90c278c09f1ceb7fa4
+-- @bsb-hash sha256:a9ae45fdd9241d96ead7edfd8629746a7a1c7c80b354c8ae37dc1b3d7e1385ef
 -- Outbound sync to outside systems such as accounting packages: connections with credentials held by reference, id maps between local and remote records, a status per record with leases, retries with backoff and rate limit holds, pull cursors and webhook de-duplication, behind a provider port.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4288,7 +4316,7 @@ create index if not exists sync_connection_webhook_keys_tenant_idx on "better_su
 create index if not exists sync_connection_webhook_keys_received_idx on "better_supabase"."sync_connection_webhook_keys" ("received_at");
 alter table "better_supabase"."sync_connection_webhook_keys" enable row level security;
 grant all on "better_supabase"."sync_connection_webhook_keys" to service_role;
-create or replace function "better_supabase"."connect_sync"(tenant uuid, provider text, name text default 'default', credential_ref jsonb default null, scopes text[] default '{}', settings jsonb default '{}', conflict_policy jsonb default '{}', accept_terms boolean default false)
+create or replace function "better_supabase"."connect_sync"(tenant uuid, provider text, name text default 'default', credential_ref jsonb default null, scopes text[] default '{}', settings jsonb default '{}', conflict_policy jsonb default '{}', accept_terms boolean default false, expected_version timestamptz default null)
 returns jsonb
 language plpgsql
 security definer
@@ -4332,6 +4360,10 @@ begin
   select * into v_row from "better_supabase"."sync_connections"
     where "tenant_id" = connect_sync.tenant and "provider" = connect_sync.provider and "name" = connect_sync.name for update;
   v_inserted := not found;
+  -- expected_version is the updatedAt the caller read.
+  if connect_sync.expected_version is not null and (v_inserted or v_row."updated_at" is distinct from connect_sync.expected_version) then
+    raise exception 'the connection changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
+  end if;
   if v_inserted then
     insert into "better_supabase"."sync_connections" ("tenant_id", "provider", "name", "status", "credential_ref", "scopes", "settings", "conflict_policy", "terms_accepted_at", "terms_accepted_by", "created_by")
     values (connect_sync.tenant, connect_sync.provider, connect_sync.name,
@@ -4367,12 +4399,12 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'provider', v_row."provider", 'name', v_row."name", 'status', v_row."status", 'hasCredential', v_row."credential_ref" is not null, 'scopes', to_jsonb(v_row."scopes"), 'settings', v_row."settings", 'conflictPolicy', v_row."conflict_policy", 'termsAcceptedAt', v_row."terms_accepted_at", 'termsAcceptedBy', v_row."terms_accepted_by", 'blockedUntil', v_row."blocked_until", 'lastSyncedAt', v_row."last_synced_at", 'lastError', v_row."last_error", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'counts', coalesce((select jsonb_object_agg(q.status, q.n) from (select y."status" as status, count(*) as n from "better_supabase"."sync_states" y where y."connection_id" = v_row."id" group by y."status") q), '{}'::jsonb));
 end;
 $$;
-revoke execute on function "better_supabase"."connect_sync"(uuid, text, text, jsonb, text[], jsonb, jsonb, boolean) from public, anon;
-grant execute on function "better_supabase"."connect_sync"(uuid, text, text, jsonb, text[], jsonb, jsonb, boolean) to authenticated, service_role;
+revoke execute on function "better_supabase"."connect_sync"(uuid, text, text, jsonb, text[], jsonb, jsonb, boolean, timestamptz) from public, anon;
+grant execute on function "better_supabase"."connect_sync"(uuid, text, text, jsonb, text[], jsonb, jsonb, boolean, timestamptz) to authenticated, service_role;
 
 -- Pauses, resumes or disables a connection. Resuming clears a rate limit
 -- hold and the last error, and needs a credential.
-create or replace function "better_supabase"."set_sync_connection_status"(connection_id uuid, status text)
+create or replace function "better_supabase"."set_sync_connection_status"(connection_id uuid, status text, expected_version timestamptz default null)
 returns jsonb
 language plpgsql
 security definer
@@ -4392,6 +4424,9 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_conn."tenant_id", 'sync.manage'), false)) then
     raise exception 'changing a sync connection needs the sync.manage permission' using errcode = '42501', hint = 'SYNC_FORBIDDEN';
   end if;
+  if set_sync_connection_status.expected_version is not null and v_conn."updated_at" is distinct from set_sync_connection_status.expected_version then
+    raise exception 'the connection changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
+  end if;
   if set_sync_connection_status.status is null or set_sync_connection_status.status not in ('active', 'paused', 'disabled') then
     raise exception 'status is active, paused or disabled' using errcode = '22023', hint = 'SYNC_INVALID';
   end if;
@@ -4408,8 +4443,8 @@ begin
   return jsonb_build_object('id', v_conn."id", 'organizationId', v_conn."tenant_id", 'provider', v_conn."provider", 'name', v_conn."name", 'status', v_conn."status", 'hasCredential', v_conn."credential_ref" is not null, 'scopes', to_jsonb(v_conn."scopes"), 'settings', v_conn."settings", 'conflictPolicy', v_conn."conflict_policy", 'termsAcceptedAt', v_conn."terms_accepted_at", 'termsAcceptedBy', v_conn."terms_accepted_by", 'blockedUntil', v_conn."blocked_until", 'lastSyncedAt', v_conn."last_synced_at", 'lastError', v_conn."last_error", 'createdAt', v_conn."created_at", 'updatedAt', v_conn."updated_at", 'counts', coalesce((select jsonb_object_agg(q.status, q.n) from (select y."status" as status, count(*) as n from "better_supabase"."sync_states" y where y."connection_id" = v_conn."id" group by y."status") q), '{}'::jsonb));
 end;
 $$;
-revoke execute on function "better_supabase"."set_sync_connection_status"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."set_sync_connection_status"(uuid, text) to authenticated, service_role;
+revoke execute on function "better_supabase"."set_sync_connection_status"(uuid, text, timestamptz) from public, anon;
+grant execute on function "better_supabase"."set_sync_connection_status"(uuid, text, timestamptz) to authenticated, service_role;
 
 -- Deletes a connection with its id maps and states. Answers the credential_ref
 -- it held, so the caller can revoke the secret in the credential provider.
@@ -5137,7 +5172,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_197_sync.sql
 -- better-supabase module: sync
 -- @bsb-block sync@1 managed
--- @bsb-hash sha256:43d2e5d81a86358222706eb72fe218dec8d5dc56bfd81c5069f76437e4cad514
+-- @bsb-hash sha256:d67926801f822d8ed5225517485c099790e3af7af0a3e9bb7d61d9bdd9cbf19c
 -- Outbound sync to outside systems such as accounting packages: connections with credentials held by reference, id maps between local and remote records, a status per record with leases, retries with backoff and rate limit holds, pull cursors and webhook de-duplication, behind a provider port.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5267,7 +5302,7 @@ create index sync_connection_webhook_keys_received_idx on "better_supabase"."syn
 alter table "better_supabase"."sync_connection_webhook_keys" enable row level security;
 revoke all on "better_supabase"."sync_connection_webhook_keys" from public, anon, authenticated;
 grant all on "better_supabase"."sync_connection_webhook_keys" to service_role;
-create or replace function "better_supabase"."connect_sync"(tenant uuid, provider text, name text default 'default', credential_ref jsonb default null, scopes text[] default '{}', settings jsonb default '{}', conflict_policy jsonb default '{}', accept_terms boolean default false)
+create or replace function "better_supabase"."connect_sync"(tenant uuid, provider text, name text default 'default', credential_ref jsonb default null, scopes text[] default '{}', settings jsonb default '{}', conflict_policy jsonb default '{}', accept_terms boolean default false, expected_version timestamptz default null)
 returns jsonb
 language plpgsql
 security definer
@@ -5311,6 +5346,10 @@ begin
   select * into v_row from "better_supabase"."sync_connections"
     where "org_id" = connect_sync.tenant and "provider" = connect_sync.provider and "name" = connect_sync.name for update;
   v_inserted := not found;
+  -- expected_version is the updatedAt the caller read.
+  if connect_sync.expected_version is not null and (v_inserted or v_row."updated_at" is distinct from connect_sync.expected_version) then
+    raise exception 'the connection changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
+  end if;
   if v_inserted then
     insert into "better_supabase"."sync_connections" ("org_id", "provider", "name", "status", "credential_ref", "scopes", "settings", "conflict_policy", "terms_accepted_at", "terms_accepted_by", "created_by")
     values (connect_sync.tenant, connect_sync.provider, connect_sync.name,
@@ -5346,12 +5385,12 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'provider', v_row."provider", 'name', v_row."name", 'status', v_row."status", 'hasCredential', v_row."credential_ref" is not null, 'scopes', to_jsonb(v_row."scopes"), 'settings', v_row."settings", 'conflictPolicy', v_row."conflict_policy", 'termsAcceptedAt', v_row."terms_accepted_at", 'termsAcceptedBy', v_row."terms_accepted_by", 'blockedUntil', v_row."blocked_until", 'lastSyncedAt', v_row."last_synced_at", 'lastError', v_row."last_error", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'counts', coalesce((select jsonb_object_agg(q.status, q.n) from (select y."status" as status, count(*) as n from "better_supabase"."sync_states" y where y."connection_id" = v_row."id" group by y."status") q), '{}'::jsonb));
 end;
 $$;
-revoke execute on function "better_supabase"."connect_sync"(uuid, text, text, jsonb, text[], jsonb, jsonb, boolean) from public, anon;
-grant execute on function "better_supabase"."connect_sync"(uuid, text, text, jsonb, text[], jsonb, jsonb, boolean) to authenticated, service_role;
+revoke execute on function "better_supabase"."connect_sync"(uuid, text, text, jsonb, text[], jsonb, jsonb, boolean, timestamptz) from public, anon;
+grant execute on function "better_supabase"."connect_sync"(uuid, text, text, jsonb, text[], jsonb, jsonb, boolean, timestamptz) to authenticated, service_role;
 
 -- Pauses, resumes or disables a connection. Resuming clears a rate limit
 -- hold and the last error, and needs a credential.
-create or replace function "better_supabase"."set_sync_connection_status"(connection_id uuid, status text)
+create or replace function "better_supabase"."set_sync_connection_status"(connection_id uuid, status text, expected_version timestamptz default null)
 returns jsonb
 language plpgsql
 security definer
@@ -5371,6 +5410,9 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_conn."org_id", 'sync.manage'), false)) then
     raise exception 'changing a sync connection needs the sync.manage permission' using errcode = '42501', hint = 'SYNC_FORBIDDEN';
   end if;
+  if set_sync_connection_status.expected_version is not null and v_conn."updated_at" is distinct from set_sync_connection_status.expected_version then
+    raise exception 'the connection changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
+  end if;
   if set_sync_connection_status.status is null or set_sync_connection_status.status not in ('active', 'paused', 'disabled') then
     raise exception 'status is active, paused or disabled' using errcode = '22023', hint = 'SYNC_INVALID';
   end if;
@@ -5387,8 +5429,8 @@ begin
   return jsonb_build_object('id', v_conn."id", 'organizationId', v_conn."org_id", 'provider', v_conn."provider", 'name', v_conn."name", 'status', v_conn."status", 'hasCredential', v_conn."credential_ref" is not null, 'scopes', to_jsonb(v_conn."scopes"), 'settings', v_conn."settings", 'conflictPolicy', v_conn."conflict_policy", 'termsAcceptedAt', v_conn."terms_accepted_at", 'termsAcceptedBy', v_conn."terms_accepted_by", 'blockedUntil', v_conn."blocked_until", 'lastSyncedAt', v_conn."last_synced_at", 'lastError', v_conn."last_error", 'createdAt', v_conn."created_at", 'updatedAt', v_conn."updated_at", 'counts', coalesce((select jsonb_object_agg(q.status, q.n) from (select y."status" as status, count(*) as n from "better_supabase"."sync_states" y where y."connection_id" = v_conn."id" group by y."status") q), '{}'::jsonb));
 end;
 $$;
-revoke execute on function "better_supabase"."set_sync_connection_status"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."set_sync_connection_status"(uuid, text) to authenticated, service_role;
+revoke execute on function "better_supabase"."set_sync_connection_status"(uuid, text, timestamptz) from public, anon;
+grant execute on function "better_supabase"."set_sync_connection_status"(uuid, text, timestamptz) to authenticated, service_role;
 
 -- Deletes a connection with its id maps and states. Answers the credential_ref
 -- it held, so the caller can revoke the secret in the credential provider.

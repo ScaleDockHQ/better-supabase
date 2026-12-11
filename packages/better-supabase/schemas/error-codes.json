@@ -1053,6 +1053,58 @@
     "message": "tz must be an IANA time zone"
   },
   {
+    "code": "CALL_FORBIDDEN",
+    "message": "You need telephony.manage to save a phone number"
+  },
+  {
+    "code": "CALL_INVALID",
+    "message": "number must be an object"
+  },
+  {
+    "code": "CALL_NOT_FOUND",
+    "message": "No call has this id"
+  },
+  {
+    "code": "CALL_NUMBER_NOT_FOUND",
+    "message": "No phone number in this organization has this id"
+  },
+  {
+    "code": "CALL_NUMBER_TAKEN",
+    "message": "This phone number is already registered"
+  },
+  {
+    "code": "CALL_NUMBER_UNKNOWN",
+    "message": "No phone number of an organization matches the call"
+  },
+  {
+    "code": "CAMPAIGN_AUDIENCE_MISSING",
+    "message": "A campaign needs a segment before it launches"
+  },
+  {
+    "code": "CAMPAIGN_AUDIENCE_UNKNOWN",
+    "message": "No campaign audience is configured for the segment"
+  },
+  {
+    "code": "CAMPAIGN_FORBIDDEN",
+    "message": "You need campaigns.write to save a campaign"
+  },
+  {
+    "code": "CAMPAIGN_INVALID",
+    "message": "campaign must be an object"
+  },
+  {
+    "code": "CAMPAIGN_KEY_TAKEN",
+    "message": "Another campaign in this organization has this key"
+  },
+  {
+    "code": "CAMPAIGN_NOT_FOUND",
+    "message": "No campaign in this organization has this id"
+  },
+  {
+    "code": "CAMPAIGN_STATE",
+    "message": "Only a draft campaign can change"
+  },
+  {
     "code": "CARE_PLAN_ARCHIVED",
     "message": "the care plan is archived"
   },
@@ -1998,6 +2050,66 @@
     "message": "not allowed to edit this document"
   },
   {
+    "code": "DOCUMENT_LIFECYCLE_AMENDED",
+    "message": "this document already has a live amendment"
+  },
+  {
+    "code": "DOCUMENT_LIFECYCLE_CANCELLED",
+    "message": "a cancelled document can"
+  },
+  {
+    "code": "DOCUMENT_LIFECYCLE_LOCKED",
+    "message": "a submitted or cancelled document can"
+  },
+  {
+    "code": "DOCUMENT_LIFECYCLE_NOT_CANCELLED",
+    "message": "only a cancelled document can be amended"
+  },
+  {
+    "code": "DOCUMENT_LIFECYCLE_NOT_FOUND",
+    "message": "no such document you can read"
+  },
+  {
+    "code": "DOCUMENT_LIFECYCLE_NOT_SUBMITTED",
+    "message": "only a submitted document can be cancelled"
+  },
+  {
+    "code": "DOCUMENT_LIFECYCLE_SUBMITTED",
+    "message": "this document is already submitted"
+  },
+  {
+    "code": "DOCUMENT_LINKS_APPEND_ONLY",
+    "message": "document links are append-only: release one instead of deleting it"
+  },
+  {
+    "code": "DOCUMENT_LINKS_APPROVAL_PENDING",
+    "message": "a document pending approval can"
+  },
+  {
+    "code": "DOCUMENT_LINKS_CLOSED",
+    "message": "this document is closed"
+  },
+  {
+    "code": "DOCUMENT_LINKS_LINE_NOT_FOUND",
+    "message": "the source line is not a line of the source document"
+  },
+  {
+    "code": "DOCUMENT_LINKS_LIVE",
+    "message": "a live document was copied from this one: cancel that first, or close this document"
+  },
+  {
+    "code": "DOCUMENT_LINKS_NOT_CLOSED",
+    "message": "this document is not closed"
+  },
+  {
+    "code": "DOCUMENT_LINKS_NOT_FOUND",
+    "message": "no such document you can read"
+  },
+  {
+    "code": "DOCUMENT_LINKS_OVER_QUANTITY",
+    "message": "the line has less left than this link takes: copy no more than its open quantity"
+  },
+  {
     "code": "DOCUMENT_NOT_FOUND",
     "message": "document not found"
   },
@@ -2294,6 +2406,26 @@
     "message": "verify the requester"
   },
   {
+    "code": "DUPLICATE_ALREADY_MERGED",
+    "message": "one of the records was already merged into another"
+  },
+  {
+    "code": "DUPLICATE_CANDIDATE_CLOSED",
+    "message": "the candidate was already decided or is stale"
+  },
+  {
+    "code": "DUPLICATE_CANDIDATE_NOT_FOUND",
+    "message": "duplicate candidate not found"
+  },
+  {
+    "code": "DUPLICATE_MERGE_INVALID",
+    "message": "keep and drop must be different records"
+  },
+  {
+    "code": "DUPLICATE_SUBJECT_UNSUPPORTED",
+    "message": "this record type isn"
+  },
+  {
     "code": "E_INVOICE_DELIVERY_INVALID",
     "message": "direction is outbound or inbound"
   },
@@ -2536,6 +2668,10 @@
     "message": "the record is unknown or not readable in this organization"
   },
   {
+    "code": "FIELD_ACCESS_TYPE_UNKNOWN",
+    "message": "No field access is declared for this record type"
+  },
+  {
     "code": "FIELD_EXISTS",
     "message": "the record already has this field"
   },
@@ -2669,6 +2805,14 @@
   {
     "code": "FORM_SUBMISSION_NOT_FOUND",
     "message": "submission not found"
+  },
+  {
+    "code": "FORM_TIME_EXPIRED",
+    "message": "the time limit of this form has passed"
+  },
+  {
+    "code": "FORM_TIME_NOT_STARTED",
+    "message": "this form is timed: start it before submitting"
   },
   {
     "code": "FORM_VERSION_NOT_FOUND",
@@ -5041,6 +5185,14 @@
     "message": "no such post"
   },
   {
+    "code": "PRINT_FORMATS_APPEND_ONLY",
+    "message": "printed documents never change: print the document again instead"
+  },
+  {
+    "code": "PRINT_FORMATS_FORMAT_NOT_FOUND",
+    "message": "no print format for this document type"
+  },
+  {
     "code": "PRODUCTION_OPERATION_NOT_FOUND",
     "message": "no such production order operation"
   },
@@ -5453,6 +5605,26 @@
     "message": "no such rental rate"
   },
   {
+    "code": "REPORT_ENTITY_FORBIDDEN",
+    "message": "you cannot report on this entity in this organization"
+  },
+  {
+    "code": "REPORT_ENTITY_UNKNOWN",
+    "message": "no report entity has this key"
+  },
+  {
+    "code": "REPORT_FIELD_UNKNOWN",
+    "message": "a filter names a column that the report entity does not open up"
+  },
+  {
+    "code": "REPORT_FORBIDDEN",
+    "message": "you cannot run reports in this organization"
+  },
+  {
+    "code": "REPORT_NOT_FOUND",
+    "message": "no such report"
+  },
+  {
     "code": "RETENTION_FORBIDDEN",
     "message": "Only the service role sets retention policies"
   },
@@ -5515,6 +5687,18 @@
   {
     "code": "ROW_CHANGED_SINCE",
     "message": "the row changed after this entry"
+  },
+  {
+    "code": "ROW_SCOPE_INVALID",
+    "message": "An owner scope has no value and no default"
+  },
+  {
+    "code": "ROW_SCOPE_KIND_UNKNOWN",
+    "message": "kind must be a scope kind declared in blocks.row-scopes.on"
+  },
+  {
+    "code": "ROW_SCOPE_USER_NOT_FOUND",
+    "message": "No user has this id"
   },
   {
     "code": "SAVED_ITEM_FORBIDDEN",
@@ -6223,6 +6407,22 @@
   {
     "code": "SUBSCRIPTION_UNBILLED",
     "message": "the subscription has periods to invoice; run the billing first or force the close"
+  },
+  {
+    "code": "SYNC_CONNECTION_DISABLED",
+    "message": "the connection is disabled"
+  },
+  {
+    "code": "SYNC_NOT_HELD",
+    "message": "the record is not claimed with this claim, or another worker took it"
+  },
+  {
+    "code": "SYNC_NOT_RESOLVABLE",
+    "message": "only a failed, conflicting or skipped record can be resolved"
+  },
+  {
+    "code": "SYNC_REMOTE_ID_TAKEN",
+    "message": "another local record already maps to this remote id"
   },
   {
     "code": "TABLE_APPEND_ONLY"

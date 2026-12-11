@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_191_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block subscriptions@1 managed
--- @bsb-hash sha256:5cade2e37d8787786a047963fbef7577386730d067b08249505e837eed271a01
+-- @bsb-hash sha256:8cf809ab1c2d57196e046ab1fee559e134992ff0afd162fd47e3d8b207c3b641
 -- Subscriptions for a tenant's own customers: plans with a billing period of N weeks, months or years, recurring invoices issued once per period through the invoices block, charges to a saved payment method or mandate, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception flag with dunning hooks, and MRR and churn measures.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -105,7 +105,7 @@ create table "better_supabase"."subscriptions" (
   -- A failed charge sets the flag and the run skips the subscription until it is cleared.
   "in_exception" boolean not null default false,
   "exception_reason" text,
-  "exception_since" timestamptz,
+  "exception_at" timestamptz,
   -- Charge a saved payment method for each invoice (see the TypeScript collect()).
   "autopay" boolean not null default false,
   "customer_ref" text constraint bsb_subscriptions_customer_ref_check check ("customer_ref" is null or length("customer_ref") <= 200),
@@ -248,7 +248,8 @@ create policy bsb_subscription_changes_read on "better_supabase"."subscription_c
 -- Creates or updates a plan. item: { id (to update), code, name, description,
 -- currency, price (minor units per period), intervalUnit (week, month, year),
 -- intervalCount, billingMode (prepaid, postpaid), alignToPeriodStart, graceDays,
--- closeAfterDays, termsDays, active, metadata }. A plan change never touches
+-- closeAfterDays, termsDays, active, metadata, expectedVersion (the plan's
+-- updatedAt as the caller read it, for an update) }. A plan change never touches
 -- subscriptions that already run: their lines copied the price.
 create or replace function "better_supabase"."save_subscription_plan"(tenant uuid, item jsonb)
 returns jsonb
@@ -278,6 +279,10 @@ begin
     select * into v_row from "better_supabase"."subscription_plans" x where x."id" = v_id and x."tenant_id" = save_subscription_plan.tenant for update;
     if not found then
       raise exception 'no such subscription plan' using errcode = 'P0002', hint = 'SUBSCRIPTION_PLAN_NOT_FOUND';
+    end if;
+    -- expectedVersion is the updatedAt the caller read.
+    if v_item ? 'expectedVersion' and v_row."updated_at" is distinct from (v_item ->> 'expectedVersion')::timestamptz then
+      raise exception 'the subscription plan changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
     end if;
   end if;
   update "better_supabase"."subscription_plans" x set
@@ -477,7 +482,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -531,7 +536,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -574,7 +579,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -620,7 +625,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -674,7 +679,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -716,7 +721,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -780,7 +785,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -844,7 +849,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") || jsonb_build_object('schedule', "better_supabase"."preview_subscription_schedule"(v_row."id", 3));
@@ -1035,7 +1040,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -1071,7 +1076,7 @@ begin
   end if;
   update "better_supabase"."subscription_periods" y set "charge_status" = 'pending', "attempts" = 0, "next_attempt_at" = null, "failure_reason" = null
     where y."subscription_id" = v_row."id" and y."charge_status" in ('failed', 'reversed');
-  update "better_supabase"."subscriptions" x set "in_exception" = false, "exception_reason" = null, "exception_since" = null, "updated_at" = now()
+  update "better_supabase"."subscriptions" x set "in_exception" = false, "exception_reason" = null, "exception_at" = null, "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
   insert into "better_supabase"."subscription_events" ("tenant_id", "subscription_id", "type", "data", "actor_id")
@@ -1083,7 +1088,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -1112,7 +1117,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -1215,7 +1220,7 @@ begin
       'alignToPeriodStart', x."align_to_period_start", 'startDate', x."start_date", 'anchorDate', x."anchor_date", 'periodNo', x."period_no",
       'nextInvoiceDate', x."next_invoice_date", 'endDate', x."end_date", 'pausedAt', x."paused_at", 'resumesOn', x."resumes_on",
       'closedAt', x."closed_at", 'closeReason', x."close_reason", 'inException', x."in_exception", 'exceptionReason', x."exception_reason",
-      'exceptionSince', x."exception_since", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
+      'exceptionSince', x."exception_at", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
       'mandateRef', x."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = x."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', x."metadata", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
@@ -1248,7 +1253,7 @@ begin
       'alignToPeriodStart', x."align_to_period_start", 'startDate', x."start_date", 'anchorDate', x."anchor_date", 'periodNo', x."period_no",
       'nextInvoiceDate', x."next_invoice_date", 'endDate', x."end_date", 'pausedAt', x."paused_at", 'resumesOn', x."resumes_on",
       'closedAt', x."closed_at", 'closeReason', x."close_reason", 'inException', x."in_exception", 'exceptionReason', x."exception_reason",
-      'exceptionSince', x."exception_since", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
+      'exceptionSince', x."exception_at", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
       'mandateRef', x."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = x."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', x."metadata", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
@@ -1281,7 +1286,7 @@ begin
       'alignToPeriodStart', x."align_to_period_start", 'startDate', x."start_date", 'anchorDate', x."anchor_date", 'periodNo', x."period_no",
       'nextInvoiceDate', x."next_invoice_date", 'endDate', x."end_date", 'pausedAt', x."paused_at", 'resumesOn', x."resumes_on",
       'closedAt', x."closed_at", 'closeReason', x."close_reason", 'inException', x."in_exception", 'exceptionReason', x."exception_reason",
-      'exceptionSince', x."exception_since", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
+      'exceptionSince', x."exception_at", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
       'mandateRef', x."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = x."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', x."metadata", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
@@ -1314,7 +1319,7 @@ begin
       'alignToPeriodStart', x."align_to_period_start", 'startDate', x."start_date", 'anchorDate', x."anchor_date", 'periodNo', x."period_no",
       'nextInvoiceDate', x."next_invoice_date", 'endDate', x."end_date", 'pausedAt', x."paused_at", 'resumesOn', x."resumes_on",
       'closedAt', x."closed_at", 'closeReason', x."close_reason", 'inException', x."in_exception", 'exceptionReason', x."exception_reason",
-      'exceptionSince', x."exception_since", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
+      'exceptionSince', x."exception_at", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
       'mandateRef', x."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = x."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', x."metadata", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
@@ -1347,7 +1352,7 @@ begin
       'alignToPeriodStart', x."align_to_period_start", 'startDate', x."start_date", 'anchorDate', x."anchor_date", 'periodNo', x."period_no",
       'nextInvoiceDate', x."next_invoice_date", 'endDate', x."end_date", 'pausedAt', x."paused_at", 'resumesOn', x."resumes_on",
       'closedAt', x."closed_at", 'closeReason', x."close_reason", 'inException', x."in_exception", 'exceptionReason', x."exception_reason",
-      'exceptionSince', x."exception_since", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
+      'exceptionSince', x."exception_at", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
       'mandateRef', x."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = x."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', x."metadata", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") as j, jsonb_build_array((x."next_invoice_date")::text, (x."id")::text) as k
@@ -1380,7 +1385,7 @@ begin
       'alignToPeriodStart', x."align_to_period_start", 'startDate', x."start_date", 'anchorDate', x."anchor_date", 'periodNo', x."period_no",
       'nextInvoiceDate', x."next_invoice_date", 'endDate', x."end_date", 'pausedAt', x."paused_at", 'resumesOn', x."resumes_on",
       'closedAt', x."closed_at", 'closeReason', x."close_reason", 'inException', x."in_exception", 'exceptionReason', x."exception_reason",
-      'exceptionSince', x."exception_since", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
+      'exceptionSince', x."exception_at", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
       'mandateRef', x."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = x."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', x."metadata", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") as j, jsonb_build_array((x."next_invoice_date")::text, (x."id")::text) as k
@@ -2005,7 +2010,7 @@ begin
     if v_row."in_exception" and not exists (
       select 1 from "better_supabase"."subscription_periods" y where y."subscription_id" = v_row."id" and y."charge_status" in ('failed', 'retry', 'reversed')
     ) then
-      update "better_supabase"."subscriptions" x set "in_exception" = false, "exception_reason" = null, "exception_since" = null, "updated_at" = now()
+      update "better_supabase"."subscriptions" x set "in_exception" = false, "exception_reason" = null, "exception_at" = null, "updated_at" = now()
         where x."id" = v_row."id"
         returning * into v_row;
     end if;
@@ -2029,7 +2034,7 @@ begin
       where y."id" = v_period."id"
       returning * into v_period;
     if v_next is null then
-      update "better_supabase"."subscriptions" x set "in_exception" = true, "exception_reason" = v_reason, "exception_since" = coalesce(x."exception_since", now()), "updated_at" = now()
+      update "better_supabase"."subscriptions" x set "in_exception" = true, "exception_reason" = v_reason, "exception_at" = coalesce(x."exception_at", now()), "updated_at" = now()
         where x."id" = v_row."id"
         returning * into v_row;
     end if;
@@ -2054,7 +2059,7 @@ begin
     update "better_supabase"."subscription_periods" y set "charge_status" = 'reversed', "failure_reason" = v_reason, "paid_at" = null
       where y."id" = v_period."id"
       returning * into v_period;
-    update "better_supabase"."subscriptions" x set "in_exception" = true, "exception_reason" = v_reason, "exception_since" = coalesce(x."exception_since", now()), "updated_at" = now()
+    update "better_supabase"."subscriptions" x set "in_exception" = true, "exception_reason" = v_reason, "exception_at" = coalesce(x."exception_at", now()), "updated_at" = now()
       where x."id" = v_row."id"
       returning * into v_row;
     insert into "better_supabase"."subscription_events" ("tenant_id", "subscription_id", "type", "data", "actor_id")
@@ -2386,7 +2391,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_191_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block subscriptions@1 managed
--- @bsb-hash sha256:af2d491fe29a0c2b266f1051dfb6d801e750bf65a6e0c07a670db6cf750926c5
+-- @bsb-hash sha256:ed2a3077b762ed7248ec2245271a372b319fb6b927968037648bfd039acf120d
 -- Subscriptions for a tenant's own customers: plans with a billing period of N weeks, months or years, recurring invoices issued once per period through the invoices block, charges to a saved payment method or mandate, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception flag with dunning hooks, and MRR and churn measures.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2490,7 +2495,7 @@ create table "better_supabase"."subscriptions" (
   -- A failed charge sets the flag and the run skips the subscription until it is cleared.
   "in_exception" boolean not null default false,
   "exception_reason" text,
-  "exception_since" timestamptz,
+  "exception_at" timestamptz,
   -- Charge a saved payment method for each invoice (see the TypeScript collect()).
   "autopay" boolean not null default false,
   "customer_ref" text constraint bsb_subscriptions_customer_ref_check check ("customer_ref" is null or length("customer_ref") <= 200),
@@ -2633,7 +2638,8 @@ create policy bsb_subscription_changes_read on "better_supabase"."subscription_c
 -- Creates or updates a plan. item: { id (to update), code, name, description,
 -- currency, price (minor units per period), intervalUnit (week, month, year),
 -- intervalCount, billingMode (prepaid, postpaid), alignToPeriodStart, graceDays,
--- closeAfterDays, termsDays, active, metadata }. A plan change never touches
+-- closeAfterDays, termsDays, active, metadata, expectedVersion (the plan's
+-- updatedAt as the caller read it, for an update) }. A plan change never touches
 -- subscriptions that already run: their lines copied the price.
 create or replace function "better_supabase"."save_subscription_plan"(tenant uuid, item jsonb)
 returns jsonb
@@ -2663,6 +2669,10 @@ begin
     select * into v_row from "better_supabase"."subscription_plans" x where x."id" = v_id and x."tenant_id" = save_subscription_plan.tenant for update;
     if not found then
       raise exception 'no such subscription plan' using errcode = 'P0002', hint = 'SUBSCRIPTION_PLAN_NOT_FOUND';
+    end if;
+    -- expectedVersion is the updatedAt the caller read.
+    if v_item ? 'expectedVersion' and v_row."updated_at" is distinct from (v_item ->> 'expectedVersion')::timestamptz then
+      raise exception 'the subscription plan changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
     end if;
   end if;
   update "better_supabase"."subscription_plans" x set
@@ -2892,7 +2902,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -2956,7 +2966,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -3009,7 +3019,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -3065,7 +3075,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -3129,7 +3139,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -3171,7 +3181,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -3245,7 +3255,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -3319,7 +3329,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") || jsonb_build_object('schedule', "better_supabase"."preview_subscription_schedule"(v_row."id", 3));
@@ -3530,7 +3540,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -3566,7 +3576,7 @@ begin
   end if;
   update "better_supabase"."subscription_periods" y set "charge_status" = 'pending', "attempts" = 0, "next_attempt_at" = null, "failure_reason" = null
     where y."subscription_id" = v_row."id" and y."charge_status" in ('failed', 'reversed');
-  update "better_supabase"."subscriptions" x set "in_exception" = false, "exception_reason" = null, "exception_since" = null, "updated_at" = now()
+  update "better_supabase"."subscriptions" x set "in_exception" = false, "exception_reason" = null, "exception_at" = null, "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
   insert into "better_supabase"."subscription_events" ("tenant_id", "subscription_id", "type", "data", "actor_id")
@@ -3588,7 +3598,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -3617,7 +3627,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -3720,7 +3730,7 @@ begin
       'alignToPeriodStart', x."align_to_period_start", 'startDate', x."start_date", 'anchorDate', x."anchor_date", 'periodNo', x."period_no",
       'nextInvoiceDate', x."next_invoice_date", 'endDate', x."end_date", 'pausedAt', x."paused_at", 'resumesOn', x."resumes_on",
       'closedAt', x."closed_at", 'closeReason', x."close_reason", 'inException', x."in_exception", 'exceptionReason', x."exception_reason",
-      'exceptionSince', x."exception_since", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
+      'exceptionSince', x."exception_at", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
       'mandateRef', x."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = x."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', x."metadata", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
@@ -3753,7 +3763,7 @@ begin
       'alignToPeriodStart', x."align_to_period_start", 'startDate', x."start_date", 'anchorDate', x."anchor_date", 'periodNo', x."period_no",
       'nextInvoiceDate', x."next_invoice_date", 'endDate', x."end_date", 'pausedAt', x."paused_at", 'resumesOn', x."resumes_on",
       'closedAt', x."closed_at", 'closeReason', x."close_reason", 'inException', x."in_exception", 'exceptionReason', x."exception_reason",
-      'exceptionSince', x."exception_since", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
+      'exceptionSince', x."exception_at", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
       'mandateRef', x."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = x."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', x."metadata", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
@@ -3786,7 +3796,7 @@ begin
       'alignToPeriodStart', x."align_to_period_start", 'startDate', x."start_date", 'anchorDate', x."anchor_date", 'periodNo', x."period_no",
       'nextInvoiceDate', x."next_invoice_date", 'endDate', x."end_date", 'pausedAt', x."paused_at", 'resumesOn', x."resumes_on",
       'closedAt', x."closed_at", 'closeReason', x."close_reason", 'inException', x."in_exception", 'exceptionReason', x."exception_reason",
-      'exceptionSince', x."exception_since", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
+      'exceptionSince', x."exception_at", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
       'mandateRef', x."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = x."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', x."metadata", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
@@ -3819,7 +3829,7 @@ begin
       'alignToPeriodStart', x."align_to_period_start", 'startDate', x."start_date", 'anchorDate', x."anchor_date", 'periodNo', x."period_no",
       'nextInvoiceDate', x."next_invoice_date", 'endDate', x."end_date", 'pausedAt', x."paused_at", 'resumesOn', x."resumes_on",
       'closedAt', x."closed_at", 'closeReason', x."close_reason", 'inException', x."in_exception", 'exceptionReason', x."exception_reason",
-      'exceptionSince', x."exception_since", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
+      'exceptionSince', x."exception_at", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
       'mandateRef', x."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = x."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', x."metadata", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
@@ -3852,7 +3862,7 @@ begin
       'alignToPeriodStart', x."align_to_period_start", 'startDate', x."start_date", 'anchorDate', x."anchor_date", 'periodNo', x."period_no",
       'nextInvoiceDate', x."next_invoice_date", 'endDate', x."end_date", 'pausedAt', x."paused_at", 'resumesOn', x."resumes_on",
       'closedAt', x."closed_at", 'closeReason', x."close_reason", 'inException', x."in_exception", 'exceptionReason', x."exception_reason",
-      'exceptionSince', x."exception_since", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
+      'exceptionSince', x."exception_at", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
       'mandateRef', x."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = x."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', x."metadata", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") as j, jsonb_build_array((x."next_invoice_date")::text, (x."id")::text) as k
@@ -3885,7 +3895,7 @@ begin
       'alignToPeriodStart', x."align_to_period_start", 'startDate', x."start_date", 'anchorDate', x."anchor_date", 'periodNo', x."period_no",
       'nextInvoiceDate', x."next_invoice_date", 'endDate', x."end_date", 'pausedAt', x."paused_at", 'resumesOn', x."resumes_on",
       'closedAt', x."closed_at", 'closeReason', x."close_reason", 'inException', x."in_exception", 'exceptionReason', x."exception_reason",
-      'exceptionSince', x."exception_since", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
+      'exceptionSince', x."exception_at", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
       'mandateRef', x."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = x."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', x."metadata", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") as j, jsonb_build_array((x."next_invoice_date")::text, (x."id")::text) as k
@@ -4530,7 +4540,7 @@ begin
     if v_row."in_exception" and not exists (
       select 1 from "better_supabase"."subscription_periods" y where y."subscription_id" = v_row."id" and y."charge_status" in ('failed', 'retry', 'reversed')
     ) then
-      update "better_supabase"."subscriptions" x set "in_exception" = false, "exception_reason" = null, "exception_since" = null, "updated_at" = now()
+      update "better_supabase"."subscriptions" x set "in_exception" = false, "exception_reason" = null, "exception_at" = null, "updated_at" = now()
         where x."id" = v_row."id"
         returning * into v_row;
     end if;
@@ -4564,7 +4574,7 @@ begin
       where y."id" = v_period."id"
       returning * into v_period;
     if v_next is null then
-      update "better_supabase"."subscriptions" x set "in_exception" = true, "exception_reason" = v_reason, "exception_since" = coalesce(x."exception_since", now()), "updated_at" = now()
+      update "better_supabase"."subscriptions" x set "in_exception" = true, "exception_reason" = v_reason, "exception_at" = coalesce(x."exception_at", now()), "updated_at" = now()
         where x."id" = v_row."id"
         returning * into v_row;
     end if;
@@ -4599,7 +4609,7 @@ begin
     update "better_supabase"."subscription_periods" y set "charge_status" = 'reversed', "failure_reason" = v_reason, "paid_at" = null
       where y."id" = v_period."id"
       returning * into v_period;
-    update "better_supabase"."subscriptions" x set "in_exception" = true, "exception_reason" = v_reason, "exception_since" = coalesce(x."exception_since", now()), "updated_at" = now()
+    update "better_supabase"."subscriptions" x set "in_exception" = true, "exception_reason" = v_reason, "exception_at" = coalesce(x."exception_at", now()), "updated_at" = now()
       where x."id" = v_row."id"
       returning * into v_row;
     insert into "better_supabase"."subscription_events" ("tenant_id", "subscription_id", "type", "data", "actor_id")
@@ -4955,7 +4965,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_191_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block subscriptions@1 managed
--- @bsb-hash sha256:65f2958185fdd802e584ba4d6b2d31804a3dd3de0cb6170b8472ada7abfbc45e
+-- @bsb-hash sha256:978561607bbb68c527b7c7b1eecd660517685f68ff21ea4dcd4a68a8fe32d574
 -- Subscriptions for a tenant's own customers: plans with a billing period of N weeks, months or years, recurring invoices issued once per period through the invoices block, charges to a saved payment method or mandate, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception flag with dunning hooks, and MRR and churn measures.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5064,7 +5074,7 @@ create table "app_private"."subscriptions" (
   -- A failed charge sets the flag and the run skips the subscription until it is cleared.
   "in_exception" boolean not null default false,
   "exception_reason" text,
-  "exception_since" timestamptz,
+  "exception_at" timestamptz,
   -- Charge a saved payment method for each invoice (see the TypeScript collect()).
   "autopay" boolean not null default false,
   "customer_ref" text constraint bsb_subscriptions_customer_ref_check check ("customer_ref" is null or length("customer_ref") <= 200),
@@ -5207,7 +5217,8 @@ create policy bsb_subscription_changes_read on "app_private"."subscription_chang
 -- Creates or updates a plan. item: { id (to update), code, name, description,
 -- currency, price (minor units per period), intervalUnit (week, month, year),
 -- intervalCount, billingMode (prepaid, postpaid), alignToPeriodStart, graceDays,
--- closeAfterDays, termsDays, active, metadata }. A plan change never touches
+-- closeAfterDays, termsDays, active, metadata, expectedVersion (the plan's
+-- updatedAt as the caller read it, for an update) }. A plan change never touches
 -- subscriptions that already run: their lines copied the price.
 create or replace function "app_private"."save_subscription_plan"(tenant uuid, item jsonb)
 returns jsonb
@@ -5237,6 +5248,10 @@ begin
     select * into v_row from "app_private"."subscription_plans" x where x."id" = v_id and x."tenant_id" = save_subscription_plan.tenant for update;
     if not found then
       raise exception 'no such subscription plan' using errcode = 'P0002', hint = 'SUBSCRIPTION_PLAN_NOT_FOUND';
+    end if;
+    -- expectedVersion is the updatedAt the caller read.
+    if v_item ? 'expectedVersion' and v_row."updated_at" is distinct from (v_item ->> 'expectedVersion')::timestamptz then
+      raise exception 'the subscription plan changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
     end if;
   end if;
   update "app_private"."subscription_plans" x set
@@ -5436,7 +5451,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "app_private"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -5490,7 +5505,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "app_private"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -5533,7 +5548,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "app_private"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -5579,7 +5594,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "app_private"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -5633,7 +5648,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "app_private"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -5675,7 +5690,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "app_private"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -5739,7 +5754,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "app_private"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -5803,7 +5818,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "app_private"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") || jsonb_build_object('schedule', "app_private"."preview_subscription_schedule"(v_row."id", 3));
@@ -5994,7 +6009,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "app_private"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -6030,7 +6045,7 @@ begin
   end if;
   update "app_private"."subscription_periods" y set "charge_status" = 'pending', "attempts" = 0, "next_attempt_at" = null, "failure_reason" = null
     where y."subscription_id" = v_row."id" and y."charge_status" in ('failed', 'reversed');
-  update "app_private"."subscriptions" x set "in_exception" = false, "exception_reason" = null, "exception_since" = null, "updated_at" = now()
+  update "app_private"."subscriptions" x set "in_exception" = false, "exception_reason" = null, "exception_at" = null, "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
   insert into "app_private"."subscription_events" ("tenant_id", "subscription_id", "type", "data", "actor_id")
@@ -6042,7 +6057,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "app_private"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -6071,7 +6086,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "app_private"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -6174,7 +6189,7 @@ begin
       'alignToPeriodStart', x."align_to_period_start", 'startDate', x."start_date", 'anchorDate', x."anchor_date", 'periodNo', x."period_no",
       'nextInvoiceDate', x."next_invoice_date", 'endDate', x."end_date", 'pausedAt', x."paused_at", 'resumesOn', x."resumes_on",
       'closedAt', x."closed_at", 'closeReason', x."close_reason", 'inException', x."in_exception", 'exceptionReason', x."exception_reason",
-      'exceptionSince', x."exception_since", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
+      'exceptionSince', x."exception_at", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
       'mandateRef', x."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "app_private"."subscription_lines" y
         where y."subscription_id" = x."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', x."metadata", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
@@ -6207,7 +6222,7 @@ begin
       'alignToPeriodStart', x."align_to_period_start", 'startDate', x."start_date", 'anchorDate', x."anchor_date", 'periodNo', x."period_no",
       'nextInvoiceDate', x."next_invoice_date", 'endDate', x."end_date", 'pausedAt', x."paused_at", 'resumesOn', x."resumes_on",
       'closedAt', x."closed_at", 'closeReason', x."close_reason", 'inException', x."in_exception", 'exceptionReason', x."exception_reason",
-      'exceptionSince', x."exception_since", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
+      'exceptionSince', x."exception_at", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
       'mandateRef', x."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "app_private"."subscription_lines" y
         where y."subscription_id" = x."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', x."metadata", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
@@ -6240,7 +6255,7 @@ begin
       'alignToPeriodStart', x."align_to_period_start", 'startDate', x."start_date", 'anchorDate', x."anchor_date", 'periodNo', x."period_no",
       'nextInvoiceDate', x."next_invoice_date", 'endDate', x."end_date", 'pausedAt', x."paused_at", 'resumesOn', x."resumes_on",
       'closedAt', x."closed_at", 'closeReason', x."close_reason", 'inException', x."in_exception", 'exceptionReason', x."exception_reason",
-      'exceptionSince', x."exception_since", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
+      'exceptionSince', x."exception_at", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
       'mandateRef', x."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "app_private"."subscription_lines" y
         where y."subscription_id" = x."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', x."metadata", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
@@ -6273,7 +6288,7 @@ begin
       'alignToPeriodStart', x."align_to_period_start", 'startDate', x."start_date", 'anchorDate', x."anchor_date", 'periodNo', x."period_no",
       'nextInvoiceDate', x."next_invoice_date", 'endDate', x."end_date", 'pausedAt', x."paused_at", 'resumesOn', x."resumes_on",
       'closedAt', x."closed_at", 'closeReason', x."close_reason", 'inException', x."in_exception", 'exceptionReason', x."exception_reason",
-      'exceptionSince', x."exception_since", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
+      'exceptionSince', x."exception_at", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
       'mandateRef', x."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "app_private"."subscription_lines" y
         where y."subscription_id" = x."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', x."metadata", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
@@ -6306,7 +6321,7 @@ begin
       'alignToPeriodStart', x."align_to_period_start", 'startDate', x."start_date", 'anchorDate', x."anchor_date", 'periodNo', x."period_no",
       'nextInvoiceDate', x."next_invoice_date", 'endDate', x."end_date", 'pausedAt', x."paused_at", 'resumesOn', x."resumes_on",
       'closedAt', x."closed_at", 'closeReason', x."close_reason", 'inException', x."in_exception", 'exceptionReason', x."exception_reason",
-      'exceptionSince', x."exception_since", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
+      'exceptionSince', x."exception_at", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
       'mandateRef', x."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "app_private"."subscription_lines" y
         where y."subscription_id" = x."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', x."metadata", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") as j, jsonb_build_array((x."next_invoice_date")::text, (x."id")::text) as k
@@ -6339,7 +6354,7 @@ begin
       'alignToPeriodStart', x."align_to_period_start", 'startDate', x."start_date", 'anchorDate', x."anchor_date", 'periodNo', x."period_no",
       'nextInvoiceDate', x."next_invoice_date", 'endDate', x."end_date", 'pausedAt', x."paused_at", 'resumesOn', x."resumes_on",
       'closedAt', x."closed_at", 'closeReason', x."close_reason", 'inException', x."in_exception", 'exceptionReason', x."exception_reason",
-      'exceptionSince', x."exception_since", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
+      'exceptionSince', x."exception_at", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
       'mandateRef', x."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "app_private"."subscription_lines" y
         where y."subscription_id" = x."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', x."metadata", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") as j, jsonb_build_array((x."next_invoice_date")::text, (x."id")::text) as k
@@ -6964,7 +6979,7 @@ begin
     if v_row."in_exception" and not exists (
       select 1 from "app_private"."subscription_periods" y where y."subscription_id" = v_row."id" and y."charge_status" in ('failed', 'retry', 'reversed')
     ) then
-      update "app_private"."subscriptions" x set "in_exception" = false, "exception_reason" = null, "exception_since" = null, "updated_at" = now()
+      update "app_private"."subscriptions" x set "in_exception" = false, "exception_reason" = null, "exception_at" = null, "updated_at" = now()
         where x."id" = v_row."id"
         returning * into v_row;
     end if;
@@ -6988,7 +7003,7 @@ begin
       where y."id" = v_period."id"
       returning * into v_period;
     if v_next is null then
-      update "app_private"."subscriptions" x set "in_exception" = true, "exception_reason" = v_reason, "exception_since" = coalesce(x."exception_since", now()), "updated_at" = now()
+      update "app_private"."subscriptions" x set "in_exception" = true, "exception_reason" = v_reason, "exception_at" = coalesce(x."exception_at", now()), "updated_at" = now()
         where x."id" = v_row."id"
         returning * into v_row;
     end if;
@@ -7013,7 +7028,7 @@ begin
     update "app_private"."subscription_periods" y set "charge_status" = 'reversed', "failure_reason" = v_reason, "paid_at" = null
       where y."id" = v_period."id"
       returning * into v_period;
-    update "app_private"."subscriptions" x set "in_exception" = true, "exception_reason" = v_reason, "exception_since" = coalesce(x."exception_since", now()), "updated_at" = now()
+    update "app_private"."subscriptions" x set "in_exception" = true, "exception_reason" = v_reason, "exception_at" = coalesce(x."exception_at", now()), "updated_at" = now()
       where x."id" = v_row."id"
       returning * into v_row;
     insert into "app_private"."subscription_events" ("tenant_id", "subscription_id", "type", "data", "actor_id")
@@ -7345,7 +7360,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_191_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block subscriptions@1 managed
--- @bsb-hash sha256:60e61a2cd231ea78b584349df7828031c6c4ac7e7a2eac0093fe00a4a7708fbc
+-- @bsb-hash sha256:0fc78909a32ee6749bfcba064e2a8c116e6392975f5c89f0fdd412e350e4582b
 -- Subscriptions for a tenant's own customers: plans with a billing period of N weeks, months or years, recurring invoices issued once per period through the invoices block, charges to a saved payment method or mandate, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception flag with dunning hooks, and MRR and churn measures.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7449,7 +7464,7 @@ create table "better_supabase"."subscriptions" (
   -- A failed charge sets the flag and the run skips the subscription until it is cleared.
   "in_exception" boolean not null default false,
   "exception_reason" text,
-  "exception_since" timestamptz,
+  "exception_at" timestamptz,
   -- Charge a saved payment method for each invoice (see the TypeScript collect()).
   "autopay" boolean not null default false,
   "customer_ref" text constraint bsb_subscriptions_customer_ref_check check ("customer_ref" is null or length("customer_ref") <= 200),
@@ -7592,7 +7607,8 @@ create policy bsb_subscription_changes_read on "better_supabase"."subscription_c
 -- Creates or updates a plan. item: { id (to update), code, name, description,
 -- currency, price (minor units per period), intervalUnit (week, month, year),
 -- intervalCount, billingMode (prepaid, postpaid), alignToPeriodStart, graceDays,
--- closeAfterDays, termsDays, active, metadata }. A plan change never touches
+-- closeAfterDays, termsDays, active, metadata, expectedVersion (the plan's
+-- updatedAt as the caller read it, for an update) }. A plan change never touches
 -- subscriptions that already run: their lines copied the price.
 create or replace function "better_supabase"."save_subscription_plan"(tenant uuid, item jsonb)
 returns jsonb
@@ -7622,6 +7638,10 @@ begin
     select * into v_row from "better_supabase"."subscription_plans" x where x."id" = v_id and x."tenant_id" = save_subscription_plan.tenant for update;
     if not found then
       raise exception 'no such subscription plan' using errcode = 'P0002', hint = 'SUBSCRIPTION_PLAN_NOT_FOUND';
+    end if;
+    -- expectedVersion is the updatedAt the caller read.
+    if v_item ? 'expectedVersion' and v_row."updated_at" is distinct from (v_item ->> 'expectedVersion')::timestamptz then
+      raise exception 'the subscription plan changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
     end if;
   end if;
   update "better_supabase"."subscription_plans" x set
@@ -7821,7 +7841,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -7875,7 +7895,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -7918,7 +7938,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -7964,7 +7984,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -8018,7 +8038,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -8060,7 +8080,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -8124,7 +8144,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -8188,7 +8208,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") || jsonb_build_object('schedule', "better_supabase"."preview_subscription_schedule"(v_row."id", 3));
@@ -8379,7 +8399,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -8415,7 +8435,7 @@ begin
   end if;
   update "better_supabase"."subscription_periods" y set "charge_status" = 'pending', "attempts" = 0, "next_attempt_at" = null, "failure_reason" = null
     where y."subscription_id" = v_row."id" and y."charge_status" in ('failed', 'reversed');
-  update "better_supabase"."subscriptions" x set "in_exception" = false, "exception_reason" = null, "exception_since" = null, "updated_at" = now()
+  update "better_supabase"."subscriptions" x set "in_exception" = false, "exception_reason" = null, "exception_at" = null, "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
   insert into "better_supabase"."subscription_events" ("tenant_id", "subscription_id", "type", "data", "actor_id")
@@ -8427,7 +8447,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -8456,7 +8476,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -8559,7 +8579,7 @@ begin
       'alignToPeriodStart', x."align_to_period_start", 'startDate', x."start_date", 'anchorDate', x."anchor_date", 'periodNo', x."period_no",
       'nextInvoiceDate', x."next_invoice_date", 'endDate', x."end_date", 'pausedAt', x."paused_at", 'resumesOn', x."resumes_on",
       'closedAt', x."closed_at", 'closeReason', x."close_reason", 'inException', x."in_exception", 'exceptionReason', x."exception_reason",
-      'exceptionSince', x."exception_since", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
+      'exceptionSince', x."exception_at", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
       'mandateRef', x."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = x."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', x."metadata", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
@@ -8592,7 +8612,7 @@ begin
       'alignToPeriodStart', x."align_to_period_start", 'startDate', x."start_date", 'anchorDate', x."anchor_date", 'periodNo', x."period_no",
       'nextInvoiceDate', x."next_invoice_date", 'endDate', x."end_date", 'pausedAt', x."paused_at", 'resumesOn', x."resumes_on",
       'closedAt', x."closed_at", 'closeReason', x."close_reason", 'inException', x."in_exception", 'exceptionReason', x."exception_reason",
-      'exceptionSince', x."exception_since", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
+      'exceptionSince', x."exception_at", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
       'mandateRef', x."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = x."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', x."metadata", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
@@ -8625,7 +8645,7 @@ begin
       'alignToPeriodStart', x."align_to_period_start", 'startDate', x."start_date", 'anchorDate', x."anchor_date", 'periodNo', x."period_no",
       'nextInvoiceDate', x."next_invoice_date", 'endDate', x."end_date", 'pausedAt', x."paused_at", 'resumesOn', x."resumes_on",
       'closedAt', x."closed_at", 'closeReason', x."close_reason", 'inException', x."in_exception", 'exceptionReason', x."exception_reason",
-      'exceptionSince', x."exception_since", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
+      'exceptionSince', x."exception_at", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
       'mandateRef', x."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = x."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', x."metadata", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
@@ -8658,7 +8678,7 @@ begin
       'alignToPeriodStart', x."align_to_period_start", 'startDate', x."start_date", 'anchorDate', x."anchor_date", 'periodNo', x."period_no",
       'nextInvoiceDate', x."next_invoice_date", 'endDate', x."end_date", 'pausedAt', x."paused_at", 'resumesOn', x."resumes_on",
       'closedAt', x."closed_at", 'closeReason', x."close_reason", 'inException', x."in_exception", 'exceptionReason', x."exception_reason",
-      'exceptionSince', x."exception_since", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
+      'exceptionSince', x."exception_at", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
       'mandateRef', x."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = x."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', x."metadata", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
@@ -8691,7 +8711,7 @@ begin
       'alignToPeriodStart', x."align_to_period_start", 'startDate', x."start_date", 'anchorDate', x."anchor_date", 'periodNo', x."period_no",
       'nextInvoiceDate', x."next_invoice_date", 'endDate', x."end_date", 'pausedAt', x."paused_at", 'resumesOn', x."resumes_on",
       'closedAt', x."closed_at", 'closeReason', x."close_reason", 'inException', x."in_exception", 'exceptionReason', x."exception_reason",
-      'exceptionSince', x."exception_since", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
+      'exceptionSince', x."exception_at", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
       'mandateRef', x."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = x."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', x."metadata", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") as j, jsonb_build_array((x."next_invoice_date")::text, (x."id")::text) as k
@@ -8724,7 +8744,7 @@ begin
       'alignToPeriodStart', x."align_to_period_start", 'startDate', x."start_date", 'anchorDate', x."anchor_date", 'periodNo', x."period_no",
       'nextInvoiceDate', x."next_invoice_date", 'endDate', x."end_date", 'pausedAt', x."paused_at", 'resumesOn', x."resumes_on",
       'closedAt', x."closed_at", 'closeReason', x."close_reason", 'inException', x."in_exception", 'exceptionReason', x."exception_reason",
-      'exceptionSince', x."exception_since", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
+      'exceptionSince', x."exception_at", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
       'mandateRef', x."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = x."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', x."metadata", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") as j, jsonb_build_array((x."next_invoice_date")::text, (x."id")::text) as k
@@ -9349,7 +9369,7 @@ begin
     if v_row."in_exception" and not exists (
       select 1 from "better_supabase"."subscription_periods" y where y."subscription_id" = v_row."id" and y."charge_status" in ('failed', 'retry', 'reversed')
     ) then
-      update "better_supabase"."subscriptions" x set "in_exception" = false, "exception_reason" = null, "exception_since" = null, "updated_at" = now()
+      update "better_supabase"."subscriptions" x set "in_exception" = false, "exception_reason" = null, "exception_at" = null, "updated_at" = now()
         where x."id" = v_row."id"
         returning * into v_row;
     end if;
@@ -9373,7 +9393,7 @@ begin
       where y."id" = v_period."id"
       returning * into v_period;
     if v_next is null then
-      update "better_supabase"."subscriptions" x set "in_exception" = true, "exception_reason" = v_reason, "exception_since" = coalesce(x."exception_since", now()), "updated_at" = now()
+      update "better_supabase"."subscriptions" x set "in_exception" = true, "exception_reason" = v_reason, "exception_at" = coalesce(x."exception_at", now()), "updated_at" = now()
         where x."id" = v_row."id"
         returning * into v_row;
     end if;
@@ -9398,7 +9418,7 @@ begin
     update "better_supabase"."subscription_periods" y set "charge_status" = 'reversed', "failure_reason" = v_reason, "paid_at" = null
       where y."id" = v_period."id"
       returning * into v_period;
-    update "better_supabase"."subscriptions" x set "in_exception" = true, "exception_reason" = v_reason, "exception_since" = coalesce(x."exception_since", now()), "updated_at" = now()
+    update "better_supabase"."subscriptions" x set "in_exception" = true, "exception_reason" = v_reason, "exception_at" = coalesce(x."exception_at", now()), "updated_at" = now()
       where x."id" = v_row."id"
       returning * into v_row;
     insert into "better_supabase"."subscription_events" ("tenant_id", "subscription_id", "type", "data", "actor_id")
@@ -9987,7 +10007,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_191_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block subscriptions@1 managed
--- @bsb-hash sha256:304197b4726341be95cc60312e2be05abf4e9e4a1d19f0cd6a8fa90c73669a83
+-- @bsb-hash sha256:e37565a33f1d8a950f802d3df295c4a063c91f450a89a761e854287ed1b0a896
 -- Subscriptions for a tenant's own customers: plans with a billing period of N weeks, months or years, recurring invoices issued once per period through the invoices block, charges to a saved payment method or mandate, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception flag with dunning hooks, and MRR and churn measures.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10076,7 +10096,7 @@ alter table "better_supabase"."subscriptions" add column if not exists "closed_a
 alter table "better_supabase"."subscriptions" add column if not exists "close_reason" text constraint bsb_subscriptions_close_reason_check check ("close_reason" is null or length("close_reason") <= 2000);
 alter table "better_supabase"."subscriptions" add column if not exists "in_exception" boolean not null default false;
 alter table "better_supabase"."subscriptions" add column if not exists "exception_reason" text;
-alter table "better_supabase"."subscriptions" add column if not exists "exception_since" timestamptz;
+alter table "better_supabase"."subscriptions" add column if not exists "exception_at" timestamptz;
 alter table "better_supabase"."subscriptions" add column if not exists "autopay" boolean not null default false;
 alter table "better_supabase"."subscriptions" add column if not exists "customer_ref" text constraint bsb_subscriptions_customer_ref_check check ("customer_ref" is null or length("customer_ref") <= 200);
 alter table "better_supabase"."subscriptions" add column if not exists "payment_method_ref" text constraint bsb_subscriptions_payment_method_ref_check check ("payment_method_ref" is null or length("payment_method_ref") <= 200);
@@ -10198,7 +10218,8 @@ create policy bsb_subscription_changes_select on "better_supabase"."subscription
 -- Creates or updates a plan. item: { id (to update), code, name, description,
 -- currency, price (minor units per period), intervalUnit (week, month, year),
 -- intervalCount, billingMode (prepaid, postpaid), alignToPeriodStart, graceDays,
--- closeAfterDays, termsDays, active, metadata }. A plan change never touches
+-- closeAfterDays, termsDays, active, metadata, expectedVersion (the plan's
+-- updatedAt as the caller read it, for an update) }. A plan change never touches
 -- subscriptions that already run: their lines copied the price.
 create or replace function "better_supabase"."save_subscription_plan"(tenant uuid, item jsonb)
 returns jsonb
@@ -10228,6 +10249,10 @@ begin
     select * into v_row from "better_supabase"."subscription_plans" x where x."id" = v_id and x."tenant_id" = save_subscription_plan.tenant for update;
     if not found then
       raise exception 'no such subscription plan' using errcode = 'P0002', hint = 'SUBSCRIPTION_PLAN_NOT_FOUND';
+    end if;
+    -- expectedVersion is the updatedAt the caller read.
+    if v_item ? 'expectedVersion' and v_row."updated_at" is distinct from (v_item ->> 'expectedVersion')::timestamptz then
+      raise exception 'the subscription plan changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
     end if;
   end if;
   update "better_supabase"."subscription_plans" x set
@@ -10427,7 +10452,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -10481,7 +10506,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -10524,7 +10549,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -10570,7 +10595,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -10624,7 +10649,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -10666,7 +10691,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -10730,7 +10755,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -10794,7 +10819,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") || jsonb_build_object('schedule', "better_supabase"."preview_subscription_schedule"(v_row."id", 3));
@@ -10985,7 +11010,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -11021,7 +11046,7 @@ begin
   end if;
   update "better_supabase"."subscription_periods" y set "charge_status" = 'pending', "attempts" = 0, "next_attempt_at" = null, "failure_reason" = null
     where y."subscription_id" = v_row."id" and y."charge_status" in ('failed', 'reversed');
-  update "better_supabase"."subscriptions" x set "in_exception" = false, "exception_reason" = null, "exception_since" = null, "updated_at" = now()
+  update "better_supabase"."subscriptions" x set "in_exception" = false, "exception_reason" = null, "exception_at" = null, "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
   insert into "better_supabase"."subscription_events" ("tenant_id", "subscription_id", "type", "data", "actor_id")
@@ -11033,7 +11058,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -11062,7 +11087,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -11165,7 +11190,7 @@ begin
       'alignToPeriodStart', x."align_to_period_start", 'startDate', x."start_date", 'anchorDate', x."anchor_date", 'periodNo', x."period_no",
       'nextInvoiceDate', x."next_invoice_date", 'endDate', x."end_date", 'pausedAt', x."paused_at", 'resumesOn', x."resumes_on",
       'closedAt', x."closed_at", 'closeReason', x."close_reason", 'inException', x."in_exception", 'exceptionReason', x."exception_reason",
-      'exceptionSince', x."exception_since", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
+      'exceptionSince', x."exception_at", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
       'mandateRef', x."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = x."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', x."metadata", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
@@ -11198,7 +11223,7 @@ begin
       'alignToPeriodStart', x."align_to_period_start", 'startDate', x."start_date", 'anchorDate', x."anchor_date", 'periodNo', x."period_no",
       'nextInvoiceDate', x."next_invoice_date", 'endDate', x."end_date", 'pausedAt', x."paused_at", 'resumesOn', x."resumes_on",
       'closedAt', x."closed_at", 'closeReason', x."close_reason", 'inException', x."in_exception", 'exceptionReason', x."exception_reason",
-      'exceptionSince', x."exception_since", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
+      'exceptionSince', x."exception_at", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
       'mandateRef', x."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = x."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', x."metadata", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
@@ -11231,7 +11256,7 @@ begin
       'alignToPeriodStart', x."align_to_period_start", 'startDate', x."start_date", 'anchorDate', x."anchor_date", 'periodNo', x."period_no",
       'nextInvoiceDate', x."next_invoice_date", 'endDate', x."end_date", 'pausedAt', x."paused_at", 'resumesOn', x."resumes_on",
       'closedAt', x."closed_at", 'closeReason', x."close_reason", 'inException', x."in_exception", 'exceptionReason', x."exception_reason",
-      'exceptionSince', x."exception_since", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
+      'exceptionSince', x."exception_at", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
       'mandateRef', x."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = x."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', x."metadata", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
@@ -11264,7 +11289,7 @@ begin
       'alignToPeriodStart', x."align_to_period_start", 'startDate', x."start_date", 'anchorDate', x."anchor_date", 'periodNo', x."period_no",
       'nextInvoiceDate', x."next_invoice_date", 'endDate', x."end_date", 'pausedAt', x."paused_at", 'resumesOn', x."resumes_on",
       'closedAt', x."closed_at", 'closeReason', x."close_reason", 'inException', x."in_exception", 'exceptionReason', x."exception_reason",
-      'exceptionSince', x."exception_since", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
+      'exceptionSince', x."exception_at", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
       'mandateRef', x."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = x."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', x."metadata", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
@@ -11297,7 +11322,7 @@ begin
       'alignToPeriodStart', x."align_to_period_start", 'startDate', x."start_date", 'anchorDate', x."anchor_date", 'periodNo', x."period_no",
       'nextInvoiceDate', x."next_invoice_date", 'endDate', x."end_date", 'pausedAt', x."paused_at", 'resumesOn', x."resumes_on",
       'closedAt', x."closed_at", 'closeReason', x."close_reason", 'inException', x."in_exception", 'exceptionReason', x."exception_reason",
-      'exceptionSince', x."exception_since", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
+      'exceptionSince', x."exception_at", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
       'mandateRef', x."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = x."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', x."metadata", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") as j, jsonb_build_array((x."next_invoice_date")::text, (x."id")::text) as k
@@ -11330,7 +11355,7 @@ begin
       'alignToPeriodStart', x."align_to_period_start", 'startDate', x."start_date", 'anchorDate', x."anchor_date", 'periodNo', x."period_no",
       'nextInvoiceDate', x."next_invoice_date", 'endDate', x."end_date", 'pausedAt', x."paused_at", 'resumesOn', x."resumes_on",
       'closedAt', x."closed_at", 'closeReason', x."close_reason", 'inException', x."in_exception", 'exceptionReason', x."exception_reason",
-      'exceptionSince', x."exception_since", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
+      'exceptionSince', x."exception_at", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
       'mandateRef', x."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = x."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', x."metadata", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") as j, jsonb_build_array((x."next_invoice_date")::text, (x."id")::text) as k
@@ -11955,7 +11980,7 @@ begin
     if v_row."in_exception" and not exists (
       select 1 from "better_supabase"."subscription_periods" y where y."subscription_id" = v_row."id" and y."charge_status" in ('failed', 'retry', 'reversed')
     ) then
-      update "better_supabase"."subscriptions" x set "in_exception" = false, "exception_reason" = null, "exception_since" = null, "updated_at" = now()
+      update "better_supabase"."subscriptions" x set "in_exception" = false, "exception_reason" = null, "exception_at" = null, "updated_at" = now()
         where x."id" = v_row."id"
         returning * into v_row;
     end if;
@@ -11979,7 +12004,7 @@ begin
       where y."id" = v_period."id"
       returning * into v_period;
     if v_next is null then
-      update "better_supabase"."subscriptions" x set "in_exception" = true, "exception_reason" = v_reason, "exception_since" = coalesce(x."exception_since", now()), "updated_at" = now()
+      update "better_supabase"."subscriptions" x set "in_exception" = true, "exception_reason" = v_reason, "exception_at" = coalesce(x."exception_at", now()), "updated_at" = now()
         where x."id" = v_row."id"
         returning * into v_row;
     end if;
@@ -12004,7 +12029,7 @@ begin
     update "better_supabase"."subscription_periods" y set "charge_status" = 'reversed', "failure_reason" = v_reason, "paid_at" = null
       where y."id" = v_period."id"
       returning * into v_period;
-    update "better_supabase"."subscriptions" x set "in_exception" = true, "exception_reason" = v_reason, "exception_since" = coalesce(x."exception_since", now()), "updated_at" = now()
+    update "better_supabase"."subscriptions" x set "in_exception" = true, "exception_reason" = v_reason, "exception_at" = coalesce(x."exception_at", now()), "updated_at" = now()
       where x."id" = v_row."id"
       returning * into v_row;
     insert into "better_supabase"."subscription_events" ("tenant_id", "subscription_id", "type", "data", "actor_id")
@@ -12336,7 +12361,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_191_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block subscriptions@1 managed
--- @bsb-hash sha256:19e8d4ef58f78e28e393e56490fd10fbe9b08f486122f7bc6a8ca087821f2f2d
+-- @bsb-hash sha256:bd88dde5ed258c53b3f8b73d155fe684b33a721a716f88d78f5d11a4a3b2ba3d
 -- Subscriptions for a tenant's own customers: plans with a billing period of N weeks, months or years, recurring invoices issued once per period through the invoices block, charges to a saved payment method or mandate, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception flag with dunning hooks, and MRR and churn measures.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12440,7 +12465,7 @@ create table "better_supabase"."subscriptions" (
   -- A failed charge sets the flag and the run skips the subscription until it is cleared.
   "in_exception" boolean not null default false,
   "exception_reason" text,
-  "exception_since" timestamptz,
+  "exception_at" timestamptz,
   -- Charge a saved payment method for each invoice (see the TypeScript collect()).
   "autopay" boolean not null default false,
   "customer_ref" text constraint bsb_subscriptions_customer_ref_check check ("customer_ref" is null or length("customer_ref") <= 200),
@@ -12583,7 +12608,8 @@ create policy bsb_subscription_changes_read on "better_supabase"."subscription_c
 -- Creates or updates a plan. item: { id (to update), code, name, description,
 -- currency, price (minor units per period), intervalUnit (week, month, year),
 -- intervalCount, billingMode (prepaid, postpaid), alignToPeriodStart, graceDays,
--- closeAfterDays, termsDays, active, metadata }. A plan change never touches
+-- closeAfterDays, termsDays, active, metadata, expectedVersion (the plan's
+-- updatedAt as the caller read it, for an update) }. A plan change never touches
 -- subscriptions that already run: their lines copied the price.
 create or replace function "better_supabase"."save_subscription_plan"(tenant uuid, item jsonb)
 returns jsonb
@@ -12613,6 +12639,10 @@ begin
     select * into v_row from "better_supabase"."subscription_plans" x where x."id" = v_id and x."org_id" = save_subscription_plan.tenant for update;
     if not found then
       raise exception 'no such subscription plan' using errcode = 'P0002', hint = 'SUBSCRIPTION_PLAN_NOT_FOUND';
+    end if;
+    -- expectedVersion is the updatedAt the caller read.
+    if v_item ? 'expectedVersion' and v_row."updated_at" is distinct from (v_item ->> 'expectedVersion')::timestamptz then
+      raise exception 'the subscription plan changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
     end if;
   end if;
   update "better_supabase"."subscription_plans" x set
@@ -12812,7 +12842,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -12866,7 +12896,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -12909,7 +12939,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -12955,7 +12985,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -13009,7 +13039,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -13051,7 +13081,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -13115,7 +13145,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -13179,7 +13209,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") || jsonb_build_object('schedule', "better_supabase"."preview_subscription_schedule"(v_row."id", 3));
@@ -13370,7 +13400,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -13406,7 +13436,7 @@ begin
   end if;
   update "better_supabase"."subscription_periods" y set "charge_status" = 'pending', "attempts" = 0, "next_attempt_at" = null, "failure_reason" = null
     where y."subscription_id" = v_row."id" and y."charge_status" in ('failed', 'reversed');
-  update "better_supabase"."subscriptions" x set "in_exception" = false, "exception_reason" = null, "exception_since" = null, "updated_at" = now()
+  update "better_supabase"."subscriptions" x set "in_exception" = false, "exception_reason" = null, "exception_at" = null, "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
   insert into "better_supabase"."subscription_events" ("org_id", "subscription_id", "type", "data", "actor_id")
@@ -13418,7 +13448,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -13447,7 +13477,7 @@ begin
       'alignToPeriodStart', v_row."align_to_period_start", 'startDate', v_row."start_date", 'anchorDate', v_row."anchor_date", 'periodNo', v_row."period_no",
       'nextInvoiceDate', v_row."next_invoice_date", 'endDate', v_row."end_date", 'pausedAt', v_row."paused_at", 'resumesOn', v_row."resumes_on",
       'closedAt', v_row."closed_at", 'closeReason', v_row."close_reason", 'inException', v_row."in_exception", 'exceptionReason', v_row."exception_reason",
-      'exceptionSince', v_row."exception_since", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
+      'exceptionSince', v_row."exception_at", 'autopay', v_row."autopay", 'customerRef', v_row."customer_ref", 'paymentMethodRef', v_row."payment_method_ref",
       'mandateRef', v_row."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = v_row."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -13550,7 +13580,7 @@ begin
       'alignToPeriodStart', x."align_to_period_start", 'startDate', x."start_date", 'anchorDate', x."anchor_date", 'periodNo', x."period_no",
       'nextInvoiceDate', x."next_invoice_date", 'endDate', x."end_date", 'pausedAt', x."paused_at", 'resumesOn', x."resumes_on",
       'closedAt', x."closed_at", 'closeReason', x."close_reason", 'inException', x."in_exception", 'exceptionReason', x."exception_reason",
-      'exceptionSince', x."exception_since", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
+      'exceptionSince', x."exception_at", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
       'mandateRef', x."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = x."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', x."metadata", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
@@ -13583,7 +13613,7 @@ begin
       'alignToPeriodStart', x."align_to_period_start", 'startDate', x."start_date", 'anchorDate', x."anchor_date", 'periodNo', x."period_no",
       'nextInvoiceDate', x."next_invoice_date", 'endDate', x."end_date", 'pausedAt', x."paused_at", 'resumesOn', x."resumes_on",
       'closedAt', x."closed_at", 'closeReason', x."close_reason", 'inException', x."in_exception", 'exceptionReason', x."exception_reason",
-      'exceptionSince', x."exception_since", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
+      'exceptionSince', x."exception_at", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
       'mandateRef', x."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = x."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', x."metadata", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
@@ -13616,7 +13646,7 @@ begin
       'alignToPeriodStart', x."align_to_period_start", 'startDate', x."start_date", 'anchorDate', x."anchor_date", 'periodNo', x."period_no",
       'nextInvoiceDate', x."next_invoice_date", 'endDate', x."end_date", 'pausedAt', x."paused_at", 'resumesOn', x."resumes_on",
       'closedAt', x."closed_at", 'closeReason', x."close_reason", 'inException', x."in_exception", 'exceptionReason', x."exception_reason",
-      'exceptionSince', x."exception_since", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
+      'exceptionSince', x."exception_at", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
       'mandateRef', x."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = x."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', x."metadata", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
@@ -13649,7 +13679,7 @@ begin
       'alignToPeriodStart', x."align_to_period_start", 'startDate', x."start_date", 'anchorDate', x."anchor_date", 'periodNo', x."period_no",
       'nextInvoiceDate', x."next_invoice_date", 'endDate', x."end_date", 'pausedAt', x."paused_at", 'resumesOn', x."resumes_on",
       'closedAt', x."closed_at", 'closeReason', x."close_reason", 'inException', x."in_exception", 'exceptionReason', x."exception_reason",
-      'exceptionSince', x."exception_since", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
+      'exceptionSince', x."exception_at", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
       'mandateRef', x."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = x."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', x."metadata", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
@@ -13682,7 +13712,7 @@ begin
       'alignToPeriodStart', x."align_to_period_start", 'startDate', x."start_date", 'anchorDate', x."anchor_date", 'periodNo', x."period_no",
       'nextInvoiceDate', x."next_invoice_date", 'endDate', x."end_date", 'pausedAt', x."paused_at", 'resumesOn', x."resumes_on",
       'closedAt', x."closed_at", 'closeReason', x."close_reason", 'inException', x."in_exception", 'exceptionReason', x."exception_reason",
-      'exceptionSince', x."exception_since", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
+      'exceptionSince', x."exception_at", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
       'mandateRef', x."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = x."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', x."metadata", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") as j, jsonb_build_array((x."next_invoice_date")::text, (x."id")::text) as k
@@ -13715,7 +13745,7 @@ begin
       'alignToPeriodStart', x."align_to_period_start", 'startDate', x."start_date", 'anchorDate', x."anchor_date", 'periodNo', x."period_no",
       'nextInvoiceDate', x."next_invoice_date", 'endDate', x."end_date", 'pausedAt', x."paused_at", 'resumesOn', x."resumes_on",
       'closedAt', x."closed_at", 'closeReason', x."close_reason", 'inException', x."in_exception", 'exceptionReason', x."exception_reason",
-      'exceptionSince', x."exception_since", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
+      'exceptionSince', x."exception_at", 'autopay', x."autopay", 'customerRef', x."customer_ref", 'paymentMethodRef', x."payment_method_ref",
       'mandateRef', x."mandate_ref", 'recurringAmount', (select coalesce(sum(round(y."quantity" * y."unit_price")), 0)::bigint from "better_supabase"."subscription_lines" y
         where y."subscription_id" = x."id" and y."starts_on" <= current_date and (y."ends_on" is null or y."ends_on" >= current_date))::text,
       'metadata', x."metadata", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") as j, jsonb_build_array((x."next_invoice_date")::text, (x."id")::text) as k
@@ -14340,7 +14370,7 @@ begin
     if v_row."in_exception" and not exists (
       select 1 from "better_supabase"."subscription_periods" y where y."subscription_id" = v_row."id" and y."charge_status" in ('failed', 'retry', 'reversed')
     ) then
-      update "better_supabase"."subscriptions" x set "in_exception" = false, "exception_reason" = null, "exception_since" = null, "updated_at" = now()
+      update "better_supabase"."subscriptions" x set "in_exception" = false, "exception_reason" = null, "exception_at" = null, "updated_at" = now()
         where x."id" = v_row."id"
         returning * into v_row;
     end if;
@@ -14364,7 +14394,7 @@ begin
       where y."id" = v_period."id"
       returning * into v_period;
     if v_next is null then
-      update "better_supabase"."subscriptions" x set "in_exception" = true, "exception_reason" = v_reason, "exception_since" = coalesce(x."exception_since", now()), "updated_at" = now()
+      update "better_supabase"."subscriptions" x set "in_exception" = true, "exception_reason" = v_reason, "exception_at" = coalesce(x."exception_at", now()), "updated_at" = now()
         where x."id" = v_row."id"
         returning * into v_row;
     end if;
@@ -14389,7 +14419,7 @@ begin
     update "better_supabase"."subscription_periods" y set "charge_status" = 'reversed', "failure_reason" = v_reason, "paid_at" = null
       where y."id" = v_period."id"
       returning * into v_period;
-    update "better_supabase"."subscriptions" x set "in_exception" = true, "exception_reason" = v_reason, "exception_since" = coalesce(x."exception_since", now()), "updated_at" = now()
+    update "better_supabase"."subscriptions" x set "in_exception" = true, "exception_reason" = v_reason, "exception_at" = coalesce(x."exception_at", now()), "updated_at" = now()
       where x."id" = v_row."id"
       returning * into v_row;
     insert into "better_supabase"."subscription_events" ("org_id", "subscription_id", "type", "data", "actor_id")

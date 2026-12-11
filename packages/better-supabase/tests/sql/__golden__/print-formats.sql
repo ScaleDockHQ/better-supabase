@@ -1,7 +1,7 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_193_print_formats.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_195_print_formats.sql
 -- better-supabase module: print-formats
 -- @bsb-block print-formats@1 managed
--- @bsb-hash sha256:5a2b041091346b2d2f8b556a191eeb46220d64f3b49ffa7fafaad6725f8fdc11
+-- @bsb-hash sha256:3a94ab4c77f494e801b5708666d690e7c46f99928e2a5c9b67871c20d766d921
 -- Letterheads per legal entity, print formats per document type, entity and locale with paper, margins and CSS, and a record of every PDF that was made with the format and letterhead as they were, so editing a letterhead never changes a document that was already issued.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -112,7 +112,8 @@ create policy bsb_printed_documents_read on "better_supabase"."printed_documents
 -- Saves the letterhead of a legal entity (null for the organization) under a
 -- name. Changing any field raises the version; saving the same content again
 -- returns the row as it is. fields: { logoPath, senderName, address,
--- registration, taxId, bank, footer, active }.
+-- registration, taxId, bank, footer, active, expectedVersion }. expectedVersion
+-- is the updatedAt the caller read; a changed row raises STALE_WRITE.
 create or replace function "better_supabase"."upsert_letterhead"(tenant uuid, name text default 'default', legal_entity_id uuid default null, fields jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -139,6 +140,9 @@ begin
   select * into v_row from "better_supabase"."letterheads" x
     where x."tenant_id" = upsert_letterhead.tenant and x."name" = v_name
       and x."legal_entity_id" is not distinct from upsert_letterhead.legal_entity_id;
+  if v_fields ? 'expectedVersion' and (not found or v_row."updated_at" is distinct from (v_fields ->> 'expectedVersion')::timestamptz) then
+    raise exception 'the letterhead changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
+  end if;
   if found then
     v_new := v_row;
     if v_fields ? 'logoPath' then v_new."logo_path" := nullif(v_fields ->> 'logoPath', ''); end if;
@@ -181,7 +185,8 @@ grant execute on function "better_supabase"."upsert_letterhead"(uuid, text, uuid
 
 -- Saves the print format of a slot: a document type, a legal entity (null for
 -- the organization), a locale (null for any) and a name. fields: {
--- letterheadId, paper, orientation, margins, css, active }.
+-- letterheadId, paper, orientation, margins, css, active, expectedVersion }.
+-- expectedVersion is the updatedAt the caller read; a changed row raises STALE_WRITE.
 create or replace function "better_supabase"."upsert_print_format"(tenant uuid, document_type text, fields jsonb default '{}', legal_entity_id uuid default null, locale text default null, name text default 'default')
 returns jsonb
 language plpgsql
@@ -210,6 +215,9 @@ begin
     where x."tenant_id" = upsert_print_format.tenant and x."document_type" = upsert_print_format.document_type and x."name" = v_name
       and x."legal_entity_id" is not distinct from upsert_print_format.legal_entity_id
       and x."locale" is not distinct from v_locale;
+  if v_fields ? 'expectedVersion' and (not found or v_row."updated_at" is distinct from (v_fields ->> 'expectedVersion')::timestamptz) then
+    raise exception 'the print format changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
+  end if;
   if found then
     v_new := v_row;
     if v_fields ? 'letterheadId' then v_new."letterhead_id" := nullif(v_fields ->> 'letterheadId', '')::uuid; end if;
@@ -499,7 +507,7 @@ create trigger bsb_updated_at before update on "better_supabase"."print_formats"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_193_print_formats.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_195_print_formats.sql
 -- better-supabase module: print-formats
 -- @bsb-block-data print-formats
 -- @bsb-hash sha256:f3021263e4037a282814f5c507eb5d8b951c0c2a8e57d3a25ddd38e43b6813cb
@@ -513,10 +521,10 @@ values ('print-formats', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_193_print_formats.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_195_print_formats.sql
 -- better-supabase module: print-formats
 -- @bsb-block print-formats@1 managed
--- @bsb-hash sha256:2b02a683d2e0d1373e3a6485bb5588d766b371dd79f01379fe4e11f681aae779
+-- @bsb-hash sha256:974be3ac4bee0fbbd7e06bf1b0ae0203dbf5de20244f68883c2d4ebbcc7fae8c
 -- Letterheads per legal entity, print formats per document type, entity and locale with paper, margins and CSS, and a record of every PDF that was made with the format and letterhead as they were, so editing a letterhead never changes a document that was already issued.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -627,7 +635,8 @@ create policy bsb_printed_documents_read on "better_supabase"."printed_documents
 -- Saves the letterhead of a legal entity (null for the organization) under a
 -- name. Changing any field raises the version; saving the same content again
 -- returns the row as it is. fields: { logoPath, senderName, address,
--- registration, taxId, bank, footer, active }.
+-- registration, taxId, bank, footer, active, expectedVersion }. expectedVersion
+-- is the updatedAt the caller read; a changed row raises STALE_WRITE.
 create or replace function "better_supabase"."upsert_letterhead"(tenant uuid, name text default 'default', legal_entity_id uuid default null, fields jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -654,6 +663,9 @@ begin
   select * into v_row from "better_supabase"."letterheads" x
     where x."tenant_id" = upsert_letterhead.tenant and x."name" = v_name
       and x."legal_entity_id" is not distinct from upsert_letterhead.legal_entity_id;
+  if v_fields ? 'expectedVersion' and (not found or v_row."updated_at" is distinct from (v_fields ->> 'expectedVersion')::timestamptz) then
+    raise exception 'the letterhead changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
+  end if;
   if found then
     v_new := v_row;
     if v_fields ? 'logoPath' then v_new."logo_path" := nullif(v_fields ->> 'logoPath', ''); end if;
@@ -706,7 +718,8 @@ grant execute on function "better_supabase"."upsert_letterhead"(uuid, text, uuid
 
 -- Saves the print format of a slot: a document type, a legal entity (null for
 -- the organization), a locale (null for any) and a name. fields: {
--- letterheadId, paper, orientation, margins, css, active }.
+-- letterheadId, paper, orientation, margins, css, active, expectedVersion }.
+-- expectedVersion is the updatedAt the caller read; a changed row raises STALE_WRITE.
 create or replace function "better_supabase"."upsert_print_format"(tenant uuid, document_type text, fields jsonb default '{}', legal_entity_id uuid default null, locale text default null, name text default 'default')
 returns jsonb
 language plpgsql
@@ -735,6 +748,9 @@ begin
     where x."tenant_id" = upsert_print_format.tenant and x."document_type" = upsert_print_format.document_type and x."name" = v_name
       and x."legal_entity_id" is not distinct from upsert_print_format.legal_entity_id
       and x."locale" is not distinct from v_locale;
+  if v_fields ? 'expectedVersion' and (not found or v_row."updated_at" is distinct from (v_fields ->> 'expectedVersion')::timestamptz) then
+    raise exception 'the print format changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
+  end if;
   if found then
     v_new := v_row;
     if v_fields ? 'letterheadId' then v_new."letterhead_id" := nullif(v_fields ->> 'letterheadId', '')::uuid; end if;
@@ -1049,7 +1065,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.print_formats deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"print_format","event_prefix":"print_format"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.printed_documents deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"printed_document","event_prefix":"printed_document"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_193_print_formats.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_195_print_formats.sql
 -- better-supabase module: print-formats
 -- @bsb-block-data print-formats
 -- @bsb-hash sha256:f3021263e4037a282814f5c507eb5d8b951c0c2a8e57d3a25ddd38e43b6813cb
@@ -1063,10 +1079,10 @@ values ('print-formats', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_193_print_formats.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_195_print_formats.sql
 -- better-supabase module: print-formats
 -- @bsb-block print-formats@1 managed
--- @bsb-hash sha256:ee91dffcd130b1fcc39f4d7c693169cc2c216588699d1d5791e37a8d9124d1cf
+-- @bsb-hash sha256:4b31e23fd2c09c8d3edb941a6be5281339448816b7ae0b096fd19fb915952059
 -- Letterheads per legal entity, print formats per document type, entity and locale with paper, margins and CSS, and a record of every PDF that was made with the format and letterhead as they were, so editing a letterhead never changes a document that was already issued.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1182,7 +1198,8 @@ create policy bsb_printed_documents_read on "app_private"."printed_documents"
 -- Saves the letterhead of a legal entity (null for the organization) under a
 -- name. Changing any field raises the version; saving the same content again
 -- returns the row as it is. fields: { logoPath, senderName, address,
--- registration, taxId, bank, footer, active }.
+-- registration, taxId, bank, footer, active, expectedVersion }. expectedVersion
+-- is the updatedAt the caller read; a changed row raises STALE_WRITE.
 create or replace function "app_private"."upsert_letterhead"(tenant uuid, name text default 'default', legal_entity_id uuid default null, fields jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -1209,6 +1226,9 @@ begin
   select * into v_row from "app_private"."letterheads" x
     where x."tenant_id" = upsert_letterhead.tenant and x."name" = v_name
       and x."legal_entity_id" is not distinct from upsert_letterhead.legal_entity_id;
+  if v_fields ? 'expectedVersion' and (not found or v_row."updated_at" is distinct from (v_fields ->> 'expectedVersion')::timestamptz) then
+    raise exception 'the letterhead changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
+  end if;
   if found then
     v_new := v_row;
     if v_fields ? 'logoPath' then v_new."logo_path" := nullif(v_fields ->> 'logoPath', ''); end if;
@@ -1251,7 +1271,8 @@ grant execute on function "app_private"."upsert_letterhead"(uuid, text, uuid, js
 
 -- Saves the print format of a slot: a document type, a legal entity (null for
 -- the organization), a locale (null for any) and a name. fields: {
--- letterheadId, paper, orientation, margins, css, active }.
+-- letterheadId, paper, orientation, margins, css, active, expectedVersion }.
+-- expectedVersion is the updatedAt the caller read; a changed row raises STALE_WRITE.
 create or replace function "app_private"."upsert_print_format"(tenant uuid, document_type text, fields jsonb default '{}', legal_entity_id uuid default null, locale text default null, name text default 'default')
 returns jsonb
 language plpgsql
@@ -1280,6 +1301,9 @@ begin
     where x."tenant_id" = upsert_print_format.tenant and x."document_type" = upsert_print_format.document_type and x."name" = v_name
       and x."legal_entity_id" is not distinct from upsert_print_format.legal_entity_id
       and x."locale" is not distinct from v_locale;
+  if v_fields ? 'expectedVersion' and (not found or v_row."updated_at" is distinct from (v_fields ->> 'expectedVersion')::timestamptz) then
+    raise exception 'the print format changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
+  end if;
   if found then
     v_new := v_row;
     if v_fields ? 'letterheadId' then v_new."letterhead_id" := nullif(v_fields ->> 'letterheadId', '')::uuid; end if;
@@ -1569,7 +1593,7 @@ create trigger bsb_updated_at before update on "app_private"."print_formats"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_193_print_formats.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_195_print_formats.sql
 -- better-supabase module: print-formats
 -- @bsb-block-data print-formats
 -- @bsb-hash sha256:f3021263e4037a282814f5c507eb5d8b951c0c2a8e57d3a25ddd38e43b6813cb
@@ -1583,10 +1607,10 @@ values ('print-formats', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_193_print_formats.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_195_print_formats.sql
 -- better-supabase module: print-formats
 -- @bsb-block print-formats@1 managed
--- @bsb-hash sha256:3951b5e573bd88f9efeb194519e30f7d82d9074098e20ba907fecd3885bdaebc
+-- @bsb-hash sha256:ca42017d7a2ac563d0f974c1755820a233ec3b19296a070ed93161b78f266777
 -- Letterheads per legal entity, print formats per document type, entity and locale with paper, margins and CSS, and a record of every PDF that was made with the format and letterhead as they were, so editing a letterhead never changes a document that was already issued.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1697,7 +1721,8 @@ create policy bsb_printed_documents_read on "better_supabase"."printed_documents
 -- Saves the letterhead of a legal entity (null for the organization) under a
 -- name. Changing any field raises the version; saving the same content again
 -- returns the row as it is. fields: { logoPath, senderName, address,
--- registration, taxId, bank, footer, active }.
+-- registration, taxId, bank, footer, active, expectedVersion }. expectedVersion
+-- is the updatedAt the caller read; a changed row raises STALE_WRITE.
 create or replace function "better_supabase"."upsert_letterhead"(tenant uuid, name text default 'default', legal_entity_id uuid default null, fields jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -1724,6 +1749,9 @@ begin
   select * into v_row from "better_supabase"."letterheads" x
     where x."tenant_id" = upsert_letterhead.tenant and x."name" = v_name
       and x."legal_entity_id" is not distinct from upsert_letterhead.legal_entity_id;
+  if v_fields ? 'expectedVersion' and (not found or v_row."updated_at" is distinct from (v_fields ->> 'expectedVersion')::timestamptz) then
+    raise exception 'the letterhead changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
+  end if;
   if found then
     v_new := v_row;
     if v_fields ? 'logoPath' then v_new."logo_path" := nullif(v_fields ->> 'logoPath', ''); end if;
@@ -1766,7 +1794,8 @@ grant execute on function "better_supabase"."upsert_letterhead"(uuid, text, uuid
 
 -- Saves the print format of a slot: a document type, a legal entity (null for
 -- the organization), a locale (null for any) and a name. fields: {
--- letterheadId, paper, orientation, margins, css, active }.
+-- letterheadId, paper, orientation, margins, css, active, expectedVersion }.
+-- expectedVersion is the updatedAt the caller read; a changed row raises STALE_WRITE.
 create or replace function "better_supabase"."upsert_print_format"(tenant uuid, document_type text, fields jsonb default '{}', legal_entity_id uuid default null, locale text default null, name text default 'default')
 returns jsonb
 language plpgsql
@@ -1795,6 +1824,9 @@ begin
     where x."tenant_id" = upsert_print_format.tenant and x."document_type" = upsert_print_format.document_type and x."name" = v_name
       and x."legal_entity_id" is not distinct from upsert_print_format.legal_entity_id
       and x."locale" is not distinct from v_locale;
+  if v_fields ? 'expectedVersion' and (not found or v_row."updated_at" is distinct from (v_fields ->> 'expectedVersion')::timestamptz) then
+    raise exception 'the print format changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
+  end if;
   if found then
     v_new := v_row;
     if v_fields ? 'letterheadId' then v_new."letterhead_id" := nullif(v_fields ->> 'letterheadId', '')::uuid; end if;
@@ -2155,7 +2187,7 @@ as $$ select "better_supabase"."list_printed_documents"($1, $2, $3, $4) $$;
 revoke execute on function "api"."list_printed_documents"(uuid, text, text, integer) from public, anon;
 grant execute on function "api"."list_printed_documents"(uuid, text, text, integer) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_193_print_formats.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_195_print_formats.sql
 -- better-supabase module: print-formats
 -- @bsb-block-data print-formats
 -- @bsb-hash sha256:f3021263e4037a282814f5c507eb5d8b951c0c2a8e57d3a25ddd38e43b6813cb
@@ -2169,10 +2201,10 @@ values ('print-formats', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_193_print_formats.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_195_print_formats.sql
 -- better-supabase module: print-formats
 -- @bsb-block print-formats@1 managed
--- @bsb-hash sha256:8790ec490780452fc50d48e9627fe561b88b7881dbfa40bc15f5da4fe182ea12
+-- @bsb-hash sha256:30161d4abee83c9484af3a7e88b9fee64da4be99cd1494d2a8701894c75798a4
 -- Letterheads per legal entity, print formats per document type, entity and locale with paper, margins and CSS, and a record of every PDF that was made with the format and letterhead as they were, so editing a letterhead never changes a document that was already issued.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2283,7 +2315,8 @@ create policy bsb_printed_documents_read on "better_supabase"."printed_documents
 -- Saves the letterhead of a legal entity (null for the organization) under a
 -- name. Changing any field raises the version; saving the same content again
 -- returns the row as it is. fields: { logoPath, senderName, address,
--- registration, taxId, bank, footer, active }.
+-- registration, taxId, bank, footer, active, expectedVersion }. expectedVersion
+-- is the updatedAt the caller read; a changed row raises STALE_WRITE.
 create or replace function "better_supabase"."upsert_letterhead"(tenant uuid, name text default 'default', legal_entity_id uuid default null, fields jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -2310,6 +2343,9 @@ begin
   select * into v_row from "better_supabase"."letterheads" x
     where x."org_id" = upsert_letterhead.tenant and x."name" = v_name
       and x."legal_entity_id" is not distinct from upsert_letterhead.legal_entity_id;
+  if v_fields ? 'expectedVersion' and (not found or v_row."updated_at" is distinct from (v_fields ->> 'expectedVersion')::timestamptz) then
+    raise exception 'the letterhead changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
+  end if;
   if found then
     v_new := v_row;
     if v_fields ? 'logoPath' then v_new."logo_path" := nullif(v_fields ->> 'logoPath', ''); end if;
@@ -2352,7 +2388,8 @@ grant execute on function "better_supabase"."upsert_letterhead"(uuid, text, uuid
 
 -- Saves the print format of a slot: a document type, a legal entity (null for
 -- the organization), a locale (null for any) and a name. fields: {
--- letterheadId, paper, orientation, margins, css, active }.
+-- letterheadId, paper, orientation, margins, css, active, expectedVersion }.
+-- expectedVersion is the updatedAt the caller read; a changed row raises STALE_WRITE.
 create or replace function "better_supabase"."upsert_print_format"(tenant uuid, document_type text, fields jsonb default '{}', legal_entity_id uuid default null, locale text default null, name text default 'default')
 returns jsonb
 language plpgsql
@@ -2381,6 +2418,9 @@ begin
     where x."org_id" = upsert_print_format.tenant and x."document_type" = upsert_print_format.document_type and x."name" = v_name
       and x."legal_entity_id" is not distinct from upsert_print_format.legal_entity_id
       and x."locale" is not distinct from v_locale;
+  if v_fields ? 'expectedVersion' and (not found or v_row."updated_at" is distinct from (v_fields ->> 'expectedVersion')::timestamptz) then
+    raise exception 'the print format changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
+  end if;
   if found then
     v_new := v_row;
     if v_fields ? 'letterheadId' then v_new."letterhead_id" := nullif(v_fields ->> 'letterheadId', '')::uuid; end if;
@@ -2670,7 +2710,7 @@ create trigger bsb_updated_at before update on "better_supabase"."print_formats"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_193_print_formats.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_195_print_formats.sql
 -- better-supabase module: print-formats
 -- @bsb-block-data print-formats
 -- @bsb-hash sha256:f3021263e4037a282814f5c507eb5d8b951c0c2a8e57d3a25ddd38e43b6813cb

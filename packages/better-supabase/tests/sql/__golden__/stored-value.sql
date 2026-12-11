@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_192_stored_value.sql
 -- better-supabase module: stored-value
 -- @bsb-block stored-value@1 managed
--- @bsb-hash sha256:f4ea6e7ca97fda037b32475bc3738e071e923a5bc305d952295a06e1f305a1b5
+-- @bsb-hash sha256:ab851ea97a302d45121e9679dce52a960ada0c5606e9bd58ab9d515a8cea4ab0
 -- Stored value for a tenant's own customers: store credit, prepaid packs of units such as lessons or hours, and gift cards redeemed by code, as lots with an expiry spent earliest expiry first, with balances, refunds, restores, an expiry job, ledger postings for every movement and a deferred revenue liability that releases to revenue as paid value is used or expires.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -40,8 +40,8 @@ create table "better_supabase"."value_wallets" (
   constraint bsb_value_wallets_check2 check (("kind" = 'gift_card') = ("code_hash" is not null)),
   constraint bsb_value_wallets_check3 check ("kind" = 'pack' or "unit" ~ '^[A-Z]{3}$')
 );
-create unique index "value_wallets_party_uq" on "better_supabase"."value_wallets" ("tenant_id", "kind", "unit", "party_type", "party_id") where "kind" <> 'gift_card';
-create unique index "value_wallets_code_uq" on "better_supabase"."value_wallets" ("tenant_id", "code_hash") where "code_hash" is not null;
+create unique index "value_wallets_party_key" on "better_supabase"."value_wallets" ("tenant_id", "kind", "unit", "party_type", "party_id") where "kind" <> 'gift_card';
+create unique index "value_wallets_code_key" on "better_supabase"."value_wallets" ("tenant_id", "code_hash") where "code_hash" is not null;
 create index "value_wallets_party_idx" on "better_supabase"."value_wallets" ("tenant_id", "party_type", "party_id");
 alter table "better_supabase"."value_wallets" enable row level security;
 revoke all on "better_supabase"."value_wallets" from public, anon, authenticated;
@@ -119,8 +119,8 @@ create table "better_supabase"."value_movements" (
   foreign key ("tenant_id", "lot_id") references "better_supabase"."value_lots" ("tenant_id", "id") on delete cascade,
   foreign key ("restores_id") references "better_supabase"."value_movements" ("id") on delete restrict
 );
-create unique index "value_movements_request_uq" on "better_supabase"."value_movements" ("tenant_id", "kind", "request_key", "slice") where "request_key" is not null;
-create unique index "value_movements_restore_uq" on "better_supabase"."value_movements" ("restores_id") where "restores_id" is not null;
+create unique index "value_movements_request_key" on "better_supabase"."value_movements" ("tenant_id", "kind", "request_key", "slice") where "request_key" is not null;
+create unique index "value_movements_restore_key" on "better_supabase"."value_movements" ("restores_id") where "restores_id" is not null;
 create index "value_movements_wallet_idx" on "better_supabase"."value_movements" ("wallet_id", "created_at" desc);
 create index "value_movements_lot_idx" on "better_supabase"."value_movements" ("lot_id") where "lot_id" is not null;
 alter table "better_supabase"."value_movements" enable row level security;
@@ -1178,7 +1178,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_192_stored_value.sql
 -- better-supabase module: stored-value
 -- @bsb-block stored-value@1 managed
--- @bsb-hash sha256:a3b196f1805821a748ef57854698d9391f9676094548ec469037703087e9d8dc
+-- @bsb-hash sha256:1d10ec88ac38dc71e7da2c73f7f5aeee5b3434813797bb57f7c84307f20f0b65
 -- Stored value for a tenant's own customers: store credit, prepaid packs of units such as lessons or hours, and gift cards redeemed by code, as lots with an expiry spent earliest expiry first, with balances, refunds, restores, an expiry job, ledger postings for every movement and a deferred revenue liability that releases to revenue as paid value is used or expires.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1217,8 +1217,8 @@ create table "better_supabase"."value_wallets" (
   constraint bsb_value_wallets_check2 check (("kind" = 'gift_card') = ("code_hash" is not null)),
   constraint bsb_value_wallets_check3 check ("kind" = 'pack' or "unit" ~ '^[A-Z]{3}$')
 );
-create unique index "value_wallets_party_uq" on "better_supabase"."value_wallets" ("tenant_id", "kind", "unit", "party_type", "party_id") where "kind" <> 'gift_card';
-create unique index "value_wallets_code_uq" on "better_supabase"."value_wallets" ("tenant_id", "code_hash") where "code_hash" is not null;
+create unique index "value_wallets_party_key" on "better_supabase"."value_wallets" ("tenant_id", "kind", "unit", "party_type", "party_id") where "kind" <> 'gift_card';
+create unique index "value_wallets_code_key" on "better_supabase"."value_wallets" ("tenant_id", "code_hash") where "code_hash" is not null;
 create index "value_wallets_party_idx" on "better_supabase"."value_wallets" ("tenant_id", "party_type", "party_id");
 alter table "better_supabase"."value_wallets" enable row level security;
 revoke all on "better_supabase"."value_wallets" from public, anon, authenticated;
@@ -1296,8 +1296,8 @@ create table "better_supabase"."value_movements" (
   foreign key ("tenant_id", "lot_id") references "better_supabase"."value_lots" ("tenant_id", "id") on delete cascade,
   foreign key ("restores_id") references "better_supabase"."value_movements" ("id") on delete restrict
 );
-create unique index "value_movements_request_uq" on "better_supabase"."value_movements" ("tenant_id", "kind", "request_key", "slice") where "request_key" is not null;
-create unique index "value_movements_restore_uq" on "better_supabase"."value_movements" ("restores_id") where "restores_id" is not null;
+create unique index "value_movements_request_key" on "better_supabase"."value_movements" ("tenant_id", "kind", "request_key", "slice") where "request_key" is not null;
+create unique index "value_movements_restore_key" on "better_supabase"."value_movements" ("restores_id") where "restores_id" is not null;
 create index "value_movements_wallet_idx" on "better_supabase"."value_movements" ("wallet_id", "created_at" desc);
 create index "value_movements_lot_idx" on "better_supabase"."value_movements" ("lot_id") where "lot_id" is not null;
 alter table "better_supabase"."value_movements" enable row level security;
@@ -2528,7 +2528,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_192_stored_value.sql
 -- better-supabase module: stored-value
 -- @bsb-block stored-value@1 managed
--- @bsb-hash sha256:7c9249316839deb23e3a5eb2351b12faeef86653d0bfec390ad6b9c9d576df28
+-- @bsb-hash sha256:c794bdc68b52ba219a7431c7b5676d0fa9283e2931ac447a35e0e770f945abcb
 -- Stored value for a tenant's own customers: store credit, prepaid packs of units such as lessons or hours, and gift cards redeemed by code, as lots with an expiry spent earliest expiry first, with balances, refunds, restores, an expiry job, ledger postings for every movement and a deferred revenue liability that releases to revenue as paid value is used or expires.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2572,8 +2572,8 @@ create table "app_private"."value_wallets" (
   constraint bsb_value_wallets_check2 check (("kind" = 'gift_card') = ("code_hash" is not null)),
   constraint bsb_value_wallets_check3 check ("kind" = 'pack' or "unit" ~ '^[A-Z]{3}$')
 );
-create unique index "value_wallets_party_uq" on "app_private"."value_wallets" ("tenant_id", "kind", "unit", "party_type", "party_id") where "kind" <> 'gift_card';
-create unique index "value_wallets_code_uq" on "app_private"."value_wallets" ("tenant_id", "code_hash") where "code_hash" is not null;
+create unique index "value_wallets_party_key" on "app_private"."value_wallets" ("tenant_id", "kind", "unit", "party_type", "party_id") where "kind" <> 'gift_card';
+create unique index "value_wallets_code_key" on "app_private"."value_wallets" ("tenant_id", "code_hash") where "code_hash" is not null;
 create index "value_wallets_party_idx" on "app_private"."value_wallets" ("tenant_id", "party_type", "party_id");
 alter table "app_private"."value_wallets" enable row level security;
 revoke all on "app_private"."value_wallets" from public, anon, authenticated;
@@ -2651,8 +2651,8 @@ create table "app_private"."value_movements" (
   foreign key ("tenant_id", "lot_id") references "app_private"."value_lots" ("tenant_id", "id") on delete cascade,
   foreign key ("restores_id") references "app_private"."value_movements" ("id") on delete restrict
 );
-create unique index "value_movements_request_uq" on "app_private"."value_movements" ("tenant_id", "kind", "request_key", "slice") where "request_key" is not null;
-create unique index "value_movements_restore_uq" on "app_private"."value_movements" ("restores_id") where "restores_id" is not null;
+create unique index "value_movements_request_key" on "app_private"."value_movements" ("tenant_id", "kind", "request_key", "slice") where "request_key" is not null;
+create unique index "value_movements_restore_key" on "app_private"."value_movements" ("restores_id") where "restores_id" is not null;
 create index "value_movements_wallet_idx" on "app_private"."value_movements" ("wallet_id", "created_at" desc);
 create index "value_movements_lot_idx" on "app_private"."value_movements" ("lot_id") where "lot_id" is not null;
 alter table "app_private"."value_movements" enable row level security;
@@ -3710,7 +3710,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_192_stored_value.sql
 -- better-supabase module: stored-value
 -- @bsb-block stored-value@1 managed
--- @bsb-hash sha256:a7557dd61c6ccd21171e83abc8dc80c07a17b5d229afaaa163da6b1f446a5220
+-- @bsb-hash sha256:b5983b7f77962b05146545ede9989686f7cbfdba9e1d7361eadcad71e9c3d787
 -- Stored value for a tenant's own customers: store credit, prepaid packs of units such as lessons or hours, and gift cards redeemed by code, as lots with an expiry spent earliest expiry first, with balances, refunds, restores, an expiry job, ledger postings for every movement and a deferred revenue liability that releases to revenue as paid value is used or expires.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3749,8 +3749,8 @@ create table "better_supabase"."value_wallets" (
   constraint bsb_value_wallets_check2 check (("kind" = 'gift_card') = ("code_hash" is not null)),
   constraint bsb_value_wallets_check3 check ("kind" = 'pack' or "unit" ~ '^[A-Z]{3}$')
 );
-create unique index "value_wallets_party_uq" on "better_supabase"."value_wallets" ("tenant_id", "kind", "unit", "party_type", "party_id") where "kind" <> 'gift_card';
-create unique index "value_wallets_code_uq" on "better_supabase"."value_wallets" ("tenant_id", "code_hash") where "code_hash" is not null;
+create unique index "value_wallets_party_key" on "better_supabase"."value_wallets" ("tenant_id", "kind", "unit", "party_type", "party_id") where "kind" <> 'gift_card';
+create unique index "value_wallets_code_key" on "better_supabase"."value_wallets" ("tenant_id", "code_hash") where "code_hash" is not null;
 create index "value_wallets_party_idx" on "better_supabase"."value_wallets" ("tenant_id", "party_type", "party_id");
 alter table "better_supabase"."value_wallets" enable row level security;
 revoke all on "better_supabase"."value_wallets" from public, anon, authenticated;
@@ -3828,8 +3828,8 @@ create table "better_supabase"."value_movements" (
   foreign key ("tenant_id", "lot_id") references "better_supabase"."value_lots" ("tenant_id", "id") on delete cascade,
   foreign key ("restores_id") references "better_supabase"."value_movements" ("id") on delete restrict
 );
-create unique index "value_movements_request_uq" on "better_supabase"."value_movements" ("tenant_id", "kind", "request_key", "slice") where "request_key" is not null;
-create unique index "value_movements_restore_uq" on "better_supabase"."value_movements" ("restores_id") where "restores_id" is not null;
+create unique index "value_movements_request_key" on "better_supabase"."value_movements" ("tenant_id", "kind", "request_key", "slice") where "request_key" is not null;
+create unique index "value_movements_restore_key" on "better_supabase"."value_movements" ("restores_id") where "restores_id" is not null;
 create index "value_movements_wallet_idx" on "better_supabase"."value_movements" ("wallet_id", "created_at" desc);
 create index "value_movements_lot_idx" on "better_supabase"."value_movements" ("lot_id") where "lot_id" is not null;
 alter table "better_supabase"."value_movements" enable row level security;
@@ -5015,7 +5015,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_192_stored_value.sql
 -- better-supabase module: stored-value
 -- @bsb-block stored-value@1 managed
--- @bsb-hash sha256:1887f6764a59ac4db438e8b62fb6b75303b1c8bc567517ede9375d9e04367c8a
+-- @bsb-hash sha256:c7c77d4673318ccfb7b7d631188063b8f7cf6353aa01ba7bafadb02bccd95d98
 -- Stored value for a tenant's own customers: store credit, prepaid packs of units such as lessons or hours, and gift cards redeemed by code, as lots with an expiry spent earliest expiry first, with balances, refunds, restores, an expiry job, ledger postings for every movement and a deferred revenue liability that releases to revenue as paid value is used or expires.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5047,8 +5047,8 @@ alter table "better_supabase"."value_wallets" add column if not exists "metadata
 alter table "better_supabase"."value_wallets" add column if not exists "created_by" uuid;
 alter table "better_supabase"."value_wallets" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."value_wallets" add column if not exists "updated_at" timestamptz not null default now();
-create unique index if not exists "value_wallets_party_uq" on "better_supabase"."value_wallets" ("tenant_id", "kind", "unit", "party_type", "party_id") where "kind" <> 'gift_card';
-create unique index if not exists "value_wallets_code_uq" on "better_supabase"."value_wallets" ("tenant_id", "code_hash") where "code_hash" is not null;
+create unique index if not exists "value_wallets_party_key" on "better_supabase"."value_wallets" ("tenant_id", "kind", "unit", "party_type", "party_id") where "kind" <> 'gift_card';
+create unique index if not exists "value_wallets_code_key" on "better_supabase"."value_wallets" ("tenant_id", "code_hash") where "code_hash" is not null;
 create index if not exists "value_wallets_party_idx" on "better_supabase"."value_wallets" ("tenant_id", "party_type", "party_id");
 alter table "better_supabase"."value_wallets" enable row level security;
 grant select on "better_supabase"."value_wallets" to authenticated;
@@ -5114,8 +5114,8 @@ alter table "better_supabase"."value_movements" add column if not exists "note" 
 alter table "better_supabase"."value_movements" add column if not exists "ledger_transaction_id" uuid;
 alter table "better_supabase"."value_movements" add column if not exists "actor_id" uuid;
 alter table "better_supabase"."value_movements" add column if not exists "created_at" timestamptz not null default clock_timestamp();
-create unique index if not exists "value_movements_request_uq" on "better_supabase"."value_movements" ("tenant_id", "kind", "request_key", "slice") where "request_key" is not null;
-create unique index if not exists "value_movements_restore_uq" on "better_supabase"."value_movements" ("restores_id") where "restores_id" is not null;
+create unique index if not exists "value_movements_request_key" on "better_supabase"."value_movements" ("tenant_id", "kind", "request_key", "slice") where "request_key" is not null;
+create unique index if not exists "value_movements_restore_key" on "better_supabase"."value_movements" ("restores_id") where "restores_id" is not null;
 create index if not exists "value_movements_wallet_idx" on "better_supabase"."value_movements" ("wallet_id", "created_at" desc);
 create index if not exists "value_movements_lot_idx" on "better_supabase"."value_movements" ("lot_id") where "lot_id" is not null;
 alter table "better_supabase"."value_movements" enable row level security;
@@ -6172,7 +6172,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_192_stored_value.sql
 -- better-supabase module: stored-value
 -- @bsb-block stored-value@1 managed
--- @bsb-hash sha256:d168e32cb2ebdf21fa54f2dcf4132adc0ff37445a645a89a51b3956fe2dc0ecb
+-- @bsb-hash sha256:2a8bea2f59c6d73c87c1631b7b2ac38536a56636ae272137ac4a1277b4f920c2
 -- Stored value for a tenant's own customers: store credit, prepaid packs of units such as lessons or hours, and gift cards redeemed by code, as lots with an expiry spent earliest expiry first, with balances, refunds, restores, an expiry job, ledger postings for every movement and a deferred revenue liability that releases to revenue as paid value is used or expires.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6211,8 +6211,8 @@ create table "better_supabase"."value_wallets" (
   constraint bsb_value_wallets_check2 check (("kind" = 'gift_card') = ("code_hash" is not null)),
   constraint bsb_value_wallets_check3 check ("kind" = 'pack' or "unit" ~ '^[A-Z]{3}$')
 );
-create unique index "value_wallets_party_uq" on "better_supabase"."value_wallets" ("org_id", "kind", "unit", "party_type", "party_id") where "kind" <> 'gift_card';
-create unique index "value_wallets_code_uq" on "better_supabase"."value_wallets" ("org_id", "code_hash") where "code_hash" is not null;
+create unique index "value_wallets_party_key" on "better_supabase"."value_wallets" ("org_id", "kind", "unit", "party_type", "party_id") where "kind" <> 'gift_card';
+create unique index "value_wallets_code_key" on "better_supabase"."value_wallets" ("org_id", "code_hash") where "code_hash" is not null;
 create index "value_wallets_party_idx" on "better_supabase"."value_wallets" ("org_id", "party_type", "party_id");
 alter table "better_supabase"."value_wallets" enable row level security;
 revoke all on "better_supabase"."value_wallets" from public, anon, authenticated;
@@ -6290,8 +6290,8 @@ create table "better_supabase"."value_movements" (
   foreign key ("org_id", "lot_id") references "better_supabase"."value_lots" ("org_id", "id") on delete cascade,
   foreign key ("restores_id") references "better_supabase"."value_movements" ("id") on delete restrict
 );
-create unique index "value_movements_request_uq" on "better_supabase"."value_movements" ("org_id", "kind", "request_key", "slice") where "request_key" is not null;
-create unique index "value_movements_restore_uq" on "better_supabase"."value_movements" ("restores_id") where "restores_id" is not null;
+create unique index "value_movements_request_key" on "better_supabase"."value_movements" ("org_id", "kind", "request_key", "slice") where "request_key" is not null;
+create unique index "value_movements_restore_key" on "better_supabase"."value_movements" ("restores_id") where "restores_id" is not null;
 create index "value_movements_wallet_idx" on "better_supabase"."value_movements" ("wallet_id", "created_at" desc);
 create index "value_movements_lot_idx" on "better_supabase"."value_movements" ("lot_id") where "lot_id" is not null;
 alter table "better_supabase"."value_movements" enable row level security;

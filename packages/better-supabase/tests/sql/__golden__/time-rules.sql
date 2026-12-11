@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_194_time_rules.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_205_time_rules.sql
 -- better-supabase module: time-rules
 -- @bsb-block time-rules@1 managed
 -- @bsb-hash sha256:75381a1b99bc77f82b5d431d7e87738254386a39414fc34380cdfd6e65442994
@@ -736,7 +736,7 @@ create trigger bsb_updated_at before update on "better_supabase"."time_rule_prof
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_194_time_rules.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_205_time_rules.sql
 -- better-supabase module: time-rules
 -- @bsb-block-data time-rules
 -- @bsb-hash sha256:7f12c91953e0e922aae85713485bf1e8b1ba04afb37b94cc8486570107c629fa
@@ -750,7 +750,7 @@ values ('time-rules', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_194_time_rules.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_205_time_rules.sql
 -- better-supabase module: time-rules
 -- @bsb-block time-rules@1 managed
 -- @bsb-hash sha256:13d03716c86842387221b832b9c3d3103734419df17427467152ba1da77eb47f
@@ -1535,7 +1535,7 @@ create trigger bsb_updated_at before update on "better_supabase"."time_rule_prof
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.time_rule_profiles deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"time_rule_profile","event_prefix":"time_rule_profile"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.time_rule_runs deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"time_rule_run","event_prefix":"time_rule_run"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_194_time_rules.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_205_time_rules.sql
 -- better-supabase module: time-rules
 -- @bsb-block-data time-rules
 -- @bsb-hash sha256:7f12c91953e0e922aae85713485bf1e8b1ba04afb37b94cc8486570107c629fa
@@ -1549,7 +1549,7 @@ values ('time-rules', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_194_time_rules.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_205_time_rules.sql
 -- better-supabase module: time-rules
 -- @bsb-block time-rules@1 managed
 -- @bsb-hash sha256:2f1c7ad123f3b0db64519e8efdc7681cb38ce2069d77d7357f8796714955939c
@@ -2292,7 +2292,7 @@ create trigger bsb_updated_at before update on "app_private"."time_rule_profiles
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_194_time_rules.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_205_time_rules.sql
 -- better-supabase module: time-rules
 -- @bsb-block-data time-rules
 -- @bsb-hash sha256:7f12c91953e0e922aae85713485bf1e8b1ba04afb37b94cc8486570107c629fa
@@ -2306,7 +2306,7 @@ values ('time-rules', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_194_time_rules.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_205_time_rules.sql
 -- better-supabase module: time-rules
 -- @bsb-block time-rules@1 managed
 -- @bsb-hash sha256:99bb395a8685cb820d69d0fa26afbd1c9f69fdeff0750e85c9c695a66bfb9e95
@@ -3134,7 +3134,7 @@ as $$ select "better_supabase"."time_rule_totals"($1, $2, $3, $4) $$;
 revoke execute on function "api"."time_rule_totals"(uuid, date, date, uuid) from public, anon;
 grant execute on function "api"."time_rule_totals"(uuid, date, date, uuid) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_194_time_rules.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_205_time_rules.sql
 -- better-supabase module: time-rules
 -- @bsb-block-data time-rules
 -- @bsb-hash sha256:7f12c91953e0e922aae85713485bf1e8b1ba04afb37b94cc8486570107c629fa
@@ -3148,7 +3148,7 @@ values ('time-rules', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_194_time_rules.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_205_time_rules.sql
 -- better-supabase module: time-rules
 -- @bsb-block time-rules@1 managed
 -- @bsb-hash sha256:32168550eae713e218939a4ad79c529e4a3bb1af4c9dfc99faba1b93a6a8d38d
@@ -3872,7 +3872,7 @@ create trigger bsb_updated_at before update on "better_supabase"."time_rule_prof
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_194_time_rules.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_205_time_rules.sql
 -- better-supabase module: time-rules
 -- @bsb-block-data time-rules
 -- @bsb-hash sha256:7f12c91953e0e922aae85713485bf1e8b1ba04afb37b94cc8486570107c629fa
@@ -3886,7 +3886,7 @@ values ('time-rules', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_194_time_rules.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_205_time_rules.sql
 -- better-supabase module: time-rules
 -- @bsb-block time-rules@1 managed
 -- @bsb-hash sha256:0a17996534e630c7f4e5f5a37dd4fb3d0a63b1a852d435a25b852e1759cc1f2d
@@ -4624,7 +4624,7 @@ create trigger bsb_updated_at before update on "better_supabase"."time_rule_prof
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_194_time_rules.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_205_time_rules.sql
 -- better-supabase module: time-rules
 -- @bsb-block-data time-rules
 -- @bsb-hash sha256:7f12c91953e0e922aae85713485bf1e8b1ba04afb37b94cc8486570107c629fa

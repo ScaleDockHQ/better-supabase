@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_196_reports.sql
 -- better-supabase module: reports
 -- @bsb-block reports@1 managed
--- @bsb-hash sha256:604c69b752f1149bb8cf4f2fd06f89cf9c2867ac61e6edb5a732683a3f40119c
+-- @bsb-hash sha256:9218b0b871f47be0b89178ecef6b8a5408aeac0e76ba27cb702e383010f748a5
 -- Report definitions as plain JSON over declared entities (filter tree, row and column groupings with date buckets, measures, sort, limit), compiled to SQL that runs with the caller's row level security, pivots, dashboards of number cards and charts, and exports through the queue that run as the requester.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -524,7 +524,7 @@ end;
 $$;
 revoke execute on function "better_supabase"."run_report"(uuid, jsonb, jsonb) from public, anon;
 grant execute on function "better_supabase"."run_report"(uuid, jsonb, jsonb) to authenticated, service_role;
-create or replace function "better_supabase"."save_report"(tenant uuid, name text, definition jsonb, visibility text default 'private', description text default null, report_id uuid default null)
+create or replace function "better_supabase"."save_report"(tenant uuid, name text, definition jsonb, visibility text default 'private', description text default null, report_id uuid default null, expected_version timestamptz default null)
 returns jsonb
 language plpgsql
 security definer
@@ -562,6 +562,10 @@ begin
     if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or v_row."owner_id" = auth.uid() or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'reports.manage'), false)) then
       raise exception 'you cannot change this report' using errcode = '42501', hint = 'REPORT_FORBIDDEN';
     end if;
+    -- expected_version is the updatedAt the caller read.
+    if save_report.expected_version is not null and v_row."updated_at" is distinct from save_report.expected_version then
+      raise exception 'the report changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
+    end if;
     update "better_supabase"."reports" set "name" = save_report.name, "description" = save_report.description,
       "entity" = save_report.definition ->> 'entity', "definition" = save_report.definition,
       "visibility" = save_report.visibility, "updated_at" = now()
@@ -580,8 +584,8 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'name', v_row."name", 'description', v_row."description", 'entity', v_row."entity", 'definition', v_row."definition", 'visibility', v_row."visibility", 'ownerId', v_row."owner_id", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."save_report"(uuid, text, jsonb, text, text, uuid) from public, anon;
-grant execute on function "better_supabase"."save_report"(uuid, text, jsonb, text, text, uuid) to authenticated, service_role;
+revoke execute on function "better_supabase"."save_report"(uuid, text, jsonb, text, text, uuid, timestamptz) from public, anon;
+grant execute on function "better_supabase"."save_report"(uuid, text, jsonb, text, text, uuid, timestamptz) to authenticated, service_role;
 
 create or replace function "better_supabase"."delete_report"(report_id uuid)
 returns boolean
@@ -663,7 +667,7 @@ grant execute on function "better_supabase"."run_saved_report"(uuid, jsonb) to a
 
 -- Saves a dashboard and replaces its panels. panels is a list of { kind,
 -- title, reportId or definition, options, width }.
-create or replace function "better_supabase"."save_report_dashboard"(tenant uuid, name text, panels jsonb default '[]', visibility text default 'private', description text default null, dashboard_id uuid default null)
+create or replace function "better_supabase"."save_report_dashboard"(tenant uuid, name text, panels jsonb default '[]', visibility text default 'private', description text default null, dashboard_id uuid default null, expected_version timestamptz default null)
 returns jsonb
 language plpgsql
 security definer
@@ -725,6 +729,10 @@ begin
     if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or v_row."owner_id" = auth.uid() or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'reports.manage'), false)) then
       raise exception 'you cannot change this dashboard' using errcode = '42501', hint = 'REPORT_FORBIDDEN';
     end if;
+    -- expected_version is the updatedAt the caller read.
+    if save_report_dashboard.expected_version is not null and v_row."updated_at" is distinct from save_report_dashboard.expected_version then
+      raise exception 'the dashboard changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
+    end if;
     update "better_supabase"."report_dashboards" set "name" = save_report_dashboard.name, "description" = save_report_dashboard.description,
       "visibility" = save_report_dashboard.visibility, "updated_at" = now()
     where "id" = v_id;
@@ -751,8 +759,8 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'name', v_row."name", 'description', v_row."description", 'visibility', v_row."visibility", 'ownerId', v_row."owner_id", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'panels', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'position', y."position", 'kind', y."kind", 'title', y."title", 'reportId', y."report_id", 'definition', y."definition", 'options', y."options", 'width', y."width") order by y."position") from "better_supabase"."report_panels" y where y."dashboard_id" = v_row."id"), '[]'::jsonb));
 end;
 $$;
-revoke execute on function "better_supabase"."save_report_dashboard"(uuid, text, jsonb, text, text, uuid) from public, anon;
-grant execute on function "better_supabase"."save_report_dashboard"(uuid, text, jsonb, text, text, uuid) to authenticated, service_role;
+revoke execute on function "better_supabase"."save_report_dashboard"(uuid, text, jsonb, text, text, uuid, timestamptz) from public, anon;
+grant execute on function "better_supabase"."save_report_dashboard"(uuid, text, jsonb, text, text, uuid, timestamptz) to authenticated, service_role;
 
 create or replace function "better_supabase"."delete_report_dashboard"(dashboard_id uuid)
 returns boolean
@@ -1114,7 +1122,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_196_reports.sql
 -- better-supabase module: reports
 -- @bsb-block reports@1 managed
--- @bsb-hash sha256:14f369d50fa0b5699b14f2d7e26eb98d3e26ec1c341d0d8e37d322a81ea6ff41
+-- @bsb-hash sha256:3f7c70823ceb4da7bf9135b7213c4ed2ee953d5792c84ce78334ad8ec73ff706
 -- Report definitions as plain JSON over declared entities (filter tree, row and column groupings with date buckets, measures, sort, limit), compiled to SQL that runs with the caller's row level security, pivots, dashboards of number cards and charts, and exports through the queue that run as the requester.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1637,7 +1645,7 @@ end;
 $$;
 revoke execute on function "better_supabase"."run_report"(uuid, jsonb, jsonb) from public, anon;
 grant execute on function "better_supabase"."run_report"(uuid, jsonb, jsonb) to authenticated, service_role;
-create or replace function "better_supabase"."save_report"(tenant uuid, name text, definition jsonb, visibility text default 'private', description text default null, report_id uuid default null)
+create or replace function "better_supabase"."save_report"(tenant uuid, name text, definition jsonb, visibility text default 'private', description text default null, report_id uuid default null, expected_version timestamptz default null)
 returns jsonb
 language plpgsql
 security definer
@@ -1675,6 +1683,10 @@ begin
     if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or v_row."owner_id" = auth.uid() or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'reports.manage'), false)) then
       raise exception 'you cannot change this report' using errcode = '42501', hint = 'REPORT_FORBIDDEN';
     end if;
+    -- expected_version is the updatedAt the caller read.
+    if save_report.expected_version is not null and v_row."updated_at" is distinct from save_report.expected_version then
+      raise exception 'the report changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
+    end if;
     update "better_supabase"."reports" set "name" = save_report.name, "description" = save_report.description,
       "entity" = save_report.definition ->> 'entity', "definition" = save_report.definition,
       "visibility" = save_report.visibility, "updated_at" = now()
@@ -1693,8 +1705,8 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'name', v_row."name", 'description', v_row."description", 'entity', v_row."entity", 'definition', v_row."definition", 'visibility', v_row."visibility", 'ownerId', v_row."owner_id", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."save_report"(uuid, text, jsonb, text, text, uuid) from public, anon;
-grant execute on function "better_supabase"."save_report"(uuid, text, jsonb, text, text, uuid) to authenticated, service_role;
+revoke execute on function "better_supabase"."save_report"(uuid, text, jsonb, text, text, uuid, timestamptz) from public, anon;
+grant execute on function "better_supabase"."save_report"(uuid, text, jsonb, text, text, uuid, timestamptz) to authenticated, service_role;
 
 create or replace function "better_supabase"."delete_report"(report_id uuid)
 returns boolean
@@ -1776,7 +1788,7 @@ grant execute on function "better_supabase"."run_saved_report"(uuid, jsonb) to a
 
 -- Saves a dashboard and replaces its panels. panels is a list of { kind,
 -- title, reportId or definition, options, width }.
-create or replace function "better_supabase"."save_report_dashboard"(tenant uuid, name text, panels jsonb default '[]', visibility text default 'private', description text default null, dashboard_id uuid default null)
+create or replace function "better_supabase"."save_report_dashboard"(tenant uuid, name text, panels jsonb default '[]', visibility text default 'private', description text default null, dashboard_id uuid default null, expected_version timestamptz default null)
 returns jsonb
 language plpgsql
 security definer
@@ -1838,6 +1850,10 @@ begin
     if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or v_row."owner_id" = auth.uid() or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'reports.manage'), false)) then
       raise exception 'you cannot change this dashboard' using errcode = '42501', hint = 'REPORT_FORBIDDEN';
     end if;
+    -- expected_version is the updatedAt the caller read.
+    if save_report_dashboard.expected_version is not null and v_row."updated_at" is distinct from save_report_dashboard.expected_version then
+      raise exception 'the dashboard changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
+    end if;
     update "better_supabase"."report_dashboards" set "name" = save_report_dashboard.name, "description" = save_report_dashboard.description,
       "visibility" = save_report_dashboard.visibility, "updated_at" = now()
     where "id" = v_id;
@@ -1864,8 +1880,8 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'name', v_row."name", 'description', v_row."description", 'visibility', v_row."visibility", 'ownerId', v_row."owner_id", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'panels', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'position', y."position", 'kind', y."kind", 'title', y."title", 'reportId', y."report_id", 'definition', y."definition", 'options', y."options", 'width', y."width") order by y."position") from "better_supabase"."report_panels" y where y."dashboard_id" = v_row."id"), '[]'::jsonb));
 end;
 $$;
-revoke execute on function "better_supabase"."save_report_dashboard"(uuid, text, jsonb, text, text, uuid) from public, anon;
-grant execute on function "better_supabase"."save_report_dashboard"(uuid, text, jsonb, text, text, uuid) to authenticated, service_role;
+revoke execute on function "better_supabase"."save_report_dashboard"(uuid, text, jsonb, text, text, uuid, timestamptz) from public, anon;
+grant execute on function "better_supabase"."save_report_dashboard"(uuid, text, jsonb, text, text, uuid, timestamptz) to authenticated, service_role;
 
 create or replace function "better_supabase"."delete_report_dashboard"(dashboard_id uuid)
 returns boolean
@@ -2233,7 +2249,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_196_reports.sql
 -- better-supabase module: reports
 -- @bsb-block reports@1 managed
--- @bsb-hash sha256:1e01c0fbcbb57382a1b8f92113f676e7da2fbbd8a414297978a9aefa10f7a21a
+-- @bsb-hash sha256:f6a277411fdaa5b1cca2d3450f2bfea5d3eecd6e00863c8f419e343730c04c2a
 -- Report definitions as plain JSON over declared entities (filter tree, row and column groupings with date buckets, measures, sort, limit), compiled to SQL that runs with the caller's row level security, pivots, dashboards of number cards and charts, and exports through the queue that run as the requester.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2762,7 +2778,7 @@ end;
 $$;
 revoke execute on function "app_private"."run_report"(uuid, jsonb, jsonb) from public, anon;
 grant execute on function "app_private"."run_report"(uuid, jsonb, jsonb) to authenticated, service_role;
-create or replace function "app_private"."save_report"(tenant uuid, name text, definition jsonb, visibility text default 'private', description text default null, report_id uuid default null)
+create or replace function "app_private"."save_report"(tenant uuid, name text, definition jsonb, visibility text default 'private', description text default null, report_id uuid default null, expected_version timestamptz default null)
 returns jsonb
 language plpgsql
 security definer
@@ -2800,6 +2816,10 @@ begin
     if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or v_row."owner_id" = auth.uid() or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'reports.manage'), false)) then
       raise exception 'you cannot change this report' using errcode = '42501', hint = 'REPORT_FORBIDDEN';
     end if;
+    -- expected_version is the updatedAt the caller read.
+    if save_report.expected_version is not null and v_row."updated_at" is distinct from save_report.expected_version then
+      raise exception 'the report changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
+    end if;
     update "app_private"."reports" set "name" = save_report.name, "description" = save_report.description,
       "entity" = save_report.definition ->> 'entity', "definition" = save_report.definition,
       "visibility" = save_report.visibility, "updated_at" = now()
@@ -2818,8 +2838,8 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'name', v_row."name", 'description', v_row."description", 'entity', v_row."entity", 'definition', v_row."definition", 'visibility', v_row."visibility", 'ownerId', v_row."owner_id", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "app_private"."save_report"(uuid, text, jsonb, text, text, uuid) from public, anon;
-grant execute on function "app_private"."save_report"(uuid, text, jsonb, text, text, uuid) to authenticated, service_role;
+revoke execute on function "app_private"."save_report"(uuid, text, jsonb, text, text, uuid, timestamptz) from public, anon;
+grant execute on function "app_private"."save_report"(uuid, text, jsonb, text, text, uuid, timestamptz) to authenticated, service_role;
 
 create or replace function "app_private"."delete_report"(report_id uuid)
 returns boolean
@@ -2901,7 +2921,7 @@ grant execute on function "app_private"."run_saved_report"(uuid, jsonb) to authe
 
 -- Saves a dashboard and replaces its panels. panels is a list of { kind,
 -- title, reportId or definition, options, width }.
-create or replace function "app_private"."save_report_dashboard"(tenant uuid, name text, panels jsonb default '[]', visibility text default 'private', description text default null, dashboard_id uuid default null)
+create or replace function "app_private"."save_report_dashboard"(tenant uuid, name text, panels jsonb default '[]', visibility text default 'private', description text default null, dashboard_id uuid default null, expected_version timestamptz default null)
 returns jsonb
 language plpgsql
 security definer
@@ -2963,6 +2983,10 @@ begin
     if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or v_row."owner_id" = auth.uid() or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'reports.manage'), false)) then
       raise exception 'you cannot change this dashboard' using errcode = '42501', hint = 'REPORT_FORBIDDEN';
     end if;
+    -- expected_version is the updatedAt the caller read.
+    if save_report_dashboard.expected_version is not null and v_row."updated_at" is distinct from save_report_dashboard.expected_version then
+      raise exception 'the dashboard changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
+    end if;
     update "app_private"."report_dashboards" set "name" = save_report_dashboard.name, "description" = save_report_dashboard.description,
       "visibility" = save_report_dashboard.visibility, "updated_at" = now()
     where "id" = v_id;
@@ -2989,8 +3013,8 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'name', v_row."name", 'description', v_row."description", 'visibility', v_row."visibility", 'ownerId', v_row."owner_id", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'panels', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'position', y."position", 'kind', y."kind", 'title', y."title", 'reportId', y."report_id", 'definition', y."definition", 'options', y."options", 'width', y."width") order by y."position") from "app_private"."report_panels" y where y."dashboard_id" = v_row."id"), '[]'::jsonb));
 end;
 $$;
-revoke execute on function "app_private"."save_report_dashboard"(uuid, text, jsonb, text, text, uuid) from public, anon;
-grant execute on function "app_private"."save_report_dashboard"(uuid, text, jsonb, text, text, uuid) to authenticated, service_role;
+revoke execute on function "app_private"."save_report_dashboard"(uuid, text, jsonb, text, text, uuid, timestamptz) from public, anon;
+grant execute on function "app_private"."save_report_dashboard"(uuid, text, jsonb, text, text, uuid, timestamptz) to authenticated, service_role;
 
 create or replace function "app_private"."delete_report_dashboard"(dashboard_id uuid)
 returns boolean
@@ -3352,7 +3376,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_196_reports.sql
 -- better-supabase module: reports
 -- @bsb-block reports@1 managed
--- @bsb-hash sha256:8c5855a8f309788e7f8c72be7f0525aa4e0749da51ddfc5899cb1c3f9bb12abc
+-- @bsb-hash sha256:7f91dd85e44fab722e616ce2ef1c61343c1069ceb933cec076ad030931f28ee3
 -- Report definitions as plain JSON over declared entities (filter tree, row and column groupings with date buckets, measures, sort, limit), compiled to SQL that runs with the caller's row level security, pivots, dashboards of number cards and charts, and exports through the queue that run as the requester.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3875,7 +3899,7 @@ end;
 $$;
 revoke execute on function "better_supabase"."run_report"(uuid, jsonb, jsonb) from public, anon;
 grant execute on function "better_supabase"."run_report"(uuid, jsonb, jsonb) to authenticated, service_role;
-create or replace function "better_supabase"."save_report"(tenant uuid, name text, definition jsonb, visibility text default 'private', description text default null, report_id uuid default null)
+create or replace function "better_supabase"."save_report"(tenant uuid, name text, definition jsonb, visibility text default 'private', description text default null, report_id uuid default null, expected_version timestamptz default null)
 returns jsonb
 language plpgsql
 security definer
@@ -3913,6 +3937,10 @@ begin
     if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or v_row."owner_id" = auth.uid() or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'reports.manage'), false)) then
       raise exception 'you cannot change this report' using errcode = '42501', hint = 'REPORT_FORBIDDEN';
     end if;
+    -- expected_version is the updatedAt the caller read.
+    if save_report.expected_version is not null and v_row."updated_at" is distinct from save_report.expected_version then
+      raise exception 'the report changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
+    end if;
     update "better_supabase"."reports" set "name" = save_report.name, "description" = save_report.description,
       "entity" = save_report.definition ->> 'entity', "definition" = save_report.definition,
       "visibility" = save_report.visibility, "updated_at" = now()
@@ -3931,8 +3959,8 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'name', v_row."name", 'description', v_row."description", 'entity', v_row."entity", 'definition', v_row."definition", 'visibility', v_row."visibility", 'ownerId', v_row."owner_id", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."save_report"(uuid, text, jsonb, text, text, uuid) from public, anon;
-grant execute on function "better_supabase"."save_report"(uuid, text, jsonb, text, text, uuid) to authenticated, service_role;
+revoke execute on function "better_supabase"."save_report"(uuid, text, jsonb, text, text, uuid, timestamptz) from public, anon;
+grant execute on function "better_supabase"."save_report"(uuid, text, jsonb, text, text, uuid, timestamptz) to authenticated, service_role;
 
 create or replace function "better_supabase"."delete_report"(report_id uuid)
 returns boolean
@@ -4014,7 +4042,7 @@ grant execute on function "better_supabase"."run_saved_report"(uuid, jsonb) to a
 
 -- Saves a dashboard and replaces its panels. panels is a list of { kind,
 -- title, reportId or definition, options, width }.
-create or replace function "better_supabase"."save_report_dashboard"(tenant uuid, name text, panels jsonb default '[]', visibility text default 'private', description text default null, dashboard_id uuid default null)
+create or replace function "better_supabase"."save_report_dashboard"(tenant uuid, name text, panels jsonb default '[]', visibility text default 'private', description text default null, dashboard_id uuid default null, expected_version timestamptz default null)
 returns jsonb
 language plpgsql
 security definer
@@ -4076,6 +4104,10 @@ begin
     if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or v_row."owner_id" = auth.uid() or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'reports.manage'), false)) then
       raise exception 'you cannot change this dashboard' using errcode = '42501', hint = 'REPORT_FORBIDDEN';
     end if;
+    -- expected_version is the updatedAt the caller read.
+    if save_report_dashboard.expected_version is not null and v_row."updated_at" is distinct from save_report_dashboard.expected_version then
+      raise exception 'the dashboard changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
+    end if;
     update "better_supabase"."report_dashboards" set "name" = save_report_dashboard.name, "description" = save_report_dashboard.description,
       "visibility" = save_report_dashboard.visibility, "updated_at" = now()
     where "id" = v_id;
@@ -4102,8 +4134,8 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'name', v_row."name", 'description', v_row."description", 'visibility', v_row."visibility", 'ownerId', v_row."owner_id", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'panels', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'position', y."position", 'kind', y."kind", 'title', y."title", 'reportId', y."report_id", 'definition', y."definition", 'options', y."options", 'width', y."width") order by y."position") from "better_supabase"."report_panels" y where y."dashboard_id" = v_row."id"), '[]'::jsonb));
 end;
 $$;
-revoke execute on function "better_supabase"."save_report_dashboard"(uuid, text, jsonb, text, text, uuid) from public, anon;
-grant execute on function "better_supabase"."save_report_dashboard"(uuid, text, jsonb, text, text, uuid) to authenticated, service_role;
+revoke execute on function "better_supabase"."save_report_dashboard"(uuid, text, jsonb, text, text, uuid, timestamptz) from public, anon;
+grant execute on function "better_supabase"."save_report_dashboard"(uuid, text, jsonb, text, text, uuid, timestamptz) to authenticated, service_role;
 
 create or replace function "better_supabase"."delete_report_dashboard"(dashboard_id uuid)
 returns boolean
@@ -4501,14 +4533,14 @@ as $$ select "better_supabase"."run_report"($1, $2, $3) $$;
 revoke execute on function "api"."run_report"(uuid, jsonb, jsonb) from public, anon;
 grant execute on function "api"."run_report"(uuid, jsonb, jsonb) to authenticated, service_role;
 
-create or replace function "api"."save_report"(tenant uuid, name text, definition jsonb, visibility text default 'private', description text default null, report_id uuid default null)
+create or replace function "api"."save_report"(tenant uuid, name text, definition jsonb, visibility text default 'private', description text default null, report_id uuid default null, expected_version timestamptz default null)
 returns jsonb
 language sql
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."save_report"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."save_report"(uuid, text, jsonb, text, text, uuid) from public, anon;
-grant execute on function "api"."save_report"(uuid, text, jsonb, text, text, uuid) to authenticated, service_role;
+as $$ select "better_supabase"."save_report"($1, $2, $3, $4, $5, $6, $7) $$;
+revoke execute on function "api"."save_report"(uuid, text, jsonb, text, text, uuid, timestamptz) from public, anon;
+grant execute on function "api"."save_report"(uuid, text, jsonb, text, text, uuid, timestamptz) to authenticated, service_role;
 
 create or replace function "api"."delete_report"(report_id uuid)
 returns boolean
@@ -4548,14 +4580,14 @@ as $$ select "better_supabase"."run_saved_report"($1, $2) $$;
 revoke execute on function "api"."run_saved_report"(uuid, jsonb) from public, anon;
 grant execute on function "api"."run_saved_report"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."save_report_dashboard"(tenant uuid, name text, panels jsonb default '[]', visibility text default 'private', description text default null, dashboard_id uuid default null)
+create or replace function "api"."save_report_dashboard"(tenant uuid, name text, panels jsonb default '[]', visibility text default 'private', description text default null, dashboard_id uuid default null, expected_version timestamptz default null)
 returns jsonb
 language sql
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."save_report_dashboard"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."save_report_dashboard"(uuid, text, jsonb, text, text, uuid) from public, anon;
-grant execute on function "api"."save_report_dashboard"(uuid, text, jsonb, text, text, uuid) to authenticated, service_role;
+as $$ select "better_supabase"."save_report_dashboard"($1, $2, $3, $4, $5, $6, $7) $$;
+revoke execute on function "api"."save_report_dashboard"(uuid, text, jsonb, text, text, uuid, timestamptz) from public, anon;
+grant execute on function "api"."save_report_dashboard"(uuid, text, jsonb, text, text, uuid, timestamptz) to authenticated, service_role;
 
 create or replace function "api"."delete_report_dashboard"(dashboard_id uuid)
 returns boolean
@@ -4668,7 +4700,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_196_reports.sql
 -- better-supabase module: reports
 -- @bsb-block reports@1 managed
--- @bsb-hash sha256:b87e6aa31f19144024d25c5e569f489749f06d38fb978efc78c4844df7fa81d0
+-- @bsb-hash sha256:66a309a9ec11876bb729e953f3255edcfccc45ab1c7bd3607c18ca9fd84c2c4f
 -- Report definitions as plain JSON over declared entities (filter tree, row and column groupings with date buckets, measures, sort, limit), compiled to SQL that runs with the caller's row level security, pivots, dashboards of number cards and charts, and exports through the queue that run as the requester.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5181,7 +5213,7 @@ end;
 $$;
 revoke execute on function "better_supabase"."run_report"(uuid, jsonb, jsonb) from public, anon;
 grant execute on function "better_supabase"."run_report"(uuid, jsonb, jsonb) to authenticated, service_role;
-create or replace function "better_supabase"."save_report"(tenant uuid, name text, definition jsonb, visibility text default 'private', description text default null, report_id uuid default null)
+create or replace function "better_supabase"."save_report"(tenant uuid, name text, definition jsonb, visibility text default 'private', description text default null, report_id uuid default null, expected_version timestamptz default null)
 returns jsonb
 language plpgsql
 security definer
@@ -5219,6 +5251,10 @@ begin
     if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or v_row."owner_id" = auth.uid() or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'reports.manage'), false)) then
       raise exception 'you cannot change this report' using errcode = '42501', hint = 'REPORT_FORBIDDEN';
     end if;
+    -- expected_version is the updatedAt the caller read.
+    if save_report.expected_version is not null and v_row."updated_at" is distinct from save_report.expected_version then
+      raise exception 'the report changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
+    end if;
     update "better_supabase"."reports" set "name" = save_report.name, "description" = save_report.description,
       "entity" = save_report.definition ->> 'entity', "definition" = save_report.definition,
       "visibility" = save_report.visibility, "updated_at" = now()
@@ -5237,8 +5273,8 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'name', v_row."name", 'description', v_row."description", 'entity', v_row."entity", 'definition', v_row."definition", 'visibility', v_row."visibility", 'ownerId', v_row."owner_id", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."save_report"(uuid, text, jsonb, text, text, uuid) from public, anon;
-grant execute on function "better_supabase"."save_report"(uuid, text, jsonb, text, text, uuid) to authenticated, service_role;
+revoke execute on function "better_supabase"."save_report"(uuid, text, jsonb, text, text, uuid, timestamptz) from public, anon;
+grant execute on function "better_supabase"."save_report"(uuid, text, jsonb, text, text, uuid, timestamptz) to authenticated, service_role;
 
 create or replace function "better_supabase"."delete_report"(report_id uuid)
 returns boolean
@@ -5320,7 +5356,7 @@ grant execute on function "better_supabase"."run_saved_report"(uuid, jsonb) to a
 
 -- Saves a dashboard and replaces its panels. panels is a list of { kind,
 -- title, reportId or definition, options, width }.
-create or replace function "better_supabase"."save_report_dashboard"(tenant uuid, name text, panels jsonb default '[]', visibility text default 'private', description text default null, dashboard_id uuid default null)
+create or replace function "better_supabase"."save_report_dashboard"(tenant uuid, name text, panels jsonb default '[]', visibility text default 'private', description text default null, dashboard_id uuid default null, expected_version timestamptz default null)
 returns jsonb
 language plpgsql
 security definer
@@ -5382,6 +5418,10 @@ begin
     if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or v_row."owner_id" = auth.uid() or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'reports.manage'), false)) then
       raise exception 'you cannot change this dashboard' using errcode = '42501', hint = 'REPORT_FORBIDDEN';
     end if;
+    -- expected_version is the updatedAt the caller read.
+    if save_report_dashboard.expected_version is not null and v_row."updated_at" is distinct from save_report_dashboard.expected_version then
+      raise exception 'the dashboard changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
+    end if;
     update "better_supabase"."report_dashboards" set "name" = save_report_dashboard.name, "description" = save_report_dashboard.description,
       "visibility" = save_report_dashboard.visibility, "updated_at" = now()
     where "id" = v_id;
@@ -5408,8 +5448,8 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'name', v_row."name", 'description', v_row."description", 'visibility', v_row."visibility", 'ownerId', v_row."owner_id", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'panels', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'position', y."position", 'kind', y."kind", 'title', y."title", 'reportId', y."report_id", 'definition', y."definition", 'options', y."options", 'width', y."width") order by y."position") from "better_supabase"."report_panels" y where y."dashboard_id" = v_row."id"), '[]'::jsonb));
 end;
 $$;
-revoke execute on function "better_supabase"."save_report_dashboard"(uuid, text, jsonb, text, text, uuid) from public, anon;
-grant execute on function "better_supabase"."save_report_dashboard"(uuid, text, jsonb, text, text, uuid) to authenticated, service_role;
+revoke execute on function "better_supabase"."save_report_dashboard"(uuid, text, jsonb, text, text, uuid, timestamptz) from public, anon;
+grant execute on function "better_supabase"."save_report_dashboard"(uuid, text, jsonb, text, text, uuid, timestamptz) to authenticated, service_role;
 
 create or replace function "better_supabase"."delete_report_dashboard"(dashboard_id uuid)
 returns boolean
@@ -5771,7 +5811,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_196_reports.sql
 -- better-supabase module: reports
 -- @bsb-block reports@1 managed
--- @bsb-hash sha256:9a12057dc3a73130f10f74b8c2e0459e92687fe71ac9beab7d0a77acaaf17c8d
+-- @bsb-hash sha256:055c8d5fd523cd749052c7ed23210d559e94a1ef8310d5020713050fac252721
 -- Report definitions as plain JSON over declared entities (filter tree, row and column groupings with date buckets, measures, sort, limit), compiled to SQL that runs with the caller's row level security, pivots, dashboards of number cards and charts, and exports through the queue that run as the requester.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6294,7 +6334,7 @@ end;
 $$;
 revoke execute on function "better_supabase"."run_report"(uuid, jsonb, jsonb) from public, anon;
 grant execute on function "better_supabase"."run_report"(uuid, jsonb, jsonb) to authenticated, service_role;
-create or replace function "better_supabase"."save_report"(tenant uuid, name text, definition jsonb, visibility text default 'private', description text default null, report_id uuid default null)
+create or replace function "better_supabase"."save_report"(tenant uuid, name text, definition jsonb, visibility text default 'private', description text default null, report_id uuid default null, expected_version timestamptz default null)
 returns jsonb
 language plpgsql
 security definer
@@ -6332,6 +6372,10 @@ begin
     if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or v_row."owner_id" = auth.uid() or coalesce(better_supabase.can('tenant', v_row."org_id", 'reports.manage'), false)) then
       raise exception 'you cannot change this report' using errcode = '42501', hint = 'REPORT_FORBIDDEN';
     end if;
+    -- expected_version is the updatedAt the caller read.
+    if save_report.expected_version is not null and v_row."updated_at" is distinct from save_report.expected_version then
+      raise exception 'the report changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
+    end if;
     update "better_supabase"."reports" set "name" = save_report.name, "description" = save_report.description,
       "entity" = save_report.definition ->> 'entity', "definition" = save_report.definition,
       "visibility" = save_report.visibility, "updated_at" = now()
@@ -6350,8 +6394,8 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'name', v_row."name", 'description', v_row."description", 'entity', v_row."entity", 'definition', v_row."definition", 'visibility', v_row."visibility", 'ownerId', v_row."owner_id", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."save_report"(uuid, text, jsonb, text, text, uuid) from public, anon;
-grant execute on function "better_supabase"."save_report"(uuid, text, jsonb, text, text, uuid) to authenticated, service_role;
+revoke execute on function "better_supabase"."save_report"(uuid, text, jsonb, text, text, uuid, timestamptz) from public, anon;
+grant execute on function "better_supabase"."save_report"(uuid, text, jsonb, text, text, uuid, timestamptz) to authenticated, service_role;
 
 create or replace function "better_supabase"."delete_report"(report_id uuid)
 returns boolean
@@ -6433,7 +6477,7 @@ grant execute on function "better_supabase"."run_saved_report"(uuid, jsonb) to a
 
 -- Saves a dashboard and replaces its panels. panels is a list of { kind,
 -- title, reportId or definition, options, width }.
-create or replace function "better_supabase"."save_report_dashboard"(tenant uuid, name text, panels jsonb default '[]', visibility text default 'private', description text default null, dashboard_id uuid default null)
+create or replace function "better_supabase"."save_report_dashboard"(tenant uuid, name text, panels jsonb default '[]', visibility text default 'private', description text default null, dashboard_id uuid default null, expected_version timestamptz default null)
 returns jsonb
 language plpgsql
 security definer
@@ -6495,6 +6539,10 @@ begin
     if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or v_row."owner_id" = auth.uid() or coalesce(better_supabase.can('tenant', v_row."org_id", 'reports.manage'), false)) then
       raise exception 'you cannot change this dashboard' using errcode = '42501', hint = 'REPORT_FORBIDDEN';
     end if;
+    -- expected_version is the updatedAt the caller read.
+    if save_report_dashboard.expected_version is not null and v_row."updated_at" is distinct from save_report_dashboard.expected_version then
+      raise exception 'the dashboard changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
+    end if;
     update "better_supabase"."report_dashboards" set "name" = save_report_dashboard.name, "description" = save_report_dashboard.description,
       "visibility" = save_report_dashboard.visibility, "updated_at" = now()
     where "id" = v_id;
@@ -6521,8 +6569,8 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'name', v_row."name", 'description', v_row."description", 'visibility', v_row."visibility", 'ownerId', v_row."owner_id", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'panels', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'position', y."position", 'kind', y."kind", 'title', y."title", 'reportId', y."report_id", 'definition', y."definition", 'options', y."options", 'width', y."width") order by y."position") from "better_supabase"."report_panels" y where y."dashboard_id" = v_row."id"), '[]'::jsonb));
 end;
 $$;
-revoke execute on function "better_supabase"."save_report_dashboard"(uuid, text, jsonb, text, text, uuid) from public, anon;
-grant execute on function "better_supabase"."save_report_dashboard"(uuid, text, jsonb, text, text, uuid) to authenticated, service_role;
+revoke execute on function "better_supabase"."save_report_dashboard"(uuid, text, jsonb, text, text, uuid, timestamptz) from public, anon;
+grant execute on function "better_supabase"."save_report_dashboard"(uuid, text, jsonb, text, text, uuid, timestamptz) to authenticated, service_role;
 
 create or replace function "better_supabase"."delete_report_dashboard"(dashboard_id uuid)
 returns boolean

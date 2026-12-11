@@ -2297,12 +2297,14 @@
               "donations",
               "drive",
               "drive-files",
+              "duplicates",
               "e-prescribing",
               "employees",
               "enrichment",
               "enrollments",
               "entitlements",
               "expenses",
+              "field-access",
               "field-encryption",
               "field-history",
               "financing",
@@ -2384,11 +2386,13 @@
               "relations",
               "reminders",
               "rentals",
+              "reports",
               "reserved-slugs",
               "reviews",
               "rfqs",
               "risks",
               "rls-guard",
+              "row-scopes",
               "saved-views",
               "scores",
               "search",
@@ -2412,6 +2416,7 @@
               "streams",
               "subjects",
               "subscriptions",
+              "sync",
               "tags",
               "tasks",
               "tax",
@@ -2511,12 +2516,14 @@
                   "donations",
                   "drive",
                   "drive-files",
+                  "duplicates",
                   "e-prescribing",
                   "employees",
                   "enrichment",
                   "enrollments",
                   "entitlements",
                   "expenses",
+                  "field-access",
                   "field-encryption",
                   "field-history",
                   "financing",
@@ -2598,11 +2605,13 @@
                   "relations",
                   "reminders",
                   "rentals",
+                  "reports",
                   "reserved-slugs",
                   "reviews",
                   "rfqs",
                   "risks",
                   "rls-guard",
+                  "row-scopes",
                   "saved-views",
                   "scores",
                   "search",
@@ -2626,6 +2635,7 @@
                   "streams",
                   "subjects",
                   "subscriptions",
+                  "sync",
                   "tags",
                   "tasks",
                   "tax",
@@ -2844,6 +2854,9 @@
             "drive-files": {
               "$ref": "#/$defs/blocks/drive-files"
             },
+            "duplicates": {
+              "$ref": "#/$defs/blocks/duplicates"
+            },
             "e-prescribing": {
               "$ref": "#/$defs/blocks/e-prescribing"
             },
@@ -2861,6 +2874,9 @@
             },
             "expenses": {
               "$ref": "#/$defs/blocks/expenses"
+            },
+            "field-access": {
+              "$ref": "#/$defs/blocks/field-access"
             },
             "field-encryption": {
               "$ref": "#/$defs/blocks/field-encryption"
@@ -3105,6 +3121,9 @@
             "rentals": {
               "$ref": "#/$defs/blocks/rentals"
             },
+            "reports": {
+              "$ref": "#/$defs/blocks/reports"
+            },
             "reserved-slugs": {
               "$ref": "#/$defs/blocks/reserved-slugs"
             },
@@ -3119,6 +3138,9 @@
             },
             "rls-guard": {
               "$ref": "#/$defs/blocks/rls-guard"
+            },
+            "row-scopes": {
+              "$ref": "#/$defs/blocks/row-scopes"
             },
             "saved-views": {
               "$ref": "#/$defs/blocks/saved-views"
@@ -3188,6 +3210,9 @@
             },
             "subscriptions": {
               "$ref": "#/$defs/blocks/subscriptions"
+            },
+            "sync": {
+              "$ref": "#/$defs/blocks/sync"
             },
             "tags": {
               "$ref": "#/$defs/blocks/tags"
@@ -6694,6 +6719,17 @@
           }
         }
       },
+      "duplicates": {
+        "$ref": "#/$defs/moduleConfig",
+        "type": "object",
+        "properties": {
+          "options": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {}
+          }
+        }
+      },
       "e-prescribing": {
         "$ref": "#/$defs/moduleConfig",
         "type": "object",
@@ -6832,6 +6868,17 @@
                 "type": "string"
               }
             }
+          }
+        }
+      },
+      "field-access": {
+        "$ref": "#/$defs/moduleConfig",
+        "type": "object",
+        "properties": {
+          "options": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {}
           }
         }
       },
@@ -8751,6 +8798,23 @@
           }
         }
       },
+      "reports": {
+        "$ref": "#/$defs/moduleConfig",
+        "type": "object",
+        "properties": {
+          "options": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "entities": {},
+              "maxRows": {
+                "type": "number",
+                "default": 5000
+              }
+            }
+          }
+        }
+      },
       "reserved-slugs": {
         "$ref": "#/$defs/moduleConfig",
         "type": "object",
@@ -8837,6 +8901,17 @@
         }
       },
       "rls-guard": {
+        "$ref": "#/$defs/moduleConfig",
+        "type": "object",
+        "properties": {
+          "options": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {}
+          }
+        }
+      },
+      "row-scopes": {
         "$ref": "#/$defs/moduleConfig",
         "type": "object",
         "properties": {
@@ -9254,6 +9329,34 @@
               "issue": {
                 "type": "boolean",
                 "default": true
+              }
+            }
+          }
+        }
+      },
+      "sync": {
+        "$ref": "#/$defs/moduleConfig",
+        "type": "object",
+        "properties": {
+          "options": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "maxAttempts": {
+                "type": "number",
+                "default": 8
+              },
+              "retryBaseSeconds": {
+                "type": "number",
+                "default": 30
+              },
+              "retryMaxSeconds": {
+                "type": "number",
+                "default": 3600
+              },
+              "leaseSeconds": {
+                "type": "number",
+                "default": 300
               }
             }
           }

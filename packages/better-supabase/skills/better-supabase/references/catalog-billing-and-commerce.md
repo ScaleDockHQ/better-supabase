@@ -234,10 +234,10 @@ Double-entry books: a chart of accounts with account roles, journals, fiscal yea
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `tax`
 - Works with: `outbox`, `audit`, `data-lifecycle`, `banking`, `periods`, `imports`, `accounting`
-- Entities: `accounting_account`, `accounting_journal`, `accounting_period`, `accounting_entry`, `accounting_dimension`, `accounting_budget`
-- Tables: `accounting_accounts`, `accounting_journals`, `accounting_periods`, `accounting_entries`, `accounting_dimensions`, `accounting_budgets`
-- Permission keys: `accounting.read`, `accounting.write`, `accounting.post`, `accounting.close`, `accounting.manage`
-- Events (`AccountingEvents`): `accounting_account.archived`, `accounting_account.restored`, `accounting_budget.created`, `accounting_budget.updated`, `accounting_entry.posted`, `accounting_entry.reversed`, `accounting_period.closed`, `accounting_period.locked`, `accounting_period.reopened`, `accounting_period.unlocked`, `fiscal_year.closed`
+- Entities: `accounting_account`, `accounting_journal`, `accounting_period`, `accounting_entry`, `accounting_dimension`, `accounting_budget`, `accounting_entity`, `accounting_interentity`
+- Tables: `accounting_accounts`, `accounting_journals`, `accounting_periods`, `accounting_entries`, `accounting_dimensions`, `accounting_budgets`, `accounting_entities`, `accounting_interentity_links`
+- Permission keys: `accounting.read`, `accounting.write`, `accounting.post`, `accounting.close`, `accounting.manage`, `accounting.consolidate`
+- Events (`AccountingEvents`): `accounting_account.archived`, `accounting_account.restored`, `accounting_budget.created`, `accounting_budget.updated`, `accounting_entry.posted`, `accounting_entry.reversed`, `accounting_interentity.posted`, `accounting_period.closed`, `accounting_period.locked`, `accounting_period.reopened`, `accounting_period.unlocked`, `fiscal_year.closed`
 
 ## manufacturing
 
@@ -433,3 +433,93 @@ Loans, hire purchase, and finance and operating leases of assets to parties: mon
 - Tables: `financing_agreements`
 - Permission keys: `financing.read`, `financing.manage`
 - Events (`FinancingEvents`): `financing_agreement.activated`, `financing_agreement.charged`, `financing_agreement.completed`, `financing_agreement.created`, `financing_agreement.ended`, `financing_agreement.paid`, `financing_agreement.settled`
+
+## subscriptions
+
+Subscriptions for a tenant's own customers: plans billed every N weeks, months or years, one invoice per period through the invoices block, saved methods and mandates charged through the payments provider with retries, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception with dunning hooks, and MRR and retention.
+
+- Title: Subscriptions
+- Docs: https://bettersupabase.com/docs/blocks/subscriptions
+- Client: `subscriptionsBlock` from `better-supabase/blocks/subscriptions`
+- Modes: `managed`, `custom`
+- Requires: `memberships`, `permissions`, `subjects`, `state-machine`, `invoices`
+- Works with: `outbox`, `audit`, `state-machine`
+- Entities: `subscription`, `subscription_plan`
+- Tables: `subscriptions`, `subscription_plans`
+- Permission keys: `subscriptions.read`, `subscriptions.manage`, `subscriptions.collect`
+- Events (`SubscriptionsEvents`): `subscription.activated`, `subscription.changed`, `subscription.charge_failed`, `subscription.charged`, `subscription.closed`, `subscription.created`, `subscription.end_scheduled`, `subscription.exception_cleared`, `subscription.invoiced`, `subscription.paused`, `subscription.renewed`, `subscription.resumed`, `subscription.upsold`, `subscription_plan.created`, `subscription_plan.updated`
+
+## stored-value
+
+Stored value for a tenant's own customers: store credit, prepaid packs of units such as lessons or hours, and gift cards redeemed by code, as lots with an expiry that are spent earliest expiry first, with balances, refunds, restores, an expiry job, ledger postings for every movement and a deferred revenue liability that releases to revenue as paid value is used or expires.
+
+- Title: Stored value
+- Docs: https://bettersupabase.com/docs/blocks/stored-value
+- Client: `storedValueBlock` from `better-supabase/blocks/stored-value`
+- Modes: `managed`, `custom`
+- Requires: `memberships`, `permissions`, `subjects`, `ledger`
+- Works with: `outbox`, `audit`, `accounting`
+- Entities: `value_wallet`, `value_lot`, `value_movement`
+- Tables: `value_wallets`, `value_lots`, `value_movements`
+- Permission keys: `stored_value.read`, `stored_value.manage`, `stored_value.redeem`
+- Events (`StoredValueEvents`): `value_movement.consumed`, `value_movement.expired`, `value_movement.issued`, `value_movement.refunded`, `value_movement.restored`, `value_wallet.closed`, `value_wallet.opened`
+
+## document-lifecycle
+
+Submit, cancel and amend for any record type: a submitted record is read-only for every role, a cancelled record is final, and an amended copy is a new draft linked to the original and named with -1, -2 after it. Invoices, quotes, timesheets and payroll runs have presets; app tables name their own frozen columns. Cancel fails while a live document was copied from the record.
+
+- Title: Document lifecycle
+- Docs: https://bettersupabase.com/docs/blocks/document-lifecycle
+- Client: `documentLifecycleBlock` from `better-supabase/blocks/document-lifecycle`
+- Modes: `managed`, `custom`
+- Requires: `memberships`, `permissions`
+- Works with: `outbox`, `audit`, `document-links`, `invoices`, `quotes`, `time-entries`, `payroll-export`
+- Entities: `lifecycle_document`
+- Tables: `lifecycle_documents`
+- Permission keys: `document_lifecycle.read`, `document_lifecycle.submit`, `document_lifecycle.cancel`, `document_lifecycle.amend`
+- Events (`DocumentLifecycleEvents`): `lifecycle_document.amended`, `lifecycle_document.cancelled`, `lifecycle_document.submitted`
+
+## document-links
+
+Links between documents with the open quantity of every source line: copy a quote to an order, an order to a delivery or an invoice in parts, refuse a copy that takes more than a line has left, hand the quantity back when the copy is cancelled, refuse to cancel a document while a live copy of it exists, and close a document without a ledger or stock effect instead of cancelling it. A document pending approval can't be copied, closed or cancelled.
+
+- Title: Document links
+- Docs: https://bettersupabase.com/docs/blocks/document-links
+- Client: `documentLinksBlock` from `better-supabase/blocks/document-links`
+- Modes: `managed`, `custom`
+- Requires: `memberships`, `permissions`
+- Works with: `outbox`, `audit`, `approvals`, `orders`, `invoices`, `quotes`, `document-lifecycle`
+- Entities: `document_link`, `document_closure`
+- Tables: `document_links`, `document_closures`
+- Permission keys: `document_links.read`, `document_links.link`, `document_links.close`
+- Events (`DocumentLinksEvents`): `document_closure.closed`, `document_closure.reopened`, `document_link.created`, `document_link.released`
+
+## print-formats
+
+A letterhead per legal entity, a print format per document type, entity and locale with paper, margins and CSS, and a PDF print engine behind a renderer port (a headless browser, React PDF or a PDF service). Every PDF is recorded with the format and letterhead as they were and the SHA-256 of its HTML and file, so editing a letterhead never changes a document that was already issued.
+
+- Title: Print formats
+- Docs: https://bettersupabase.com/docs/blocks/print-formats
+- Client: `printFormatsBlock` from `better-supabase/blocks/print-formats`
+- Modes: `managed`, `custom`
+- Requires: `memberships`, `permissions`, `legal-entities`
+- Works with: `outbox`, `audit`, `document-templates`
+- Entities: `letterhead`, `print_format`, `printed_document`
+- Tables: `letterheads`, `print_formats`, `printed_documents`
+- Permission keys: `print_formats.read`, `print_formats.manage`, `print_formats.print`
+- Events (`PrintFormatsEvents`): `letterhead.saved`, `print_format.saved`, `printed_document.created`
+
+## project-budgets
+
+Hours and money budgets per project with lines per work item or person, actuals from time entries at the rate card's cost and from invoiced time, warn and stop thresholds, a profitability view with margin, unbilled work ageing and a billing preview.
+
+- Title: Project budgets
+- Docs: https://bettersupabase.com/docs/blocks/project-budgets
+- Client: `projectBudgetsBlock` from `better-supabase/blocks/project-budgets`
+- Modes: `managed`, `custom`
+- Requires: `memberships`, `permissions`, `tasks`, `time-entries`, `billable-time`
+- Works with: `outbox`, `audit`
+- Entities: `project_budget`
+- Tables: `project_budgets`
+- Permission keys: `project_budgets.read`, `project_budgets.manage`
+- Events (`ProjectBudgetsEvents`): `project_budget.created`, `project_budget.deleted`, `project_budget.updated`

@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_191_public_holidays.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_202_public_holidays.sql
 -- better-supabase module: public-holidays
 -- @bsb-block public-holidays@1 managed
 -- @bsb-hash sha256:a54a121bedb64978183ab538ab8a7aa9feb9ab6ee305266fffff210f27f442ba
@@ -330,7 +330,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."public_holidays" as 
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_191_public_holidays.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_202_public_holidays.sql
 -- better-supabase module: public-holidays
 -- @bsb-block-data public-holidays
 -- @bsb-hash sha256:39d83cc8c62f777c923302332df57e91a123352c659ae810eec5db13a5a0b04b
@@ -344,7 +344,7 @@ values ('public-holidays', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_191_public_holidays.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_202_public_holidays.sql
 -- better-supabase module: public-holidays
 -- @bsb-block public-holidays@1 managed
 -- @bsb-hash sha256:2020e3ca7b26bf2b5aef5ce2d7beb7ca06728c9965d243a3cb9c67fe4e36c129
@@ -699,7 +699,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."public_holidays" as 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.holiday_calendars deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"holiday_calendar","event_prefix":"holiday_calendar"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_191_public_holidays.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_202_public_holidays.sql
 -- better-supabase module: public-holidays
 -- @bsb-block-data public-holidays
 -- @bsb-hash sha256:39d83cc8c62f777c923302332df57e91a123352c659ae810eec5db13a5a0b04b
@@ -713,7 +713,7 @@ values ('public-holidays', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_191_public_holidays.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_202_public_holidays.sql
 -- better-supabase module: public-holidays
 -- @bsb-block public-holidays@1 managed
 -- @bsb-hash sha256:4c3d610a4c407ac2f3b1ec3159b0f562bfc00bc5da2cbb8c842c0d182bba37a9
@@ -1050,7 +1050,7 @@ create policy bsb_tenant_scope_delete on "app_private"."public_holidays" as rest
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_191_public_holidays.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_202_public_holidays.sql
 -- better-supabase module: public-holidays
 -- @bsb-block-data public-holidays
 -- @bsb-hash sha256:39d83cc8c62f777c923302332df57e91a123352c659ae810eec5db13a5a0b04b
@@ -1064,7 +1064,7 @@ values ('public-holidays', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_191_public_holidays.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_202_public_holidays.sql
 -- better-supabase module: public-holidays
 -- @bsb-block public-holidays@1 managed
 -- @bsb-hash sha256:4f9e146ebe7eb7ac7d0aa7d513b7c2cdca8fc012d5333884a225a9d7fda2ed86
@@ -1466,7 +1466,7 @@ as $$ select "better_supabase"."list_public_holidays"($1, $2, $3, $4, $5) $$;
 revoke execute on function "api"."list_public_holidays"(uuid, date, date, text, text) from public, anon;
 grant execute on function "api"."list_public_holidays"(uuid, date, date, text, text) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_191_public_holidays.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_202_public_holidays.sql
 -- better-supabase module: public-holidays
 -- @bsb-block-data public-holidays
 -- @bsb-hash sha256:39d83cc8c62f777c923302332df57e91a123352c659ae810eec5db13a5a0b04b
@@ -1480,7 +1480,7 @@ values ('public-holidays', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_191_public_holidays.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_202_public_holidays.sql
 -- better-supabase module: public-holidays
 -- @bsb-block public-holidays@1 managed
 -- @bsb-hash sha256:dd95954a4703cd1ad3f3d2fe516c60841a0275696e7b7e437eaff8944c5cc2b8
@@ -1807,7 +1807,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."public_holidays" as 
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_191_public_holidays.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_202_public_holidays.sql
 -- better-supabase module: public-holidays
 -- @bsb-block-data public-holidays
 -- @bsb-hash sha256:39d83cc8c62f777c923302332df57e91a123352c659ae810eec5db13a5a0b04b
@@ -1821,7 +1821,7 @@ values ('public-holidays', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_191_public_holidays.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_202_public_holidays.sql
 -- better-supabase module: public-holidays
 -- @bsb-block public-holidays@1 managed
 -- @bsb-hash sha256:1d9a1949d146b7d1e632a5f6517b747bd086e70f33adab42ea34f747f8f6b784
@@ -2153,7 +2153,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."public_holidays" as 
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_191_public_holidays.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_202_public_holidays.sql
 -- better-supabase module: public-holidays
 -- @bsb-block-data public-holidays
 -- @bsb-hash sha256:39d83cc8c62f777c923302332df57e91a123352c659ae810eec5db13a5a0b04b

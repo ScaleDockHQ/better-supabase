@@ -6465,7 +6465,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:97ed83c64b4b56db78cd2c96be1bd8898d6cefedb548ad6410cd2e0e34f7921b
+-- @bsb-hash sha256:27a0949b05e440aa3a4e1b5093036fbf5fa0fdd8f45a0b9a66a5aa37b1fbe4af
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9565,7 +9565,7 @@ declare
   v_descriptions text[] := '{}';
 begin
   if accounting_post_source.source_type is null or accounting_post_source.source_id is null
-    or accounting_post_source.source_type not in ('stock_movement', 'invoice', 'invoice_payment', 'invoice_charge', 'invoice_discount', 'invoice_write_off', 'invoice_party_payment', 'invoice_credit_application', 'invoice_payment_reversal', 'asset_depreciation', 'asset_disposal', 'lease_rent', 'lease_payment', 'expense_report', 'expense_reimbursement', 'gift', 'production_order', 'bank_transaction', 'till_count', 'till_deposit') then
+    or accounting_post_source.source_type not in ('stock_movement', 'invoice', 'invoice_payment', 'invoice_charge', 'invoice_discount', 'invoice_write_off', 'invoice_party_payment', 'invoice_credit_application', 'invoice_payment_reversal', 'asset_depreciation', 'asset_disposal', 'lease_rent', 'lease_payment', 'expense_report', 'expense_reimbursement', 'gift', 'production_order', 'bank_transaction', 'till_count', 'till_deposit', 'stored_value_issue', 'stored_value_release', 'stored_value_refund') then
     raise exception 'no installed block books this source type' using errcode = '22023', hint = 'ACCOUNTING_SOURCE_INVALID';
   end if;
   v_doc := case accounting_post_source.source_type
@@ -9589,6 +9589,9 @@ begin
     when 'bank_transaction' then "better_supabase"."accounting_bank_transaction_lines"(accounting_post_source.source_id)
     when 'till_count' then "better_supabase"."accounting_till_count_lines"(accounting_post_source.source_id)
     when 'till_deposit' then "better_supabase"."accounting_till_deposit_lines"(accounting_post_source.source_id)
+    when 'stored_value_issue' then "better_supabase"."accounting_stored_value_issue_lines"(accounting_post_source.source_id)
+    when 'stored_value_release' then "better_supabase"."accounting_stored_value_release_lines"(accounting_post_source.source_id)
+    when 'stored_value_refund' then "better_supabase"."accounting_stored_value_refund_lines"(accounting_post_source.source_id)
   end;
   v_kind := case accounting_post_source.source_type
     when 'stock_movement' then 'general'
@@ -9611,6 +9614,9 @@ begin
     when 'bank_transaction' then 'bank'
     when 'till_count' then 'cash'
     when 'till_deposit' then 'bank'
+    when 'stored_value_issue' then 'bank'
+    when 'stored_value_release' then 'general'
+    when 'stored_value_refund' then 'bank'
   end;
   if v_doc is null or jsonb_typeof(v_doc -> 'lines') is distinct from 'array' then
     return null;

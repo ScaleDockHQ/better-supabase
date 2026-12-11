@@ -1,7 +1,7 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_192_document_links.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_194_document_links.sql
 -- better-supabase module: document-links
 -- @bsb-block document-links@1 managed
--- @bsb-hash sha256:8916599ebf8b3a3a30a81bbdb344cfd7f6b12648a892c4192e8dfc86689ec8c6
+-- @bsb-hash sha256:14d1ca15f34f924ba8d61610b58fb4297d95bd91a63ac748f9b53dd75ef7d8eb
 -- Links between documents with the open quantity of every source line: copy a quote to an order, an order to a delivery or an invoice in parts, refuse a copy that takes more than a line has left, hand the quantity back when the copy is cancelled, refuse to cancel a document while a live copy of it exists, and close a document without a ledger or stock effect instead of cancelling it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -313,6 +313,9 @@ as $$
 declare
   v_header uuid;
 begin
+  if not false then
+    raise exception 'this document type has no settings in blocks.document-links.on' using errcode = '22023', hint = 'DOCUMENT_LINKS_TYPE_UNKNOWN';
+  end if;
   v_header := "better_supabase"."link_header_tenant"(get_document_lines.doc_type, get_document_lines.doc_id);
   if v_header is distinct from get_document_lines.tenant or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', get_document_lines.tenant, 'document_links.read'), false)) then
     raise exception 'no such document you can read' using errcode = 'P0002', hint = 'DOCUMENT_LINKS_NOT_FOUND';
@@ -793,7 +796,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."document_closures" a
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_192_document_links.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_194_document_links.sql
 -- better-supabase module: document-links
 -- @bsb-block-data document-links
 -- @bsb-hash sha256:df43b3a3da9bdb8ffff156457d42fa0c37ed037520b21068a2d03b6f2d17b879
@@ -807,10 +810,10 @@ values ('document-links', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_192_document_links.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_194_document_links.sql
 -- better-supabase module: document-links
 -- @bsb-block document-links@1 managed
--- @bsb-hash sha256:02ba75f3723e958badf31f032a985d4de6be6360a47306e1aa0e36b9c6c2fe4b
+-- @bsb-hash sha256:b92c0ab9a63e8f316e4e60232f210248cf5e05501572402a517fb2e2ef8f991b
 -- Links between documents with the open quantity of every source line: copy a quote to an order, an order to a delivery or an invoice in parts, refuse a copy that takes more than a line has left, hand the quantity back when the copy is cancelled, refuse to cancel a document while a live copy of it exists, and close a document without a ledger or stock effect instead of cancelling it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1141,6 +1144,9 @@ as $$
 declare
   v_header uuid;
 begin
+  if not false then
+    raise exception 'this document type has no settings in blocks.document-links.on' using errcode = '22023', hint = 'DOCUMENT_LINKS_TYPE_UNKNOWN';
+  end if;
   v_header := "better_supabase"."link_header_tenant"(get_document_lines.doc_type, get_document_lines.doc_id);
   if v_header is distinct from get_document_lines.tenant or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', get_document_lines.tenant, 'document_links.read'), false)) then
     raise exception 'no such document you can read' using errcode = 'P0002', hint = 'DOCUMENT_LINKS_NOT_FOUND';
@@ -1665,7 +1671,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."document_closures" a
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.document_links deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"document_link","event_prefix":"document_link"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.document_closures deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"document_closure","event_prefix":"document_closure"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_192_document_links.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_194_document_links.sql
 -- better-supabase module: document-links
 -- @bsb-block-data document-links
 -- @bsb-hash sha256:df43b3a3da9bdb8ffff156457d42fa0c37ed037520b21068a2d03b6f2d17b879
@@ -1679,10 +1685,10 @@ values ('document-links', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_192_document_links.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_194_document_links.sql
 -- better-supabase module: document-links
 -- @bsb-block document-links@1 managed
--- @bsb-hash sha256:4d1f9273588fe0be4ecd1213fb730f891f734ce5187f3e044f6e9e9a0f725f1f
+-- @bsb-hash sha256:4b27c6cf2e02eedc78fc3ce9988fe69010b311a0ed02af51780b1ac930aa731c
 -- Links between documents with the open quantity of every source line: copy a quote to an order, an order to a delivery or an invoice in parts, refuse a copy that takes more than a line has left, hand the quantity back when the copy is cancelled, refuse to cancel a document while a live copy of it exists, and close a document without a ledger or stock effect instead of cancelling it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1999,6 +2005,9 @@ as $$
 declare
   v_header uuid;
 begin
+  if not false then
+    raise exception 'this document type has no settings in blocks.document-links.on' using errcode = '22023', hint = 'DOCUMENT_LINKS_TYPE_UNKNOWN';
+  end if;
   v_header := "app_private"."link_header_tenant"(get_document_lines.doc_type, get_document_lines.doc_id);
   if v_header is distinct from get_document_lines.tenant or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', get_document_lines.tenant, 'document_links.read'), false)) then
     raise exception 'no such document you can read' using errcode = 'P0002', hint = 'DOCUMENT_LINKS_NOT_FOUND';
@@ -2479,7 +2488,7 @@ create policy bsb_tenant_scope_delete on "app_private"."document_closures" as re
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_192_document_links.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_194_document_links.sql
 -- better-supabase module: document-links
 -- @bsb-block-data document-links
 -- @bsb-hash sha256:df43b3a3da9bdb8ffff156457d42fa0c37ed037520b21068a2d03b6f2d17b879
@@ -2493,10 +2502,10 @@ values ('document-links', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_192_document_links.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_194_document_links.sql
 -- better-supabase module: document-links
 -- @bsb-block document-links@1 managed
--- @bsb-hash sha256:37d2bd5fa2cb404647454ddd7acd3f97d55f061043e4aad530a4e54a6e3dde8f
+-- @bsb-hash sha256:827ddb38dc914c2affab0ace5098019fbd3025ed03e4812448c295870b1f6c24
 -- Links between documents with the open quantity of every source line: copy a quote to an order, an order to a delivery or an invoice in parts, refuse a copy that takes more than a line has left, hand the quantity back when the copy is cancelled, refuse to cancel a document while a live copy of it exists, and close a document without a ledger or stock effect instead of cancelling it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2808,6 +2817,9 @@ as $$
 declare
   v_header uuid;
 begin
+  if not false then
+    raise exception 'this document type has no settings in blocks.document-links.on' using errcode = '22023', hint = 'DOCUMENT_LINKS_TYPE_UNKNOWN';
+  end if;
   v_header := "better_supabase"."link_header_tenant"(get_document_lines.doc_type, get_document_lines.doc_id);
   if v_header is distinct from get_document_lines.tenant or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', get_document_lines.tenant, 'document_links.read'), false)) then
     raise exception 'no such document you can read' using errcode = 'P0002', hint = 'DOCUMENT_LINKS_NOT_FOUND';
@@ -3376,7 +3388,7 @@ as $$ select "better_supabase"."list_document_links"($1, $2) $$;
 revoke execute on function "api"."list_document_links"(uuid, jsonb) from public, anon;
 grant execute on function "api"."list_document_links"(uuid, jsonb) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_192_document_links.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_194_document_links.sql
 -- better-supabase module: document-links
 -- @bsb-block-data document-links
 -- @bsb-hash sha256:df43b3a3da9bdb8ffff156457d42fa0c37ed037520b21068a2d03b6f2d17b879
@@ -3390,10 +3402,10 @@ values ('document-links', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_192_document_links.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_194_document_links.sql
 -- better-supabase module: document-links
 -- @bsb-block document-links@1 managed
--- @bsb-hash sha256:ec9f52fb294c0ef5ee142dccbfa99c932e6c1436bd0be6ed79c892581df35228
+-- @bsb-hash sha256:7d42e16f6136b982f3ffc2017485933e719876669ab276b4f61f573a3d8be994
 -- Links between documents with the open quantity of every source line: copy a quote to an order, an order to a delivery or an invoice in parts, refuse a copy that takes more than a line has left, hand the quantity back when the copy is cancelled, refuse to cancel a document while a live copy of it exists, and close a document without a ledger or stock effect instead of cancelling it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3705,6 +3717,9 @@ as $$
 declare
   v_header uuid;
 begin
+  if not false then
+    raise exception 'this document type has no settings in blocks.document-links.on' using errcode = '22023', hint = 'DOCUMENT_LINKS_TYPE_UNKNOWN';
+  end if;
   v_header := "better_supabase"."link_header_tenant"(get_document_lines.doc_type, get_document_lines.doc_id);
   if v_header is distinct from get_document_lines.tenant or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', get_document_lines.tenant, 'document_links.read'), false)) then
     raise exception 'no such document you can read' using errcode = 'P0002', hint = 'DOCUMENT_LINKS_NOT_FOUND';
@@ -4185,7 +4200,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."document_closures" a
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_192_document_links.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_194_document_links.sql
 -- better-supabase module: document-links
 -- @bsb-block-data document-links
 -- @bsb-hash sha256:df43b3a3da9bdb8ffff156457d42fa0c37ed037520b21068a2d03b6f2d17b879
