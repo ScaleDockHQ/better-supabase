@@ -417,3 +417,207 @@ describe("saved views client publishing", () => {
     ]);
   });
 });
+
+describe("createPublishedFeed edges", () => {
+  const seen: PublishedRunInput[] = [];
+
+  const runner: PublishedRunner = (input) => {
+    seen.push(input);
+
+    return Promise.resolve(
+      ok(
+        input.after === undefined
+          ? { items: rows, hasMore: true, nextCursor: ["c1"] }
+          : { items: rows.slice(2), hasMore: false, nextCursor: null },
+      ),
+    );
+  };
+
+  const views = createPublishedViews({
+    views: fakeViews().views,
+    runners: { invoices: runner },
+  });
+
+  const handler = createPublishedFeed({
+    secret: SECRET,
+    basePath: "/bi/",
+    viewsFor: (claims) =>
+      claims.organizationId === "broken"
+        ? createPublishedViews({
+            views: {
+              ...fakeViews().views,
+              published: () =>
+                AsyncResult.err<(typeof view)[]>({
+                  kind: "unexpected",
+                  message: "down",
+                  status: 500,
+                }),
+            },
+            runners: { invoices: runner },
+          })
+        : views,
+  });
+
+  const far = Math.floor(Date.now() / 1000) + 3600;
+
+  const token = (
+    claims: { organizationId?: string; toolNames?: string[] } = {},
+  ) =>
+    signFeedToken({
+      secret: SECRET,
+      claims: { organizationId: "o1", ...claims, expiresAt: far },
+    });
+
+  const get = (
+    path: string,
+    bearer: string,
+    init: { method?: string; accept?: string } = {},
+  ): Promise<Response> =>
+    handler(
+      new Request(`https://app.test${path}`, {
+        method: init.method ?? "GET",
+        headers: {
+          authorization: `Bearer ${bearer}`,
+          ...(init.accept === undefined ? {} : { accept: init.accept }),
+        },
+      }),
+    );
+
+  const base64Url = (bytes: Uint8Array) =>
+    btoa(String.fromCodePoint(...bytes))
+      .replaceAll("+", "-")
+      .replaceAll("/", "_")
+      .replace(/[=]+$/u, "");
+
+  async function signRaw(payloadText: string): Promise<string> {
+    const payload = base64Url(new TextEncoder().encode(payloadText));
+
+    const key = await crypto.subtle.importKey(
+      "raw",
+      new TextEncoder().encode(SECRET),
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["sign"],
+    );
+
+    const signature = await crypto.subtle.sign(
+      "HMAC",
+      key,
+      new TextEncoder().encode(payload),
+    );
+
+    return `${payload}.${base64Url(new Uint8Array(signature))}`;
+  }
+
+  it("rejects malformed tokens and a short secret", async () => {
+    const good = await token();
+
+    const tokens = [
+      `${good}.extra`,
+      `${good.split(".")[0] ?? ""}.%%%`,
+      await signRaw("not json"),
+      await signRaw(JSON.stringify({ v: 2, org: "o1", exp: far })),
+      await signRaw(JSON.stringify({ v: 1, org: "o1", exp: far, tools: [1] })),
+      await signRaw(
+        JSON.stringify({ v: 1, org: "o1", exp: far, tools: "all" }),
+      ),
+    ];
+
+    for (const each of tokens) {
+      expect((await verifyFeedToken({ secret: SECRET, token: each })).ok).toBe(
+        false,
+      );
+    }
+
+    expect((await verifyFeedToken({ secret: "short", token: good })).ok).toBe(
+      false,
+    );
+    expect(
+      await verifyFeedToken({ secret: SECRET, token: good }),
+    ).toMatchObject({
+      ok: true,
+      data: { organizationId: "o1", expiresAt: far },
+    });
+    expect((await get("/bi/open_invoices", "nope.nope")).status).toBe(401);
+  });
+
+  it("refuses other methods and paths outside the feed", async () => {
+    const bearer = await token();
+
+    expect(
+      (await get("/bi/open_invoices", bearer, { method: "POST" })).status,
+    ).toBe(405);
+    expect((await get("/elsewhere", bearer)).status).toBe(404);
+    expect((await get("/bi/open_invoices/rows", bearer)).status).toBe(404);
+    expect((await get("/bi/unknown_tool", bearer)).status).toBe(404);
+  });
+
+  it("filters the index to the token's tools and passes a listing failure on", async () => {
+    const scoped: unknown = await (
+      await get("/bi", await token({ toolNames: ["other"] }))
+    ).json();
+
+    const all: unknown = await (await get("/bi", await token())).json();
+    const broken = await get("/bi", await token({ organizationId: "broken" }));
+
+    expect(scoped).toMatchObject({ value: [] });
+    expect(all).toMatchObject({
+      "@odata.context": "https://app.test/bi/$metadata",
+      value: [{ name: "open_invoices", kind: "EntitySet", version: 2 }],
+    });
+    expect(broken.status).toBe(500);
+  });
+
+  it("serves JSON, CSV by Accept, and follows the skiptoken with $top or limit", async () => {
+    const bearer = await token({ toolNames: ["open_invoices"] });
+    seen.length = 0;
+
+    const first = await get("/bi/open_invoices?format=json&$top=2", bearer);
+
+    const body = (await first.json()) as {
+      nextCursor: string[];
+      hasMore: boolean;
+    };
+
+    const link = first.headers.get("link") ?? "";
+    const next = /<(.+)>/u.exec(link)?.[1] ?? "";
+
+    expect(body).toMatchObject({ toolName: "open_invoices", hasMore: true });
+    expect(first.headers.get("x-feed-version")).toBe("2");
+    expect(next).toContain("format=json");
+    expect(next).toContain("%24top=2");
+
+    const second = await get(
+      new URL(next).pathname + new URL(next).search,
+      bearer,
+    );
+
+    expect(second.headers.get("link")).toBeNull();
+    expect(((await second.json()) as { hasMore: boolean }).hasMore).toBe(false);
+    expect(seen[0]).toMatchObject({ limit: 2 });
+    expect(seen[1]?.after).toEqual(["c1"]);
+
+    const csv = await get("/bi/open_invoices?limit=1", bearer, {
+      accept: "text/csv",
+    });
+
+    expect(csv.headers.get("content-type")).toContain("text/csv");
+    expect(seen[2]).toMatchObject({ limit: 1 });
+  });
+
+  it("rejects a skiptoken that is not a list of strings", async () => {
+    const bearer = await token();
+    const numbers = base64Url(new TextEncoder().encode("[1,2]"));
+    const notJson = base64Url(new TextEncoder().encode("{oops"));
+
+    expect(
+      (await get(`/bi/open_invoices?$skiptoken=${numbers}`, bearer)).status,
+    ).toBe(400);
+    expect(
+      (await get(`/bi/open_invoices?$skiptoken=${notJson}`, bearer)).status,
+    ).toBe(400);
+    expect(
+      (await get("/bi/open_invoices?$skiptoken=%25%25", bearer)).status,
+    ).toBe(400);
+  });
+});

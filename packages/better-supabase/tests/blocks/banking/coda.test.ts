@@ -8,7 +8,7 @@ import {
   sniffBankFileFormat,
 } from "../../../src/blocks/banking/index.ts";
 import { money } from "../../../src/commerce/money.ts";
-import { codaFile } from "./coda-fixture.ts";
+import { codaFile, record } from "./coda-fixture.ts";
 
 const OGM = ogmReference("2026000042");
 
@@ -124,5 +124,217 @@ describe("parseBankStatementFile", () => {
       "coda",
     );
     expect(() => sniffBankFileFormat("nope")).toThrow(TypeError);
+  });
+});
+
+const HEADER = record([
+  [1, "00000"],
+  [6, "051026"],
+]);
+
+const AMOUNT = (cents: number) => String(cents * 10).padStart(15, "0");
+
+const coda = (...lines: string[]) =>
+  [HEADER, ...lines, record([[1, "9"]])].join("\n");
+
+describe("parseCoda edge records", () => {
+  it("falls back to the value date and the closing date, and reads other references", () => {
+    const [statement] = parseCoda(
+      coda(
+        record([
+          [1, "10"],
+          [3, "001"],
+          [6, "ABC123"],
+          [43, "0"],
+          [44, AMOUNT(500)],
+          [59, "000000"],
+        ]),
+        record([
+          [1, "21"],
+          [3, "0001"],
+          [7, "0000"],
+          [32, "0"],
+          [33, AMOUNT(100)],
+          [48, "000000"],
+          [62, "1"],
+          [63, "102"],
+          [66, "123456789012"],
+        ]),
+        record([
+          [1, "22"],
+          [11, "Extra info"],
+        ]),
+        record([
+          [1, "23"],
+          [11, "539007547034"],
+          [83, "More text"],
+        ]),
+        record([
+          [1, "21"],
+          [3, "0002"],
+          [7, "0000"],
+          [32, "1"],
+          [33, AMOUNT(40)],
+          [48, "021026"],
+          [62, "0"],
+          [63, "Invoice 12"],
+        ]),
+        record([
+          [1, "23"],
+          [11, "NOT-AN-IBAN"],
+          [48, "Bob"],
+          [83, "tail"],
+        ]),
+        record([
+          [1, "21"],
+          [3, "0003"],
+          [7, "0000"],
+          [32, "0"],
+          [33, AMOUNT(1)],
+          [48, "031026"],
+          [62, "1"],
+          [63, "101"],
+          [66, "12345"],
+        ]),
+        record([
+          [1, "8"],
+          [42, "0"],
+          [43, AMOUNT(561)],
+          [58, "311026"],
+        ]),
+      ),
+    );
+
+    expect(statement?.account).toEqual({
+      identification: "ABC123",
+      currency: "EUR",
+    });
+    expect(statement?.reference).toBe("001@2026-10-31");
+    expect(statement).not.toHaveProperty("fromOn");
+    expect(statement?.untilOn).toBe("2026-10-31");
+    expect(statement?.closingBalance).toEqual(money(561n, "EUR"));
+
+    const [first, second, third] = statement?.transactions ?? [];
+
+    expect(first).toMatchObject({
+      bookedOn: "2026-10-31",
+      structuredReference: "123456789012",
+      remittance: "Extra info",
+    });
+    expect(first?.counterpartyIban).toMatch(/^BE\d{14}$/);
+    expect(first).not.toHaveProperty("counterpartyName");
+    expect(first).not.toHaveProperty("valueOn");
+    expect(second).toMatchObject({
+      bookedOn: "2026-10-02",
+      valueOn: "2026-10-02",
+      amount: money(-40n, "EUR"),
+      counterpartyName: "Bob",
+      remittance: "Invoice 12 tail",
+    });
+    expect(second).not.toHaveProperty("counterpartyIban");
+    expect(third).not.toHaveProperty("structuredReference");
+    expect(third).not.toHaveProperty("remittance");
+  });
+
+  it("reads other account structures and a statement without a new balance", () => {
+    const statements = parseCoda(
+      coda(
+        record([
+          [1, "8"],
+          [43, AMOUNT(1)],
+        ]),
+        record([
+          [1, "12"],
+          [3, "002"],
+          [6, "1234567890123456"],
+          [40, "USD"],
+          [43, "1"],
+          [44, AMOUNT(250)],
+          [59, "011026"],
+        ]),
+        record([
+          [1, "22"],
+          [11, "orphan"],
+        ]),
+        record([
+          [1, "23"],
+          [11, "BE68539007547034"],
+        ]),
+        record([
+          [1, "21"],
+          [3, "0001"],
+          [7, "0000"],
+          [32, "0"],
+          [33, AMOUNT(5)],
+          [48, "000000"],
+          [62, "0"],
+          [116, "011026"],
+        ]),
+        record([
+          [1, "13"],
+          [3, "003"],
+          [6, "GB82WEST12345698765432 EXTRA"],
+          [40, "GBP"],
+          [43, "0"],
+          [44, AMOUNT(0)],
+        ]),
+        record([
+          [1, "13"],
+          [3, "004"],
+          [6, "FOREIGN-ACCOUNT"],
+          [43, "0"],
+          [44, AMOUNT(0)],
+        ]),
+      ),
+    );
+
+    expect(statements.map((each) => each.account)).toEqual([
+      { identification: "1234567890123456", currency: "USD" },
+      { iban: "GB82WEST12345698765432", currency: "GBP" },
+      { identification: "FOREIGN-ACCOUNT", currency: "EUR" },
+    ]);
+    expect(statements[0]).toMatchObject({
+      reference: "002@2026-10-01",
+      fromOn: "2026-10-01",
+      openingBalance: money(-250n, "USD"),
+    });
+    expect(statements[0]).not.toHaveProperty("closingBalance");
+    expect(statements[0]?.transactions[0]).toMatchObject({
+      bookedOn: "2026-10-01",
+    });
+    expect(statements[0]?.transactions[0]).not.toHaveProperty("remittance");
+    expect(statements[2]?.reference).toBe("004@undated");
+  });
+
+  it("rejects movements without a statement, a date or a readable amount", () => {
+    const opening = record([
+      [1, "12"],
+      [3, "001"],
+      [6, "BE68539007547034"],
+      [43, "0"],
+      [44, AMOUNT(1)],
+    ]);
+
+    const undated = record([
+      [1, "21"],
+      [3, "0001"],
+      [32, "0"],
+      [33, AMOUNT(1)],
+    ]);
+
+    expect(() => parseCoda(coda(undated))).toThrow(/before its old balance/);
+    expect(() => parseCoda(coda(opening, undated))).toThrow(/no entry date/);
+    expect(() =>
+      parseCoda(
+        coda(
+          record([
+            [1, "12"],
+            [3, "001"],
+            [44, "12AB"],
+          ]),
+        ),
+      ),
+    ).toThrow(/Not a CODA amount/);
+    expect(() => parseCoda(coda())).toThrow(/No CODA statement/);
   });
 });

@@ -882,3 +882,26 @@ describe("tasks.create with custom values", () => {
     ).toBeUndefined();
   });
 });
+
+describe("iterations and projects", () => {
+  it("removes an iteration and archives, restores and removes a project", async () => {
+    const t = transport({
+      remove_iteration: () => true,
+      archive_project: (args) => args["archived"] === true,
+      remove_project: () => null,
+    });
+
+    const tasks = createTasks({ transport: t });
+
+    expect(await tasks.removeIteration("it1").orThrow()).toBe(true);
+    expect(await tasks.archiveProject("p1").orThrow()).toBe(true);
+    expect(await tasks.restoreProject("p1").orThrow()).toBe(false);
+    expect(await tasks.removeProject("p1").orThrow()).toBe(false);
+    expect(t.calls).toEqual([
+      ["remove_iteration", { iteration: "it1" }],
+      ["archive_project", { project: "p1", archived: true }],
+      ["archive_project", { project: "p1", archived: false }],
+      ["remove_project", { project: "p1" }],
+    ]);
+  });
+});

@@ -132,6 +132,60 @@ describe("dispatch bookings", () => {
     expect(calls[0]?.args["billable"]).toBeNull();
   });
 
+  it("lists a work order's bookings and a booking's journal, and removes an entry", async () => {
+    const { calls, dispatch } = setup({
+      list_dispatch_bookings: [
+        BOOKING,
+        { ...BOOKING, id: "bk2", status: "completed" },
+      ],
+      list_booking_journals: [
+        {
+          id: "j1",
+          organizationId: "org-1",
+          bookingId: "bk1",
+          kind: "working",
+          startedAt: AT,
+          endedAt: END,
+          seconds: "7200",
+          billable: true,
+          createdAt: AT,
+          recordedBy: "u1",
+        },
+      ],
+      delete_booking_journal: true,
+    });
+
+    const bookings = await dispatch.bookings("w1").orThrow();
+    const journal = await dispatch.journal("bk1").orThrow();
+    const removed = await dispatch.removeJournal("j1").orThrow();
+
+    expect(bookings.map((booking) => booking.id)).toEqual(["bk1", "bk2"]);
+    expect(journal).toEqual([
+      expect.objectContaining({
+        kind: "working",
+        seconds: 7200,
+        billable: true,
+        recordedBy: "u1",
+      }),
+    ]);
+    expect(removed).toBe(true);
+    expect(calls.map(({ fn, args }) => [fn, args])).toEqual([
+      ["list_dispatch_bookings", { work_order_id: "w1" }],
+      ["list_booking_journals", { booking_id: "bk1" }],
+      ["delete_booking_journal", { journal_id: "j1" }],
+    ]);
+  });
+
+  it("rejects a journal entry of an unknown kind", async () => {
+    const { dispatch } = setup({
+      list_booking_journals: [{ id: "j1", kind: "lunch" }],
+      delete_booking_journal: null,
+    });
+
+    expect((await dispatch.journal("bk1")).ok).toBe(false);
+    expect(await dispatch.removeJournal("j1").orThrow()).toBe(false);
+  });
+
   it("parses a posting and says whether it was just written", async () => {
     const { dispatch } = setup({
       post_work_order: {

@@ -145,4 +145,194 @@ describe("accounting dimensions", () => {
 
     expect(t.calls[0]?.[1]).toMatchObject({ dimensions });
   });
+
+  it("saves and lists defaults, blocked pairs and allocation rules", async () => {
+    const DEFAULT = {
+      id: "df1",
+      organizationId: "org-1",
+      sourceKind: "account",
+      sourceKey: "acc-1",
+      dimensionId: "d1",
+      valueId: "v1",
+      priority: "2",
+    };
+
+    const ALLOCATION = {
+      id: "a1",
+      organizationId: "org-1",
+      name: "Rent by floor space",
+      sourceAccountId: "acc-9",
+      sourceDimensions: { location: "NL" },
+      dimensionId: "d2",
+      basis: "percentage",
+      active: true,
+      targets: [
+        { valueId: "v1", code: "P1", weight: "60" },
+        { valueId: "v2", code: "P2", weight: "40" },
+      ],
+    };
+
+    const t = fieldsTransport({
+      upsert_accounting_dimension_default: () => DEFAULT,
+      list_accounting_dimension_defaults: () => [DEFAULT],
+      list_accounting_dimension_blocks: () => [
+        {
+          dimensionA: "location",
+          codeA: "NL",
+          dimensionB: "project",
+          codeB: "P1",
+        },
+      ],
+      upsert_accounting_allocation_rule: () => ALLOCATION,
+      list_accounting_allocation_rules: () => [
+        { ...ALLOCATION, active: false, targets: null },
+      ],
+      list_accounting_allocation_runs: () => [
+        { ...RUN, entryId: null, alreadyRun: null },
+      ],
+    });
+
+    const books = createAccounting({ transport: t });
+
+    const saved = await books
+      .saveDimensionDefault({
+        organizationId: "org-1",
+        sourceKind: "account",
+        sourceKey: "acc-1",
+        dimensionKey: "location",
+        valueCode: "NL",
+        priority: 2,
+      })
+      .orThrow();
+
+    const defaults = await books.dimensionDefaults("org-1").orThrow();
+    const blocks = await books.dimensionBlocks("org-1").orThrow();
+
+    const rule = await books
+      .saveAllocationRule({
+        organizationId: "org-1",
+        name: "Rent by floor space",
+        sourceAccountId: "acc-9",
+        dimensionKey: "project",
+        targets: [
+          { code: "P1", weight: 60 },
+          { code: "P2", weight: 40 },
+        ],
+        sourceDimensions: { location: "NL" },
+        basis: "percentage",
+        active: true,
+        ruleId: "a1",
+      })
+      .orThrow();
+
+    await books
+      .saveAllocationRule({
+        organizationId: "org-1",
+        name: "Rent",
+        sourceAccountId: "acc-9",
+        dimensionKey: "project",
+        targets: [],
+      })
+      .orThrow();
+    const rules = await books.allocationRules("org-1").orThrow();
+
+    const runs = await books
+      .allocationRuns({ organizationId: "org-1", ruleId: "a1" })
+      .orThrow();
+
+    await books.allocationRuns({ organizationId: "org-1" }).orThrow();
+
+    expect(saved).toEqual({
+      id: "df1",
+      organizationId: "org-1",
+      sourceKind: "account",
+      sourceKey: "acc-1",
+      dimensionId: "d1",
+      valueId: "v1",
+      priority: 2,
+    });
+    expect(defaults).toHaveLength(1);
+    expect(blocks).toEqual([
+      {
+        dimensionA: "location",
+        codeA: "NL",
+        dimensionB: "project",
+        codeB: "P1",
+      },
+    ]);
+    expect(rule).toMatchObject({
+      basis: "percentage",
+      sourceDimensions: { location: "NL" },
+      targets: [
+        { valueId: "v1", code: "P1", weight: "60" },
+        { valueId: "v2", code: "P2", weight: "40" },
+      ],
+    });
+    expect(rules[0]).toMatchObject({ active: false, targets: [] });
+    expect(runs[0]).not.toHaveProperty("entryId");
+    expect(runs[0]).not.toHaveProperty("alreadyRun");
+    expect(t.calls.map(([fn, args]) => [fn, args])).toEqual([
+      [
+        "upsert_accounting_dimension_default",
+        {
+          tenant: "org-1",
+          source_kind: "account",
+          source_key: "acc-1",
+          dimension_key: "location",
+          value_code: "NL",
+          priority: 2,
+        },
+      ],
+      ["list_accounting_dimension_defaults", { tenant: "org-1" }],
+      ["list_accounting_dimension_blocks", { tenant: "org-1" }],
+      [
+        "upsert_accounting_allocation_rule",
+        {
+          tenant: "org-1",
+          name: "Rent by floor space",
+          source_account_id: "acc-9",
+          dimension_key: "project",
+          targets: [
+            { code: "P1", weight: 60 },
+            { code: "P2", weight: 40 },
+          ],
+          source_dimensions: { location: "NL" },
+          basis: "percentage",
+          active: true,
+          rule_id: "a1",
+        },
+      ],
+      [
+        "upsert_accounting_allocation_rule",
+        {
+          tenant: "org-1",
+          name: "Rent",
+          source_account_id: "acc-9",
+          dimension_key: "project",
+          targets: [],
+          source_dimensions: {},
+          basis: "statistical",
+          active: true,
+          rule_id: null,
+        },
+      ],
+      ["list_accounting_allocation_rules", { tenant: "org-1" }],
+      ["list_accounting_allocation_runs", { tenant: "org-1", rule_id: "a1" }],
+      ["list_accounting_allocation_runs", { tenant: "org-1", rule_id: null }],
+    ]);
+  });
+
+  it("rejects an unknown default source, rule mode or allocation basis", async () => {
+    const t = fieldsTransport({
+      list_accounting_dimension_defaults: () => [{ sourceKind: "vendor" }],
+      list_accounting_dimension_rules: () => [{ ...RULE, mode: "sometimes" }],
+      list_accounting_allocation_rules: () => [{ basis: "random" }],
+    });
+
+    const books = createAccounting({ transport: t });
+
+    expect((await books.dimensionDefaults("org-1")).ok).toBe(false);
+    expect((await books.dimensionRules("org-1")).ok).toBe(false);
+    expect((await books.allocationRules("org-1")).ok).toBe(false);
+  });
 });

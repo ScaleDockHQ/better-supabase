@@ -821,4 +821,49 @@ describe("createFunding", () => {
     expect(fundingBlock.name).toBe("funding");
     expect(fundingBlock.category).toBe("commerce");
   });
+
+  it("archives, restores and purges a claim", async () => {
+    const t = fieldsTransport({
+      archive_funding_claim: () => CLAIM_WITH_LINES,
+      restore_funding_claim: () => CLAIM_WITH_LINES,
+      purge_funding_claim: () => true,
+    });
+
+    const funding = createFunding({ transport: t });
+
+    const archived = await funding.archiveClaim("c1").orThrow();
+    const restored = await funding.restoreClaim("c1").orThrow();
+    const purged = await funding.purgeClaim("c1").orThrow();
+
+    expect(archived.lines).toHaveLength(1);
+    expect(restored.id).toBe(CLAIM_WITH_LINES.id);
+    expect(purged).toBe(true);
+    expect(t.calls).toEqual([
+      ["archive_funding_claim", { claim_id: "c1" }],
+      ["restore_funding_claim", { claim_id: "c1" }],
+      ["purge_funding_claim", { claim_id: "c1" }],
+    ]);
+  });
+
+  it("reads each award with its usage", async () => {
+    const t = fieldsTransport({
+      list_funding_awards: () => [{ ...AWARD, product: PRODUCT }],
+      funding_award_usage: () => ({
+        awardId: AWARD.id,
+        units: 8,
+        period: "week",
+        periods: [],
+      }),
+    });
+
+    const funding = createFunding({ transport: t });
+
+    const rows = await funding
+      .awardsWithUsage({ organizationId: "org-1" })
+      .orThrow();
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.award.id).toBe(AWARD.id);
+    expect(rows[0]?.usage).toMatchObject({ units: 8, period: "week" });
+  });
 });
