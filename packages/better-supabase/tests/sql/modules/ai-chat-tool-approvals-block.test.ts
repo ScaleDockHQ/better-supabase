@@ -244,5 +244,33 @@ $$;`,
         modules: { "ai-chat": { options: { approvals: "block" } } },
       }),
     ).toThrow(/tenantPolicies/u);
+
+    const approvals = BLOCK["approvals"];
+
+    const block =
+      (chat: Record<string, unknown>, extra = {}) =>
+      () =>
+        renderBlocks(NAMES, {
+          modules: { approvals: { ...approvals, ...extra }, "ai-chat": chat },
+        });
+
+    expect(block({ options: { approvals: "queue" } })).toThrow(
+      /approvals must be "table" or "block"/u,
+    );
+    expect(
+      block(
+        { options: { approvals: "block" } },
+        { columns: { requests: { fingerprint: null } } },
+      ),
+    ).toThrow(/needs the fingerprint column on the approval requests table/u);
+    expect(
+      block({
+        options: { approvals: "block" },
+        columns: { approvals: { consumedAt: null } },
+      }),
+    ).toThrow(/needs the request and consumedAt columns/u);
+    expect(
+      block({ options: { approvals: "block", approvalSubject: "AI Tool" } }),
+    ).toThrow(/approvalSubject must be lowercase/u);
   });
 });

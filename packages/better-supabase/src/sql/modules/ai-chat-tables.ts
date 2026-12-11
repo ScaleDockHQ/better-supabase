@@ -261,14 +261,14 @@ function participantRule(ctx: BlockSqlContext, names: AiChatNames): string {
     return `primary key (${pa.chat}, ${pa.user})`;
   }
 
-  const filled = (column: string, field: string): string =>
-    ctx.has("participants", column) ? `${field} is not null` : "false";
+  const filled = (column: string, field: () => string): string =>
+    ctx.has("participants", column) ? `${field()} is not null` : "false";
 
   return `check (
     (${pa.kind} = 'user' and ${pa.user} is not null)
-    or (${pa.kind} = 'team' and ${filled("team", pa.team)})
-    or (${pa.kind} = 'customer' and ${filled("customerUser", pa.customerUser)})
-    or (${pa.kind} = 'external' and ${filled("email", pa.email)})${ctx.has("participants", "contact") ? `\n    or (${pa.kind} = 'contact' and ${pa.contact} is not null)` : ""}
+    or (${pa.kind} = 'team' and ${filled("team", () => pa.team)})
+    or (${pa.kind} = 'customer' and ${filled("customerUser", () => pa.customerUser)})
+    or (${pa.kind} = 'external' and ${filled("email", () => pa.email)})${ctx.has("participants", "contact") ? `\n    or (${pa.kind} = 'contact' and ${pa.contact} is not null)` : ""}
   )`;
 }
 
@@ -305,20 +305,20 @@ function participantKeys(ctx: BlockSqlContext, names: AiChatNames): string {
 
   const unique = (
     what: string,
-    column: string,
+    column: () => string,
     where: string,
     label = what,
   ): string =>
     ctx.has("participants", what)
-      ? `create unique index if not exists ${name(label)} on ${t} (${pa.chat}, ${column}) where ${pa.kind} = '${where}';`
+      ? `create unique index if not exists ${name(label)} on ${t} (${pa.chat}, ${column()}) where ${pa.kind} = '${where}';`
       : "";
 
   return [
     `create unique index if not exists ${name("user")} on ${t} (${pa.chat}, ${pa.user}) where ${pa.kind} = 'user';`,
-    unique("team", pa.team, "team"),
-    unique("customerUser", pa.customerUser, "customer", "customer"),
-    unique("email", `lower(${pa.email})`, "external"),
-    unique("contact", pa.contact, "contact"),
+    unique("team", () => pa.team, "team"),
+    unique("customerUser", () => pa.customerUser, "customer", "customer"),
+    unique("email", () => `lower(${pa.email})`, "external"),
+    unique("contact", () => pa.contact, "contact"),
   ]
     .filter((line) => line !== "")
     .join("\n");
