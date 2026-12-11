@@ -21,7 +21,7 @@ const KEYS = new Set([
 type IdType = (typeof ID_TYPES)[number];
 
 /** One checked `blocks.<name>.subjectColumns.<table>.<type>` entry. */
-export interface SubjectColumn {
+interface SubjectColumn {
   readonly type: string;
   readonly column: string;
   /** The subject table, quoted. */
@@ -159,7 +159,7 @@ function entryOf(
  * table must be one the block creates with a `subjectType` and `subjectId`
  * column.
  */
-export function subjectColumnsOf(
+function subjectColumnsOf(
   ctx: BlockSqlContext,
 ): readonly (readonly [string, readonly SubjectColumn[]])[] {
   const raw = ctx.config.subjectColumns;
