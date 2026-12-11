@@ -2377,6 +2377,7 @@
               "relations",
               "reminders",
               "rentals",
+              "reports",
               "reserved-slugs",
               "reviews",
               "rfqs",
@@ -2579,6 +2580,7 @@
                   "relations",
                   "reminders",
                   "rentals",
+                  "reports",
                   "reserved-slugs",
                   "reviews",
                   "rfqs",
@@ -3059,6 +3061,9 @@
             },
             "rentals": {
               "$ref": "#/$defs/blocks/rentals"
+            },
+            "reports": {
+              "$ref": "#/$defs/blocks/reports"
             },
             "reserved-slugs": {
               "$ref": "#/$defs/blocks/reserved-slugs"
@@ -8607,6 +8612,23 @@
               "timeZone": {
                 "type": "string",
                 "default": "UTC"
+              }
+            }
+          }
+        }
+      },
+      "reports": {
+        "$ref": "#/$defs/moduleConfig",
+        "type": "object",
+        "properties": {
+          "options": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "entities": {},
+              "maxRows": {
+                "type": "number",
+                "default": 5000
               }
             }
           }

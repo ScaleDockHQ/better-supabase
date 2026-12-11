@@ -730,6 +730,7 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1355](1355-dispatch-bookings-follow-work-orders-and-post-once.md)                   | Dispatch bookings drive the work order's status and a done work order posts once, with a journal for billable time                                                                         |
 | [1356](1356-rank-route-stops-by-sla-time-left.md)                                    | Route stops can be ranked by the time left on their SLA through a wrapper around any route optimizer                                                                                       |
 | [1357](1357-blocks-follow-the-scaledock-standards-by-default.md)                     | Blocks follow the ScaleDock standards by default; data conventions are ratcheted over the rendered SQL, and the remaining deviations are listed                                            |
+| [1370](1370-reports-compile-declared-entities-and-run-as-the-caller.md)              | Reports compile declared entities to SQL that runs as the caller, with dashboards and exports that run as the requester                                                                    |
 
 ## Archive
 

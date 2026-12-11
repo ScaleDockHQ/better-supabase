@@ -5715,6 +5715,39 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "subpath": "better-supabase/blocks/financing",
       "react": null,
       "docs": "/docs/blocks/financing"
+    },
+    {
+      "name": "reports",
+      "title": "Reports",
+      "category": "Admin & compliance",
+      "description": "Report definitions as plain JSON over declared entities (filter tree, row and column groupings with date buckets, measures, sort, limit), compiled to SQL that runs with the caller's row level security, pivots, dashboards of number cards and charts, and exports through the queue that run as the requester.",
+      "requires": [
+        "memberships",
+        "permissions"
+      ],
+      "integrates": [
+        "queue",
+        "outbox",
+        "audit"
+      ],
+      "modes": [
+        "managed",
+        "custom"
+      ],
+      "events": [
+        "report.created",
+        "report.deleted",
+        "report.updated",
+        "report_dashboard.created",
+        "report_dashboard.deleted",
+        "report_dashboard.updated",
+        "report_export.completed",
+        "report_export.failed",
+        "report_export.requested"
+      ],
+      "subpath": "better-supabase/blocks/reports",
+      "react": null,
+      "docs": "/docs/blocks/sql"
     }
   ],
   "presets": [

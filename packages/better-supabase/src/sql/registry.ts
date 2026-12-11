@@ -151,6 +151,7 @@ import { REFERRALS } from "./modules/referrals.ts";
 import { RELATIONS } from "./modules/relations.ts";
 import { REMINDERS } from "./modules/reminders.ts";
 import { RENTALS } from "./modules/rentals.ts";
+import { REPORTS } from "./modules/reports.ts";
 import { RESERVED_SLUGS } from "./modules/reserved-slugs.ts";
 import { REVIEWS } from "./modules/reviews.ts";
 import { RFQS } from "./modules/rfqs.ts";
@@ -488,6 +489,7 @@ export const SQL_MODULES: Readonly<Record<string, BlockSql>> =
       built(RECORD_SHARES),
       built(RENTALS),
       built(FINANCING),
+      built(REPORTS),
     ].map((module) => [module.name, module]),
   );
 

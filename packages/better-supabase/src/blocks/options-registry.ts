@@ -104,6 +104,7 @@ import type { ReferralsSqlOptions } from "./referrals/options.ts";
 import type { RelationsSqlOptions } from "./relations/options.ts";
 import type { RemindersSqlOptions } from "./reminders/options.ts";
 import type { RentalsSqlOptions } from "./rentals/options.ts";
+import type { ReportsSqlOptions } from "./reports/options.ts";
 import type { ReservedSlugsSqlOptions } from "./reserved-slugs/options.ts";
 import type { ReviewsSqlOptions } from "./reviews/options.ts";
 import type { RisksSqlOptions } from "./risks/options.ts";
@@ -248,6 +249,7 @@ import { referralsSqlOptions } from "./referrals/options.ts";
 import { relationsSqlOptions } from "./relations/options.ts";
 import { remindersSqlOptions } from "./reminders/options.ts";
 import { rentalsSqlOptions } from "./rentals/options.ts";
+import { reportsSqlOptions } from "./reports/options.ts";
 import { reservedSlugsSqlOptions } from "./reserved-slugs/options.ts";
 import { reviewsSqlOptions } from "./reviews/options.ts";
 import { risksSqlOptions } from "./risks/options.ts";
@@ -395,6 +397,7 @@ export interface BlockOptionsRegistry {
   readonly "lead-scoring": LeadScoringSqlOptions;
   readonly leases: LeasesSqlOptions;
   readonly rentals: RentalsSqlOptions;
+  readonly reports: ReportsSqlOptions;
   readonly leave: LeaveSqlOptions;
   readonly ledger: None;
   readonly "legal-entities": LegalEntitiesSqlOptions;
@@ -581,6 +584,7 @@ export const BLOCK_OPTION_SCHEMAS: {
   "lead-scoring": leadScoringSqlOptions,
   leases: leasesSqlOptions,
   rentals: rentalsSqlOptions,
+  reports: reportsSqlOptions,
   leave: leaveSqlOptions,
   ledger: NO_OPTIONS,
   identities: identitiesSqlOptions,

@@ -758,6 +758,11 @@ may be your own enum or domain.
   - `better_supabase.rental_rates`: `id`, `tenant_id`, `asset_id`, `asset_kind`, `name`, `unit`, `price`, `currency`, `min_units`, `season_from`, `season_to`, `included_usage`, `usage_unit`, `overage_price`, `late_price`, `grace_minutes`, `fuel_price`, `deposit`, `turnover_minutes`, `active`, `created_at`, `updated_at`
   - `better_supabase.rentals`: `id`, `tenant_id`, `asset_id`, `kind`, `party_type`, `party_id`, `title`, `status`, `starts_at`, `ends_at`, `turnover_minutes`, `blocked_until`, `rate_id`, `unit`, `units`, `unit_price`, `currency`, `included_usage`, `usage_unit`, `overage_price`, `late_price`, `grace_minutes`, `fuel_price`, `deposit`, `checked_out_at`, `out_meter`, `out_fuel`, `out_notes`, `returned_at`, `in_meter`, `in_fuel`, `in_notes`, `closed_at`, `cancelled_at`, `cancel_reason`, `metadata`, `created_by`, `created_at`, `updated_at`
   - `better_supabase.rental_lines`: `id`, `tenant_id`, `rental_id`, `kind`, `description`, `quantity`, `unit_price`, `amount`, `currency`, `transaction_id`, `created_by`, `created_at`
+- `reports`
+  - `better_supabase.reports`: `id`, `tenant_id`, `name`, `description`, `entity`, `definition`, `visibility`, `owner_id`, `created_at`, `updated_at`
+  - `better_supabase.report_dashboards`: `id`, `tenant_id`, `name`, `description`, `visibility`, `owner_id`, `created_at`, `updated_at`
+  - `better_supabase.report_panels`: `id`, `tenant_id`, `dashboard_id`, `position`, `kind`, `title`, `report_id`, `definition`, `options`, `width`
+  - `better_supabase.report_exports`: `id`, `tenant_id`, `report_id`, `definition`, `extra_filter`, `format`, `status`, `requested_by`, `row_count`, `file_path`, `error`, `created_at`, `finished_at`
 - `reserved-slugs`
   - `better_supabase.reserved_slugs`: `slug`
 - `reviews`

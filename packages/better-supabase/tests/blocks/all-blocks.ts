@@ -151,6 +151,7 @@ import type { referralsBlock } from "../../src/blocks/referrals/manifest.ts";
 import type { relationsBlock } from "../../src/blocks/relations/manifest.ts";
 import type { remindersBlock } from "../../src/blocks/reminders/manifest.ts";
 import type { rentalsBlock } from "../../src/blocks/rentals/manifest.ts";
+import type { reportsBlock } from "../../src/blocks/reports/manifest.ts";
 import type { reservedSlugsBlock } from "../../src/blocks/reserved-slugs/manifest.ts";
 import type { reviewsBlock } from "../../src/blocks/reviews/manifest.ts";
 import type { rfqsBlock } from "../../src/blocks/rfqs/manifest.ts";
@@ -275,6 +276,7 @@ export type AllBlocks = {
   readonly "billable-time": typeof billableTimeBlock;
   readonly leases: typeof leasesBlock;
   readonly financing: typeof financingBlock;
+  readonly reports: typeof reportsBlock;
   readonly rentals: typeof rentalsBlock;
   readonly expenses: typeof expensesBlock;
   readonly donations: typeof donationsBlock;

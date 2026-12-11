@@ -152,6 +152,7 @@ import { referralsBlock } from "./referrals/manifest.ts";
 import { relationsBlock } from "./relations/manifest.ts";
 import { remindersBlock } from "./reminders/manifest.ts";
 import { rentalsBlock } from "./rentals/manifest.ts";
+import { reportsBlock } from "./reports/manifest.ts";
 import { reservedSlugsBlock } from "./reserved-slugs/manifest.ts";
 import { reviewsBlock } from "./reviews/manifest.ts";
 import { rfqsBlock } from "./rfqs/manifest.ts";
@@ -273,6 +274,7 @@ export const BLOCK_MANIFESTS: readonly AnyBlock[] = [
   leasesBlock,
   financingBlock,
   rentalsBlock,
+  reportsBlock,
   expensesBlock,
   donationsBlock,
   dispatchBlock,

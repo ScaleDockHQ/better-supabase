@@ -1,0 +1,246 @@
+---
+title: Reports
+description: Save report definitions over declared tables, run them as the caller so row level security decides the rows, pivot the cells, lay them out on dashboards and export them through the queue.
+---
+
+`reports` lets users build their own tables, pivots and charts over data your
+app already has. A report is plain JSON: an entity, a filter tree, row and
+column groupings with date buckets, measures and a sort. The database compiles
+it to SQL and runs it as the caller, so the policies on your table decide which
+rows every group counts. A member without access to a legal entity sees no
+rows from it, in the cells and in the totals.
+
+```bash
+better-supabase add reports
+```
+
+```ts
+import {
+  createReports,
+  defineReportEntity,
+  pivotRun,
+  reportToCsv,
+} from "better-supabase/blocks/reports";
+```
+
+The module needs `memberships` and `permissions`. It works with `queue` for
+exports, with `outbox` for its events and with `audit`.
+
+## Declare entities
+
+A report can only use the tables and columns you declare. Declare each entity
+once, in a file both the config and the app import:
+
+```ts title="src/report-entities.ts"
+import { defineReportEntity } from "better-supabase/blocks/reports";
+
+export const invoices = defineReportEntity({
+  key: "invoice",
+  table: "public.invoices",
+  label: "Invoices",
+  tz: "Europe/Amsterdam",
+  columns: {
+    status: "text",
+    customer: "text",
+    legal_entity: "text",
+    total: "number",
+    issued_on: "date",
+  },
+});
+```
+
+```ts title="better-supabase.config.ts"
+import { invoices } from "./src/report-entities";
+
+blocks: [
+  { block: "reports", options: { entities: [invoices], maxRows: 5000 } },
+],
+```
+
+| Key              | Default           | What it sets                                                       |
+| ---------------- | ----------------- | ------------------------------------------------------------------ |
+| `key`            | required          | The entity's name, lowercase with underscores                      |
+| `table`          | required          | The source table, as `table` or `schema.table`                     |
+| `columns`        | required          | Column to type: `text`, `number`, `boolean`, `date` or `timestamp` |
+| `tenant`         | `organization_id` | The tenant column                                                  |
+| `tz`             | `UTC`             | The IANA time zone date buckets start in                           |
+| `where`          | none              | Column to value; every row of a report meets it                    |
+| `includeDeleted` | `false`           | Counts rows of a subject table whose `deletedAt` column is set     |
+| `permission`     | none              | A key a caller needs in the tenant on top of `reports.read`        |
+| `label`          | none              | A display name `entities()` returns                                |
+
+`maxRows` (default 5000, at most 10000) caps the rows of a run and of an export.
+An entity over a subject table with a `deletedAt` column counts live rows only,
+as [metrics](/docs/blocks/metrics) does.
+
+## Definitions
+
+```ts
+const definition = {
+  entity: "invoice",
+  rows: [{ field: "issued_on", bucket: "month" }],
+  columns: [{ field: "status" }],
+  measures: [{ agg: "count" }, { agg: "sum", field: "total", key: "revenue" }],
+  filter: {
+    type: "group",
+    combinator: "and",
+    rules: [
+      {
+        type: "rule",
+        path: ["issued_on"],
+        operator: "is_on_or_after",
+        value: "today-3mo",
+      },
+    ],
+  },
+  sort: [{ by: "revenue", dir: "desc" }],
+  limit: 500,
+} as const;
+```
+
+- Groupings: at most 4 across `rows` and `columns`. A `date` or `timestamp`
+  column takes a `bucket` of `day`, `week`, `month`, `quarter` or `year`.
+- Measures: 1 to 8 of `count`, `count_distinct`, `sum`, `avg`, `min` and `max`.
+  Which aggregates apply depends on the column type. A measure comes back under
+  its `key`, or `count`, or `<field>_<agg>`.
+- Filter: the same tree the list filters and [saved views](/docs/blocks/saved-views)
+  use, at most 100 nodes and 6 levels deep. A date value may be `today`, or
+  `today-3d`, `today+2w`, `today-1mo`, `today+1y`.
+- Sort: by a grouping key or a measure key. Groups sort by their keys after that.
+
+`reports.check(definition)` lists every problem with its path. Pass `entities`
+to `createReports` and it checks locally; without them the database checks and
+answers the first problem. The database refuses the same definitions, so a
+definition that passes `check` compiles.
+
+## Run and pivot
+
+```ts
+const reports = createReports({ transport, tenant: organizationId, entities });
+
+const run = await reports.run(definition).orThrow();
+
+run.cells; // one per group: { rows, columns, values }
+run.totals; // the measures over every row, ungrouped
+run.truncated; // true when the limit cut the groups
+
+const pivot = pivotRun(run, definition.measures);
+// pivot.rowKeys, pivot.columnKeys, pivot.cells[r][c], pivot.rowTotals, pivot.columnTotals
+```
+
+`totals` come from a separate ungrouped query, so a grouped sum matches the
+sum a list of the same rows gives. Pivot row and column totals add `count` and
+`sum` measures; the totals of the others are `null`, read `run.totals` for them.
+
+Row level security is the access rule. `run` and the saved forms run as
+`security invoker`, so each caller sees the rows their policies allow, and an
+entity with a `permission` also needs that key in the tenant.
+
+## Save reports
+
+```ts
+const saved = await reports
+  .upsert({ name: "Revenue by month", definition, visibility: "tenant" })
+  .orThrow();
+
+await reports.runSaved(saved.id, { filter: extraFilter }).orThrow();
+```
+
+A report is `private` to its owner or shared with the `tenant`. Writing needs
+`reports.write`; sharing, and changing another member's report, needs
+`reports.manage`. `reports.upsert` takes an app-owned `fields` schema like other
+blocks do.
+
+## Dashboards
+
+A dashboard is a list of panels. A panel has a `kind` (`number`, `table`,
+`pivot`, `bar`, `line`, `area` or `pie`), a `width` of 1 to 12 and either a
+saved report or an inline definition.
+
+```ts
+const dashboard = await reports
+  .upsertDashboard({
+    name: "Finance",
+    visibility: "tenant",
+    panels: [
+      {
+        kind: "number",
+        title: "Invoices",
+        definition: { entity: "invoice", measures: [{ agg: "count" }] },
+      },
+      { kind: "bar", title: "Revenue", reportId: saved.id, width: 12 },
+    ],
+  })
+  .orThrow();
+
+const run = await reports
+  .runDashboard(dashboard.id, { filters: { invoice: legalEntityFilter } })
+  .orThrow();
+
+run.panels[0]?.result; // a run, or
+run.panels[0]?.error; // { code, message } for a panel the caller may not run
+```
+
+`runDashboard` runs every panel as the caller. A panel they may not run answers
+`error` and the others still run. `filters` maps an entity key to a filter tree
+added to every panel over that entity, which is how a dashboard filter works.
+
+## Exports
+
+```ts
+const requested = await reports
+  .requestExport({ reportId: saved.id, format: "csv" })
+  .orThrow();
+```
+
+`requestExport` needs `reports.export` and queues a job on `reports_export`.
+The worker runs the report as the user who asked, with their claims and the
+`authenticated` role, so an export never holds rows its requester cannot see.
+Your `store` function saves the rendered file and returns its object path,
+which the block keeps as `filePath`:
+
+```ts title="app/api/jobs/drain/route.ts"
+export const GET = jobs.drainRoute({
+  secret: process.env.CRON_SECRET,
+  handlers: {
+    reports_export: reports.exportHandler(async (file) => {
+      const path = `exports/${file.exportId}.${file.format}`;
+      await storage
+        .from("exports")
+        .upload(path, file.body, { contentType: file.contentType });
+      return path;
+    }),
+  },
+});
+```
+
+If `store` throws, the export is marked `failed` with the message. A report
+that cannot run for the requester, for example after their access was removed,
+fails the same way. `reportToCsv(run)` and `reportRows(run)` render a run
+yourself.
+
+## Permissions
+
+| Key              | Allows                                                      |
+| ---------------- | ----------------------------------------------------------- |
+| `reports.read`   | Running reports and reading shared reports and dashboards   |
+| `reports.write`  | Saving reports and dashboards of your own                   |
+| `reports.manage` | Sharing with the tenant and changing other members' reports |
+| `reports.export` | Requesting an export                                        |
+
+Members hold `reports.read` and `reports.write`; admins hold all four.
+
+## Events
+
+`report.created`, `report.updated`, `report.deleted`,
+`report_dashboard.created`, `report_dashboard.updated`,
+`report_dashboard.deleted`, `report_export.requested`,
+`report_export.completed` and `report_export.failed`. The
+[events reference](/docs/extending/events) lists their payloads.
+
+## Tables
+
+`reports`, `report_dashboards`, `report_panels` and `report_exports`, each with
+row level security. A report or dashboard is readable by its owner or, when
+shared, by the tenant. Writes go through the functions, which check the
+permissions above.

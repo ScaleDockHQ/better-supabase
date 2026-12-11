@@ -2154,6 +2154,24 @@ export interface BlockNameRegistry {
     };
     readonly primary: "rental";
   };
+  readonly "reports": {
+    readonly tables: {
+      readonly "reports": "id" | "tenant" | "name" | "description" | "entity" | "definition" | "visibility" | "owner" | "createdAt" | "updatedAt";
+      readonly "dashboards": "id" | "tenant" | "name" | "description" | "visibility" | "owner" | "createdAt" | "updatedAt";
+      readonly "panels": "id" | "tenant" | "dashboard" | "position" | "kind" | "title" | "report" | "definition" | "options" | "width";
+      readonly "exports": "id" | "tenant" | "report" | "definition" | "extraFilter" | "format" | "status" | "requestedBy" | "rowCount" | "filePath" | "error" | "createdAt" | "finishedAt";
+    };
+    readonly functions: "check_report_definition" | "compile_report" | "complete_report_export" | "delete_report" | "delete_report_dashboard" | "fail_report_export" | "get_report" | "get_report_dashboard" | "get_report_export" | "list_report_dashboards" | "list_reports" | "report_entities" | "report_filter_sql" | "report_literal" | "request_report_export" | "run_report" | "run_report_dashboard" | "run_report_export" | "run_saved_report" | "save_report" | "save_report_dashboard";
+    readonly actions: "read" | "write" | "manage" | "export";
+    readonly hooks: never;
+    readonly entities: {
+      readonly "report": "id" | "tenant_id" | "name" | "description" | "entity" | "definition" | "visibility" | "owner_id" | "created_at" | "updated_at";
+      readonly "report_dashboard": "id" | "tenant_id" | "name" | "description" | "visibility" | "owner_id" | "created_at" | "updated_at";
+      readonly "report_panel": "id" | "tenant_id" | "dashboard_id" | "position" | "kind" | "title" | "report_id" | "definition" | "options" | "width";
+      readonly "report_export": "id" | "tenant_id" | "report_id" | "definition" | "extra_filter" | "format" | "status" | "requested_by" | "row_count" | "file_path" | "error" | "created_at" | "finished_at";
+    };
+    readonly primary: "report";
+  };
   readonly "reserved-slugs": {
     readonly tables: {
       readonly "slugs": "slug" | "reason";

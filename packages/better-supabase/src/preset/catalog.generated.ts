@@ -13255,6 +13255,114 @@ export const PRESET_CATALOG: PresetCatalog = {
           "manage": "financing.manage"
         }
       }
+    },
+    {
+      "name": "reports",
+      "title": "Reports",
+      "category": "admin",
+      "requires": [
+        "memberships",
+        "permissions"
+      ],
+      "integrates": [
+        "queue",
+        "outbox",
+        "audit"
+      ],
+      "manifest": "reports",
+      "scopes": [
+        "tenant"
+      ],
+      "entities": {
+        "specs": {
+          "report": {
+            "table": "reports",
+            "singular": "report",
+            "primary": true
+          },
+          "report_dashboard": {
+            "table": "dashboards",
+            "singular": "report_dashboard"
+          },
+          "report_panel": {
+            "table": "panels",
+            "singular": "report_panel"
+          },
+          "report_export": {
+            "table": "exports",
+            "singular": "report_export"
+          }
+        },
+        "tables": {
+          "reports": {
+            "name": "reports",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "name": "name",
+              "description": "description",
+              "entity": "entity",
+              "definition": "definition",
+              "visibility": "visibility",
+              "owner": "owner_id",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          },
+          "dashboards": {
+            "name": "report_dashboards",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "name": "name",
+              "description": "description",
+              "visibility": "visibility",
+              "owner": "owner_id",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          },
+          "panels": {
+            "name": "report_panels",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "dashboard": "dashboard_id",
+              "position": "position",
+              "kind": "kind",
+              "title": "title",
+              "report": "report_id",
+              "definition": "definition",
+              "options": "options",
+              "width": "width"
+            }
+          },
+          "exports": {
+            "name": "report_exports",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "report": "report_id",
+              "definition": "definition",
+              "extraFilter": "extra_filter",
+              "format": "format",
+              "status": "status",
+              "requestedBy": "requested_by",
+              "rowCount": "row_count",
+              "filePath": "file_path",
+              "error": "error",
+              "createdAt": "created_at",
+              "finishedAt": "finished_at"
+            }
+          }
+        },
+        "keys": {
+          "read": "reports.read",
+          "write": "reports.write",
+          "manage": "reports.manage",
+          "export": "reports.export"
+        }
+      }
     }
   ],
   "manifests": [
@@ -20415,6 +20523,19 @@ export const PRESET_CATALOG: PresetCatalog = {
           ]
         }
       }
+    },
+    {
+      "name": "reports",
+      "sql": [
+        "reports"
+      ],
+      "category": "admin",
+      "client": {
+        "export": "reportsBlock",
+        "subpath": "better-supabase/blocks/reports"
+      },
+      "consumes": {},
+      "provides": []
     },
     {
       "name": "expenses",
