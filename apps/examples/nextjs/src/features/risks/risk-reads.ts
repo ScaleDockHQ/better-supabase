@@ -75,7 +75,7 @@ export function riskReads(db: AppDb): EntityListReads<RiskRow> {
       const terms = sortsOf(options.sort);
       const items = [];
 
-      let after: readonly string[] | undefined;
+      let after: string | undefined;
 
       do {
         const draft: DraftOptions = { limit: READ_SIZE };
@@ -112,7 +112,7 @@ export function riskReads(db: AppDb): EntityListReads<RiskRow> {
 
       const sorted = sortRisks(toRiskRows(items, matrices.data), terms);
       const limit = options.limit ?? PAGE_SIZE;
-      const start = Number(options.after?.[0] ?? 0);
+      const start = Number(options.after ?? 0);
       const end = start + limit;
 
       return {
@@ -120,7 +120,7 @@ export function riskReads(db: AppDb): EntityListReads<RiskRow> {
         data: {
           items: sorted.slice(start, end),
           hasMore: end < sorted.length,
-          nextCursor: end < sorted.length ? [String(end)] : null,
+          nextCursor: end < sorted.length ? String(end) : null,
           sorted: { applied: terms, ignored: [] },
         },
         error: null,

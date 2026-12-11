@@ -2,7 +2,7 @@
 
 /** The OpenAPI 3.1 document of the routes `gen api` writes. */
 export const entityApiDocument: Readonly<Record<string, unknown>> = {
-  "openapi": "3.1.1",
+  "openapi": "3.2.1",
   "info": {
     "title": "Block API",
     "version": "1.0.0"
@@ -51,14 +51,10 @@ export const entityApiDocument: Readonly<Record<string, unknown>> = {
           {
             "name": "after",
             "in": "query",
-            "description": "The previous page's `nextCursor`, one value each.",
+            "description": "The previous page's `nextCursor`, passed back unchanged.",
             "schema": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "explode": true
+              "type": "string"
+            }
           },
           {
             "name": "status",
@@ -296,14 +292,10 @@ export const entityApiDocument: Readonly<Record<string, unknown>> = {
           {
             "name": "after",
             "in": "query",
-            "description": "The previous page's `nextCursor`, one value each.",
+            "description": "The previous page's `nextCursor`, passed back unchanged.",
             "schema": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "explode": true
+              "type": "string"
+            }
           },
           {
             "name": "status",
@@ -559,13 +551,10 @@ export const entityApiDocument: Readonly<Record<string, unknown>> = {
           },
           "nextCursor": {
             "type": [
-              "array",
+              "string",
               "null"
             ],
-            "items": {
-              "type": "string"
-            },
-            "description": "Pass it back as `after` for the next page."
+            "description": "An opaque cursor: pass it back unchanged as `after` for the next page. Null on the last page."
           }
         },
         "required": [

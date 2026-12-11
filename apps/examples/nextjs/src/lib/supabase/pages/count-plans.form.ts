@@ -9,7 +9,7 @@ export const countPlansCreateForm = defineEntityForm({
     { name: "locationId", label: "Location id", kind: "uuid", optional: false, nullable: false },
     { name: "everyDays", label: "Every days", kind: "number", optional: false, nullable: false, minimum: 1, maximum: 3660 },
     { name: "variantIds", label: "Variant ids", kind: "uuid", optional: true, nullable: false },
-    { name: "varianceLimitPct", label: "Variance limit pct", kind: "number", optional: true, nullable: false, minimum: 0 },
+    { name: "varianceLimitBps", label: "Variance limit bps", kind: "number", optional: true, nullable: false, minimum: 0, maximum: 999900 },
     { name: "startsOn", label: "Starts on", kind: "text", optional: true, nullable: false },
   ],
 });

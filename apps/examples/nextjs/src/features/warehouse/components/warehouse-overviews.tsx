@@ -35,6 +35,7 @@ import {
   getReceipts,
   getReceivableOrders,
   getSlotting,
+  percentOfBps,
   pickListRowOf,
   putawayRuleRowOf,
   waveRowOf,
@@ -454,7 +455,7 @@ export async function CountOverview({ query }: { query: RecordListUrlQuery }) {
           name: plan.name,
           location: lookup.locations.get(plan.locationId) ?? "–",
           everyDays: `${plan.everyDays}`,
-          limit: `${plan.varianceLimitPct}%`,
+          limit: `${percentOfBps(plan.varianceLimitBps)}%`,
           nextRunOn: fmtDate(plan.nextRunOn),
           state: countState(plan),
         };

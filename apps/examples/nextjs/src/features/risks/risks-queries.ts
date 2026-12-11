@@ -58,13 +58,7 @@ export async function getRiskPage(
     throw new Error(page.error.message);
   }
 
-  return {
-    items: page.data.items,
-    nextCursor:
-      page.data.nextCursor === null
-        ? null
-        : JSON.stringify(page.data.nextCursor),
-  };
+  return { items: page.data.items, nextCursor: page.data.nextCursor };
 }
 
 async function getRegister(): Promise<RecordListPage<RiskRow> | null> {

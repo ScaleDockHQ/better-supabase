@@ -43,6 +43,7 @@ export const bsb = createMcp(betterSupabase, {
     return { allowed: false, reason: `Needs the ${role} role` };
   },
 }).tool({
+  permission: null,
   name: "archive_customer",
   description: "Archive a customer.",
   meta: { role: "admin" },

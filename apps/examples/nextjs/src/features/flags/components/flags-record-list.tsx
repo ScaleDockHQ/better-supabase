@@ -1,7 +1,7 @@
 "use client";
 
 import { FlagIcon } from "lucide-react";
-import { useExtracted } from "next-intl";
+import { useExtracted, useFormatter } from "next-intl";
 
 import type { RecordListColumns } from "@/components/record-list/record-list-grid";
 import type { RecordListPage } from "@/components/record-list/record-list-types";
@@ -15,11 +15,17 @@ import type { FlagRow } from "../flags-list";
 import { flagList } from "../flags-list";
 
 function RolloutCell({ row }: { row: { original: FlagRow } }) {
-  const { rollout } = row.original;
+  const format = useFormatter();
+  const { rolloutBps } = row.original;
 
   return (
     <span className="text-xs text-muted-foreground">
-      {rollout === null ? "–" : `${String(rollout)}%`}
+      {rolloutBps === null
+        ? "–"
+        : format.number(rolloutBps / 10_000, {
+            style: "percent",
+            maximumFractionDigits: 2,
+          })}
     </span>
   );
 }

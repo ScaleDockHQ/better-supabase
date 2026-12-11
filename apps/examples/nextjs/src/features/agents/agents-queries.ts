@@ -199,7 +199,8 @@ export async function getAgent(id: string): Promise<AgentDetail | undefined> {
 
 export interface RunRow {
   readonly id: string;
-  readonly chatId: string;
+  /** Unset once the chat is deleted: the run keeps its record. */
+  readonly chatId: string | undefined;
   readonly status: AiRunState;
   readonly engine: string;
   readonly model: string | undefined;
@@ -258,7 +259,7 @@ export async function getRunPage(query: OpsListQuery): Promise<RunPage> {
       (run) =>
         needle === "" ||
         (run.model ?? "").toLowerCase().includes(needle) ||
-        run.chatId.startsWith(needle) ||
+        (run.chatId ?? "").startsWith(needle) ||
         run.id.startsWith(needle),
     );
 
@@ -329,7 +330,9 @@ export async function getRun(id: string): Promise<RunDetail | undefined> {
 
   const [steps, chat] = await Promise.all([
     runs.steps.list(id, { limit: 100 }).orThrow(),
-    aiChat(supabase).chats.get(run.chatId),
+    run.chatId === undefined
+      ? undefined
+      : aiChat(supabase).chats.get(run.chatId),
   ]);
 
   return {
@@ -348,7 +351,7 @@ export async function getRun(id: string): Promise<RunDetail | undefined> {
       error: run.error,
       usage: JSON.stringify(run.usage),
     },
-    chatTitle: chat.ok ? chat.data.title : "",
+    chatTitle: chat?.ok === true ? chat.data.title : "",
     steps: steps.map((step) => ({
       key: step.key,
       label: step.label,

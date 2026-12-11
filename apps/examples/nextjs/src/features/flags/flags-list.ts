@@ -14,7 +14,8 @@ export interface FlagRow {
   readonly key: string;
   readonly description: string | null;
   readonly defaultVariant: string;
-  readonly rollout: number | null;
+  /** The rollout share in basis points, 10000 is 100 percent. */
+  readonly rolloutBps: number | null;
   readonly state: "on" | "off" | "archived";
   readonly createdAt: string;
 }

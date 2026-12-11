@@ -9,37 +9,10 @@ export interface BlockPage<Row> {
 }
 
 /**
- * The URL form of a keyset cursor (`nextCursor` of a block page), so the list's
- * `after` parameter carries it unchanged.
- */
-export function encodeCursor(cursor: readonly string[] | null): string | null {
-  return cursor === null ? null : JSON.stringify(cursor);
-}
-
-/** The keyset cursor an `after` parameter holds; none for a malformed one. */
-function decodeCursor(
-  after: string | undefined,
-): readonly string[] | undefined {
-  if (after === undefined) {
-    return undefined;
-  }
-
-  try {
-    const parsed: unknown = JSON.parse(after);
-
-    return Array.isArray(parsed) &&
-      parsed.every((part): part is string => typeof part === "string")
-      ? parsed
-      : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * The block page options of a list query: its search text, the keyset cursor
- * `after` holds, `limit` rows, and the selected values of each facet as list
- * filters (a facet with no value leaves its filter off).
+ * The block page options of a list query: its search text, the opaque cursor
+ * `after` holds (a block page's `nextCursor`, passed back unchanged), `limit`
+ * rows, and the selected values of each facet as list filters (a facet with no
+ * value leaves its filter off).
  */
 export function pageOptionsOf(
   query: {
@@ -55,10 +28,8 @@ export function pageOptionsOf(
     options.q = query.q;
   }
 
-  const after = decodeCursor(query.after);
-
-  if (after !== undefined) {
-    options.after = after;
+  if (query.after !== undefined && query.after !== "") {
+    options.after = query.after;
   }
 
   const set = Object.fromEntries(

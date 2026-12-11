@@ -164,7 +164,7 @@ export const entityRoutes = [
     route: "/warehouse",
     api: "/api/count-plans/list",
     detail: undefined,
-    messageKeys: ["count-plans.title", "count-plans.facets.active", "count-plans.fields.name", "count-plans.fields.locationId", "count-plans.fields.everyDays", "count-plans.fields.variantIds", "count-plans.fields.varianceLimitPct", "count-plans.fields.startsOn"],
+    messageKeys: ["count-plans.title", "count-plans.facets.active", "count-plans.fields.name", "count-plans.fields.locationId", "count-plans.fields.everyDays", "count-plans.fields.variantIds", "count-plans.fields.varianceLimitBps", "count-plans.fields.startsOn"],
   },
   {
     entity: "lims.lims_sample",

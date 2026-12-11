@@ -1148,7 +1148,9 @@ export const automationsConfig = {
 export const vercelMarketplaceConfig = {
   schema: "better_supabase",
   api: "api",
-  options: {},
+  options: {
+    currency: "USD",
+  },
 } as const satisfies GeneratedBlock;
 
 /** The `saved-views` instance's config slice. */

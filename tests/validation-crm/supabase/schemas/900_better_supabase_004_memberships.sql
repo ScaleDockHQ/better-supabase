@@ -1,6 +1,6 @@
 -- better-supabase module: memberships
 -- @bsb-block memberships@3 managed
--- @bsb-hash sha256:1e3ac42b56f7505f8b641ee48073b7060d1b9c10de8ace296d3fa90f48b82502
+-- @bsb-hash sha256:0d3638bb6f46867c2b4b4da5da810460292ccc1f932ceb006e78d396efa69b3f
 -- Memberships with roles, member_organization_ids() and has_organization_role() for RLS policies, and membership_claims() for the access token hook. Adopt an existing memberships table through blocks.memberships.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -31,7 +31,7 @@ grant all on "better_supabase"."memberships" to service_role;
 
 
 -- The tenant the server resolved (the better_supabase.tenant setting over Postgres,
--- the x-bsb-tenant header over the Data API), then the `tenant_id` claim.
+-- the bsb-tenant header over the Data API), then the `tenant_id` claim.
 -- A tenant the caller isn't a member of counts as none.
 create or replace function better_supabase.current_tenant_id()
 returns uuid
@@ -42,7 +42,7 @@ set search_path = ''
 as $$
   select coalesce(
     (select m."organization_id"::text from "better_supabase"."memberships" m where m."organization_id"::text = nullif(current_setting('better_supabase.tenant', true), '') and m."user_id" = auth.uid() limit 1),
-    (select m."organization_id"::text from "better_supabase"."memberships" m where m."organization_id"::text = nullif(current_setting('request.headers', true)::jsonb ->> 'x-bsb-tenant', '') and m."user_id" = auth.uid() limit 1),
+    (select m."organization_id"::text from "better_supabase"."memberships" m where m."organization_id"::text = nullif(current_setting('request.headers', true)::jsonb ->> 'bsb-tenant', '') and m."user_id" = auth.uid() limit 1),
     (select m."organization_id"::text from "better_supabase"."memberships" m where m."organization_id"::text = nullif(coalesce(auth.jwt() ->> 'tenant_id', auth.jwt() -> 'app_metadata' ->> 'tenant_id'), '') and m."user_id" = auth.uid() limit 1)
   )::uuid
 $$;
@@ -142,6 +142,11 @@ grant execute on function better_supabase.organization_member_role(uuid, uuid) t
 --   return jsonb_set(event, '{claims,memberships}',
 --     better_supabase.membership_claims((event ->> 'user_id')::uuid));
 -- Disabled users and tenants (blocks.permissions.disabled) are left out.
+-- The claim holds the 50 oldest memberships (claimLimit), so a token
+-- stays small; membership_claims_truncated says when more exist, for a
+-- memberships_truncated claim that sends the app to the database instead:
+--   event := jsonb_set(event, '{claims,memberships_truncated}',
+--     to_jsonb(better_supabase.membership_claims_truncated((event ->> 'user_id')::uuid)));
 create or replace function better_supabase.membership_claims(user_id uuid)
 returns jsonb
 language sql
@@ -154,14 +159,41 @@ as $$
       'id', m."organization_id",
       'roles', jsonb_build_array(m."role")
     ) order by m."created_at", m."organization_id"), '[]'::jsonb)
-  from "better_supabase"."memberships" m
-  where m."user_id" = membership_claims.user_id
-    and not better_supabase.user_disabled(membership_claims.user_id)
-    and not better_supabase.tenant_disabled(m."organization_id") and m."disabled_at" is null
+  from (
+    select m.*
+    from "better_supabase"."memberships" m
+    where m."user_id" = membership_claims.user_id
+      and not better_supabase.user_disabled(membership_claims.user_id)
+      and not better_supabase.tenant_disabled(m."organization_id") and m."disabled_at" is null
+    order by m."created_at", m."organization_id"
+    limit 50
+  ) m
 $$;
 
 revoke execute on function better_supabase.membership_claims(uuid) from public, anon, authenticated;
 grant execute on function better_supabase.membership_claims(uuid) to service_role, supabase_auth_admin;
+
+-- Whether the user has more memberships than membership_claims holds.
+create or replace function better_supabase.membership_claims_truncated(user_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select count(*) > 50
+  from (
+    select 1
+    from "better_supabase"."memberships" m
+    where m."user_id" = membership_claims_truncated.user_id
+      and not better_supabase.user_disabled(membership_claims_truncated.user_id)
+      and not better_supabase.tenant_disabled(m."organization_id") and m."disabled_at" is null
+    limit 51
+  ) x
+$$;
+
+revoke execute on function better_supabase.membership_claims_truncated(uuid) from public, anon, authenticated;
+grant execute on function better_supabase.membership_claims_truncated(uuid) to service_role, supabase_auth_admin;
 reset check_function_bodies;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one

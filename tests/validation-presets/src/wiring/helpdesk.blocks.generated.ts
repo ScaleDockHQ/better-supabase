@@ -29,6 +29,7 @@ import {
   type Tasks,
   type TaskSetResult,
   type TasksEvents,
+  type TasksIcsOptions,
   type TaskState,
   type TaskUpdateOptions,
   type TaskWatcher,
@@ -160,6 +161,9 @@ export type TicketSetResult = RenamedType<TaskSetResult, TasksRenames>;
 
 /** @public */
 export type TicketsEvents = RenamedEvents<TasksEvents, TasksRenamesEvents>;
+
+/** @public */
+export type TicketsIcsOptions = RenamedType<TasksIcsOptions, TasksRenames>;
 
 /** @public */
 export type TicketState = RenamedType<TaskState, TasksRenames>;

@@ -199,9 +199,12 @@ export const createCountPlan = bsb.action(
       name: input.name,
       locationId: input.locationId,
       everyDays: input.everyDays,
+      // The form takes percent; the block stores basis points.
       ...given(
-        "varianceLimitPct",
-        Number.isFinite(limit) && limit >= 0 ? limit : undefined,
+        "varianceLimitBps",
+        Number.isFinite(limit) && limit >= 0
+          ? Math.round(limit * 100)
+          : undefined,
       ),
     });
 

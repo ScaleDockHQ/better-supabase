@@ -109,12 +109,18 @@ export async function AgentActivity() {
                   <Badge variant="secondary">
                     {run.engine === "workflow" ? t("Durable") : t("Standard")}
                   </Badge>
-                  <Link
-                    href={`/assistant/${run.chatId}`}
-                    className="flex-1 truncate underline"
-                  >
-                    {run.model ?? t("Default model")}
-                  </Link>
+                  {run.chatId === undefined ? (
+                    <span className="flex-1 truncate">
+                      {run.model ?? t("Default model")}
+                    </span>
+                  ) : (
+                    <Link
+                      href={`/assistant/${run.chatId}`}
+                      className="flex-1 truncate underline"
+                    >
+                      {run.model ?? t("Default model")}
+                    </Link>
+                  )}
                   <span className="text-xs text-muted-foreground tabular-nums">
                     {when(run.startedAt)}
                   </span>

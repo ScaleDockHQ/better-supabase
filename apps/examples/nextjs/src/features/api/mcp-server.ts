@@ -14,7 +14,7 @@ const Id = v.pipe(v.string(), v.uuid());
 /**
  * The MCP server at `/api/mcp`, as the caller: MCP clients send a Supabase
  * access token and RLS decides what the tools see. The permissions block ships
- * no `Authorizer`, so `set_permission_override` gets no `permission`: its SQL
+ * no `Authorizer`, so each tool is `permission: null` (RLS decides): the SQL
  * function checks `roles.manage` and the tool returns that refusal.
  */
 await getTables(betterSupabase, ["customers", "projects", "tasks"]);
@@ -40,6 +40,7 @@ export const bsb = createMcp(betterSupabase, {
   },
 })
   .tool({
+    permission: null,
     name: "list_teams",
     description: "List the teams of an organization with their member ids.",
     input: toStandardJsonSchema(v.object({ organizationId: Id })),
@@ -50,6 +51,7 @@ export const bsb = createMcp(betterSupabase, {
         .map((page) => page.items),
   })
   .tool({
+    permission: null,
     name: "archive_customer",
     description: "Archive a customer. Needs `customers.write`.",
     input: toStandardJsonSchema(v.object({ id: Id })),
@@ -62,6 +64,7 @@ export const bsb = createMcp(betterSupabase, {
       ),
   })
   .tool({
+    permission: null,
     name: "set_permission_override",
     description:
       "Grant (true), deny (false) or reset (null) one permission of a role in the active organization. Needs `roles.manage`.",

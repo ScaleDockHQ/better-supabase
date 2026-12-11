@@ -323,12 +323,16 @@ export async function getSlotting(
   }));
 }
 
+/** Basis points as a percent for display: 1250 is `12.5`. */
+export const percentOfBps = (bps: number): string => String(bps / 100);
+
 export interface CountPlanRow {
   readonly id: string;
   readonly name: string;
   readonly locationId: string;
   readonly everyDays: number;
-  readonly varianceLimitPct: string;
+  /** Basis points, 10000 is 100 percent. */
+  readonly varianceLimitBps: number;
   readonly nextRunOn: string;
   readonly lastRunAt: string | null;
   readonly lastCountId: string | null;
@@ -345,7 +349,7 @@ export function countPlanRowOf(plan: CountPlan): CountPlanRow {
     name: plan.name,
     locationId: plan.locationId,
     everyDays: plan.everyDays,
-    varianceLimitPct: plan.varianceLimitPct,
+    varianceLimitBps: plan.varianceLimitBps,
     nextRunOn: plan.nextRunOn,
     lastRunAt: plan.lastRunAt?.toString() ?? null,
     lastCountId: plan.lastCountId ?? null,
@@ -374,13 +378,13 @@ export interface VarianceLine {
   readonly expected: string;
   readonly counted: string;
   readonly variance: string;
-  readonly variancePct: string;
+  readonly varianceBps: number;
 }
 
 export interface CountVariance {
   readonly countId: string;
-  readonly limitPct: string;
-  readonly maxVariancePct: string;
+  readonly limitBps: number;
+  readonly maxVarianceBps: number;
   readonly overLimit: boolean;
   readonly lines: readonly VarianceLine[];
 }
@@ -401,8 +405,8 @@ export async function getVariance(
 
   return {
     countId: variance.countId,
-    limitPct: variance.limitPct,
-    maxVariancePct: variance.maxVariancePct,
+    limitBps: variance.limitBps,
+    maxVarianceBps: variance.maxVarianceBps,
     overLimit: variance.overLimit,
     lines: variance.lines.map((line) => ({ ...line })),
   };

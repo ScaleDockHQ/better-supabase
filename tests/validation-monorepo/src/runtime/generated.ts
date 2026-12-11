@@ -869,7 +869,7 @@ export type Functions = {
       k?: number | null | undefined;
       query: string | null;
     };
-    Returns: { "id": Json; "score": number | null }[];
+    Returns: { "id": Json; "rank": number | null; "score": number | null }[];
   };
   set_my_avatar_path: {
     Args: {
