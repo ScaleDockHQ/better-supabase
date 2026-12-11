@@ -551,6 +551,10 @@ export const CONFIG_ANNOTATIONS: Readonly<Record<string, Annotation>> = {
     description:
       "Index names this block should not create, when one of your indexes already covers them. skip lists create index names, such as invoices_tenant_status_idx. A name the module does not create is an error.",
   },
+  "$defs.moduleConfig.subjectColumns": {
+    description:
+      'Typed columns for the subjects of a block table that keeps a subject_type and subject_id pair, by logical table and then by subject type, such as { shipments: { order: "order_id" } }. Each adds a stored generated column with a foreign key to the subject\'s table and an index. A type in recordTypes takes its table, id column and id type from there.',
+  },
   "$defs.moduleConfig.functions": {
     description:
       "Function name to the name the block writes it under, such as create_organization to start_company.",

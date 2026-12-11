@@ -338,6 +338,51 @@ export interface BlockConfig<
    * error. Doctor BS390 reports an index that is a prefix of another.
    */
   readonly indexes?: { readonly skip?: readonly string[] };
+  /**
+   * Typed columns for the subjects of a block table that keeps a `subject_type`
+   * and `subject_id` pair, by logical table and then by subject type, such as
+   * `{ shipments: { order: "order_id" } }`. Each adds a stored generated column
+   * that holds the id while the row's subject is of that type, with a foreign
+   * key to the subject's table and an index, so the database rejects an id of
+   * no row and PostgREST can embed the subject. The block's functions keep
+   * reading the pair. A type registered in `config.recordTypes` takes its
+   * table, id column and id type from there.
+   */
+  readonly subjectColumns?: {
+    readonly [T in keyof Names["tables"]]?: Readonly<
+      Record<string, string | SubjectColumnConfig>
+    >;
+  };
+}
+
+/** One entry of `blocks.<name>.subjectColumns.<table>`. */
+export interface SubjectColumnConfig {
+  /** The generated column's name, such as `order_id`. */
+  readonly column: string;
+  /**
+   * The subject's table, `table` or `schema.table`. Defaults to the table
+   * `config.recordTypes.<type>` registers.
+   */
+  readonly table?: string;
+  /** The subject table's id column. Defaults to the registry's, then `id`. */
+  readonly id?: string;
+  /**
+   * The id column's type: `uuid`, `bigint`, `integer` or `text`. Defaults to
+   * the registry's, then to the type the app's schema files declare.
+   */
+  readonly idType?: "uuid" | "bigint" | "integer" | "text";
+  /**
+   * What deleting the subject row does to the block's rows: `cascade` deletes
+   * them, `restrict` refuses the delete while rows point at it. Defaults to
+   * `cascade` when the registry sets `cascade: true`, else `restrict`.
+   */
+  readonly onDelete?: "cascade" | "restrict";
+  /**
+   * Key the column together with the block table's tenant, so a row can only
+   * point at a subject of its own tenant. The subject table needs a unique
+   * index on its tenant column and id.
+   */
+  readonly sameTenant?: boolean;
 }
 
 /**
@@ -588,6 +633,8 @@ export interface ResolvedBlock {
     readonly schema: string;
     readonly functions?: readonly string[];
   };
+  /** `subjectColumns`, unchecked; the render checks it against the tables. */
+  readonly subjectColumns?: Readonly<Record<string, unknown>>;
 }
 
 const MODULE_SCHEMA = "better_supabase";
@@ -635,6 +682,9 @@ export function resolveBlock(config: BlockConfig = {}): ResolvedBlock {
     eventPayload:
       typeof config.events === "object" ? (config.events.payload ?? {}) : {},
     audit: config.audit ?? true,
+    ...(config.subjectColumns === undefined
+      ? {}
+      : { subjectColumns: config.subjectColumns }),
     ...(config.api === undefined || config.api === false
       ? {}
       : {
