@@ -8,6 +8,7 @@ import {
   userGrant,
   conflict,
 } from "../shared.ts";
+import { dimensionFilter } from "./accounting-dimension-rules.ts";
 import { accountingJson, requireSettings } from "./accounting-setup.ts";
 import { accountingSql } from "./accounting-shared.ts";
 
@@ -492,7 +493,7 @@ export function accountingReportFunctions(ctx: BlockSqlContext): string {
   const booked = (fnName: string): string =>
     `from ${lines} y join ${entries} z on z.${e("id")} = y.${l("entry")}
     where z.${e("tenant")} = ${fnName}.tenant and z.${e("status")} in ('posted', 'reversed')
-      and y.${l("dimensions")} @> coalesce(${fnName}.dimensions, '{}'::jsonb)`;
+      and ${dimensionFilter(ctx, `y.${l("dimensions")}`, `${fnName}.tenant`, `coalesce(${fnName}.dimensions, '{}'::jsonb)`)}`;
 
   const accountLine = (amount: string): string =>
     `jsonb_build_object('accountId', w.${a("id")}, 'code', w.${a("code")}, 'name', w.${a("name")}, 'type', w.${a("type")}, 'subtype', w.${a("subtype")}, 'amount', (${amount})::text)`;

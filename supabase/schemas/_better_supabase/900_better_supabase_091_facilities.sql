@@ -1,6 +1,6 @@
 -- better-supabase module: facilities
 -- @bsb-block facilities@10 managed tasks
--- @bsb-hash sha256:d36437343f85ff5d5ff7a6b75339261c31ee8fb89302b16d34b2f681e3838728
+-- @bsb-hash sha256:b064bf2f850d28629492caca6ef9e16c79e8e18a07abef3cad78f8a6eb5d755e
 -- @bsb-names facilities task=maintenance_request/maintenance_requests project=maintenance_project/maintenance_projects
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -793,7 +793,37 @@ $$;
 revoke execute on function "better_supabase"."archive_maintenance_requests"(uuid[], boolean) from public, anon;
 grant execute on function "better_supabase"."archive_maintenance_requests"(uuid[], boolean) to authenticated, service_role;
 
--- Deletes an item and its children. Needs tasks.manage, or its author.
+-- Purges an item and its children: the hard delete of a record that has an
+-- archive. Needs tasks.purge (tasks.manage unless the app names a purge key),
+-- or its author. Records task.purged.
+create or replace function "better_supabase"."purge_maintenance_request"(task uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."maintenance_requests";
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  delete from "better_supabase"."maintenance_requests" x
+  where x."id" = purge_maintenance_request.task
+    and ((auth.role() = 'service_role') or x."created_by" = auth.uid() or coalesce(better_supabase.can('tenant', x."tenant_id", 'facilities.manage'), false))
+  returning * into v_row;
+  if v_row."id" is null then
+    return false;
+  end if;
+  perform "better_supabase".emit_event('maintenance_request.purged', jsonb_build_object('organizationId', v_row."tenant_id", 'maintenanceRequestId', v_row."id", 'subjectType', 'maintenance_request', 'subjectId', v_row."id"::text, 'title', v_row."title", 'actorId', auth.uid(), 'actorKind', "better_supabase"."maintenance_request_actor"(null) ->> 'kind', 'actorName', "better_supabase"."maintenance_request_actor"(null) ->> 'name'), 'maintenance_requests/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/facilities');
+  return true;
+end;
+$$;
+revoke execute on function "better_supabase"."purge_maintenance_request"(uuid) from public, anon;
+grant execute on function "better_supabase"."purge_maintenance_request"(uuid) to authenticated, service_role;
+
+-- Deprecated alias of purge_task, kept for one minor release. It records
+-- task.purged and the old task.deleted.
 create or replace function "better_supabase"."delete_maintenance_request"(task uuid)
 returns boolean
 language plpgsql
@@ -813,6 +843,7 @@ begin
   if v_row."id" is null then
     return false;
   end if;
+  perform "better_supabase".emit_event('maintenance_request.purged', jsonb_build_object('organizationId', v_row."tenant_id", 'maintenanceRequestId', v_row."id", 'subjectType', 'maintenance_request', 'subjectId', v_row."id"::text, 'title', v_row."title", 'actorId', auth.uid(), 'actorKind', "better_supabase"."maintenance_request_actor"(null) ->> 'kind', 'actorName', "better_supabase"."maintenance_request_actor"(null) ->> 'name'), 'maintenance_requests/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/facilities');
   perform "better_supabase".emit_event('maintenance_request.deleted', jsonb_build_object('organizationId', v_row."tenant_id", 'maintenanceRequestId', v_row."id", 'subjectType', 'maintenance_request', 'subjectId', v_row."id"::text, 'title', v_row."title", 'actorId', auth.uid(), 'actorKind', "better_supabase"."maintenance_request_actor"(null) ->> 'kind', 'actorName', "better_supabase"."maintenance_request_actor"(null) ->> 'name'), 'maintenance_requests/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/facilities');
   return true;
 end;
@@ -820,8 +851,41 @@ $$;
 revoke execute on function "better_supabase"."delete_maintenance_request"(uuid) from public, anon;
 grant execute on function "better_supabase"."delete_maintenance_request"(uuid) to authenticated, service_role;
 
--- The set form of delete_task: one delete, one access check per statement.
+-- The set form of purge_task: one delete, one access check per statement.
 -- Returns { ids, skipped } like archive_tasks.
+create or replace function "better_supabase"."purge_maintenance_requests"(ids uuid[])
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."maintenance_requests";
+  v_ids uuid[] := '{}';
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  for v_row in
+    with removed as (
+      delete from "better_supabase"."maintenance_requests" x
+      where x."id" = any (coalesce(purge_maintenance_requests.ids, '{}'))
+        and ((auth.role() = 'service_role') or x."created_by" = auth.uid() or coalesce(better_supabase.can('tenant', x."tenant_id", 'facilities.manage'), false))
+      returning x.*
+    )
+    select * from removed
+  loop
+    v_ids := array_append(v_ids, v_row."id");
+    perform "better_supabase".emit_event('maintenance_request.purged', jsonb_build_object('organizationId', v_row."tenant_id", 'maintenanceRequestId', v_row."id", 'subjectType', 'maintenance_request', 'subjectId', v_row."id"::text, 'title', v_row."title", 'actorId', auth.uid(), 'actorKind', "better_supabase"."maintenance_request_actor"(null) ->> 'kind', 'actorName', "better_supabase"."maintenance_request_actor"(null) ->> 'name'), 'maintenance_requests/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/facilities');
+  end loop;
+  return jsonb_build_object(
+    'ids', to_jsonb(v_ids),
+    'skipped', to_jsonb(array(select distinct i from unnest(coalesce(purge_maintenance_requests.ids, '{}')) i where i is not null and not (i = any (v_ids)))));
+end;
+$$;
+revoke execute on function "better_supabase"."purge_maintenance_requests"(uuid[]) from public, anon;
+grant execute on function "better_supabase"."purge_maintenance_requests"(uuid[]) to authenticated, service_role;
+-- Deprecated alias of purge_tasks, kept for one minor release.
 create or replace function "better_supabase"."delete_maintenance_requests"(ids uuid[])
 returns jsonb
 language plpgsql
@@ -845,6 +909,7 @@ begin
     select * from removed
   loop
     v_ids := array_append(v_ids, v_row."id");
+    perform "better_supabase".emit_event('maintenance_request.purged', jsonb_build_object('organizationId', v_row."tenant_id", 'maintenanceRequestId', v_row."id", 'subjectType', 'maintenance_request', 'subjectId', v_row."id"::text, 'title', v_row."title", 'actorId', auth.uid(), 'actorKind', "better_supabase"."maintenance_request_actor"(null) ->> 'kind', 'actorName', "better_supabase"."maintenance_request_actor"(null) ->> 'name'), 'maintenance_requests/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/facilities');
     perform "better_supabase".emit_event('maintenance_request.deleted', jsonb_build_object('organizationId', v_row."tenant_id", 'maintenanceRequestId', v_row."id", 'subjectType', 'maintenance_request', 'subjectId', v_row."id"::text, 'title', v_row."title", 'actorId', auth.uid(), 'actorKind', "better_supabase"."maintenance_request_actor"(null) ->> 'kind', 'actorName', "better_supabase"."maintenance_request_actor"(null) ->> 'name'), 'maintenance_requests/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/facilities');
   end loop;
   return jsonb_build_object(
@@ -2942,6 +3007,15 @@ as $$ select "better_supabase"."archive_maintenance_requests"($1, $2) $$;
 revoke execute on function "api"."archive_maintenance_requests"(uuid[], boolean) from public, anon;
 grant execute on function "api"."archive_maintenance_requests"(uuid[], boolean) to authenticated, service_role;
 
+create or replace function "api"."purge_maintenance_request"(task uuid)
+returns boolean
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."purge_maintenance_request"($1) $$;
+revoke execute on function "api"."purge_maintenance_request"(uuid) from public, anon;
+grant execute on function "api"."purge_maintenance_request"(uuid) to authenticated, service_role;
+
 create or replace function "api"."delete_maintenance_request"(task uuid)
 returns boolean
 language sql
@@ -2950,6 +3024,15 @@ set search_path = ''
 as $$ select "better_supabase"."delete_maintenance_request"($1) $$;
 revoke execute on function "api"."delete_maintenance_request"(uuid) from public, anon;
 grant execute on function "api"."delete_maintenance_request"(uuid) to authenticated, service_role;
+
+create or replace function "api"."purge_maintenance_requests"(ids uuid[])
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."purge_maintenance_requests"($1) $$;
+revoke execute on function "api"."purge_maintenance_requests"(uuid[]) from public, anon;
+grant execute on function "api"."purge_maintenance_requests"(uuid[]) to authenticated, service_role;
 
 create or replace function "api"."delete_maintenance_requests"(ids uuid[])
 returns jsonb

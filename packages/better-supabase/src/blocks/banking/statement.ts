@@ -52,9 +52,9 @@ export interface ParsedBankAccount {
   readonly currency: string;
 }
 
-/** A statement read from a CAMT.053 or MT940 file, ready to import. */
+/** A statement read from a CAMT.053, MT940 or CODA file, ready to import. */
 export interface ParsedBankStatement extends BankStatementInput {
-  readonly format: "camt053" | "mt940";
+  readonly format: "camt053" | "mt940" | "coda";
   readonly account: ParsedBankAccount;
   readonly fromOn?: string;
   readonly untilOn?: string;

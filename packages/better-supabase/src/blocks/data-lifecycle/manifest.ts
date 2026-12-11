@@ -23,7 +23,7 @@ export const dataLifecycleBlock: BlockOf<
   entities: {
     data_export: { mutability: "state-machine", emits: { create: false } },
     organization: { mutability: "state-machine" },
-    legal_hold: { mutability: "state-machine" },
+    legal_hold: { mutability: "state-machine", emits: { create: true } },
     data_subject_request: {
       ...subjectRequestListSurface,
       mutability: "state-machine",

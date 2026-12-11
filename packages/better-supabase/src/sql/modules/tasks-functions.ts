@@ -46,6 +46,8 @@ export interface TaskNames {
   readonly manage: string;
   readonly create: string;
   readonly remove: string;
+  /** The purge key: `permissions.purge`, else the delete key (ADR 1293). */
+  readonly purge: string;
   readonly authorCanDelete: boolean;
   readonly notify: boolean;
   readonly actionPath: string;
@@ -1131,7 +1133,33 @@ end;
 $$;
 ${userGrant(`${fn("archive_tasks")}(uuid[], boolean)`)}
 
--- Deletes an item and its children. Needs tasks.manage, or its author.
+-- Purges an item and its children: the hard delete of a record that has an
+-- archive. Needs tasks.purge (tasks.manage unless the app names a purge key),
+-- or its author. Records task.purged.
+create or replace function ${fn("purge_task")}(task uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row ${t("items")};
+begin
+  delete from ${t("items")} x
+  where x.${w("id")} = purge_task.task
+    and (${n.service} or ${has("createdBy") && n.authorCanDelete ? `x.${w("createdBy")} = auth.uid() or` : ""} ${ctx.scope.can(`x.${w("tenant")}`, n.purge)})
+  returning * into v_row;
+  if v_row.${w("id")} is null then
+    return false;
+  end if;
+  ${record("task.purged", "v_row")}
+  return true;
+end;
+$$;
+${userGrant(`${fn("purge_task")}(uuid)`)}
+
+-- Deprecated alias of purge_task, kept for one minor release. It records
+-- task.purged and the old task.deleted.
 create or replace function ${fn("delete_task")}(task uuid)
 returns boolean
 language plpgsql
@@ -1143,19 +1171,49 @@ declare
 begin
   delete from ${t("items")} x
   where x.${w("id")} = delete_task.task
-    and (${n.service} or ${has("createdBy") && n.authorCanDelete ? `x.${w("createdBy")} = auth.uid() or` : ""} ${ctx.scope.can(`x.${w("tenant")}`, n.remove)})
+    and (${n.service} or ${has("createdBy") && n.authorCanDelete ? `x.${w("createdBy")} = auth.uid() or` : ""} ${ctx.scope.can(`x.${w("tenant")}`, n.purge)})
   returning * into v_row;
   if v_row.${w("id")} is null then
     return false;
   end if;
+  ${record("task.purged", "v_row")}
   ${record("task.deleted", "v_row")}
   return true;
 end;
 $$;
 ${userGrant(`${fn("delete_task")}(uuid)`)}
 
--- The set form of delete_task: one delete, one access check per statement.
+-- The set form of purge_task: one delete, one access check per statement.
 -- Returns { ids, skipped } like archive_tasks.
+create or replace function ${fn("purge_tasks")}(ids uuid[])
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row ${t("items")};
+  v_ids uuid[] := '{}';
+begin
+  for v_row in
+    with removed as (
+      delete from ${t("items")} x
+      where x.${w("id")} = any (coalesce(purge_tasks.ids, '{}'))
+        and (${n.service} or ${has("createdBy") && n.authorCanDelete ? `x.${w("createdBy")} = auth.uid() or` : ""} ${ctx.scope.can(`x.${w("tenant")}`, n.purge)})
+      returning x.*
+    )
+    select * from removed
+  loop
+    v_ids := array_append(v_ids, v_row.${w("id")});
+    ${record("task.purged", "v_row")}
+  end loop;
+  return jsonb_build_object(
+    'ids', to_jsonb(v_ids),
+    'skipped', to_jsonb(array(select distinct i from unnest(coalesce(purge_tasks.ids, '{}')) i where i is not null and not (i = any (v_ids)))));
+end;
+$$;
+${userGrant(`${fn("purge_tasks")}(uuid[])`)}
+-- Deprecated alias of purge_tasks, kept for one minor release.
 create or replace function ${fn("delete_tasks")}(ids uuid[])
 returns jsonb
 language plpgsql
@@ -1170,12 +1228,13 @@ begin
     with removed as (
       delete from ${t("items")} x
       where x.${w("id")} = any (coalesce(delete_tasks.ids, '{}'))
-        and (${n.service} or ${has("createdBy") && n.authorCanDelete ? `x.${w("createdBy")} = auth.uid() or` : ""} ${ctx.scope.can(`x.${w("tenant")}`, n.remove)})
+        and (${n.service} or ${has("createdBy") && n.authorCanDelete ? `x.${w("createdBy")} = auth.uid() or` : ""} ${ctx.scope.can(`x.${w("tenant")}`, n.purge)})
       returning x.*
     )
     select * from removed
   loop
     v_ids := array_append(v_ids, v_row.${w("id")});
+    ${record("task.purged", "v_row")}
     ${record("task.deleted", "v_row")}
   end loop;
   return jsonb_build_object(

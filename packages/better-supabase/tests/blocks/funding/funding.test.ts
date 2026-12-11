@@ -607,6 +607,51 @@ describe("createFunding", () => {
     expect(String(markArgs?.["payload_sha256"])).toMatch(/^[0-9a-f]{64}$/);
   });
 
+  it("holds a claim back from the channel until its approval is approved", async () => {
+    let status = "pending";
+    let sends = 0;
+
+    const t = fieldsTransport({
+      get_funding_claim: () => ({
+        ...CLAIM_WITH_LINES,
+        approvalId: "ap1",
+        approvalRequired: true,
+        approvalStatus: status,
+      }),
+      mark_funding_claim_sent: () => SENT,
+      request_funding_claim_approval: () => ({ ...CLAIM, approvalId: "ap1" }),
+    });
+
+    const funding = createFunding({
+      transport: t,
+      formats: [format],
+      channel: channelOf({
+        send: () => {
+          sends += 1;
+
+          return Promise.resolve({ externalRef: "vecozo-1" });
+        },
+      }),
+    });
+
+    const refused = await funding.send({ claimId: "k1" });
+
+    expect(refused.ok ? undefined : refused.error.hint).toBe(
+      "FUNDING_CLAIM_APPROVAL_REQUIRED",
+    );
+    expect(sends).toBe(0);
+
+    const asked = await funding.requestClaimApproval("k1").orThrow();
+
+    expect(asked.approvalId).toBe("ap1");
+    expect(t.calls.at(-1)?.[0]).toBe("request_funding_claim_approval");
+
+    status = "approved";
+    await funding.send({ claimId: "k1" }).orThrow();
+
+    expect(sends).toBe(1);
+  });
+
   it("refuses a send without the claim's format or a channel, and wraps a failing channel", async () => {
     const t = fieldsTransport({ get_funding_claim: () => CLAIM_WITH_LINES });
 
@@ -775,5 +820,50 @@ describe("createFunding", () => {
     expect(bad.issues?.length).toBeGreaterThan(0);
     expect(fundingBlock.name).toBe("funding");
     expect(fundingBlock.category).toBe("commerce");
+  });
+
+  it("archives, restores and purges a claim", async () => {
+    const t = fieldsTransport({
+      archive_funding_claim: () => CLAIM_WITH_LINES,
+      restore_funding_claim: () => CLAIM_WITH_LINES,
+      purge_funding_claim: () => true,
+    });
+
+    const funding = createFunding({ transport: t });
+
+    const archived = await funding.archiveClaim("c1").orThrow();
+    const restored = await funding.restoreClaim("c1").orThrow();
+    const purged = await funding.purgeClaim("c1").orThrow();
+
+    expect(archived.lines).toHaveLength(1);
+    expect(restored.id).toBe(CLAIM_WITH_LINES.id);
+    expect(purged).toBe(true);
+    expect(t.calls).toEqual([
+      ["archive_funding_claim", { claim_id: "c1" }],
+      ["restore_funding_claim", { claim_id: "c1" }],
+      ["purge_funding_claim", { claim_id: "c1" }],
+    ]);
+  });
+
+  it("reads each award with its usage", async () => {
+    const t = fieldsTransport({
+      list_funding_awards: () => [{ ...AWARD, product: PRODUCT }],
+      funding_award_usage: () => ({
+        awardId: AWARD.id,
+        units: 8,
+        period: "week",
+        periods: [],
+      }),
+    });
+
+    const funding = createFunding({ transport: t });
+
+    const rows = await funding
+      .awardsWithUsage({ organizationId: "org-1" })
+      .orThrow();
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.award.id).toBe(AWARD.id);
+    expect(rows[0]?.usage).toMatchObject({ units: 8, period: "week" });
   });
 });

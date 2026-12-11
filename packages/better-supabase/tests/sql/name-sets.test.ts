@@ -60,6 +60,7 @@ describe("the block names registry", () => {
       "create",
       "delete",
       "claim",
+      "purge",
     ]);
   });
 });

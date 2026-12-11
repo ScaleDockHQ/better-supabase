@@ -94,6 +94,29 @@ export type {
 } from "./ledger.ts";
 
 export type {
+  AccountingAllocationRule,
+  AccountingAllocationRun,
+  AccountingAllocationTarget,
+  AccountingDimensionBlock,
+  AccountingDimensionDefault,
+  AccountingDimensionRule,
+  AccountingDimensions,
+  AllocationBasis,
+  DimensionDefaultSource,
+  DimensionFilter,
+  DimensionRuleMode,
+  DimensionRuleScope,
+} from "./dimensions.ts";
+
+export type {
+  AccountingPostingSetup,
+  PostingAccountKind,
+  PostingGap,
+  PostingSetup,
+  PostingSetupInput,
+} from "./posting-setup.ts";
+
+export type {
   AccountingBudget,
   AccountingBudgetInput,
   AccountingBudgetLine,

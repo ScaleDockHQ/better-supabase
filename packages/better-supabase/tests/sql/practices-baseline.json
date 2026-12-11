@@ -3,7 +3,7 @@
     "security-definer-functions": 41
   },
   "accounting": {
-    "security-definer-functions": 258,
+    "security-definer-functions": 318,
     "row-triggers": 24
   },
   "acknowledgements": {
@@ -54,7 +54,7 @@
     "security-definer-functions": 99
   },
   "approvals": {
-    "security-definer-functions": 175
+    "security-definer-functions": 199
   },
   "assets": {
     "security-definer-functions": 200,
@@ -78,8 +78,8 @@
     "security-definer-functions": 127
   },
   "billable-time": {
-    "security-definer-functions": 85,
-    "row-triggers": 12
+    "security-definer-functions": 147,
+    "row-triggers": 20
   },
   "billing": {
     "security-definer-functions": 120
@@ -137,7 +137,7 @@
     "security-definer-functions": 78
   },
   "contracts": {
-    "security-definer-functions": 66,
+    "security-definer-functions": 126,
     "row-triggers": 6
   },
   "courses": {
@@ -164,11 +164,11 @@
     "row-triggers": 6
   },
   "deals": {
-    "security-definer-functions": 72,
+    "security-definer-functions": 78,
     "row-triggers": 6
   },
   "dispatch": {
-    "security-definer-functions": 90
+    "security-definer-functions": 144
   },
   "document-templates": {
     "security-definer-functions": 61,
@@ -230,7 +230,7 @@
     "security-definer-functions": 104
   },
   "funding": {
-    "security-definer-functions": 74
+    "security-definer-functions": 75
   },
   "goals": {
     "security-definer-functions": 6
@@ -398,7 +398,7 @@
     "security-definer-functions": 48
   },
   "periods": {
-    "security-definer-functions": 42
+    "security-definer-functions": 54
   },
   "permissions": {
     "security-definer-functions": 108
@@ -419,7 +419,7 @@
     "row-triggers": 5
   },
   "projects": {
-    "security-definer-functions": 30
+    "security-definer-functions": 36
   },
   "promotions": {
     "security-definer-functions": 66
@@ -481,7 +481,7 @@
     "security-definer-functions": 97
   },
   "saved-views": {
-    "security-definer-functions": 36
+    "security-definer-functions": 54
   },
   "scores": {
     "security-definer-functions": 66
@@ -557,7 +557,7 @@
     "security-definer-functions": 66
   },
   "tasks": {
-    "security-definer-functions": 285,
+    "security-definer-functions": 297,
     "row-triggers": 32
   },
   "tax": {

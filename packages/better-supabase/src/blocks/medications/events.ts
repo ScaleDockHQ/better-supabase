@@ -2,6 +2,13 @@ import type { Events } from "../../core/event-map.ts";
 
 import { defineEvents, event } from "../../core/event-map.ts";
 
+/** `medication.archived` and `medication.restored`: the catalog item. */
+export interface MedicationEventData {
+  readonly organizationId: string;
+  readonly medicationId: string;
+  readonly name: string;
+}
+
 /** The record an order is for and the order's state. */
 interface MedicationOrderEventBase {
   readonly organizationId: string;
@@ -54,6 +61,8 @@ export type MedicationAdministrationMissedEventData =
 
 /** The events of the `medications` block: type to data. */
 export type MedicationsEvents = {
+  readonly "medication.archived": MedicationEventData;
+  readonly "medication.restored": MedicationEventData;
   readonly "medication_order.created": MedicationOrderCreatedEventData;
   readonly "medication_order.updated": MedicationOrderUpdatedEventData;
   readonly "medication_order.paused": MedicationOrderPausedEventData;
@@ -64,6 +73,8 @@ export type MedicationsEvents = {
 
 /** The `medications` block's event types, for its manifest and `onBlockEvent`. */
 export const medicationsEvents: Events<MedicationsEvents> = defineEvents({
+  "medication.archived": event<MedicationEventData>(),
+  "medication.restored": event<MedicationEventData>(),
   "medication_order.created": event<MedicationOrderCreatedEventData>(),
   "medication_order.updated": event<MedicationOrderUpdatedEventData>(),
   "medication_order.paused": event<MedicationOrderPausedEventData>(),

@@ -76,6 +76,36 @@ export interface DispatchRoutePlannedEventData {
   readonly source: "manual" | "optimizer";
 }
 
+/** `dispatch_booking.created`: a technician was booked for a work order. */
+export interface DispatchBookingCreatedEventData {
+  readonly organizationId: string;
+  readonly id: string;
+  readonly workOrderId: string;
+  readonly technicianId: string | null;
+  /** ISO 8601. */
+  readonly startsAt: string;
+  readonly endsAt: string;
+}
+
+/** `dispatch_booking.status_changed`: en route, on site, completed or cancelled. */
+export interface DispatchBookingStatusChangedEventData extends DispatchBookingCreatedEventData {
+  readonly from: string;
+  readonly to: string;
+  /** The visit finished the whole job. */
+  readonly completesWorkOrder: boolean;
+}
+
+/** `work_order.posted`: a done work order was posted for billing. */
+export interface WorkOrderPostedEventData {
+  readonly organizationId: string;
+  /** The work order. */
+  readonly id: string;
+  readonly postingId: string;
+  readonly billableSeconds: number;
+  /** The number of posted lines. */
+  readonly lines: number;
+}
+
 /** The events of the `dispatch` block: type to data. */
 export type DispatchEvents = {
   readonly "work_order.created": WorkOrderCreatedEventData;
@@ -85,6 +115,9 @@ export type DispatchEvents = {
   readonly "work_order.status_changed": WorkOrderStatusChangedEventData;
   readonly "work_order.part_used": WorkOrderPartUsedEventData;
   readonly "dispatch_route.planned": DispatchRoutePlannedEventData;
+  readonly "dispatch_booking.created": DispatchBookingCreatedEventData;
+  readonly "dispatch_booking.status_changed": DispatchBookingStatusChangedEventData;
+  readonly "work_order.posted": WorkOrderPostedEventData;
 };
 
 /** The `dispatch` block's event types, for its manifest and `onBlockEvent`. */
@@ -96,4 +129,8 @@ export const dispatchEvents: Events<DispatchEvents> = defineEvents({
   "work_order.status_changed": event<WorkOrderStatusChangedEventData>(),
   "work_order.part_used": event<WorkOrderPartUsedEventData>(),
   "dispatch_route.planned": event<DispatchRoutePlannedEventData>(),
+  "dispatch_booking.created": event<DispatchBookingCreatedEventData>(),
+  "dispatch_booking.status_changed":
+    event<DispatchBookingStatusChangedEventData>(),
+  "work_order.posted": event<WorkOrderPostedEventData>(),
 });

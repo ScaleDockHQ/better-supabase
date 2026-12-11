@@ -394,6 +394,7 @@
   "migration/existing-apps",
   "migration/supabase-cache-helpers",
   "migration/supabase-js",
+  "migration/upgrade-notes",
   "observed-fetch",
   "platform/edge-functions",
   "platform/list",

@@ -16,6 +16,7 @@ import {
   userGrant,
   conflict,
 } from "../shared.ts";
+import { dimensionPostCheck } from "./accounting-dimension-rules.ts";
 import { requireSettings } from "./accounting-setup.ts";
 import {
   accountingSql,
@@ -188,6 +189,7 @@ begin
   ) then
     ${sql.invalid("ACCOUNTING_ACCOUNT", "an account of the entry is archived or inactive")}
   end if;
+  ${dimensionPostCheck(ctx)}
   if exists (
     select 1 from ${lines} y, jsonb_each(y.${l("dimensions")}) dim
     where y.${l("entry")} = v_row.${e("id")}

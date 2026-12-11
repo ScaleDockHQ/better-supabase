@@ -1,0 +1,10 @@
+-- @bsb-migration module_data 0.108.0
+-- better-supabase add --adopt: the rows and settings of saved-views that no data migration holds yet.
+
+set lock_timeout = '5s';
+
+-- saved-views
+insert into better_supabase.blocks (name, version, mode)
+values ('saved-views', 3, 'managed')
+on conflict (name) do update
+  set version = excluded.version, mode = excluded.mode, updated_at = now();

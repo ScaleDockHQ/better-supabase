@@ -120,6 +120,9 @@ declare
   v_fx uuid;
   v_currency text;
   v_account uuid;
+  v_posting text;
+  v_customer_group text;
+  v_product_group text;
   v_tax ${taxes}%rowtype;
   v_diff bigint;
   v_largest integer;
@@ -205,7 +208,24 @@ begin
     elsif v_line.value ->> 'accountCode' is not null then
       ${account(`y.${a("code")} = v_line.value ->> 'accountCode'`)};
     elsif v_line.value ->> 'role' is not null then
-      ${role("v_line.value ->> 'role'")};
+      -- The posting setup matrix decides the account of a sales, discount, cost
+      -- of goods or purchase line; the role's account is the fallback.
+      v_posting := coalesce(nullif(v_line.value ->> 'postingAccount', ''),
+        case when v_line.value ->> 'role' = 'revenue' then 'sales'
+          when v_line.value ->> 'role' = 'cogs' then 'cogs'
+          when v_line.value ->> 'role' = 'expense' and v_journal.${j("type")} = 'purchase' then 'purchase' end);
+      if v_posting in ('sales', 'sales_discount', 'cogs', 'purchase') then
+        v_customer_group := coalesce(nullif(trim(v_line.value ->> 'customerGroup'), ''), nullif(trim(v_doc ->> 'customerGroup'), ''), '');
+        v_product_group := coalesce(nullif(trim(v_line.value ->> 'productGroup'), ''), '');
+        v_account := ${fn("accounting_posting_account")}(v_tenant, v_customer_group, v_product_group, v_posting);
+        if v_account is null and (v_customer_group <> '' or v_product_group <> '') then
+          perform ${fn("accounting_posting_gap")}(v_tenant, v_customer_group, v_product_group, v_posting);
+          raise warning 'ACCOUNTING_POSTING_SETUP_MISSING: no posting setup names a % account for customer group "%" and product group "%"; the role account is used', v_posting, v_customer_group, v_product_group;
+        end if;
+      end if;
+      if v_account is null then
+        ${role("v_line.value ->> 'role'")};
+      end if;
     end if;
     if v_account is null then
       ${role("'suspense'")};

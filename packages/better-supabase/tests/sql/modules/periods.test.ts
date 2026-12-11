@@ -22,9 +22,26 @@ describe("periods module", () => {
   it("renders the table, the statuses and one range per kind and start", () => {
     const sql = sqlOf();
 
-    expect(sql).toContain("'open', 'locked', 'closed'");
+    expect(sql).toContain("'open', 'closing', 'locked', 'closed'");
     expect(sql).toMatch(/unique \("tenant_id", "kind", "starts_on"\)/);
     expect(sql).toContain("PERIOD_OVERLAP");
+  });
+
+  it("lets only a post-closing holder post into a closing period", () => {
+    const sql = sqlOf();
+
+    const open = sql.slice(
+      sql.indexOf('function "better_supabase"."period_is_open"'),
+    );
+
+    expect(open).toContain("'closing' and");
+    expect(open).toContain("periods.post_closing");
+    expect(sql).toContain("start_period_closing");
+    expect(sql).toContain("start_ended_periods_closing");
+    expect(sqlOf([...BASE, "outbox", "audit"])).toContain(
+      "'period.close_started'",
+    );
+    expect(sql).toMatch(/in \('locked', 'closed'\) then/);
   });
 
   it("has no blockers or on-close steps without a contributing block", () => {

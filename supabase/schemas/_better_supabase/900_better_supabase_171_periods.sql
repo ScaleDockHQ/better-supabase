@@ -1,7 +1,7 @@
 -- better-supabase module: periods
 -- @bsb-block periods@1 managed
--- @bsb-hash sha256:3eedc213196152f5b5bcfd3e143cc6cc7adf1d65fc49c35a9d11b74a179ec1a0
--- Dated periods per kind with open, locked and closed states, a lookup by date and a close protocol where blocks contribute close blockers and an on-close step.
+-- @bsb-hash sha256:0ec2c70ba885ab0de98b74412b48aa5fc96117cf4d35bbdabab4245900efc134
+-- Dated periods per kind with open, closing, locked and closed states, a lookup by date and a close protocol where blocks contribute close blockers and an on-close step.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
@@ -15,7 +15,7 @@ create table "better_supabase"."periods" (
   "kind" text not null constraint bsb_periods_kind_check check ("kind" ~ '^[a-z][a-z0-9_]{0,62}$'),
   "starts_on" date not null,
   "ends_on" date not null,
-  "status" text not null default 'open' constraint bsb_periods_status_check check ("status" in ('open', 'locked', 'closed')),
+  "status" text not null default 'open' constraint bsb_periods_status_check check ("status" in ('open', 'closing', 'locked', 'closed')),
   "closed_at" timestamptz,
   "closed_by" uuid,
   "created_at" timestamptz not null default now(),
@@ -131,7 +131,9 @@ revoke execute on function "better_supabase"."period_for"(uuid, text, date) from
 grant execute on function "better_supabase"."period_for"(uuid, text, date) to authenticated, service_role;
 
 -- Whether writes dated on_date may still land in the kind's period: true when
--- there is no period or it is open. Blocks call it before they write.
+-- there is no period or it is open. A period in closing also accepts the
+-- writes of a caller with periods.post_closing and of the service role. Blocks
+-- call it before they write.
 create or replace function "better_supabase"."period_is_open"(tenant uuid, kind text, on_date date)
 returns boolean
 language sql
@@ -144,6 +146,7 @@ as $$
     where x."tenant_id" = period_is_open.tenant and x."kind" = period_is_open.kind
       and period_is_open.on_date between x."starts_on" and x."ends_on"
       and x."status" <> 'open'
+      and not (x."status" = 'closing' and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (period_is_open.tenant is not null and coalesce(better_supabase.can('tenant', period_is_open.tenant, 'periods.post_closing'), false))))
   )
 $$;
 revoke execute on function "better_supabase"."period_is_open"(uuid, text, date) from public, anon;
@@ -179,7 +182,103 @@ $$;
 revoke execute on function "better_supabase"."period_close_blockers"(uuid) from public, anon;
 grant execute on function "better_supabase"."period_close_blockers"(uuid) to authenticated, service_role;
 
--- Stops writes into an open period without closing it. Needs periods.manage.
+-- Moves an open period to closing: normal writes stop, and only holders of
+-- periods.post_closing can still post into it until it is locked or closed.
+-- A period that is not open is returned unchanged. Needs periods.manage.
+create or replace function "better_supabase"."start_period_closing"(period_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase"."periods";
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."periods" x where x."id" = start_period_closing.period_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'periods.read'), false))) then
+    raise exception 'no such period' using errcode = 'P0002', hint = 'PERIOD_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'periods.manage'), false))) then
+    raise exception 'not allowed to move periods to closing' using errcode = '42501', hint = 'PERIOD_FORBIDDEN';
+  end if;
+  if v_row."status" <> 'open' then
+    return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'kind', v_row."kind", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'status', v_row."status", 'closedAt', v_row."closed_at", 'closedBy', v_row."closed_by", 'createdAt', v_row."created_at");
+  end if;
+  update "better_supabase"."periods" x set "status" = 'closing' where x."id" = v_row."id" returning * into v_row;
+  perform "better_supabase".emit_event('period.close_started', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'status', v_row."status"), 'periods/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/periods');
+  perform better_supabase.audit_event(
+    event_type => 'period.close_started',
+    category => 'data',
+    target_type => 'period',
+    record_id => v_row."id"::text,
+    target_label => v_row."kind" || ' ' || v_row."starts_on"::text,
+    summary => 'period close started',
+    tenant => (v_row."tenant_id")::uuid,
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'status', v_row."status")
+  );
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'kind', v_row."kind", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'status', v_row."status", 'closedAt', v_row."closed_at", 'closedBy', v_row."closed_by", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."start_period_closing"(uuid) from public, anon;
+grant execute on function "better_supabase"."start_period_closing"(uuid) to authenticated, service_role;
+
+-- Moves every open period of the organization that ended before as_of (today
+-- by default) to closing and returns the periods it moved. Run it from a
+-- schedule to close a month to normal users when it ends; running it again
+-- moves nothing. A kind can be given to limit it. Needs periods.manage.
+create or replace function "better_supabase"."start_ended_periods_closing"(tenant uuid, as_of date default null, kind text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase"."periods";
+  v_moved jsonb := '[]'::jsonb;
+  v_as_of date := coalesce(start_ended_periods_closing.as_of, current_date);
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (start_ended_periods_closing.tenant is not null and coalesce(better_supabase.can('tenant', start_ended_periods_closing.tenant, 'periods.manage'), false))) then
+    raise exception 'not allowed to move periods to closing' using errcode = '42501', hint = 'PERIOD_FORBIDDEN';
+  end if;
+  for v_row in
+    select * from "better_supabase"."periods" x
+    where x."tenant_id" = start_ended_periods_closing.tenant
+      and x."status" = 'open'
+      and x."ends_on" < v_as_of
+      and (start_ended_periods_closing.kind is null or x."kind" = start_ended_periods_closing.kind)
+    order by x."starts_on", x."id"
+    for update
+  loop
+    update "better_supabase"."periods" x set "status" = 'closing' where x."id" = v_row."id" returning * into v_row;
+    perform "better_supabase".emit_event('period.close_started', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'status', v_row."status"), 'periods/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/periods');
+  perform better_supabase.audit_event(
+    event_type => 'period.close_started',
+    category => 'data',
+    target_type => 'period',
+    record_id => v_row."id"::text,
+    target_label => v_row."kind" || ' ' || v_row."starts_on"::text,
+    summary => 'period close started',
+    tenant => (v_row."tenant_id")::uuid,
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'status', v_row."status")
+  );
+    v_moved := v_moved || jsonb_build_array(jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'kind', v_row."kind", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'status', v_row."status", 'closedAt', v_row."closed_at", 'closedBy', v_row."closed_by", 'createdAt', v_row."created_at"));
+  end loop;
+  return v_moved;
+end;
+$$;
+revoke execute on function "better_supabase"."start_ended_periods_closing"(uuid, date, text) from public, anon;
+grant execute on function "better_supabase"."start_ended_periods_closing"(uuid, date, text) to authenticated, service_role;
+
+-- Stops writes into an open or closing period without closing it, holders of
+-- periods.post_closing included. Needs periods.manage.
 create or replace function "better_supabase"."lock_period"(period_id uuid)
 returns jsonb
 language plpgsql
@@ -200,7 +299,7 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'periods.manage'), false))) then
     raise exception 'not allowed to lock periods' using errcode = '42501', hint = 'PERIOD_FORBIDDEN';
   end if;
-  if v_row."status" <> 'open' then
+  if v_row."status" in ('locked', 'closed') then
     return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'kind', v_row."kind", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'status', v_row."status", 'closedAt', v_row."closed_at", 'closedBy', v_row."closed_by", 'createdAt', v_row."created_at");
   end if;
   update "better_supabase"."periods" x set "status" = 'locked' where x."id" = v_row."id" returning * into v_row;
@@ -600,6 +699,24 @@ set search_path = ''
 as $$ select "better_supabase"."period_close_blockers"($1) $$;
 revoke execute on function "api"."period_close_blockers"(uuid) from public, anon;
 grant execute on function "api"."period_close_blockers"(uuid) to authenticated, service_role;
+
+create or replace function "api"."start_period_closing"(period_id uuid)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."start_period_closing"($1) $$;
+revoke execute on function "api"."start_period_closing"(uuid) from public, anon;
+grant execute on function "api"."start_period_closing"(uuid) to authenticated, service_role;
+
+create or replace function "api"."start_ended_periods_closing"(tenant uuid, as_of date default null, kind text default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."start_ended_periods_closing"($1, $2, $3) $$;
+revoke execute on function "api"."start_ended_periods_closing"(uuid, date, text) from public, anon;
+grant execute on function "api"."start_ended_periods_closing"(uuid, date, text) to authenticated, service_role;
 
 create or replace function "api"."lock_period"(period_id uuid)
 returns jsonb

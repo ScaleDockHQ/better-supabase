@@ -20,7 +20,11 @@ export const impersonationBlock: BlockOf<
   create: createImpersonation,
   category: "admin",
   entities: {
-    support_session: { ...sessionListSurface, mutability: "state-machine" },
+    support_session: {
+      ...sessionListSurface,
+      mutability: "state-machine",
+      emits: { create: true },
+    },
   },
   description:
     "Lets platform staff view the app as a user: time-limited, read-only by default, gated by is_platform() and a second admin's approval, recorded in the audit log, with the target's claims built by your access token hook.",

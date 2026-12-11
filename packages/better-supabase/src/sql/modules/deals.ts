@@ -43,6 +43,7 @@ const EVENTS: BlockSqlEvents<DealsEvents> = {
   "deal.reopened": { subject: "deals", payload: [...DEAL] },
   "deal.archived": { subject: "deals", payload: [...DEAL] },
   "deal.restored": { subject: "deals", payload: [...DEAL] },
+  "deal.purged": { subject: "deals", payload: [...DEAL] },
   "deal.deleted": { subject: "deals", payload: [...DEAL] },
 };
 
@@ -466,6 +467,8 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
 
   const keys = moduleOperations("deals");
   const readAll = ctx.flag("readAll", true);
+  const manage = ctx.permission("manage", keys.manage);
+  const namedPurge = ctx.namedKey("purge");
 
   const n: DealNames = {
     fn: (name) => ctx.fn(name),
@@ -474,7 +477,9 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
     has: (table, column) => ctx.has(table, column),
     read: ctx.permission("read", keys.read),
     write: ctx.permission("write", keys.write),
-    manage: ctx.permission("manage", keys.manage),
+    manage,
+    // Purging falls back to the manage key until the app names its own.
+    purge: namedPurge === undefined ? manage : sqlString(namedPurge),
     readAll,
     motions: names(ctx, "motions", ["new_logo", "expansion", "renewal"]),
     priorities: names(ctx, "priorities", ["hot", "warm", "cold"]),
@@ -502,6 +507,7 @@ function contract(): readonly BlockSqlContractFunction[] {
     { name: "set_deal_members", args: ["uuid", "jsonb"], returns: "integer" },
     { name: "set_deal_lines", args: ["uuid", "jsonb"], returns: "jsonb" },
     { name: "archive_deal", args: ["uuid", "boolean"], returns: "boolean" },
+    { name: "purge_deal", args: ["uuid"], returns: "boolean" },
     { name: "delete_deal", args: ["uuid"], returns: "boolean" },
     {
       name: "deal_forecast",

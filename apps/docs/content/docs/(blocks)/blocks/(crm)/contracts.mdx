@@ -127,6 +127,85 @@ marks it `done` or `waived` (and back to `open`). It needs `contracts.write`,
 or being the obligation's owner. `obligations` filters by contract, owner,
 `openOnly` and `dueBefore`.
 
+## Service entitlements
+
+`resolveEntitlement` answers whether a job for a customer on an asset is
+covered, by what, at what price and with which response policy. Coverages are
+the rules it reads: each belongs to a contract, or is a warranty on one asset,
+and says which lines it covers (`labour`, `parts`, `travel`), how a covered
+line is priced (`included`, a `discount` or the contract `rate`), the days and
+hours it holds in a time zone, an optional SLA policy id from the
+[sla](/docs/blocks/sla) block, its dates and a priority. A coverage without
+dates takes its contract's. A contract's coverage only counts while the
+contract is active.
+
+```ts
+const entitlement = await db.contracts
+  .resolveEntitlement({
+    organizationId,
+    subject: { type: "customer", id: customerId },
+    assetId,
+    line: "labour",
+  })
+  .orThrow();
+
+entitlement.source; // "warranty" | "contract" | "none"
+entitlement.warning; // "none" | "expired" | "outside_hours" | "not_covered"
+entitlement.reason; // which coverage won and why
+
+const priced = await db.contracts
+  .entitlementPrice({
+    organizationId,
+    subject: { type: "customer", id: customerId },
+    assetId,
+    line: "labour",
+    listPrice: money(12000n, "EUR"),
+  })
+  .orThrow();
+```
+
+The winner is the eligible coverage with the lowest priority number. An
+eligible coverage is active, inside its dates and hours, and covers the
+line. Ties go to a coverage on the asset itself, then to the cheaper price
+rule (`included`, `discount`, `rate`), then to the latest start, then to the
+id; `outranked` lists the eligible coverages it beat. Warranties default to
+priority 10 and contract coverages to 100, so a warranty wins while it lasts
+and the contract rate applies after it. The warning is advisory: it never
+blocks a work order or a ticket. With no eligible coverage, `expired` means a
+coverage ended before the day, `outside_hours` that one applies on other
+hours, and `not_covered` that none applies or none covers the line. Holidays
+are not modeled; end a coverage's dates or add a second coverage instead.
+
+`entitlementPrice` prices one line. A covered line costs nothing under
+`included`, the list price less `discountBps` under `discount`, and the
+coverage's hourly rate (in the list price's currency) under `rate`. A line the
+coverage does not cover keeps its list price, so a contract that covers labour
+but not parts prices only the parts. `override` is `covered` or `billable`; it
+needs `contracts.override`, so the person who prices a job cannot waive or add
+cost without that permission, and it records `contract_coverage.override_applied`.
+
+A coverage changes through versions. `saveCoverage` writes a draft, a draft
+is approved with `approveCoverage` and activated with `activateCoverage`, and
+both need `contracts.revise`, which writing does not grant. Activation retires
+the version it replaces, and one version per contract and asset is active at a
+time. `reviseCoverage` copies an approved or active coverage into the next
+draft, and the active version stays in force until the draft is activated.
+`grantWarranty` starts a warranty of some months on an asset, retiring its
+previous one; call it when a serialized product with a warranty is delivered.
+Work orders from [dispatch](/docs/blocks/dispatch) carry the lookup in an
+`entitlement` field.
+
+| Method                         | Returns                              |
+| ------------------------------ | ------------------------------------ |
+| `resolveEntitlement(query)`    | the entitlement of a job             |
+| `entitlementPrice(query)`      | the price of one line and why        |
+| `saveCoverage(input)`          | a draft coverage                     |
+| `reviseCoverage(coverageId)`   | the next draft version               |
+| `approveCoverage(coverageId)`  | the approved coverage                |
+| `activateCoverage(coverageId)` | the active coverage                  |
+| `grantWarranty(input)`         | the active warranty                  |
+| `coverages(input)`             | the coverages of a contract or asset |
+
 ## Paging contracts and obligations
 
 `page` pages contracts by keyset (ADR 1077). `list` stays as the capped convenience, and `obligationPage` pages the obligations. Contract sorts are `createdAt` (the default), `endsOn`, `startsOn` and `title`. `status`, `ownerId`, `counterpartyType` and `counterpartyId` filter by a list of values, `renewingBefore` takes one date, and `q` searches the title and the description. The facets are `status` and `ownerId`.
@@ -177,11 +256,14 @@ their OpenAPI document and MCP tools, all as the caller.
 | `CONTRACT_LOCKED`               | the contract is past review and the change isn't to its description, owner or renewal terms |
 | `CONTRACT_TRANSITION_INVALID`   | the action doesn't apply to the contract's status                                           |
 | `CONTRACT_OBLIGATION_NOT_FOUND` | no obligation with this id                                                                  |
+| `COVERAGE_INVALID`              | a coverage is incomplete, or `line`, `override`, a price or a warranty term is invalid      |
+| `COVERAGE_NOT_FOUND`            | no coverage with this id that the caller can change                                         |
+| `COVERAGE_STATE`                | the coverage is not in the status the step needs                                            |
 
 ## Events
 
 `contract.created`, `contract.updated`, `contract.status_changed`,
-`contract.renewed`, `contract_obligation.created`, `contract_obligation.updated` and `contract_obligation.status_changed`. The
+`contract.renewed`, `contract_obligation.created`, `contract_obligation.updated` and `contract_obligation.status_changed`, `contract_coverage.activated` and `contract_coverage.override_applied`. The
 [events page](/docs/extending/events) lists their payloads.
 
 ## Without the client

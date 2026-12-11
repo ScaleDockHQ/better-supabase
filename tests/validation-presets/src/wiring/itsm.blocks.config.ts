@@ -144,6 +144,8 @@ export const blockConfig = {
         list_tasks: "list_tickets",
         page_projects: "page_issues",
         page_tasks: "page_tickets",
+        purge_task: "purge_ticket",
+        purge_tasks: "purge_tickets",
         release_task_claim: "release_ticket_claim",
         release_task_hold: "release_ticket_hold",
         remove_project: "remove_issue",

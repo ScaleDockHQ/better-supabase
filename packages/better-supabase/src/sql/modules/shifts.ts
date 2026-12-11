@@ -54,10 +54,14 @@ const SWAP = [
   "toUserId",
 ] as const;
 
+const TEMPLATE = ["organizationId", "shiftTemplateId", "name"] as const;
+
 const EVENTS: BlockSqlEvents<ShiftsEvents> = {
   "shift.created": { subject: "shifts", payload: [...SHIFT, "status"] },
   "shift.published": { subject: "shifts", payload: SHIFT },
   "shift.cancelled": { subject: "shifts", payload: [...SHIFT, "reason"] },
+  "shift_template.archived": { subject: "shifts", payload: TEMPLATE },
+  "shift_template.restored": { subject: "shifts", payload: TEMPLATE },
   "shift_assignment.created": { subject: "shifts", payload: ASSIGNMENT },
   "shift_assignment.released": {
     subject: "shifts",

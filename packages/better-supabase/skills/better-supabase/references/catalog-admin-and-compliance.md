@@ -63,7 +63,7 @@ Compliance frameworks and their controls, evidence linked to controls (attachmen
 - Entities: `control`, `control_framework`, `evidence_task`, `compliance_policy`
 - Tables: `controls`, `control_frameworks`, `evidence_tasks`, `compliance_policies`
 - Permission keys: `compliance.read`, `compliance.manage`, `compliance.collect`
-- Events (`ComplianceEvents`): `compliance_policy.published`, `control.created`, `control.evidence_added`, `control.updated`, `control_framework.imported`, `evidence_task.missed`
+- Events (`ComplianceEvents`): `compliance_policy.archived`, `compliance_policy.published`, `compliance_policy.restored`, `control.created`, `control.evidence_added`, `control.updated`, `control_framework.imported`, `evidence_task.missed`
 
 ## consents
 

@@ -605,3 +605,433 @@ describe("billable-time pages", () => {
     expect(one.id).toBe(ORG_RATE.id);
   });
 });
+
+const RULE = {
+  id: "rule-1",
+  organizationId: "org-1",
+  name: "Kick-off fee",
+  kind: "fixed_fee",
+  trigger: "date",
+  active: true,
+  createdAt: AT,
+  subjectType: "project",
+  subjectId: "p1",
+  refType: null,
+  refId: null,
+  dueOn: "2026-11-01",
+  recurrence: "monthly",
+  percent: null,
+  amount: "50000",
+  currency: "EUR",
+  markupBps: null,
+  description: "Monthly retainer",
+};
+
+const PASS_THROUGH_RULE = {
+  id: "rule-2",
+  organizationId: "org-1",
+  name: "Expenses",
+  kind: "expense",
+  trigger: "source",
+  active: false,
+  createdAt: AT,
+  subjectType: null,
+  subjectId: null,
+  refType: "milestone",
+  refId: "m1",
+  dueOn: null,
+  recurrence: null,
+  percent: "25",
+  amount: "100",
+  currency: null,
+  markupBps: 1500,
+  description: null,
+};
+
+const CHARGE = {
+  id: "ch-1",
+  organizationId: "org-1",
+  ruleId: "rule-2",
+  kind: "expense",
+  triggerKey: "expense:x1",
+  amount: "11500",
+  currency: "EUR",
+  description: "Train ticket",
+  status: "pending",
+  createdAt: AT,
+  subjectType: "project",
+  subjectId: "p1",
+  sourceType: "expense",
+  sourceId: "x1",
+  cost: "10000",
+  invoiceId: null,
+};
+
+const FIXED_CHARGE = {
+  ...CHARGE,
+  id: "ch-2",
+  ruleId: "rule-1",
+  kind: "fixed_fee",
+  triggerKey: "date:2026-11-01",
+  amount: "50000",
+  status: "invoiced",
+  subjectType: null,
+  subjectId: null,
+  sourceType: null,
+  sourceId: null,
+  cost: null,
+  invoiceId: "inv-1",
+};
+
+describe("charge rules and charges", () => {
+  it("saves a rule with every field and reads it back", async () => {
+    const fake = fakeTransport({ save_charge_rule: RULE });
+
+    const time = createBillableTime({
+      transport: fake.transport,
+      tenant: "org-1",
+    });
+
+    const rule = await time
+      .saveChargeRule({
+        input: {
+          name: "Kick-off fee",
+          kind: "fixed_fee",
+          trigger: "date",
+          subject: { type: "project", id: "p1" },
+          ref: { type: "milestone", id: "m1" },
+          dueOn: Temporal.PlainDate.from("2026-11-01"),
+          recurrence: "monthly",
+          percent: 25,
+          amount: money(50_000n, "EUR"),
+          markupBps: 0,
+          description: "Monthly retainer",
+          active: true,
+        },
+      })
+      .orThrow();
+
+    expect(fake.calls).toEqual([
+      [
+        "save_charge_rule",
+        {
+          tenant: "org-1",
+          rule_id: null,
+          attrs: {
+            name: "Kick-off fee",
+            kind: "fixed_fee",
+            trigger: "date",
+            subjectType: "project",
+            subjectId: "p1",
+            refType: "milestone",
+            refId: "m1",
+            dueOn: "2026-11-01",
+            recurrence: "monthly",
+            percent: 25,
+            amount: "50000",
+            currency: "EUR",
+            markupBps: 0,
+            description: "Monthly retainer",
+            active: true,
+          },
+        },
+      ],
+    ]);
+    expect(rule).toMatchObject({
+      id: "rule-1",
+      kind: "fixed_fee",
+      trigger: "date",
+      active: true,
+      subject: { type: "project", id: "p1" },
+      recurrence: "monthly",
+      amount: money(50_000n, "EUR"),
+      description: "Monthly retainer",
+    });
+    expect(rule.dueOn?.toString()).toBe("2026-11-01");
+    expect(rule).not.toHaveProperty("ref");
+    expect(rule).not.toHaveProperty("markupBps");
+  });
+
+  it("updates part of a rule and sends only the fields it has", async () => {
+    const fake = fakeTransport({ save_charge_rule: PASS_THROUGH_RULE });
+
+    const time = createBillableTime({
+      transport: fake.transport,
+      tenant: "org-1",
+    });
+
+    const rule = await time
+      .saveChargeRule({ ruleId: "rule-2", input: { active: false } })
+      .orThrow();
+
+    expect(fake.calls).toEqual([
+      [
+        "save_charge_rule",
+        { tenant: "org-1", rule_id: "rule-2", attrs: { active: false } },
+      ],
+    ]);
+    expect(rule).toMatchObject({
+      active: false,
+      ref: { type: "milestone", id: "m1" },
+      percent: "25",
+      markupBps: 1500,
+    });
+    expect(rule).not.toHaveProperty("amount");
+    expect(rule).not.toHaveProperty("subject");
+    expect(rule).not.toHaveProperty("dueOn");
+    expect(rule).not.toHaveProperty("description");
+  });
+
+  it("deletes a rule and lists the rules of a record", async () => {
+    const fake = fakeTransport({
+      delete_charge_rule: RULE,
+      list_charge_rules: [RULE, PASS_THROUGH_RULE],
+    });
+
+    const time = createBillableTime({
+      transport: fake.transport,
+      tenant: "org-1",
+    });
+
+    expect((await time.deleteChargeRule("rule-1").orThrow()).id).toBe("rule-1");
+
+    const rules = await time
+      .chargeRules({ subject: { type: "project", id: "p1" }, pageSize: 20 })
+      .orThrow();
+
+    await time.chargeRules().orThrow();
+
+    expect(rules.map((rule) => rule.id)).toEqual(["rule-1", "rule-2"]);
+    expect(fake.calls).toEqual([
+      ["delete_charge_rule", { rule_id: "rule-1" }],
+      [
+        "list_charge_rules",
+        {
+          tenant: "org-1",
+          subject_type: "project",
+          subject_id: "p1",
+          page_size: 20,
+        },
+      ],
+      [
+        "list_charge_rules",
+        {
+          tenant: "org-1",
+          subject_type: null,
+          subject_id: null,
+          page_size: null,
+        },
+      ],
+    ]);
+  });
+
+  it("fires each kind of trigger with its own arguments", async () => {
+    const fake = fakeTransport({ fire_charges: [CHARGE] });
+
+    const time = createBillableTime({
+      transport: fake.transport,
+      tenant: "org-1",
+    });
+
+    const ref = { type: "milestone", id: "m1" };
+
+    await time.fireCharges({ trigger: "completion", ref }).orThrow();
+    await time.fireCharges({ trigger: "percent", ref, percent: 50 }).orThrow();
+    await time
+      .fireCharges({
+        trigger: "date",
+        day: Temporal.PlainDate.from("2026-11-01"),
+      })
+      .orThrow();
+    await time.fireCharges({ trigger: "date" }).orThrow();
+    await time
+      .fireCharges({
+        trigger: "source",
+        kind: "expense",
+        ref: { type: "expense", id: "x1" },
+        subject: { type: "project", id: "p1" },
+        cost: money(10_000n, "EUR"),
+        userId: "u1",
+      })
+      .orThrow();
+
+    const charges = await time
+      .fireCharges({
+        trigger: "source",
+        kind: "purchase",
+        ref: { type: "purchase", id: "po1" },
+        cost: money(2500n, "EUR"),
+      })
+      .orThrow();
+
+    expect(fake.calls.map(([, args]) => args["attrs"])).toEqual([
+      { trigger: "completion", refType: "milestone", refId: "m1" },
+      { trigger: "percent", refType: "milestone", refId: "m1", percent: 50 },
+      { trigger: "date", day: "2026-11-01" },
+      { trigger: "date" },
+      {
+        trigger: "source",
+        kind: "expense",
+        refType: "expense",
+        refId: "x1",
+        costAmount: "10000",
+        costCurrency: "EUR",
+        subjectType: "project",
+        subjectId: "p1",
+        userId: "u1",
+      },
+      {
+        trigger: "source",
+        kind: "purchase",
+        refType: "purchase",
+        refId: "po1",
+        costAmount: "2500",
+        costCurrency: "EUR",
+      },
+    ]);
+    expect(charges[0]).toMatchObject({
+      id: "ch-1",
+      kind: "expense",
+      status: "pending",
+      amount: money(11_500n, "EUR"),
+      cost: money(10_000n, "EUR"),
+      subject: { type: "project", id: "p1" },
+      source: { type: "expense", id: "x1" },
+    });
+  });
+
+  it("lists, approves and voids charges", async () => {
+    const fake = fakeTransport({
+      list_charges: [CHARGE, FIXED_CHARGE],
+      approve_charges: [{ ...CHARGE, status: "approved" }],
+      void_charges: [{ ...CHARGE, status: "voided" }],
+    });
+
+    const time = createBillableTime({
+      transport: fake.transport,
+      tenant: "org-1",
+    });
+
+    const listed = await time
+      .charges({
+        status: "pending",
+        subject: { type: "project", id: "p1" },
+        pageSize: 5,
+      })
+      .orThrow();
+
+    await time.charges().orThrow();
+    const approved = await time.approveCharges(["ch-1"]).orThrow();
+    const voided = await time.voidCharges(["ch-1"]).orThrow();
+
+    expect(listed[1]).toMatchObject({ id: "ch-2", invoiceId: "inv-1" });
+    expect(listed[1]).not.toHaveProperty("cost");
+    expect(listed[1]).not.toHaveProperty("source");
+    expect(approved[0]?.status).toBe("approved");
+    expect(voided[0]?.status).toBe("voided");
+    expect(fake.calls).toEqual([
+      [
+        "list_charges",
+        {
+          tenant: "org-1",
+          status: "pending",
+          subject_type: "project",
+          subject_id: "p1",
+          page_size: 5,
+        },
+      ],
+      [
+        "list_charges",
+        {
+          tenant: "org-1",
+          status: null,
+          subject_type: null,
+          subject_id: null,
+          page_size: null,
+        },
+      ],
+      ["approve_charges", { tenant: "org-1", charge_ids: ["ch-1"] }],
+      ["void_charges", { tenant: "org-1", charge_ids: ["ch-1"] }],
+    ]);
+  });
+
+  it("invoices approved charges", async () => {
+    const fake = fakeTransport({
+      invoice_charges: {
+        invoiceId: "inv-1",
+        total: "61500",
+        currency: "EUR",
+        chargeIds: ["ch-1", "ch-2"],
+      },
+    });
+
+    const time = createBillableTime({
+      transport: fake.transport,
+      tenant: "org-1",
+    });
+
+    const invoice = await time
+      .invoiceCharges({
+        currency: "EUR",
+        title: "October charges",
+        company: { type: "company", id: "co1" },
+        contact: { type: "contact", id: "ct1" },
+        termsDays: 30,
+        note: "Thanks",
+        subject: { type: "project", id: "p1" },
+        chargeIds: ["ch-1", "ch-2"],
+      })
+      .orThrow();
+
+    await time.invoiceCharges().orThrow();
+
+    expect(invoice).toEqual({
+      invoiceId: "inv-1",
+      total: money(61_500n, "EUR"),
+      chargeIds: ["ch-1", "ch-2"],
+    });
+    expect(fake.calls).toEqual([
+      [
+        "invoice_charges",
+        {
+          tenant: "org-1",
+          attrs: {
+            currency: "EUR",
+            title: "October charges",
+            company: { type: "company", id: "co1" },
+            contact: { type: "contact", id: "ct1" },
+            termsDays: 30,
+            note: "Thanks",
+          },
+          scope: {
+            subject: { type: "project", id: "p1" },
+            chargeIds: ["ch-1", "ch-2"],
+          },
+        },
+      ],
+      ["invoice_charges", { tenant: "org-1", attrs: {}, scope: {} }],
+    ]);
+  });
+
+  it("fails on a malformed rule or charge and without a tenant", async () => {
+    const time = createBillableTime({
+      transport: fakeTransport({
+        save_charge_rule: "not a row",
+        list_charges: [{ ...CHARGE, amount: null }],
+      }).transport,
+      tenant: "org-1",
+    });
+
+    const untenanted = createBillableTime({
+      transport: fakeTransport({}).transport,
+    });
+
+    expect((await time.saveChargeRule({ input: {} })).ok).toBe(false);
+    expect((await time.charges()).ok).toBe(false);
+    expect((await untenanted.chargeRules()).ok).toBe(false);
+    expect((await untenanted.fireCharges({ trigger: "date" })).ok).toBe(false);
+    expect((await untenanted.approveCharges([])).ok).toBe(false);
+    expect((await untenanted.voidCharges([])).ok).toBe(false);
+    expect((await untenanted.invoiceCharges()).ok).toBe(false);
+  });
+});
