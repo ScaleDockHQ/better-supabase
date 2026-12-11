@@ -372,6 +372,11 @@ export interface BlockOptionsRegistry {
   readonly "field-access": None;
   readonly "field-history": FieldHistorySqlOptions;
   readonly financing: None;
+  readonly "time-rules": None;
+  readonly "public-holidays": None;
+  readonly attendance: None;
+  readonly "sick-leave": None;
+  readonly "project-budgets": None;
   readonly forecasts: None;
   readonly forms: FormsSqlOptions;
   readonly goals: None;
@@ -585,6 +590,11 @@ export const BLOCK_OPTION_SCHEMAS: {
   "field-access": NO_OPTIONS,
   "field-history": fieldHistorySqlOptions,
   financing: NO_OPTIONS,
+  "time-rules": NO_OPTIONS,
+  "public-holidays": NO_OPTIONS,
+  attendance: NO_OPTIONS,
+  "sick-leave": NO_OPTIONS,
+  "project-budgets": NO_OPTIONS,
   forecasts: NO_OPTIONS,
   forms: formsSqlOptions,
   goals: NO_OPTIONS,

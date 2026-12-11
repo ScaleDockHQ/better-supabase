@@ -569,7 +569,7 @@ events to the [outbox](/docs/blocks/outbox) when the outbox is installed.
 | `meetings` | `memberships`, `permissions`, `subjects`, `tasks` | `reactions`, `documents`, `calendar`, `notifications`, `outbox`, `audit` |
 | `legal-entities` | `memberships`, `permissions`, `settings` | `attachments`, `invoices`, `quotes`, `orders`, `numbering`, `accounting`, `inventory`, `outbox`, `audit`, `custom-fields` |
 | `funding` | `memberships`, `permissions`, `subjects`, `contacts` | `time-entries`, `bookings`, `invoices`, `approvals`, `ledger`, `numbering`, `notifications`, `outbox`, `audit` |
-| `payroll-export` | `memberships`, `permissions` | `time-entries`, `leave`, `shifts`, `employees`, `outbox`, `audit` |
+| `payroll-export` | `memberships`, `permissions` | `time-entries`, `leave`, `shifts`, `time-rules`, `employees`, `outbox`, `audit` |
 | `maintenance` | `memberships`, `permissions`, `subjects`, `recurrence` | `assets`, `dispatch`, `inventory`, `outbox`, `audit`, `qualifications` |
 | `warranty` | `memberships`, `permissions`, `subjects`, `state-machine`, `approvals`, `attachments` | `outbox`, `audit` |
 | `dam` | `memberships`, `permissions`, `subjects` | `drive`, `outbox`, `audit`, `notifications` |
@@ -612,6 +612,11 @@ events to the [outbox](/docs/blocks/outbox) when the outbox is installed.
 | `telephony` | `memberships`, `permissions`, `subjects` | `outbox`, `audit`, `data-lifecycle` |
 | `field-access` | `memberships`, `permissions`, `subjects` | none |
 | `row-scopes` | `memberships`, `permissions`, `subjects` | `outbox`, `audit`, `data-lifecycle` |
+| `public-holidays` | `memberships`, `permissions` | `outbox`, `audit` |
+| `attendance` | `memberships`, `permissions` | `outbox`, `audit`, `public-holidays` |
+| `sick-leave` | `memberships`, `permissions` | `outbox`, `audit`, `public-holidays` |
+| `time-rules` | `memberships`, `permissions`, `time-entries` | `outbox`, `audit`, `public-holidays` |
+| `project-budgets` | `memberships`, `permissions`, `tasks`, `time-entries`, `billable-time` | `outbox`, `audit` |
 
 {/* module-matrix:end */}
 

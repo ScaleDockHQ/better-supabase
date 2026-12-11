@@ -36,13 +36,20 @@ export interface BlockNameRegistry {
       readonly "allocationRules": "id" | "tenant" | "name" | "sourceAccount" | "sourceDimensions" | "dimension" | "basis" | "active" | "createdAt" | "updatedAt";
       readonly "allocationTargets": "id" | "tenant" | "rule" | "value" | "weight";
       readonly "allocationRuns": "id" | "tenant" | "rule" | "period" | "entry" | "amount" | "createdBy" | "createdAt";
+      readonly "consolidationSettings": "tenant" | "presentationCurrency" | "translationAccount" | "rateTypes" | "createdAt" | "updatedAt";
+      readonly "entities": "id" | "tenant" | "code" | "name" | "currency" | "legalEntity" | "createdAt";
+      readonly "interentityAccounts": "id" | "tenant" | "entity" | "counterparty" | "dueFromAccount" | "dueToAccount" | "updatedAt";
+      readonly "interentityLinks": "id" | "tenant" | "fromEntity" | "toEntity" | "fromEntry" | "toEntry" | "amount" | "currency" | "createdBy" | "createdAt";
+      readonly "consolidationRates": "tenant" | "base" | "quote" | "asOf" | "rateType" | "rate" | "createdAt";
+      readonly "consolidationGroups": "id" | "tenant" | "code" | "name" | "createdAt";
+      readonly "consolidationMembers": "tenant" | "group" | "entity";
       readonly "fxRates": "tenant" | "base" | "quote" | "onDate" | "rate" | "createdAt";
       readonly "openingBalances": "id" | "tenant" | "fiscalYear" | "account" | "party" | "amount" | "source" | "createdAt" | "updatedAt";
       readonly "budgets": "id" | "tenant" | "name" | "fiscalYear" | "status" | "createdBy" | "createdAt" | "updatedAt";
       readonly "budgetLines": "id" | "tenant" | "budget" | "account" | "periodNumber" | "dimensions" | "amount";
     };
-    readonly functions: "accounting_account_level" | "accounting_account_level_children" | "accounting_apply_dimension_rules" | "accounting_balance_sheet" | "accounting_budget_vs_actual" | "accounting_close_range" | "accounting_column_balance" | "accounting_dimension_value_family" | "accounting_entry_guard" | "accounting_entry_line_guard" | "accounting_expand_dimension_filter" | "accounting_fx_rate" | "accounting_general_ledger" | "accounting_journal_listing" | "accounting_opening_posted" | "accounting_opening_write" | "accounting_period_close_blockers" | "accounting_period_trial_balance" | "accounting_post" | "accounting_post_source" | "accounting_posting_account" | "accounting_posting_gap" | "accounting_profit_and_loss" | "accounting_range_close_blockers" | "accounting_reverse" | "accounting_reverse_source" | "accounting_sync_dimension_value" | "accounting_tax_report" | "accounting_trial_balance" | "archive_accounting_account" | "close_accounting_period" | "close_accounting_period_if_clear" | "close_fiscal_year" | "delete_accounting_entry" | "delete_accounting_posting_setup" | "ensure_accounting_defaults" | "ensure_import_periods" | "get_accounting_budget" | "get_accounting_entry" | "get_accounting_settings" | "import_accounting_account" | "import_accounting_entry" | "import_accounting_journal" | "import_accounting_opening_balance" | "list_accounting_accounts" | "list_accounting_allocation_rules" | "list_accounting_allocation_runs" | "list_accounting_budgets" | "list_accounting_dimension_blocks" | "list_accounting_dimension_defaults" | "list_accounting_dimension_rules" | "list_accounting_dimensions" | "list_accounting_entries" | "list_accounting_fx_targets" | "list_accounting_journals" | "list_accounting_opening_balances" | "list_accounting_periods" | "list_accounting_posting_gaps" | "list_accounting_posting_setup" | "lock_accounting_period" | "open_fiscal_year" | "page_accounting_accounts" | "page_accounting_entries" | "post_accounting_entry" | "post_accounting_opening_balances" | "post_accounting_source" | "reopen_accounting_period" | "revalue_accounting_currencies" | "reverse_accounting_entry" | "run_accounting_allocation" | "seed_accounting_defaults" | "set_accounting_account_role" | "set_accounting_dimension_value_parent" | "set_accounting_fx_rate" | "set_accounting_fx_rates" | "set_accounting_lock_date" | "setup_accounting" | "tax_rate_on" | "unlock_accounting_period" | "upsert_accounting_account" | "upsert_accounting_allocation_rule" | "upsert_accounting_budget" | "upsert_accounting_dimension" | "upsert_accounting_dimension_block" | "upsert_accounting_dimension_default" | "upsert_accounting_dimension_rule" | "upsert_accounting_dimension_value" | "upsert_accounting_entry" | "upsert_accounting_journal" | "upsert_accounting_opening_balances" | "upsert_accounting_posting_setup";
-    readonly actions: "read" | "write" | "post" | "close" | "manage";
+    readonly functions: "accounting_account_level" | "accounting_account_level_children" | "accounting_apply_dimension_rules" | "accounting_balance_sheet" | "accounting_budget_vs_actual" | "accounting_close_range" | "accounting_column_balance" | "accounting_dimension_value_family" | "accounting_entry_guard" | "accounting_entry_line_guard" | "accounting_expand_dimension_filter" | "accounting_fx_rate" | "accounting_general_ledger" | "accounting_interentity_entry" | "accounting_journal_listing" | "accounting_opening_posted" | "accounting_opening_write" | "accounting_period_close_blockers" | "accounting_period_trial_balance" | "accounting_post" | "accounting_post_source" | "accounting_posting_account" | "accounting_posting_gap" | "accounting_profit_and_loss" | "accounting_range_close_blockers" | "accounting_reverse" | "accounting_reverse_source" | "accounting_sync_dimension_value" | "accounting_tax_report" | "accounting_trial_balance" | "archive_accounting_account" | "close_accounting_period" | "close_accounting_period_if_clear" | "close_fiscal_year" | "consolidate_accounting" | "delete_accounting_entry" | "delete_accounting_posting_setup" | "ensure_accounting_defaults" | "ensure_import_periods" | "get_accounting_budget" | "get_accounting_consolidation" | "get_accounting_entry" | "get_accounting_settings" | "import_accounting_account" | "import_accounting_entry" | "import_accounting_journal" | "import_accounting_opening_balance" | "list_accounting_accounts" | "list_accounting_allocation_rules" | "list_accounting_allocation_runs" | "list_accounting_budgets" | "list_accounting_consolidation_groups" | "list_accounting_consolidation_rates" | "list_accounting_dimension_blocks" | "list_accounting_dimension_defaults" | "list_accounting_dimension_rules" | "list_accounting_dimensions" | "list_accounting_entities" | "list_accounting_entries" | "list_accounting_fx_targets" | "list_accounting_interentity_accounts" | "list_accounting_interentity_links" | "list_accounting_journals" | "list_accounting_opening_balances" | "list_accounting_periods" | "list_accounting_posting_gaps" | "list_accounting_posting_setup" | "lock_accounting_period" | "open_fiscal_year" | "page_accounting_accounts" | "page_accounting_entries" | "post_accounting_entry" | "post_accounting_opening_balances" | "post_accounting_source" | "post_interentity" | "reopen_accounting_period" | "revalue_accounting_currencies" | "reverse_accounting_entry" | "run_accounting_allocation" | "seed_accounting_defaults" | "set_accounting_account_role" | "set_accounting_consolidation_rate" | "set_accounting_dimension_value_parent" | "set_accounting_fx_rate" | "set_accounting_fx_rates" | "set_accounting_interentity_accounts" | "set_accounting_lock_date" | "setup_accounting" | "setup_accounting_consolidation" | "tax_rate_on" | "unlock_accounting_period" | "upsert_accounting_account" | "upsert_accounting_allocation_rule" | "upsert_accounting_budget" | "upsert_accounting_consolidation_group" | "upsert_accounting_dimension" | "upsert_accounting_dimension_block" | "upsert_accounting_dimension_default" | "upsert_accounting_dimension_rule" | "upsert_accounting_dimension_value" | "upsert_accounting_entity" | "upsert_accounting_entry" | "upsert_accounting_journal" | "upsert_accounting_opening_balances" | "upsert_accounting_posting_setup";
+    readonly actions: "read" | "write" | "post" | "close" | "manage" | "consolidate";
     readonly hooks: "before_accounting_entry_post" | "after_accounting_entry_post" | "before_accounting_entry_reverse" | "after_accounting_entry_reverse";
     readonly entities: {
       readonly "accounting_account": "id" | "tenant_id" | "code" | "name" | "type" | "subtype" | "parent_id" | "currency" | "reconcilable" | "normal_side" | "level" | "default_tax_code_id" | "active" | "archived_at" | "created_at" | "updated_at";
@@ -51,6 +58,8 @@ export interface BlockNameRegistry {
       readonly "accounting_entry": "id" | "tenant_id" | "journal_id" | "fiscal_year" | "sequence" | "number" | "entry_date" | "period_id" | "status" | "reference" | "source_type" | "source_id" | "reverses_id" | "memo" | "memo_key" | "memo_params" | "posted_at" | "posted_by" | "created_by" | "created_at" | "updated_at";
       readonly "accounting_dimension": "id" | "tenant_id" | "key" | "name" | "created_at";
       readonly "accounting_budget": "id" | "tenant_id" | "name" | "fiscal_year" | "status" | "created_by" | "created_at" | "updated_at";
+      readonly "accounting_entity": "id" | "tenant_id" | "code" | "name" | "currency" | "legal_entity_id" | "created_at";
+      readonly "accounting_interentity": "id" | "tenant_id" | "from_entity" | "to_entity" | "from_entry_id" | "to_entry_id" | "amount" | "currency" | "created_by" | "created_at";
     };
     readonly primary: "accounting_account";
   };
@@ -358,6 +367,18 @@ export interface BlockNameRegistry {
       readonly "attachment": "id" | "tenant_id" | "subject_type" | "subject_id" | "bucket" | "object_path" | "name" | "mime_type" | "size" | "status" | "scan_detail" | "uploaded_by" | "created_at" | "uploaded_at" | "scanned_at" | "sha256" | "hash_verified_at" | "detected_mime_type" | "metadata" | "version" | "width" | "height" | "pages" | "document_type_id" | "source" | "external_id" | "storage_status" | "source_path";
     };
     readonly primary: "attachment";
+  };
+  readonly "attendance": {
+    readonly tables: {
+      readonly "records": "id" | "tenant" | "userId" | "clockIn" | "clockOut" | "breakSeconds" | "source" | "location" | "note" | "correctedAt" | "correctedBy" | "correctionReason" | "createdBy" | "createdAt";
+    };
+    readonly functions: "attendance_summary" | "clock_in" | "clock_out" | "correct_attendance" | "list_attendance";
+    readonly actions: "read" | "record" | "manage";
+    readonly hooks: never;
+    readonly entities: {
+      readonly "attendance_record": "id" | "tenant_id" | "user_id" | "clock_in" | "clock_out" | "break_seconds" | "source" | "location" | "note" | "corrected_at" | "corrected_by" | "correction_reason" | "created_by" | "created_at";
+    };
+    readonly primary: never;
   };
   readonly "audit": {
     readonly tables: {
@@ -2002,6 +2023,19 @@ export interface BlockNameRegistry {
     readonly entities: {};
     readonly primary: never;
   };
+  readonly "project-budgets": {
+    readonly tables: {
+      readonly "budgets": "id" | "tenant" | "project" | "name" | "currency" | "hoursBudget" | "amountBudget" | "warnBps" | "stopBps" | "mode" | "createdBy" | "createdAt" | "updatedAt";
+      readonly "budgetLines": "id" | "tenant" | "budget" | "position" | "kind" | "label" | "task" | "user" | "hours" | "amount";
+    };
+    readonly functions: "check_project_budget" | "delete_project_budget" | "get_project_budget" | "list_project_budgets" | "project_billing_preview" | "project_budget_figures" | "project_profitability" | "project_unbilled_ageing" | "save_project_budget";
+    readonly actions: "read" | "manage";
+    readonly hooks: never;
+    readonly entities: {
+      readonly "project_budget": "id" | "tenant_id" | "project_id" | "name" | "currency" | "hours_budget" | "amount_budget" | "warn_bps" | "stop_bps" | "mode" | "created_by" | "created_at" | "updated_at";
+    };
+    readonly primary: never;
+  };
   readonly "projects": {
     readonly tables: {
       readonly "updates": "id" | "tenant" | "project" | "author" | "health" | "body" | "scope" | "started" | "completed" | "createdAt";
@@ -2041,6 +2075,19 @@ export interface BlockNameRegistry {
     readonly actions: never;
     readonly hooks: never;
     readonly entities: {};
+    readonly primary: never;
+  };
+  readonly "public-holidays": {
+    readonly tables: {
+      readonly "calendars": "id" | "tenant" | "country" | "region" | "name" | "createdAt";
+      readonly "holidays": "id" | "tenant" | "calendar" | "on" | "name";
+    };
+    readonly functions: "delete_public_holiday" | "holiday_calendar_for" | "list_holiday_calendars" | "list_public_holidays" | "public_holiday_name" | "public_holiday_on" | "save_holiday_calendar" | "seed_public_holidays" | "upsert_public_holiday";
+    readonly actions: "read" | "manage";
+    readonly hooks: never;
+    readonly entities: {
+      readonly "holiday_calendar": "id" | "tenant_id" | "country" | "region" | "name" | "created_at";
+    };
     readonly primary: never;
   };
   readonly "push": {
@@ -2484,6 +2531,19 @@ export interface BlockNameRegistry {
     };
     readonly primary: "shipment";
   };
+  readonly "sick-leave": {
+    readonly tables: {
+      readonly "cases": "id" | "tenant" | "userId" | "startedOn" | "expectedReturnOn" | "returnedOn" | "status" | "percent" | "note" | "reportedBy" | "createdAt" | "updatedAt";
+      readonly "updates": "id" | "tenant" | "case" | "on" | "percent" | "expectedReturnOn" | "note" | "createdBy" | "createdAt";
+    };
+    readonly functions: "get_sick_leave_case" | "list_sick_leave" | "recover_sick_leave" | "report_sick" | "sick_leave_days" | "update_sick_leave";
+    readonly actions: "read" | "report" | "manage";
+    readonly hooks: never;
+    readonly entities: {
+      readonly "sick_leave_case": "id" | "tenant_id" | "user_id" | "started_on" | "expected_return_on" | "returned_on" | "status" | "percent" | "note" | "reported_by" | "created_at" | "updated_at";
+    };
+    readonly primary: never;
+  };
   readonly "signatures": {
     readonly tables: {
       readonly "requests": "id" | "tenant" | "subjectType" | "subjectId" | "version" | "contentHash" | "signers" | "order" | "status" | "approval" | "message" | "meaning" | "requestedBy" | "createdAt" | "completedAt";
@@ -2760,6 +2820,22 @@ export interface BlockNameRegistry {
       readonly "timesheet": "id" | "tenant_id" | "user_id" | "week" | "approval_id" | "note" | "submitted_at" | "approved_at" | "created_at" | "status" | "decided_by" | "decided_at" | "decision_note" | "employee_id";
     };
     readonly primary: "time_entry";
+  };
+  readonly "time-rules": {
+    readonly tables: {
+      readonly "profiles": "id" | "tenant" | "name" | "defaultType" | "breakAfterMinutes" | "breakMinutes" | "timeZone" | "country" | "region" | "createdBy" | "createdAt" | "updatedAt";
+      readonly "rules": "id" | "tenant" | "profile" | "position" | "name" | "hourType" | "component" | "multiplierBps" | "conditions";
+      readonly "runs": "id" | "tenant" | "profile" | "userId" | "fromDate" | "toDate" | "status" | "minutes" | "createdBy" | "createdAt" | "reversedBy" | "reversedAt";
+      readonly "lines": "id" | "tenant" | "run" | "userId" | "entry" | "on" | "startsAt" | "endsAt" | "minutes" | "rule" | "ruleName" | "hourType" | "component" | "multiplierBps";
+    };
+    readonly functions: "delete_time_rule_profile" | "get_time_rule_profile" | "get_time_rule_run" | "list_time_rule_profiles" | "list_time_rule_runs" | "reverse_time_rule_run" | "save_time_rule_profile" | "time_rule_totals" | "time_rules_evaluate" | "unravel_time";
+    readonly actions: "read" | "manage" | "run";
+    readonly hooks: never;
+    readonly entities: {
+      readonly "time_rule_profile": "id" | "tenant_id" | "name" | "default_type" | "break_after_minutes" | "break_minutes" | "time_zone" | "country" | "region" | "created_by" | "created_at" | "updated_at";
+      readonly "time_rule_run": "id" | "tenant_id" | "profile_id" | "user_id" | "from_date" | "to_date" | "status" | "minutes" | "created_by" | "created_at" | "reversed_by" | "reversed_at";
+    };
+    readonly primary: never;
   };
   readonly "timeline": {
     readonly tables: {

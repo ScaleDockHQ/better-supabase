@@ -1658,6 +1658,30 @@
       "@better-supabase/source": "./src/blocks/sync/index.ts",
       "types": "./dist/blocks/sync/index.d.ts",
       "default": "./dist/blocks/sync/index.js"
+    "./blocks/time-rules": {
+      "@better-supabase/source": "./src/blocks/time-rules/index.ts",
+      "types": "./dist/blocks/time-rules/index.d.ts",
+      "default": "./dist/blocks/time-rules/index.js"
+    },
+    "./blocks/public-holidays": {
+      "@better-supabase/source": "./src/blocks/public-holidays/index.ts",
+      "types": "./dist/blocks/public-holidays/index.d.ts",
+      "default": "./dist/blocks/public-holidays/index.js"
+    },
+    "./blocks/attendance": {
+      "@better-supabase/source": "./src/blocks/attendance/index.ts",
+      "types": "./dist/blocks/attendance/index.d.ts",
+      "default": "./dist/blocks/attendance/index.js"
+    },
+    "./blocks/sick-leave": {
+      "@better-supabase/source": "./src/blocks/sick-leave/index.ts",
+      "types": "./dist/blocks/sick-leave/index.d.ts",
+      "default": "./dist/blocks/sick-leave/index.js"
+    },
+    "./blocks/project-budgets": {
+      "@better-supabase/source": "./src/blocks/project-budgets/index.ts",
+      "types": "./dist/blocks/project-budgets/index.d.ts",
+      "default": "./dist/blocks/project-budgets/index.js"
     },
     "./blocks/rentals": {
       "@better-supabase/source": "./src/blocks/rentals/index.ts",
@@ -2974,6 +2998,25 @@
       "./blocks/sync": {
         "types": "./dist/blocks/sync/index.d.ts",
         "default": "./dist/blocks/sync/index.js"
+      "./blocks/time-rules": {
+        "types": "./dist/blocks/time-rules/index.d.ts",
+        "default": "./dist/blocks/time-rules/index.js"
+      },
+      "./blocks/public-holidays": {
+        "types": "./dist/blocks/public-holidays/index.d.ts",
+        "default": "./dist/blocks/public-holidays/index.js"
+      },
+      "./blocks/attendance": {
+        "types": "./dist/blocks/attendance/index.d.ts",
+        "default": "./dist/blocks/attendance/index.js"
+      },
+      "./blocks/sick-leave": {
+        "types": "./dist/blocks/sick-leave/index.d.ts",
+        "default": "./dist/blocks/sick-leave/index.js"
+      },
+      "./blocks/project-budgets": {
+        "types": "./dist/blocks/project-budgets/index.d.ts",
+        "default": "./dist/blocks/project-budgets/index.js"
       },
       "./blocks/rentals": {
         "types": "./dist/blocks/rentals/index.d.ts",

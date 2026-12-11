@@ -21,6 +21,7 @@ import { approvalsBlock } from "./approvals/manifest.ts";
 import { assetsBlock } from "./assets/manifest.ts";
 import { assignmentBlock } from "./assignment/manifest.ts";
 import { attachmentsBlock } from "./attachments/manifest.ts";
+import { attendanceBlock } from "./attendance/manifest.ts";
 import { auditBlock } from "./audit/manifest.ts";
 import { automationsBlock } from "./automations/manifest.ts";
 import { bankingBlock } from "./banking/manifest.ts";
@@ -136,9 +137,11 @@ import { postsBlock } from "./posts/manifest.ts";
 import { printFormatsBlock } from "./print-formats/manifest.ts";
 import { procurementBlock } from "./procurement/manifest.ts";
 import { profilesBlock } from "./profiles/manifest.ts";
+import { projectBudgetsBlock } from "./project-budgets/manifest.ts";
 import { projectsBlock } from "./projects/manifest.ts";
 import { promotionsBlock } from "./promotions/manifest.ts";
 import { promptsBlock } from "./prompts/manifest.ts";
+import { publicHolidaysBlock } from "./public-holidays/manifest.ts";
 import { pushBlock } from "./push/manifest.ts";
 import { qualificationsBlock } from "./qualifications/manifest.ts";
 import {
@@ -180,6 +183,7 @@ import { settingsBlock } from "./settings/manifest.ts";
 import { shareLinksBlock } from "./share-links/manifest.ts";
 import { shiftsBlock } from "./shifts/manifest.ts";
 import { shipmentsBlock } from "./shipments/manifest.ts";
+import { sickLeaveBlock } from "./sick-leave/manifest.ts";
 import { signaturesBlock } from "./signatures/manifest.ts";
 import { signingKeysBlock } from "./signing-keys/manifest.ts";
 import { slaBlock } from "./sla/manifest.ts";
@@ -199,6 +203,7 @@ import { telephonyBlock } from "./telephony/manifest.ts";
 import { templatesBlock } from "./templates/manifest.ts";
 import { tillsBlock } from "./tills/manifest.ts";
 import { timeEntriesBlock } from "./time-entries/manifest.ts";
+import { timeRulesBlock } from "./time-rules/manifest.ts";
 import { timelineBlock } from "./timeline/manifest.ts";
 import { trashBlock } from "./trash/manifest.ts";
 import { undoBlock } from "./undo/manifest.ts";
@@ -283,6 +288,11 @@ export const BLOCK_MANIFESTS: readonly AnyBlock[] = [
   billableTimeBlock,
   leasesBlock,
   financingBlock,
+  timeRulesBlock,
+  publicHolidaysBlock,
+  attendanceBlock,
+  sickLeaveBlock,
+  projectBudgetsBlock,
   rentalsBlock,
   subscriptionsBlock,
   storedValueBlock,

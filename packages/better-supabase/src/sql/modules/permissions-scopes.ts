@@ -311,6 +311,7 @@ export const MODULE_PERMISSION_SCOPES: {
     post: "tenant",
     close: "tenant",
     manage: "tenant",
+    consolidate: "tenant",
   },
   consents: { read: "tenant", record: "tenant", manage: "tenant" },
   observations: { read: "tenant", record: "tenant", manage: "tenant" },
@@ -406,4 +407,9 @@ export const MODULE_PERMISSION_SCOPES: {
     export: "tenant",
   },
   sync: { read: "tenant", request: "tenant", manage: "tenant" },
+  "time-rules": { read: "tenant", manage: "tenant", run: "tenant" },
+  "public-holidays": { read: "tenant", manage: "tenant" },
+  attendance: { read: "tenant", record: "tenant", manage: "tenant" },
+  "sick-leave": { read: "tenant", report: "tenant", manage: "tenant" },
+  "project-budgets": { read: "tenant", manage: "tenant" },
 };

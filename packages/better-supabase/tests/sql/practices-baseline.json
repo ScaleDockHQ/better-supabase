@@ -3,9 +3,9 @@
     "security-definer-functions": 41
   },
   "accounting": {
-    "security-definer-functions": 318,
-    "row-triggers": 78,
-    "fractional-number-column": 6
+    "security-definer-functions": 402,
+    "row-triggers": 90,
+    "fractional-number-column": 8
   },
   "acknowledgements": {
     "security-definer-functions": 66
@@ -82,6 +82,9 @@
   "attachments": {
     "security-definer-functions": 71,
     "row-triggers": 29
+  },
+  "attendance": {
+    "security-definer-functions": 30
   },
   "audit": {
     "security-definer-functions": 80,
@@ -507,6 +510,11 @@
     "security-definer-functions": 30,
     "row-triggers": 6
   },
+  "project-budgets": {
+    "security-definer-functions": 54,
+    "row-triggers": 6,
+    "fractional-number-column": 4
+  },
   "projects": {
     "security-definer-functions": 36,
     "row-triggers": 6
@@ -518,6 +526,9 @@
   "prompts": {
     "security-definer-functions": 24,
     "row-triggers": 1
+  },
+  "public-holidays": {
+    "security-definer-functions": 54
   },
   "push": {
     "security-definer-functions": 24
@@ -636,6 +647,11 @@
     "row-triggers": 13,
     "fractional-number-column": 4
   },
+  "sick-leave": {
+    "security-definer-functions": 36,
+    "row-triggers": 6,
+    "percent-column": 4
+  },
   "signatures": {
     "security-definer-functions": 54
   },
@@ -690,6 +706,10 @@
   "time-entries": {
     "security-definer-functions": 126,
     "row-triggers": 12
+  },
+  "time-rules": {
+    "security-definer-functions": 60,
+    "row-triggers": 6
   },
   "trash": {
     "security-definer-functions": 66
