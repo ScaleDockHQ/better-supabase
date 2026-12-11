@@ -240,7 +240,7 @@ const quoted = (names: readonly string[]): string =>
  * and `totalCapped`, counted up to `totalCap` rows. `after` (the previous
  * `nextCursor`) pages by keyset, which never scans skipped rows. There is no
  * `offset`: the ScaleDock data conventions page lists by keyset only, and a
- * call that still passes one is invalid (ADR 1340).
+ * call that still passes one is invalid (ADR 1357).
  */
 export function listBody(options: ListTemplateOptions): string {
   const { alias } = options;

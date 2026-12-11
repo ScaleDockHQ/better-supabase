@@ -12,6 +12,10 @@ import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { extraFieldsArg, schemaPreamble } from "../shared.ts";
 import { moveSubjectRows, subjectMergeHandler } from "../subject-merge-sql.ts";
 import { registeredSubjects } from "../subject-registry.ts";
+import {
+  coverageTablesSql,
+  entitlementFunctionsSql,
+} from "./contracts-entitlements.ts";
 import { contractsFunctions } from "./contracts-functions.ts";
 import {
   CONTRACT_RESERVED,
@@ -33,6 +37,15 @@ const OBLIGATION_PAYLOAD = [
   "obligationId",
   "contractId",
   "status",
+] as const;
+
+const COVERAGE_PAYLOAD = [
+  "organizationId",
+  "coverageId",
+  "contractId",
+  "source",
+  "assetId",
+  "version",
 ] as const;
 
 const EVENTS: BlockSqlEvents<ContractsEvents> = {
@@ -58,6 +71,14 @@ const EVENTS: BlockSqlEvents<ContractsEvents> = {
     subject: "obligations",
     payload: OBLIGATION_PAYLOAD,
   },
+  "contract_coverage.activated": {
+    subject: "coverages",
+    payload: COVERAGE_PAYLOAD,
+  },
+  "contract_coverage.override_applied": {
+    subject: "coverages",
+    payload: ["organizationId", "coverageId", "line", "override"],
+  },
 };
 
 const NAMES: BlockSqlNames = {
@@ -76,6 +97,11 @@ const NAMES: BlockSqlNames = {
       table: "obligations",
       singular: "contract_obligation",
       keyed: true,
+    },
+    contract_coverage: {
+      table: "coverages",
+      singular: "contract_coverage",
+      plural: "contract_coverages",
     },
   },
   events: EVENTS,
@@ -145,6 +171,40 @@ const NAMES: BlockSqlNames = {
       },
       optional: ["description", "completedAt", "completedBy", "updatedAt"],
       typed: ["status"],
+    },
+    coverages: {
+      name: "contract_coverages",
+      app: {},
+      lifecycle: { tenant: "tenant", user: "createdBy", export: true },
+      columns: {
+        id: "id",
+        tenant: "tenant_id",
+        contract: "contract_id",
+        source: "source",
+        asset: "asset_id",
+        label: "label",
+        coversLabour: "covers_labour",
+        coversParts: "covers_parts",
+        coversTravel: "covers_travel",
+        priceRule: "price_rule",
+        discountBps: "discount_bps",
+        rateAmount: "rate_amount",
+        rateCurrency: "rate_currency",
+        days: "days",
+        hoursFrom: "hours_from",
+        hoursTo: "hours_to",
+        timeZone: "time_zone",
+        slaPolicy: "sla_policy_id",
+        priority: "priority",
+        startsOn: "starts_on",
+        endsOn: "ends_on",
+        version: "version",
+        status: "status",
+        approvedBy: "approved_by",
+        approvedAt: "approved_at",
+        createdBy: "created_by",
+        createdAt: "created_at",
+      },
     },
   },
 };
@@ -347,7 +407,7 @@ function build(ctx: BlockSqlContext): string {
   return `${schemaPreamble(ctx)}
 -- Contracts: a lifecycle from draft to signed, renewal terms with reminders
 -- before the notice deadline, and obligations with due dates and owners.
-${tables(ctx)}${contractsFunctions(ctx)}${counterpartyMerges(ctx)}`;
+${tables(ctx)}${coverageTablesSql(ctx)}${contractsFunctions(ctx)}${entitlementFunctionsSql(ctx)}${counterpartyMerges(ctx)}`;
 }
 
 function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
@@ -415,6 +475,44 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
       returns: "jsonb",
     },
     { name: "run_contract_renewals", args: ["date"], returns: "jsonb" },
+    {
+      name: "resolve_entitlement",
+      args: ["{id}", "text", "text", "uuid", "timestamptz", "text"],
+      returns: "jsonb",
+    },
+    {
+      name: "entitlement_price",
+      args: [
+        "{id}",
+        "text",
+        "bigint",
+        "text",
+        "text",
+        "uuid",
+        "timestamptz",
+        "text",
+        "text",
+      ],
+      returns: "jsonb",
+    },
+    {
+      name: "save_contract_coverage",
+      args: ["{id}", "jsonb", "uuid"],
+      returns: "jsonb",
+    },
+    { name: "revise_contract_coverage", args: ["uuid"], returns: "jsonb" },
+    { name: "approve_contract_coverage", args: ["uuid"], returns: "jsonb" },
+    { name: "activate_contract_coverage", args: ["uuid"], returns: "jsonb" },
+    {
+      name: "grant_warranty",
+      args: ["{id}", "uuid", "integer", "date", "jsonb"],
+      returns: "jsonb",
+    },
+    {
+      name: "list_contract_coverages",
+      args: ["{id}", "uuid", "uuid", "text", "integer"],
+      returns: "jsonb",
+    },
   ];
 }
 

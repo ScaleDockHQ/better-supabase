@@ -3,6 +3,7 @@ import type { BlockSqlContext } from "../context.ts";
 import { sqlIdent } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { userGrant } from "../shared.ts";
+import { dimensionFilter } from "./accounting-dimension-rules.ts";
 import { accountingSql } from "./accounting-shared.ts";
 import { appUniqueIndex, lockModuleTable } from "./over-app.ts";
 
@@ -236,7 +237,7 @@ as $$
         join ${entries} w on w.${e("id")} = z.${l("entry")}
         join ${periods} v on v.${p("id")} = w.${e("period")}
         cross join budget g
-        where z.${l("account")} = q.account and z.${l("dimensions")} @> q.dimensions
+        where z.${l("account")} = q.account and ${dimensionFilter(ctx, `z.${l("dimensions")}`, `g.${b("tenant")}`, "q.dimensions")}
           and w.${e("status")} in ('posted', 'reversed') and w.${e("sourceType")} is distinct from 'fiscal_year'
           and v.${p("tenant")} = g.${b("tenant")} and v.${p("fiscalYear")} = g.${b("fiscalYear")}
           and (accounting_budget_vs_actual.period_number is null or v.${p("number")} = accounting_budget_vs_actual.period_number)

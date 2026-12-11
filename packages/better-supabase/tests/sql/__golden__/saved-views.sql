@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_067_saved_views.sql
 -- better-supabase module: saved-views
--- @bsb-block saved-views@2 managed
--- @bsb-hash sha256:3754d2363c317d69b71724924a71a926dea45f5ca1d1ede6bc9cea5543854e0c
+-- @bsb-block saved-views@3 managed
+-- @bsb-hash sha256:774a88f681e2b472024a32f9782c7ea64e9e2d329263b283b9549ffa51dfe719
 -- Named, ranked list states (filters, sort, columns, grouping, density) for one user, a team or the whole tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -20,12 +20,20 @@ create table "better_supabase"."saved_views" (
   "is_default" boolean not null default false,
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now(),
+  "published" boolean not null default false,
+  "tool_name" text constraint bsb_saved_views_tool_name_check check ("tool_name" ~ '^[a-z][a-z0-9_]{0,62}$'),
+  "published_version" integer not null default 1 constraint bsb_saved_views_published_version_check check ("published_version" >= 1),
+  "published_columns" jsonb constraint bsb_saved_views_published_columns_check check ("published_columns" is null or jsonb_typeof("published_columns") = 'array'),
+  "published_row_cap" integer constraint bsb_saved_views_published_row_cap_check check ("published_row_cap" is null or "published_row_cap" >= 1 and "published_row_cap" <= 10000),
+  "published_description" text constraint bsb_saved_views_published_description_check check ("published_description" is null or length("published_description") >= 1 and length("published_description") <= 500),
+  "published_at" timestamptz,
   constraint bsb_saved_views_check check ("scope" <> 'user' or "owner_id" is not null),
   constraint bsb_saved_views_check1 check ("scope" <> 'team' or "team_id" is not null)
 );
 create index "saved_views_list_idx" on "better_supabase"."saved_views" ("tenant_id", "list");
 create index "saved_views_owner_idx" on "better_supabase"."saved_views" ("owner_id") where "owner_id" is not null;
 create unique index "saved_views_default_idx" on "better_supabase"."saved_views" ("tenant_id", "list", "scope", (coalesce(case "scope" when 'user' then "owner_id"::text when 'team' then "team_id" end, ''))) where "is_default";
+create unique index "saved_views_tool_name_idx" on "better_supabase"."saved_views" ("tenant_id", "tool_name") where "tool_name" is not null;
 alter table "better_supabase"."saved_views" enable row level security;
 revoke all on "better_supabase"."saved_views" from public, anon, authenticated;
 grant select on "better_supabase"."saved_views" to authenticated;
@@ -110,6 +118,14 @@ begin
     or (v_row."scope" = 'user' and coalesce(v_row."owner_id" = auth.uid(), false))
     or (v_row."scope" <> 'user' and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'saved_views.share'), false))) then
       raise exception 'not allowed to change this view' using errcode = '42501', hint = 'SAVED_VIEW_FORBIDDEN';
+    end if;
+    if v_row."published" then
+      if upsert_view.scope <> 'tenant' or upsert_view.list <> v_row."list" then
+        raise exception 'unpublish the view before moving it to another list or scope' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+      end if;
+      if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'saved_views.publish'), false)) then
+        raise exception 'a published view needs saved_views.publish to change' using errcode = '42501', hint = 'SAVED_VIEW_FORBIDDEN';
+      end if;
     end if;
   end if;
   declare
@@ -804,6 +820,249 @@ $$;
 revoke execute on function "better_supabase"."set_view_preference"(uuid, boolean, boolean, boolean) from public, anon;
 grant execute on function "better_supabase"."set_view_preference"(uuid, boolean, boolean, boolean) to authenticated, service_role;
 
+-- Publishes a tenant view as a read-only list under tool_name (BS-I24). columns
+-- is the allowlist, a list of { name, type }; row_cap bounds one call. The
+-- contract is versioned: inside one version a column is never removed or
+-- retyped and the tool name never changes, so a feed that reads it keeps
+-- working. Change any of those with a higher version. An unpublished view keeps
+-- its tool name, columns and version, so republishing continues the history.
+create or replace function "better_supabase"."publish_view"(view_id uuid, tool_name text, description text, columns jsonb, row_cap integer default null, version integer default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."saved_views";
+  v_col jsonb;
+  v_cap integer := coalesce(publish_view.row_cap, 1000);
+  v_version integer;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."saved_views" where "id" = publish_view.view_id for update;
+  if not found or not (auth.role() = 'service_role'
+    or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'saved_views.read'), false) and (
+      (v_row."scope" = 'user' and coalesce(v_row."owner_id" = auth.uid(), false))
+      or (v_row."scope" = 'team' and false)
+      or v_row."scope" = 'tenant'))) then
+    raise exception 'saved view not found' using errcode = 'P0002', hint = 'SAVED_VIEW_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'saved_views.publish'), false)) then
+    raise exception 'not allowed to publish views' using errcode = '42501', hint = 'SAVED_VIEW_FORBIDDEN';
+  end if;
+  if v_row."scope" <> 'tenant' then
+    raise exception 'only a tenant view can be published' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+  end if;
+  if publish_view.tool_name is null or publish_view.tool_name !~ '^[a-z][a-z0-9_]{0,62}$' then
+    raise exception 'tool_name must be lower snake case, up to 63 characters, starting with a letter' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+  end if;
+  if publish_view.description is null or btrim(publish_view.description) = '' or length(publish_view.description) > 500 then
+    raise exception 'description must be 1 to 500 characters' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+  end if;
+  if v_cap not between 1 and 10000 then
+    raise exception 'row_cap must be between 1 and 10000' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+  end if;
+  if publish_view.columns is null or jsonb_typeof(publish_view.columns) <> 'array'
+    or jsonb_array_length(publish_view.columns) not between 1 and 200 then
+    raise exception 'columns must be a list of 1 to 200 { name, type } objects' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+  end if;
+  for v_col in select e.value from jsonb_array_elements(publish_view.columns) e loop
+    if jsonb_typeof(v_col) <> 'object'
+      or jsonb_typeof(v_col -> 'name') is distinct from 'string'
+      or (v_col ->> 'name') !~ '^[A-Za-z_][A-Za-z0-9_.]{0,62}$'
+      or (v_col ->> 'type') is null
+      or (v_col ->> 'type') not in ('text', 'number', 'boolean', 'date', 'datetime', 'json')
+      or (v_col - 'name' - 'type') <> '{}'::jsonb then
+      raise exception 'each column needs a name and a type of text, number, boolean, date, datetime, json' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+    end if;
+  end loop;
+  if (select count(distinct e.value ->> 'name') from jsonb_array_elements(publish_view.columns) e) <> jsonb_array_length(publish_view.columns) then
+    raise exception 'a column name appears twice' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+  end if;
+  if exists (
+    select 1 from "better_supabase"."saved_views" o
+    where o."tenant_id" = v_row."tenant_id" and o."tool_name" = publish_view.tool_name and o."id" <> v_row."id"
+  ) then
+    raise exception 'another view uses this tool name' using errcode = 'PT409', hint = 'SAVED_VIEW_TOOL_NAME_TAKEN';
+  end if;
+  v_version := coalesce(publish_view.version, v_row."published_version");
+  if v_version < 1 then
+    raise exception 'version must be 1 or higher' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+  end if;
+  if v_row."published_columns" is not null then
+    if v_version < v_row."published_version" then
+      raise exception 'the version cannot go down' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+    end if;
+    if v_version = v_row."published_version" and (
+      v_row."tool_name" is distinct from publish_view.tool_name
+      or exists (
+        select 1 from jsonb_array_elements(v_row."published_columns") o
+        where not exists (
+          select 1 from jsonb_array_elements(publish_view.columns) n
+          where n.value ->> 'name' = o.value ->> 'name' and n.value ->> 'type' = o.value ->> 'type'
+        )
+      )
+    ) then
+      raise exception 'a column cannot be removed or retyped, and the tool name cannot change, inside a version; raise the version' using errcode = 'PT409', hint = 'SAVED_VIEW_BREAKING_CHANGE';
+    end if;
+  end if;
+  update "better_supabase"."saved_views" set
+    "published" = true,
+    "tool_name" = publish_view.tool_name,
+    "published_description" = btrim(publish_view.description),
+    "published_columns" = publish_view.columns,
+    "published_row_cap" = v_cap,
+    "published_version" = v_version,
+    "published_at" = now()
+  where "id" = v_row."id"
+  returning * into v_row;
+  null;
+  return jsonb_build_object(
+    'id', v_row."id",
+    'list', v_row."list",
+    'name', v_row."name",
+    'toolName', v_row."tool_name",
+    'description', v_row."published_description",
+    'version', v_row."published_version",
+    'columns', v_row."published_columns",
+    'rowCap', v_row."published_row_cap",
+    'state', v_row."state",
+    'publishedAt', v_row."published_at"
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."publish_view"(uuid, text, text, jsonb, integer, integer) from public, anon;
+grant execute on function "better_supabase"."publish_view"(uuid, text, text, jsonb, integer, integer) to authenticated, service_role;
+
+-- Takes a view off every channel at once. Its contract stays for a republish.
+create or replace function "better_supabase"."unpublish_view"(view_id uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."saved_views";
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."saved_views" where "id" = unpublish_view.view_id for update;
+  if not found or not (auth.role() = 'service_role'
+    or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'saved_views.read'), false) and (
+      (v_row."scope" = 'user' and coalesce(v_row."owner_id" = auth.uid(), false))
+      or (v_row."scope" = 'team' and false)
+      or v_row."scope" = 'tenant'))) then
+    raise exception 'saved view not found' using errcode = 'P0002', hint = 'SAVED_VIEW_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'saved_views.publish'), false)) then
+    raise exception 'not allowed to publish views' using errcode = '42501', hint = 'SAVED_VIEW_FORBIDDEN';
+  end if;
+  if not v_row."published" then
+    return false;
+  end if;
+  update "better_supabase"."saved_views" set "published" = false where "id" = v_row."id";
+  null;
+  return true;
+end;
+$$;
+revoke execute on function "better_supabase"."unpublish_view"(uuid) from public, anon;
+grant execute on function "better_supabase"."unpublish_view"(uuid) to authenticated, service_role;
+
+-- The published views the caller sees in a tenant, as invoker, so the read policy
+-- decides. Published views are tenant views, so every member who reads views
+-- sees them; whether the caller may read the underlying list is checked when
+-- the list runs.
+create or replace function "better_supabase"."list_published_views"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id', v."id",
+    'list', v."list",
+    'name', v."name",
+    'toolName', v."tool_name",
+    'description', v."published_description",
+    'version', v."published_version",
+    'columns', v."published_columns",
+    'rowCap', v."published_row_cap",
+    'state', v."state",
+    'publishedAt', v."published_at"
+  ) order by v."tool_name"), '[]'::jsonb)
+  from "better_supabase"."saved_views" v
+  where v."tenant_id" = list_published_views.tenant and v."published"
+$$;
+revoke execute on function "better_supabase"."list_published_views"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_published_views"(uuid) to authenticated, service_role;
+
+-- One published view by tool name, or null. It runs as invoker.
+create or replace function "better_supabase"."get_published_view"(tenant uuid, tool_name text)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select jsonb_build_object(
+    'id', v."id",
+    'list', v."list",
+    'name', v."name",
+    'toolName', v."tool_name",
+    'description', v."published_description",
+    'version', v."published_version",
+    'columns', v."published_columns",
+    'rowCap', v."published_row_cap",
+    'state', v."state",
+    'publishedAt', v."published_at"
+  )
+  from "better_supabase"."saved_views" v
+  where v."tenant_id" = get_published_view.tenant
+    and v."tool_name" = get_published_view.tool_name
+    and v."published"
+$$;
+revoke execute on function "better_supabase"."get_published_view"(uuid, text) from public, anon;
+grant execute on function "better_supabase"."get_published_view"(uuid, text) to authenticated, service_role;
+
+-- One log entry for a read of a published view: how many rows left through
+-- which channel (api, csv, odata, mcp). The caller must see the view, so a log
+-- entry names the caller. Nothing is written for a view that is not published.
+create or replace function "better_supabase"."log_view_run"(view_id uuid, rows integer, channel text)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."saved_views";
+begin
+  if log_view_run.channel is null or log_view_run.channel not in ('api', 'csv', 'odata', 'mcp') then
+    raise exception 'channel must be one of api, csv, odata, mcp' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+  end if;
+  if log_view_run.rows is null or log_view_run.rows < 0 then
+    raise exception 'rows must be zero or more' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+  end if;
+  select * into v_row from "better_supabase"."saved_views" where "id" = log_view_run.view_id;
+  if not found or not (auth.role() = 'service_role'
+    or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'saved_views.read'), false) and (
+      (v_row."scope" = 'user' and coalesce(v_row."owner_id" = auth.uid(), false))
+      or (v_row."scope" = 'team' and false)
+      or v_row."scope" = 'tenant'))) or not v_row."published" then
+    raise exception 'saved view not found' using errcode = 'P0002', hint = 'SAVED_VIEW_NOT_FOUND';
+  end if;
+  null;
+  return true;
+end;
+$$;
+revoke execute on function "better_supabase"."log_view_run"(uuid, integer, text) from public, anon;
+grant execute on function "better_supabase"."log_view_run"(uuid, integer, text) to authenticated, service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -859,21 +1118,21 @@ create trigger bsb_updated_at before update on "better_supabase"."saved_view_pre
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_067_saved_views.sql
 -- better-supabase module: saved-views
 -- @bsb-block-data saved-views
--- @bsb-hash sha256:c7b5642e8303e22583d102851c071a83d2a86b6f5ab0aca5d15da41af490dba2
+-- @bsb-hash sha256:bc6770b1408b09d2df941add7fdca6306714c2288c4d830bbf9116c71a11fa59
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('saved-views', 2, 'managed')
+values ('saved-views', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== with every module: schema supabase/schemas/900_better_supabase_067_saved_views.sql
 -- better-supabase module: saved-views
--- @bsb-block saved-views@2 managed
--- @bsb-hash sha256:c2ff2c570175558fcbafa0590fbf5e477c2c997662543c01c4964fcbb19ef9f0
+-- @bsb-block saved-views@3 managed
+-- @bsb-hash sha256:bd17fd9a085b1a0fa4f760bd95ee5f4682edbe45bda3f503b2f3c91a7ac00d46
 -- Named, ranked list states (filters, sort, columns, grouping, density) for one user, a team or the whole tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -892,12 +1151,20 @@ create table "better_supabase"."saved_views" (
   "is_default" boolean not null default false,
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now(),
+  "published" boolean not null default false,
+  "tool_name" text constraint bsb_saved_views_tool_name_check check ("tool_name" ~ '^[a-z][a-z0-9_]{0,62}$'),
+  "published_version" integer not null default 1 constraint bsb_saved_views_published_version_check check ("published_version" >= 1),
+  "published_columns" jsonb constraint bsb_saved_views_published_columns_check check ("published_columns" is null or jsonb_typeof("published_columns") = 'array'),
+  "published_row_cap" integer constraint bsb_saved_views_published_row_cap_check check ("published_row_cap" is null or "published_row_cap" >= 1 and "published_row_cap" <= 10000),
+  "published_description" text constraint bsb_saved_views_published_description_check check ("published_description" is null or length("published_description") >= 1 and length("published_description") <= 500),
+  "published_at" timestamptz,
   constraint bsb_saved_views_check check ("scope" <> 'user' or "owner_id" is not null),
   constraint bsb_saved_views_check1 check ("scope" <> 'team' or "team_id" is not null)
 );
 create index "saved_views_list_idx" on "better_supabase"."saved_views" ("tenant_id", "list");
 create index "saved_views_owner_idx" on "better_supabase"."saved_views" ("owner_id") where "owner_id" is not null;
 create unique index "saved_views_default_idx" on "better_supabase"."saved_views" ("tenant_id", "list", "scope", (coalesce(case "scope" when 'user' then "owner_id"::text when 'team' then "team_id" end, ''))) where "is_default";
+create unique index "saved_views_tool_name_idx" on "better_supabase"."saved_views" ("tenant_id", "tool_name") where "tool_name" is not null;
 alter table "better_supabase"."saved_views" enable row level security;
 revoke all on "better_supabase"."saved_views" from public, anon, authenticated;
 grant select on "better_supabase"."saved_views" to authenticated;
@@ -993,6 +1260,14 @@ begin
     or (v_row."scope" = 'user' and coalesce(v_row."owner_id" = auth.uid(), false))
     or (v_row."scope" <> 'user' and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'saved_views.share'), false))) then
       raise exception 'not allowed to change this view' using errcode = '42501', hint = 'SAVED_VIEW_FORBIDDEN';
+    end if;
+    if v_row."published" then
+      if upsert_view.scope <> 'tenant' or upsert_view.list <> v_row."list" then
+        raise exception 'unpublish the view before moving it to another list or scope' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+      end if;
+      if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'saved_views.publish'), false)) then
+        raise exception 'a published view needs saved_views.publish to change' using errcode = '42501', hint = 'SAVED_VIEW_FORBIDDEN';
+      end if;
     end if;
   end if;
   declare
@@ -1687,6 +1962,278 @@ $$;
 revoke execute on function "better_supabase"."set_view_preference"(uuid, boolean, boolean, boolean) from public, anon;
 grant execute on function "better_supabase"."set_view_preference"(uuid, boolean, boolean, boolean) to authenticated, service_role;
 
+-- Publishes a tenant view as a read-only list under tool_name (BS-I24). columns
+-- is the allowlist, a list of { name, type }; row_cap bounds one call. The
+-- contract is versioned: inside one version a column is never removed or
+-- retyped and the tool name never changes, so a feed that reads it keeps
+-- working. Change any of those with a higher version. An unpublished view keeps
+-- its tool name, columns and version, so republishing continues the history.
+create or replace function "better_supabase"."publish_view"(view_id uuid, tool_name text, description text, columns jsonb, row_cap integer default null, version integer default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."saved_views";
+  v_col jsonb;
+  v_cap integer := coalesce(publish_view.row_cap, 1000);
+  v_version integer;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."saved_views" where "id" = publish_view.view_id for update;
+  if not found or not (auth.role() = 'service_role'
+    or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'saved_views.read'), false) and (
+      (v_row."scope" = 'user' and coalesce(v_row."owner_id" = auth.uid(), false))
+      or (v_row."scope" = 'team' and v_row."team_id" in (select t::text from "better_supabase"."team_ids_of"((select auth.uid())) t))
+      or v_row."scope" = 'tenant'))) then
+    raise exception 'saved view not found' using errcode = 'P0002', hint = 'SAVED_VIEW_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'saved_views.publish'), false)) then
+    raise exception 'not allowed to publish views' using errcode = '42501', hint = 'SAVED_VIEW_FORBIDDEN';
+  end if;
+  if v_row."scope" <> 'tenant' then
+    raise exception 'only a tenant view can be published' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+  end if;
+  if publish_view.tool_name is null or publish_view.tool_name !~ '^[a-z][a-z0-9_]{0,62}$' then
+    raise exception 'tool_name must be lower snake case, up to 63 characters, starting with a letter' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+  end if;
+  if publish_view.description is null or btrim(publish_view.description) = '' or length(publish_view.description) > 500 then
+    raise exception 'description must be 1 to 500 characters' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+  end if;
+  if v_cap not between 1 and 10000 then
+    raise exception 'row_cap must be between 1 and 10000' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+  end if;
+  if publish_view.columns is null or jsonb_typeof(publish_view.columns) <> 'array'
+    or jsonb_array_length(publish_view.columns) not between 1 and 200 then
+    raise exception 'columns must be a list of 1 to 200 { name, type } objects' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+  end if;
+  for v_col in select e.value from jsonb_array_elements(publish_view.columns) e loop
+    if jsonb_typeof(v_col) <> 'object'
+      or jsonb_typeof(v_col -> 'name') is distinct from 'string'
+      or (v_col ->> 'name') !~ '^[A-Za-z_][A-Za-z0-9_.]{0,62}$'
+      or (v_col ->> 'type') is null
+      or (v_col ->> 'type') not in ('text', 'number', 'boolean', 'date', 'datetime', 'json')
+      or (v_col - 'name' - 'type') <> '{}'::jsonb then
+      raise exception 'each column needs a name and a type of text, number, boolean, date, datetime, json' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+    end if;
+  end loop;
+  if (select count(distinct e.value ->> 'name') from jsonb_array_elements(publish_view.columns) e) <> jsonb_array_length(publish_view.columns) then
+    raise exception 'a column name appears twice' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+  end if;
+  if exists (
+    select 1 from "better_supabase"."saved_views" o
+    where o."tenant_id" = v_row."tenant_id" and o."tool_name" = publish_view.tool_name and o."id" <> v_row."id"
+  ) then
+    raise exception 'another view uses this tool name' using errcode = 'PT409', hint = 'SAVED_VIEW_TOOL_NAME_TAKEN';
+  end if;
+  v_version := coalesce(publish_view.version, v_row."published_version");
+  if v_version < 1 then
+    raise exception 'version must be 1 or higher' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+  end if;
+  if v_row."published_columns" is not null then
+    if v_version < v_row."published_version" then
+      raise exception 'the version cannot go down' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+    end if;
+    if v_version = v_row."published_version" and (
+      v_row."tool_name" is distinct from publish_view.tool_name
+      or exists (
+        select 1 from jsonb_array_elements(v_row."published_columns") o
+        where not exists (
+          select 1 from jsonb_array_elements(publish_view.columns) n
+          where n.value ->> 'name' = o.value ->> 'name' and n.value ->> 'type' = o.value ->> 'type'
+        )
+      )
+    ) then
+      raise exception 'a column cannot be removed or retyped, and the tool name cannot change, inside a version; raise the version' using errcode = 'PT409', hint = 'SAVED_VIEW_BREAKING_CHANGE';
+    end if;
+  end if;
+  update "better_supabase"."saved_views" set
+    "published" = true,
+    "tool_name" = publish_view.tool_name,
+    "published_description" = btrim(publish_view.description),
+    "published_columns" = publish_view.columns,
+    "published_row_cap" = v_cap,
+    "published_version" = v_version,
+    "published_at" = now()
+  where "id" = v_row."id"
+  returning * into v_row;
+  perform "better_supabase".emit_event('saved_view.published', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'toolName', v_row."tool_name", 'version', v_row."published_version"), 'saved-views/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/saved-views');
+  perform better_supabase.audit_event(
+    event_type => 'saved_view.published',
+    category => 'data',
+    target_type => 'saved_view',
+    record_id => v_row."id"::text,
+    target_label => v_row."tool_name",
+    summary => 'Published saved view ' || v_row."name" || ' as ' || v_row."tool_name",
+    tenant => (v_row."tenant_id")::uuid,
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'toolName', v_row."tool_name", 'version', v_row."published_version")
+  );
+  return jsonb_build_object(
+    'id', v_row."id",
+    'list', v_row."list",
+    'name', v_row."name",
+    'toolName', v_row."tool_name",
+    'description', v_row."published_description",
+    'version', v_row."published_version",
+    'columns', v_row."published_columns",
+    'rowCap', v_row."published_row_cap",
+    'state', v_row."state",
+    'publishedAt', v_row."published_at"
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."publish_view"(uuid, text, text, jsonb, integer, integer) from public, anon;
+grant execute on function "better_supabase"."publish_view"(uuid, text, text, jsonb, integer, integer) to authenticated, service_role;
+
+-- Takes a view off every channel at once. Its contract stays for a republish.
+create or replace function "better_supabase"."unpublish_view"(view_id uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."saved_views";
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."saved_views" where "id" = unpublish_view.view_id for update;
+  if not found or not (auth.role() = 'service_role'
+    or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'saved_views.read'), false) and (
+      (v_row."scope" = 'user' and coalesce(v_row."owner_id" = auth.uid(), false))
+      or (v_row."scope" = 'team' and v_row."team_id" in (select t::text from "better_supabase"."team_ids_of"((select auth.uid())) t))
+      or v_row."scope" = 'tenant'))) then
+    raise exception 'saved view not found' using errcode = 'P0002', hint = 'SAVED_VIEW_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'saved_views.publish'), false)) then
+    raise exception 'not allowed to publish views' using errcode = '42501', hint = 'SAVED_VIEW_FORBIDDEN';
+  end if;
+  if not v_row."published" then
+    return false;
+  end if;
+  update "better_supabase"."saved_views" set "published" = false where "id" = v_row."id";
+  perform "better_supabase".emit_event('saved_view.unpublished', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'toolName', v_row."tool_name", 'version', v_row."published_version"), 'saved-views/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/saved-views');
+  perform better_supabase.audit_event(
+    event_type => 'saved_view.unpublished',
+    category => 'data',
+    target_type => 'saved_view',
+    record_id => v_row."id"::text,
+    target_label => v_row."tool_name",
+    summary => 'Unpublished saved view ' || v_row."name" || ' as ' || v_row."tool_name",
+    tenant => (v_row."tenant_id")::uuid,
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'toolName', v_row."tool_name", 'version', v_row."published_version")
+  );
+  return true;
+end;
+$$;
+revoke execute on function "better_supabase"."unpublish_view"(uuid) from public, anon;
+grant execute on function "better_supabase"."unpublish_view"(uuid) to authenticated, service_role;
+
+-- The published views the caller sees in a tenant, as invoker, so the read policy
+-- decides. Published views are tenant views, so every member who reads views
+-- sees them; whether the caller may read the underlying list is checked when
+-- the list runs.
+create or replace function "better_supabase"."list_published_views"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id', v."id",
+    'list', v."list",
+    'name', v."name",
+    'toolName', v."tool_name",
+    'description', v."published_description",
+    'version', v."published_version",
+    'columns', v."published_columns",
+    'rowCap', v."published_row_cap",
+    'state', v."state",
+    'publishedAt', v."published_at"
+  ) order by v."tool_name"), '[]'::jsonb)
+  from "better_supabase"."saved_views" v
+  where v."tenant_id" = list_published_views.tenant and v."published"
+$$;
+revoke execute on function "better_supabase"."list_published_views"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_published_views"(uuid) to authenticated, service_role;
+
+-- One published view by tool name, or null. It runs as invoker.
+create or replace function "better_supabase"."get_published_view"(tenant uuid, tool_name text)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select jsonb_build_object(
+    'id', v."id",
+    'list', v."list",
+    'name', v."name",
+    'toolName', v."tool_name",
+    'description', v."published_description",
+    'version', v."published_version",
+    'columns', v."published_columns",
+    'rowCap', v."published_row_cap",
+    'state', v."state",
+    'publishedAt', v."published_at"
+  )
+  from "better_supabase"."saved_views" v
+  where v."tenant_id" = get_published_view.tenant
+    and v."tool_name" = get_published_view.tool_name
+    and v."published"
+$$;
+revoke execute on function "better_supabase"."get_published_view"(uuid, text) from public, anon;
+grant execute on function "better_supabase"."get_published_view"(uuid, text) to authenticated, service_role;
+
+-- One log entry for a read of a published view: how many rows left through
+-- which channel (api, csv, odata, mcp). The caller must see the view, so a log
+-- entry names the caller. Nothing is written for a view that is not published.
+create or replace function "better_supabase"."log_view_run"(view_id uuid, rows integer, channel text)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."saved_views";
+begin
+  if log_view_run.channel is null or log_view_run.channel not in ('api', 'csv', 'odata', 'mcp') then
+    raise exception 'channel must be one of api, csv, odata, mcp' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+  end if;
+  if log_view_run.rows is null or log_view_run.rows < 0 then
+    raise exception 'rows must be zero or more' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+  end if;
+  select * into v_row from "better_supabase"."saved_views" where "id" = log_view_run.view_id;
+  if not found or not (auth.role() = 'service_role'
+    or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'saved_views.read'), false) and (
+      (v_row."scope" = 'user' and coalesce(v_row."owner_id" = auth.uid(), false))
+      or (v_row."scope" = 'team' and v_row."team_id" in (select t::text from "better_supabase"."team_ids_of"((select auth.uid())) t))
+      or v_row."scope" = 'tenant'))) or not v_row."published" then
+    raise exception 'saved view not found' using errcode = 'P0002', hint = 'SAVED_VIEW_NOT_FOUND';
+  end if;
+  perform better_supabase.audit_event(
+    event_type => 'saved_view.queried',
+    category => 'read',
+    target_type => 'saved_view',
+    record_id => log_view_run.view_id::text,
+    target_label => v_row."tool_name",
+    summary => 'Read ' || log_view_run.rows::text || ' row(s) of ' || v_row."tool_name" || ' through ' || log_view_run.channel,
+    tenant => (v_row."tenant_id")::uuid,
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', log_view_run.view_id, 'toolName', v_row."tool_name", 'version', v_row."published_version", 'rows', log_view_run.rows, 'channel', log_view_run.channel)
+  );
+  return true;
+end;
+$$;
+revoke execute on function "better_supabase"."log_view_run"(uuid, integer, text) from public, anon;
+grant execute on function "better_supabase"."log_view_run"(uuid, integer, text) to authenticated, service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -1745,21 +2292,21 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_067_saved_views.sql
 -- better-supabase module: saved-views
 -- @bsb-block-data saved-views
--- @bsb-hash sha256:c7b5642e8303e22583d102851c071a83d2a86b6f5ab0aca5d15da41af490dba2
+-- @bsb-hash sha256:bc6770b1408b09d2df941add7fdca6306714c2288c4d830bbf9116c71a11fa59
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('saved-views', 2, 'managed')
+values ('saved-views', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_067_saved_views.sql
 -- better-supabase module: saved-views
--- @bsb-block saved-views@2 managed
--- @bsb-hash sha256:d753216b0f6a53962f21ff69ce17d534c821d6a0eeea40e6118b637fc832f5f9
+-- @bsb-block saved-views@3 managed
+-- @bsb-hash sha256:5ac0113ca8151911ad58461e4b0c8b1491cb093d6f71c27433dbd1396b8dc412
 -- Named, ranked list states (filters, sort, columns, grouping, density) for one user, a team or the whole tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1783,12 +2330,20 @@ create table "app_private"."saved_views" (
   "is_default" boolean not null default false,
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now(),
+  "published" boolean not null default false,
+  "tool_name" text constraint bsb_saved_views_tool_name_check check ("tool_name" ~ '^[a-z][a-z0-9_]{0,62}$'),
+  "published_version" integer not null default 1 constraint bsb_saved_views_published_version_check check ("published_version" >= 1),
+  "published_columns" jsonb constraint bsb_saved_views_published_columns_check check ("published_columns" is null or jsonb_typeof("published_columns") = 'array'),
+  "published_row_cap" integer constraint bsb_saved_views_published_row_cap_check check ("published_row_cap" is null or "published_row_cap" >= 1 and "published_row_cap" <= 10000),
+  "published_description" text constraint bsb_saved_views_published_description_check check ("published_description" is null or length("published_description") >= 1 and length("published_description") <= 500),
+  "published_at" timestamptz,
   constraint bsb_saved_views_check check ("scope" <> 'user' or "owner_id" is not null),
   constraint bsb_saved_views_check1 check ("scope" <> 'team' or "team_id" is not null)
 );
 create index "saved_views_list_idx" on "app_private"."saved_views" ("tenant_id", "list");
 create index "saved_views_owner_idx" on "app_private"."saved_views" ("owner_id") where "owner_id" is not null;
 create unique index "saved_views_default_idx" on "app_private"."saved_views" ("tenant_id", "list", "scope", (coalesce(case "scope" when 'user' then "owner_id"::text when 'team' then "team_id" end, ''))) where "is_default";
+create unique index "saved_views_tool_name_idx" on "app_private"."saved_views" ("tenant_id", "tool_name") where "tool_name" is not null;
 alter table "app_private"."saved_views" enable row level security;
 revoke all on "app_private"."saved_views" from public, anon, authenticated;
 grant select on "app_private"."saved_views" to authenticated;
@@ -1873,6 +2428,14 @@ begin
     or (v_row."scope" = 'user' and coalesce(v_row."owner_id" = auth.uid(), false))
     or (v_row."scope" <> 'user' and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'saved_views.share'), false))) then
       raise exception 'not allowed to change this view' using errcode = '42501', hint = 'SAVED_VIEW_FORBIDDEN';
+    end if;
+    if v_row."published" then
+      if upsert_view.scope <> 'tenant' or upsert_view.list <> v_row."list" then
+        raise exception 'unpublish the view before moving it to another list or scope' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+      end if;
+      if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'saved_views.publish'), false)) then
+        raise exception 'a published view needs saved_views.publish to change' using errcode = '42501', hint = 'SAVED_VIEW_FORBIDDEN';
+      end if;
     end if;
   end if;
   declare
@@ -2567,6 +3130,249 @@ $$;
 revoke execute on function "app_private"."set_view_preference"(uuid, boolean, boolean, boolean) from public, anon;
 grant execute on function "app_private"."set_view_preference"(uuid, boolean, boolean, boolean) to authenticated, service_role;
 
+-- Publishes a tenant view as a read-only list under tool_name (BS-I24). columns
+-- is the allowlist, a list of { name, type }; row_cap bounds one call. The
+-- contract is versioned: inside one version a column is never removed or
+-- retyped and the tool name never changes, so a feed that reads it keeps
+-- working. Change any of those with a higher version. An unpublished view keeps
+-- its tool name, columns and version, so republishing continues the history.
+create or replace function "app_private"."publish_view"(view_id uuid, tool_name text, description text, columns jsonb, row_cap integer default null, version integer default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "app_private"."saved_views";
+  v_col jsonb;
+  v_cap integer := coalesce(publish_view.row_cap, 1000);
+  v_version integer;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "app_private"."saved_views" where "id" = publish_view.view_id for update;
+  if not found or not (auth.role() = 'service_role'
+    or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'saved_views.read'), false) and (
+      (v_row."scope" = 'user' and coalesce(v_row."owner_id" = auth.uid(), false))
+      or (v_row."scope" = 'team' and false)
+      or v_row."scope" = 'tenant'))) then
+    raise exception 'saved view not found' using errcode = 'P0002', hint = 'SAVED_VIEW_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'saved_views.publish'), false)) then
+    raise exception 'not allowed to publish views' using errcode = '42501', hint = 'SAVED_VIEW_FORBIDDEN';
+  end if;
+  if v_row."scope" <> 'tenant' then
+    raise exception 'only a tenant view can be published' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+  end if;
+  if publish_view.tool_name is null or publish_view.tool_name !~ '^[a-z][a-z0-9_]{0,62}$' then
+    raise exception 'tool_name must be lower snake case, up to 63 characters, starting with a letter' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+  end if;
+  if publish_view.description is null or btrim(publish_view.description) = '' or length(publish_view.description) > 500 then
+    raise exception 'description must be 1 to 500 characters' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+  end if;
+  if v_cap not between 1 and 10000 then
+    raise exception 'row_cap must be between 1 and 10000' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+  end if;
+  if publish_view.columns is null or jsonb_typeof(publish_view.columns) <> 'array'
+    or jsonb_array_length(publish_view.columns) not between 1 and 200 then
+    raise exception 'columns must be a list of 1 to 200 { name, type } objects' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+  end if;
+  for v_col in select e.value from jsonb_array_elements(publish_view.columns) e loop
+    if jsonb_typeof(v_col) <> 'object'
+      or jsonb_typeof(v_col -> 'name') is distinct from 'string'
+      or (v_col ->> 'name') !~ '^[A-Za-z_][A-Za-z0-9_.]{0,62}$'
+      or (v_col ->> 'type') is null
+      or (v_col ->> 'type') not in ('text', 'number', 'boolean', 'date', 'datetime', 'json')
+      or (v_col - 'name' - 'type') <> '{}'::jsonb then
+      raise exception 'each column needs a name and a type of text, number, boolean, date, datetime, json' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+    end if;
+  end loop;
+  if (select count(distinct e.value ->> 'name') from jsonb_array_elements(publish_view.columns) e) <> jsonb_array_length(publish_view.columns) then
+    raise exception 'a column name appears twice' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+  end if;
+  if exists (
+    select 1 from "app_private"."saved_views" o
+    where o."tenant_id" = v_row."tenant_id" and o."tool_name" = publish_view.tool_name and o."id" <> v_row."id"
+  ) then
+    raise exception 'another view uses this tool name' using errcode = 'PT409', hint = 'SAVED_VIEW_TOOL_NAME_TAKEN';
+  end if;
+  v_version := coalesce(publish_view.version, v_row."published_version");
+  if v_version < 1 then
+    raise exception 'version must be 1 or higher' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+  end if;
+  if v_row."published_columns" is not null then
+    if v_version < v_row."published_version" then
+      raise exception 'the version cannot go down' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+    end if;
+    if v_version = v_row."published_version" and (
+      v_row."tool_name" is distinct from publish_view.tool_name
+      or exists (
+        select 1 from jsonb_array_elements(v_row."published_columns") o
+        where not exists (
+          select 1 from jsonb_array_elements(publish_view.columns) n
+          where n.value ->> 'name' = o.value ->> 'name' and n.value ->> 'type' = o.value ->> 'type'
+        )
+      )
+    ) then
+      raise exception 'a column cannot be removed or retyped, and the tool name cannot change, inside a version; raise the version' using errcode = 'PT409', hint = 'SAVED_VIEW_BREAKING_CHANGE';
+    end if;
+  end if;
+  update "app_private"."saved_views" set
+    "published" = true,
+    "tool_name" = publish_view.tool_name,
+    "published_description" = btrim(publish_view.description),
+    "published_columns" = publish_view.columns,
+    "published_row_cap" = v_cap,
+    "published_version" = v_version,
+    "published_at" = now()
+  where "id" = v_row."id"
+  returning * into v_row;
+  null;
+  return jsonb_build_object(
+    'id', v_row."id",
+    'list', v_row."list",
+    'name', v_row."name",
+    'toolName', v_row."tool_name",
+    'description', v_row."published_description",
+    'version', v_row."published_version",
+    'columns', v_row."published_columns",
+    'rowCap', v_row."published_row_cap",
+    'state', v_row."state",
+    'publishedAt', v_row."published_at"
+  );
+end;
+$$;
+revoke execute on function "app_private"."publish_view"(uuid, text, text, jsonb, integer, integer) from public, anon;
+grant execute on function "app_private"."publish_view"(uuid, text, text, jsonb, integer, integer) to authenticated, service_role;
+
+-- Takes a view off every channel at once. Its contract stays for a republish.
+create or replace function "app_private"."unpublish_view"(view_id uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "app_private"."saved_views";
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "app_private"."saved_views" where "id" = unpublish_view.view_id for update;
+  if not found or not (auth.role() = 'service_role'
+    or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'saved_views.read'), false) and (
+      (v_row."scope" = 'user' and coalesce(v_row."owner_id" = auth.uid(), false))
+      or (v_row."scope" = 'team' and false)
+      or v_row."scope" = 'tenant'))) then
+    raise exception 'saved view not found' using errcode = 'P0002', hint = 'SAVED_VIEW_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'saved_views.publish'), false)) then
+    raise exception 'not allowed to publish views' using errcode = '42501', hint = 'SAVED_VIEW_FORBIDDEN';
+  end if;
+  if not v_row."published" then
+    return false;
+  end if;
+  update "app_private"."saved_views" set "published" = false where "id" = v_row."id";
+  null;
+  return true;
+end;
+$$;
+revoke execute on function "app_private"."unpublish_view"(uuid) from public, anon;
+grant execute on function "app_private"."unpublish_view"(uuid) to authenticated, service_role;
+
+-- The published views the caller sees in a tenant, as invoker, so the read policy
+-- decides. Published views are tenant views, so every member who reads views
+-- sees them; whether the caller may read the underlying list is checked when
+-- the list runs.
+create or replace function "app_private"."list_published_views"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id', v."id",
+    'list', v."list",
+    'name', v."name",
+    'toolName', v."tool_name",
+    'description', v."published_description",
+    'version', v."published_version",
+    'columns', v."published_columns",
+    'rowCap', v."published_row_cap",
+    'state', v."state",
+    'publishedAt', v."published_at"
+  ) order by v."tool_name"), '[]'::jsonb)
+  from "app_private"."saved_views" v
+  where v."tenant_id" = list_published_views.tenant and v."published"
+$$;
+revoke execute on function "app_private"."list_published_views"(uuid) from public, anon;
+grant execute on function "app_private"."list_published_views"(uuid) to authenticated, service_role;
+
+-- One published view by tool name, or null. It runs as invoker.
+create or replace function "app_private"."get_published_view"(tenant uuid, tool_name text)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select jsonb_build_object(
+    'id', v."id",
+    'list', v."list",
+    'name', v."name",
+    'toolName', v."tool_name",
+    'description', v."published_description",
+    'version', v."published_version",
+    'columns', v."published_columns",
+    'rowCap', v."published_row_cap",
+    'state', v."state",
+    'publishedAt', v."published_at"
+  )
+  from "app_private"."saved_views" v
+  where v."tenant_id" = get_published_view.tenant
+    and v."tool_name" = get_published_view.tool_name
+    and v."published"
+$$;
+revoke execute on function "app_private"."get_published_view"(uuid, text) from public, anon;
+grant execute on function "app_private"."get_published_view"(uuid, text) to authenticated, service_role;
+
+-- One log entry for a read of a published view: how many rows left through
+-- which channel (api, csv, odata, mcp). The caller must see the view, so a log
+-- entry names the caller. Nothing is written for a view that is not published.
+create or replace function "app_private"."log_view_run"(view_id uuid, rows integer, channel text)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "app_private"."saved_views";
+begin
+  if log_view_run.channel is null or log_view_run.channel not in ('api', 'csv', 'odata', 'mcp') then
+    raise exception 'channel must be one of api, csv, odata, mcp' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+  end if;
+  if log_view_run.rows is null or log_view_run.rows < 0 then
+    raise exception 'rows must be zero or more' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+  end if;
+  select * into v_row from "app_private"."saved_views" where "id" = log_view_run.view_id;
+  if not found or not (auth.role() = 'service_role'
+    or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'saved_views.read'), false) and (
+      (v_row."scope" = 'user' and coalesce(v_row."owner_id" = auth.uid(), false))
+      or (v_row."scope" = 'team' and false)
+      or v_row."scope" = 'tenant'))) or not v_row."published" then
+    raise exception 'saved view not found' using errcode = 'P0002', hint = 'SAVED_VIEW_NOT_FOUND';
+  end if;
+  null;
+  return true;
+end;
+$$;
+revoke execute on function "app_private"."log_view_run"(uuid, integer, text) from public, anon;
+grant execute on function "app_private"."log_view_run"(uuid, integer, text) to authenticated, service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -2622,21 +3428,21 @@ create trigger bsb_updated_at before update on "app_private"."saved_view_prefere
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_067_saved_views.sql
 -- better-supabase module: saved-views
 -- @bsb-block-data saved-views
--- @bsb-hash sha256:c7b5642e8303e22583d102851c071a83d2a86b6f5ab0aca5d15da41af490dba2
+-- @bsb-hash sha256:bc6770b1408b09d2df941add7fdca6306714c2288c4d830bbf9116c71a11fa59
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('saved-views', 2, 'managed')
+values ('saved-views', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== api schema: schema supabase/schemas/900_better_supabase_067_saved_views.sql
 -- better-supabase module: saved-views
--- @bsb-block saved-views@2 managed
--- @bsb-hash sha256:5530478b6b56c717afb697e8086de5339dd95e9c8c34ae9a67943ade54f51aa2
+-- @bsb-block saved-views@3 managed
+-- @bsb-hash sha256:13bac97c285d6de59377b117881f910cdd97dd1da1675794563cb0797f3c1d5e
 -- Named, ranked list states (filters, sort, columns, grouping, density) for one user, a team or the whole tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2655,12 +3461,20 @@ create table "better_supabase"."saved_views" (
   "is_default" boolean not null default false,
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now(),
+  "published" boolean not null default false,
+  "tool_name" text constraint bsb_saved_views_tool_name_check check ("tool_name" ~ '^[a-z][a-z0-9_]{0,62}$'),
+  "published_version" integer not null default 1 constraint bsb_saved_views_published_version_check check ("published_version" >= 1),
+  "published_columns" jsonb constraint bsb_saved_views_published_columns_check check ("published_columns" is null or jsonb_typeof("published_columns") = 'array'),
+  "published_row_cap" integer constraint bsb_saved_views_published_row_cap_check check ("published_row_cap" is null or "published_row_cap" >= 1 and "published_row_cap" <= 10000),
+  "published_description" text constraint bsb_saved_views_published_description_check check ("published_description" is null or length("published_description") >= 1 and length("published_description") <= 500),
+  "published_at" timestamptz,
   constraint bsb_saved_views_check check ("scope" <> 'user' or "owner_id" is not null),
   constraint bsb_saved_views_check1 check ("scope" <> 'team' or "team_id" is not null)
 );
 create index "saved_views_list_idx" on "better_supabase"."saved_views" ("tenant_id", "list");
 create index "saved_views_owner_idx" on "better_supabase"."saved_views" ("owner_id") where "owner_id" is not null;
 create unique index "saved_views_default_idx" on "better_supabase"."saved_views" ("tenant_id", "list", "scope", (coalesce(case "scope" when 'user' then "owner_id"::text when 'team' then "team_id" end, ''))) where "is_default";
+create unique index "saved_views_tool_name_idx" on "better_supabase"."saved_views" ("tenant_id", "tool_name") where "tool_name" is not null;
 alter table "better_supabase"."saved_views" enable row level security;
 revoke all on "better_supabase"."saved_views" from public, anon, authenticated;
 grant select on "better_supabase"."saved_views" to authenticated;
@@ -2745,6 +3559,14 @@ begin
     or (v_row."scope" = 'user' and coalesce(v_row."owner_id" = auth.uid(), false))
     or (v_row."scope" <> 'user' and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'saved_views.share'), false))) then
       raise exception 'not allowed to change this view' using errcode = '42501', hint = 'SAVED_VIEW_FORBIDDEN';
+    end if;
+    if v_row."published" then
+      if upsert_view.scope <> 'tenant' or upsert_view.list <> v_row."list" then
+        raise exception 'unpublish the view before moving it to another list or scope' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+      end if;
+      if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'saved_views.publish'), false)) then
+        raise exception 'a published view needs saved_views.publish to change' using errcode = '42501', hint = 'SAVED_VIEW_FORBIDDEN';
+      end if;
     end if;
   end if;
   declare
@@ -3438,6 +4260,249 @@ end;
 $$;
 revoke execute on function "better_supabase"."set_view_preference"(uuid, boolean, boolean, boolean) from public, anon;
 grant execute on function "better_supabase"."set_view_preference"(uuid, boolean, boolean, boolean) to authenticated, service_role;
+
+-- Publishes a tenant view as a read-only list under tool_name (BS-I24). columns
+-- is the allowlist, a list of { name, type }; row_cap bounds one call. The
+-- contract is versioned: inside one version a column is never removed or
+-- retyped and the tool name never changes, so a feed that reads it keeps
+-- working. Change any of those with a higher version. An unpublished view keeps
+-- its tool name, columns and version, so republishing continues the history.
+create or replace function "better_supabase"."publish_view"(view_id uuid, tool_name text, description text, columns jsonb, row_cap integer default null, version integer default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."saved_views";
+  v_col jsonb;
+  v_cap integer := coalesce(publish_view.row_cap, 1000);
+  v_version integer;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."saved_views" where "id" = publish_view.view_id for update;
+  if not found or not (auth.role() = 'service_role'
+    or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'saved_views.read'), false) and (
+      (v_row."scope" = 'user' and coalesce(v_row."owner_id" = auth.uid(), false))
+      or (v_row."scope" = 'team' and false)
+      or v_row."scope" = 'tenant'))) then
+    raise exception 'saved view not found' using errcode = 'P0002', hint = 'SAVED_VIEW_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'saved_views.publish'), false)) then
+    raise exception 'not allowed to publish views' using errcode = '42501', hint = 'SAVED_VIEW_FORBIDDEN';
+  end if;
+  if v_row."scope" <> 'tenant' then
+    raise exception 'only a tenant view can be published' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+  end if;
+  if publish_view.tool_name is null or publish_view.tool_name !~ '^[a-z][a-z0-9_]{0,62}$' then
+    raise exception 'tool_name must be lower snake case, up to 63 characters, starting with a letter' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+  end if;
+  if publish_view.description is null or btrim(publish_view.description) = '' or length(publish_view.description) > 500 then
+    raise exception 'description must be 1 to 500 characters' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+  end if;
+  if v_cap not between 1 and 10000 then
+    raise exception 'row_cap must be between 1 and 10000' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+  end if;
+  if publish_view.columns is null or jsonb_typeof(publish_view.columns) <> 'array'
+    or jsonb_array_length(publish_view.columns) not between 1 and 200 then
+    raise exception 'columns must be a list of 1 to 200 { name, type } objects' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+  end if;
+  for v_col in select e.value from jsonb_array_elements(publish_view.columns) e loop
+    if jsonb_typeof(v_col) <> 'object'
+      or jsonb_typeof(v_col -> 'name') is distinct from 'string'
+      or (v_col ->> 'name') !~ '^[A-Za-z_][A-Za-z0-9_.]{0,62}$'
+      or (v_col ->> 'type') is null
+      or (v_col ->> 'type') not in ('text', 'number', 'boolean', 'date', 'datetime', 'json')
+      or (v_col - 'name' - 'type') <> '{}'::jsonb then
+      raise exception 'each column needs a name and a type of text, number, boolean, date, datetime, json' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+    end if;
+  end loop;
+  if (select count(distinct e.value ->> 'name') from jsonb_array_elements(publish_view.columns) e) <> jsonb_array_length(publish_view.columns) then
+    raise exception 'a column name appears twice' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+  end if;
+  if exists (
+    select 1 from "better_supabase"."saved_views" o
+    where o."tenant_id" = v_row."tenant_id" and o."tool_name" = publish_view.tool_name and o."id" <> v_row."id"
+  ) then
+    raise exception 'another view uses this tool name' using errcode = 'PT409', hint = 'SAVED_VIEW_TOOL_NAME_TAKEN';
+  end if;
+  v_version := coalesce(publish_view.version, v_row."published_version");
+  if v_version < 1 then
+    raise exception 'version must be 1 or higher' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+  end if;
+  if v_row."published_columns" is not null then
+    if v_version < v_row."published_version" then
+      raise exception 'the version cannot go down' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+    end if;
+    if v_version = v_row."published_version" and (
+      v_row."tool_name" is distinct from publish_view.tool_name
+      or exists (
+        select 1 from jsonb_array_elements(v_row."published_columns") o
+        where not exists (
+          select 1 from jsonb_array_elements(publish_view.columns) n
+          where n.value ->> 'name' = o.value ->> 'name' and n.value ->> 'type' = o.value ->> 'type'
+        )
+      )
+    ) then
+      raise exception 'a column cannot be removed or retyped, and the tool name cannot change, inside a version; raise the version' using errcode = 'PT409', hint = 'SAVED_VIEW_BREAKING_CHANGE';
+    end if;
+  end if;
+  update "better_supabase"."saved_views" set
+    "published" = true,
+    "tool_name" = publish_view.tool_name,
+    "published_description" = btrim(publish_view.description),
+    "published_columns" = publish_view.columns,
+    "published_row_cap" = v_cap,
+    "published_version" = v_version,
+    "published_at" = now()
+  where "id" = v_row."id"
+  returning * into v_row;
+  null;
+  return jsonb_build_object(
+    'id', v_row."id",
+    'list', v_row."list",
+    'name', v_row."name",
+    'toolName', v_row."tool_name",
+    'description', v_row."published_description",
+    'version', v_row."published_version",
+    'columns', v_row."published_columns",
+    'rowCap', v_row."published_row_cap",
+    'state', v_row."state",
+    'publishedAt', v_row."published_at"
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."publish_view"(uuid, text, text, jsonb, integer, integer) from public, anon;
+grant execute on function "better_supabase"."publish_view"(uuid, text, text, jsonb, integer, integer) to authenticated, service_role;
+
+-- Takes a view off every channel at once. Its contract stays for a republish.
+create or replace function "better_supabase"."unpublish_view"(view_id uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."saved_views";
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."saved_views" where "id" = unpublish_view.view_id for update;
+  if not found or not (auth.role() = 'service_role'
+    or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'saved_views.read'), false) and (
+      (v_row."scope" = 'user' and coalesce(v_row."owner_id" = auth.uid(), false))
+      or (v_row."scope" = 'team' and false)
+      or v_row."scope" = 'tenant'))) then
+    raise exception 'saved view not found' using errcode = 'P0002', hint = 'SAVED_VIEW_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'saved_views.publish'), false)) then
+    raise exception 'not allowed to publish views' using errcode = '42501', hint = 'SAVED_VIEW_FORBIDDEN';
+  end if;
+  if not v_row."published" then
+    return false;
+  end if;
+  update "better_supabase"."saved_views" set "published" = false where "id" = v_row."id";
+  null;
+  return true;
+end;
+$$;
+revoke execute on function "better_supabase"."unpublish_view"(uuid) from public, anon;
+grant execute on function "better_supabase"."unpublish_view"(uuid) to authenticated, service_role;
+
+-- The published views the caller sees in a tenant, as invoker, so the read policy
+-- decides. Published views are tenant views, so every member who reads views
+-- sees them; whether the caller may read the underlying list is checked when
+-- the list runs.
+create or replace function "better_supabase"."list_published_views"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id', v."id",
+    'list', v."list",
+    'name', v."name",
+    'toolName', v."tool_name",
+    'description', v."published_description",
+    'version', v."published_version",
+    'columns', v."published_columns",
+    'rowCap', v."published_row_cap",
+    'state', v."state",
+    'publishedAt', v."published_at"
+  ) order by v."tool_name"), '[]'::jsonb)
+  from "better_supabase"."saved_views" v
+  where v."tenant_id" = list_published_views.tenant and v."published"
+$$;
+revoke execute on function "better_supabase"."list_published_views"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_published_views"(uuid) to authenticated, service_role;
+
+-- One published view by tool name, or null. It runs as invoker.
+create or replace function "better_supabase"."get_published_view"(tenant uuid, tool_name text)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select jsonb_build_object(
+    'id', v."id",
+    'list', v."list",
+    'name', v."name",
+    'toolName', v."tool_name",
+    'description', v."published_description",
+    'version', v."published_version",
+    'columns', v."published_columns",
+    'rowCap', v."published_row_cap",
+    'state', v."state",
+    'publishedAt', v."published_at"
+  )
+  from "better_supabase"."saved_views" v
+  where v."tenant_id" = get_published_view.tenant
+    and v."tool_name" = get_published_view.tool_name
+    and v."published"
+$$;
+revoke execute on function "better_supabase"."get_published_view"(uuid, text) from public, anon;
+grant execute on function "better_supabase"."get_published_view"(uuid, text) to authenticated, service_role;
+
+-- One log entry for a read of a published view: how many rows left through
+-- which channel (api, csv, odata, mcp). The caller must see the view, so a log
+-- entry names the caller. Nothing is written for a view that is not published.
+create or replace function "better_supabase"."log_view_run"(view_id uuid, rows integer, channel text)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."saved_views";
+begin
+  if log_view_run.channel is null or log_view_run.channel not in ('api', 'csv', 'odata', 'mcp') then
+    raise exception 'channel must be one of api, csv, odata, mcp' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+  end if;
+  if log_view_run.rows is null or log_view_run.rows < 0 then
+    raise exception 'rows must be zero or more' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+  end if;
+  select * into v_row from "better_supabase"."saved_views" where "id" = log_view_run.view_id;
+  if not found or not (auth.role() = 'service_role'
+    or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'saved_views.read'), false) and (
+      (v_row."scope" = 'user' and coalesce(v_row."owner_id" = auth.uid(), false))
+      or (v_row."scope" = 'team' and false)
+      or v_row."scope" = 'tenant'))) or not v_row."published" then
+    raise exception 'saved view not found' using errcode = 'P0002', hint = 'SAVED_VIEW_NOT_FOUND';
+  end if;
+  null;
+  return true;
+end;
+$$;
+revoke execute on function "better_supabase"."log_view_run"(uuid, integer, text) from public, anon;
+grant execute on function "better_supabase"."log_view_run"(uuid, integer, text) to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
@@ -3579,24 +4644,71 @@ as $$ select "better_supabase"."set_view_preference"($1, $2, $3, $4) $$;
 revoke execute on function "api"."set_view_preference"(uuid, boolean, boolean, boolean) from public, anon;
 grant execute on function "api"."set_view_preference"(uuid, boolean, boolean, boolean) to authenticated, service_role;
 
+create or replace function "api"."publish_view"(view_id uuid, tool_name text, description text, columns jsonb, row_cap integer default null, version integer default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."publish_view"($1, $2, $3, $4, $5, $6) $$;
+revoke execute on function "api"."publish_view"(uuid, text, text, jsonb, integer, integer) from public, anon;
+grant execute on function "api"."publish_view"(uuid, text, text, jsonb, integer, integer) to authenticated, service_role;
+
+create or replace function "api"."unpublish_view"(view_id uuid)
+returns boolean
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."unpublish_view"($1) $$;
+revoke execute on function "api"."unpublish_view"(uuid) from public, anon;
+grant execute on function "api"."unpublish_view"(uuid) to authenticated, service_role;
+
+create or replace function "api"."list_published_views"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."list_published_views"($1) $$;
+revoke execute on function "api"."list_published_views"(uuid) from public, anon;
+grant execute on function "api"."list_published_views"(uuid) to authenticated, service_role;
+
+create or replace function "api"."get_published_view"(tenant uuid, tool_name text)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."get_published_view"($1, $2) $$;
+revoke execute on function "api"."get_published_view"(uuid, text) from public, anon;
+grant execute on function "api"."get_published_view"(uuid, text) to authenticated, service_role;
+
+create or replace function "api"."log_view_run"(view_id uuid, rows integer, channel text)
+returns boolean
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."log_view_run"($1, $2, $3) $$;
+revoke execute on function "api"."log_view_run"(uuid, integer, text) from public, anon;
+grant execute on function "api"."log_view_run"(uuid, integer, text) to authenticated, service_role;
+
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_067_saved_views.sql
 -- better-supabase module: saved-views
 -- @bsb-block-data saved-views
--- @bsb-hash sha256:c7b5642e8303e22583d102851c071a83d2a86b6f5ab0aca5d15da41af490dba2
+-- @bsb-hash sha256:bc6770b1408b09d2df941add7fdca6306714c2288c4d830bbf9116c71a11fa59
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('saved-views', 2, 'managed')
+values ('saved-views', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_067_saved_views.sql
 -- better-supabase module: saved-views
--- @bsb-block saved-views@2 managed
--- @bsb-hash sha256:fc9ecb3473fe0769530ccede6d220e96aecfe34b656607d9a7b1cff6b4b9db02
+-- @bsb-block saved-views@3 managed
+-- @bsb-hash sha256:8ed2c2587d5769adbfb35d31bc3434f8619d1db6bc8e56cf7580fe9c318a64ee
 -- Named, ranked list states (filters, sort, columns, grouping, density) for one user, a team or the whole tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3615,9 +4727,17 @@ alter table "better_supabase"."saved_views" add column if not exists "rank" text
 alter table "better_supabase"."saved_views" add column if not exists "is_default" boolean not null default false;
 alter table "better_supabase"."saved_views" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."saved_views" add column if not exists "updated_at" timestamptz not null default now();
+alter table "better_supabase"."saved_views" add column if not exists "published" boolean not null default false;
+alter table "better_supabase"."saved_views" add column if not exists "tool_name" text constraint bsb_saved_views_tool_name_check check ("tool_name" ~ '^[a-z][a-z0-9_]{0,62}$');
+alter table "better_supabase"."saved_views" add column if not exists "published_version" integer not null default 1 constraint bsb_saved_views_published_version_check check ("published_version" >= 1);
+alter table "better_supabase"."saved_views" add column if not exists "published_columns" jsonb constraint bsb_saved_views_published_columns_check check ("published_columns" is null or jsonb_typeof("published_columns") = 'array');
+alter table "better_supabase"."saved_views" add column if not exists "published_row_cap" integer constraint bsb_saved_views_published_row_cap_check check ("published_row_cap" is null or "published_row_cap" >= 1 and "published_row_cap" <= 10000);
+alter table "better_supabase"."saved_views" add column if not exists "published_description" text constraint bsb_saved_views_published_description_check check ("published_description" is null or length("published_description") >= 1 and length("published_description") <= 500);
+alter table "better_supabase"."saved_views" add column if not exists "published_at" timestamptz;
 create index if not exists "saved_views_list_idx" on "better_supabase"."saved_views" ("tenant_id", "list");
 create index if not exists "saved_views_owner_idx" on "better_supabase"."saved_views" ("owner_id") where "owner_id" is not null;
 create unique index if not exists "saved_views_default_idx" on "better_supabase"."saved_views" ("tenant_id", "list", "scope", (coalesce(case "scope" when 'user' then "owner_id"::text when 'team' then "team_id" end, ''))) where "is_default";
+create unique index if not exists "saved_views_tool_name_idx" on "better_supabase"."saved_views" ("tenant_id", "tool_name") where "tool_name" is not null;
 alter table "better_supabase"."saved_views" enable row level security;
 grant select on "better_supabase"."saved_views" to authenticated;
 grant all on "better_supabase"."saved_views" to service_role;
@@ -3698,6 +4818,14 @@ begin
     or (v_row."scope" = 'user' and coalesce(v_row."owner_id" = auth.uid(), false))
     or (v_row."scope" <> 'user' and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'saved_views.share'), false))) then
       raise exception 'not allowed to change this view' using errcode = '42501', hint = 'SAVED_VIEW_FORBIDDEN';
+    end if;
+    if v_row."published" then
+      if upsert_view.scope <> 'tenant' or upsert_view.list <> v_row."list" then
+        raise exception 'unpublish the view before moving it to another list or scope' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+      end if;
+      if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'saved_views.publish'), false)) then
+        raise exception 'a published view needs saved_views.publish to change' using errcode = '42501', hint = 'SAVED_VIEW_FORBIDDEN';
+      end if;
     end if;
   end if;
   declare
@@ -4392,6 +5520,249 @@ $$;
 revoke execute on function "better_supabase"."set_view_preference"(uuid, boolean, boolean, boolean) from public, anon;
 grant execute on function "better_supabase"."set_view_preference"(uuid, boolean, boolean, boolean) to authenticated, service_role;
 
+-- Publishes a tenant view as a read-only list under tool_name (BS-I24). columns
+-- is the allowlist, a list of { name, type }; row_cap bounds one call. The
+-- contract is versioned: inside one version a column is never removed or
+-- retyped and the tool name never changes, so a feed that reads it keeps
+-- working. Change any of those with a higher version. An unpublished view keeps
+-- its tool name, columns and version, so republishing continues the history.
+create or replace function "better_supabase"."publish_view"(view_id uuid, tool_name text, description text, columns jsonb, row_cap integer default null, version integer default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."saved_views";
+  v_col jsonb;
+  v_cap integer := coalesce(publish_view.row_cap, 1000);
+  v_version integer;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."saved_views" where "id" = publish_view.view_id for update;
+  if not found or not (auth.role() = 'service_role'
+    or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'saved_views.read'), false) and (
+      (v_row."scope" = 'user' and coalesce(v_row."owner_id" = auth.uid(), false))
+      or (v_row."scope" = 'team' and false)
+      or v_row."scope" = 'tenant'))) then
+    raise exception 'saved view not found' using errcode = 'P0002', hint = 'SAVED_VIEW_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'saved_views.publish'), false)) then
+    raise exception 'not allowed to publish views' using errcode = '42501', hint = 'SAVED_VIEW_FORBIDDEN';
+  end if;
+  if v_row."scope" <> 'tenant' then
+    raise exception 'only a tenant view can be published' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+  end if;
+  if publish_view.tool_name is null or publish_view.tool_name !~ '^[a-z][a-z0-9_]{0,62}$' then
+    raise exception 'tool_name must be lower snake case, up to 63 characters, starting with a letter' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+  end if;
+  if publish_view.description is null or btrim(publish_view.description) = '' or length(publish_view.description) > 500 then
+    raise exception 'description must be 1 to 500 characters' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+  end if;
+  if v_cap not between 1 and 10000 then
+    raise exception 'row_cap must be between 1 and 10000' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+  end if;
+  if publish_view.columns is null or jsonb_typeof(publish_view.columns) <> 'array'
+    or jsonb_array_length(publish_view.columns) not between 1 and 200 then
+    raise exception 'columns must be a list of 1 to 200 { name, type } objects' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+  end if;
+  for v_col in select e.value from jsonb_array_elements(publish_view.columns) e loop
+    if jsonb_typeof(v_col) <> 'object'
+      or jsonb_typeof(v_col -> 'name') is distinct from 'string'
+      or (v_col ->> 'name') !~ '^[A-Za-z_][A-Za-z0-9_.]{0,62}$'
+      or (v_col ->> 'type') is null
+      or (v_col ->> 'type') not in ('text', 'number', 'boolean', 'date', 'datetime', 'json')
+      or (v_col - 'name' - 'type') <> '{}'::jsonb then
+      raise exception 'each column needs a name and a type of text, number, boolean, date, datetime, json' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+    end if;
+  end loop;
+  if (select count(distinct e.value ->> 'name') from jsonb_array_elements(publish_view.columns) e) <> jsonb_array_length(publish_view.columns) then
+    raise exception 'a column name appears twice' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+  end if;
+  if exists (
+    select 1 from "better_supabase"."saved_views" o
+    where o."tenant_id" = v_row."tenant_id" and o."tool_name" = publish_view.tool_name and o."id" <> v_row."id"
+  ) then
+    raise exception 'another view uses this tool name' using errcode = 'PT409', hint = 'SAVED_VIEW_TOOL_NAME_TAKEN';
+  end if;
+  v_version := coalesce(publish_view.version, v_row."published_version");
+  if v_version < 1 then
+    raise exception 'version must be 1 or higher' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+  end if;
+  if v_row."published_columns" is not null then
+    if v_version < v_row."published_version" then
+      raise exception 'the version cannot go down' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+    end if;
+    if v_version = v_row."published_version" and (
+      v_row."tool_name" is distinct from publish_view.tool_name
+      or exists (
+        select 1 from jsonb_array_elements(v_row."published_columns") o
+        where not exists (
+          select 1 from jsonb_array_elements(publish_view.columns) n
+          where n.value ->> 'name' = o.value ->> 'name' and n.value ->> 'type' = o.value ->> 'type'
+        )
+      )
+    ) then
+      raise exception 'a column cannot be removed or retyped, and the tool name cannot change, inside a version; raise the version' using errcode = 'PT409', hint = 'SAVED_VIEW_BREAKING_CHANGE';
+    end if;
+  end if;
+  update "better_supabase"."saved_views" set
+    "published" = true,
+    "tool_name" = publish_view.tool_name,
+    "published_description" = btrim(publish_view.description),
+    "published_columns" = publish_view.columns,
+    "published_row_cap" = v_cap,
+    "published_version" = v_version,
+    "published_at" = now()
+  where "id" = v_row."id"
+  returning * into v_row;
+  null;
+  return jsonb_build_object(
+    'id', v_row."id",
+    'list', v_row."list",
+    'name', v_row."name",
+    'toolName', v_row."tool_name",
+    'description', v_row."published_description",
+    'version', v_row."published_version",
+    'columns', v_row."published_columns",
+    'rowCap', v_row."published_row_cap",
+    'state', v_row."state",
+    'publishedAt', v_row."published_at"
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."publish_view"(uuid, text, text, jsonb, integer, integer) from public, anon;
+grant execute on function "better_supabase"."publish_view"(uuid, text, text, jsonb, integer, integer) to authenticated, service_role;
+
+-- Takes a view off every channel at once. Its contract stays for a republish.
+create or replace function "better_supabase"."unpublish_view"(view_id uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."saved_views";
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."saved_views" where "id" = unpublish_view.view_id for update;
+  if not found or not (auth.role() = 'service_role'
+    or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'saved_views.read'), false) and (
+      (v_row."scope" = 'user' and coalesce(v_row."owner_id" = auth.uid(), false))
+      or (v_row."scope" = 'team' and false)
+      or v_row."scope" = 'tenant'))) then
+    raise exception 'saved view not found' using errcode = 'P0002', hint = 'SAVED_VIEW_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'saved_views.publish'), false)) then
+    raise exception 'not allowed to publish views' using errcode = '42501', hint = 'SAVED_VIEW_FORBIDDEN';
+  end if;
+  if not v_row."published" then
+    return false;
+  end if;
+  update "better_supabase"."saved_views" set "published" = false where "id" = v_row."id";
+  null;
+  return true;
+end;
+$$;
+revoke execute on function "better_supabase"."unpublish_view"(uuid) from public, anon;
+grant execute on function "better_supabase"."unpublish_view"(uuid) to authenticated, service_role;
+
+-- The published views the caller sees in a tenant, as invoker, so the read policy
+-- decides. Published views are tenant views, so every member who reads views
+-- sees them; whether the caller may read the underlying list is checked when
+-- the list runs.
+create or replace function "better_supabase"."list_published_views"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id', v."id",
+    'list', v."list",
+    'name', v."name",
+    'toolName', v."tool_name",
+    'description', v."published_description",
+    'version', v."published_version",
+    'columns', v."published_columns",
+    'rowCap', v."published_row_cap",
+    'state', v."state",
+    'publishedAt', v."published_at"
+  ) order by v."tool_name"), '[]'::jsonb)
+  from "better_supabase"."saved_views" v
+  where v."tenant_id" = list_published_views.tenant and v."published"
+$$;
+revoke execute on function "better_supabase"."list_published_views"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_published_views"(uuid) to authenticated, service_role;
+
+-- One published view by tool name, or null. It runs as invoker.
+create or replace function "better_supabase"."get_published_view"(tenant uuid, tool_name text)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select jsonb_build_object(
+    'id', v."id",
+    'list', v."list",
+    'name', v."name",
+    'toolName', v."tool_name",
+    'description', v."published_description",
+    'version', v."published_version",
+    'columns', v."published_columns",
+    'rowCap', v."published_row_cap",
+    'state', v."state",
+    'publishedAt', v."published_at"
+  )
+  from "better_supabase"."saved_views" v
+  where v."tenant_id" = get_published_view.tenant
+    and v."tool_name" = get_published_view.tool_name
+    and v."published"
+$$;
+revoke execute on function "better_supabase"."get_published_view"(uuid, text) from public, anon;
+grant execute on function "better_supabase"."get_published_view"(uuid, text) to authenticated, service_role;
+
+-- One log entry for a read of a published view: how many rows left through
+-- which channel (api, csv, odata, mcp). The caller must see the view, so a log
+-- entry names the caller. Nothing is written for a view that is not published.
+create or replace function "better_supabase"."log_view_run"(view_id uuid, rows integer, channel text)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."saved_views";
+begin
+  if log_view_run.channel is null or log_view_run.channel not in ('api', 'csv', 'odata', 'mcp') then
+    raise exception 'channel must be one of api, csv, odata, mcp' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+  end if;
+  if log_view_run.rows is null or log_view_run.rows < 0 then
+    raise exception 'rows must be zero or more' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+  end if;
+  select * into v_row from "better_supabase"."saved_views" where "id" = log_view_run.view_id;
+  if not found or not (auth.role() = 'service_role'
+    or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'saved_views.read'), false) and (
+      (v_row."scope" = 'user' and coalesce(v_row."owner_id" = auth.uid(), false))
+      or (v_row."scope" = 'team' and false)
+      or v_row."scope" = 'tenant'))) or not v_row."published" then
+    raise exception 'saved view not found' using errcode = 'P0002', hint = 'SAVED_VIEW_NOT_FOUND';
+  end if;
+  null;
+  return true;
+end;
+$$;
+revoke execute on function "better_supabase"."log_view_run"(uuid, integer, text) from public, anon;
+grant execute on function "better_supabase"."log_view_run"(uuid, integer, text) to authenticated, service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -4447,21 +5818,21 @@ create trigger bsb_updated_at before update on "better_supabase"."saved_view_pre
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_067_saved_views.sql
 -- better-supabase module: saved-views
 -- @bsb-block-data saved-views
--- @bsb-hash sha256:c7b5642e8303e22583d102851c071a83d2a86b6f5ab0aca5d15da41af490dba2
+-- @bsb-hash sha256:bc6770b1408b09d2df941add7fdca6306714c2288c4d830bbf9116c71a11fa59
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('saved-views', 2, 'managed')
+values ('saved-views', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_067_saved_views.sql
 -- better-supabase module: saved-views
--- @bsb-block saved-views@2 managed
--- @bsb-hash sha256:e88b259516cb3d328316d2cc85b88f97ddae2e2fcce78008abc87a98e75bafea
+-- @bsb-block saved-views@3 managed
+-- @bsb-hash sha256:1800afbf89f731df5cf05e31e563744e08cb7febd7927883481abb3e346d7098
 -- Named, ranked list states (filters, sort, columns, grouping, density) for one user, a team or the whole tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4480,12 +5851,20 @@ create table "better_supabase"."saved_views" (
   "is_default" boolean not null default false,
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now(),
+  "published" boolean not null default false,
+  "tool_name" text constraint bsb_saved_views_tool_name_check check ("tool_name" ~ '^[a-z][a-z0-9_]{0,62}$'),
+  "published_version" integer not null default 1 constraint bsb_saved_views_published_version_check check ("published_version" >= 1),
+  "published_columns" jsonb constraint bsb_saved_views_published_columns_check check ("published_columns" is null or jsonb_typeof("published_columns") = 'array'),
+  "published_row_cap" integer constraint bsb_saved_views_published_row_cap_check check ("published_row_cap" is null or "published_row_cap" >= 1 and "published_row_cap" <= 10000),
+  "published_description" text constraint bsb_saved_views_published_description_check check ("published_description" is null or length("published_description") >= 1 and length("published_description") <= 500),
+  "published_at" timestamptz,
   constraint bsb_saved_views_check check ("scope" <> 'user' or "owner_id" is not null),
   constraint bsb_saved_views_check1 check ("scope" <> 'team' or "team_id" is not null)
 );
 create index "saved_views_list_idx" on "better_supabase"."saved_views" ("org_id", "list");
 create index "saved_views_owner_idx" on "better_supabase"."saved_views" ("owner_id") where "owner_id" is not null;
 create unique index "saved_views_default_idx" on "better_supabase"."saved_views" ("org_id", "list", "scope", (coalesce(case "scope" when 'user' then "owner_id"::text when 'team' then "team_id" end, ''))) where "is_default";
+create unique index "saved_views_tool_name_idx" on "better_supabase"."saved_views" ("org_id", "tool_name") where "tool_name" is not null;
 alter table "better_supabase"."saved_views" enable row level security;
 revoke all on "better_supabase"."saved_views" from public, anon, authenticated;
 grant select on "better_supabase"."saved_views" to authenticated;
@@ -4570,6 +5949,14 @@ begin
     or (v_row."scope" = 'user' and coalesce(v_row."owner_id" = auth.uid(), false))
     or (v_row."scope" <> 'user' and coalesce(better_supabase.can('tenant', v_row."org_id", 'saved_views.share'), false))) then
       raise exception 'not allowed to change this view' using errcode = '42501', hint = 'SAVED_VIEW_FORBIDDEN';
+    end if;
+    if v_row."published" then
+      if upsert_view.scope <> 'tenant' or upsert_view.list <> v_row."list" then
+        raise exception 'unpublish the view before moving it to another list or scope' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+      end if;
+      if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_row."org_id", 'saved_views.publish'), false)) then
+        raise exception 'a published view needs saved_views.publish to change' using errcode = '42501', hint = 'SAVED_VIEW_FORBIDDEN';
+      end if;
     end if;
   end if;
   declare
@@ -5264,6 +6651,249 @@ $$;
 revoke execute on function "better_supabase"."set_view_preference"(uuid, boolean, boolean, boolean) from public, anon;
 grant execute on function "better_supabase"."set_view_preference"(uuid, boolean, boolean, boolean) to authenticated, service_role;
 
+-- Publishes a tenant view as a read-only list under tool_name (BS-I24). columns
+-- is the allowlist, a list of { name, type }; row_cap bounds one call. The
+-- contract is versioned: inside one version a column is never removed or
+-- retyped and the tool name never changes, so a feed that reads it keeps
+-- working. Change any of those with a higher version. An unpublished view keeps
+-- its tool name, columns and version, so republishing continues the history.
+create or replace function "better_supabase"."publish_view"(view_id uuid, tool_name text, description text, columns jsonb, row_cap integer default null, version integer default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."saved_views";
+  v_col jsonb;
+  v_cap integer := coalesce(publish_view.row_cap, 1000);
+  v_version integer;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."saved_views" where "id" = publish_view.view_id for update;
+  if not found or not (auth.role() = 'service_role'
+    or (coalesce(better_supabase.can('tenant', v_row."org_id", 'saved_views.read'), false) and (
+      (v_row."scope" = 'user' and coalesce(v_row."owner_id" = auth.uid(), false))
+      or (v_row."scope" = 'team' and false)
+      or v_row."scope" = 'tenant'))) then
+    raise exception 'saved view not found' using errcode = 'P0002', hint = 'SAVED_VIEW_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_row."org_id", 'saved_views.publish'), false)) then
+    raise exception 'not allowed to publish views' using errcode = '42501', hint = 'SAVED_VIEW_FORBIDDEN';
+  end if;
+  if v_row."scope" <> 'tenant' then
+    raise exception 'only a tenant view can be published' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+  end if;
+  if publish_view.tool_name is null or publish_view.tool_name !~ '^[a-z][a-z0-9_]{0,62}$' then
+    raise exception 'tool_name must be lower snake case, up to 63 characters, starting with a letter' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+  end if;
+  if publish_view.description is null or btrim(publish_view.description) = '' or length(publish_view.description) > 500 then
+    raise exception 'description must be 1 to 500 characters' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+  end if;
+  if v_cap not between 1 and 10000 then
+    raise exception 'row_cap must be between 1 and 10000' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+  end if;
+  if publish_view.columns is null or jsonb_typeof(publish_view.columns) <> 'array'
+    or jsonb_array_length(publish_view.columns) not between 1 and 200 then
+    raise exception 'columns must be a list of 1 to 200 { name, type } objects' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+  end if;
+  for v_col in select e.value from jsonb_array_elements(publish_view.columns) e loop
+    if jsonb_typeof(v_col) <> 'object'
+      or jsonb_typeof(v_col -> 'name') is distinct from 'string'
+      or (v_col ->> 'name') !~ '^[A-Za-z_][A-Za-z0-9_.]{0,62}$'
+      or (v_col ->> 'type') is null
+      or (v_col ->> 'type') not in ('text', 'number', 'boolean', 'date', 'datetime', 'json')
+      or (v_col - 'name' - 'type') <> '{}'::jsonb then
+      raise exception 'each column needs a name and a type of text, number, boolean, date, datetime, json' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+    end if;
+  end loop;
+  if (select count(distinct e.value ->> 'name') from jsonb_array_elements(publish_view.columns) e) <> jsonb_array_length(publish_view.columns) then
+    raise exception 'a column name appears twice' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+  end if;
+  if exists (
+    select 1 from "better_supabase"."saved_views" o
+    where o."org_id" = v_row."org_id" and o."tool_name" = publish_view.tool_name and o."id" <> v_row."id"
+  ) then
+    raise exception 'another view uses this tool name' using errcode = 'PT409', hint = 'SAVED_VIEW_TOOL_NAME_TAKEN';
+  end if;
+  v_version := coalesce(publish_view.version, v_row."published_version");
+  if v_version < 1 then
+    raise exception 'version must be 1 or higher' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+  end if;
+  if v_row."published_columns" is not null then
+    if v_version < v_row."published_version" then
+      raise exception 'the version cannot go down' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+    end if;
+    if v_version = v_row."published_version" and (
+      v_row."tool_name" is distinct from publish_view.tool_name
+      or exists (
+        select 1 from jsonb_array_elements(v_row."published_columns") o
+        where not exists (
+          select 1 from jsonb_array_elements(publish_view.columns) n
+          where n.value ->> 'name' = o.value ->> 'name' and n.value ->> 'type' = o.value ->> 'type'
+        )
+      )
+    ) then
+      raise exception 'a column cannot be removed or retyped, and the tool name cannot change, inside a version; raise the version' using errcode = 'PT409', hint = 'SAVED_VIEW_BREAKING_CHANGE';
+    end if;
+  end if;
+  update "better_supabase"."saved_views" set
+    "published" = true,
+    "tool_name" = publish_view.tool_name,
+    "published_description" = btrim(publish_view.description),
+    "published_columns" = publish_view.columns,
+    "published_row_cap" = v_cap,
+    "published_version" = v_version,
+    "published_at" = now()
+  where "id" = v_row."id"
+  returning * into v_row;
+  null;
+  return jsonb_build_object(
+    'id', v_row."id",
+    'list', v_row."list",
+    'name', v_row."name",
+    'toolName', v_row."tool_name",
+    'description', v_row."published_description",
+    'version', v_row."published_version",
+    'columns', v_row."published_columns",
+    'rowCap', v_row."published_row_cap",
+    'state', v_row."state",
+    'publishedAt', v_row."published_at"
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."publish_view"(uuid, text, text, jsonb, integer, integer) from public, anon;
+grant execute on function "better_supabase"."publish_view"(uuid, text, text, jsonb, integer, integer) to authenticated, service_role;
+
+-- Takes a view off every channel at once. Its contract stays for a republish.
+create or replace function "better_supabase"."unpublish_view"(view_id uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."saved_views";
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."saved_views" where "id" = unpublish_view.view_id for update;
+  if not found or not (auth.role() = 'service_role'
+    or (coalesce(better_supabase.can('tenant', v_row."org_id", 'saved_views.read'), false) and (
+      (v_row."scope" = 'user' and coalesce(v_row."owner_id" = auth.uid(), false))
+      or (v_row."scope" = 'team' and false)
+      or v_row."scope" = 'tenant'))) then
+    raise exception 'saved view not found' using errcode = 'P0002', hint = 'SAVED_VIEW_NOT_FOUND';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_row."org_id", 'saved_views.publish'), false)) then
+    raise exception 'not allowed to publish views' using errcode = '42501', hint = 'SAVED_VIEW_FORBIDDEN';
+  end if;
+  if not v_row."published" then
+    return false;
+  end if;
+  update "better_supabase"."saved_views" set "published" = false where "id" = v_row."id";
+  null;
+  return true;
+end;
+$$;
+revoke execute on function "better_supabase"."unpublish_view"(uuid) from public, anon;
+grant execute on function "better_supabase"."unpublish_view"(uuid) to authenticated, service_role;
+
+-- The published views the caller sees in a tenant, as invoker, so the read policy
+-- decides. Published views are tenant views, so every member who reads views
+-- sees them; whether the caller may read the underlying list is checked when
+-- the list runs.
+create or replace function "better_supabase"."list_published_views"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id', v."id",
+    'list', v."list",
+    'name', v."name",
+    'toolName', v."tool_name",
+    'description', v."published_description",
+    'version', v."published_version",
+    'columns', v."published_columns",
+    'rowCap', v."published_row_cap",
+    'state', v."state",
+    'publishedAt', v."published_at"
+  ) order by v."tool_name"), '[]'::jsonb)
+  from "better_supabase"."saved_views" v
+  where v."org_id" = list_published_views.tenant and v."published"
+$$;
+revoke execute on function "better_supabase"."list_published_views"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_published_views"(uuid) to authenticated, service_role;
+
+-- One published view by tool name, or null. It runs as invoker.
+create or replace function "better_supabase"."get_published_view"(tenant uuid, tool_name text)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select jsonb_build_object(
+    'id', v."id",
+    'list', v."list",
+    'name', v."name",
+    'toolName', v."tool_name",
+    'description', v."published_description",
+    'version', v."published_version",
+    'columns', v."published_columns",
+    'rowCap', v."published_row_cap",
+    'state', v."state",
+    'publishedAt', v."published_at"
+  )
+  from "better_supabase"."saved_views" v
+  where v."org_id" = get_published_view.tenant
+    and v."tool_name" = get_published_view.tool_name
+    and v."published"
+$$;
+revoke execute on function "better_supabase"."get_published_view"(uuid, text) from public, anon;
+grant execute on function "better_supabase"."get_published_view"(uuid, text) to authenticated, service_role;
+
+-- One log entry for a read of a published view: how many rows left through
+-- which channel (api, csv, odata, mcp). The caller must see the view, so a log
+-- entry names the caller. Nothing is written for a view that is not published.
+create or replace function "better_supabase"."log_view_run"(view_id uuid, rows integer, channel text)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."saved_views";
+begin
+  if log_view_run.channel is null or log_view_run.channel not in ('api', 'csv', 'odata', 'mcp') then
+    raise exception 'channel must be one of api, csv, odata, mcp' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+  end if;
+  if log_view_run.rows is null or log_view_run.rows < 0 then
+    raise exception 'rows must be zero or more' using errcode = '22023', hint = 'SAVED_VIEW_PUBLISH_INVALID';
+  end if;
+  select * into v_row from "better_supabase"."saved_views" where "id" = log_view_run.view_id;
+  if not found or not (auth.role() = 'service_role'
+    or (coalesce(better_supabase.can('tenant', v_row."org_id", 'saved_views.read'), false) and (
+      (v_row."scope" = 'user' and coalesce(v_row."owner_id" = auth.uid(), false))
+      or (v_row."scope" = 'team' and false)
+      or v_row."scope" = 'tenant'))) or not v_row."published" then
+    raise exception 'saved view not found' using errcode = 'P0002', hint = 'SAVED_VIEW_NOT_FOUND';
+  end if;
+  null;
+  return true;
+end;
+$$;
+revoke execute on function "better_supabase"."log_view_run"(uuid, integer, text) from public, anon;
+grant execute on function "better_supabase"."log_view_run"(uuid, integer, text) to authenticated, service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -5319,13 +6949,13 @@ create trigger bsb_updated_at before update on "better_supabase"."saved_view_pre
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_067_saved_views.sql
 -- better-supabase module: saved-views
 -- @bsb-block-data saved-views
--- @bsb-hash sha256:c7b5642e8303e22583d102851c071a83d2a86b6f5ab0aca5d15da41af490dba2
+-- @bsb-hash sha256:bc6770b1408b09d2df941add7fdca6306714c2288c4d830bbf9116c71a11fa59
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('saved-views', 2, 'managed')
+values ('saved-views', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();

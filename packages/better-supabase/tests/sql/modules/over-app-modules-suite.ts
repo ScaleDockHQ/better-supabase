@@ -265,7 +265,10 @@ function hasUniqueIndex(sql: string, target: ConflictTarget): boolean {
 
 const OWNER_COLUMNS: Readonly<
   Partial<Record<(typeof MODULES)[number], Readonly<Record<string, string>>>>
-> = { leave: { requests: "user", balances: "user" } };
+> = {
+  leave: { requests: "user", balances: "user" },
+  shifts: { assignments: "user", availability: "user" },
+};
 
 /** The optional columns of each table, all mapped to `null`. */
 function nullOptional(module: string): AnyBlocksConfig {

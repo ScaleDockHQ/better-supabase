@@ -10,11 +10,17 @@ export const QUALIFICATION_RESERVED = [
   "typeName",
 ] as const;
 
-/** The holders a qualification type may name. */
-export const HOLDER_TYPES = ["member", "company", "asset"] as const;
+/** The holders a qualification type may name by default. */
+const HOLDER_TYPES = ["member", "company", "asset"] as const;
+
+/**
+ * Every holder type `holderTypes` accepts: the defaults and `employee`, a row
+ * of the employees block's table, for people without an account.
+ */
+const ALL_HOLDER_TYPES: readonly string[] = [...HOLDER_TYPES, "employee"];
 
 /** What a requirement targets, and the holder type each one applies to. */
-export const TARGET_TYPES = {
+const TARGET_TYPES = {
   role: "member",
   team: "member",
   job_title: "member",
@@ -30,16 +36,78 @@ export const SOURCES = ["manual", "course", "import"] as const;
 export function holderTypes(ctx: BlockSqlContext): readonly string[] {
   const list = ctx.list("holderTypes", HOLDER_TYPES);
 
-  const known = new Set<string>(HOLDER_TYPES);
+  const known = new Set<string>(ALL_HOLDER_TYPES);
   const unknown = list.filter((type) => !known.has(type));
 
   if (list.length === 0 || unknown.length > 0) {
     throw new TypeError(
-      `blocks.qualifications.options.holderTypes takes ${HOLDER_TYPES.join(", ")}${unknown.length > 0 ? `, not ${unknown.join(", ")}` : ""}`,
+      `blocks.qualifications.options.holderTypes takes ${ALL_HOLDER_TYPES.join(", ")}${unknown.length > 0 ? `, not ${unknown.join(", ")}` : ""}`,
+    );
+  }
+
+  if (
+    list.includes("employee") &&
+    !(ctx.installed("employees") && ctx.of("employees").mode !== "custom")
+  ) {
+    throw new TypeError(
+      'blocks.qualifications.options.holderTypes "employee" needs the employees block\'s tables',
     );
   }
 
   return list;
+}
+
+/** Whether qualification types may name employees as holders. */
+export const employeeHolders = (ctx: BlockSqlContext): boolean =>
+  holderTypes(ctx).includes("employee");
+
+/**
+ * The holder types the holdings table's check accepts: the defaults, and
+ * `employee` when `holderTypes` names it.
+ */
+export const storedHolderTypes = (ctx: BlockSqlContext): readonly string[] =>
+  employeeHolders(ctx) ? ALL_HOLDER_TYPES : HOLDER_TYPES;
+
+/**
+ * `options.levels`: holdings carry a level from 1 to 5 and requirements a
+ * minimum level.
+ */
+export const qualificationLevels = (ctx: BlockSqlContext): boolean =>
+  ctx.flag("levels", false);
+
+/**
+ * `options.records`: a requirement can name one record (target type `record`,
+ * the value `<subject type>:<id>`), such as a task, and
+ * `check_qualification_requirements` says what a holder lacks for it.
+ */
+export const recordRequirements = (ctx: BlockSqlContext): boolean =>
+  ctx.flag("records", false);
+
+/** The requirement target types this configuration accepts. */
+export const targetTypes = (ctx: BlockSqlContext): readonly string[] => [
+  ...Object.keys(TARGET_TYPES),
+  ...(recordRequirements(ctx) ? ["record"] : []),
+];
+
+/**
+ * The holder types a requirement target applies to, or undefined for any
+ * (`holder` and `record`). A job title matches employees too.
+ */
+export function targetHolders(
+  ctx: BlockSqlContext,
+  target: string,
+): readonly string[] | undefined {
+  const holder = Object.hasOwn(TARGET_TYPES, target)
+    ? Object.entries(TARGET_TYPES).find(([key]) => key === target)?.[1]
+    : undefined;
+
+  if (holder === undefined) {
+    return undefined;
+  }
+
+  return target === "job_title" && employeeHolders(ctx)
+    ? [holder, "employee"]
+    : [holder];
 }
 
 /** Days before expiry a holding counts as expiring. */
@@ -116,17 +184,24 @@ export function holderTitle(
 
       const people = ctx.of("employees");
       const e = (column: string): string => people.col("employees", column);
-
-      const name = people.has("employees", "name")
-        ? `e.${e("name")}`
-        : people.has("employees", "firstName") &&
-            people.has("employees", "lastName")
-          ? `nullif(trim(concat_ws(' ', e.${e("firstName")}, e.${e("lastName")})), '')`
-          : undefined;
+      const name = employeeName(ctx, "e");
 
       return name === undefined
         ? `coalesce(${users}, ${id})`
         : `coalesce((select ${name} from ${people.table("employees")} e where e.${e("tenant")} = ${tenant} and e.${e("user")}::text = ${id} limit 1), ${users}, ${id})`;
+    }
+
+    case "employee": {
+      const name = employeeName(ctx, "e");
+
+      if (name === undefined) {
+        return id;
+      }
+
+      const people = ctx.of("employees");
+      const e = (column: string): string => people.col("employees", column);
+
+      return `coalesce((select ${name} from ${people.table("employees")} e where e.${e("tenant")} = ${tenant} and e.${e("id")}::text = ${id}), ${id})`;
     }
 
     case "company": {
@@ -155,4 +230,17 @@ export function holderTitle(
       return undefined;
     }
   }
+}
+
+/** The name of employee row `alias`, or undefined when the table has none. */
+function employeeName(ctx: BlockSqlContext, alias: string): string | undefined {
+  const people = ctx.of("employees");
+  const e = (column: string): string => people.col("employees", column);
+
+  return people.has("employees", "name")
+    ? `${alias}.${e("name")}`
+    : people.has("employees", "firstName") &&
+        people.has("employees", "lastName")
+      ? `nullif(trim(concat_ws(' ', ${alias}.${e("firstName")}, ${alias}.${e("lastName")})), '')`
+      : undefined;
 }

@@ -133,15 +133,15 @@ await tasks
   .orThrow();
 ```
 
-### Archive, restore or remove many items
+### Archive, restore or purge many items
 
-`archive({ taskIds, archived })`, `restore(taskIds)` and `remove(taskIds)` take a list and run as one statement each, so the access check runs once for the whole set and each records its events as before. They return `{ ids, skipped }`: `ids` are the items that changed, and `skipped` are the ids that don't exist or that you can't edit. Calling with an id list in a loop is no longer needed. In SQL they are `archive_tasks(ids uuid[], archived boolean)` and `delete_tasks(ids uuid[])`, which return the same shape as jsonb.
+`archive({ taskIds, archived })`, `restore(taskIds)` and `purge(taskIds)` take a list and run as one statement each, so the access check runs once for the whole set and each records its events as before. They return `{ ids, skipped }`: `ids` are the items that changed, and `skipped` are the ids that don't exist or that you can't edit. Calling with an id list in a loop is no longer needed. In SQL they are `archive_tasks(ids uuid[], archived boolean)` and `purge_tasks(ids uuid[])`, which return the same shape as jsonb. `purge` is the hard delete of a task that has an archive (ADR 1293). It records `task.purged` and needs the `purge` key, which falls back to the delete key (`manage`) until the app names one; the author may still purge their own item. `remove` and `delete_task` and `delete_tasks` are deprecated aliases for one minor release: they purge the same way and record `task.deleted` next to `task.purged`.
 
 ```ts
 const { ids, skipped } = await tasks.archive({ taskIds }).orThrow();
 ```
 
-`bulk(ids, action, options)` is the same set calls in the shape every block with a bulk call shares (ADR 0854). `action` is `archive`, `restore` or `remove`, and the result is `{ succeeded, failed: [{ id, error }] }`: the ids the set call skipped are `failed` with `not_found`. More ids than `options.limit` (500 by default) fail with `BULK_TOO_MANY` before anything runs.
+`bulk(ids, action, options)` is the same set calls in the shape every block with a bulk call shares (ADR 0854). `action` is `archive`, `restore` or `purge` (`remove` is its deprecated name), and the result is `{ succeeded, failed: [{ id, error }] }`: the ids the set call skipped are `failed` with `not_found`. More ids than `options.limit` (500 by default) fail with `BULK_TOO_MANY` before anything runs.
 
 ```ts
 const { succeeded, failed } = await tasks.bulk(taskIds, "archive").orThrow();
@@ -280,10 +280,10 @@ New events: `task.unblocked`, `task.claimed`, `task.released`, `task.claim_expir
 
 ## Events
 
-| Event                                                                                                              | Data                                                                                                 |
-| ------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
-| `task.created`, `task.updated`, `task.assigned`, `task.reopened`, `task.archived`, `task.restored`, `task.deleted` | `organizationId`, `taskId`, `subjectType`, `subjectId`, `title`, `fields`, `assigneeIds`, `addedIds` |
-| `task.closed`                                                                                                      | the same, with `state` and `closeReason`                                                             |
+| Event                                                                                                                                          | Data                                                                                                 |
+| ---------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `task.created`, `task.updated`, `task.assigned`, `task.reopened`, `task.archived`, `task.restored`, `task.purged`, `task.deleted` (deprecated) | `organizationId`, `taskId`, `subjectType`, `subjectId`, `title`, `fields`, `assigneeIds`, `addedIds` |
+| `task.closed`                                                                                                                                  | the same, with `state` and `closeReason`                                                             |
 
 `blocks.tasks.events.payload` adds columns of the task row to an event, such as `{ "task.created": { customerId: "customer_id" } }` ([details](/docs/extending/events)).
 

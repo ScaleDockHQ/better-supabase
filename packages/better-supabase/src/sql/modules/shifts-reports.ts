@@ -3,6 +3,7 @@ import type { BlockSqlContext } from "../context.ts";
 import { sqlString } from "../../core/template.ts";
 import { fail, SERVICE_CALLER, serviceGrant, userGrant } from "../shared.ts";
 import { moduleOperations } from "./permissions-model.ts";
+import { shiftPeople } from "./shifts-owner.ts";
 import {
   assignmentJson,
   availabilityJson,
@@ -50,6 +51,10 @@ export function shiftReportFunctions(ctx: BlockSqlContext): string {
   const request = ctx.permission("request", permissions.request);
   const manage = ctx.permission("manage", permissions.manage);
   const zone = sqlString(shiftTimeZone(ctx));
+  const people = shiftPeople(ctx);
+  const byEmployee = people.employee;
+  const ap = people.col("assignments");
+  const vp = people.col("availability");
 
   const allowed = (tenant: string, permission: string): string =>
     `(${SERVICE_CALLER} or ${ctx.can("tenant", tenant, permission)})`;
@@ -86,19 +91,25 @@ export function shiftReportFunctions(ctx: BlockSqlContext): string {
 
           return `(select k.${k("hoursPerWeek")} from ${employees.table("contracts")} k
         join ${employees.table("employees")} e on e.${e("id")} = k.${k("employee")}
-        where e.${e("user")} = p.user_id and k.${k("tenant")} = shift_hours.tenant
+        where ${byEmployee ? `e.${e("id")}` : `e.${e("user")}`} = p.user_id and k.${k("tenant")} = shift_hours.tenant
           and k.${k("startsOn")} <= shift_hours.week_start and (k.${k("endsOn")} is null or k.${k("endsOn")} >= shift_hours.week_start)
         order by k.${k("startsOn")} desc
         limit 1)::numeric`;
         })();
 
   const availabilityNote = has("availability", "note");
+  const availabilityUser = byEmployee && has("availability", "user");
+  const staff = byEmployee ? ctx.of("employees") : undefined;
+  const staffTable = staff?.table("employees") ?? "";
+
+  const staffCol = (column: string): string =>
+    staff?.col("employees", column) ?? "";
 
   return `
 -- Sets a member's availability on a day: available, unavailable or
 -- preferred, for the whole day or from_time to until_time. kind null clears
 -- the day. Planners (shifts.write) set it for others with user_id.
-create or replace function ${fn("set_shift_availability")}(tenant ${idType}, on_date date, kind text, from_time time default null, until_time time default null, note text default null, user_id uuid default null)
+create or replace function ${fn("set_shift_availability")}(tenant ${idType}, on_date date, kind text, from_time time default null, until_time time default null, note text default null, user_id uuid default null${byEmployee ? ", employee_id uuid default null" : ""})
 returns jsonb
 language plpgsql
 security definer
@@ -107,12 +118,19 @@ as $$
 #variable_conflict use_column
 declare
   v_row ${availability}%rowtype;
-  v_user uuid := coalesce(set_shift_availability.user_id, (select auth.uid()));
+  v_user uuid := ${byEmployee ? `coalesce(set_shift_availability.employee_id, (select ve.${staffCol("id")} from ${staffTable} ve where ve.${staffCol("tenant")} = set_shift_availability.tenant and ve.${staffCol("user")} = coalesce(set_shift_availability.user_id, (select auth.uid())) limit 1))` : "coalesce(set_shift_availability.user_id, (select auth.uid()))"};
 begin
   if v_user is null then
     ${fail("SHIFT_FORBIDDEN", "not allowed to set availability")}
-  end if;
-  if v_user = (select auth.uid()) then
+  end if;${
+    byEmployee
+      ? `
+  if not ${people.exists("set_shift_availability.tenant", "v_user")} then
+    ${invalid("the employee isn't a current employee of this organization")}
+  end if;`
+      : ""
+  }
+  if ${byEmployee ? people.isMe("v_user") : "v_user = (select auth.uid())"} then
     if not ${allowed("set_shift_availability.tenant", request)} then
       ${fail("SHIFT_FORBIDDEN", "not allowed to set availability")}
     end if;
@@ -124,7 +142,7 @@ begin
   end if;
   if set_shift_availability.kind is null then
     delete from ${availability} x
-    where x.${v("tenant")} = set_shift_availability.tenant and x.${v("user")} = v_user and x.${v("onDate")} = set_shift_availability.on_date;
+    where x.${v("tenant")} = set_shift_availability.tenant and x.${vp} = v_user and x.${v("onDate")} = set_shift_availability.on_date;
     return null;
   end if;
   if set_shift_availability.kind not in ${sqlList(AVAILABILITY_KINDS)} then
@@ -137,9 +155,9 @@ begin
   if set_shift_availability.note is not null and length(set_shift_availability.note) > 500 then
     ${invalid("a note is at most 500 characters")}
   end if;
-  insert into ${availability} (${v("tenant")}, ${v("user")}, ${v("onDate")}, ${v("fromTime")}, ${v("untilTime")}, ${v("kind")}${availabilityNote ? `, ${v("note")}` : ""})
-  values (set_shift_availability.tenant, v_user, set_shift_availability.on_date, set_shift_availability.from_time, set_shift_availability.until_time, set_shift_availability.kind${availabilityNote ? ", nullif(trim(set_shift_availability.note), '')" : ""})
-  on conflict (${v("tenant")}, ${v("user")}, ${v("onDate")}) do update set
+  insert into ${availability} (${v("tenant")}, ${vp}${availabilityUser ? `, ${v("user")}` : ""}, ${v("onDate")}, ${v("fromTime")}, ${v("untilTime")}, ${v("kind")}${availabilityNote ? `, ${v("note")}` : ""})
+  values (set_shift_availability.tenant, v_user${availabilityUser ? `, ${people.userOf("v_user")}` : ""}, set_shift_availability.on_date, set_shift_availability.from_time, set_shift_availability.until_time, set_shift_availability.kind${availabilityNote ? ", nullif(trim(set_shift_availability.note), '')" : ""})
+  on conflict (${v("tenant")}, ${vp}, ${v("onDate")}) do update set
     ${v("fromTime")} = excluded.${v("fromTime")},
     ${v("untilTime")} = excluded.${v("untilTime")},
     ${v("kind")} = excluded.${v("kind")}${availabilityNote ? `,\n    ${v("note")} = excluded.${v("note")}` : ""}
@@ -147,24 +165,24 @@ begin
   return ${availabilityJson(ctx, "v_row")};
 end;
 $$;
-${userGrant(`${fn("set_shift_availability")}(${idType}, date, text, time, time, text, uuid)`)}
+${userGrant(`${fn("set_shift_availability")}(${idType}, date, text, time, time, text, uuid${byEmployee ? ", uuid" : ""})`)}
 
 -- The availability the caller may read from from_date to until_date: their own,
 -- or everyone's (or one member's) with shifts.write.
-create or replace function ${fn("list_shift_availability")}(tenant ${idType}, from_date date, until_date date, user_id uuid default null)
+create or replace function ${fn("list_shift_availability")}(tenant ${idType}, from_date date, until_date date, user_id uuid default null${byEmployee ? ", employee_id uuid default null" : ""})
 returns jsonb
 language sql
 stable
 security invoker
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(${availabilityJson(ctx, "x")} order by x.${v("onDate")}, x.${v("user")}), '[]'::jsonb)
+  select coalesce(jsonb_agg(${availabilityJson(ctx, "x")} order by x.${v("onDate")}, x.${vp}), '[]'::jsonb)
   from ${availability} x
   where x.${v("tenant")} = list_shift_availability.tenant
     and x.${v("onDate")} between list_shift_availability.from_date and list_shift_availability.until_date
-    and (list_shift_availability.user_id is null or x.${v("user")} = list_shift_availability.user_id)
+    and (list_shift_availability.user_id is null or ${byEmployee ? people.userOf(`x.${vp}`) : `x.${v("user")}`} = list_shift_availability.user_id)${byEmployee ? `\n    and (list_shift_availability.employee_id is null or x.${vp} = list_shift_availability.employee_id)` : ""}
 $$;
-${userGrant(`${fn("list_shift_availability")}(${idType}, date, date, uuid)`)}
+${userGrant(`${fn("list_shift_availability")}(${idType}, date, date, uuid${byEmployee ? ", uuid" : ""})`)}
 
 -- The shifts the caller may read that start from from_date to until_date (days in
 -- the block's time zone), for one team or all, each with its assigned and
@@ -177,7 +195,7 @@ security invoker
 set search_path = ''
 as $$
   select coalesce(jsonb_agg(${shiftJson(ctx, "x")} || jsonb_build_object('assignments', coalesce((
-    select jsonb_agg(${assignmentJson(ctx, "y")} order by y.${a("status")}, y.${a("user")})
+    select jsonb_agg(${assignmentJson(ctx, "y")} order by y.${a("status")}, y.${ap})
     from ${assignments} y
     where y.${a("shift")} = x.${s("id")} and y.${a("status")} <> 'released'
   ), '[]'::jsonb)) order by x.${s("startsAt")}, x.${s("id")}), '[]'::jsonb)
@@ -201,7 +219,7 @@ as $$
   select coalesce(jsonb_agg(${shiftJson(ctx, "x")} || jsonb_build_object('assignment', ${assignmentJson(ctx, "y")}) order by x.${s("startsAt")}), '[]'::jsonb)
   from ${assignments} y
   join ${shifts} x on x.${s("id")} = y.${a("shift")}
-  where y.${a("user")} = (select auth.uid())
+  where ${byEmployee ? people.isMe(`y.${ap}`) : `y.${a("user")} = (select auth.uid())`}
     and y.${a("status")} in ('assigned', 'requested')
     and x.${s("status")} <> 'draft'
     and x.${s("startsAt")} >= coalesce(my_shifts.since, now())
@@ -229,7 +247,7 @@ begin
   end if;
   return (
     select coalesce(jsonb_agg(jsonb_build_object(
-      'userId', u.user_id,
+      'userId', ${byEmployee ? people.userOf("u.user_id") : "u.user_id"},${byEmployee ? "\n      'employeeId', u.user_id," : ""}
       'shifts', u.assigned,
       'plannedHours', u.planned,
       'contractHours', u.contract,
@@ -238,7 +256,7 @@ begin
     from (
       select p.user_id, p.assigned, p.planned, ${contractHours} as contract
       from (
-        select y.${a("user")} as user_id, count(*)::integer as assigned, ${hours(`sum(${worked("x")} - x.${s("startsAt")})`)} as planned
+        select y.${ap} as user_id, count(*)::integer as assigned, ${hours(`sum(${worked("x")} - x.${s("startsAt")})`)} as planned
         from ${assignments} y
         join ${shifts} x on x.${s("id")} = y.${a("shift")}
         where y.${a("tenant")} = shift_hours.tenant
@@ -246,7 +264,7 @@ begin
           and x.${s("status")} <> 'canceled'
           and x.${s("startsAt")} >= ${dayStart("shift_hours.week_start")}
           and x.${s("startsAt")} < ${dayStart("shift_hours.week_start + 7")}
-        group by y.${a("user")}
+        group by y.${ap}
       ) p
     ) u
   );
@@ -280,10 +298,19 @@ function timeEntries(ctx: BlockSqlContext): string {
     ? ctx.of("employees")
     : undefined;
 
+  const people = shiftPeople(ctx);
+  const ap = people.col("assignments");
+
   const employee =
     time.has("entries", "employee") && employees !== undefined
-      ? `(select o.${employees.col("employees", "id")} from ${employees.table("employees")} o where o.${employees.col("employees", "tenant")} = y.${a("tenant")} and o.${employees.col("employees", "user")} = y.${a("user")} limit 1)`
+      ? people.employee
+        ? `y.${ap}`
+        : `(select o.${employees.col("employees", "id")} from ${employees.table("employees")} o where o.${employees.col("employees", "tenant")} = y.${a("tenant")} and o.${employees.col("employees", "user")} = y.${a("user")} limit 1)`
       : undefined;
+
+  const entryUser = people.employee
+    ? people.userOf(`y.${ap}`)
+    : `y.${a("user")}`;
 
   return `
 -- Writes a time entry for every assigned shift of the tenant that ended
@@ -302,7 +329,7 @@ declare
   v_count integer := 0;
 begin
   for v_item in
-    select y.${a("id")} as id, y.${a("tenant")} as tenant, y.${a("user")} as user_id, x.${s("startsAt")} as starts_at,
+    select y.${a("id")} as id, y.${a("tenant")} as tenant, ${entryUser} as user_id, x.${s("startsAt")} as starts_at,
       greatest(x.${s("endsAt")} - make_interval(mins => x.${s("breakMinutes")}), x.${s("startsAt")} + interval '1 minute') as ends_at${employee === undefined ? "" : `,\n      ${employee} as employee_id`}
     from ${assignments} y
     join ${shifts} x on x.${s("id")} = y.${a("shift")}

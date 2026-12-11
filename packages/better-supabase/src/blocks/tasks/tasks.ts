@@ -157,9 +157,9 @@ export interface Task<F extends object = Record<never, never>> {
 }
 
 /** The actions `tasks.bulk` takes. */
-export type TaskBulkAction = "archive" | "restore" | "remove";
+export type TaskBulkAction = "archive" | "restore" | "purge" | "remove";
 
-/** What the set forms of `archive` and `remove` did. */
+/** What the set forms of `archive` and `purge` did. */
 export interface TaskSetResult {
   /** The items that were changed. */
   readonly ids: readonly string[];
@@ -441,14 +441,32 @@ export interface Tasks<
   restore(taskId: string): AsyncResult<boolean>;
   /** Restores many items in one statement; `skipped` lists the refused ids. */
   restore(taskIds: readonly string[]): AsyncResult<TaskSetResult>;
+  /**
+   * Hard-deletes an item and its children and records `task.purged`. Needs
+   * `permissions.purge` (the delete key unless the app names one), or the
+   * item's author (ADR 1293).
+   */
+  purge(taskId: string): AsyncResult<boolean>;
+  /** Purges many items in one statement; `skipped` lists the refused ids. */
+  purge(taskIds: readonly string[]): AsyncResult<TaskSetResult>;
+  /**
+   * Deprecated: the old name of `purge`. It records `task.purged` and the old
+   * `task.deleted`, and goes in the next minor release.
+   *
+   * @deprecated Use `purge`.
+   */
   remove(taskId: string): AsyncResult<boolean>;
-  /** Removes many items in one statement; `skipped` lists the refused ids. */
+  /**
+   * Deprecated: the old name of the set form of `purge`.
+   *
+   * @deprecated Use `purge`.
+   */
   remove(taskIds: readonly string[]): AsyncResult<TaskSetResult>;
   /**
-   * `archive`, `restore` or `remove` for many tasks in one statement, as the
-   * common `bulk(ids, action)` (ADR 0854): `{ succeeded, failed }`, where the
-   * ids the set call skipped are `failed` with `not_found`. More ids than the
-   * limit (500) fail with `BULK_TOO_MANY`.
+   * `archive`, `restore` or `purge` (`remove` is its deprecated name) for many
+   * tasks in one statement, as the common `bulk(ids, action)` (ADR 0854): `{
+   * succeeded, failed }`, where the ids the set call skipped are `failed` with
+   * `not_found`. More ids than the limit (500) fail with `BULK_TOO_MANY`.
    */
   bulk(
     ids: readonly string[],
@@ -1084,7 +1102,7 @@ export function createTasks<S extends StandardSchemaV1 | undefined = undefined>(
             });
 
             if (!set.ok) {
-              await hooked.remove(created.id);
+              await hooked.purge(created.id);
 
               return set;
             }
@@ -1215,7 +1233,17 @@ export function createTasks<S extends StandardSchemaV1 | undefined = undefined>(
             { ids: [...target], archived: false },
             setResultOf,
           )) as Tasks<F>["restore"],
+    // SAFETY: the implementation handles both overloads of `purge`.
+    purge: ((target: string | readonly string[]) =>
+      typeof target === "string"
+        ? call("purge_task", { task: target }, (value) => value === true)
+        : call(
+            "purge_tasks",
+            { ids: [...target] },
+            setResultOf,
+          )) as Tasks<F>["purge"],
     // SAFETY: the implementation handles both overloads of `remove`.
+    // oxlint-disable-next-line typescript/no-deprecated -- implements the deprecated alias of `purge`.
     remove: ((target: string | readonly string[]) =>
       typeof target === "string"
         ? call("delete_task", { task: target }, (value) => value === true)
@@ -1228,13 +1256,15 @@ export function createTasks<S extends StandardSchemaV1 | undefined = undefined>(
       bulkOfSet(
         ids,
         (unique) =>
-          action === "remove"
-            ? call("delete_tasks", { ids: [...unique] }, setResultOf)
-            : call(
-                "archive_tasks",
-                { ids: [...unique], archived: action === "archive" },
-                setResultOf,
-              ),
+          action === "purge"
+            ? call("purge_tasks", { ids: [...unique] }, setResultOf)
+            : action === "remove"
+              ? call("delete_tasks", { ids: [...unique] }, setResultOf)
+              : call(
+                  "archive_tasks",
+                  { ids: [...unique], archived: action === "archive" },
+                  setResultOf,
+                ),
         bulkOptions,
       ),
     tree: (rootId) =>

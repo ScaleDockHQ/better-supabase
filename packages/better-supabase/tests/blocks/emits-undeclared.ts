@@ -1,0 +1,47 @@
+/**
+ * The mutable entities (not `read-only`) whose manifest declares no `emits` yet
+ * (BS-F11), as `<block>.<entity>`. `entity-surface.test.ts` fails when an
+ * entity outside this list declares none. Shrink the list as blocks declare
+ * what records an event; never add to it.
+ */
+export const EMITS_UNDECLARED: readonly string[] = [
+  "access-requests.access_request",
+  "accounting.accounting_period",
+  "advisories.sbom_component",
+  "ai-guardrails.guardrail",
+  "ai-guardrails.guardrail_decision",
+  "banking.bank_transaction",
+  "bookings.booking",
+  "bulk-actions.bulk_run",
+  "clinical-decision-support.care_alert",
+  "commissions.commission",
+  "commissions.commission_statement",
+  "courses.course_certificate",
+  "dam.dam_usage_right",
+  "data-lifecycle.organization",
+  "deadlines.deadline",
+  "dispatch.dispatch_route",
+  "donations.donation",
+  "donations.donation_receipt",
+  "drive.drive_document",
+  "field-encryption.field_key",
+  "forms.form_submission",
+  "funding.funding_delivery",
+  "guests.guest",
+  "hiring.job_opening",
+  "lims.lims_sample",
+  "mail-sync.mail_message",
+  "moderation.moderation_item",
+  "numbering.number",
+  "orders.order",
+  "partners.partner",
+  "qualifications.qualification",
+  "referrals.referral",
+  "sequences.sequence_enrollment",
+  "sso.organization",
+  "sso.sso_provider",
+  "subjects.subject",
+  "tax.tax_return",
+  "trash.subject",
+  "waitlist.waitlist_entry",
+];

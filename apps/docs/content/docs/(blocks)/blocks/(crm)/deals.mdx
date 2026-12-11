@@ -187,14 +187,14 @@ const call = await deals
 
 `dealsBinding` loads the deals that name a record as their company or as one of their contacts, newest first, through `deals.list({ subject, limit })`. Archived deals stay out. The organization comes from `options.tenant`: without it the call fails with `TENANT_REQUIRED`. The read runs as the caller, so it returns only the deals the caller can read, shows at most `limit` deals (default 50, up to 200) and goes stale on `deal.*` events. It has no writes, because a deal carries money and dates, which a Server Action can't carry.
 
-`archive({ dealId })` hides a deal and `restore(dealId)` brings it back; a restore records `deal.restored`.
+`archive({ dealId })` hides a deal and `restore(dealId)` brings it back; a restore records `deal.restored`. `purge(dealId)` is the hard delete of a deal that has an archive (ADR 1293). It records `deal.purged` and needs the `purge` key, which falls back to `manage` until the app names one; the deal's owner may still purge it. `remove(dealId)` and the SQL function `delete_deal` are deprecated aliases for one minor release: they purge the same way and record `deal.deleted` next to `deal.purged`.
 
 ## Events
 
-| Event                                                                                             | Data                                                                     |
-| ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| `deal.created`, `deal.updated`, `deal.reopened`, `deal.archived`, `deal.restored`, `deal.deleted` | `organizationId`, `dealId`, `subjectType`, `subjectId`, `name`, `fields` |
-| `deal.closed`                                                                                     | the same, with `outcome`, `amount`, `currency` and the lost `reason`     |
+| Event                                                                                                                         | Data                                                                     |
+| ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `deal.created`, `deal.updated`, `deal.reopened`, `deal.archived`, `deal.restored`, `deal.purged`, `deal.deleted` (deprecated) | `organizationId`, `dealId`, `subjectType`, `subjectId`, `name`, `fields` |
+| `deal.closed`                                                                                                                 | the same, with `outcome`, `amount`, `currency` and the lost `reason`     |
 
 With the [notifications](/docs/blocks/notifications) module installed, the owner and the team watch the deal, and winning or losing it notifies its watchers.
 

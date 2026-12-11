@@ -57,6 +57,7 @@ export const PURCHASE_ORDER_STATUSES = [
   "ordered",
   "partially_received",
   "received",
+  "closed",
   "cancelled",
 ] as const;
 
@@ -378,6 +379,11 @@ export interface Inventory<F extends object = Record<never, never>>
     readonly backordered: number;
   }>;
   cancelPurchaseOrder(purchaseOrderId: string): AsyncResult<boolean>;
+  /**
+   * Closes a placed order short with `options.closedStatus`: the supplier sends
+   * nothing more, and what is still on backorder stops counting as incoming.
+   */
+  closePurchaseOrder(purchaseOrderId: string): AsyncResult<boolean>;
   /** The handler for a scheduled job that runs `expireReservations`. */
   readonly job: JobHandler<unknown>;
 }
@@ -742,6 +748,8 @@ export function createInventory<
         { purchase_order: purchaseOrderId },
         isTrue,
       ),
+    closePurchaseOrder: (purchaseOrderId) =>
+      call("close_purchase_order", { purchase_order: purchaseOrderId }, isTrue),
     job: async (payload) => {
       await expireReservations(maxRowsOf(payload)).orThrow();
     },

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:1a89d87cc84db6aa6bf64b0017d8fec5151019fef3fcf6c58da73a256bfe6773
+-- @bsb-hash sha256:fb59b52d9ed5150a40eb8309c95060c2d7fe3e374c7f5bdc466d55c3bc05aacf
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -80,6 +80,60 @@ grant all on "better_supabase"."contract_obligations" to service_role;
 create policy bsb_contract_obligations_read on "better_supabase"."contract_obligations"
   for select to authenticated
   using ("owner_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('contracts.read'))));
+
+-- What a service agreement or a warranty covers: which job lines, at what
+-- price, in which hours, with which response policy. A coverage is revised as
+-- a new version; only an approved version can be activated, and one version
+-- per contract and asset is active at a time.
+create table "better_supabase"."contract_coverages" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "contract_id" uuid,
+  "source" text not null default 'contract' constraint bsb_contract_coverages_source_check check ("source" in ('contract', 'warranty')),
+  "asset_id" uuid,
+  "label" text constraint bsb_contract_coverages_label_check check ("label" is null or length("label") <= 200),
+  "covers_labour" boolean not null default true,
+  "covers_parts" boolean not null default true,
+  "covers_travel" boolean not null default true,
+  "price_rule" text not null default 'included' constraint bsb_contract_coverages_price_rule_check check ("price_rule" in ('included', 'discount', 'rate')),
+  "discount_bps" integer constraint bsb_contract_coverages_discount_bps_check check ("discount_bps" >= 0 and "discount_bps" <= 10000),
+  -- Minor units per hour for the rate price rule.
+  "rate_amount" bigint constraint bsb_contract_coverages_rate_amount_check check ("rate_amount" >= 0),
+  "rate_currency" char(3) constraint bsb_contract_coverages_rate_currency_check check ("rate_currency" ~ '^[A-Z]{3}$'),
+  -- Coverage hours: ISO weekdays (1 is Monday) and a daily window in the zone; null is always.
+  "days" smallint[],
+  "hours_from" time,
+  "hours_to" time,
+  "time_zone" text not null default 'UTC',
+  "sla_policy_id" uuid,
+  -- The lowest number wins when coverages overlap.
+  "priority" integer not null default 100,
+  "starts_on" date,
+  "ends_on" date,
+  "version" integer not null default 1 constraint bsb_contract_coverages_version_check check ("version" >= 1),
+  "status" text not null default 'draft' constraint bsb_contract_coverages_status_check check ("status" in ('draft', 'approved', 'active', 'retired')),
+  "approved_by" uuid,
+  "approved_at" timestamptz,
+  "created_by" uuid,
+  "created_at" timestamptz not null default now(),
+  constraint bsb_contract_coverages_check check ("ends_on" is null or "starts_on" is null or "ends_on" >= "starts_on"),
+  constraint bsb_contract_coverages_check1 check ("source" <> 'warranty' or ("contract_id" is null and "asset_id" is not null and "starts_on" is not null and "ends_on" is not null)),
+  constraint bsb_contract_coverages_check2 check ("source" <> 'contract' or "contract_id" is not null),
+  constraint bsb_contract_coverages_check3 check ("price_rule" <> 'discount' or "discount_bps" is not null),
+  constraint bsb_contract_coverages_check4 check ("price_rule" <> 'rate' or ("rate_amount" is not null and "rate_currency" is not null)),
+  constraint bsb_contract_coverages_check5 check (("hours_from" is null) = ("hours_to" is null)),
+  foreign key ("tenant_id", "contract_id") references "better_supabase"."contracts" ("tenant_id", "id") on delete cascade
+);
+create unique index "contract_coverages_active_idx" on "better_supabase"."contract_coverages" ("tenant_id", "contract_id", "asset_id") nulls not distinct where "status" = 'active';
+create index "contract_coverages_asset_idx" on "better_supabase"."contract_coverages" ("tenant_id", "asset_id") where "asset_id" is not null;
+create index "contract_coverages_contract_idx" on "better_supabase"."contract_coverages" ("tenant_id", "contract_id") where "contract_id" is not null;
+alter table "better_supabase"."contract_coverages" enable row level security;
+revoke all on "better_supabase"."contract_coverages" from public, anon, authenticated;
+grant select on "better_supabase"."contract_coverages" to authenticated;
+grant all on "better_supabase"."contract_coverages" to service_role;
+create policy bsb_contract_coverages_read on "better_supabase"."contract_coverages"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('contracts.read'))));
 
 -- Keeps the contract's renewal reminder in step with its terms: while it is
 -- active with an end date, the reminders block holds one occurrence at the
@@ -1247,6 +1301,443 @@ $$;
 revoke execute on function "better_supabase"."page_contract_obligations"(uuid, jsonb) from public, anon;
 grant execute on function "better_supabase"."page_contract_obligations"(uuid, jsonb) to authenticated, service_role;
 
+-- The coverages that could apply to a customer and an asset, ranked, with why
+-- each is or is not eligible at a moment. Internal: resolve_entitlement and
+-- the dispatch hook call it with their own checks.
+create or replace function "better_supabase"."entitlement_candidates"(tenant uuid, p_subject_type text, p_subject_id text, p_asset uuid, p_at timestamptz, p_line text)
+returns table (id uuid, source text, contract_id uuid, priority integer, asset_specific boolean, in_window boolean, in_hours boolean, covers boolean, expired boolean, price_rank integer, from_on date, sla_policy uuid)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select cov."id", cov."source", cov."contract_id", cov."priority", cov."asset_id" is not null,
+    w.in_window, h.in_hours, case p_line when 'labour' then cov."covers_labour" when 'parts' then cov."covers_parts" when 'travel' then cov."covers_travel" else true end, w.expired,
+    case cov."price_rule" when 'included' then 0 when 'discount' then 1 else 2 end,
+    w.from_on, cov."sla_policy_id"
+  from "better_supabase"."contract_coverages" cov
+  left join "better_supabase"."contracts" k on k."id" = cov."contract_id" and k."tenant_id" = cov."tenant_id"
+  cross join lateral (
+    select (coalesce(cov."starts_on", k."starts_on") is null or coalesce(cov."starts_on", k."starts_on") <= p_at::date)
+        and (coalesce(cov."ends_on", k."ends_on") is null or coalesce(cov."ends_on", k."ends_on") >= p_at::date) as in_window,
+      coalesce(cov."ends_on", k."ends_on") < p_at::date as expired,
+      coalesce(cov."starts_on", k."starts_on") as from_on
+  ) w
+  cross join lateral (
+    select (p_at at time zone cov."time_zone") as local_at
+  ) l
+  cross join lateral (
+    select (cov."days" is null or extract(isodow from l.local_at)::smallint = any(cov."days"))
+      and (cov."hours_from" is null
+        or (cov."hours_from" <= cov."hours_to" and l.local_at::time >= cov."hours_from" and l.local_at::time < cov."hours_to")
+        or (cov."hours_from" > cov."hours_to" and (l.local_at::time >= cov."hours_from" or l.local_at::time < cov."hours_to"))) as in_hours
+  ) h
+  where cov."tenant_id" = entitlement_candidates.tenant and cov."status" = 'active'
+    and (cov."contract_id" is null or k."status"::text in ('active', 'expired'))
+    and ((cov."asset_id" is not null and cov."asset_id" = p_asset) or (cov."asset_id" is null and k."counterparty_type" = p_subject_type and k."counterparty_id" = p_subject_id))
+$$;
+revoke execute on function "better_supabase"."entitlement_candidates"(uuid, text, text, uuid, timestamptz, text) from public, anon, authenticated;
+
+-- Which coverage applies to a job, without a permission check. The winner is
+-- the eligible coverage (in its dates and hours, covering the line) with the
+-- lowest priority number; ties go to a coverage on the asset itself, then the
+-- cheaper price rule (included, discount, rate), then the latest start, then
+-- the id. Warranties default to priority 10 and contracts to 100.
+-- Warning is none, expired, outside_hours or not_covered; creation is never
+-- blocked by it. Internal: the public wrapper, the price function and the
+-- dispatch hook call it.
+create or replace function "better_supabase"."entitlement_for"(tenant uuid, subject_type text, subject_id text, asset_id uuid, at timestamptz default null, line text default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_at timestamptz := coalesce(entitlement_for.at, now());
+  v_line text := entitlement_for.line;
+  v_win record;
+  v_warning text := 'none';
+  v_reason text;
+  v_others jsonb;
+begin
+  if v_line is not null and v_line not in ('labour', 'parts', 'travel') then
+    raise exception 'line is labour, parts or travel' using errcode = '22023', hint = 'COVERAGE_INVALID';
+  end if;
+  select * into v_win from "better_supabase"."entitlement_candidates"(entitlement_for.tenant, entitlement_for.subject_type, entitlement_for.subject_id, entitlement_for.asset_id, v_at, v_line) c
+  where c.in_window and c.in_hours and c.covers
+  order by c.priority, c.asset_specific desc, c.price_rank, c.from_on desc nulls last, c.id
+  limit 1;
+  if found then
+    select coalesce(jsonb_agg(c.id order by c.priority, c.asset_specific desc, c.price_rank, c.from_on desc nulls last, c.id), '[]'::jsonb) into v_others
+    from "better_supabase"."entitlement_candidates"(entitlement_for.tenant, entitlement_for.subject_type, entitlement_for.subject_id, entitlement_for.asset_id, v_at, v_line) c
+    where c.in_window and c.in_hours and c.covers and c.id <> v_win.id;
+    v_reason := v_win.source || ' coverage ' || v_win.id::text || ' applies: priority ' || v_win.priority::text
+      || case when v_win.asset_specific then ', on the asset itself' else ', for the customer' end
+      || case when jsonb_array_length(v_others) > 0 then '; it outranks ' || jsonb_array_length(v_others)::text || ' other eligible coverage' else '' end;
+    return jsonb_build_object('source', v_win.source, 'coverageId', v_win.id, 'contractId', v_win.contract_id, 'slaPolicyId', v_win.sla_policy,
+      'covered', true, 'warning', 'none', 'reason', v_reason, 'outranked', v_others);
+  end if;
+  select * into v_win from "better_supabase"."entitlement_candidates"(entitlement_for.tenant, entitlement_for.subject_type, entitlement_for.subject_id, entitlement_for.asset_id, v_at, v_line) c
+  where c.in_window and not c.in_hours and c.covers
+  order by c.priority, c.asset_specific desc, c.price_rank, c.from_on desc nulls last, c.id
+  limit 1;
+  if found then
+    return jsonb_build_object('source', v_win.source, 'coverageId', v_win.id, 'contractId', v_win.contract_id, 'slaPolicyId', v_win.sla_policy,
+      'covered', false, 'warning', 'outside_hours', 'reason', v_win.source || ' coverage ' || v_win.id::text || ' does not cover this time of day', 'outranked', '[]'::jsonb);
+  end if;
+  if exists (select 1 from "better_supabase"."entitlement_candidates"(entitlement_for.tenant, entitlement_for.subject_type, entitlement_for.subject_id, entitlement_for.asset_id, v_at, v_line) c where c.in_window and not c.covers) then
+    v_warning := 'not_covered';
+    v_reason := 'a coverage applies but does not cover ' || coalesce(v_line, 'this line');
+  elsif exists (select 1 from "better_supabase"."entitlement_candidates"(entitlement_for.tenant, entitlement_for.subject_type, entitlement_for.subject_id, entitlement_for.asset_id, v_at, v_line) c where c.expired) then
+    v_warning := 'expired';
+    v_reason := 'the coverage ended before this day';
+  else
+    v_warning := 'not_covered';
+    v_reason := 'no coverage applies';
+  end if;
+  return jsonb_build_object('source', 'none', 'coverageId', null, 'contractId', null, 'slaPolicyId', null,
+    'covered', false, 'warning', v_warning, 'reason', v_reason, 'outranked', '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."entitlement_for"(uuid, text, text, uuid, timestamptz, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."entitlement_for"(uuid, text, text, uuid, timestamptz, text) to service_role;
+
+-- Whether a job on an asset, for a customer, is covered at a moment (now by
+-- default), by what, and with which response policy. line (labour, parts or
+-- travel) asks about one kind of line. Returns { source, coverageId,
+-- contractId, slaPolicyId, covered, warning, reason, outranked }. Needs
+-- contracts.read.
+create or replace function "better_supabase"."resolve_entitlement"(tenant uuid, subject_type text default null, subject_id text default null, asset_id uuid default null, at timestamptz default null, line text default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', resolve_entitlement.tenant, 'contracts.read'), false)) then
+    raise exception 'not allowed to read coverage' using errcode = '42501', hint = 'CONTRACT_FORBIDDEN';
+  end if;
+  return "better_supabase"."entitlement_for"(resolve_entitlement.tenant, resolve_entitlement.subject_type, resolve_entitlement.subject_id, resolve_entitlement.asset_id, resolve_entitlement.at, resolve_entitlement.line);
+end;
+$$;
+revoke execute on function "better_supabase"."resolve_entitlement"(uuid, text, text, uuid, timestamptz, text) from public, anon;
+grant execute on function "better_supabase"."resolve_entitlement"(uuid, text, text, uuid, timestamptz, text) to authenticated, service_role;
+
+-- Prices a job line against its entitlement: a covered line defaults to the
+-- included price (zero), the discount or the contract's hourly rate, with the
+-- reason that links the coverage; an uncovered line keeps list_price. It never
+-- blocks. override is covered or billable and needs contracts.override, so the
+-- person who prices a job can't silently waive or add cost; it is audited.
+-- Returns { price, listPrice, covered, source, coverageId, contractId, warning,
+-- reason, overridden }, in minor units as text.
+create or replace function "better_supabase"."entitlement_price"(tenant uuid, line text, list_price bigint, subject_type text default null, subject_id text default null, asset_id uuid default null, at timestamptz default null, currency text default null, override text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_ent jsonb;
+  v_cov "better_supabase"."contract_coverages"%rowtype;
+  v_price bigint := entitlement_price.list_price;
+  v_covered boolean;
+  v_reason text;
+  v_overridden boolean := false;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', entitlement_price.tenant, 'contracts.read'), false)) then
+    raise exception 'not allowed to read coverage' using errcode = '42501', hint = 'CONTRACT_FORBIDDEN';
+  end if;
+  if entitlement_price.line is null or entitlement_price.line not in ('labour', 'parts', 'travel') then
+    raise exception 'line is labour, parts or travel' using errcode = '22023', hint = 'COVERAGE_INVALID';
+  end if;
+  if entitlement_price.list_price is null or entitlement_price.list_price < 0 then
+    raise exception 'list_price is 0 or more minor units' using errcode = '22023', hint = 'COVERAGE_INVALID';
+  end if;
+  if entitlement_price.override is not null and entitlement_price.override not in ('covered', 'billable') then
+    raise exception 'override is covered or billable' using errcode = '22023', hint = 'COVERAGE_INVALID';
+  end if;
+  v_ent := "better_supabase"."entitlement_for"(entitlement_price.tenant, entitlement_price.subject_type, entitlement_price.subject_id, entitlement_price.asset_id, entitlement_price.at, entitlement_price.line);
+  v_covered := (v_ent ->> 'covered')::boolean;
+  v_reason := v_ent ->> 'reason';
+  if v_covered then
+    select * into v_cov from "better_supabase"."contract_coverages" x where x."id" = (v_ent ->> 'coverageId')::uuid;
+    if v_cov."price_rule" = 'included' then
+      v_price := 0;
+    elsif v_cov."price_rule" = 'discount' then
+      v_price := round(entitlement_price.list_price * (10000 - v_cov."discount_bps") / 10000.0)::bigint;
+    elsif entitlement_price.currency is null or entitlement_price.currency = v_cov."rate_currency" then
+      v_price := v_cov."rate_amount";
+    else
+      v_covered := false;
+      v_reason := 'the coverage rate is in ' || v_cov."rate_currency" || ', not ' || entitlement_price.currency;
+    end if;
+  end if;
+  if entitlement_price.override is not null then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', entitlement_price.tenant, 'contracts.override'), false)) then
+      raise exception 'not allowed to override coverage' using errcode = '42501', hint = 'CONTRACT_FORBIDDEN';
+    end if;
+    v_overridden := true;
+    v_covered := entitlement_price.override = 'covered';
+    v_price := case when v_covered then 0 else entitlement_price.list_price end;
+    v_reason := 'overridden to ' || entitlement_price.override || ' (' || coalesce(v_reason, 'no coverage') || ')';
+    null;
+  end if;
+  return jsonb_build_object('price', v_price::text, 'listPrice', entitlement_price.list_price::text, 'covered', v_covered,
+    'source', v_ent -> 'source', 'coverageId', v_ent -> 'coverageId', 'contractId', v_ent -> 'contractId',
+    'warning', v_ent -> 'warning', 'reason', v_reason, 'overridden', v_overridden);
+end;
+$$;
+revoke execute on function "better_supabase"."entitlement_price"(uuid, text, bigint, text, text, uuid, timestamptz, text, text) from public, anon;
+grant execute on function "better_supabase"."entitlement_price"(uuid, text, bigint, text, text, uuid, timestamptz, text, text) to authenticated, service_role;
+
+-- Creates a draft coverage, or changes the draft coverage_id names. A coverage
+-- that is approved or active is never edited; revise_contract_coverage copies
+-- it into a new draft version. attrs: contractId, source, assetId, label,
+-- coversLabour, coversParts, coversTravel, priceRule, discountBps, rateAmount,
+-- rateCurrency, days, hoursFrom, hoursTo, timeZone, slaPolicyId, priority,
+-- startsOn, endsOn. Needs contracts.write.
+create or replace function "better_supabase"."save_contract_coverage"(tenant uuid, attrs jsonb, coverage_id uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_a jsonb := coalesce(save_contract_coverage.attrs, '{}'::jsonb);
+  v_old "better_supabase"."contract_coverages"%rowtype;
+  v_row "better_supabase"."contract_coverages"%rowtype;
+  v_source text;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', save_contract_coverage.tenant, 'contracts.write'), false)) then
+    raise exception 'not allowed to change coverage' using errcode = '42501', hint = 'CONTRACT_FORBIDDEN';
+  end if;
+  if save_contract_coverage.coverage_id is not null then
+    select * into v_old from "better_supabase"."contract_coverages" x where x."id" = save_contract_coverage.coverage_id and x."tenant_id" = save_contract_coverage.tenant for update;
+    if not found then
+      raise exception 'no such coverage' using errcode = 'P0002', hint = 'COVERAGE_NOT_FOUND';
+    end if;
+    if v_old."status" <> 'draft' then
+      raise exception 'only a draft coverage can change; revise it into a new version' using errcode = 'PT409', hint = 'COVERAGE_STATE';
+    end if;
+  end if;
+  v_source := coalesce(v_a ->> 'source', v_old."source", 'contract');
+  begin
+    if save_contract_coverage.coverage_id is null then
+      insert into "better_supabase"."contract_coverages" ("tenant_id", "contract_id", "source", "asset_id", "label", "covers_labour", "covers_parts", "covers_travel", "price_rule", "discount_bps", "rate_amount", "rate_currency", "days", "hours_from", "hours_to", "time_zone", "sla_policy_id", "priority", "starts_on", "ends_on", "created_by")
+      values (save_contract_coverage.tenant, (v_a ->> 'contractId')::uuid, v_source, (v_a ->> 'assetId')::uuid, v_a ->> 'label',
+        coalesce((v_a ->> 'coversLabour')::boolean, true), coalesce((v_a ->> 'coversParts')::boolean, true), coalesce((v_a ->> 'coversTravel')::boolean, true),
+        coalesce(v_a ->> 'priceRule', 'included'), (v_a ->> 'discountBps')::integer, (v_a ->> 'rateAmount')::bigint, upper(v_a ->> 'rateCurrency'),
+        (select array_agg(d::smallint) from jsonb_array_elements_text(v_a -> 'days') d), (v_a ->> 'hoursFrom')::time, (v_a ->> 'hoursTo')::time,
+        coalesce(v_a ->> 'timeZone', 'UTC'), (v_a ->> 'slaPolicyId')::uuid, coalesce((v_a ->> 'priority')::integer, case when v_source = 'warranty' then 10 else 100 end),
+        (v_a ->> 'startsOn')::date, (v_a ->> 'endsOn')::date, auth.uid())
+      returning * into v_row;
+    else
+      update "better_supabase"."contract_coverages" x set "contract_id" = case when v_a ? 'contractId' then (v_a ->> 'contractId')::uuid else x."contract_id" end,
+        "source" = v_source, "asset_id" = case when v_a ? 'assetId' then (v_a ->> 'assetId')::uuid else x."asset_id" end,
+        "label" = case when v_a ? 'label' then v_a ->> 'label' else x."label" end,
+        "covers_labour" = coalesce((v_a ->> 'coversLabour')::boolean, x."covers_labour"), "covers_parts" = coalesce((v_a ->> 'coversParts')::boolean, x."covers_parts"),
+        "covers_travel" = coalesce((v_a ->> 'coversTravel')::boolean, x."covers_travel"), "price_rule" = coalesce(v_a ->> 'priceRule', x."price_rule"),
+        "discount_bps" = case when v_a ? 'discountBps' then (v_a ->> 'discountBps')::integer else x."discount_bps" end,
+        "rate_amount" = case when v_a ? 'rateAmount' then (v_a ->> 'rateAmount')::bigint else x."rate_amount" end,
+        "rate_currency" = case when v_a ? 'rateCurrency' then upper(v_a ->> 'rateCurrency') else x."rate_currency" end,
+        "days" = case when v_a ? 'days' then (select array_agg(d::smallint) from jsonb_array_elements_text(v_a -> 'days') d) else x."days" end,
+        "hours_from" = case when v_a ? 'hoursFrom' then (v_a ->> 'hoursFrom')::time else x."hours_from" end,
+        "hours_to" = case when v_a ? 'hoursTo' then (v_a ->> 'hoursTo')::time else x."hours_to" end,
+        "time_zone" = coalesce(v_a ->> 'timeZone', x."time_zone"), "sla_policy_id" = case when v_a ? 'slaPolicyId' then (v_a ->> 'slaPolicyId')::uuid else x."sla_policy_id" end,
+        "priority" = coalesce((v_a ->> 'priority')::integer, x."priority"),
+        "starts_on" = case when v_a ? 'startsOn' then (v_a ->> 'startsOn')::date else x."starts_on" end,
+        "ends_on" = case when v_a ? 'endsOn' then (v_a ->> 'endsOn')::date else x."ends_on" end
+      where x."id" = save_contract_coverage.coverage_id
+      returning * into v_row;
+    end if;
+  exception when check_violation or foreign_key_violation or not_null_violation or invalid_text_representation or datetime_field_overflow or invalid_datetime_format or numeric_value_out_of_range then
+    raise exception 'the coverage is incomplete or inconsistent: a contract coverage needs its contract, a warranty needs an asset and both dates, a discount a percentage, a rate an amount and currency, and hours need both ends' using errcode = '22023', hint = 'COVERAGE_INVALID';
+  end;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'contractId', v_row."contract_id", 'source', v_row."source", 'assetId', v_row."asset_id", 'label', v_row."label", 'coversLabour', v_row."covers_labour", 'coversParts', v_row."covers_parts", 'coversTravel', v_row."covers_travel", 'priceRule', v_row."price_rule", 'discountBps', v_row."discount_bps", 'rateAmount', v_row."rate_amount"::text, 'rateCurrency', v_row."rate_currency", 'days', to_jsonb(v_row."days"), 'hoursFrom', v_row."hours_from", 'hoursTo', v_row."hours_to", 'timeZone', v_row."time_zone", 'slaPolicyId', v_row."sla_policy_id", 'priority', v_row."priority", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'version', v_row."version", 'status', v_row."status", 'approvedBy', v_row."approved_by", 'approvedAt', v_row."approved_at", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."save_contract_coverage"(uuid, jsonb, uuid) from public, anon;
+grant execute on function "better_supabase"."save_contract_coverage"(uuid, jsonb, uuid) to authenticated, service_role;
+
+-- Copies a coverage into a new draft with the next version, leaving the
+-- active one in force until the draft is approved and activated. Needs
+-- contracts.write.
+create or replace function "better_supabase"."revise_contract_coverage"(coverage_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_old "better_supabase"."contract_coverages"%rowtype;
+  v_row "better_supabase"."contract_coverages"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_old from "better_supabase"."contract_coverages" x where x."id" = revise_contract_coverage.coverage_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_old."tenant_id", 'contracts.write'), false)) then
+    raise exception 'no such coverage you can change' using errcode = 'P0002', hint = 'COVERAGE_NOT_FOUND';
+  end if;
+  if v_old."status" not in ('approved', 'active') then
+    raise exception 'only an approved or active coverage is revised' using errcode = 'PT409', hint = 'COVERAGE_STATE';
+  end if;
+  insert into "better_supabase"."contract_coverages" ("tenant_id", "contract_id", "source", "asset_id", "label", "covers_labour", "covers_parts", "covers_travel", "price_rule", "discount_bps", "rate_amount", "rate_currency", "days", "hours_from", "hours_to", "time_zone", "sla_policy_id", "priority", "starts_on", "ends_on", "version", "created_by")
+  select x."tenant_id", x."contract_id", x."source", x."asset_id", x."label", x."covers_labour", x."covers_parts", x."covers_travel", x."price_rule", x."discount_bps", x."rate_amount", x."rate_currency", x."days", x."hours_from", x."hours_to", x."time_zone", x."sla_policy_id", x."priority", x."starts_on", x."ends_on",
+    (select max(y."version") + 1 from "better_supabase"."contract_coverages" y where y."tenant_id" = x."tenant_id" and y."contract_id" is not distinct from x."contract_id" and y."asset_id" is not distinct from x."asset_id"), auth.uid()
+  from "better_supabase"."contract_coverages" x where x."id" = v_old."id"
+  returning * into v_row;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'contractId', v_row."contract_id", 'source', v_row."source", 'assetId', v_row."asset_id", 'label', v_row."label", 'coversLabour', v_row."covers_labour", 'coversParts', v_row."covers_parts", 'coversTravel', v_row."covers_travel", 'priceRule', v_row."price_rule", 'discountBps', v_row."discount_bps", 'rateAmount', v_row."rate_amount"::text, 'rateCurrency', v_row."rate_currency", 'days', to_jsonb(v_row."days"), 'hoursFrom', v_row."hours_from", 'hoursTo', v_row."hours_to", 'timeZone', v_row."time_zone", 'slaPolicyId', v_row."sla_policy_id", 'priority', v_row."priority", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'version', v_row."version", 'status', v_row."status", 'approvedBy', v_row."approved_by", 'approvedAt', v_row."approved_at", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."revise_contract_coverage"(uuid) from public, anon;
+grant execute on function "better_supabase"."revise_contract_coverage"(uuid) to authenticated, service_role;
+
+-- Approves a draft coverage. Needs contracts.revise, which writing does not
+-- grant, so the person who drafts a change does not approve it by default.
+create or replace function "better_supabase"."approve_contract_coverage"(coverage_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."contract_coverages"%rowtype;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."contract_coverages" x where x."id" = approve_contract_coverage.coverage_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'contracts.revise'), false)) then
+    raise exception 'no such coverage you can approve' using errcode = 'P0002', hint = 'COVERAGE_NOT_FOUND';
+  end if;
+  if v_row."status" <> 'draft' then
+    raise exception 'only a draft coverage is approved' using errcode = 'PT409', hint = 'COVERAGE_STATE';
+  end if;
+  update "better_supabase"."contract_coverages" x set "status" = 'approved', "approved_by" = auth.uid(), "approved_at" = now()
+  where x."id" = v_row."id"
+  returning * into v_row;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'contractId', v_row."contract_id", 'source', v_row."source", 'assetId', v_row."asset_id", 'label', v_row."label", 'coversLabour', v_row."covers_labour", 'coversParts', v_row."covers_parts", 'coversTravel', v_row."covers_travel", 'priceRule', v_row."price_rule", 'discountBps', v_row."discount_bps", 'rateAmount', v_row."rate_amount"::text, 'rateCurrency', v_row."rate_currency", 'days', to_jsonb(v_row."days"), 'hoursFrom', v_row."hours_from", 'hoursTo', v_row."hours_to", 'timeZone', v_row."time_zone", 'slaPolicyId', v_row."sla_policy_id", 'priority', v_row."priority", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'version', v_row."version", 'status', v_row."status", 'approvedBy', v_row."approved_by", 'approvedAt', v_row."approved_at", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."approve_contract_coverage"(uuid) from public, anon;
+grant execute on function "better_supabase"."approve_contract_coverage"(uuid) to authenticated, service_role;
+
+-- Makes an approved coverage the one in force for its contract and asset and
+-- retires the one it replaces. Needs contracts.revise.
+create or replace function "better_supabase"."activate_contract_coverage"(coverage_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."contract_coverages"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."contract_coverages" x where x."id" = activate_contract_coverage.coverage_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'contracts.revise'), false)) then
+    raise exception 'no such coverage you can activate' using errcode = 'P0002', hint = 'COVERAGE_NOT_FOUND';
+  end if;
+  if v_row."status" <> 'approved' then
+    raise exception 'only an approved coverage is activated' using errcode = 'PT409', hint = 'COVERAGE_STATE';
+  end if;
+  update "better_supabase"."contract_coverages" x set "status" = 'retired'
+  where x."tenant_id" = v_row."tenant_id" and x."contract_id" is not distinct from v_row."contract_id"
+    and x."asset_id" is not distinct from v_row."asset_id" and x."status" = 'active';
+  update "better_supabase"."contract_coverages" x set "status" = 'active' where x."id" = v_row."id" returning * into v_row;
+  null;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'contractId', v_row."contract_id", 'source', v_row."source", 'assetId', v_row."asset_id", 'label', v_row."label", 'coversLabour', v_row."covers_labour", 'coversParts', v_row."covers_parts", 'coversTravel', v_row."covers_travel", 'priceRule', v_row."price_rule", 'discountBps', v_row."discount_bps", 'rateAmount', v_row."rate_amount"::text, 'rateCurrency', v_row."rate_currency", 'days', to_jsonb(v_row."days"), 'hoursFrom', v_row."hours_from", 'hoursTo', v_row."hours_to", 'timeZone', v_row."time_zone", 'slaPolicyId', v_row."sla_policy_id", 'priority', v_row."priority", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'version', v_row."version", 'status', v_row."status", 'approvedBy', v_row."approved_by", 'approvedAt', v_row."approved_at", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."activate_contract_coverage"(uuid) from public, anon;
+grant execute on function "better_supabase"."activate_contract_coverage"(uuid) to authenticated, service_role;
+
+-- Starts a warranty on an asset: labour and parts included for months from
+-- starts_on (today by default), at priority 10, replacing the asset's active
+-- warranty. Call it when a serialized product with a warranty is delivered.
+-- attrs may carry label, slaPolicyId, coversLabour, coversParts, coversTravel
+-- and priority. Needs contracts.manage.
+create or replace function "better_supabase"."grant_warranty"(tenant uuid, asset_id uuid, months integer, starts_on date default null, attrs jsonb default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_a jsonb := coalesce(grant_warranty.attrs, '{}'::jsonb);
+  v_from date := coalesce(grant_warranty.starts_on, current_date);
+  v_row "better_supabase"."contract_coverages"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', grant_warranty.tenant, 'contracts.manage'), false)) then
+    raise exception 'not allowed to grant a warranty' using errcode = '42501', hint = 'CONTRACT_FORBIDDEN';
+  end if;
+  if grant_warranty.asset_id is null or grant_warranty.months is null or grant_warranty.months < 1 or grant_warranty.months > 1200 then
+    raise exception 'name an asset and a warranty of 1 to 1200 months' using errcode = '22023', hint = 'COVERAGE_INVALID';
+  end if;
+  update "better_supabase"."contract_coverages" x set "status" = 'retired'
+  where x."tenant_id" = grant_warranty.tenant and x."contract_id" is null and x."asset_id" = grant_warranty.asset_id and x."status" = 'active';
+  insert into "better_supabase"."contract_coverages" ("tenant_id", "source", "asset_id", "label", "covers_labour", "covers_parts", "covers_travel", "price_rule", "sla_policy_id", "priority", "starts_on", "ends_on", "version", "status", "approved_by", "approved_at", "created_by")
+  values (grant_warranty.tenant, 'warranty', grant_warranty.asset_id, coalesce(v_a ->> 'label', 'Warranty'),
+    coalesce((v_a ->> 'coversLabour')::boolean, true), coalesce((v_a ->> 'coversParts')::boolean, true), coalesce((v_a ->> 'coversTravel')::boolean, false),
+    'included', (v_a ->> 'slaPolicyId')::uuid, coalesce((v_a ->> 'priority')::integer, 10), v_from, (v_from + make_interval(months => grant_warranty.months))::date - 1,
+    coalesce((select max(y."version") + 1 from "better_supabase"."contract_coverages" y where y."tenant_id" = grant_warranty.tenant and y."contract_id" is null and y."asset_id" = grant_warranty.asset_id), 1),
+    'active', auth.uid(), now(), auth.uid())
+  returning * into v_row;
+  null;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'contractId', v_row."contract_id", 'source', v_row."source", 'assetId', v_row."asset_id", 'label', v_row."label", 'coversLabour', v_row."covers_labour", 'coversParts', v_row."covers_parts", 'coversTravel', v_row."covers_travel", 'priceRule', v_row."price_rule", 'discountBps', v_row."discount_bps", 'rateAmount', v_row."rate_amount"::text, 'rateCurrency', v_row."rate_currency", 'days', to_jsonb(v_row."days"), 'hoursFrom', v_row."hours_from", 'hoursTo', v_row."hours_to", 'timeZone', v_row."time_zone", 'slaPolicyId', v_row."sla_policy_id", 'priority', v_row."priority", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'version', v_row."version", 'status', v_row."status", 'approvedBy', v_row."approved_by", 'approvedAt', v_row."approved_at", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."grant_warranty"(uuid, uuid, integer, date, jsonb) from public, anon;
+grant execute on function "better_supabase"."grant_warranty"(uuid, uuid, integer, date, jsonb) to authenticated, service_role;
+
+-- The coverages of a contract, an asset or the organization, newest version
+-- first. Needs contracts.read.
+create or replace function "better_supabase"."list_contract_coverages"(tenant uuid, contract_id uuid default null, asset_id uuid default null, status text default null, page_size integer default 200)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_contract_coverages.tenant, 'contracts.read'), false)) then
+    raise exception 'not allowed to read coverage' using errcode = '42501', hint = 'CONTRACT_FORBIDDEN';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', q."id", 'organizationId', q."tenant_id", 'contractId', q."contract_id", 'source', q."source", 'assetId', q."asset_id", 'label', q."label", 'coversLabour', q."covers_labour", 'coversParts', q."covers_parts", 'coversTravel', q."covers_travel", 'priceRule', q."price_rule", 'discountBps', q."discount_bps", 'rateAmount', q."rate_amount"::text, 'rateCurrency', q."rate_currency", 'days', to_jsonb(q."days"), 'hoursFrom', q."hours_from", 'hoursTo', q."hours_to", 'timeZone', q."time_zone", 'slaPolicyId', q."sla_policy_id", 'priority', q."priority", 'startsOn', q."starts_on", 'endsOn', q."ends_on", 'version', q."version", 'status', q."status", 'approvedBy', q."approved_by", 'approvedAt', q."approved_at", 'createdAt', q."created_at") order by q."created_at" desc, q."id"), '[]'::jsonb)
+    from (
+      select * from "better_supabase"."contract_coverages" x
+      where x."tenant_id" = list_contract_coverages.tenant
+        and (list_contract_coverages.contract_id is null or x."contract_id" = list_contract_coverages.contract_id)
+        and (list_contract_coverages.asset_id is null or x."asset_id" = list_contract_coverages.asset_id)
+        and (list_contract_coverages.status is null or x."status" = list_contract_coverages.status)
+      order by x."created_at" desc, x."id"
+      limit least(greatest(coalesce(list_contract_coverages.page_size, 200), 1), 1000)
+    ) q
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."list_contract_coverages"(uuid, uuid, uuid, text, integer) from public, anon;
+grant execute on function "better_supabase"."list_contract_coverages"(uuid, uuid, uuid, text, integer) to authenticated, service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -1282,6 +1773,22 @@ create policy bsb_tenant_scope_update on "better_supabase"."contract_obligations
 create policy bsb_tenant_scope_delete on "better_supabase"."contract_obligations" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."contract_coverages" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('contracts.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."contract_coverages" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."contract_coverages" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."contract_coverages" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 create trigger bsb_updated_at before update on "better_supabase"."contracts"
   for each row
@@ -1307,7 +1814,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:62e1c6f4ff5beba30c8ce8c2b12e08ace251abac144709bd8d64d8203984b261
+-- @bsb-hash sha256:fad3f3944f804e7a87db04829f8b06cf816f3582e7e0dcdce94a2a1b19241070
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1386,6 +1893,60 @@ grant all on "better_supabase"."contract_obligations" to service_role;
 create policy bsb_contract_obligations_read on "better_supabase"."contract_obligations"
   for select to authenticated
   using ("owner_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('contracts.read'))));
+
+-- What a service agreement or a warranty covers: which job lines, at what
+-- price, in which hours, with which response policy. A coverage is revised as
+-- a new version; only an approved version can be activated, and one version
+-- per contract and asset is active at a time.
+create table "better_supabase"."contract_coverages" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "contract_id" uuid,
+  "source" text not null default 'contract' constraint bsb_contract_coverages_source_check check ("source" in ('contract', 'warranty')),
+  "asset_id" uuid,
+  "label" text constraint bsb_contract_coverages_label_check check ("label" is null or length("label") <= 200),
+  "covers_labour" boolean not null default true,
+  "covers_parts" boolean not null default true,
+  "covers_travel" boolean not null default true,
+  "price_rule" text not null default 'included' constraint bsb_contract_coverages_price_rule_check check ("price_rule" in ('included', 'discount', 'rate')),
+  "discount_bps" integer constraint bsb_contract_coverages_discount_bps_check check ("discount_bps" >= 0 and "discount_bps" <= 10000),
+  -- Minor units per hour for the rate price rule.
+  "rate_amount" bigint constraint bsb_contract_coverages_rate_amount_check check ("rate_amount" >= 0),
+  "rate_currency" char(3) constraint bsb_contract_coverages_rate_currency_check check ("rate_currency" ~ '^[A-Z]{3}$'),
+  -- Coverage hours: ISO weekdays (1 is Monday) and a daily window in the zone; null is always.
+  "days" smallint[],
+  "hours_from" time,
+  "hours_to" time,
+  "time_zone" text not null default 'UTC',
+  "sla_policy_id" uuid,
+  -- The lowest number wins when coverages overlap.
+  "priority" integer not null default 100,
+  "starts_on" date,
+  "ends_on" date,
+  "version" integer not null default 1 constraint bsb_contract_coverages_version_check check ("version" >= 1),
+  "status" text not null default 'draft' constraint bsb_contract_coverages_status_check check ("status" in ('draft', 'approved', 'active', 'retired')),
+  "approved_by" uuid,
+  "approved_at" timestamptz,
+  "created_by" uuid,
+  "created_at" timestamptz not null default now(),
+  constraint bsb_contract_coverages_check check ("ends_on" is null or "starts_on" is null or "ends_on" >= "starts_on"),
+  constraint bsb_contract_coverages_check1 check ("source" <> 'warranty' or ("contract_id" is null and "asset_id" is not null and "starts_on" is not null and "ends_on" is not null)),
+  constraint bsb_contract_coverages_check2 check ("source" <> 'contract' or "contract_id" is not null),
+  constraint bsb_contract_coverages_check3 check ("price_rule" <> 'discount' or "discount_bps" is not null),
+  constraint bsb_contract_coverages_check4 check ("price_rule" <> 'rate' or ("rate_amount" is not null and "rate_currency" is not null)),
+  constraint bsb_contract_coverages_check5 check (("hours_from" is null) = ("hours_to" is null)),
+  foreign key ("tenant_id", "contract_id") references "better_supabase"."contracts" ("tenant_id", "id") on delete cascade
+);
+create unique index "contract_coverages_active_idx" on "better_supabase"."contract_coverages" ("tenant_id", "contract_id", "asset_id") nulls not distinct where "status" = 'active';
+create index "contract_coverages_asset_idx" on "better_supabase"."contract_coverages" ("tenant_id", "asset_id") where "asset_id" is not null;
+create index "contract_coverages_contract_idx" on "better_supabase"."contract_coverages" ("tenant_id", "contract_id") where "contract_id" is not null;
+alter table "better_supabase"."contract_coverages" enable row level security;
+revoke all on "better_supabase"."contract_coverages" from public, anon, authenticated;
+grant select on "better_supabase"."contract_coverages" to authenticated;
+grant all on "better_supabase"."contract_coverages" to service_role;
+create policy bsb_contract_coverages_read on "better_supabase"."contract_coverages"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('contracts.read'))));
 
 -- Keeps the contract's renewal reminder in step with its terms: while it is
 -- active with an end date, the reminders block holds one occurrence at the
@@ -2616,6 +3177,470 @@ $$;
 revoke execute on function "better_supabase"."page_contract_obligations"(uuid, jsonb) from public, anon;
 grant execute on function "better_supabase"."page_contract_obligations"(uuid, jsonb) to authenticated, service_role;
 
+-- The coverages that could apply to a customer and an asset, ranked, with why
+-- each is or is not eligible at a moment. Internal: resolve_entitlement and
+-- the dispatch hook call it with their own checks.
+create or replace function "better_supabase"."entitlement_candidates"(tenant uuid, p_subject_type text, p_subject_id text, p_asset uuid, p_at timestamptz, p_line text)
+returns table (id uuid, source text, contract_id uuid, priority integer, asset_specific boolean, in_window boolean, in_hours boolean, covers boolean, expired boolean, price_rank integer, from_on date, sla_policy uuid)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select cov."id", cov."source", cov."contract_id", cov."priority", cov."asset_id" is not null,
+    w.in_window, h.in_hours, case p_line when 'labour' then cov."covers_labour" when 'parts' then cov."covers_parts" when 'travel' then cov."covers_travel" else true end, w.expired,
+    case cov."price_rule" when 'included' then 0 when 'discount' then 1 else 2 end,
+    w.from_on, cov."sla_policy_id"
+  from "better_supabase"."contract_coverages" cov
+  left join "better_supabase"."contracts" k on k."id" = cov."contract_id" and k."tenant_id" = cov."tenant_id"
+  cross join lateral (
+    select (coalesce(cov."starts_on", k."starts_on") is null or coalesce(cov."starts_on", k."starts_on") <= p_at::date)
+        and (coalesce(cov."ends_on", k."ends_on") is null or coalesce(cov."ends_on", k."ends_on") >= p_at::date) as in_window,
+      coalesce(cov."ends_on", k."ends_on") < p_at::date as expired,
+      coalesce(cov."starts_on", k."starts_on") as from_on
+  ) w
+  cross join lateral (
+    select (p_at at time zone cov."time_zone") as local_at
+  ) l
+  cross join lateral (
+    select (cov."days" is null or extract(isodow from l.local_at)::smallint = any(cov."days"))
+      and (cov."hours_from" is null
+        or (cov."hours_from" <= cov."hours_to" and l.local_at::time >= cov."hours_from" and l.local_at::time < cov."hours_to")
+        or (cov."hours_from" > cov."hours_to" and (l.local_at::time >= cov."hours_from" or l.local_at::time < cov."hours_to"))) as in_hours
+  ) h
+  where cov."tenant_id" = entitlement_candidates.tenant and cov."status" = 'active'
+    and (cov."contract_id" is null or k."status"::text in ('active', 'expired'))
+    and ((cov."asset_id" is not null and cov."asset_id" = p_asset) or (cov."asset_id" is null and k."counterparty_type" = p_subject_type and k."counterparty_id" = p_subject_id))
+$$;
+revoke execute on function "better_supabase"."entitlement_candidates"(uuid, text, text, uuid, timestamptz, text) from public, anon, authenticated;
+
+-- Which coverage applies to a job, without a permission check. The winner is
+-- the eligible coverage (in its dates and hours, covering the line) with the
+-- lowest priority number; ties go to a coverage on the asset itself, then the
+-- cheaper price rule (included, discount, rate), then the latest start, then
+-- the id. Warranties default to priority 10 and contracts to 100.
+-- Warning is none, expired, outside_hours or not_covered; creation is never
+-- blocked by it. Internal: the public wrapper, the price function and the
+-- dispatch hook call it.
+create or replace function "better_supabase"."entitlement_for"(tenant uuid, subject_type text, subject_id text, asset_id uuid, at timestamptz default null, line text default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_at timestamptz := coalesce(entitlement_for.at, now());
+  v_line text := entitlement_for.line;
+  v_win record;
+  v_warning text := 'none';
+  v_reason text;
+  v_others jsonb;
+begin
+  if v_line is not null and v_line not in ('labour', 'parts', 'travel') then
+    raise exception 'line is labour, parts or travel' using errcode = '22023', hint = 'COVERAGE_INVALID';
+  end if;
+  select * into v_win from "better_supabase"."entitlement_candidates"(entitlement_for.tenant, entitlement_for.subject_type, entitlement_for.subject_id, entitlement_for.asset_id, v_at, v_line) c
+  where c.in_window and c.in_hours and c.covers
+  order by c.priority, c.asset_specific desc, c.price_rank, c.from_on desc nulls last, c.id
+  limit 1;
+  if found then
+    select coalesce(jsonb_agg(c.id order by c.priority, c.asset_specific desc, c.price_rank, c.from_on desc nulls last, c.id), '[]'::jsonb) into v_others
+    from "better_supabase"."entitlement_candidates"(entitlement_for.tenant, entitlement_for.subject_type, entitlement_for.subject_id, entitlement_for.asset_id, v_at, v_line) c
+    where c.in_window and c.in_hours and c.covers and c.id <> v_win.id;
+    v_reason := v_win.source || ' coverage ' || v_win.id::text || ' applies: priority ' || v_win.priority::text
+      || case when v_win.asset_specific then ', on the asset itself' else ', for the customer' end
+      || case when jsonb_array_length(v_others) > 0 then '; it outranks ' || jsonb_array_length(v_others)::text || ' other eligible coverage' else '' end;
+    return jsonb_build_object('source', v_win.source, 'coverageId', v_win.id, 'contractId', v_win.contract_id, 'slaPolicyId', v_win.sla_policy,
+      'covered', true, 'warning', 'none', 'reason', v_reason, 'outranked', v_others);
+  end if;
+  select * into v_win from "better_supabase"."entitlement_candidates"(entitlement_for.tenant, entitlement_for.subject_type, entitlement_for.subject_id, entitlement_for.asset_id, v_at, v_line) c
+  where c.in_window and not c.in_hours and c.covers
+  order by c.priority, c.asset_specific desc, c.price_rank, c.from_on desc nulls last, c.id
+  limit 1;
+  if found then
+    return jsonb_build_object('source', v_win.source, 'coverageId', v_win.id, 'contractId', v_win.contract_id, 'slaPolicyId', v_win.sla_policy,
+      'covered', false, 'warning', 'outside_hours', 'reason', v_win.source || ' coverage ' || v_win.id::text || ' does not cover this time of day', 'outranked', '[]'::jsonb);
+  end if;
+  if exists (select 1 from "better_supabase"."entitlement_candidates"(entitlement_for.tenant, entitlement_for.subject_type, entitlement_for.subject_id, entitlement_for.asset_id, v_at, v_line) c where c.in_window and not c.covers) then
+    v_warning := 'not_covered';
+    v_reason := 'a coverage applies but does not cover ' || coalesce(v_line, 'this line');
+  elsif exists (select 1 from "better_supabase"."entitlement_candidates"(entitlement_for.tenant, entitlement_for.subject_type, entitlement_for.subject_id, entitlement_for.asset_id, v_at, v_line) c where c.expired) then
+    v_warning := 'expired';
+    v_reason := 'the coverage ended before this day';
+  else
+    v_warning := 'not_covered';
+    v_reason := 'no coverage applies';
+  end if;
+  return jsonb_build_object('source', 'none', 'coverageId', null, 'contractId', null, 'slaPolicyId', null,
+    'covered', false, 'warning', v_warning, 'reason', v_reason, 'outranked', '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."entitlement_for"(uuid, text, text, uuid, timestamptz, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."entitlement_for"(uuid, text, text, uuid, timestamptz, text) to service_role;
+
+-- Whether a job on an asset, for a customer, is covered at a moment (now by
+-- default), by what, and with which response policy. line (labour, parts or
+-- travel) asks about one kind of line. Returns { source, coverageId,
+-- contractId, slaPolicyId, covered, warning, reason, outranked }. Needs
+-- contracts.read.
+create or replace function "better_supabase"."resolve_entitlement"(tenant uuid, subject_type text default null, subject_id text default null, asset_id uuid default null, at timestamptz default null, line text default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', resolve_entitlement.tenant, 'contracts.read'), false)) then
+    raise exception 'not allowed to read coverage' using errcode = '42501', hint = 'CONTRACT_FORBIDDEN';
+  end if;
+  return "better_supabase"."entitlement_for"(resolve_entitlement.tenant, resolve_entitlement.subject_type, resolve_entitlement.subject_id, resolve_entitlement.asset_id, resolve_entitlement.at, resolve_entitlement.line);
+end;
+$$;
+revoke execute on function "better_supabase"."resolve_entitlement"(uuid, text, text, uuid, timestamptz, text) from public, anon;
+grant execute on function "better_supabase"."resolve_entitlement"(uuid, text, text, uuid, timestamptz, text) to authenticated, service_role;
+
+-- Prices a job line against its entitlement: a covered line defaults to the
+-- included price (zero), the discount or the contract's hourly rate, with the
+-- reason that links the coverage; an uncovered line keeps list_price. It never
+-- blocks. override is covered or billable and needs contracts.override, so the
+-- person who prices a job can't silently waive or add cost; it is audited.
+-- Returns { price, listPrice, covered, source, coverageId, contractId, warning,
+-- reason, overridden }, in minor units as text.
+create or replace function "better_supabase"."entitlement_price"(tenant uuid, line text, list_price bigint, subject_type text default null, subject_id text default null, asset_id uuid default null, at timestamptz default null, currency text default null, override text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_ent jsonb;
+  v_cov "better_supabase"."contract_coverages"%rowtype;
+  v_price bigint := entitlement_price.list_price;
+  v_covered boolean;
+  v_reason text;
+  v_overridden boolean := false;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', entitlement_price.tenant, 'contracts.read'), false)) then
+    raise exception 'not allowed to read coverage' using errcode = '42501', hint = 'CONTRACT_FORBIDDEN';
+  end if;
+  if entitlement_price.line is null or entitlement_price.line not in ('labour', 'parts', 'travel') then
+    raise exception 'line is labour, parts or travel' using errcode = '22023', hint = 'COVERAGE_INVALID';
+  end if;
+  if entitlement_price.list_price is null or entitlement_price.list_price < 0 then
+    raise exception 'list_price is 0 or more minor units' using errcode = '22023', hint = 'COVERAGE_INVALID';
+  end if;
+  if entitlement_price.override is not null and entitlement_price.override not in ('covered', 'billable') then
+    raise exception 'override is covered or billable' using errcode = '22023', hint = 'COVERAGE_INVALID';
+  end if;
+  v_ent := "better_supabase"."entitlement_for"(entitlement_price.tenant, entitlement_price.subject_type, entitlement_price.subject_id, entitlement_price.asset_id, entitlement_price.at, entitlement_price.line);
+  v_covered := (v_ent ->> 'covered')::boolean;
+  v_reason := v_ent ->> 'reason';
+  if v_covered then
+    select * into v_cov from "better_supabase"."contract_coverages" x where x."id" = (v_ent ->> 'coverageId')::uuid;
+    if v_cov."price_rule" = 'included' then
+      v_price := 0;
+    elsif v_cov."price_rule" = 'discount' then
+      v_price := round(entitlement_price.list_price * (10000 - v_cov."discount_bps") / 10000.0)::bigint;
+    elsif entitlement_price.currency is null or entitlement_price.currency = v_cov."rate_currency" then
+      v_price := v_cov."rate_amount";
+    else
+      v_covered := false;
+      v_reason := 'the coverage rate is in ' || v_cov."rate_currency" || ', not ' || entitlement_price.currency;
+    end if;
+  end if;
+  if entitlement_price.override is not null then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', entitlement_price.tenant, 'contracts.override'), false)) then
+      raise exception 'not allowed to override coverage' using errcode = '42501', hint = 'CONTRACT_FORBIDDEN';
+    end if;
+    v_overridden := true;
+    v_covered := entitlement_price.override = 'covered';
+    v_price := case when v_covered then 0 else entitlement_price.list_price end;
+    v_reason := 'overridden to ' || entitlement_price.override || ' (' || coalesce(v_reason, 'no coverage') || ')';
+    perform "better_supabase".emit_event('contract_coverage.override_applied', jsonb_build_object('organizationId', entitlement_price.tenant, 'coverageId', v_ent -> 'coverageId', 'line', entitlement_price.line, 'override', entitlement_price.override), 'coverages/' || coalesce(v_ent ->> 'coverageId', 'none'), (entitlement_price.tenant::text)::text, null, 'better-supabase/contracts');
+  perform better_supabase.audit_event(
+    event_type => 'contract_coverage.override_applied',
+    category => 'billing',
+    target_type => 'contract_coverage',
+    record_id => coalesce(v_ent ->> 'coverageId', 'none'),
+    summary => 'overrode a coverage price',
+    tenant => (entitlement_price.tenant::text)::uuid,
+    metadata => jsonb_build_object('organizationId', entitlement_price.tenant, 'coverageId', v_ent -> 'coverageId', 'line', entitlement_price.line, 'override', entitlement_price.override)
+  );
+  end if;
+  return jsonb_build_object('price', v_price::text, 'listPrice', entitlement_price.list_price::text, 'covered', v_covered,
+    'source', v_ent -> 'source', 'coverageId', v_ent -> 'coverageId', 'contractId', v_ent -> 'contractId',
+    'warning', v_ent -> 'warning', 'reason', v_reason, 'overridden', v_overridden);
+end;
+$$;
+revoke execute on function "better_supabase"."entitlement_price"(uuid, text, bigint, text, text, uuid, timestamptz, text, text) from public, anon;
+grant execute on function "better_supabase"."entitlement_price"(uuid, text, bigint, text, text, uuid, timestamptz, text, text) to authenticated, service_role;
+
+-- Creates a draft coverage, or changes the draft coverage_id names. A coverage
+-- that is approved or active is never edited; revise_contract_coverage copies
+-- it into a new draft version. attrs: contractId, source, assetId, label,
+-- coversLabour, coversParts, coversTravel, priceRule, discountBps, rateAmount,
+-- rateCurrency, days, hoursFrom, hoursTo, timeZone, slaPolicyId, priority,
+-- startsOn, endsOn. Needs contracts.write.
+create or replace function "better_supabase"."save_contract_coverage"(tenant uuid, attrs jsonb, coverage_id uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_a jsonb := coalesce(save_contract_coverage.attrs, '{}'::jsonb);
+  v_old "better_supabase"."contract_coverages"%rowtype;
+  v_row "better_supabase"."contract_coverages"%rowtype;
+  v_source text;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', save_contract_coverage.tenant, 'contracts.write'), false)) then
+    raise exception 'not allowed to change coverage' using errcode = '42501', hint = 'CONTRACT_FORBIDDEN';
+  end if;
+  if save_contract_coverage.coverage_id is not null then
+    select * into v_old from "better_supabase"."contract_coverages" x where x."id" = save_contract_coverage.coverage_id and x."tenant_id" = save_contract_coverage.tenant for update;
+    if not found then
+      raise exception 'no such coverage' using errcode = 'P0002', hint = 'COVERAGE_NOT_FOUND';
+    end if;
+    if v_old."status" <> 'draft' then
+      raise exception 'only a draft coverage can change; revise it into a new version' using errcode = 'PT409', hint = 'COVERAGE_STATE';
+    end if;
+  end if;
+  v_source := coalesce(v_a ->> 'source', v_old."source", 'contract');
+  begin
+    if save_contract_coverage.coverage_id is null then
+      insert into "better_supabase"."contract_coverages" ("tenant_id", "contract_id", "source", "asset_id", "label", "covers_labour", "covers_parts", "covers_travel", "price_rule", "discount_bps", "rate_amount", "rate_currency", "days", "hours_from", "hours_to", "time_zone", "sla_policy_id", "priority", "starts_on", "ends_on", "created_by")
+      values (save_contract_coverage.tenant, (v_a ->> 'contractId')::uuid, v_source, (v_a ->> 'assetId')::uuid, v_a ->> 'label',
+        coalesce((v_a ->> 'coversLabour')::boolean, true), coalesce((v_a ->> 'coversParts')::boolean, true), coalesce((v_a ->> 'coversTravel')::boolean, true),
+        coalesce(v_a ->> 'priceRule', 'included'), (v_a ->> 'discountBps')::integer, (v_a ->> 'rateAmount')::bigint, upper(v_a ->> 'rateCurrency'),
+        (select array_agg(d::smallint) from jsonb_array_elements_text(v_a -> 'days') d), (v_a ->> 'hoursFrom')::time, (v_a ->> 'hoursTo')::time,
+        coalesce(v_a ->> 'timeZone', 'UTC'), (v_a ->> 'slaPolicyId')::uuid, coalesce((v_a ->> 'priority')::integer, case when v_source = 'warranty' then 10 else 100 end),
+        (v_a ->> 'startsOn')::date, (v_a ->> 'endsOn')::date, auth.uid())
+      returning * into v_row;
+    else
+      update "better_supabase"."contract_coverages" x set "contract_id" = case when v_a ? 'contractId' then (v_a ->> 'contractId')::uuid else x."contract_id" end,
+        "source" = v_source, "asset_id" = case when v_a ? 'assetId' then (v_a ->> 'assetId')::uuid else x."asset_id" end,
+        "label" = case when v_a ? 'label' then v_a ->> 'label' else x."label" end,
+        "covers_labour" = coalesce((v_a ->> 'coversLabour')::boolean, x."covers_labour"), "covers_parts" = coalesce((v_a ->> 'coversParts')::boolean, x."covers_parts"),
+        "covers_travel" = coalesce((v_a ->> 'coversTravel')::boolean, x."covers_travel"), "price_rule" = coalesce(v_a ->> 'priceRule', x."price_rule"),
+        "discount_bps" = case when v_a ? 'discountBps' then (v_a ->> 'discountBps')::integer else x."discount_bps" end,
+        "rate_amount" = case when v_a ? 'rateAmount' then (v_a ->> 'rateAmount')::bigint else x."rate_amount" end,
+        "rate_currency" = case when v_a ? 'rateCurrency' then upper(v_a ->> 'rateCurrency') else x."rate_currency" end,
+        "days" = case when v_a ? 'days' then (select array_agg(d::smallint) from jsonb_array_elements_text(v_a -> 'days') d) else x."days" end,
+        "hours_from" = case when v_a ? 'hoursFrom' then (v_a ->> 'hoursFrom')::time else x."hours_from" end,
+        "hours_to" = case when v_a ? 'hoursTo' then (v_a ->> 'hoursTo')::time else x."hours_to" end,
+        "time_zone" = coalesce(v_a ->> 'timeZone', x."time_zone"), "sla_policy_id" = case when v_a ? 'slaPolicyId' then (v_a ->> 'slaPolicyId')::uuid else x."sla_policy_id" end,
+        "priority" = coalesce((v_a ->> 'priority')::integer, x."priority"),
+        "starts_on" = case when v_a ? 'startsOn' then (v_a ->> 'startsOn')::date else x."starts_on" end,
+        "ends_on" = case when v_a ? 'endsOn' then (v_a ->> 'endsOn')::date else x."ends_on" end
+      where x."id" = save_contract_coverage.coverage_id
+      returning * into v_row;
+    end if;
+  exception when check_violation or foreign_key_violation or not_null_violation or invalid_text_representation or datetime_field_overflow or invalid_datetime_format or numeric_value_out_of_range then
+    raise exception 'the coverage is incomplete or inconsistent: a contract coverage needs its contract, a warranty needs an asset and both dates, a discount a percentage, a rate an amount and currency, and hours need both ends' using errcode = '22023', hint = 'COVERAGE_INVALID';
+  end;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'contractId', v_row."contract_id", 'source', v_row."source", 'assetId', v_row."asset_id", 'label', v_row."label", 'coversLabour', v_row."covers_labour", 'coversParts', v_row."covers_parts", 'coversTravel', v_row."covers_travel", 'priceRule', v_row."price_rule", 'discountBps', v_row."discount_bps", 'rateAmount', v_row."rate_amount"::text, 'rateCurrency', v_row."rate_currency", 'days', to_jsonb(v_row."days"), 'hoursFrom', v_row."hours_from", 'hoursTo', v_row."hours_to", 'timeZone', v_row."time_zone", 'slaPolicyId', v_row."sla_policy_id", 'priority', v_row."priority", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'version', v_row."version", 'status', v_row."status", 'approvedBy', v_row."approved_by", 'approvedAt', v_row."approved_at", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."save_contract_coverage"(uuid, jsonb, uuid) from public, anon;
+grant execute on function "better_supabase"."save_contract_coverage"(uuid, jsonb, uuid) to authenticated, service_role;
+
+-- Copies a coverage into a new draft with the next version, leaving the
+-- active one in force until the draft is approved and activated. Needs
+-- contracts.write.
+create or replace function "better_supabase"."revise_contract_coverage"(coverage_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_old "better_supabase"."contract_coverages"%rowtype;
+  v_row "better_supabase"."contract_coverages"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_old from "better_supabase"."contract_coverages" x where x."id" = revise_contract_coverage.coverage_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_old."tenant_id", 'contracts.write'), false)) then
+    raise exception 'no such coverage you can change' using errcode = 'P0002', hint = 'COVERAGE_NOT_FOUND';
+  end if;
+  if v_old."status" not in ('approved', 'active') then
+    raise exception 'only an approved or active coverage is revised' using errcode = 'PT409', hint = 'COVERAGE_STATE';
+  end if;
+  insert into "better_supabase"."contract_coverages" ("tenant_id", "contract_id", "source", "asset_id", "label", "covers_labour", "covers_parts", "covers_travel", "price_rule", "discount_bps", "rate_amount", "rate_currency", "days", "hours_from", "hours_to", "time_zone", "sla_policy_id", "priority", "starts_on", "ends_on", "version", "created_by")
+  select x."tenant_id", x."contract_id", x."source", x."asset_id", x."label", x."covers_labour", x."covers_parts", x."covers_travel", x."price_rule", x."discount_bps", x."rate_amount", x."rate_currency", x."days", x."hours_from", x."hours_to", x."time_zone", x."sla_policy_id", x."priority", x."starts_on", x."ends_on",
+    (select max(y."version") + 1 from "better_supabase"."contract_coverages" y where y."tenant_id" = x."tenant_id" and y."contract_id" is not distinct from x."contract_id" and y."asset_id" is not distinct from x."asset_id"), auth.uid()
+  from "better_supabase"."contract_coverages" x where x."id" = v_old."id"
+  returning * into v_row;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'contractId', v_row."contract_id", 'source', v_row."source", 'assetId', v_row."asset_id", 'label', v_row."label", 'coversLabour', v_row."covers_labour", 'coversParts', v_row."covers_parts", 'coversTravel', v_row."covers_travel", 'priceRule', v_row."price_rule", 'discountBps', v_row."discount_bps", 'rateAmount', v_row."rate_amount"::text, 'rateCurrency', v_row."rate_currency", 'days', to_jsonb(v_row."days"), 'hoursFrom', v_row."hours_from", 'hoursTo', v_row."hours_to", 'timeZone', v_row."time_zone", 'slaPolicyId', v_row."sla_policy_id", 'priority', v_row."priority", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'version', v_row."version", 'status', v_row."status", 'approvedBy', v_row."approved_by", 'approvedAt', v_row."approved_at", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."revise_contract_coverage"(uuid) from public, anon;
+grant execute on function "better_supabase"."revise_contract_coverage"(uuid) to authenticated, service_role;
+
+-- Approves a draft coverage. Needs contracts.revise, which writing does not
+-- grant, so the person who drafts a change does not approve it by default.
+create or replace function "better_supabase"."approve_contract_coverage"(coverage_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."contract_coverages"%rowtype;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."contract_coverages" x where x."id" = approve_contract_coverage.coverage_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'contracts.revise'), false)) then
+    raise exception 'no such coverage you can approve' using errcode = 'P0002', hint = 'COVERAGE_NOT_FOUND';
+  end if;
+  if v_row."status" <> 'draft' then
+    raise exception 'only a draft coverage is approved' using errcode = 'PT409', hint = 'COVERAGE_STATE';
+  end if;
+  update "better_supabase"."contract_coverages" x set "status" = 'approved', "approved_by" = auth.uid(), "approved_at" = now()
+  where x."id" = v_row."id"
+  returning * into v_row;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'contractId', v_row."contract_id", 'source', v_row."source", 'assetId', v_row."asset_id", 'label', v_row."label", 'coversLabour', v_row."covers_labour", 'coversParts', v_row."covers_parts", 'coversTravel', v_row."covers_travel", 'priceRule', v_row."price_rule", 'discountBps', v_row."discount_bps", 'rateAmount', v_row."rate_amount"::text, 'rateCurrency', v_row."rate_currency", 'days', to_jsonb(v_row."days"), 'hoursFrom', v_row."hours_from", 'hoursTo', v_row."hours_to", 'timeZone', v_row."time_zone", 'slaPolicyId', v_row."sla_policy_id", 'priority', v_row."priority", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'version', v_row."version", 'status', v_row."status", 'approvedBy', v_row."approved_by", 'approvedAt', v_row."approved_at", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."approve_contract_coverage"(uuid) from public, anon;
+grant execute on function "better_supabase"."approve_contract_coverage"(uuid) to authenticated, service_role;
+
+-- Makes an approved coverage the one in force for its contract and asset and
+-- retires the one it replaces. Needs contracts.revise.
+create or replace function "better_supabase"."activate_contract_coverage"(coverage_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."contract_coverages"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."contract_coverages" x where x."id" = activate_contract_coverage.coverage_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'contracts.revise'), false)) then
+    raise exception 'no such coverage you can activate' using errcode = 'P0002', hint = 'COVERAGE_NOT_FOUND';
+  end if;
+  if v_row."status" <> 'approved' then
+    raise exception 'only an approved coverage is activated' using errcode = 'PT409', hint = 'COVERAGE_STATE';
+  end if;
+  update "better_supabase"."contract_coverages" x set "status" = 'retired'
+  where x."tenant_id" = v_row."tenant_id" and x."contract_id" is not distinct from v_row."contract_id"
+    and x."asset_id" is not distinct from v_row."asset_id" and x."status" = 'active';
+  update "better_supabase"."contract_coverages" x set "status" = 'active' where x."id" = v_row."id" returning * into v_row;
+  perform "better_supabase".emit_event('contract_coverage.activated', jsonb_build_object('organizationId', v_row."tenant_id", 'coverageId', v_row."id", 'contractId', v_row."contract_id", 'source', v_row."source", 'assetId', v_row."asset_id", 'version', v_row."version"), 'coverages/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/contracts');
+  perform better_supabase.audit_event(
+    event_type => 'contract_coverage.activated',
+    category => 'billing',
+    target_type => 'contract_coverage',
+    record_id => v_row."id"::text,
+    summary => 'activated a coverage',
+    tenant => (v_row."tenant_id"::text)::uuid,
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'coverageId', v_row."id", 'contractId', v_row."contract_id", 'source', v_row."source", 'assetId', v_row."asset_id", 'version', v_row."version")
+  );
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'contractId', v_row."contract_id", 'source', v_row."source", 'assetId', v_row."asset_id", 'label', v_row."label", 'coversLabour', v_row."covers_labour", 'coversParts', v_row."covers_parts", 'coversTravel', v_row."covers_travel", 'priceRule', v_row."price_rule", 'discountBps', v_row."discount_bps", 'rateAmount', v_row."rate_amount"::text, 'rateCurrency', v_row."rate_currency", 'days', to_jsonb(v_row."days"), 'hoursFrom', v_row."hours_from", 'hoursTo', v_row."hours_to", 'timeZone', v_row."time_zone", 'slaPolicyId', v_row."sla_policy_id", 'priority', v_row."priority", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'version', v_row."version", 'status', v_row."status", 'approvedBy', v_row."approved_by", 'approvedAt', v_row."approved_at", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."activate_contract_coverage"(uuid) from public, anon;
+grant execute on function "better_supabase"."activate_contract_coverage"(uuid) to authenticated, service_role;
+
+-- Starts a warranty on an asset: labour and parts included for months from
+-- starts_on (today by default), at priority 10, replacing the asset's active
+-- warranty. Call it when a serialized product with a warranty is delivered.
+-- attrs may carry label, slaPolicyId, coversLabour, coversParts, coversTravel
+-- and priority. Needs contracts.manage.
+create or replace function "better_supabase"."grant_warranty"(tenant uuid, asset_id uuid, months integer, starts_on date default null, attrs jsonb default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_a jsonb := coalesce(grant_warranty.attrs, '{}'::jsonb);
+  v_from date := coalesce(grant_warranty.starts_on, current_date);
+  v_row "better_supabase"."contract_coverages"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', grant_warranty.tenant, 'contracts.manage'), false)) then
+    raise exception 'not allowed to grant a warranty' using errcode = '42501', hint = 'CONTRACT_FORBIDDEN';
+  end if;
+  if grant_warranty.asset_id is null or grant_warranty.months is null or grant_warranty.months < 1 or grant_warranty.months > 1200 then
+    raise exception 'name an asset and a warranty of 1 to 1200 months' using errcode = '22023', hint = 'COVERAGE_INVALID';
+  end if;
+  update "better_supabase"."contract_coverages" x set "status" = 'retired'
+  where x."tenant_id" = grant_warranty.tenant and x."contract_id" is null and x."asset_id" = grant_warranty.asset_id and x."status" = 'active';
+  insert into "better_supabase"."contract_coverages" ("tenant_id", "source", "asset_id", "label", "covers_labour", "covers_parts", "covers_travel", "price_rule", "sla_policy_id", "priority", "starts_on", "ends_on", "version", "status", "approved_by", "approved_at", "created_by")
+  values (grant_warranty.tenant, 'warranty', grant_warranty.asset_id, coalesce(v_a ->> 'label', 'Warranty'),
+    coalesce((v_a ->> 'coversLabour')::boolean, true), coalesce((v_a ->> 'coversParts')::boolean, true), coalesce((v_a ->> 'coversTravel')::boolean, false),
+    'included', (v_a ->> 'slaPolicyId')::uuid, coalesce((v_a ->> 'priority')::integer, 10), v_from, (v_from + make_interval(months => grant_warranty.months))::date - 1,
+    coalesce((select max(y."version") + 1 from "better_supabase"."contract_coverages" y where y."tenant_id" = grant_warranty.tenant and y."contract_id" is null and y."asset_id" = grant_warranty.asset_id), 1),
+    'active', auth.uid(), now(), auth.uid())
+  returning * into v_row;
+  perform "better_supabase".emit_event('contract_coverage.activated', jsonb_build_object('organizationId', v_row."tenant_id", 'coverageId', v_row."id", 'contractId', v_row."contract_id", 'source', v_row."source", 'assetId', v_row."asset_id", 'version', v_row."version"), 'coverages/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/contracts');
+  perform better_supabase.audit_event(
+    event_type => 'contract_coverage.activated',
+    category => 'billing',
+    target_type => 'contract_coverage',
+    record_id => v_row."id"::text,
+    summary => 'granted a warranty',
+    tenant => (v_row."tenant_id"::text)::uuid,
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'coverageId', v_row."id", 'contractId', v_row."contract_id", 'source', v_row."source", 'assetId', v_row."asset_id", 'version', v_row."version")
+  );
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'contractId', v_row."contract_id", 'source', v_row."source", 'assetId', v_row."asset_id", 'label', v_row."label", 'coversLabour', v_row."covers_labour", 'coversParts', v_row."covers_parts", 'coversTravel', v_row."covers_travel", 'priceRule', v_row."price_rule", 'discountBps', v_row."discount_bps", 'rateAmount', v_row."rate_amount"::text, 'rateCurrency', v_row."rate_currency", 'days', to_jsonb(v_row."days"), 'hoursFrom', v_row."hours_from", 'hoursTo', v_row."hours_to", 'timeZone', v_row."time_zone", 'slaPolicyId', v_row."sla_policy_id", 'priority', v_row."priority", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'version', v_row."version", 'status', v_row."status", 'approvedBy', v_row."approved_by", 'approvedAt', v_row."approved_at", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."grant_warranty"(uuid, uuid, integer, date, jsonb) from public, anon;
+grant execute on function "better_supabase"."grant_warranty"(uuid, uuid, integer, date, jsonb) to authenticated, service_role;
+
+-- The coverages of a contract, an asset or the organization, newest version
+-- first. Needs contracts.read.
+create or replace function "better_supabase"."list_contract_coverages"(tenant uuid, contract_id uuid default null, asset_id uuid default null, status text default null, page_size integer default 200)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_contract_coverages.tenant, 'contracts.read'), false)) then
+    raise exception 'not allowed to read coverage' using errcode = '42501', hint = 'CONTRACT_FORBIDDEN';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', q."id", 'organizationId', q."tenant_id", 'contractId', q."contract_id", 'source', q."source", 'assetId', q."asset_id", 'label', q."label", 'coversLabour', q."covers_labour", 'coversParts', q."covers_parts", 'coversTravel', q."covers_travel", 'priceRule', q."price_rule", 'discountBps', q."discount_bps", 'rateAmount', q."rate_amount"::text, 'rateCurrency', q."rate_currency", 'days', to_jsonb(q."days"), 'hoursFrom', q."hours_from", 'hoursTo', q."hours_to", 'timeZone', q."time_zone", 'slaPolicyId', q."sla_policy_id", 'priority', q."priority", 'startsOn', q."starts_on", 'endsOn', q."ends_on", 'version', q."version", 'status', q."status", 'approvedBy', q."approved_by", 'approvedAt', q."approved_at", 'createdAt', q."created_at") order by q."created_at" desc, q."id"), '[]'::jsonb)
+    from (
+      select * from "better_supabase"."contract_coverages" x
+      where x."tenant_id" = list_contract_coverages.tenant
+        and (list_contract_coverages.contract_id is null or x."contract_id" = list_contract_coverages.contract_id)
+        and (list_contract_coverages.asset_id is null or x."asset_id" = list_contract_coverages.asset_id)
+        and (list_contract_coverages.status is null or x."status" = list_contract_coverages.status)
+      order by x."created_at" desc, x."id"
+      limit least(greatest(coalesce(list_contract_coverages.page_size, 200), 1), 1000)
+    ) q
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."list_contract_coverages"(uuid, uuid, uuid, text, integer) from public, anon;
+grant execute on function "better_supabase"."list_contract_coverages"(uuid, uuid, uuid, text, integer) to authenticated, service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -2651,6 +3676,22 @@ create policy bsb_tenant_scope_update on "better_supabase"."contract_obligations
 create policy bsb_tenant_scope_delete on "better_supabase"."contract_obligations" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."contract_coverages" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('contracts.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."contract_coverages" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."contract_coverages" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."contract_coverages" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 create trigger bsb_updated_at before update on "better_supabase"."contracts"
   for each row
@@ -2662,6 +3703,7 @@ create trigger bsb_updated_at before update on "better_supabase"."contract_oblig
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.contracts deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"contract","event_prefix":"contract"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.contract_obligations deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"contract_obligation","event_prefix":"contract_obligation"}');
+create constraint trigger bsb_audit after insert or update or delete on better_supabase.contract_coverages deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"contract_coverage","event_prefix":"contract_coverage"}');
 
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
@@ -2680,7 +3722,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:4bba102291af34725672f0d91a6002200cb2407d32dadd9f8d5c442bd7512ae5
+-- @bsb-hash sha256:27eb7b9d20e3e13d5cd9b3aa4aee16ebae7f10dadeaa1a7e938628387ee86d8e
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2764,6 +3806,60 @@ grant all on "app_private"."contract_obligations" to service_role;
 create policy bsb_contract_obligations_read on "app_private"."contract_obligations"
   for select to authenticated
   using ("owner_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('contracts.read'))));
+
+-- What a service agreement or a warranty covers: which job lines, at what
+-- price, in which hours, with which response policy. A coverage is revised as
+-- a new version; only an approved version can be activated, and one version
+-- per contract and asset is active at a time.
+create table "app_private"."contract_coverages" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "contract_id" uuid,
+  "source" text not null default 'contract' constraint bsb_contract_coverages_source_check check ("source" in ('contract', 'warranty')),
+  "asset_id" uuid,
+  "label" text constraint bsb_contract_coverages_label_check check ("label" is null or length("label") <= 200),
+  "covers_labour" boolean not null default true,
+  "covers_parts" boolean not null default true,
+  "covers_travel" boolean not null default true,
+  "price_rule" text not null default 'included' constraint bsb_contract_coverages_price_rule_check check ("price_rule" in ('included', 'discount', 'rate')),
+  "discount_bps" integer constraint bsb_contract_coverages_discount_bps_check check ("discount_bps" >= 0 and "discount_bps" <= 10000),
+  -- Minor units per hour for the rate price rule.
+  "rate_amount" bigint constraint bsb_contract_coverages_rate_amount_check check ("rate_amount" >= 0),
+  "rate_currency" char(3) constraint bsb_contract_coverages_rate_currency_check check ("rate_currency" ~ '^[A-Z]{3}$'),
+  -- Coverage hours: ISO weekdays (1 is Monday) and a daily window in the zone; null is always.
+  "days" smallint[],
+  "hours_from" time,
+  "hours_to" time,
+  "time_zone" text not null default 'UTC',
+  "sla_policy_id" uuid,
+  -- The lowest number wins when coverages overlap.
+  "priority" integer not null default 100,
+  "starts_on" date,
+  "ends_on" date,
+  "version" integer not null default 1 constraint bsb_contract_coverages_version_check check ("version" >= 1),
+  "status" text not null default 'draft' constraint bsb_contract_coverages_status_check check ("status" in ('draft', 'approved', 'active', 'retired')),
+  "approved_by" uuid,
+  "approved_at" timestamptz,
+  "created_by" uuid,
+  "created_at" timestamptz not null default now(),
+  constraint bsb_contract_coverages_check check ("ends_on" is null or "starts_on" is null or "ends_on" >= "starts_on"),
+  constraint bsb_contract_coverages_check1 check ("source" <> 'warranty' or ("contract_id" is null and "asset_id" is not null and "starts_on" is not null and "ends_on" is not null)),
+  constraint bsb_contract_coverages_check2 check ("source" <> 'contract' or "contract_id" is not null),
+  constraint bsb_contract_coverages_check3 check ("price_rule" <> 'discount' or "discount_bps" is not null),
+  constraint bsb_contract_coverages_check4 check ("price_rule" <> 'rate' or ("rate_amount" is not null and "rate_currency" is not null)),
+  constraint bsb_contract_coverages_check5 check (("hours_from" is null) = ("hours_to" is null)),
+  foreign key ("tenant_id", "contract_id") references "app_private"."contracts" ("tenant_id", "id") on delete cascade
+);
+create unique index "contract_coverages_active_idx" on "app_private"."contract_coverages" ("tenant_id", "contract_id", "asset_id") nulls not distinct where "status" = 'active';
+create index "contract_coverages_asset_idx" on "app_private"."contract_coverages" ("tenant_id", "asset_id") where "asset_id" is not null;
+create index "contract_coverages_contract_idx" on "app_private"."contract_coverages" ("tenant_id", "contract_id") where "contract_id" is not null;
+alter table "app_private"."contract_coverages" enable row level security;
+revoke all on "app_private"."contract_coverages" from public, anon, authenticated;
+grant select on "app_private"."contract_coverages" to authenticated;
+grant all on "app_private"."contract_coverages" to service_role;
+create policy bsb_contract_coverages_read on "app_private"."contract_coverages"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('contracts.read'))));
 
 -- Keeps the contract's renewal reminder in step with its terms: while it is
 -- active with an end date, the reminders block holds one occurrence at the
@@ -3931,6 +5027,443 @@ $$;
 revoke execute on function "app_private"."page_contract_obligations"(uuid, jsonb) from public, anon;
 grant execute on function "app_private"."page_contract_obligations"(uuid, jsonb) to authenticated, service_role;
 
+-- The coverages that could apply to a customer and an asset, ranked, with why
+-- each is or is not eligible at a moment. Internal: resolve_entitlement and
+-- the dispatch hook call it with their own checks.
+create or replace function "app_private"."entitlement_candidates"(tenant uuid, p_subject_type text, p_subject_id text, p_asset uuid, p_at timestamptz, p_line text)
+returns table (id uuid, source text, contract_id uuid, priority integer, asset_specific boolean, in_window boolean, in_hours boolean, covers boolean, expired boolean, price_rank integer, from_on date, sla_policy uuid)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select cov."id", cov."source", cov."contract_id", cov."priority", cov."asset_id" is not null,
+    w.in_window, h.in_hours, case p_line when 'labour' then cov."covers_labour" when 'parts' then cov."covers_parts" when 'travel' then cov."covers_travel" else true end, w.expired,
+    case cov."price_rule" when 'included' then 0 when 'discount' then 1 else 2 end,
+    w.from_on, cov."sla_policy_id"
+  from "app_private"."contract_coverages" cov
+  left join "app_private"."contracts" k on k."id" = cov."contract_id" and k."tenant_id" = cov."tenant_id"
+  cross join lateral (
+    select (coalesce(cov."starts_on", k."starts_on") is null or coalesce(cov."starts_on", k."starts_on") <= p_at::date)
+        and (coalesce(cov."ends_on", k."ends_on") is null or coalesce(cov."ends_on", k."ends_on") >= p_at::date) as in_window,
+      coalesce(cov."ends_on", k."ends_on") < p_at::date as expired,
+      coalesce(cov."starts_on", k."starts_on") as from_on
+  ) w
+  cross join lateral (
+    select (p_at at time zone cov."time_zone") as local_at
+  ) l
+  cross join lateral (
+    select (cov."days" is null or extract(isodow from l.local_at)::smallint = any(cov."days"))
+      and (cov."hours_from" is null
+        or (cov."hours_from" <= cov."hours_to" and l.local_at::time >= cov."hours_from" and l.local_at::time < cov."hours_to")
+        or (cov."hours_from" > cov."hours_to" and (l.local_at::time >= cov."hours_from" or l.local_at::time < cov."hours_to"))) as in_hours
+  ) h
+  where cov."tenant_id" = entitlement_candidates.tenant and cov."status" = 'active'
+    and (cov."contract_id" is null or k."status"::text in ('active', 'expired'))
+    and ((cov."asset_id" is not null and cov."asset_id" = p_asset) or (cov."asset_id" is null and k."counterparty_type" = p_subject_type and k."counterparty_id" = p_subject_id))
+$$;
+revoke execute on function "app_private"."entitlement_candidates"(uuid, text, text, uuid, timestamptz, text) from public, anon, authenticated;
+
+-- Which coverage applies to a job, without a permission check. The winner is
+-- the eligible coverage (in its dates and hours, covering the line) with the
+-- lowest priority number; ties go to a coverage on the asset itself, then the
+-- cheaper price rule (included, discount, rate), then the latest start, then
+-- the id. Warranties default to priority 10 and contracts to 100.
+-- Warning is none, expired, outside_hours or not_covered; creation is never
+-- blocked by it. Internal: the public wrapper, the price function and the
+-- dispatch hook call it.
+create or replace function "app_private"."entitlement_for"(tenant uuid, subject_type text, subject_id text, asset_id uuid, at timestamptz default null, line text default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_at timestamptz := coalesce(entitlement_for.at, now());
+  v_line text := entitlement_for.line;
+  v_win record;
+  v_warning text := 'none';
+  v_reason text;
+  v_others jsonb;
+begin
+  if v_line is not null and v_line not in ('labour', 'parts', 'travel') then
+    raise exception 'line is labour, parts or travel' using errcode = '22023', hint = 'COVERAGE_INVALID';
+  end if;
+  select * into v_win from "app_private"."entitlement_candidates"(entitlement_for.tenant, entitlement_for.subject_type, entitlement_for.subject_id, entitlement_for.asset_id, v_at, v_line) c
+  where c.in_window and c.in_hours and c.covers
+  order by c.priority, c.asset_specific desc, c.price_rank, c.from_on desc nulls last, c.id
+  limit 1;
+  if found then
+    select coalesce(jsonb_agg(c.id order by c.priority, c.asset_specific desc, c.price_rank, c.from_on desc nulls last, c.id), '[]'::jsonb) into v_others
+    from "app_private"."entitlement_candidates"(entitlement_for.tenant, entitlement_for.subject_type, entitlement_for.subject_id, entitlement_for.asset_id, v_at, v_line) c
+    where c.in_window and c.in_hours and c.covers and c.id <> v_win.id;
+    v_reason := v_win.source || ' coverage ' || v_win.id::text || ' applies: priority ' || v_win.priority::text
+      || case when v_win.asset_specific then ', on the asset itself' else ', for the customer' end
+      || case when jsonb_array_length(v_others) > 0 then '; it outranks ' || jsonb_array_length(v_others)::text || ' other eligible coverage' else '' end;
+    return jsonb_build_object('source', v_win.source, 'coverageId', v_win.id, 'contractId', v_win.contract_id, 'slaPolicyId', v_win.sla_policy,
+      'covered', true, 'warning', 'none', 'reason', v_reason, 'outranked', v_others);
+  end if;
+  select * into v_win from "app_private"."entitlement_candidates"(entitlement_for.tenant, entitlement_for.subject_type, entitlement_for.subject_id, entitlement_for.asset_id, v_at, v_line) c
+  where c.in_window and not c.in_hours and c.covers
+  order by c.priority, c.asset_specific desc, c.price_rank, c.from_on desc nulls last, c.id
+  limit 1;
+  if found then
+    return jsonb_build_object('source', v_win.source, 'coverageId', v_win.id, 'contractId', v_win.contract_id, 'slaPolicyId', v_win.sla_policy,
+      'covered', false, 'warning', 'outside_hours', 'reason', v_win.source || ' coverage ' || v_win.id::text || ' does not cover this time of day', 'outranked', '[]'::jsonb);
+  end if;
+  if exists (select 1 from "app_private"."entitlement_candidates"(entitlement_for.tenant, entitlement_for.subject_type, entitlement_for.subject_id, entitlement_for.asset_id, v_at, v_line) c where c.in_window and not c.covers) then
+    v_warning := 'not_covered';
+    v_reason := 'a coverage applies but does not cover ' || coalesce(v_line, 'this line');
+  elsif exists (select 1 from "app_private"."entitlement_candidates"(entitlement_for.tenant, entitlement_for.subject_type, entitlement_for.subject_id, entitlement_for.asset_id, v_at, v_line) c where c.expired) then
+    v_warning := 'expired';
+    v_reason := 'the coverage ended before this day';
+  else
+    v_warning := 'not_covered';
+    v_reason := 'no coverage applies';
+  end if;
+  return jsonb_build_object('source', 'none', 'coverageId', null, 'contractId', null, 'slaPolicyId', null,
+    'covered', false, 'warning', v_warning, 'reason', v_reason, 'outranked', '[]'::jsonb);
+end;
+$$;
+revoke execute on function "app_private"."entitlement_for"(uuid, text, text, uuid, timestamptz, text) from public, anon, authenticated;
+grant execute on function "app_private"."entitlement_for"(uuid, text, text, uuid, timestamptz, text) to service_role;
+
+-- Whether a job on an asset, for a customer, is covered at a moment (now by
+-- default), by what, and with which response policy. line (labour, parts or
+-- travel) asks about one kind of line. Returns { source, coverageId,
+-- contractId, slaPolicyId, covered, warning, reason, outranked }. Needs
+-- contracts.read.
+create or replace function "app_private"."resolve_entitlement"(tenant uuid, subject_type text default null, subject_id text default null, asset_id uuid default null, at timestamptz default null, line text default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', resolve_entitlement.tenant, 'contracts.read'), false)) then
+    raise exception 'not allowed to read coverage' using errcode = '42501', hint = 'CONTRACT_FORBIDDEN';
+  end if;
+  return "app_private"."entitlement_for"(resolve_entitlement.tenant, resolve_entitlement.subject_type, resolve_entitlement.subject_id, resolve_entitlement.asset_id, resolve_entitlement.at, resolve_entitlement.line);
+end;
+$$;
+revoke execute on function "app_private"."resolve_entitlement"(uuid, text, text, uuid, timestamptz, text) from public, anon;
+grant execute on function "app_private"."resolve_entitlement"(uuid, text, text, uuid, timestamptz, text) to authenticated, service_role;
+
+-- Prices a job line against its entitlement: a covered line defaults to the
+-- included price (zero), the discount or the contract's hourly rate, with the
+-- reason that links the coverage; an uncovered line keeps list_price. It never
+-- blocks. override is covered or billable and needs contracts.override, so the
+-- person who prices a job can't silently waive or add cost; it is audited.
+-- Returns { price, listPrice, covered, source, coverageId, contractId, warning,
+-- reason, overridden }, in minor units as text.
+create or replace function "app_private"."entitlement_price"(tenant uuid, line text, list_price bigint, subject_type text default null, subject_id text default null, asset_id uuid default null, at timestamptz default null, currency text default null, override text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_ent jsonb;
+  v_cov "app_private"."contract_coverages"%rowtype;
+  v_price bigint := entitlement_price.list_price;
+  v_covered boolean;
+  v_reason text;
+  v_overridden boolean := false;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', entitlement_price.tenant, 'contracts.read'), false)) then
+    raise exception 'not allowed to read coverage' using errcode = '42501', hint = 'CONTRACT_FORBIDDEN';
+  end if;
+  if entitlement_price.line is null or entitlement_price.line not in ('labour', 'parts', 'travel') then
+    raise exception 'line is labour, parts or travel' using errcode = '22023', hint = 'COVERAGE_INVALID';
+  end if;
+  if entitlement_price.list_price is null or entitlement_price.list_price < 0 then
+    raise exception 'list_price is 0 or more minor units' using errcode = '22023', hint = 'COVERAGE_INVALID';
+  end if;
+  if entitlement_price.override is not null and entitlement_price.override not in ('covered', 'billable') then
+    raise exception 'override is covered or billable' using errcode = '22023', hint = 'COVERAGE_INVALID';
+  end if;
+  v_ent := "app_private"."entitlement_for"(entitlement_price.tenant, entitlement_price.subject_type, entitlement_price.subject_id, entitlement_price.asset_id, entitlement_price.at, entitlement_price.line);
+  v_covered := (v_ent ->> 'covered')::boolean;
+  v_reason := v_ent ->> 'reason';
+  if v_covered then
+    select * into v_cov from "app_private"."contract_coverages" x where x."id" = (v_ent ->> 'coverageId')::uuid;
+    if v_cov."price_rule" = 'included' then
+      v_price := 0;
+    elsif v_cov."price_rule" = 'discount' then
+      v_price := round(entitlement_price.list_price * (10000 - v_cov."discount_bps") / 10000.0)::bigint;
+    elsif entitlement_price.currency is null or entitlement_price.currency = v_cov."rate_currency" then
+      v_price := v_cov."rate_amount";
+    else
+      v_covered := false;
+      v_reason := 'the coverage rate is in ' || v_cov."rate_currency" || ', not ' || entitlement_price.currency;
+    end if;
+  end if;
+  if entitlement_price.override is not null then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', entitlement_price.tenant, 'contracts.override'), false)) then
+      raise exception 'not allowed to override coverage' using errcode = '42501', hint = 'CONTRACT_FORBIDDEN';
+    end if;
+    v_overridden := true;
+    v_covered := entitlement_price.override = 'covered';
+    v_price := case when v_covered then 0 else entitlement_price.list_price end;
+    v_reason := 'overridden to ' || entitlement_price.override || ' (' || coalesce(v_reason, 'no coverage') || ')';
+    null;
+  end if;
+  return jsonb_build_object('price', v_price::text, 'listPrice', entitlement_price.list_price::text, 'covered', v_covered,
+    'source', v_ent -> 'source', 'coverageId', v_ent -> 'coverageId', 'contractId', v_ent -> 'contractId',
+    'warning', v_ent -> 'warning', 'reason', v_reason, 'overridden', v_overridden);
+end;
+$$;
+revoke execute on function "app_private"."entitlement_price"(uuid, text, bigint, text, text, uuid, timestamptz, text, text) from public, anon;
+grant execute on function "app_private"."entitlement_price"(uuid, text, bigint, text, text, uuid, timestamptz, text, text) to authenticated, service_role;
+
+-- Creates a draft coverage, or changes the draft coverage_id names. A coverage
+-- that is approved or active is never edited; revise_contract_coverage copies
+-- it into a new draft version. attrs: contractId, source, assetId, label,
+-- coversLabour, coversParts, coversTravel, priceRule, discountBps, rateAmount,
+-- rateCurrency, days, hoursFrom, hoursTo, timeZone, slaPolicyId, priority,
+-- startsOn, endsOn. Needs contracts.write.
+create or replace function "app_private"."save_contract_coverage"(tenant uuid, attrs jsonb, coverage_id uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_a jsonb := coalesce(save_contract_coverage.attrs, '{}'::jsonb);
+  v_old "app_private"."contract_coverages"%rowtype;
+  v_row "app_private"."contract_coverages"%rowtype;
+  v_source text;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', save_contract_coverage.tenant, 'contracts.write'), false)) then
+    raise exception 'not allowed to change coverage' using errcode = '42501', hint = 'CONTRACT_FORBIDDEN';
+  end if;
+  if save_contract_coverage.coverage_id is not null then
+    select * into v_old from "app_private"."contract_coverages" x where x."id" = save_contract_coverage.coverage_id and x."tenant_id" = save_contract_coverage.tenant for update;
+    if not found then
+      raise exception 'no such coverage' using errcode = 'P0002', hint = 'COVERAGE_NOT_FOUND';
+    end if;
+    if v_old."status" <> 'draft' then
+      raise exception 'only a draft coverage can change; revise it into a new version' using errcode = 'PT409', hint = 'COVERAGE_STATE';
+    end if;
+  end if;
+  v_source := coalesce(v_a ->> 'source', v_old."source", 'contract');
+  begin
+    if save_contract_coverage.coverage_id is null then
+      insert into "app_private"."contract_coverages" ("tenant_id", "contract_id", "source", "asset_id", "label", "covers_labour", "covers_parts", "covers_travel", "price_rule", "discount_bps", "rate_amount", "rate_currency", "days", "hours_from", "hours_to", "time_zone", "sla_policy_id", "priority", "starts_on", "ends_on", "created_by")
+      values (save_contract_coverage.tenant, (v_a ->> 'contractId')::uuid, v_source, (v_a ->> 'assetId')::uuid, v_a ->> 'label',
+        coalesce((v_a ->> 'coversLabour')::boolean, true), coalesce((v_a ->> 'coversParts')::boolean, true), coalesce((v_a ->> 'coversTravel')::boolean, true),
+        coalesce(v_a ->> 'priceRule', 'included'), (v_a ->> 'discountBps')::integer, (v_a ->> 'rateAmount')::bigint, upper(v_a ->> 'rateCurrency'),
+        (select array_agg(d::smallint) from jsonb_array_elements_text(v_a -> 'days') d), (v_a ->> 'hoursFrom')::time, (v_a ->> 'hoursTo')::time,
+        coalesce(v_a ->> 'timeZone', 'UTC'), (v_a ->> 'slaPolicyId')::uuid, coalesce((v_a ->> 'priority')::integer, case when v_source = 'warranty' then 10 else 100 end),
+        (v_a ->> 'startsOn')::date, (v_a ->> 'endsOn')::date, auth.uid())
+      returning * into v_row;
+    else
+      update "app_private"."contract_coverages" x set "contract_id" = case when v_a ? 'contractId' then (v_a ->> 'contractId')::uuid else x."contract_id" end,
+        "source" = v_source, "asset_id" = case when v_a ? 'assetId' then (v_a ->> 'assetId')::uuid else x."asset_id" end,
+        "label" = case when v_a ? 'label' then v_a ->> 'label' else x."label" end,
+        "covers_labour" = coalesce((v_a ->> 'coversLabour')::boolean, x."covers_labour"), "covers_parts" = coalesce((v_a ->> 'coversParts')::boolean, x."covers_parts"),
+        "covers_travel" = coalesce((v_a ->> 'coversTravel')::boolean, x."covers_travel"), "price_rule" = coalesce(v_a ->> 'priceRule', x."price_rule"),
+        "discount_bps" = case when v_a ? 'discountBps' then (v_a ->> 'discountBps')::integer else x."discount_bps" end,
+        "rate_amount" = case when v_a ? 'rateAmount' then (v_a ->> 'rateAmount')::bigint else x."rate_amount" end,
+        "rate_currency" = case when v_a ? 'rateCurrency' then upper(v_a ->> 'rateCurrency') else x."rate_currency" end,
+        "days" = case when v_a ? 'days' then (select array_agg(d::smallint) from jsonb_array_elements_text(v_a -> 'days') d) else x."days" end,
+        "hours_from" = case when v_a ? 'hoursFrom' then (v_a ->> 'hoursFrom')::time else x."hours_from" end,
+        "hours_to" = case when v_a ? 'hoursTo' then (v_a ->> 'hoursTo')::time else x."hours_to" end,
+        "time_zone" = coalesce(v_a ->> 'timeZone', x."time_zone"), "sla_policy_id" = case when v_a ? 'slaPolicyId' then (v_a ->> 'slaPolicyId')::uuid else x."sla_policy_id" end,
+        "priority" = coalesce((v_a ->> 'priority')::integer, x."priority"),
+        "starts_on" = case when v_a ? 'startsOn' then (v_a ->> 'startsOn')::date else x."starts_on" end,
+        "ends_on" = case when v_a ? 'endsOn' then (v_a ->> 'endsOn')::date else x."ends_on" end
+      where x."id" = save_contract_coverage.coverage_id
+      returning * into v_row;
+    end if;
+  exception when check_violation or foreign_key_violation or not_null_violation or invalid_text_representation or datetime_field_overflow or invalid_datetime_format or numeric_value_out_of_range then
+    raise exception 'the coverage is incomplete or inconsistent: a contract coverage needs its contract, a warranty needs an asset and both dates, a discount a percentage, a rate an amount and currency, and hours need both ends' using errcode = '22023', hint = 'COVERAGE_INVALID';
+  end;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'contractId', v_row."contract_id", 'source', v_row."source", 'assetId', v_row."asset_id", 'label', v_row."label", 'coversLabour', v_row."covers_labour", 'coversParts', v_row."covers_parts", 'coversTravel', v_row."covers_travel", 'priceRule', v_row."price_rule", 'discountBps', v_row."discount_bps", 'rateAmount', v_row."rate_amount"::text, 'rateCurrency', v_row."rate_currency", 'days', to_jsonb(v_row."days"), 'hoursFrom', v_row."hours_from", 'hoursTo', v_row."hours_to", 'timeZone', v_row."time_zone", 'slaPolicyId', v_row."sla_policy_id", 'priority', v_row."priority", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'version', v_row."version", 'status', v_row."status", 'approvedBy', v_row."approved_by", 'approvedAt', v_row."approved_at", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "app_private"."save_contract_coverage"(uuid, jsonb, uuid) from public, anon;
+grant execute on function "app_private"."save_contract_coverage"(uuid, jsonb, uuid) to authenticated, service_role;
+
+-- Copies a coverage into a new draft with the next version, leaving the
+-- active one in force until the draft is approved and activated. Needs
+-- contracts.write.
+create or replace function "app_private"."revise_contract_coverage"(coverage_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_old "app_private"."contract_coverages"%rowtype;
+  v_row "app_private"."contract_coverages"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_old from "app_private"."contract_coverages" x where x."id" = revise_contract_coverage.coverage_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_old."tenant_id", 'contracts.write'), false)) then
+    raise exception 'no such coverage you can change' using errcode = 'P0002', hint = 'COVERAGE_NOT_FOUND';
+  end if;
+  if v_old."status" not in ('approved', 'active') then
+    raise exception 'only an approved or active coverage is revised' using errcode = 'PT409', hint = 'COVERAGE_STATE';
+  end if;
+  insert into "app_private"."contract_coverages" ("tenant_id", "contract_id", "source", "asset_id", "label", "covers_labour", "covers_parts", "covers_travel", "price_rule", "discount_bps", "rate_amount", "rate_currency", "days", "hours_from", "hours_to", "time_zone", "sla_policy_id", "priority", "starts_on", "ends_on", "version", "created_by")
+  select x."tenant_id", x."contract_id", x."source", x."asset_id", x."label", x."covers_labour", x."covers_parts", x."covers_travel", x."price_rule", x."discount_bps", x."rate_amount", x."rate_currency", x."days", x."hours_from", x."hours_to", x."time_zone", x."sla_policy_id", x."priority", x."starts_on", x."ends_on",
+    (select max(y."version") + 1 from "app_private"."contract_coverages" y where y."tenant_id" = x."tenant_id" and y."contract_id" is not distinct from x."contract_id" and y."asset_id" is not distinct from x."asset_id"), auth.uid()
+  from "app_private"."contract_coverages" x where x."id" = v_old."id"
+  returning * into v_row;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'contractId', v_row."contract_id", 'source', v_row."source", 'assetId', v_row."asset_id", 'label', v_row."label", 'coversLabour', v_row."covers_labour", 'coversParts', v_row."covers_parts", 'coversTravel', v_row."covers_travel", 'priceRule', v_row."price_rule", 'discountBps', v_row."discount_bps", 'rateAmount', v_row."rate_amount"::text, 'rateCurrency', v_row."rate_currency", 'days', to_jsonb(v_row."days"), 'hoursFrom', v_row."hours_from", 'hoursTo', v_row."hours_to", 'timeZone', v_row."time_zone", 'slaPolicyId', v_row."sla_policy_id", 'priority', v_row."priority", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'version', v_row."version", 'status', v_row."status", 'approvedBy', v_row."approved_by", 'approvedAt', v_row."approved_at", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "app_private"."revise_contract_coverage"(uuid) from public, anon;
+grant execute on function "app_private"."revise_contract_coverage"(uuid) to authenticated, service_role;
+
+-- Approves a draft coverage. Needs contracts.revise, which writing does not
+-- grant, so the person who drafts a change does not approve it by default.
+create or replace function "app_private"."approve_contract_coverage"(coverage_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "app_private"."contract_coverages"%rowtype;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "app_private"."contract_coverages" x where x."id" = approve_contract_coverage.coverage_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'contracts.revise'), false)) then
+    raise exception 'no such coverage you can approve' using errcode = 'P0002', hint = 'COVERAGE_NOT_FOUND';
+  end if;
+  if v_row."status" <> 'draft' then
+    raise exception 'only a draft coverage is approved' using errcode = 'PT409', hint = 'COVERAGE_STATE';
+  end if;
+  update "app_private"."contract_coverages" x set "status" = 'approved', "approved_by" = auth.uid(), "approved_at" = now()
+  where x."id" = v_row."id"
+  returning * into v_row;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'contractId', v_row."contract_id", 'source', v_row."source", 'assetId', v_row."asset_id", 'label', v_row."label", 'coversLabour', v_row."covers_labour", 'coversParts', v_row."covers_parts", 'coversTravel', v_row."covers_travel", 'priceRule', v_row."price_rule", 'discountBps', v_row."discount_bps", 'rateAmount', v_row."rate_amount"::text, 'rateCurrency', v_row."rate_currency", 'days', to_jsonb(v_row."days"), 'hoursFrom', v_row."hours_from", 'hoursTo', v_row."hours_to", 'timeZone', v_row."time_zone", 'slaPolicyId', v_row."sla_policy_id", 'priority', v_row."priority", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'version', v_row."version", 'status', v_row."status", 'approvedBy', v_row."approved_by", 'approvedAt', v_row."approved_at", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "app_private"."approve_contract_coverage"(uuid) from public, anon;
+grant execute on function "app_private"."approve_contract_coverage"(uuid) to authenticated, service_role;
+
+-- Makes an approved coverage the one in force for its contract and asset and
+-- retires the one it replaces. Needs contracts.revise.
+create or replace function "app_private"."activate_contract_coverage"(coverage_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "app_private"."contract_coverages"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "app_private"."contract_coverages" x where x."id" = activate_contract_coverage.coverage_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'contracts.revise'), false)) then
+    raise exception 'no such coverage you can activate' using errcode = 'P0002', hint = 'COVERAGE_NOT_FOUND';
+  end if;
+  if v_row."status" <> 'approved' then
+    raise exception 'only an approved coverage is activated' using errcode = 'PT409', hint = 'COVERAGE_STATE';
+  end if;
+  update "app_private"."contract_coverages" x set "status" = 'retired'
+  where x."tenant_id" = v_row."tenant_id" and x."contract_id" is not distinct from v_row."contract_id"
+    and x."asset_id" is not distinct from v_row."asset_id" and x."status" = 'active';
+  update "app_private"."contract_coverages" x set "status" = 'active' where x."id" = v_row."id" returning * into v_row;
+  null;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'contractId', v_row."contract_id", 'source', v_row."source", 'assetId', v_row."asset_id", 'label', v_row."label", 'coversLabour', v_row."covers_labour", 'coversParts', v_row."covers_parts", 'coversTravel', v_row."covers_travel", 'priceRule', v_row."price_rule", 'discountBps', v_row."discount_bps", 'rateAmount', v_row."rate_amount"::text, 'rateCurrency', v_row."rate_currency", 'days', to_jsonb(v_row."days"), 'hoursFrom', v_row."hours_from", 'hoursTo', v_row."hours_to", 'timeZone', v_row."time_zone", 'slaPolicyId', v_row."sla_policy_id", 'priority', v_row."priority", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'version', v_row."version", 'status', v_row."status", 'approvedBy', v_row."approved_by", 'approvedAt', v_row."approved_at", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "app_private"."activate_contract_coverage"(uuid) from public, anon;
+grant execute on function "app_private"."activate_contract_coverage"(uuid) to authenticated, service_role;
+
+-- Starts a warranty on an asset: labour and parts included for months from
+-- starts_on (today by default), at priority 10, replacing the asset's active
+-- warranty. Call it when a serialized product with a warranty is delivered.
+-- attrs may carry label, slaPolicyId, coversLabour, coversParts, coversTravel
+-- and priority. Needs contracts.manage.
+create or replace function "app_private"."grant_warranty"(tenant uuid, asset_id uuid, months integer, starts_on date default null, attrs jsonb default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_a jsonb := coalesce(grant_warranty.attrs, '{}'::jsonb);
+  v_from date := coalesce(grant_warranty.starts_on, current_date);
+  v_row "app_private"."contract_coverages"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', grant_warranty.tenant, 'contracts.manage'), false)) then
+    raise exception 'not allowed to grant a warranty' using errcode = '42501', hint = 'CONTRACT_FORBIDDEN';
+  end if;
+  if grant_warranty.asset_id is null or grant_warranty.months is null or grant_warranty.months < 1 or grant_warranty.months > 1200 then
+    raise exception 'name an asset and a warranty of 1 to 1200 months' using errcode = '22023', hint = 'COVERAGE_INVALID';
+  end if;
+  update "app_private"."contract_coverages" x set "status" = 'retired'
+  where x."tenant_id" = grant_warranty.tenant and x."contract_id" is null and x."asset_id" = grant_warranty.asset_id and x."status" = 'active';
+  insert into "app_private"."contract_coverages" ("tenant_id", "source", "asset_id", "label", "covers_labour", "covers_parts", "covers_travel", "price_rule", "sla_policy_id", "priority", "starts_on", "ends_on", "version", "status", "approved_by", "approved_at", "created_by")
+  values (grant_warranty.tenant, 'warranty', grant_warranty.asset_id, coalesce(v_a ->> 'label', 'Warranty'),
+    coalesce((v_a ->> 'coversLabour')::boolean, true), coalesce((v_a ->> 'coversParts')::boolean, true), coalesce((v_a ->> 'coversTravel')::boolean, false),
+    'included', (v_a ->> 'slaPolicyId')::uuid, coalesce((v_a ->> 'priority')::integer, 10), v_from, (v_from + make_interval(months => grant_warranty.months))::date - 1,
+    coalesce((select max(y."version") + 1 from "app_private"."contract_coverages" y where y."tenant_id" = grant_warranty.tenant and y."contract_id" is null and y."asset_id" = grant_warranty.asset_id), 1),
+    'active', auth.uid(), now(), auth.uid())
+  returning * into v_row;
+  null;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'contractId', v_row."contract_id", 'source', v_row."source", 'assetId', v_row."asset_id", 'label', v_row."label", 'coversLabour', v_row."covers_labour", 'coversParts', v_row."covers_parts", 'coversTravel', v_row."covers_travel", 'priceRule', v_row."price_rule", 'discountBps', v_row."discount_bps", 'rateAmount', v_row."rate_amount"::text, 'rateCurrency', v_row."rate_currency", 'days', to_jsonb(v_row."days"), 'hoursFrom', v_row."hours_from", 'hoursTo', v_row."hours_to", 'timeZone', v_row."time_zone", 'slaPolicyId', v_row."sla_policy_id", 'priority', v_row."priority", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'version', v_row."version", 'status', v_row."status", 'approvedBy', v_row."approved_by", 'approvedAt', v_row."approved_at", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "app_private"."grant_warranty"(uuid, uuid, integer, date, jsonb) from public, anon;
+grant execute on function "app_private"."grant_warranty"(uuid, uuid, integer, date, jsonb) to authenticated, service_role;
+
+-- The coverages of a contract, an asset or the organization, newest version
+-- first. Needs contracts.read.
+create or replace function "app_private"."list_contract_coverages"(tenant uuid, contract_id uuid default null, asset_id uuid default null, status text default null, page_size integer default 200)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_contract_coverages.tenant, 'contracts.read'), false)) then
+    raise exception 'not allowed to read coverage' using errcode = '42501', hint = 'CONTRACT_FORBIDDEN';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', q."id", 'organizationId', q."tenant_id", 'contractId', q."contract_id", 'source', q."source", 'assetId', q."asset_id", 'label', q."label", 'coversLabour', q."covers_labour", 'coversParts', q."covers_parts", 'coversTravel', q."covers_travel", 'priceRule', q."price_rule", 'discountBps', q."discount_bps", 'rateAmount', q."rate_amount"::text, 'rateCurrency', q."rate_currency", 'days', to_jsonb(q."days"), 'hoursFrom', q."hours_from", 'hoursTo', q."hours_to", 'timeZone', q."time_zone", 'slaPolicyId', q."sla_policy_id", 'priority', q."priority", 'startsOn', q."starts_on", 'endsOn', q."ends_on", 'version', q."version", 'status', q."status", 'approvedBy', q."approved_by", 'approvedAt', q."approved_at", 'createdAt', q."created_at") order by q."created_at" desc, q."id"), '[]'::jsonb)
+    from (
+      select * from "app_private"."contract_coverages" x
+      where x."tenant_id" = list_contract_coverages.tenant
+        and (list_contract_coverages.contract_id is null or x."contract_id" = list_contract_coverages.contract_id)
+        and (list_contract_coverages.asset_id is null or x."asset_id" = list_contract_coverages.asset_id)
+        and (list_contract_coverages.status is null or x."status" = list_contract_coverages.status)
+      order by x."created_at" desc, x."id"
+      limit least(greatest(coalesce(list_contract_coverages.page_size, 200), 1), 1000)
+    ) q
+  );
+end;
+$$;
+revoke execute on function "app_private"."list_contract_coverages"(uuid, uuid, uuid, text, integer) from public, anon;
+grant execute on function "app_private"."list_contract_coverages"(uuid, uuid, uuid, text, integer) to authenticated, service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -3966,6 +5499,22 @@ create policy bsb_tenant_scope_update on "app_private"."contract_obligations" as
 create policy bsb_tenant_scope_delete on "app_private"."contract_obligations" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "app_private"."contract_coverages" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('contracts.read'))))
+  );
+create policy bsb_tenant_scope_insert on "app_private"."contract_coverages" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "app_private"."contract_coverages" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "app_private"."contract_coverages" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 create trigger bsb_updated_at before update on "app_private"."contracts"
   for each row
@@ -3991,7 +5540,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:1361714fc81ca22df382ba1556581474d12f5f5fa564cc1186a76eae1316cafb
+-- @bsb-hash sha256:51136416715b650aeb682fdee34d1818fe1763039f89898f53e2d2732df10350
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4070,6 +5619,60 @@ grant all on "better_supabase"."contract_obligations" to service_role;
 create policy bsb_contract_obligations_read on "better_supabase"."contract_obligations"
   for select to authenticated
   using ("owner_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('contracts.read'))));
+
+-- What a service agreement or a warranty covers: which job lines, at what
+-- price, in which hours, with which response policy. A coverage is revised as
+-- a new version; only an approved version can be activated, and one version
+-- per contract and asset is active at a time.
+create table "better_supabase"."contract_coverages" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "contract_id" uuid,
+  "source" text not null default 'contract' constraint bsb_contract_coverages_source_check check ("source" in ('contract', 'warranty')),
+  "asset_id" uuid,
+  "label" text constraint bsb_contract_coverages_label_check check ("label" is null or length("label") <= 200),
+  "covers_labour" boolean not null default true,
+  "covers_parts" boolean not null default true,
+  "covers_travel" boolean not null default true,
+  "price_rule" text not null default 'included' constraint bsb_contract_coverages_price_rule_check check ("price_rule" in ('included', 'discount', 'rate')),
+  "discount_bps" integer constraint bsb_contract_coverages_discount_bps_check check ("discount_bps" >= 0 and "discount_bps" <= 10000),
+  -- Minor units per hour for the rate price rule.
+  "rate_amount" bigint constraint bsb_contract_coverages_rate_amount_check check ("rate_amount" >= 0),
+  "rate_currency" char(3) constraint bsb_contract_coverages_rate_currency_check check ("rate_currency" ~ '^[A-Z]{3}$'),
+  -- Coverage hours: ISO weekdays (1 is Monday) and a daily window in the zone; null is always.
+  "days" smallint[],
+  "hours_from" time,
+  "hours_to" time,
+  "time_zone" text not null default 'UTC',
+  "sla_policy_id" uuid,
+  -- The lowest number wins when coverages overlap.
+  "priority" integer not null default 100,
+  "starts_on" date,
+  "ends_on" date,
+  "version" integer not null default 1 constraint bsb_contract_coverages_version_check check ("version" >= 1),
+  "status" text not null default 'draft' constraint bsb_contract_coverages_status_check check ("status" in ('draft', 'approved', 'active', 'retired')),
+  "approved_by" uuid,
+  "approved_at" timestamptz,
+  "created_by" uuid,
+  "created_at" timestamptz not null default now(),
+  constraint bsb_contract_coverages_check check ("ends_on" is null or "starts_on" is null or "ends_on" >= "starts_on"),
+  constraint bsb_contract_coverages_check1 check ("source" <> 'warranty' or ("contract_id" is null and "asset_id" is not null and "starts_on" is not null and "ends_on" is not null)),
+  constraint bsb_contract_coverages_check2 check ("source" <> 'contract' or "contract_id" is not null),
+  constraint bsb_contract_coverages_check3 check ("price_rule" <> 'discount' or "discount_bps" is not null),
+  constraint bsb_contract_coverages_check4 check ("price_rule" <> 'rate' or ("rate_amount" is not null and "rate_currency" is not null)),
+  constraint bsb_contract_coverages_check5 check (("hours_from" is null) = ("hours_to" is null)),
+  foreign key ("tenant_id", "contract_id") references "better_supabase"."contracts" ("tenant_id", "id") on delete cascade
+);
+create unique index "contract_coverages_active_idx" on "better_supabase"."contract_coverages" ("tenant_id", "contract_id", "asset_id") nulls not distinct where "status" = 'active';
+create index "contract_coverages_asset_idx" on "better_supabase"."contract_coverages" ("tenant_id", "asset_id") where "asset_id" is not null;
+create index "contract_coverages_contract_idx" on "better_supabase"."contract_coverages" ("tenant_id", "contract_id") where "contract_id" is not null;
+alter table "better_supabase"."contract_coverages" enable row level security;
+revoke all on "better_supabase"."contract_coverages" from public, anon, authenticated;
+grant select on "better_supabase"."contract_coverages" to authenticated;
+grant all on "better_supabase"."contract_coverages" to service_role;
+create policy bsb_contract_coverages_read on "better_supabase"."contract_coverages"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('contracts.read'))));
 
 -- Keeps the contract's renewal reminder in step with its terms: while it is
 -- active with an end date, the reminders block holds one occurrence at the
@@ -5237,6 +6840,443 @@ $$;
 revoke execute on function "better_supabase"."page_contract_obligations"(uuid, jsonb) from public, anon;
 grant execute on function "better_supabase"."page_contract_obligations"(uuid, jsonb) to authenticated, service_role;
 
+-- The coverages that could apply to a customer and an asset, ranked, with why
+-- each is or is not eligible at a moment. Internal: resolve_entitlement and
+-- the dispatch hook call it with their own checks.
+create or replace function "better_supabase"."entitlement_candidates"(tenant uuid, p_subject_type text, p_subject_id text, p_asset uuid, p_at timestamptz, p_line text)
+returns table (id uuid, source text, contract_id uuid, priority integer, asset_specific boolean, in_window boolean, in_hours boolean, covers boolean, expired boolean, price_rank integer, from_on date, sla_policy uuid)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select cov."id", cov."source", cov."contract_id", cov."priority", cov."asset_id" is not null,
+    w.in_window, h.in_hours, case p_line when 'labour' then cov."covers_labour" when 'parts' then cov."covers_parts" when 'travel' then cov."covers_travel" else true end, w.expired,
+    case cov."price_rule" when 'included' then 0 when 'discount' then 1 else 2 end,
+    w.from_on, cov."sla_policy_id"
+  from "better_supabase"."contract_coverages" cov
+  left join "better_supabase"."contracts" k on k."id" = cov."contract_id" and k."tenant_id" = cov."tenant_id"
+  cross join lateral (
+    select (coalesce(cov."starts_on", k."starts_on") is null or coalesce(cov."starts_on", k."starts_on") <= p_at::date)
+        and (coalesce(cov."ends_on", k."ends_on") is null or coalesce(cov."ends_on", k."ends_on") >= p_at::date) as in_window,
+      coalesce(cov."ends_on", k."ends_on") < p_at::date as expired,
+      coalesce(cov."starts_on", k."starts_on") as from_on
+  ) w
+  cross join lateral (
+    select (p_at at time zone cov."time_zone") as local_at
+  ) l
+  cross join lateral (
+    select (cov."days" is null or extract(isodow from l.local_at)::smallint = any(cov."days"))
+      and (cov."hours_from" is null
+        or (cov."hours_from" <= cov."hours_to" and l.local_at::time >= cov."hours_from" and l.local_at::time < cov."hours_to")
+        or (cov."hours_from" > cov."hours_to" and (l.local_at::time >= cov."hours_from" or l.local_at::time < cov."hours_to"))) as in_hours
+  ) h
+  where cov."tenant_id" = entitlement_candidates.tenant and cov."status" = 'active'
+    and (cov."contract_id" is null or k."status"::text in ('active', 'expired'))
+    and ((cov."asset_id" is not null and cov."asset_id" = p_asset) or (cov."asset_id" is null and k."counterparty_type" = p_subject_type and k."counterparty_id" = p_subject_id))
+$$;
+revoke execute on function "better_supabase"."entitlement_candidates"(uuid, text, text, uuid, timestamptz, text) from public, anon, authenticated;
+
+-- Which coverage applies to a job, without a permission check. The winner is
+-- the eligible coverage (in its dates and hours, covering the line) with the
+-- lowest priority number; ties go to a coverage on the asset itself, then the
+-- cheaper price rule (included, discount, rate), then the latest start, then
+-- the id. Warranties default to priority 10 and contracts to 100.
+-- Warning is none, expired, outside_hours or not_covered; creation is never
+-- blocked by it. Internal: the public wrapper, the price function and the
+-- dispatch hook call it.
+create or replace function "better_supabase"."entitlement_for"(tenant uuid, subject_type text, subject_id text, asset_id uuid, at timestamptz default null, line text default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_at timestamptz := coalesce(entitlement_for.at, now());
+  v_line text := entitlement_for.line;
+  v_win record;
+  v_warning text := 'none';
+  v_reason text;
+  v_others jsonb;
+begin
+  if v_line is not null and v_line not in ('labour', 'parts', 'travel') then
+    raise exception 'line is labour, parts or travel' using errcode = '22023', hint = 'COVERAGE_INVALID';
+  end if;
+  select * into v_win from "better_supabase"."entitlement_candidates"(entitlement_for.tenant, entitlement_for.subject_type, entitlement_for.subject_id, entitlement_for.asset_id, v_at, v_line) c
+  where c.in_window and c.in_hours and c.covers
+  order by c.priority, c.asset_specific desc, c.price_rank, c.from_on desc nulls last, c.id
+  limit 1;
+  if found then
+    select coalesce(jsonb_agg(c.id order by c.priority, c.asset_specific desc, c.price_rank, c.from_on desc nulls last, c.id), '[]'::jsonb) into v_others
+    from "better_supabase"."entitlement_candidates"(entitlement_for.tenant, entitlement_for.subject_type, entitlement_for.subject_id, entitlement_for.asset_id, v_at, v_line) c
+    where c.in_window and c.in_hours and c.covers and c.id <> v_win.id;
+    v_reason := v_win.source || ' coverage ' || v_win.id::text || ' applies: priority ' || v_win.priority::text
+      || case when v_win.asset_specific then ', on the asset itself' else ', for the customer' end
+      || case when jsonb_array_length(v_others) > 0 then '; it outranks ' || jsonb_array_length(v_others)::text || ' other eligible coverage' else '' end;
+    return jsonb_build_object('source', v_win.source, 'coverageId', v_win.id, 'contractId', v_win.contract_id, 'slaPolicyId', v_win.sla_policy,
+      'covered', true, 'warning', 'none', 'reason', v_reason, 'outranked', v_others);
+  end if;
+  select * into v_win from "better_supabase"."entitlement_candidates"(entitlement_for.tenant, entitlement_for.subject_type, entitlement_for.subject_id, entitlement_for.asset_id, v_at, v_line) c
+  where c.in_window and not c.in_hours and c.covers
+  order by c.priority, c.asset_specific desc, c.price_rank, c.from_on desc nulls last, c.id
+  limit 1;
+  if found then
+    return jsonb_build_object('source', v_win.source, 'coverageId', v_win.id, 'contractId', v_win.contract_id, 'slaPolicyId', v_win.sla_policy,
+      'covered', false, 'warning', 'outside_hours', 'reason', v_win.source || ' coverage ' || v_win.id::text || ' does not cover this time of day', 'outranked', '[]'::jsonb);
+  end if;
+  if exists (select 1 from "better_supabase"."entitlement_candidates"(entitlement_for.tenant, entitlement_for.subject_type, entitlement_for.subject_id, entitlement_for.asset_id, v_at, v_line) c where c.in_window and not c.covers) then
+    v_warning := 'not_covered';
+    v_reason := 'a coverage applies but does not cover ' || coalesce(v_line, 'this line');
+  elsif exists (select 1 from "better_supabase"."entitlement_candidates"(entitlement_for.tenant, entitlement_for.subject_type, entitlement_for.subject_id, entitlement_for.asset_id, v_at, v_line) c where c.expired) then
+    v_warning := 'expired';
+    v_reason := 'the coverage ended before this day';
+  else
+    v_warning := 'not_covered';
+    v_reason := 'no coverage applies';
+  end if;
+  return jsonb_build_object('source', 'none', 'coverageId', null, 'contractId', null, 'slaPolicyId', null,
+    'covered', false, 'warning', v_warning, 'reason', v_reason, 'outranked', '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."entitlement_for"(uuid, text, text, uuid, timestamptz, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."entitlement_for"(uuid, text, text, uuid, timestamptz, text) to service_role;
+
+-- Whether a job on an asset, for a customer, is covered at a moment (now by
+-- default), by what, and with which response policy. line (labour, parts or
+-- travel) asks about one kind of line. Returns { source, coverageId,
+-- contractId, slaPolicyId, covered, warning, reason, outranked }. Needs
+-- contracts.read.
+create or replace function "better_supabase"."resolve_entitlement"(tenant uuid, subject_type text default null, subject_id text default null, asset_id uuid default null, at timestamptz default null, line text default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', resolve_entitlement.tenant, 'contracts.read'), false)) then
+    raise exception 'not allowed to read coverage' using errcode = '42501', hint = 'CONTRACT_FORBIDDEN';
+  end if;
+  return "better_supabase"."entitlement_for"(resolve_entitlement.tenant, resolve_entitlement.subject_type, resolve_entitlement.subject_id, resolve_entitlement.asset_id, resolve_entitlement.at, resolve_entitlement.line);
+end;
+$$;
+revoke execute on function "better_supabase"."resolve_entitlement"(uuid, text, text, uuid, timestamptz, text) from public, anon;
+grant execute on function "better_supabase"."resolve_entitlement"(uuid, text, text, uuid, timestamptz, text) to authenticated, service_role;
+
+-- Prices a job line against its entitlement: a covered line defaults to the
+-- included price (zero), the discount or the contract's hourly rate, with the
+-- reason that links the coverage; an uncovered line keeps list_price. It never
+-- blocks. override is covered or billable and needs contracts.override, so the
+-- person who prices a job can't silently waive or add cost; it is audited.
+-- Returns { price, listPrice, covered, source, coverageId, contractId, warning,
+-- reason, overridden }, in minor units as text.
+create or replace function "better_supabase"."entitlement_price"(tenant uuid, line text, list_price bigint, subject_type text default null, subject_id text default null, asset_id uuid default null, at timestamptz default null, currency text default null, override text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_ent jsonb;
+  v_cov "better_supabase"."contract_coverages"%rowtype;
+  v_price bigint := entitlement_price.list_price;
+  v_covered boolean;
+  v_reason text;
+  v_overridden boolean := false;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', entitlement_price.tenant, 'contracts.read'), false)) then
+    raise exception 'not allowed to read coverage' using errcode = '42501', hint = 'CONTRACT_FORBIDDEN';
+  end if;
+  if entitlement_price.line is null or entitlement_price.line not in ('labour', 'parts', 'travel') then
+    raise exception 'line is labour, parts or travel' using errcode = '22023', hint = 'COVERAGE_INVALID';
+  end if;
+  if entitlement_price.list_price is null or entitlement_price.list_price < 0 then
+    raise exception 'list_price is 0 or more minor units' using errcode = '22023', hint = 'COVERAGE_INVALID';
+  end if;
+  if entitlement_price.override is not null and entitlement_price.override not in ('covered', 'billable') then
+    raise exception 'override is covered or billable' using errcode = '22023', hint = 'COVERAGE_INVALID';
+  end if;
+  v_ent := "better_supabase"."entitlement_for"(entitlement_price.tenant, entitlement_price.subject_type, entitlement_price.subject_id, entitlement_price.asset_id, entitlement_price.at, entitlement_price.line);
+  v_covered := (v_ent ->> 'covered')::boolean;
+  v_reason := v_ent ->> 'reason';
+  if v_covered then
+    select * into v_cov from "better_supabase"."contract_coverages" x where x."id" = (v_ent ->> 'coverageId')::uuid;
+    if v_cov."price_rule" = 'included' then
+      v_price := 0;
+    elsif v_cov."price_rule" = 'discount' then
+      v_price := round(entitlement_price.list_price * (10000 - v_cov."discount_bps") / 10000.0)::bigint;
+    elsif entitlement_price.currency is null or entitlement_price.currency = v_cov."rate_currency" then
+      v_price := v_cov."rate_amount";
+    else
+      v_covered := false;
+      v_reason := 'the coverage rate is in ' || v_cov."rate_currency" || ', not ' || entitlement_price.currency;
+    end if;
+  end if;
+  if entitlement_price.override is not null then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', entitlement_price.tenant, 'contracts.override'), false)) then
+      raise exception 'not allowed to override coverage' using errcode = '42501', hint = 'CONTRACT_FORBIDDEN';
+    end if;
+    v_overridden := true;
+    v_covered := entitlement_price.override = 'covered';
+    v_price := case when v_covered then 0 else entitlement_price.list_price end;
+    v_reason := 'overridden to ' || entitlement_price.override || ' (' || coalesce(v_reason, 'no coverage') || ')';
+    null;
+  end if;
+  return jsonb_build_object('price', v_price::text, 'listPrice', entitlement_price.list_price::text, 'covered', v_covered,
+    'source', v_ent -> 'source', 'coverageId', v_ent -> 'coverageId', 'contractId', v_ent -> 'contractId',
+    'warning', v_ent -> 'warning', 'reason', v_reason, 'overridden', v_overridden);
+end;
+$$;
+revoke execute on function "better_supabase"."entitlement_price"(uuid, text, bigint, text, text, uuid, timestamptz, text, text) from public, anon;
+grant execute on function "better_supabase"."entitlement_price"(uuid, text, bigint, text, text, uuid, timestamptz, text, text) to authenticated, service_role;
+
+-- Creates a draft coverage, or changes the draft coverage_id names. A coverage
+-- that is approved or active is never edited; revise_contract_coverage copies
+-- it into a new draft version. attrs: contractId, source, assetId, label,
+-- coversLabour, coversParts, coversTravel, priceRule, discountBps, rateAmount,
+-- rateCurrency, days, hoursFrom, hoursTo, timeZone, slaPolicyId, priority,
+-- startsOn, endsOn. Needs contracts.write.
+create or replace function "better_supabase"."save_contract_coverage"(tenant uuid, attrs jsonb, coverage_id uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_a jsonb := coalesce(save_contract_coverage.attrs, '{}'::jsonb);
+  v_old "better_supabase"."contract_coverages"%rowtype;
+  v_row "better_supabase"."contract_coverages"%rowtype;
+  v_source text;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', save_contract_coverage.tenant, 'contracts.write'), false)) then
+    raise exception 'not allowed to change coverage' using errcode = '42501', hint = 'CONTRACT_FORBIDDEN';
+  end if;
+  if save_contract_coverage.coverage_id is not null then
+    select * into v_old from "better_supabase"."contract_coverages" x where x."id" = save_contract_coverage.coverage_id and x."tenant_id" = save_contract_coverage.tenant for update;
+    if not found then
+      raise exception 'no such coverage' using errcode = 'P0002', hint = 'COVERAGE_NOT_FOUND';
+    end if;
+    if v_old."status" <> 'draft' then
+      raise exception 'only a draft coverage can change; revise it into a new version' using errcode = 'PT409', hint = 'COVERAGE_STATE';
+    end if;
+  end if;
+  v_source := coalesce(v_a ->> 'source', v_old."source", 'contract');
+  begin
+    if save_contract_coverage.coverage_id is null then
+      insert into "better_supabase"."contract_coverages" ("tenant_id", "contract_id", "source", "asset_id", "label", "covers_labour", "covers_parts", "covers_travel", "price_rule", "discount_bps", "rate_amount", "rate_currency", "days", "hours_from", "hours_to", "time_zone", "sla_policy_id", "priority", "starts_on", "ends_on", "created_by")
+      values (save_contract_coverage.tenant, (v_a ->> 'contractId')::uuid, v_source, (v_a ->> 'assetId')::uuid, v_a ->> 'label',
+        coalesce((v_a ->> 'coversLabour')::boolean, true), coalesce((v_a ->> 'coversParts')::boolean, true), coalesce((v_a ->> 'coversTravel')::boolean, true),
+        coalesce(v_a ->> 'priceRule', 'included'), (v_a ->> 'discountBps')::integer, (v_a ->> 'rateAmount')::bigint, upper(v_a ->> 'rateCurrency'),
+        (select array_agg(d::smallint) from jsonb_array_elements_text(v_a -> 'days') d), (v_a ->> 'hoursFrom')::time, (v_a ->> 'hoursTo')::time,
+        coalesce(v_a ->> 'timeZone', 'UTC'), (v_a ->> 'slaPolicyId')::uuid, coalesce((v_a ->> 'priority')::integer, case when v_source = 'warranty' then 10 else 100 end),
+        (v_a ->> 'startsOn')::date, (v_a ->> 'endsOn')::date, auth.uid())
+      returning * into v_row;
+    else
+      update "better_supabase"."contract_coverages" x set "contract_id" = case when v_a ? 'contractId' then (v_a ->> 'contractId')::uuid else x."contract_id" end,
+        "source" = v_source, "asset_id" = case when v_a ? 'assetId' then (v_a ->> 'assetId')::uuid else x."asset_id" end,
+        "label" = case when v_a ? 'label' then v_a ->> 'label' else x."label" end,
+        "covers_labour" = coalesce((v_a ->> 'coversLabour')::boolean, x."covers_labour"), "covers_parts" = coalesce((v_a ->> 'coversParts')::boolean, x."covers_parts"),
+        "covers_travel" = coalesce((v_a ->> 'coversTravel')::boolean, x."covers_travel"), "price_rule" = coalesce(v_a ->> 'priceRule', x."price_rule"),
+        "discount_bps" = case when v_a ? 'discountBps' then (v_a ->> 'discountBps')::integer else x."discount_bps" end,
+        "rate_amount" = case when v_a ? 'rateAmount' then (v_a ->> 'rateAmount')::bigint else x."rate_amount" end,
+        "rate_currency" = case when v_a ? 'rateCurrency' then upper(v_a ->> 'rateCurrency') else x."rate_currency" end,
+        "days" = case when v_a ? 'days' then (select array_agg(d::smallint) from jsonb_array_elements_text(v_a -> 'days') d) else x."days" end,
+        "hours_from" = case when v_a ? 'hoursFrom' then (v_a ->> 'hoursFrom')::time else x."hours_from" end,
+        "hours_to" = case when v_a ? 'hoursTo' then (v_a ->> 'hoursTo')::time else x."hours_to" end,
+        "time_zone" = coalesce(v_a ->> 'timeZone', x."time_zone"), "sla_policy_id" = case when v_a ? 'slaPolicyId' then (v_a ->> 'slaPolicyId')::uuid else x."sla_policy_id" end,
+        "priority" = coalesce((v_a ->> 'priority')::integer, x."priority"),
+        "starts_on" = case when v_a ? 'startsOn' then (v_a ->> 'startsOn')::date else x."starts_on" end,
+        "ends_on" = case when v_a ? 'endsOn' then (v_a ->> 'endsOn')::date else x."ends_on" end
+      where x."id" = save_contract_coverage.coverage_id
+      returning * into v_row;
+    end if;
+  exception when check_violation or foreign_key_violation or not_null_violation or invalid_text_representation or datetime_field_overflow or invalid_datetime_format or numeric_value_out_of_range then
+    raise exception 'the coverage is incomplete or inconsistent: a contract coverage needs its contract, a warranty needs an asset and both dates, a discount a percentage, a rate an amount and currency, and hours need both ends' using errcode = '22023', hint = 'COVERAGE_INVALID';
+  end;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'contractId', v_row."contract_id", 'source', v_row."source", 'assetId', v_row."asset_id", 'label', v_row."label", 'coversLabour', v_row."covers_labour", 'coversParts', v_row."covers_parts", 'coversTravel', v_row."covers_travel", 'priceRule', v_row."price_rule", 'discountBps', v_row."discount_bps", 'rateAmount', v_row."rate_amount"::text, 'rateCurrency', v_row."rate_currency", 'days', to_jsonb(v_row."days"), 'hoursFrom', v_row."hours_from", 'hoursTo', v_row."hours_to", 'timeZone', v_row."time_zone", 'slaPolicyId', v_row."sla_policy_id", 'priority', v_row."priority", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'version', v_row."version", 'status', v_row."status", 'approvedBy', v_row."approved_by", 'approvedAt', v_row."approved_at", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."save_contract_coverage"(uuid, jsonb, uuid) from public, anon;
+grant execute on function "better_supabase"."save_contract_coverage"(uuid, jsonb, uuid) to authenticated, service_role;
+
+-- Copies a coverage into a new draft with the next version, leaving the
+-- active one in force until the draft is approved and activated. Needs
+-- contracts.write.
+create or replace function "better_supabase"."revise_contract_coverage"(coverage_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_old "better_supabase"."contract_coverages"%rowtype;
+  v_row "better_supabase"."contract_coverages"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_old from "better_supabase"."contract_coverages" x where x."id" = revise_contract_coverage.coverage_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_old."tenant_id", 'contracts.write'), false)) then
+    raise exception 'no such coverage you can change' using errcode = 'P0002', hint = 'COVERAGE_NOT_FOUND';
+  end if;
+  if v_old."status" not in ('approved', 'active') then
+    raise exception 'only an approved or active coverage is revised' using errcode = 'PT409', hint = 'COVERAGE_STATE';
+  end if;
+  insert into "better_supabase"."contract_coverages" ("tenant_id", "contract_id", "source", "asset_id", "label", "covers_labour", "covers_parts", "covers_travel", "price_rule", "discount_bps", "rate_amount", "rate_currency", "days", "hours_from", "hours_to", "time_zone", "sla_policy_id", "priority", "starts_on", "ends_on", "version", "created_by")
+  select x."tenant_id", x."contract_id", x."source", x."asset_id", x."label", x."covers_labour", x."covers_parts", x."covers_travel", x."price_rule", x."discount_bps", x."rate_amount", x."rate_currency", x."days", x."hours_from", x."hours_to", x."time_zone", x."sla_policy_id", x."priority", x."starts_on", x."ends_on",
+    (select max(y."version") + 1 from "better_supabase"."contract_coverages" y where y."tenant_id" = x."tenant_id" and y."contract_id" is not distinct from x."contract_id" and y."asset_id" is not distinct from x."asset_id"), auth.uid()
+  from "better_supabase"."contract_coverages" x where x."id" = v_old."id"
+  returning * into v_row;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'contractId', v_row."contract_id", 'source', v_row."source", 'assetId', v_row."asset_id", 'label', v_row."label", 'coversLabour', v_row."covers_labour", 'coversParts', v_row."covers_parts", 'coversTravel', v_row."covers_travel", 'priceRule', v_row."price_rule", 'discountBps', v_row."discount_bps", 'rateAmount', v_row."rate_amount"::text, 'rateCurrency', v_row."rate_currency", 'days', to_jsonb(v_row."days"), 'hoursFrom', v_row."hours_from", 'hoursTo', v_row."hours_to", 'timeZone', v_row."time_zone", 'slaPolicyId', v_row."sla_policy_id", 'priority', v_row."priority", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'version', v_row."version", 'status', v_row."status", 'approvedBy', v_row."approved_by", 'approvedAt', v_row."approved_at", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."revise_contract_coverage"(uuid) from public, anon;
+grant execute on function "better_supabase"."revise_contract_coverage"(uuid) to authenticated, service_role;
+
+-- Approves a draft coverage. Needs contracts.revise, which writing does not
+-- grant, so the person who drafts a change does not approve it by default.
+create or replace function "better_supabase"."approve_contract_coverage"(coverage_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."contract_coverages"%rowtype;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."contract_coverages" x where x."id" = approve_contract_coverage.coverage_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'contracts.revise'), false)) then
+    raise exception 'no such coverage you can approve' using errcode = 'P0002', hint = 'COVERAGE_NOT_FOUND';
+  end if;
+  if v_row."status" <> 'draft' then
+    raise exception 'only a draft coverage is approved' using errcode = 'PT409', hint = 'COVERAGE_STATE';
+  end if;
+  update "better_supabase"."contract_coverages" x set "status" = 'approved', "approved_by" = auth.uid(), "approved_at" = now()
+  where x."id" = v_row."id"
+  returning * into v_row;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'contractId', v_row."contract_id", 'source', v_row."source", 'assetId', v_row."asset_id", 'label', v_row."label", 'coversLabour', v_row."covers_labour", 'coversParts', v_row."covers_parts", 'coversTravel', v_row."covers_travel", 'priceRule', v_row."price_rule", 'discountBps', v_row."discount_bps", 'rateAmount', v_row."rate_amount"::text, 'rateCurrency', v_row."rate_currency", 'days', to_jsonb(v_row."days"), 'hoursFrom', v_row."hours_from", 'hoursTo', v_row."hours_to", 'timeZone', v_row."time_zone", 'slaPolicyId', v_row."sla_policy_id", 'priority', v_row."priority", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'version', v_row."version", 'status', v_row."status", 'approvedBy', v_row."approved_by", 'approvedAt', v_row."approved_at", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."approve_contract_coverage"(uuid) from public, anon;
+grant execute on function "better_supabase"."approve_contract_coverage"(uuid) to authenticated, service_role;
+
+-- Makes an approved coverage the one in force for its contract and asset and
+-- retires the one it replaces. Needs contracts.revise.
+create or replace function "better_supabase"."activate_contract_coverage"(coverage_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."contract_coverages"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."contract_coverages" x where x."id" = activate_contract_coverage.coverage_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'contracts.revise'), false)) then
+    raise exception 'no such coverage you can activate' using errcode = 'P0002', hint = 'COVERAGE_NOT_FOUND';
+  end if;
+  if v_row."status" <> 'approved' then
+    raise exception 'only an approved coverage is activated' using errcode = 'PT409', hint = 'COVERAGE_STATE';
+  end if;
+  update "better_supabase"."contract_coverages" x set "status" = 'retired'
+  where x."tenant_id" = v_row."tenant_id" and x."contract_id" is not distinct from v_row."contract_id"
+    and x."asset_id" is not distinct from v_row."asset_id" and x."status" = 'active';
+  update "better_supabase"."contract_coverages" x set "status" = 'active' where x."id" = v_row."id" returning * into v_row;
+  null;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'contractId', v_row."contract_id", 'source', v_row."source", 'assetId', v_row."asset_id", 'label', v_row."label", 'coversLabour', v_row."covers_labour", 'coversParts', v_row."covers_parts", 'coversTravel', v_row."covers_travel", 'priceRule', v_row."price_rule", 'discountBps', v_row."discount_bps", 'rateAmount', v_row."rate_amount"::text, 'rateCurrency', v_row."rate_currency", 'days', to_jsonb(v_row."days"), 'hoursFrom', v_row."hours_from", 'hoursTo', v_row."hours_to", 'timeZone', v_row."time_zone", 'slaPolicyId', v_row."sla_policy_id", 'priority', v_row."priority", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'version', v_row."version", 'status', v_row."status", 'approvedBy', v_row."approved_by", 'approvedAt', v_row."approved_at", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."activate_contract_coverage"(uuid) from public, anon;
+grant execute on function "better_supabase"."activate_contract_coverage"(uuid) to authenticated, service_role;
+
+-- Starts a warranty on an asset: labour and parts included for months from
+-- starts_on (today by default), at priority 10, replacing the asset's active
+-- warranty. Call it when a serialized product with a warranty is delivered.
+-- attrs may carry label, slaPolicyId, coversLabour, coversParts, coversTravel
+-- and priority. Needs contracts.manage.
+create or replace function "better_supabase"."grant_warranty"(tenant uuid, asset_id uuid, months integer, starts_on date default null, attrs jsonb default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_a jsonb := coalesce(grant_warranty.attrs, '{}'::jsonb);
+  v_from date := coalesce(grant_warranty.starts_on, current_date);
+  v_row "better_supabase"."contract_coverages"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', grant_warranty.tenant, 'contracts.manage'), false)) then
+    raise exception 'not allowed to grant a warranty' using errcode = '42501', hint = 'CONTRACT_FORBIDDEN';
+  end if;
+  if grant_warranty.asset_id is null or grant_warranty.months is null or grant_warranty.months < 1 or grant_warranty.months > 1200 then
+    raise exception 'name an asset and a warranty of 1 to 1200 months' using errcode = '22023', hint = 'COVERAGE_INVALID';
+  end if;
+  update "better_supabase"."contract_coverages" x set "status" = 'retired'
+  where x."tenant_id" = grant_warranty.tenant and x."contract_id" is null and x."asset_id" = grant_warranty.asset_id and x."status" = 'active';
+  insert into "better_supabase"."contract_coverages" ("tenant_id", "source", "asset_id", "label", "covers_labour", "covers_parts", "covers_travel", "price_rule", "sla_policy_id", "priority", "starts_on", "ends_on", "version", "status", "approved_by", "approved_at", "created_by")
+  values (grant_warranty.tenant, 'warranty', grant_warranty.asset_id, coalesce(v_a ->> 'label', 'Warranty'),
+    coalesce((v_a ->> 'coversLabour')::boolean, true), coalesce((v_a ->> 'coversParts')::boolean, true), coalesce((v_a ->> 'coversTravel')::boolean, false),
+    'included', (v_a ->> 'slaPolicyId')::uuid, coalesce((v_a ->> 'priority')::integer, 10), v_from, (v_from + make_interval(months => grant_warranty.months))::date - 1,
+    coalesce((select max(y."version") + 1 from "better_supabase"."contract_coverages" y where y."tenant_id" = grant_warranty.tenant and y."contract_id" is null and y."asset_id" = grant_warranty.asset_id), 1),
+    'active', auth.uid(), now(), auth.uid())
+  returning * into v_row;
+  null;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'contractId', v_row."contract_id", 'source', v_row."source", 'assetId', v_row."asset_id", 'label', v_row."label", 'coversLabour', v_row."covers_labour", 'coversParts', v_row."covers_parts", 'coversTravel', v_row."covers_travel", 'priceRule', v_row."price_rule", 'discountBps', v_row."discount_bps", 'rateAmount', v_row."rate_amount"::text, 'rateCurrency', v_row."rate_currency", 'days', to_jsonb(v_row."days"), 'hoursFrom', v_row."hours_from", 'hoursTo', v_row."hours_to", 'timeZone', v_row."time_zone", 'slaPolicyId', v_row."sla_policy_id", 'priority', v_row."priority", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'version', v_row."version", 'status', v_row."status", 'approvedBy', v_row."approved_by", 'approvedAt', v_row."approved_at", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."grant_warranty"(uuid, uuid, integer, date, jsonb) from public, anon;
+grant execute on function "better_supabase"."grant_warranty"(uuid, uuid, integer, date, jsonb) to authenticated, service_role;
+
+-- The coverages of a contract, an asset or the organization, newest version
+-- first. Needs contracts.read.
+create or replace function "better_supabase"."list_contract_coverages"(tenant uuid, contract_id uuid default null, asset_id uuid default null, status text default null, page_size integer default 200)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_contract_coverages.tenant, 'contracts.read'), false)) then
+    raise exception 'not allowed to read coverage' using errcode = '42501', hint = 'CONTRACT_FORBIDDEN';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', q."id", 'organizationId', q."tenant_id", 'contractId', q."contract_id", 'source', q."source", 'assetId', q."asset_id", 'label', q."label", 'coversLabour', q."covers_labour", 'coversParts', q."covers_parts", 'coversTravel', q."covers_travel", 'priceRule', q."price_rule", 'discountBps', q."discount_bps", 'rateAmount', q."rate_amount"::text, 'rateCurrency', q."rate_currency", 'days', to_jsonb(q."days"), 'hoursFrom', q."hours_from", 'hoursTo', q."hours_to", 'timeZone', q."time_zone", 'slaPolicyId', q."sla_policy_id", 'priority', q."priority", 'startsOn', q."starts_on", 'endsOn', q."ends_on", 'version', q."version", 'status', q."status", 'approvedBy', q."approved_by", 'approvedAt', q."approved_at", 'createdAt', q."created_at") order by q."created_at" desc, q."id"), '[]'::jsonb)
+    from (
+      select * from "better_supabase"."contract_coverages" x
+      where x."tenant_id" = list_contract_coverages.tenant
+        and (list_contract_coverages.contract_id is null or x."contract_id" = list_contract_coverages.contract_id)
+        and (list_contract_coverages.asset_id is null or x."asset_id" = list_contract_coverages.asset_id)
+        and (list_contract_coverages.status is null or x."status" = list_contract_coverages.status)
+      order by x."created_at" desc, x."id"
+      limit least(greatest(coalesce(list_contract_coverages.page_size, 200), 1), 1000)
+    ) q
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."list_contract_coverages"(uuid, uuid, uuid, text, integer) from public, anon;
+grant execute on function "better_supabase"."list_contract_coverages"(uuid, uuid, uuid, text, integer) to authenticated, service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -5270,6 +7310,22 @@ create policy bsb_tenant_scope_update on "better_supabase"."contract_obligations
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."contract_obligations" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."contract_coverages" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('contracts.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."contract_coverages" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."contract_coverages" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."contract_coverages" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
@@ -5409,6 +7465,90 @@ as $$ select "better_supabase"."page_contract_obligations"($1, $2) $$;
 revoke execute on function "api"."page_contract_obligations"(uuid, jsonb) from public, anon;
 grant execute on function "api"."page_contract_obligations"(uuid, jsonb) to authenticated, service_role;
 
+create or replace function "api"."entitlement_for"(tenant uuid, subject_type text, subject_id text, asset_id uuid, at timestamptz default null, line text default null)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."entitlement_for"($1, $2, $3, $4, $5, $6) $$;
+revoke execute on function "api"."entitlement_for"(uuid, text, text, uuid, timestamptz, text) from public, anon, authenticated;
+grant execute on function "api"."entitlement_for"(uuid, text, text, uuid, timestamptz, text) to service_role;
+
+create or replace function "api"."resolve_entitlement"(tenant uuid, subject_type text default null, subject_id text default null, asset_id uuid default null, at timestamptz default null, line text default null)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."resolve_entitlement"($1, $2, $3, $4, $5, $6) $$;
+revoke execute on function "api"."resolve_entitlement"(uuid, text, text, uuid, timestamptz, text) from public, anon;
+grant execute on function "api"."resolve_entitlement"(uuid, text, text, uuid, timestamptz, text) to authenticated, service_role;
+
+create or replace function "api"."entitlement_price"(tenant uuid, line text, list_price bigint, subject_type text default null, subject_id text default null, asset_id uuid default null, at timestamptz default null, currency text default null, override text default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."entitlement_price"($1, $2, $3, $4, $5, $6, $7, $8, $9) $$;
+revoke execute on function "api"."entitlement_price"(uuid, text, bigint, text, text, uuid, timestamptz, text, text) from public, anon;
+grant execute on function "api"."entitlement_price"(uuid, text, bigint, text, text, uuid, timestamptz, text, text) to authenticated, service_role;
+
+create or replace function "api"."save_contract_coverage"(tenant uuid, attrs jsonb, coverage_id uuid default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."save_contract_coverage"($1, $2, $3) $$;
+revoke execute on function "api"."save_contract_coverage"(uuid, jsonb, uuid) from public, anon;
+grant execute on function "api"."save_contract_coverage"(uuid, jsonb, uuid) to authenticated, service_role;
+
+create or replace function "api"."revise_contract_coverage"(coverage_id uuid)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."revise_contract_coverage"($1) $$;
+revoke execute on function "api"."revise_contract_coverage"(uuid) from public, anon;
+grant execute on function "api"."revise_contract_coverage"(uuid) to authenticated, service_role;
+
+create or replace function "api"."approve_contract_coverage"(coverage_id uuid)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."approve_contract_coverage"($1) $$;
+revoke execute on function "api"."approve_contract_coverage"(uuid) from public, anon;
+grant execute on function "api"."approve_contract_coverage"(uuid) to authenticated, service_role;
+
+create or replace function "api"."activate_contract_coverage"(coverage_id uuid)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."activate_contract_coverage"($1) $$;
+revoke execute on function "api"."activate_contract_coverage"(uuid) from public, anon;
+grant execute on function "api"."activate_contract_coverage"(uuid) to authenticated, service_role;
+
+create or replace function "api"."grant_warranty"(tenant uuid, asset_id uuid, months integer, starts_on date default null, attrs jsonb default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."grant_warranty"($1, $2, $3, $4, $5) $$;
+revoke execute on function "api"."grant_warranty"(uuid, uuid, integer, date, jsonb) from public, anon;
+grant execute on function "api"."grant_warranty"(uuid, uuid, integer, date, jsonb) to authenticated, service_role;
+
+create or replace function "api"."list_contract_coverages"(tenant uuid, contract_id uuid default null, asset_id uuid default null, status text default null, page_size integer default 200)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."list_contract_coverages"($1, $2, $3, $4, $5) $$;
+revoke execute on function "api"."list_contract_coverages"(uuid, uuid, uuid, text, integer) from public, anon;
+grant execute on function "api"."list_contract_coverages"(uuid, uuid, uuid, text, integer) to authenticated, service_role;
+
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block-data contracts
@@ -5426,7 +7566,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:694517cc5b4933fe1e74da73985fc3cf519b7c41f34a3a8805df688cff372e23
+-- @bsb-hash sha256:c39330eca46c1ed6caf58fe42cdc5b0d540373d834fdeb0ec8c694e04bee72e4
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5493,6 +7633,48 @@ grant all on "better_supabase"."contract_obligations" to service_role;
 create policy bsb_contract_obligations_select on "better_supabase"."contract_obligations"
   for select to authenticated
   using ("owner_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('contracts.read'))));
+
+-- What a service agreement or a warranty covers: which job lines, at what
+-- price, in which hours, with which response policy. A coverage is revised as
+-- a new version; only an approved version can be activated, and one version
+-- per contract and asset is active at a time.
+-- better_supabase.contract_coverages is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."contract_coverages" add column if not exists "id" uuid default gen_random_uuid();
+alter table "better_supabase"."contract_coverages" add column if not exists "tenant_id" uuid;
+alter table "better_supabase"."contract_coverages" add column if not exists "contract_id" uuid;
+alter table "better_supabase"."contract_coverages" add column if not exists "source" text not null default 'contract' constraint bsb_contract_coverages_source_check check ("source" in ('contract', 'warranty'));
+alter table "better_supabase"."contract_coverages" add column if not exists "asset_id" uuid;
+alter table "better_supabase"."contract_coverages" add column if not exists "label" text constraint bsb_contract_coverages_label_check check ("label" is null or length("label") <= 200);
+alter table "better_supabase"."contract_coverages" add column if not exists "covers_labour" boolean not null default true;
+alter table "better_supabase"."contract_coverages" add column if not exists "covers_parts" boolean not null default true;
+alter table "better_supabase"."contract_coverages" add column if not exists "covers_travel" boolean not null default true;
+alter table "better_supabase"."contract_coverages" add column if not exists "price_rule" text not null default 'included' constraint bsb_contract_coverages_price_rule_check check ("price_rule" in ('included', 'discount', 'rate'));
+alter table "better_supabase"."contract_coverages" add column if not exists "discount_bps" integer constraint bsb_contract_coverages_discount_bps_check check ("discount_bps" >= 0 and "discount_bps" <= 10000);
+alter table "better_supabase"."contract_coverages" add column if not exists "rate_amount" bigint constraint bsb_contract_coverages_rate_amount_check check ("rate_amount" >= 0);
+alter table "better_supabase"."contract_coverages" add column if not exists "rate_currency" char(3) constraint bsb_contract_coverages_rate_currency_check check ("rate_currency" ~ '^[A-Z]{3}$');
+alter table "better_supabase"."contract_coverages" add column if not exists "days" smallint[];
+alter table "better_supabase"."contract_coverages" add column if not exists "hours_from" time;
+alter table "better_supabase"."contract_coverages" add column if not exists "hours_to" time;
+alter table "better_supabase"."contract_coverages" add column if not exists "time_zone" text not null default 'UTC';
+alter table "better_supabase"."contract_coverages" add column if not exists "sla_policy_id" uuid;
+alter table "better_supabase"."contract_coverages" add column if not exists "priority" integer not null default 100;
+alter table "better_supabase"."contract_coverages" add column if not exists "starts_on" date;
+alter table "better_supabase"."contract_coverages" add column if not exists "ends_on" date;
+alter table "better_supabase"."contract_coverages" add column if not exists "version" integer not null default 1 constraint bsb_contract_coverages_version_check check ("version" >= 1);
+alter table "better_supabase"."contract_coverages" add column if not exists "status" text not null default 'draft' constraint bsb_contract_coverages_status_check check ("status" in ('draft', 'approved', 'active', 'retired'));
+alter table "better_supabase"."contract_coverages" add column if not exists "approved_by" uuid;
+alter table "better_supabase"."contract_coverages" add column if not exists "approved_at" timestamptz;
+alter table "better_supabase"."contract_coverages" add column if not exists "created_by" uuid;
+alter table "better_supabase"."contract_coverages" add column if not exists "created_at" timestamptz not null default now();
+create unique index if not exists "contract_coverages_active_idx" on "better_supabase"."contract_coverages" ("tenant_id", "contract_id", "asset_id") nulls not distinct where "status" = 'active';
+create index if not exists "contract_coverages_asset_idx" on "better_supabase"."contract_coverages" ("tenant_id", "asset_id") where "asset_id" is not null;
+create index if not exists "contract_coverages_contract_idx" on "better_supabase"."contract_coverages" ("tenant_id", "contract_id") where "contract_id" is not null;
+alter table "better_supabase"."contract_coverages" enable row level security;
+grant select on "better_supabase"."contract_coverages" to authenticated;
+grant all on "better_supabase"."contract_coverages" to service_role;
+create policy bsb_contract_coverages_select on "better_supabase"."contract_coverages"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('contracts.read'))));
 
 -- Keeps the contract's renewal reminder in step with its terms: while it is
 -- active with an end date, the reminders block holds one occurrence at the
@@ -6660,6 +8842,443 @@ $$;
 revoke execute on function "better_supabase"."page_contract_obligations"(uuid, jsonb) from public, anon;
 grant execute on function "better_supabase"."page_contract_obligations"(uuid, jsonb) to authenticated, service_role;
 
+-- The coverages that could apply to a customer and an asset, ranked, with why
+-- each is or is not eligible at a moment. Internal: resolve_entitlement and
+-- the dispatch hook call it with their own checks.
+create or replace function "better_supabase"."entitlement_candidates"(tenant uuid, p_subject_type text, p_subject_id text, p_asset uuid, p_at timestamptz, p_line text)
+returns table (id uuid, source text, contract_id uuid, priority integer, asset_specific boolean, in_window boolean, in_hours boolean, covers boolean, expired boolean, price_rank integer, from_on date, sla_policy uuid)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select cov."id", cov."source", cov."contract_id", cov."priority", cov."asset_id" is not null,
+    w.in_window, h.in_hours, case p_line when 'labour' then cov."covers_labour" when 'parts' then cov."covers_parts" when 'travel' then cov."covers_travel" else true end, w.expired,
+    case cov."price_rule" when 'included' then 0 when 'discount' then 1 else 2 end,
+    w.from_on, cov."sla_policy_id"
+  from "better_supabase"."contract_coverages" cov
+  left join "better_supabase"."contracts" k on k."id" = cov."contract_id" and k."tenant_id" = cov."tenant_id"
+  cross join lateral (
+    select (coalesce(cov."starts_on", k."starts_on") is null or coalesce(cov."starts_on", k."starts_on") <= p_at::date)
+        and (coalesce(cov."ends_on", k."ends_on") is null or coalesce(cov."ends_on", k."ends_on") >= p_at::date) as in_window,
+      coalesce(cov."ends_on", k."ends_on") < p_at::date as expired,
+      coalesce(cov."starts_on", k."starts_on") as from_on
+  ) w
+  cross join lateral (
+    select (p_at at time zone cov."time_zone") as local_at
+  ) l
+  cross join lateral (
+    select (cov."days" is null or extract(isodow from l.local_at)::smallint = any(cov."days"))
+      and (cov."hours_from" is null
+        or (cov."hours_from" <= cov."hours_to" and l.local_at::time >= cov."hours_from" and l.local_at::time < cov."hours_to")
+        or (cov."hours_from" > cov."hours_to" and (l.local_at::time >= cov."hours_from" or l.local_at::time < cov."hours_to"))) as in_hours
+  ) h
+  where cov."tenant_id" = entitlement_candidates.tenant and cov."status" = 'active'
+    and (cov."contract_id" is null or k."status"::text in ('active', 'expired'))
+    and ((cov."asset_id" is not null and cov."asset_id" = p_asset) or (cov."asset_id" is null and k."counterparty_type" = p_subject_type and k."counterparty_id" = p_subject_id))
+$$;
+revoke execute on function "better_supabase"."entitlement_candidates"(uuid, text, text, uuid, timestamptz, text) from public, anon, authenticated;
+
+-- Which coverage applies to a job, without a permission check. The winner is
+-- the eligible coverage (in its dates and hours, covering the line) with the
+-- lowest priority number; ties go to a coverage on the asset itself, then the
+-- cheaper price rule (included, discount, rate), then the latest start, then
+-- the id. Warranties default to priority 10 and contracts to 100.
+-- Warning is none, expired, outside_hours or not_covered; creation is never
+-- blocked by it. Internal: the public wrapper, the price function and the
+-- dispatch hook call it.
+create or replace function "better_supabase"."entitlement_for"(tenant uuid, subject_type text, subject_id text, asset_id uuid, at timestamptz default null, line text default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_at timestamptz := coalesce(entitlement_for.at, now());
+  v_line text := entitlement_for.line;
+  v_win record;
+  v_warning text := 'none';
+  v_reason text;
+  v_others jsonb;
+begin
+  if v_line is not null and v_line not in ('labour', 'parts', 'travel') then
+    raise exception 'line is labour, parts or travel' using errcode = '22023', hint = 'COVERAGE_INVALID';
+  end if;
+  select * into v_win from "better_supabase"."entitlement_candidates"(entitlement_for.tenant, entitlement_for.subject_type, entitlement_for.subject_id, entitlement_for.asset_id, v_at, v_line) c
+  where c.in_window and c.in_hours and c.covers
+  order by c.priority, c.asset_specific desc, c.price_rank, c.from_on desc nulls last, c.id
+  limit 1;
+  if found then
+    select coalesce(jsonb_agg(c.id order by c.priority, c.asset_specific desc, c.price_rank, c.from_on desc nulls last, c.id), '[]'::jsonb) into v_others
+    from "better_supabase"."entitlement_candidates"(entitlement_for.tenant, entitlement_for.subject_type, entitlement_for.subject_id, entitlement_for.asset_id, v_at, v_line) c
+    where c.in_window and c.in_hours and c.covers and c.id <> v_win.id;
+    v_reason := v_win.source || ' coverage ' || v_win.id::text || ' applies: priority ' || v_win.priority::text
+      || case when v_win.asset_specific then ', on the asset itself' else ', for the customer' end
+      || case when jsonb_array_length(v_others) > 0 then '; it outranks ' || jsonb_array_length(v_others)::text || ' other eligible coverage' else '' end;
+    return jsonb_build_object('source', v_win.source, 'coverageId', v_win.id, 'contractId', v_win.contract_id, 'slaPolicyId', v_win.sla_policy,
+      'covered', true, 'warning', 'none', 'reason', v_reason, 'outranked', v_others);
+  end if;
+  select * into v_win from "better_supabase"."entitlement_candidates"(entitlement_for.tenant, entitlement_for.subject_type, entitlement_for.subject_id, entitlement_for.asset_id, v_at, v_line) c
+  where c.in_window and not c.in_hours and c.covers
+  order by c.priority, c.asset_specific desc, c.price_rank, c.from_on desc nulls last, c.id
+  limit 1;
+  if found then
+    return jsonb_build_object('source', v_win.source, 'coverageId', v_win.id, 'contractId', v_win.contract_id, 'slaPolicyId', v_win.sla_policy,
+      'covered', false, 'warning', 'outside_hours', 'reason', v_win.source || ' coverage ' || v_win.id::text || ' does not cover this time of day', 'outranked', '[]'::jsonb);
+  end if;
+  if exists (select 1 from "better_supabase"."entitlement_candidates"(entitlement_for.tenant, entitlement_for.subject_type, entitlement_for.subject_id, entitlement_for.asset_id, v_at, v_line) c where c.in_window and not c.covers) then
+    v_warning := 'not_covered';
+    v_reason := 'a coverage applies but does not cover ' || coalesce(v_line, 'this line');
+  elsif exists (select 1 from "better_supabase"."entitlement_candidates"(entitlement_for.tenant, entitlement_for.subject_type, entitlement_for.subject_id, entitlement_for.asset_id, v_at, v_line) c where c.expired) then
+    v_warning := 'expired';
+    v_reason := 'the coverage ended before this day';
+  else
+    v_warning := 'not_covered';
+    v_reason := 'no coverage applies';
+  end if;
+  return jsonb_build_object('source', 'none', 'coverageId', null, 'contractId', null, 'slaPolicyId', null,
+    'covered', false, 'warning', v_warning, 'reason', v_reason, 'outranked', '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."entitlement_for"(uuid, text, text, uuid, timestamptz, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."entitlement_for"(uuid, text, text, uuid, timestamptz, text) to service_role;
+
+-- Whether a job on an asset, for a customer, is covered at a moment (now by
+-- default), by what, and with which response policy. line (labour, parts or
+-- travel) asks about one kind of line. Returns { source, coverageId,
+-- contractId, slaPolicyId, covered, warning, reason, outranked }. Needs
+-- contracts.read.
+create or replace function "better_supabase"."resolve_entitlement"(tenant uuid, subject_type text default null, subject_id text default null, asset_id uuid default null, at timestamptz default null, line text default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', resolve_entitlement.tenant, 'contracts.read'), false)) then
+    raise exception 'not allowed to read coverage' using errcode = '42501', hint = 'CONTRACT_FORBIDDEN';
+  end if;
+  return "better_supabase"."entitlement_for"(resolve_entitlement.tenant, resolve_entitlement.subject_type, resolve_entitlement.subject_id, resolve_entitlement.asset_id, resolve_entitlement.at, resolve_entitlement.line);
+end;
+$$;
+revoke execute on function "better_supabase"."resolve_entitlement"(uuid, text, text, uuid, timestamptz, text) from public, anon;
+grant execute on function "better_supabase"."resolve_entitlement"(uuid, text, text, uuid, timestamptz, text) to authenticated, service_role;
+
+-- Prices a job line against its entitlement: a covered line defaults to the
+-- included price (zero), the discount or the contract's hourly rate, with the
+-- reason that links the coverage; an uncovered line keeps list_price. It never
+-- blocks. override is covered or billable and needs contracts.override, so the
+-- person who prices a job can't silently waive or add cost; it is audited.
+-- Returns { price, listPrice, covered, source, coverageId, contractId, warning,
+-- reason, overridden }, in minor units as text.
+create or replace function "better_supabase"."entitlement_price"(tenant uuid, line text, list_price bigint, subject_type text default null, subject_id text default null, asset_id uuid default null, at timestamptz default null, currency text default null, override text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_ent jsonb;
+  v_cov "better_supabase"."contract_coverages"%rowtype;
+  v_price bigint := entitlement_price.list_price;
+  v_covered boolean;
+  v_reason text;
+  v_overridden boolean := false;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', entitlement_price.tenant, 'contracts.read'), false)) then
+    raise exception 'not allowed to read coverage' using errcode = '42501', hint = 'CONTRACT_FORBIDDEN';
+  end if;
+  if entitlement_price.line is null or entitlement_price.line not in ('labour', 'parts', 'travel') then
+    raise exception 'line is labour, parts or travel' using errcode = '22023', hint = 'COVERAGE_INVALID';
+  end if;
+  if entitlement_price.list_price is null or entitlement_price.list_price < 0 then
+    raise exception 'list_price is 0 or more minor units' using errcode = '22023', hint = 'COVERAGE_INVALID';
+  end if;
+  if entitlement_price.override is not null and entitlement_price.override not in ('covered', 'billable') then
+    raise exception 'override is covered or billable' using errcode = '22023', hint = 'COVERAGE_INVALID';
+  end if;
+  v_ent := "better_supabase"."entitlement_for"(entitlement_price.tenant, entitlement_price.subject_type, entitlement_price.subject_id, entitlement_price.asset_id, entitlement_price.at, entitlement_price.line);
+  v_covered := (v_ent ->> 'covered')::boolean;
+  v_reason := v_ent ->> 'reason';
+  if v_covered then
+    select * into v_cov from "better_supabase"."contract_coverages" x where x."id" = (v_ent ->> 'coverageId')::uuid;
+    if v_cov."price_rule" = 'included' then
+      v_price := 0;
+    elsif v_cov."price_rule" = 'discount' then
+      v_price := round(entitlement_price.list_price * (10000 - v_cov."discount_bps") / 10000.0)::bigint;
+    elsif entitlement_price.currency is null or entitlement_price.currency = v_cov."rate_currency" then
+      v_price := v_cov."rate_amount";
+    else
+      v_covered := false;
+      v_reason := 'the coverage rate is in ' || v_cov."rate_currency" || ', not ' || entitlement_price.currency;
+    end if;
+  end if;
+  if entitlement_price.override is not null then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', entitlement_price.tenant, 'contracts.override'), false)) then
+      raise exception 'not allowed to override coverage' using errcode = '42501', hint = 'CONTRACT_FORBIDDEN';
+    end if;
+    v_overridden := true;
+    v_covered := entitlement_price.override = 'covered';
+    v_price := case when v_covered then 0 else entitlement_price.list_price end;
+    v_reason := 'overridden to ' || entitlement_price.override || ' (' || coalesce(v_reason, 'no coverage') || ')';
+    null;
+  end if;
+  return jsonb_build_object('price', v_price::text, 'listPrice', entitlement_price.list_price::text, 'covered', v_covered,
+    'source', v_ent -> 'source', 'coverageId', v_ent -> 'coverageId', 'contractId', v_ent -> 'contractId',
+    'warning', v_ent -> 'warning', 'reason', v_reason, 'overridden', v_overridden);
+end;
+$$;
+revoke execute on function "better_supabase"."entitlement_price"(uuid, text, bigint, text, text, uuid, timestamptz, text, text) from public, anon;
+grant execute on function "better_supabase"."entitlement_price"(uuid, text, bigint, text, text, uuid, timestamptz, text, text) to authenticated, service_role;
+
+-- Creates a draft coverage, or changes the draft coverage_id names. A coverage
+-- that is approved or active is never edited; revise_contract_coverage copies
+-- it into a new draft version. attrs: contractId, source, assetId, label,
+-- coversLabour, coversParts, coversTravel, priceRule, discountBps, rateAmount,
+-- rateCurrency, days, hoursFrom, hoursTo, timeZone, slaPolicyId, priority,
+-- startsOn, endsOn. Needs contracts.write.
+create or replace function "better_supabase"."save_contract_coverage"(tenant uuid, attrs jsonb, coverage_id uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_a jsonb := coalesce(save_contract_coverage.attrs, '{}'::jsonb);
+  v_old "better_supabase"."contract_coverages"%rowtype;
+  v_row "better_supabase"."contract_coverages"%rowtype;
+  v_source text;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', save_contract_coverage.tenant, 'contracts.write'), false)) then
+    raise exception 'not allowed to change coverage' using errcode = '42501', hint = 'CONTRACT_FORBIDDEN';
+  end if;
+  if save_contract_coverage.coverage_id is not null then
+    select * into v_old from "better_supabase"."contract_coverages" x where x."id" = save_contract_coverage.coverage_id and x."tenant_id" = save_contract_coverage.tenant for update;
+    if not found then
+      raise exception 'no such coverage' using errcode = 'P0002', hint = 'COVERAGE_NOT_FOUND';
+    end if;
+    if v_old."status" <> 'draft' then
+      raise exception 'only a draft coverage can change; revise it into a new version' using errcode = 'PT409', hint = 'COVERAGE_STATE';
+    end if;
+  end if;
+  v_source := coalesce(v_a ->> 'source', v_old."source", 'contract');
+  begin
+    if save_contract_coverage.coverage_id is null then
+      insert into "better_supabase"."contract_coverages" ("tenant_id", "contract_id", "source", "asset_id", "label", "covers_labour", "covers_parts", "covers_travel", "price_rule", "discount_bps", "rate_amount", "rate_currency", "days", "hours_from", "hours_to", "time_zone", "sla_policy_id", "priority", "starts_on", "ends_on", "created_by")
+      values (save_contract_coverage.tenant, (v_a ->> 'contractId')::uuid, v_source, (v_a ->> 'assetId')::uuid, v_a ->> 'label',
+        coalesce((v_a ->> 'coversLabour')::boolean, true), coalesce((v_a ->> 'coversParts')::boolean, true), coalesce((v_a ->> 'coversTravel')::boolean, true),
+        coalesce(v_a ->> 'priceRule', 'included'), (v_a ->> 'discountBps')::integer, (v_a ->> 'rateAmount')::bigint, upper(v_a ->> 'rateCurrency'),
+        (select array_agg(d::smallint) from jsonb_array_elements_text(v_a -> 'days') d), (v_a ->> 'hoursFrom')::time, (v_a ->> 'hoursTo')::time,
+        coalesce(v_a ->> 'timeZone', 'UTC'), (v_a ->> 'slaPolicyId')::uuid, coalesce((v_a ->> 'priority')::integer, case when v_source = 'warranty' then 10 else 100 end),
+        (v_a ->> 'startsOn')::date, (v_a ->> 'endsOn')::date, auth.uid())
+      returning * into v_row;
+    else
+      update "better_supabase"."contract_coverages" x set "contract_id" = case when v_a ? 'contractId' then (v_a ->> 'contractId')::uuid else x."contract_id" end,
+        "source" = v_source, "asset_id" = case when v_a ? 'assetId' then (v_a ->> 'assetId')::uuid else x."asset_id" end,
+        "label" = case when v_a ? 'label' then v_a ->> 'label' else x."label" end,
+        "covers_labour" = coalesce((v_a ->> 'coversLabour')::boolean, x."covers_labour"), "covers_parts" = coalesce((v_a ->> 'coversParts')::boolean, x."covers_parts"),
+        "covers_travel" = coalesce((v_a ->> 'coversTravel')::boolean, x."covers_travel"), "price_rule" = coalesce(v_a ->> 'priceRule', x."price_rule"),
+        "discount_bps" = case when v_a ? 'discountBps' then (v_a ->> 'discountBps')::integer else x."discount_bps" end,
+        "rate_amount" = case when v_a ? 'rateAmount' then (v_a ->> 'rateAmount')::bigint else x."rate_amount" end,
+        "rate_currency" = case when v_a ? 'rateCurrency' then upper(v_a ->> 'rateCurrency') else x."rate_currency" end,
+        "days" = case when v_a ? 'days' then (select array_agg(d::smallint) from jsonb_array_elements_text(v_a -> 'days') d) else x."days" end,
+        "hours_from" = case when v_a ? 'hoursFrom' then (v_a ->> 'hoursFrom')::time else x."hours_from" end,
+        "hours_to" = case when v_a ? 'hoursTo' then (v_a ->> 'hoursTo')::time else x."hours_to" end,
+        "time_zone" = coalesce(v_a ->> 'timeZone', x."time_zone"), "sla_policy_id" = case when v_a ? 'slaPolicyId' then (v_a ->> 'slaPolicyId')::uuid else x."sla_policy_id" end,
+        "priority" = coalesce((v_a ->> 'priority')::integer, x."priority"),
+        "starts_on" = case when v_a ? 'startsOn' then (v_a ->> 'startsOn')::date else x."starts_on" end,
+        "ends_on" = case when v_a ? 'endsOn' then (v_a ->> 'endsOn')::date else x."ends_on" end
+      where x."id" = save_contract_coverage.coverage_id
+      returning * into v_row;
+    end if;
+  exception when check_violation or foreign_key_violation or not_null_violation or invalid_text_representation or datetime_field_overflow or invalid_datetime_format or numeric_value_out_of_range then
+    raise exception 'the coverage is incomplete or inconsistent: a contract coverage needs its contract, a warranty needs an asset and both dates, a discount a percentage, a rate an amount and currency, and hours need both ends' using errcode = '22023', hint = 'COVERAGE_INVALID';
+  end;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'contractId', v_row."contract_id", 'source', v_row."source", 'assetId', v_row."asset_id", 'label', v_row."label", 'coversLabour', v_row."covers_labour", 'coversParts', v_row."covers_parts", 'coversTravel', v_row."covers_travel", 'priceRule', v_row."price_rule", 'discountBps', v_row."discount_bps", 'rateAmount', v_row."rate_amount"::text, 'rateCurrency', v_row."rate_currency", 'days', to_jsonb(v_row."days"), 'hoursFrom', v_row."hours_from", 'hoursTo', v_row."hours_to", 'timeZone', v_row."time_zone", 'slaPolicyId', v_row."sla_policy_id", 'priority', v_row."priority", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'version', v_row."version", 'status', v_row."status", 'approvedBy', v_row."approved_by", 'approvedAt', v_row."approved_at", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."save_contract_coverage"(uuid, jsonb, uuid) from public, anon;
+grant execute on function "better_supabase"."save_contract_coverage"(uuid, jsonb, uuid) to authenticated, service_role;
+
+-- Copies a coverage into a new draft with the next version, leaving the
+-- active one in force until the draft is approved and activated. Needs
+-- contracts.write.
+create or replace function "better_supabase"."revise_contract_coverage"(coverage_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_old "better_supabase"."contract_coverages"%rowtype;
+  v_row "better_supabase"."contract_coverages"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_old from "better_supabase"."contract_coverages" x where x."id" = revise_contract_coverage.coverage_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_old."tenant_id", 'contracts.write'), false)) then
+    raise exception 'no such coverage you can change' using errcode = 'P0002', hint = 'COVERAGE_NOT_FOUND';
+  end if;
+  if v_old."status" not in ('approved', 'active') then
+    raise exception 'only an approved or active coverage is revised' using errcode = 'PT409', hint = 'COVERAGE_STATE';
+  end if;
+  insert into "better_supabase"."contract_coverages" ("tenant_id", "contract_id", "source", "asset_id", "label", "covers_labour", "covers_parts", "covers_travel", "price_rule", "discount_bps", "rate_amount", "rate_currency", "days", "hours_from", "hours_to", "time_zone", "sla_policy_id", "priority", "starts_on", "ends_on", "version", "created_by")
+  select x."tenant_id", x."contract_id", x."source", x."asset_id", x."label", x."covers_labour", x."covers_parts", x."covers_travel", x."price_rule", x."discount_bps", x."rate_amount", x."rate_currency", x."days", x."hours_from", x."hours_to", x."time_zone", x."sla_policy_id", x."priority", x."starts_on", x."ends_on",
+    (select max(y."version") + 1 from "better_supabase"."contract_coverages" y where y."tenant_id" = x."tenant_id" and y."contract_id" is not distinct from x."contract_id" and y."asset_id" is not distinct from x."asset_id"), auth.uid()
+  from "better_supabase"."contract_coverages" x where x."id" = v_old."id"
+  returning * into v_row;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'contractId', v_row."contract_id", 'source', v_row."source", 'assetId', v_row."asset_id", 'label', v_row."label", 'coversLabour', v_row."covers_labour", 'coversParts', v_row."covers_parts", 'coversTravel', v_row."covers_travel", 'priceRule', v_row."price_rule", 'discountBps', v_row."discount_bps", 'rateAmount', v_row."rate_amount"::text, 'rateCurrency', v_row."rate_currency", 'days', to_jsonb(v_row."days"), 'hoursFrom', v_row."hours_from", 'hoursTo', v_row."hours_to", 'timeZone', v_row."time_zone", 'slaPolicyId', v_row."sla_policy_id", 'priority', v_row."priority", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'version', v_row."version", 'status', v_row."status", 'approvedBy', v_row."approved_by", 'approvedAt', v_row."approved_at", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."revise_contract_coverage"(uuid) from public, anon;
+grant execute on function "better_supabase"."revise_contract_coverage"(uuid) to authenticated, service_role;
+
+-- Approves a draft coverage. Needs contracts.revise, which writing does not
+-- grant, so the person who drafts a change does not approve it by default.
+create or replace function "better_supabase"."approve_contract_coverage"(coverage_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."contract_coverages"%rowtype;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."contract_coverages" x where x."id" = approve_contract_coverage.coverage_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'contracts.revise'), false)) then
+    raise exception 'no such coverage you can approve' using errcode = 'P0002', hint = 'COVERAGE_NOT_FOUND';
+  end if;
+  if v_row."status" <> 'draft' then
+    raise exception 'only a draft coverage is approved' using errcode = 'PT409', hint = 'COVERAGE_STATE';
+  end if;
+  update "better_supabase"."contract_coverages" x set "status" = 'approved', "approved_by" = auth.uid(), "approved_at" = now()
+  where x."id" = v_row."id"
+  returning * into v_row;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'contractId', v_row."contract_id", 'source', v_row."source", 'assetId', v_row."asset_id", 'label', v_row."label", 'coversLabour', v_row."covers_labour", 'coversParts', v_row."covers_parts", 'coversTravel', v_row."covers_travel", 'priceRule', v_row."price_rule", 'discountBps', v_row."discount_bps", 'rateAmount', v_row."rate_amount"::text, 'rateCurrency', v_row."rate_currency", 'days', to_jsonb(v_row."days"), 'hoursFrom', v_row."hours_from", 'hoursTo', v_row."hours_to", 'timeZone', v_row."time_zone", 'slaPolicyId', v_row."sla_policy_id", 'priority', v_row."priority", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'version', v_row."version", 'status', v_row."status", 'approvedBy', v_row."approved_by", 'approvedAt', v_row."approved_at", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."approve_contract_coverage"(uuid) from public, anon;
+grant execute on function "better_supabase"."approve_contract_coverage"(uuid) to authenticated, service_role;
+
+-- Makes an approved coverage the one in force for its contract and asset and
+-- retires the one it replaces. Needs contracts.revise.
+create or replace function "better_supabase"."activate_contract_coverage"(coverage_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."contract_coverages"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."contract_coverages" x where x."id" = activate_contract_coverage.coverage_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'contracts.revise'), false)) then
+    raise exception 'no such coverage you can activate' using errcode = 'P0002', hint = 'COVERAGE_NOT_FOUND';
+  end if;
+  if v_row."status" <> 'approved' then
+    raise exception 'only an approved coverage is activated' using errcode = 'PT409', hint = 'COVERAGE_STATE';
+  end if;
+  update "better_supabase"."contract_coverages" x set "status" = 'retired'
+  where x."tenant_id" = v_row."tenant_id" and x."contract_id" is not distinct from v_row."contract_id"
+    and x."asset_id" is not distinct from v_row."asset_id" and x."status" = 'active';
+  update "better_supabase"."contract_coverages" x set "status" = 'active' where x."id" = v_row."id" returning * into v_row;
+  null;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'contractId', v_row."contract_id", 'source', v_row."source", 'assetId', v_row."asset_id", 'label', v_row."label", 'coversLabour', v_row."covers_labour", 'coversParts', v_row."covers_parts", 'coversTravel', v_row."covers_travel", 'priceRule', v_row."price_rule", 'discountBps', v_row."discount_bps", 'rateAmount', v_row."rate_amount"::text, 'rateCurrency', v_row."rate_currency", 'days', to_jsonb(v_row."days"), 'hoursFrom', v_row."hours_from", 'hoursTo', v_row."hours_to", 'timeZone', v_row."time_zone", 'slaPolicyId', v_row."sla_policy_id", 'priority', v_row."priority", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'version', v_row."version", 'status', v_row."status", 'approvedBy', v_row."approved_by", 'approvedAt', v_row."approved_at", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."activate_contract_coverage"(uuid) from public, anon;
+grant execute on function "better_supabase"."activate_contract_coverage"(uuid) to authenticated, service_role;
+
+-- Starts a warranty on an asset: labour and parts included for months from
+-- starts_on (today by default), at priority 10, replacing the asset's active
+-- warranty. Call it when a serialized product with a warranty is delivered.
+-- attrs may carry label, slaPolicyId, coversLabour, coversParts, coversTravel
+-- and priority. Needs contracts.manage.
+create or replace function "better_supabase"."grant_warranty"(tenant uuid, asset_id uuid, months integer, starts_on date default null, attrs jsonb default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_a jsonb := coalesce(grant_warranty.attrs, '{}'::jsonb);
+  v_from date := coalesce(grant_warranty.starts_on, current_date);
+  v_row "better_supabase"."contract_coverages"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', grant_warranty.tenant, 'contracts.manage'), false)) then
+    raise exception 'not allowed to grant a warranty' using errcode = '42501', hint = 'CONTRACT_FORBIDDEN';
+  end if;
+  if grant_warranty.asset_id is null or grant_warranty.months is null or grant_warranty.months < 1 or grant_warranty.months > 1200 then
+    raise exception 'name an asset and a warranty of 1 to 1200 months' using errcode = '22023', hint = 'COVERAGE_INVALID';
+  end if;
+  update "better_supabase"."contract_coverages" x set "status" = 'retired'
+  where x."tenant_id" = grant_warranty.tenant and x."contract_id" is null and x."asset_id" = grant_warranty.asset_id and x."status" = 'active';
+  insert into "better_supabase"."contract_coverages" ("tenant_id", "source", "asset_id", "label", "covers_labour", "covers_parts", "covers_travel", "price_rule", "sla_policy_id", "priority", "starts_on", "ends_on", "version", "status", "approved_by", "approved_at", "created_by")
+  values (grant_warranty.tenant, 'warranty', grant_warranty.asset_id, coalesce(v_a ->> 'label', 'Warranty'),
+    coalesce((v_a ->> 'coversLabour')::boolean, true), coalesce((v_a ->> 'coversParts')::boolean, true), coalesce((v_a ->> 'coversTravel')::boolean, false),
+    'included', (v_a ->> 'slaPolicyId')::uuid, coalesce((v_a ->> 'priority')::integer, 10), v_from, (v_from + make_interval(months => grant_warranty.months))::date - 1,
+    coalesce((select max(y."version") + 1 from "better_supabase"."contract_coverages" y where y."tenant_id" = grant_warranty.tenant and y."contract_id" is null and y."asset_id" = grant_warranty.asset_id), 1),
+    'active', auth.uid(), now(), auth.uid())
+  returning * into v_row;
+  null;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'contractId', v_row."contract_id", 'source', v_row."source", 'assetId', v_row."asset_id", 'label', v_row."label", 'coversLabour', v_row."covers_labour", 'coversParts', v_row."covers_parts", 'coversTravel', v_row."covers_travel", 'priceRule', v_row."price_rule", 'discountBps', v_row."discount_bps", 'rateAmount', v_row."rate_amount"::text, 'rateCurrency', v_row."rate_currency", 'days', to_jsonb(v_row."days"), 'hoursFrom', v_row."hours_from", 'hoursTo', v_row."hours_to", 'timeZone', v_row."time_zone", 'slaPolicyId', v_row."sla_policy_id", 'priority', v_row."priority", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'version', v_row."version", 'status', v_row."status", 'approvedBy', v_row."approved_by", 'approvedAt', v_row."approved_at", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."grant_warranty"(uuid, uuid, integer, date, jsonb) from public, anon;
+grant execute on function "better_supabase"."grant_warranty"(uuid, uuid, integer, date, jsonb) to authenticated, service_role;
+
+-- The coverages of a contract, an asset or the organization, newest version
+-- first. Needs contracts.read.
+create or replace function "better_supabase"."list_contract_coverages"(tenant uuid, contract_id uuid default null, asset_id uuid default null, status text default null, page_size integer default 200)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_contract_coverages.tenant, 'contracts.read'), false)) then
+    raise exception 'not allowed to read coverage' using errcode = '42501', hint = 'CONTRACT_FORBIDDEN';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', q."id", 'organizationId', q."tenant_id", 'contractId', q."contract_id", 'source', q."source", 'assetId', q."asset_id", 'label', q."label", 'coversLabour', q."covers_labour", 'coversParts', q."covers_parts", 'coversTravel', q."covers_travel", 'priceRule', q."price_rule", 'discountBps', q."discount_bps", 'rateAmount', q."rate_amount"::text, 'rateCurrency', q."rate_currency", 'days', to_jsonb(q."days"), 'hoursFrom', q."hours_from", 'hoursTo', q."hours_to", 'timeZone', q."time_zone", 'slaPolicyId', q."sla_policy_id", 'priority', q."priority", 'startsOn', q."starts_on", 'endsOn', q."ends_on", 'version', q."version", 'status', q."status", 'approvedBy', q."approved_by", 'approvedAt', q."approved_at", 'createdAt', q."created_at") order by q."created_at" desc, q."id"), '[]'::jsonb)
+    from (
+      select * from "better_supabase"."contract_coverages" x
+      where x."tenant_id" = list_contract_coverages.tenant
+        and (list_contract_coverages.contract_id is null or x."contract_id" = list_contract_coverages.contract_id)
+        and (list_contract_coverages.asset_id is null or x."asset_id" = list_contract_coverages.asset_id)
+        and (list_contract_coverages.status is null or x."status" = list_contract_coverages.status)
+      order by x."created_at" desc, x."id"
+      limit least(greatest(coalesce(list_contract_coverages.page_size, 200), 1), 1000)
+    ) q
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."list_contract_coverages"(uuid, uuid, uuid, text, integer) from public, anon;
+grant execute on function "better_supabase"."list_contract_coverages"(uuid, uuid, uuid, text, integer) to authenticated, service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -6695,6 +9314,22 @@ create policy bsb_tenant_scope_update on "better_supabase"."contract_obligations
 create policy bsb_tenant_scope_delete on "better_supabase"."contract_obligations" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."contract_coverages" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('contracts.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."contract_coverages" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."contract_coverages" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."contract_coverages" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 create trigger bsb_updated_at before update on "better_supabase"."contracts"
   for each row
@@ -6720,7 +9355,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:31eb67739d12e87a5204270640bdd8920e6ea512c84360fe9bf74b5ed1b9e635
+-- @bsb-hash sha256:90bfcd00e66c4cda411220aaecc093c5b0f1c523f605adbe55fd249afca9eb1f
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6799,6 +9434,60 @@ grant all on "better_supabase"."contract_obligations" to service_role;
 create policy bsb_contract_obligations_read on "better_supabase"."contract_obligations"
   for select to authenticated
   using ("owner_id" = (select auth.uid()) or "org_id" = any(array(select better_supabase.tenant_ids_with('contracts.read'))));
+
+-- What a service agreement or a warranty covers: which job lines, at what
+-- price, in which hours, with which response policy. A coverage is revised as
+-- a new version; only an approved version can be activated, and one version
+-- per contract and asset is active at a time.
+create table "better_supabase"."contract_coverages" (
+  "id" uuid primary key default gen_random_uuid(),
+  "org_id" uuid not null,
+  "contract_id" uuid,
+  "source" text not null default 'contract' constraint bsb_contract_coverages_source_check check ("source" in ('contract', 'warranty')),
+  "asset_id" uuid,
+  "label" text constraint bsb_contract_coverages_label_check check ("label" is null or length("label") <= 200),
+  "covers_labour" boolean not null default true,
+  "covers_parts" boolean not null default true,
+  "covers_travel" boolean not null default true,
+  "price_rule" text not null default 'included' constraint bsb_contract_coverages_price_rule_check check ("price_rule" in ('included', 'discount', 'rate')),
+  "discount_bps" integer constraint bsb_contract_coverages_discount_bps_check check ("discount_bps" >= 0 and "discount_bps" <= 10000),
+  -- Minor units per hour for the rate price rule.
+  "rate_amount" bigint constraint bsb_contract_coverages_rate_amount_check check ("rate_amount" >= 0),
+  "rate_currency" char(3) constraint bsb_contract_coverages_rate_currency_check check ("rate_currency" ~ '^[A-Z]{3}$'),
+  -- Coverage hours: ISO weekdays (1 is Monday) and a daily window in the zone; null is always.
+  "days" smallint[],
+  "hours_from" time,
+  "hours_to" time,
+  "time_zone" text not null default 'UTC',
+  "sla_policy_id" uuid,
+  -- The lowest number wins when coverages overlap.
+  "priority" integer not null default 100,
+  "starts_on" date,
+  "ends_on" date,
+  "version" integer not null default 1 constraint bsb_contract_coverages_version_check check ("version" >= 1),
+  "status" text not null default 'draft' constraint bsb_contract_coverages_status_check check ("status" in ('draft', 'approved', 'active', 'retired')),
+  "approved_by" uuid,
+  "approved_at" timestamptz,
+  "created_by" uuid,
+  "created_at" timestamptz not null default now(),
+  constraint bsb_contract_coverages_check check ("ends_on" is null or "starts_on" is null or "ends_on" >= "starts_on"),
+  constraint bsb_contract_coverages_check1 check ("source" <> 'warranty' or ("contract_id" is null and "asset_id" is not null and "starts_on" is not null and "ends_on" is not null)),
+  constraint bsb_contract_coverages_check2 check ("source" <> 'contract' or "contract_id" is not null),
+  constraint bsb_contract_coverages_check3 check ("price_rule" <> 'discount' or "discount_bps" is not null),
+  constraint bsb_contract_coverages_check4 check ("price_rule" <> 'rate' or ("rate_amount" is not null and "rate_currency" is not null)),
+  constraint bsb_contract_coverages_check5 check (("hours_from" is null) = ("hours_to" is null)),
+  foreign key ("org_id", "contract_id") references "better_supabase"."contracts" ("org_id", "id") on delete cascade
+);
+create unique index "contract_coverages_active_idx" on "better_supabase"."contract_coverages" ("org_id", "contract_id", "asset_id") nulls not distinct where "status" = 'active';
+create index "contract_coverages_asset_idx" on "better_supabase"."contract_coverages" ("org_id", "asset_id") where "asset_id" is not null;
+create index "contract_coverages_contract_idx" on "better_supabase"."contract_coverages" ("org_id", "contract_id") where "contract_id" is not null;
+alter table "better_supabase"."contract_coverages" enable row level security;
+revoke all on "better_supabase"."contract_coverages" from public, anon, authenticated;
+grant select on "better_supabase"."contract_coverages" to authenticated;
+grant all on "better_supabase"."contract_coverages" to service_role;
+create policy bsb_contract_coverages_read on "better_supabase"."contract_coverages"
+  for select to authenticated
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('contracts.read'))));
 
 -- Keeps the contract's renewal reminder in step with its terms: while it is
 -- active with an end date, the reminders block holds one occurrence at the
@@ -7966,6 +10655,443 @@ $$;
 revoke execute on function "better_supabase"."page_contract_obligations"(uuid, jsonb) from public, anon;
 grant execute on function "better_supabase"."page_contract_obligations"(uuid, jsonb) to authenticated, service_role;
 
+-- The coverages that could apply to a customer and an asset, ranked, with why
+-- each is or is not eligible at a moment. Internal: resolve_entitlement and
+-- the dispatch hook call it with their own checks.
+create or replace function "better_supabase"."entitlement_candidates"(tenant uuid, p_subject_type text, p_subject_id text, p_asset uuid, p_at timestamptz, p_line text)
+returns table (id uuid, source text, contract_id uuid, priority integer, asset_specific boolean, in_window boolean, in_hours boolean, covers boolean, expired boolean, price_rank integer, from_on date, sla_policy uuid)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select cov."id", cov."source", cov."contract_id", cov."priority", cov."asset_id" is not null,
+    w.in_window, h.in_hours, case p_line when 'labour' then cov."covers_labour" when 'parts' then cov."covers_parts" when 'travel' then cov."covers_travel" else true end, w.expired,
+    case cov."price_rule" when 'included' then 0 when 'discount' then 1 else 2 end,
+    w.from_on, cov."sla_policy_id"
+  from "better_supabase"."contract_coverages" cov
+  left join "better_supabase"."contracts" k on k."id" = cov."contract_id" and k."org_id" = cov."org_id"
+  cross join lateral (
+    select (coalesce(cov."starts_on", k."starts_on") is null or coalesce(cov."starts_on", k."starts_on") <= p_at::date)
+        and (coalesce(cov."ends_on", k."ends_on") is null or coalesce(cov."ends_on", k."ends_on") >= p_at::date) as in_window,
+      coalesce(cov."ends_on", k."ends_on") < p_at::date as expired,
+      coalesce(cov."starts_on", k."starts_on") as from_on
+  ) w
+  cross join lateral (
+    select (p_at at time zone cov."time_zone") as local_at
+  ) l
+  cross join lateral (
+    select (cov."days" is null or extract(isodow from l.local_at)::smallint = any(cov."days"))
+      and (cov."hours_from" is null
+        or (cov."hours_from" <= cov."hours_to" and l.local_at::time >= cov."hours_from" and l.local_at::time < cov."hours_to")
+        or (cov."hours_from" > cov."hours_to" and (l.local_at::time >= cov."hours_from" or l.local_at::time < cov."hours_to"))) as in_hours
+  ) h
+  where cov."org_id" = entitlement_candidates.tenant and cov."status" = 'active'
+    and (cov."contract_id" is null or k."status"::text in ('active', 'expired'))
+    and ((cov."asset_id" is not null and cov."asset_id" = p_asset) or (cov."asset_id" is null and k."counterparty_type" = p_subject_type and k."counterparty_id" = p_subject_id))
+$$;
+revoke execute on function "better_supabase"."entitlement_candidates"(uuid, text, text, uuid, timestamptz, text) from public, anon, authenticated;
+
+-- Which coverage applies to a job, without a permission check. The winner is
+-- the eligible coverage (in its dates and hours, covering the line) with the
+-- lowest priority number; ties go to a coverage on the asset itself, then the
+-- cheaper price rule (included, discount, rate), then the latest start, then
+-- the id. Warranties default to priority 10 and contracts to 100.
+-- Warning is none, expired, outside_hours or not_covered; creation is never
+-- blocked by it. Internal: the public wrapper, the price function and the
+-- dispatch hook call it.
+create or replace function "better_supabase"."entitlement_for"(tenant uuid, subject_type text, subject_id text, asset_id uuid, at timestamptz default null, line text default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_at timestamptz := coalesce(entitlement_for.at, now());
+  v_line text := entitlement_for.line;
+  v_win record;
+  v_warning text := 'none';
+  v_reason text;
+  v_others jsonb;
+begin
+  if v_line is not null and v_line not in ('labour', 'parts', 'travel') then
+    raise exception 'line is labour, parts or travel' using errcode = '22023', hint = 'COVERAGE_INVALID';
+  end if;
+  select * into v_win from "better_supabase"."entitlement_candidates"(entitlement_for.tenant, entitlement_for.subject_type, entitlement_for.subject_id, entitlement_for.asset_id, v_at, v_line) c
+  where c.in_window and c.in_hours and c.covers
+  order by c.priority, c.asset_specific desc, c.price_rank, c.from_on desc nulls last, c.id
+  limit 1;
+  if found then
+    select coalesce(jsonb_agg(c.id order by c.priority, c.asset_specific desc, c.price_rank, c.from_on desc nulls last, c.id), '[]'::jsonb) into v_others
+    from "better_supabase"."entitlement_candidates"(entitlement_for.tenant, entitlement_for.subject_type, entitlement_for.subject_id, entitlement_for.asset_id, v_at, v_line) c
+    where c.in_window and c.in_hours and c.covers and c.id <> v_win.id;
+    v_reason := v_win.source || ' coverage ' || v_win.id::text || ' applies: priority ' || v_win.priority::text
+      || case when v_win.asset_specific then ', on the asset itself' else ', for the customer' end
+      || case when jsonb_array_length(v_others) > 0 then '; it outranks ' || jsonb_array_length(v_others)::text || ' other eligible coverage' else '' end;
+    return jsonb_build_object('source', v_win.source, 'coverageId', v_win.id, 'contractId', v_win.contract_id, 'slaPolicyId', v_win.sla_policy,
+      'covered', true, 'warning', 'none', 'reason', v_reason, 'outranked', v_others);
+  end if;
+  select * into v_win from "better_supabase"."entitlement_candidates"(entitlement_for.tenant, entitlement_for.subject_type, entitlement_for.subject_id, entitlement_for.asset_id, v_at, v_line) c
+  where c.in_window and not c.in_hours and c.covers
+  order by c.priority, c.asset_specific desc, c.price_rank, c.from_on desc nulls last, c.id
+  limit 1;
+  if found then
+    return jsonb_build_object('source', v_win.source, 'coverageId', v_win.id, 'contractId', v_win.contract_id, 'slaPolicyId', v_win.sla_policy,
+      'covered', false, 'warning', 'outside_hours', 'reason', v_win.source || ' coverage ' || v_win.id::text || ' does not cover this time of day', 'outranked', '[]'::jsonb);
+  end if;
+  if exists (select 1 from "better_supabase"."entitlement_candidates"(entitlement_for.tenant, entitlement_for.subject_type, entitlement_for.subject_id, entitlement_for.asset_id, v_at, v_line) c where c.in_window and not c.covers) then
+    v_warning := 'not_covered';
+    v_reason := 'a coverage applies but does not cover ' || coalesce(v_line, 'this line');
+  elsif exists (select 1 from "better_supabase"."entitlement_candidates"(entitlement_for.tenant, entitlement_for.subject_type, entitlement_for.subject_id, entitlement_for.asset_id, v_at, v_line) c where c.expired) then
+    v_warning := 'expired';
+    v_reason := 'the coverage ended before this day';
+  else
+    v_warning := 'not_covered';
+    v_reason := 'no coverage applies';
+  end if;
+  return jsonb_build_object('source', 'none', 'coverageId', null, 'contractId', null, 'slaPolicyId', null,
+    'covered', false, 'warning', v_warning, 'reason', v_reason, 'outranked', '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."entitlement_for"(uuid, text, text, uuid, timestamptz, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."entitlement_for"(uuid, text, text, uuid, timestamptz, text) to service_role;
+
+-- Whether a job on an asset, for a customer, is covered at a moment (now by
+-- default), by what, and with which response policy. line (labour, parts or
+-- travel) asks about one kind of line. Returns { source, coverageId,
+-- contractId, slaPolicyId, covered, warning, reason, outranked }. Needs
+-- contracts.read.
+create or replace function "better_supabase"."resolve_entitlement"(tenant uuid, subject_type text default null, subject_id text default null, asset_id uuid default null, at timestamptz default null, line text default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', resolve_entitlement.tenant, 'contracts.read'), false)) then
+    raise exception 'not allowed to read coverage' using errcode = '42501', hint = 'CONTRACT_FORBIDDEN';
+  end if;
+  return "better_supabase"."entitlement_for"(resolve_entitlement.tenant, resolve_entitlement.subject_type, resolve_entitlement.subject_id, resolve_entitlement.asset_id, resolve_entitlement.at, resolve_entitlement.line);
+end;
+$$;
+revoke execute on function "better_supabase"."resolve_entitlement"(uuid, text, text, uuid, timestamptz, text) from public, anon;
+grant execute on function "better_supabase"."resolve_entitlement"(uuid, text, text, uuid, timestamptz, text) to authenticated, service_role;
+
+-- Prices a job line against its entitlement: a covered line defaults to the
+-- included price (zero), the discount or the contract's hourly rate, with the
+-- reason that links the coverage; an uncovered line keeps list_price. It never
+-- blocks. override is covered or billable and needs contracts.override, so the
+-- person who prices a job can't silently waive or add cost; it is audited.
+-- Returns { price, listPrice, covered, source, coverageId, contractId, warning,
+-- reason, overridden }, in minor units as text.
+create or replace function "better_supabase"."entitlement_price"(tenant uuid, line text, list_price bigint, subject_type text default null, subject_id text default null, asset_id uuid default null, at timestamptz default null, currency text default null, override text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_ent jsonb;
+  v_cov "better_supabase"."contract_coverages"%rowtype;
+  v_price bigint := entitlement_price.list_price;
+  v_covered boolean;
+  v_reason text;
+  v_overridden boolean := false;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', entitlement_price.tenant, 'contracts.read'), false)) then
+    raise exception 'not allowed to read coverage' using errcode = '42501', hint = 'CONTRACT_FORBIDDEN';
+  end if;
+  if entitlement_price.line is null or entitlement_price.line not in ('labour', 'parts', 'travel') then
+    raise exception 'line is labour, parts or travel' using errcode = '22023', hint = 'COVERAGE_INVALID';
+  end if;
+  if entitlement_price.list_price is null or entitlement_price.list_price < 0 then
+    raise exception 'list_price is 0 or more minor units' using errcode = '22023', hint = 'COVERAGE_INVALID';
+  end if;
+  if entitlement_price.override is not null and entitlement_price.override not in ('covered', 'billable') then
+    raise exception 'override is covered or billable' using errcode = '22023', hint = 'COVERAGE_INVALID';
+  end if;
+  v_ent := "better_supabase"."entitlement_for"(entitlement_price.tenant, entitlement_price.subject_type, entitlement_price.subject_id, entitlement_price.asset_id, entitlement_price.at, entitlement_price.line);
+  v_covered := (v_ent ->> 'covered')::boolean;
+  v_reason := v_ent ->> 'reason';
+  if v_covered then
+    select * into v_cov from "better_supabase"."contract_coverages" x where x."id" = (v_ent ->> 'coverageId')::uuid;
+    if v_cov."price_rule" = 'included' then
+      v_price := 0;
+    elsif v_cov."price_rule" = 'discount' then
+      v_price := round(entitlement_price.list_price * (10000 - v_cov."discount_bps") / 10000.0)::bigint;
+    elsif entitlement_price.currency is null or entitlement_price.currency = v_cov."rate_currency" then
+      v_price := v_cov."rate_amount";
+    else
+      v_covered := false;
+      v_reason := 'the coverage rate is in ' || v_cov."rate_currency" || ', not ' || entitlement_price.currency;
+    end if;
+  end if;
+  if entitlement_price.override is not null then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', entitlement_price.tenant, 'contracts.override'), false)) then
+      raise exception 'not allowed to override coverage' using errcode = '42501', hint = 'CONTRACT_FORBIDDEN';
+    end if;
+    v_overridden := true;
+    v_covered := entitlement_price.override = 'covered';
+    v_price := case when v_covered then 0 else entitlement_price.list_price end;
+    v_reason := 'overridden to ' || entitlement_price.override || ' (' || coalesce(v_reason, 'no coverage') || ')';
+    null;
+  end if;
+  return jsonb_build_object('price', v_price::text, 'listPrice', entitlement_price.list_price::text, 'covered', v_covered,
+    'source', v_ent -> 'source', 'coverageId', v_ent -> 'coverageId', 'contractId', v_ent -> 'contractId',
+    'warning', v_ent -> 'warning', 'reason', v_reason, 'overridden', v_overridden);
+end;
+$$;
+revoke execute on function "better_supabase"."entitlement_price"(uuid, text, bigint, text, text, uuid, timestamptz, text, text) from public, anon;
+grant execute on function "better_supabase"."entitlement_price"(uuid, text, bigint, text, text, uuid, timestamptz, text, text) to authenticated, service_role;
+
+-- Creates a draft coverage, or changes the draft coverage_id names. A coverage
+-- that is approved or active is never edited; revise_contract_coverage copies
+-- it into a new draft version. attrs: contractId, source, assetId, label,
+-- coversLabour, coversParts, coversTravel, priceRule, discountBps, rateAmount,
+-- rateCurrency, days, hoursFrom, hoursTo, timeZone, slaPolicyId, priority,
+-- startsOn, endsOn. Needs contracts.write.
+create or replace function "better_supabase"."save_contract_coverage"(tenant uuid, attrs jsonb, coverage_id uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_a jsonb := coalesce(save_contract_coverage.attrs, '{}'::jsonb);
+  v_old "better_supabase"."contract_coverages"%rowtype;
+  v_row "better_supabase"."contract_coverages"%rowtype;
+  v_source text;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', save_contract_coverage.tenant, 'contracts.write'), false)) then
+    raise exception 'not allowed to change coverage' using errcode = '42501', hint = 'CONTRACT_FORBIDDEN';
+  end if;
+  if save_contract_coverage.coverage_id is not null then
+    select * into v_old from "better_supabase"."contract_coverages" x where x."id" = save_contract_coverage.coverage_id and x."org_id" = save_contract_coverage.tenant for update;
+    if not found then
+      raise exception 'no such coverage' using errcode = 'P0002', hint = 'COVERAGE_NOT_FOUND';
+    end if;
+    if v_old."status" <> 'draft' then
+      raise exception 'only a draft coverage can change; revise it into a new version' using errcode = 'PT409', hint = 'COVERAGE_STATE';
+    end if;
+  end if;
+  v_source := coalesce(v_a ->> 'source', v_old."source", 'contract');
+  begin
+    if save_contract_coverage.coverage_id is null then
+      insert into "better_supabase"."contract_coverages" ("org_id", "contract_id", "source", "asset_id", "label", "covers_labour", "covers_parts", "covers_travel", "price_rule", "discount_bps", "rate_amount", "rate_currency", "days", "hours_from", "hours_to", "time_zone", "sla_policy_id", "priority", "starts_on", "ends_on", "created_by")
+      values (save_contract_coverage.tenant, (v_a ->> 'contractId')::uuid, v_source, (v_a ->> 'assetId')::uuid, v_a ->> 'label',
+        coalesce((v_a ->> 'coversLabour')::boolean, true), coalesce((v_a ->> 'coversParts')::boolean, true), coalesce((v_a ->> 'coversTravel')::boolean, true),
+        coalesce(v_a ->> 'priceRule', 'included'), (v_a ->> 'discountBps')::integer, (v_a ->> 'rateAmount')::bigint, upper(v_a ->> 'rateCurrency'),
+        (select array_agg(d::smallint) from jsonb_array_elements_text(v_a -> 'days') d), (v_a ->> 'hoursFrom')::time, (v_a ->> 'hoursTo')::time,
+        coalesce(v_a ->> 'timeZone', 'UTC'), (v_a ->> 'slaPolicyId')::uuid, coalesce((v_a ->> 'priority')::integer, case when v_source = 'warranty' then 10 else 100 end),
+        (v_a ->> 'startsOn')::date, (v_a ->> 'endsOn')::date, auth.uid())
+      returning * into v_row;
+    else
+      update "better_supabase"."contract_coverages" x set "contract_id" = case when v_a ? 'contractId' then (v_a ->> 'contractId')::uuid else x."contract_id" end,
+        "source" = v_source, "asset_id" = case when v_a ? 'assetId' then (v_a ->> 'assetId')::uuid else x."asset_id" end,
+        "label" = case when v_a ? 'label' then v_a ->> 'label' else x."label" end,
+        "covers_labour" = coalesce((v_a ->> 'coversLabour')::boolean, x."covers_labour"), "covers_parts" = coalesce((v_a ->> 'coversParts')::boolean, x."covers_parts"),
+        "covers_travel" = coalesce((v_a ->> 'coversTravel')::boolean, x."covers_travel"), "price_rule" = coalesce(v_a ->> 'priceRule', x."price_rule"),
+        "discount_bps" = case when v_a ? 'discountBps' then (v_a ->> 'discountBps')::integer else x."discount_bps" end,
+        "rate_amount" = case when v_a ? 'rateAmount' then (v_a ->> 'rateAmount')::bigint else x."rate_amount" end,
+        "rate_currency" = case when v_a ? 'rateCurrency' then upper(v_a ->> 'rateCurrency') else x."rate_currency" end,
+        "days" = case when v_a ? 'days' then (select array_agg(d::smallint) from jsonb_array_elements_text(v_a -> 'days') d) else x."days" end,
+        "hours_from" = case when v_a ? 'hoursFrom' then (v_a ->> 'hoursFrom')::time else x."hours_from" end,
+        "hours_to" = case when v_a ? 'hoursTo' then (v_a ->> 'hoursTo')::time else x."hours_to" end,
+        "time_zone" = coalesce(v_a ->> 'timeZone', x."time_zone"), "sla_policy_id" = case when v_a ? 'slaPolicyId' then (v_a ->> 'slaPolicyId')::uuid else x."sla_policy_id" end,
+        "priority" = coalesce((v_a ->> 'priority')::integer, x."priority"),
+        "starts_on" = case when v_a ? 'startsOn' then (v_a ->> 'startsOn')::date else x."starts_on" end,
+        "ends_on" = case when v_a ? 'endsOn' then (v_a ->> 'endsOn')::date else x."ends_on" end
+      where x."id" = save_contract_coverage.coverage_id
+      returning * into v_row;
+    end if;
+  exception when check_violation or foreign_key_violation or not_null_violation or invalid_text_representation or datetime_field_overflow or invalid_datetime_format or numeric_value_out_of_range then
+    raise exception 'the coverage is incomplete or inconsistent: a contract coverage needs its contract, a warranty needs an asset and both dates, a discount a percentage, a rate an amount and currency, and hours need both ends' using errcode = '22023', hint = 'COVERAGE_INVALID';
+  end;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'contractId', v_row."contract_id", 'source', v_row."source", 'assetId', v_row."asset_id", 'label', v_row."label", 'coversLabour', v_row."covers_labour", 'coversParts', v_row."covers_parts", 'coversTravel', v_row."covers_travel", 'priceRule', v_row."price_rule", 'discountBps', v_row."discount_bps", 'rateAmount', v_row."rate_amount"::text, 'rateCurrency', v_row."rate_currency", 'days', to_jsonb(v_row."days"), 'hoursFrom', v_row."hours_from", 'hoursTo', v_row."hours_to", 'timeZone', v_row."time_zone", 'slaPolicyId', v_row."sla_policy_id", 'priority', v_row."priority", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'version', v_row."version", 'status', v_row."status", 'approvedBy', v_row."approved_by", 'approvedAt', v_row."approved_at", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."save_contract_coverage"(uuid, jsonb, uuid) from public, anon;
+grant execute on function "better_supabase"."save_contract_coverage"(uuid, jsonb, uuid) to authenticated, service_role;
+
+-- Copies a coverage into a new draft with the next version, leaving the
+-- active one in force until the draft is approved and activated. Needs
+-- contracts.write.
+create or replace function "better_supabase"."revise_contract_coverage"(coverage_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_old "better_supabase"."contract_coverages"%rowtype;
+  v_row "better_supabase"."contract_coverages"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_old from "better_supabase"."contract_coverages" x where x."id" = revise_contract_coverage.coverage_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_old."org_id", 'contracts.write'), false)) then
+    raise exception 'no such coverage you can change' using errcode = 'P0002', hint = 'COVERAGE_NOT_FOUND';
+  end if;
+  if v_old."status" not in ('approved', 'active') then
+    raise exception 'only an approved or active coverage is revised' using errcode = 'PT409', hint = 'COVERAGE_STATE';
+  end if;
+  insert into "better_supabase"."contract_coverages" ("org_id", "contract_id", "source", "asset_id", "label", "covers_labour", "covers_parts", "covers_travel", "price_rule", "discount_bps", "rate_amount", "rate_currency", "days", "hours_from", "hours_to", "time_zone", "sla_policy_id", "priority", "starts_on", "ends_on", "version", "created_by")
+  select x."org_id", x."contract_id", x."source", x."asset_id", x."label", x."covers_labour", x."covers_parts", x."covers_travel", x."price_rule", x."discount_bps", x."rate_amount", x."rate_currency", x."days", x."hours_from", x."hours_to", x."time_zone", x."sla_policy_id", x."priority", x."starts_on", x."ends_on",
+    (select max(y."version") + 1 from "better_supabase"."contract_coverages" y where y."org_id" = x."org_id" and y."contract_id" is not distinct from x."contract_id" and y."asset_id" is not distinct from x."asset_id"), auth.uid()
+  from "better_supabase"."contract_coverages" x where x."id" = v_old."id"
+  returning * into v_row;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'contractId', v_row."contract_id", 'source', v_row."source", 'assetId', v_row."asset_id", 'label', v_row."label", 'coversLabour', v_row."covers_labour", 'coversParts', v_row."covers_parts", 'coversTravel', v_row."covers_travel", 'priceRule', v_row."price_rule", 'discountBps', v_row."discount_bps", 'rateAmount', v_row."rate_amount"::text, 'rateCurrency', v_row."rate_currency", 'days', to_jsonb(v_row."days"), 'hoursFrom', v_row."hours_from", 'hoursTo', v_row."hours_to", 'timeZone', v_row."time_zone", 'slaPolicyId', v_row."sla_policy_id", 'priority', v_row."priority", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'version', v_row."version", 'status', v_row."status", 'approvedBy', v_row."approved_by", 'approvedAt', v_row."approved_at", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."revise_contract_coverage"(uuid) from public, anon;
+grant execute on function "better_supabase"."revise_contract_coverage"(uuid) to authenticated, service_role;
+
+-- Approves a draft coverage. Needs contracts.revise, which writing does not
+-- grant, so the person who drafts a change does not approve it by default.
+create or replace function "better_supabase"."approve_contract_coverage"(coverage_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."contract_coverages"%rowtype;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."contract_coverages" x where x."id" = approve_contract_coverage.coverage_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."org_id", 'contracts.revise'), false)) then
+    raise exception 'no such coverage you can approve' using errcode = 'P0002', hint = 'COVERAGE_NOT_FOUND';
+  end if;
+  if v_row."status" <> 'draft' then
+    raise exception 'only a draft coverage is approved' using errcode = 'PT409', hint = 'COVERAGE_STATE';
+  end if;
+  update "better_supabase"."contract_coverages" x set "status" = 'approved', "approved_by" = auth.uid(), "approved_at" = now()
+  where x."id" = v_row."id"
+  returning * into v_row;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'contractId', v_row."contract_id", 'source', v_row."source", 'assetId', v_row."asset_id", 'label', v_row."label", 'coversLabour', v_row."covers_labour", 'coversParts', v_row."covers_parts", 'coversTravel', v_row."covers_travel", 'priceRule', v_row."price_rule", 'discountBps', v_row."discount_bps", 'rateAmount', v_row."rate_amount"::text, 'rateCurrency', v_row."rate_currency", 'days', to_jsonb(v_row."days"), 'hoursFrom', v_row."hours_from", 'hoursTo', v_row."hours_to", 'timeZone', v_row."time_zone", 'slaPolicyId', v_row."sla_policy_id", 'priority', v_row."priority", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'version', v_row."version", 'status', v_row."status", 'approvedBy', v_row."approved_by", 'approvedAt', v_row."approved_at", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."approve_contract_coverage"(uuid) from public, anon;
+grant execute on function "better_supabase"."approve_contract_coverage"(uuid) to authenticated, service_role;
+
+-- Makes an approved coverage the one in force for its contract and asset and
+-- retires the one it replaces. Needs contracts.revise.
+create or replace function "better_supabase"."activate_contract_coverage"(coverage_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."contract_coverages"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."contract_coverages" x where x."id" = activate_contract_coverage.coverage_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."org_id", 'contracts.revise'), false)) then
+    raise exception 'no such coverage you can activate' using errcode = 'P0002', hint = 'COVERAGE_NOT_FOUND';
+  end if;
+  if v_row."status" <> 'approved' then
+    raise exception 'only an approved coverage is activated' using errcode = 'PT409', hint = 'COVERAGE_STATE';
+  end if;
+  update "better_supabase"."contract_coverages" x set "status" = 'retired'
+  where x."org_id" = v_row."org_id" and x."contract_id" is not distinct from v_row."contract_id"
+    and x."asset_id" is not distinct from v_row."asset_id" and x."status" = 'active';
+  update "better_supabase"."contract_coverages" x set "status" = 'active' where x."id" = v_row."id" returning * into v_row;
+  null;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'contractId', v_row."contract_id", 'source', v_row."source", 'assetId', v_row."asset_id", 'label', v_row."label", 'coversLabour', v_row."covers_labour", 'coversParts', v_row."covers_parts", 'coversTravel', v_row."covers_travel", 'priceRule', v_row."price_rule", 'discountBps', v_row."discount_bps", 'rateAmount', v_row."rate_amount"::text, 'rateCurrency', v_row."rate_currency", 'days', to_jsonb(v_row."days"), 'hoursFrom', v_row."hours_from", 'hoursTo', v_row."hours_to", 'timeZone', v_row."time_zone", 'slaPolicyId', v_row."sla_policy_id", 'priority', v_row."priority", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'version', v_row."version", 'status', v_row."status", 'approvedBy', v_row."approved_by", 'approvedAt', v_row."approved_at", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."activate_contract_coverage"(uuid) from public, anon;
+grant execute on function "better_supabase"."activate_contract_coverage"(uuid) to authenticated, service_role;
+
+-- Starts a warranty on an asset: labour and parts included for months from
+-- starts_on (today by default), at priority 10, replacing the asset's active
+-- warranty. Call it when a serialized product with a warranty is delivered.
+-- attrs may carry label, slaPolicyId, coversLabour, coversParts, coversTravel
+-- and priority. Needs contracts.manage.
+create or replace function "better_supabase"."grant_warranty"(tenant uuid, asset_id uuid, months integer, starts_on date default null, attrs jsonb default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_a jsonb := coalesce(grant_warranty.attrs, '{}'::jsonb);
+  v_from date := coalesce(grant_warranty.starts_on, current_date);
+  v_row "better_supabase"."contract_coverages"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', grant_warranty.tenant, 'contracts.manage'), false)) then
+    raise exception 'not allowed to grant a warranty' using errcode = '42501', hint = 'CONTRACT_FORBIDDEN';
+  end if;
+  if grant_warranty.asset_id is null or grant_warranty.months is null or grant_warranty.months < 1 or grant_warranty.months > 1200 then
+    raise exception 'name an asset and a warranty of 1 to 1200 months' using errcode = '22023', hint = 'COVERAGE_INVALID';
+  end if;
+  update "better_supabase"."contract_coverages" x set "status" = 'retired'
+  where x."org_id" = grant_warranty.tenant and x."contract_id" is null and x."asset_id" = grant_warranty.asset_id and x."status" = 'active';
+  insert into "better_supabase"."contract_coverages" ("org_id", "source", "asset_id", "label", "covers_labour", "covers_parts", "covers_travel", "price_rule", "sla_policy_id", "priority", "starts_on", "ends_on", "version", "status", "approved_by", "approved_at", "created_by")
+  values (grant_warranty.tenant, 'warranty', grant_warranty.asset_id, coalesce(v_a ->> 'label', 'Warranty'),
+    coalesce((v_a ->> 'coversLabour')::boolean, true), coalesce((v_a ->> 'coversParts')::boolean, true), coalesce((v_a ->> 'coversTravel')::boolean, false),
+    'included', (v_a ->> 'slaPolicyId')::uuid, coalesce((v_a ->> 'priority')::integer, 10), v_from, (v_from + make_interval(months => grant_warranty.months))::date - 1,
+    coalesce((select max(y."version") + 1 from "better_supabase"."contract_coverages" y where y."org_id" = grant_warranty.tenant and y."contract_id" is null and y."asset_id" = grant_warranty.asset_id), 1),
+    'active', auth.uid(), now(), auth.uid())
+  returning * into v_row;
+  null;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'contractId', v_row."contract_id", 'source', v_row."source", 'assetId', v_row."asset_id", 'label', v_row."label", 'coversLabour', v_row."covers_labour", 'coversParts', v_row."covers_parts", 'coversTravel', v_row."covers_travel", 'priceRule', v_row."price_rule", 'discountBps', v_row."discount_bps", 'rateAmount', v_row."rate_amount"::text, 'rateCurrency', v_row."rate_currency", 'days', to_jsonb(v_row."days"), 'hoursFrom', v_row."hours_from", 'hoursTo', v_row."hours_to", 'timeZone', v_row."time_zone", 'slaPolicyId', v_row."sla_policy_id", 'priority', v_row."priority", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'version', v_row."version", 'status', v_row."status", 'approvedBy', v_row."approved_by", 'approvedAt', v_row."approved_at", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."grant_warranty"(uuid, uuid, integer, date, jsonb) from public, anon;
+grant execute on function "better_supabase"."grant_warranty"(uuid, uuid, integer, date, jsonb) to authenticated, service_role;
+
+-- The coverages of a contract, an asset or the organization, newest version
+-- first. Needs contracts.read.
+create or replace function "better_supabase"."list_contract_coverages"(tenant uuid, contract_id uuid default null, asset_id uuid default null, status text default null, page_size integer default 200)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_contract_coverages.tenant, 'contracts.read'), false)) then
+    raise exception 'not allowed to read coverage' using errcode = '42501', hint = 'CONTRACT_FORBIDDEN';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', q."id", 'organizationId', q."org_id", 'contractId', q."contract_id", 'source', q."source", 'assetId', q."asset_id", 'label', q."label", 'coversLabour', q."covers_labour", 'coversParts', q."covers_parts", 'coversTravel', q."covers_travel", 'priceRule', q."price_rule", 'discountBps', q."discount_bps", 'rateAmount', q."rate_amount"::text, 'rateCurrency', q."rate_currency", 'days', to_jsonb(q."days"), 'hoursFrom', q."hours_from", 'hoursTo', q."hours_to", 'timeZone', q."time_zone", 'slaPolicyId', q."sla_policy_id", 'priority', q."priority", 'startsOn', q."starts_on", 'endsOn', q."ends_on", 'version', q."version", 'status', q."status", 'approvedBy', q."approved_by", 'approvedAt', q."approved_at", 'createdAt', q."created_at") order by q."created_at" desc, q."id"), '[]'::jsonb)
+    from (
+      select * from "better_supabase"."contract_coverages" x
+      where x."org_id" = list_contract_coverages.tenant
+        and (list_contract_coverages.contract_id is null or x."contract_id" = list_contract_coverages.contract_id)
+        and (list_contract_coverages.asset_id is null or x."asset_id" = list_contract_coverages.asset_id)
+        and (list_contract_coverages.status is null or x."status" = list_contract_coverages.status)
+      order by x."created_at" desc, x."id"
+      limit least(greatest(coalesce(list_contract_coverages.page_size, 200), 1), 1000)
+    ) q
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."list_contract_coverages"(uuid, uuid, uuid, text, integer) from public, anon;
+grant execute on function "better_supabase"."list_contract_coverages"(uuid, uuid, uuid, text, integer) to authenticated, service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -7999,6 +11125,22 @@ create policy bsb_tenant_scope_update on "better_supabase"."contract_obligations
   using ("org_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."contract_obligations" as restrictive
+  for delete to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."contract_coverages" as restrictive
+  for select to public
+  using (
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('contracts.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."contract_coverages" as restrictive
+  for insert to public
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."contract_coverages" as restrictive
+  for update to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."contract_coverages" as restrictive
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 

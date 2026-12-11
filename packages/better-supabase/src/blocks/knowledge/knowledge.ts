@@ -136,6 +136,8 @@ export interface KnowledgeDocument {
   readonly chunkCount: number;
   readonly embeddingModel: string | undefined;
   readonly collectionId: string | undefined;
+  /** The drive node the document was made from, with `options.driveNodes`. */
+  readonly driveNodeId?: string;
   readonly createdAt: Temporal.Instant;
   readonly updatedAt: Temporal.Instant;
 }
@@ -158,6 +160,11 @@ export interface NewKnowledgeDocument {
   readonly ownerId?: string;
   /** A collection of the tenant, or a system collection. */
   readonly collectionId?: string;
+  /**
+   * The drive node the document was made from. Needs `options.driveNodes`; with
+   * the drive block the node must be the tenant's.
+   */
+  readonly driveNodeId?: string;
 }
 
 /** Where a chunk sits in its document, so a citation can point at it. */
@@ -630,6 +637,7 @@ function documentOf(value: unknown): KnowledgeDocument {
   const row = recordOf(value, "knowledge_documents");
   const subjectType = optionalText(row["subject_type"]);
   const subjectId = optionalText(row["subject_id"]);
+  const driveNodeId = optionalText(row["drive_node_id"]);
 
   return {
     id: textOf(row["id"]),
@@ -650,6 +658,7 @@ function documentOf(value: unknown): KnowledgeDocument {
     chunkCount: Number(row["chunk_count"] ?? 0),
     embeddingModel: optionalText(row["embedding_model"]),
     collectionId: optionalText(row["collection_id"]),
+    ...(driveNodeId === undefined ? {} : { driveNodeId }),
     createdAt: instantOf(row["created_at"]),
     updatedAt: instantOf(row["updated_at"]),
   };
@@ -747,6 +756,9 @@ export function createKnowledge(options: KnowledgeOptions): Knowledge {
         collection_id: document.collectionId,
         subject_type: document.subject?.type,
         subject_id: document.subject?.id,
+        ...(document.driveNodeId === undefined
+          ? {}
+          : { drive_node_id: document.driveNodeId }),
       },
       documentOf,
     );

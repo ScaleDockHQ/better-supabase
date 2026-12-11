@@ -1453,6 +1453,7 @@ export const PRESET_CATALOG: PresetCatalog = {
       "integrates": [
         "ai-chat",
         "ai-files",
+        "drive",
         "queue",
         "subjects",
         "teams"
@@ -1493,7 +1494,8 @@ export const PRESET_CATALOG: PresetCatalog = {
               "subjectType": "subject_type",
               "subjectId": "subject_id",
               "createdAt": "created_at",
-              "updatedAt": "updated_at"
+              "updatedAt": "updated_at",
+              "driveNode": "drive_node_id"
             }
           }
         },
@@ -2281,13 +2283,21 @@ export const PRESET_CATALOG: PresetCatalog = {
               "rank": "rank",
               "isDefault": "is_default",
               "createdAt": "created_at",
-              "updatedAt": "updated_at"
+              "updatedAt": "updated_at",
+              "published": "published",
+              "toolName": "tool_name",
+              "publishedVersion": "published_version",
+              "publishedColumns": "published_columns",
+              "publishedRowCap": "published_row_cap",
+              "publishedDescription": "published_description",
+              "publishedAt": "published_at"
             }
           }
         },
         "keys": {
           "read": "saved_views.read",
-          "share": "saved_views.share"
+          "share": "saved_views.share",
+          "publish": "saved_views.publish"
         }
       }
     },
@@ -2407,7 +2417,8 @@ export const PRESET_CATALOG: PresetCatalog = {
         "reminders",
         "outbox",
         "leave",
-        "organizations"
+        "organizations",
+        "employees"
       ],
       "manifest": "calendar",
       "scopes": [
@@ -6267,6 +6278,16 @@ export const PRESET_CATALOG: PresetCatalog = {
             "singular": "time_rate",
             "plural": "time_rates",
             "primary": true
+          },
+          "billing_charge_rule": {
+            "table": "chargeRules",
+            "singular": "billing_charge_rule",
+            "plural": "billing_charge_rules"
+          },
+          "billing_charge": {
+            "table": "charges",
+            "singular": "billing_charge",
+            "plural": "billing_charges"
           }
         },
         "tables": {
@@ -6285,12 +6306,61 @@ export const PRESET_CATALOG: PresetCatalog = {
               "createdBy": "created_by",
               "createdAt": "created_at"
             }
+          },
+          "chargeRules": {
+            "name": "billing_charge_rules",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "name": "name",
+              "kind": "kind",
+              "trigger": "trigger",
+              "subjectType": "subject_type",
+              "subjectId": "subject_id",
+              "refType": "ref_type",
+              "refId": "ref_id",
+              "dueOn": "due_on",
+              "recurrence": "recurrence",
+              "percent": "percent",
+              "amount": "amount",
+              "currency": "currency",
+              "markupBps": "markup_bps",
+              "description": "description",
+              "active": "active",
+              "createdBy": "created_by",
+              "createdAt": "created_at"
+            }
+          },
+          "charges": {
+            "name": "billing_charges",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "rule": "rule_id",
+              "kind": "kind",
+              "triggerKey": "trigger_key",
+              "subjectType": "subject_type",
+              "subjectId": "subject_id",
+              "sourceType": "source_type",
+              "sourceId": "source_id",
+              "sourceUser": "source_user",
+              "amount": "amount",
+              "cost": "cost_amount",
+              "currency": "currency",
+              "description": "description",
+              "status": "status",
+              "invoice": "invoice_id",
+              "approvedBy": "approved_by",
+              "approvedAt": "approved_at",
+              "createdAt": "created_at"
+            }
           }
         },
         "keys": {
           "read": "billable_time.read",
           "manage": "billable_time.manage",
-          "invoice": "billable_time.invoice"
+          "invoice": "billable_time.invoice",
+          "approve": "billable_time.approve"
         }
       }
     },
@@ -6673,7 +6743,8 @@ export const PRESET_CATALOG: PresetCatalog = {
         "assets",
         "bookings",
         "catalog",
-        "inventory"
+        "inventory",
+        "contracts"
       ],
       "manifest": "dispatch",
       "scopes": [
@@ -6958,6 +7029,11 @@ export const PRESET_CATALOG: PresetCatalog = {
             "table": "obligations",
             "singular": "contract_obligation",
             "keyed": true
+          },
+          "contract_coverage": {
+            "table": "coverages",
+            "singular": "contract_coverage",
+            "plural": "contract_coverages"
           }
         },
         "tables": {
@@ -7005,12 +7081,46 @@ export const PRESET_CATALOG: PresetCatalog = {
               "createdAt": "created_at",
               "updatedAt": "updated_at"
             }
+          },
+          "coverages": {
+            "name": "contract_coverages",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "contract": "contract_id",
+              "source": "source",
+              "asset": "asset_id",
+              "label": "label",
+              "coversLabour": "covers_labour",
+              "coversParts": "covers_parts",
+              "coversTravel": "covers_travel",
+              "priceRule": "price_rule",
+              "discountBps": "discount_bps",
+              "rateAmount": "rate_amount",
+              "rateCurrency": "rate_currency",
+              "days": "days",
+              "hoursFrom": "hours_from",
+              "hoursTo": "hours_to",
+              "timeZone": "time_zone",
+              "slaPolicy": "sla_policy_id",
+              "priority": "priority",
+              "startsOn": "starts_on",
+              "endsOn": "ends_on",
+              "version": "version",
+              "status": "status",
+              "approvedBy": "approved_by",
+              "approvedAt": "approved_at",
+              "createdBy": "created_by",
+              "createdAt": "created_at"
+            }
           }
         },
         "keys": {
           "read": "contracts.read",
           "write": "contracts.write",
-          "manage": "contracts.manage"
+          "manage": "contracts.manage",
+          "revise": "contracts.revise",
+          "override": "contracts.override"
         }
       }
     },
@@ -8291,6 +8401,7 @@ export const PRESET_CATALOG: PresetCatalog = {
               "type": "type_id",
               "holderType": "holder_type",
               "holderId": "holder_id",
+              "level": "level",
               "grantedOn": "granted_on",
               "expiresOn": "expires_on",
               "revokedAt": "revoked_at",
@@ -8330,6 +8441,7 @@ export const PRESET_CATALOG: PresetCatalog = {
               "type": "type_id",
               "targetType": "target_type",
               "targetValue": "target_value",
+              "minLevel": "min_level",
               "createdAt": "created_at"
             }
           }
@@ -8588,6 +8700,7 @@ export const PRESET_CATALOG: PresetCatalog = {
               "tenant": "tenant_id",
               "shift": "shift_id",
               "user": "user_id",
+              "employee": "employee_id",
               "status": "status",
               "startsAt": "starts_at",
               "endsAt": "ends_at",
@@ -8618,6 +8731,7 @@ export const PRESET_CATALOG: PresetCatalog = {
               "id": "id",
               "tenant": "tenant_id",
               "user": "user_id",
+              "employee": "employee_id",
               "onDate": "on_date",
               "fromTime": "from_time",
               "untilTime": "until_time",
@@ -10410,6 +10524,8 @@ export const PRESET_CATALOG: PresetCatalog = {
         "time-entries",
         "bookings",
         "invoices",
+        "approvals",
+        "ledger",
         "numbering",
         "notifications",
         "outbox",
@@ -10418,6 +10534,9 @@ export const PRESET_CATALOG: PresetCatalog = {
       "manifest": "funding",
       "scopes": [
         "tenant"
+      ],
+      "contributes": [
+        "approvals"
       ],
       "entities": {
         "specs": {
@@ -10515,6 +10634,7 @@ export const PRESET_CATALOG: PresetCatalog = {
               "total": "total",
               "currency": "currency",
               "invoice": "invoice_id",
+              "approval": "approval_id",
               "archivedAt": "archived_at",
               "createdBy": "created_by",
               "createdAt": "created_at",
@@ -12011,7 +12131,8 @@ export const PRESET_CATALOG: PresetCatalog = {
         "keys": {
           "read": "periods.read",
           "write": "periods.write",
-          "manage": "periods.manage"
+          "manage": "periods.manage",
+          "postClosing": "periods.post_closing"
         }
       }
     },
@@ -13780,6 +13901,18 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "AccountingDimension"
         },
         {
+          "name": "AccountingDimensionBlock"
+        },
+        {
+          "name": "AccountingDimensionDefault"
+        },
+        {
+          "name": "AccountingDimensionRule"
+        },
+        {
+          "name": "AccountingDimensions"
+        },
+        {
           "name": "AccountingDimensionValueInput"
         },
         {
@@ -14157,6 +14290,8 @@ export const PRESET_CATALOG: PresetCatalog = {
       "events": {
         "type": "AccountingEvents",
         "types": [
+          "accounting_account.archived",
+          "accounting_account.restored",
           "accounting_entry.posted",
           "accounting_entry.reversed",
           "accounting_period.closed",
@@ -15012,7 +15147,16 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "ApprovalOutcomeEventData"
         },
         {
+          "name": "ApprovalPolicyFinding"
+        },
+        {
+          "name": "ApprovalPolicyFindingKind"
+        },
+        {
           "name": "ApprovalPolicyInput"
+        },
+        {
+          "name": "ApprovalPolicyProbe"
         },
         {
           "name": "ApprovalRequest"
@@ -17796,6 +17940,7 @@ export const PRESET_CATALOG: PresetCatalog = {
           "deal.reopened",
           "deal.archived",
           "deal.restored",
+          "deal.purged",
           "deal.deleted"
         ]
       },
@@ -19011,6 +19156,12 @@ export const PRESET_CATALOG: PresetCatalog = {
       ],
       "entityTypes": [
         {
+          "name": "BillingCharge"
+        },
+        {
+          "name": "BillingChargeEventData"
+        },
+        {
           "name": "TimeRate"
         },
         {
@@ -19124,7 +19275,9 @@ export const PRESET_CATALOG: PresetCatalog = {
       "events": {
         "type": "BillableTimeEvents",
         "types": [
-          "time_entry.invoiced"
+          "time_entry.invoiced",
+          "billing_charge.approved",
+          "billing_charge.invoiced"
         ]
       },
       "entityLists": {
@@ -21119,6 +21272,12 @@ export const PRESET_CATALOG: PresetCatalog = {
           "fields": true
         },
         {
+          "name": "WorkOrderBooking"
+        },
+        {
+          "name": "WorkOrderBookingInput"
+        },
+        {
           "name": "WorkOrderCreatedEventData"
         },
         {
@@ -21142,7 +21301,19 @@ export const PRESET_CATALOG: PresetCatalog = {
           "fields": true
         },
         {
+          "name": "WorkOrderPostedEventData"
+        },
+        {
+          "name": "WorkOrderPosting"
+        },
+        {
           "name": "WorkOrderPriority"
+        },
+        {
+          "name": "WorkOrderProgress"
+        },
+        {
+          "name": "WorkOrderProgressSummary"
         },
         {
           "name": "WorkOrderScheduledEventData"
@@ -21388,7 +21559,10 @@ export const PRESET_CATALOG: PresetCatalog = {
           "work_order.unscheduled",
           "work_order.status_changed",
           "work_order.part_used",
-          "dispatch_route.planned"
+          "dispatch_route.planned",
+          "dispatch_booking.created",
+          "dispatch_booking.status_changed",
+          "work_order.posted"
         ]
       },
       "entityLists": {
@@ -21748,6 +21922,9 @@ export const PRESET_CATALOG: PresetCatalog = {
         {
           "name": "ContractChanges",
           "fields": true
+        },
+        {
+          "name": "ContractCoverage"
         },
         {
           "name": "ContractEventData"
@@ -22122,7 +22299,9 @@ export const PRESET_CATALOG: PresetCatalog = {
           "contract.renewed",
           "contract_obligation.created",
           "contract_obligation.updated",
-          "contract_obligation.status_changed"
+          "contract_obligation.status_changed",
+          "contract_coverage.activated",
+          "contract_coverage.override_applied"
         ]
       },
       "entityLists": {
@@ -22578,6 +22757,8 @@ export const PRESET_CATALOG: PresetCatalog = {
           "control.evidence_added",
           "evidence_task.missed",
           "compliance_policy.published",
+          "compliance_policy.archived",
+          "compliance_policy.restored",
           "control_framework.imported"
         ]
       },
@@ -24319,6 +24500,9 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "QualificationHolderType"
         },
         {
+          "name": "QualificationRecordCheck"
+        },
+        {
           "name": "QualificationRequirement"
         },
         {
@@ -24330,6 +24514,12 @@ export const PRESET_CATALOG: PresetCatalog = {
         },
         {
           "name": "QualificationsEvents"
+        },
+        {
+          "name": "QualificationShortfall"
+        },
+        {
+          "name": "QualificationShortfallStatus"
         },
         {
           "name": "QualificationsOptions"
@@ -24376,7 +24566,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "values": [
                   "member",
                   "company",
-                  "asset"
+                  "asset",
+                  "employee"
                 ],
                 "array": true
               },
@@ -24426,7 +24617,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                     "enum": [
                       "member",
                       "company",
-                      "asset"
+                      "asset",
+                      "employee"
                     ]
                   }
                 },
@@ -24475,7 +24667,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "values": [
                   "member",
                   "company",
-                  "asset"
+                  "asset",
+                  "employee"
                 ]
               },
               "holderId": {
@@ -24495,6 +24688,12 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "kind": "string",
                 "optional": true,
                 "maxLength": 10000
+              },
+              "level": {
+                "kind": "integer",
+                "optional": true,
+                "minimum": 1,
+                "maximum": 5
               },
               "fields": {
                 "kind": "json",
@@ -24517,7 +24716,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                   "enum": [
                     "member",
                     "company",
-                    "asset"
+                    "asset",
+                    "employee"
                   ]
                 },
                 "holderId": {
@@ -24536,6 +24736,11 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "evidenceNote": {
                   "type": "string",
                   "maxLength": 10000
+                },
+                "level": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 5
                 },
                 "fields": {
                   "description": "The extra columns, keyed by database name."
@@ -28471,6 +28676,7 @@ export const PRESET_CATALOG: PresetCatalog = {
         "type": "PeriodsEvents",
         "types": [
           "period.created",
+          "period.close_started",
           "period.locked",
           "period.closed",
           "period.reopened"
@@ -28480,7 +28686,8 @@ export const PRESET_CATALOG: PresetCatalog = {
         "period": {
           "read": "periods.read",
           "create": "periods.write",
-          "manage": "periods.manage"
+          "manage": "periods.manage",
+          "postClosing": "periods.post_closing"
         }
       },
       "entityLists": {
@@ -29860,6 +30067,9 @@ export const PRESET_CATALOG: PresetCatalog = {
         },
         {
           "name": "BankStatement"
+        },
+        {
+          "name": "BankStatementFile"
         },
         {
           "name": "BankStatementFormat"
@@ -31447,6 +31657,10 @@ export const PRESET_CATALOG: PresetCatalog = {
               "userId": {
                 "kind": "uuid",
                 "optional": true
+              },
+              "employeeId": {
+                "kind": "uuid",
+                "optional": true
               }
             },
             "jsonSchema": {
@@ -31485,6 +31699,10 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "userId": {
                   "type": "string",
                   "format": "uuid"
+                },
+                "employeeId": {
+                  "type": "string",
+                  "format": "uuid"
                 }
               },
               "required": [
@@ -31503,6 +31721,8 @@ export const PRESET_CATALOG: PresetCatalog = {
           "shift.created",
           "shift.published",
           "shift.cancelled",
+          "shift_template.archived",
+          "shift_template.restored",
           "shift_assignment.created",
           "shift_assignment.released",
           "shift_swap.requested",
@@ -32489,6 +32709,8 @@ export const PRESET_CATALOG: PresetCatalog = {
       "events": {
         "type": "MedicationsEvents",
         "types": [
+          "medication.archived",
+          "medication.restored",
           "medication_order.created",
           "medication_order.updated",
           "medication_order.paused",
@@ -34115,6 +34337,7 @@ export const PRESET_CATALOG: PresetCatalog = {
           "purchase_order.placed",
           "purchase_order.received",
           "purchase_order.cancelled",
+          "purchase_order.closed",
           "purchase_order.line_cancelled",
           "purchase_requisition.created",
           "purchase_requisition.approved",
@@ -34424,6 +34647,7 @@ export const PRESET_CATALOG: PresetCatalog = {
           "invoice.dunning_escalated",
           "invoice.dunning_paused",
           "invoice.collection_started",
+          "invoice.reminder_sent",
           "invoice.allocated",
           "invoice.unallocated",
           "invoice.discount_applied",
@@ -37951,7 +38175,10 @@ export const PRESET_CATALOG: PresetCatalog = {
         "types": [
           "saved_view.created",
           "saved_view.updated",
-          "saved_view.deleted"
+          "saved_view.deleted",
+          "saved_view.published",
+          "saved_view.unpublished",
+          "saved_view.queried"
         ]
       },
       "entityLists": {
@@ -39603,6 +39830,7 @@ export const PRESET_CATALOG: PresetCatalog = {
           "task.reopened",
           "task.archived",
           "task.restored",
+          "task.purged",
           "task.deleted",
           "task.unblocked",
           "task.claimed",

@@ -30,6 +30,7 @@ import {
   writeExtraColumns,
 } from "../shared.ts";
 import { OPERATIONS } from "./permissions-model.ts";
+import { publishContract, publishParts } from "./saved-views-publish.ts";
 import { callerTeamIdsSql } from "./team-ids.ts";
 
 /** The layouts a saved view can open in. */
@@ -58,6 +59,18 @@ const EVENTS: BlockSqlEvents<SavedViewsEvents> = {
   "saved_view.deleted": {
     subject: "saved-views",
     payload: ["organizationId", "id"],
+  },
+  "saved_view.published": {
+    subject: "saved-views",
+    payload: ["organizationId", "id", "toolName", "version"],
+  },
+  "saved_view.unpublished": {
+    subject: "saved-views",
+    payload: ["organizationId", "id", "toolName", "version"],
+  },
+  "saved_view.queried": {
+    subject: "saved-views",
+    payload: ["organizationId", "id", "toolName", "version", "rows", "channel"],
   },
 };
 
@@ -114,6 +127,13 @@ const NAMES: BlockSqlNames = {
         isDefault: "is_default",
         createdAt: "created_at",
         updatedAt: "updated_at",
+        published: "published",
+        toolName: "tool_name",
+        publishedVersion: "published_version",
+        publishedColumns: "published_columns",
+        publishedRowCap: "published_row_cap",
+        publishedDescription: "published_description",
+        publishedAt: "published_at",
       },
     },
     preferences: {
@@ -173,6 +193,11 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
   const read = ctx.permission("read", OPERATIONS["saved-views.read"]);
   const share = ctx.permission("share", OPERATIONS["saved-views.share"]);
 
+  const publishKey = ctx.permission(
+    "publish",
+    OPERATIONS["saved-views.publish"],
+  );
+
   const teams = callerTeamIdsSql(ctx, layout);
 
   const inTeam = (value: string): string =>
@@ -182,31 +207,6 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
 
   const index = (suffix: string): string =>
     sqlIdent(`${ctx.tableName("views").name}_${suffix}_idx`);
-
-  const tables = ctx.manages
-    ? `create table if not exists ${views} (
-  ${id} uuid primary key default gen_random_uuid(),
-  ${tenant} ${ctx.idType} not null,
-  ${list} text not null check (length(${list}) between 1 and 80),
-  ${scope} text not null default 'user' check (${scope} in (${textList(SAVED_VIEW_SCOPES)})),
-  ${owner} uuid references auth.users (id) on delete cascade,
-  ${team} text,
-  ${name} text not null check (length(${name}) between 1 and 120),
-  ${kind} text not null default 'table' check (${kind} in (${textList(SAVED_VIEW_KINDS)})),
-  ${state} jsonb not null default '{}'::jsonb check (jsonb_typeof(${state}) = 'object' and pg_column_size(${state}) <= ${String(MAX_STATE_BYTES)}),
-  ${rank} text collate "C" not null default 'V',
-  ${isDefault} boolean not null default false,
-  ${createdAt} timestamptz not null default now(),
-  ${updatedAt} timestamptz not null default now(),
-  check (${scope} <> 'user' or ${owner} is not null),
-  check (${scope} <> 'team' or ${team} is not null)
-);
-create index if not exists ${index("list")} on ${views} (${tenant}, ${list});
-create index if not exists ${index("owner")} on ${views} (${owner}) where ${owner} is not null;
-create unique index if not exists ${index("default")} on ${views} (${tenant}, ${list}, ${scope}, (${slot})) where ${isDefault};
-${lockTable(views, { read: true })}
-`
-    : "";
 
   const fn = (value: string): string => ctx.fn(value);
 
@@ -230,6 +230,33 @@ ${lockTable(views, { read: true })}
       (${alias}.${scope} = 'user' and coalesce(${alias}.${owner} = auth.uid(), false))
       or (${alias}.${scope} = 'team' and ${inTeam(`${alias}.${team}`)})
       or ${alias}.${scope} = 'tenant')))`;
+
+  const publishing = publishParts(ctx, { views, maySee, publish: publishKey });
+
+  const tables = ctx.manages
+    ? `create table if not exists ${views} (
+  ${id} uuid primary key default gen_random_uuid(),
+  ${tenant} ${ctx.idType} not null,
+  ${list} text not null check (length(${list}) between 1 and 80),
+  ${scope} text not null default 'user' check (${scope} in (${textList(SAVED_VIEW_SCOPES)})),
+  ${owner} uuid references auth.users (id) on delete cascade,
+  ${team} text,
+  ${name} text not null check (length(${name}) between 1 and 120),
+  ${kind} text not null default 'table' check (${kind} in (${textList(SAVED_VIEW_KINDS)})),
+  ${state} jsonb not null default '{}'::jsonb check (jsonb_typeof(${state}) = 'object' and pg_column_size(${state}) <= ${String(MAX_STATE_BYTES)}),
+  ${rank} text collate "C" not null default 'V',
+  ${isDefault} boolean not null default false,
+  ${createdAt} timestamptz not null default now(),
+  ${updatedAt} timestamptz not null default now()${publishing?.create ?? ""},
+  check (${scope} <> 'user' or ${owner} is not null),
+  check (${scope} <> 'team' or ${team} is not null)
+);
+create index if not exists ${index("list")} on ${views} (${tenant}, ${list});
+create index if not exists ${index("owner")} on ${views} (${owner}) where ${owner} is not null;
+create unique index if not exists ${index("default")} on ${views} (${tenant}, ${list}, ${scope}, (${slot})) where ${isDefault};${publishing === undefined ? "" : `\n${publishing.index}`}
+${lockTable(views, { read: true })}
+`
+    : "";
 
   const collection = ctx.installed("collections")
     ? collectionCheck(ctx.of("collections"))
@@ -352,7 +379,7 @@ begin
     end if;
     if not ${mayEdit("v_row")} then
       ${fail("SAVED_VIEW_FORBIDDEN", "not allowed to change this view")}
-    end if;
+    end if;${publishing?.guard ?? ""}
   end if;
   ${ctx.hook("before_view_save", [
     [ctx.idType, "upsert_view.tenant"],
@@ -584,7 +611,7 @@ begin
 end;
 $$;
 ${userGrant(`${fn("duplicate_view")}(uuid, text, text, text)`)}
-${preferences?.functions ?? ""}`;
+${preferences?.functions ?? ""}${publishing?.functions ?? ""}`;
 }
 
 /**
@@ -748,6 +775,7 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
       args: ["uuid", "text", "text", "text"],
       returns: "jsonb",
     },
+    ...publishContract(ctx),
     ...(ctx.hasTable("preferences")
       ? [
           {
@@ -770,7 +798,7 @@ export const SAVED_VIEWS: BlockSqlDefinition = {
   integrates: ["outbox", "teams", "collections"],
   target: "schema",
   modes: ["managed", "custom"],
-  version: 2,
+  version: 3,
   names: NAMES,
   contract,
   build,

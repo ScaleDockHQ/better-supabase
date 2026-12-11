@@ -31,6 +31,7 @@ import {
 } from "./search-keys.ts";
 import { searchPageFunction } from "./search-page.ts";
 import { userStateFunctions } from "./search-state.ts";
+import { fixedUserState } from "./share-links-state.ts";
 
 const NAMES: BlockSqlNames = {
   hooks: ["before_search_document_index", "after_search_document_index"],
@@ -768,6 +769,7 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
       ? {
           table: shareLinks.table("state"),
           col: (column: string) => shareLinks.col("state", column),
+          fixed: fixedUserState(shareLinks),
         }
       : undefined;
 

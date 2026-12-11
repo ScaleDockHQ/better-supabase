@@ -1,5 +1,6 @@
 import type { BlockSqlContext } from "../context.ts";
 
+import { sqlIdent, sqlString } from "../../core/template.ts";
 import { fail } from "../shared.ts";
 import { columns } from "./inventory-stock.ts";
 
@@ -112,4 +113,114 @@ export function linesVariantCheck(
   ) then
     ${fail("INVENTORY_VARIANT_NOT_FOUND", "a line names a variant outside this organization", "P0002")}
   end if;`;
+}
+
+/**
+ * `options.closedStatus`: a placed purchase order can be closed short with
+ * `close_purchase_order`, and the block's own status column takes `closed`.
+ */
+export const closedStatus = (ctx: BlockSqlContext): boolean =>
+  ctx.flag("closedStatus", false);
+
+/**
+ * `options.overReceipt`: `undefined` when a line may not receive more than it
+ * still owes (the default), `Infinity` for `true`, or the tolerance in percent
+ * of the line's open quantity for a number.
+ */
+export function overReceipt(ctx: BlockSqlContext): number | undefined {
+  const raw = ctx.option("overReceipt");
+
+  if (raw === undefined || raw === false) {
+    return undefined;
+  }
+
+  if (raw === true) {
+    return Number.POSITIVE_INFINITY;
+  }
+
+  if (typeof raw !== "number" || !Number.isFinite(raw) || raw < 0) {
+    throw new TypeError(
+      "blocks.inventory.options.overReceipt must be a boolean or a tolerance in percent of at least 0",
+    );
+  }
+
+  return raw;
+}
+
+/**
+ * The check a received quantity keeps on the block's own lines table: between 0
+ * and what the line ordered less what it canceled, or at least 0 with
+ * `options.overReceipt`.
+ */
+export function receivedCheck(ctx: BlockSqlContext): string {
+  const pl = columns(ctx, "purchaseOrderLines");
+
+  return overReceipt(ctx) === undefined
+    ? `${pl("received")} between 0 and ${pl("quantity")}${ctx.has("purchaseOrderLines", "quantityCanceled") ? ` - ${pl("quantityCanceled")}` : ""}`
+    : `${pl("received")} >= 0`;
+}
+
+/** The statuses the block's own purchase orders table accepts. */
+export function purchaseOrderStatuses(ctx: BlockSqlContext): string {
+  return `'draft', 'ordered', 'partially_received', 'received', ${closedStatus(ctx) ? "'closed', " : ""}'cancelled'`;
+}
+
+/**
+ * The data step that widens the status and received checks of the block's own
+ * purchase order tables when `options.closedStatus` or `options.overReceipt` is
+ * turned on over an install made without it. Each check keeps the name Postgres
+ * gives a column check, so a repaired table and a new one match.
+ */
+export function purchaseOrderCheckRepairs(ctx: BlockSqlContext): string {
+  if (
+    ctx.mode === "custom" ||
+    !ctx.hasTable("purchaseOrders") ||
+    !ctx.hasTable("purchaseOrderLines")
+  ) {
+    return "";
+  }
+
+  const repairs: {
+    readonly table: string;
+    readonly column: string;
+    readonly stale: string;
+    readonly expression: string;
+  }[] = [];
+
+  if (closedStatus(ctx) && ctx.owns("purchaseOrders")) {
+    const po = columns(ctx, "purchaseOrders");
+
+    repairs.push({
+      table: "purchaseOrders",
+      column: ctx.colName("purchaseOrders", "status"),
+      stale: "not like '%''closed''%'",
+      expression: `${po("status")} in (${purchaseOrderStatuses(ctx)})`,
+    });
+  }
+
+  if (overReceipt(ctx) !== undefined && ctx.owns("purchaseOrderLines")) {
+    repairs.push({
+      table: "purchaseOrderLines",
+      column: ctx.colName("purchaseOrderLines", "received"),
+      stale: "like '%<=%'",
+      expression: receivedCheck(ctx),
+    });
+  }
+
+  return repairs
+    .map((repair) => {
+      const table = ctx.table(repair.table);
+      const name = `${ctx.tableName(repair.table).name}_${repair.column}_check`;
+
+      return `do $$
+begin
+  if exists (select 1 from pg_constraint where conrelid = ${sqlString(table)}::regclass
+      and conname = ${sqlString(name)} and pg_get_constraintdef(oid) ${repair.stale}) then
+    alter table ${table} drop constraint ${sqlIdent(name)};
+    alter table ${table} add constraint ${sqlIdent(name)} check (${repair.expression});
+  end if;
+end;
+$$;`;
+    })
+    .join("\n");
 }

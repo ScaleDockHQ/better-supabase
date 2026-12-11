@@ -30,7 +30,7 @@ export const medicationsBlock: BlockOf<
   entities: {
     medication: {
       mutability: "editable",
-      emits: { update: false },
+      emits: { update: false, archive: true, restore: true },
       offline: { scope: "readers", systemRows: "definitions" },
     },
     medication_order: {

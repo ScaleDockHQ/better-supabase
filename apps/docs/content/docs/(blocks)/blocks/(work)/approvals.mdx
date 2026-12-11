@@ -516,6 +516,62 @@ select cron.schedule('expire-approvals', '*/15 * * * *', 'select better_supabase
 select cron.schedule('remind-approvals', '0 9 * * *', 'select better_supabase.remind_approvals()');
 ```
 
+## Test the policies
+
+`policyTest` dry-runs the policies of one subject type and action for the
+organization and writes nothing. Each probe is a payload that stands for a band,
+such as an amount; list them from the lowest band to the highest. For each probe
+the test takes the effective policy (the config floor plus the tenant policies
+whose conditions match the payload) and checks every step. It needs
+`approvals.manage`.
+
+```ts
+const findings = await db.approvals
+  .policyTest({
+    subjectType: "bill",
+    action: "approve",
+    probes: [
+      { label: "up to 1,000", payload: { amount: 500 } },
+      { label: "over 10,000", payload: { amount: 20_000 } },
+    ],
+  })
+  .orThrow();
+```
+
+An empty list means nothing is wrong. Each finding has a `kind`, a `detail`
+sentence, and the `probe`, `step` and `slot` (`approvers` or `escalateTo`) it
+belongs to:
+
+| Kind                        | What it means                                                                         |
+| --------------------------- | ------------------------------------------------------------------------------------- |
+| `no_eligible_approver`      | A step, or its escalation, that nobody can decide, such as a role with no members     |
+| `approver_not_member`       | A listed user who is not a member of the organization                                 |
+| `approver_lacks_permission` | An approver without `approvals.read`, who cannot open the request                     |
+| `limit_inversion`           | A higher band that needs fewer steps than a lower one                                 |
+| `delegation_cycle`          | Pending delegations on the current step that lead back to the one who delegated first |
+| `expired_delegation`        | A request past its expiry that still waits on a delegate                              |
+
+A `manager` or `decider` step counts as satisfiable, because only the filed
+request says who that is. The delegation findings read the pending requests of
+the subject type, so they carry a `requestId` and need no probe.
+
+## Overdue digest
+
+`approval_overdue_digest(after, max_requests)` lists, per approver, the pending
+requests older than `after` (default one day). A request appears once for each
+approver who can decide its current step, delegates included, and an approver
+who already decided the step is left out. It is a service role function.
+`send_approval_digest(after, max_requests)` notifies each of those approvers once
+a day with how many approvals wait on them, when the `notifications` module is
+installed, and runs as a daily housekeeping job.
+
+```sql
+select better_supabase.approval_overdue_digest(interval '2 days');
+select cron.schedule('approval-digest', '0 7 * * *', 'select better_supabase.send_approval_digest()');
+```
+
+The digest does not copy the approver's own approver or the requesters.
+
 ## Notifications, events and hooks
 
 With the [notifications](/docs/blocks/notifications) module, the current step's approvers get `approval.requested` (and `approval.reminder`), a delegate gets `approval.delegated`, and the requester gets `approval.approved`, `approval.rejected` or `approval.expired`. Approvers named by permission are reached through the notification's permission audience.

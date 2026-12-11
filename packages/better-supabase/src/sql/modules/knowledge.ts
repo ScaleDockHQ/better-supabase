@@ -2,7 +2,6 @@ import type { BlockSqlContext, BlockSqlNames } from "../context.ts";
 import type { BlockSqlDefinition, BlockSqlLayout } from "../module-types.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
-import { httpPostCall, PG_NET_DEFAULT_TIMEOUT_MS } from "../http-post-call.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import {
   raise,
@@ -20,9 +19,11 @@ import {
   COLLECTIONS,
   collectionPriority,
   collectionReadable,
+  priorityDirection,
   collectionSearched,
   knowledgeCollectionsSql,
 } from "./knowledge-collections.ts";
+import { autoEmbedSql } from "./knowledge-embed.ts";
 import { knowledgeDocumentPage } from "./knowledge-pages.ts";
 import { asText } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
@@ -46,9 +47,11 @@ const DOCUMENTS = {
   subjectId: "subject_id",
   createdAt: "created_at",
   updatedAt: "updated_at",
+  driveNode: "drive_node_id",
 } as const;
 
 const CHUNKS = {
+  id: "id",
   document: "document_id",
   index: "idx",
   content: "content",
@@ -74,6 +77,9 @@ const NAMES: BlockSqlNames = {
     "embedQueue",
     "ingestQueue",
     "autoEmbed",
+    "priorityDirection",
+    "chunkIds",
+    "driveNodes",
   ],
   tables: {
     documents: {
@@ -89,6 +95,7 @@ const NAMES: BlockSqlNames = {
         "subjectType",
         "subjectId",
         "createdAt",
+        "driveNode",
       ],
       typed: ["scope", "status"],
       app: {},
@@ -110,7 +117,7 @@ const NAMES: BlockSqlNames = {
     chunks: {
       name: "knowledge_chunks",
       columns: CHUNKS,
-      optional: ["tokens", "hash", "metadata", "tsv"],
+      optional: ["id", "tokens", "hash", "metadata", "tsv"],
       app: {},
     },
   },
@@ -201,14 +208,60 @@ function presentColumns<T extends Readonly<Record<string, string>>>(
   ) as Columns<T>;
 }
 
+/**
+ * `options.chunkIds: "uuid"`: each chunk has a uuid in the `id` column, which
+ * search returns as `chunk_id`. The block adds the column to its own chunks
+ * table; an adopted one maps `columns.chunks.id`. Default `"key"`: the chunk id
+ * is the document id and idx joined by `#`.
+ */
+function chunkIds(ctx: BlockSqlContext): boolean {
+  const raw = ctx.option("chunkIds") ?? "key";
+
+  if (raw !== "key" && raw !== "uuid") {
+    throw new TypeError(
+      'blocks.knowledge.options.chunkIds must be "key" or "uuid"',
+    );
+  }
+
+  if (raw === "uuid" && !ctx.has("chunks", "id")) {
+    throw new TypeError(
+      'blocks.knowledge.options.chunkIds: "uuid" needs the id column of the chunks table',
+    );
+  }
+
+  return raw === "uuid";
+}
+
+/**
+ * `options.driveNodes`: a document can name the drive node it was made from, in
+ * the `driveNode` column. Off by default.
+ */
+function driveNodes(ctx: BlockSqlContext): boolean {
+  if (!ctx.flag("driveNodes", false)) {
+    return false;
+  }
+
+  if (!ctx.has("documents", "driveNode")) {
+    throw new TypeError(
+      "blocks.knowledge.options.driveNodes needs the driveNode column of the documents table",
+    );
+  }
+
+  return true;
+}
+
 function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
   const id = ctx.idType;
   const fn = (name: string): string => ctx.fn(name);
   const d = presentColumns(ctx, "documents", DOCUMENTS);
   const c = presentColumns(ctx, "chunks", CHUNKS);
 
+  const drive = driveNodes(ctx);
+
+  // The drive node column counts only with options.driveNodes, so a config
+  // without it renders as before.
   const doc = (column: keyof typeof DOCUMENTS): boolean =>
-    ctx.has("documents", column);
+    (column !== "driveNode" || drive) && ctx.has("documents", column);
 
   const chunk = (column: keyof typeof CHUNKS): boolean =>
     ctx.has("chunks", column);
@@ -292,6 +345,22 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
   end if;`
     : "";
 
+  const driveModule =
+    drive && ctx.installed("drive") ? ctx.of("drive") : undefined;
+
+  // The node must be one of the tenant's; the caller's drive access is the
+  // app's to check, as it is for a source.
+  const driveCheck = driveModule
+    ? `
+  if create_knowledge_document.drive_node_id is not null and not exists (
+    select 1 from ${driveModule.table("nodes")} x
+    where x.${driveModule.col("nodes", "id")} = create_knowledge_document.drive_node_id
+      and x.${driveModule.col("nodes", "tenant")} = create_knowledge_document.tenant
+  ) then
+    ${raise("drive node % not found", "P0002", "KNOWLEDGE_DRIVE_NODE_NOT_FOUND", "create_knowledge_document.drive_node_id")}
+  end if;`
+    : "";
+
   const enqueue = (document: string): string =>
     ctx.installed("queue")
       ? `
@@ -305,10 +374,12 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
       createdAt: `${row}.${d.updatedAt}`,
     };
 
-    const pairs = Object.entries(DOCUMENTS).map(
-      ([key, name]) =>
-        `'${name}', ${ctx.has("documents", key) ? `${row}.${ctx.col("documents", key)}` : (missing[key] ?? "null")}`,
-    );
+    const pairs = Object.entries(DOCUMENTS)
+      .filter(([key]) => key !== "driveNode" || drive)
+      .map(
+        ([key, name]) =>
+          `'${name}', ${ctx.has("documents", key) ? `${row}.${ctx.col("documents", key)}` : (missing[key] ?? "null")}`,
+      );
 
     return `jsonb_build_object(${pairs.join(", ")})`;
   };
@@ -327,6 +398,9 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
       ? [[d.collection, "create_knowledge_document.collection_id"]]
       : []),
     ...(doc("source") ? [[d.source, "create_knowledge_document.source"]] : []),
+    ...(drive
+      ? [[d.driveNode, "create_knowledge_document.drive_node_id"]]
+      : []),
     ...(doc("metadata")
       ? [[d.metadata, "coalesce(create_knowledge_document.metadata, '{}')"]]
       : []),
@@ -482,7 +556,12 @@ create table if not exists ${documents} (
 alter table ${documents} add column if not exists ${d.collection} uuid references ${ctx.table("collections")} (${ctx.col("collections", "id")}) on delete set null;`
       : ""
   }${subjectDdl}
-create index if not exists ${ctx.naming.rename("knowledge_documents_tenant_idx")} on ${documents} (${d.tenant}, ${d.scope}, ${d.scopeId});
+create index if not exists ${ctx.naming.rename("knowledge_documents_tenant_idx")} on ${documents} (${d.tenant}, ${d.scope}, ${d.scopeId});${
+    drive
+      ? `${ctx.owns("documents") ? `\nalter table ${documents} add column if not exists ${d.driveNode} uuid;` : ""}
+create index if not exists ${ctx.naming.rename("knowledge_documents_drive_node_idx")} on ${documents} (${d.driveNode}) where ${d.driveNode} is not null;`
+      : ""
+  }
 create index if not exists ${ctx.naming.rename("knowledge_documents_owner_idx")} on ${documents} (${d.owner}) where ${d.owner} is not null;
 ${collected ? `create index if not exists ${ctx.naming.rename("knowledge_documents_collection_idx")} on ${documents} (${d.collection}) where ${d.collection} is not null;\n` : ""}${doc("file") ? `create index if not exists ${ctx.naming.rename("knowledge_documents_file_idx")} on ${documents} (${d.file}) where ${d.file} is not null;\n` : ""}create index if not exists ${ctx.naming.rename("knowledge_documents_pending_idx")} on ${documents} (${d.updatedAt}) where ${d.status} = 'pending';
 alter table ${documents} enable row level security;
@@ -499,7 +578,13 @@ create table if not exists ${chunks} (
   ${c.embedding} ${embedding.column},${line(chunk("hash"), `${c.hash} text`)}${line(chunk("metadata"), `${c.metadata} jsonb not null default '{}'`)}${line(chunk("tsv"), `${c.tsv} tsvector generated always as (to_tsvector(${config}::regconfig, ${c.content})) stored`)}
   primary key (${c.document}, ${c.index})
 );${unique("chunks", "index", `${c.document}, ${c.index}`)}
-create index if not exists knowledge_chunks_embedding_idx on ${chunks} using hnsw (${c.embedding} ${embedding.opclass});
+${
+  chunkIds(ctx) && ctx.owns("chunks")
+    ? `alter table ${chunks} add column if not exists ${c.id} uuid not null default gen_random_uuid();
+create unique index if not exists knowledge_chunks_id_key on ${chunks} (${c.id});
+`
+    : ""
+}create index if not exists knowledge_chunks_embedding_idx on ${chunks} using hnsw (${c.embedding} ${embedding.opclass});
 ${chunk("tsv") ? `create index if not exists knowledge_chunks_tsv_idx on ${chunks} using gin (${c.tsv});\n` : ""}create index if not exists knowledge_chunks_pending_idx on ${chunks} (${c.document}, ${c.index}) where ${c.embedding} is null;
 alter table ${chunks} enable row level security;
 ${revokeTable(chunks)}
@@ -514,7 +599,7 @@ ${renderPolicy(makePolicy({ table: chunks, name: "knowledge_chunks_read", comman
 -- Subject knowledge names a record (subject_type, subject_id) of the tenant
 -- that the caller can read, and is read only by those who can read it.
 drop function if exists ${fn("create_knowledge_document")}(${id}, text, text, uuid, uuid, text, jsonb, uuid);
-drop function if exists ${fn("create_knowledge_document")}(${id}, text, text, uuid, uuid, text, jsonb, uuid, uuid);
+drop function if exists ${fn("create_knowledge_document")}(${id}, text, text, uuid, uuid, text, jsonb, uuid, uuid);${drive ? `\ndrop function if exists ${fn("create_knowledge_document")}(${id}, text, text, uuid, uuid, text, jsonb, uuid, uuid, text, text);` : ""}
 create or replace function ${fn("create_knowledge_document")}(
   tenant ${id},
   title text,
@@ -526,7 +611,7 @@ create or replace function ${fn("create_knowledge_document")}(
   owner uuid default null,
   collection_id uuid default null,
   subject_type text default null,
-  subject_id text default null
+  subject_id text default null${drive ? ",\n  drive_node_id uuid default null" : ""}
 )
 returns jsonb
 language plpgsql
@@ -587,14 +672,14 @@ begin
   }
   if create_knowledge_document.scope = 'chat' and not (${SERVICE_CALLER} or ${chatReadable("v_scope_id")}) then
     ${raise("chat % not found", "P0002", "AI_CHAT_NOT_FOUND", "v_scope_id")}
-  end if;${fileCheck}
+  end if;${fileCheck}${driveCheck}
   insert into ${documents} (${documentInsert.map(([column]) => column).join(", ")})
   values (${documentInsert.map(([, value]) => value).join(", ")})
   returning * into v_row;
   return ${documentJson("v_row")};
 end;
 $$;
-${userGrant(`${fn("create_knowledge_document")}(${id}, text, text, uuid, uuid, text, jsonb, uuid, uuid, text, text)`)}
+${userGrant(`${fn("create_knowledge_document")}(${id}, text, text, uuid, uuid, text, jsonb, uuid, uuid, text, text${drive ? ", uuid" : ""})`)}
 
 -- Replaces a document's chunks. A chunk whose text is unchanged keeps its
 -- embedding unless the model changed; the rest wait for the embed job.
@@ -721,10 +806,10 @@ ${userGrant(`${fn("delete_knowledge_document")}(uuid)`)}
 -- list of {"scope", "id"} objects ({"scope": "subject", "type", "id"} for a
 -- record), or {"items": list}; null searches every scope. collections limits it to those collections. System documents count
 -- in every tenant, disabled collections in none, and a collection with a
--- higher priority ranks its chunks first, or ranks them by score alone when
+-- ${priorityDirection(ctx) === "asc" ? "lower" : "higher"} priority ranks its chunks first, or ranks them by score alone when
 -- priority_order is false. Returns a JSON array of {document_id, idx,
 -- chunk_id, organization_id, content, metadata, title, score}; chunk_id is
--- the document id and idx joined by '#', and organization_id is null for a
+-- ${chunkIds(ctx) ? "the chunk's uuid" : "the document id and idx joined by '#'"}, and organization_id is null for a
 -- system document. The custom plan setting lets the planner fold the null
 -- collections parameter, so the collection filter can use its index. A
 -- query embedding needs the model that made it: only chunks of documents
@@ -811,15 +896,15 @@ begin
       coalesce(1.0 / (60 + v.rank), 0) + coalesce(1.0 / (60 + x.rank), 0) as score
     from vector_ranked v full join text_ranked x on x.document_id = v.document_id and x.idx = v.idx
   )
-  select coalesce(jsonb_agg(jsonb_build_object('document_id', r.document_id, 'idx', r.idx, 'chunk_id', r.document_id::text || '#' || r.idx::text, 'organization_id', r.doc_tenant, 'content', r.content, 'metadata', r.metadata, 'title', r.title, 'score', r.score) order by r.rank_priority desc, r.score desc, r.document_id, r.idx), '[]')
+  select coalesce(jsonb_agg(jsonb_build_object('document_id', r.document_id, 'idx', r.idx, 'chunk_id', ${chunkIds(ctx) ? "r.chunk_id::text" : "r.document_id::text || '#' || r.idx::text"}, 'organization_id', r.doc_tenant, 'content', r.content, 'metadata', r.metadata, 'title', r.title, 'score', r.score) order by r.rank_priority ${priorityDirection(ctx)}, r.score desc, r.document_id, r.idx), '[]')
   into v_rows
   from (
-    select f.document_id, f.idx, t.${c.content} as content, ${chunk("metadata") ? `t.${c.metadata}` : "'{}'::jsonb"} as metadata, docs.title, docs.doc_tenant,
+    select f.document_id, f.idx,${chunkIds(ctx) ? ` t.${c.id} as chunk_id,` : ""} t.${c.content} as content, ${chunk("metadata") ? `t.${c.metadata}` : "'{}'::jsonb"} as metadata, docs.title, docs.doc_tenant,
       case when knowledge_search.priority_order then docs.priority else 0 end as rank_priority, f.score
     from fused f
     join ${chunks} t on t.${c.document} = f.document_id and t.${c.index} = f.idx
     join docs on docs.id = f.document_id
-    order by rank_priority desc, f.score desc, f.document_id, f.idx
+    order by rank_priority ${priorityDirection(ctx)}, f.score desc, f.document_id, f.idx
     limit least(greatest(knowledge_search.k, 1), 100)
   ) r;
   perform set_config('hnsw.iterative_scan', coalesce(previous_scan, 'off'), true);
@@ -984,81 +1069,6 @@ $$;
 ${serviceGrant(`${fn("reembed_knowledge")}(${id}, text)`)}${autoEmbedSql(ctx)}`;
 }
 
-/**
- * `blocks.knowledge.options.autoEmbed` (ADR 0229): a pg_cron job that sends the
- * pending chunks of waiting documents to an embedding worker through pg_net.
- * Each chunk is one job with the id `<document id>:<chunk index>` and no queue
- * message (`msgId` 0). The worker stores them with `set_knowledge_embeddings`,
- * which is idempotent (it checks each chunk's hash), so a batch sent twice does
- * no harm. The worker URL and token come from the Vault secrets
- * `embedding_worker_url` and `embedding_worker_token`.
- */
-function autoEmbedSql(ctx: BlockSqlContext): string {
-  if (!ctx.flag("autoEmbed", false)) {
-    return "";
-  }
-
-  const fn = (name: string): string => ctx.fn(name);
-
-  return `
--- Sends the pending documents to the embedding worker (options.autoEmbed).
-create extension if not exists pg_net;
-
-create or replace function ${fn("process_knowledge_embeddings")}(batch integer default 5) returns void
-language plpgsql security definer set search_path = '' as $$
-declare
-  v_url text;
-  v_token text;
-  v_jobs jsonb;
-begin
-  select decrypted_secret into v_url from vault.decrypted_secrets where name = 'embedding_worker_url';
-  select decrypted_secret into v_token from vault.decrypted_secrets where name = 'embedding_worker_token';
-
-  -- While pg_net holds more than 10 seconds of requests it sends nothing; the
-  -- chunks stay pending for the next run.
-  if v_url is null or v_token is null or better_supabase.http_capacity(10) < 1 then
-    return;
-  end if;
-
-  select coalesce(jsonb_agg(jsonb_build_object(
-    'msgId', 0,
-    'readCount', 0,
-    'id', (d.value #>> '{}') || ':' || (c.value ->> 'idx'),
-    'content', c.value ->> 'content',
-    'hash', c.value ->> 'hash'
-  )), '[]'::jsonb) into v_jobs
-  from jsonb_array_elements(${fn("pending_knowledge_documents")}(process_knowledge_embeddings.batch)) d
-  cross join lateral jsonb_array_elements(${fn("pending_knowledge_chunks")}((d.value #>> '{}')::uuid)) c;
-
-  if jsonb_array_length(v_jobs) = 0 then
-    return;
-  end if;
-
-  perform ${httpPostCall({
-    url: "v_url",
-    body: "jsonb_build_object('queue', 'knowledge', 'table', 'knowledge', 'jobs', v_jobs)",
-    headers:
-      "jsonb_build_object('content-type', 'application/json', 'authorization', 'Bearer ' || v_token)",
-    timeoutMs: PG_NET_DEFAULT_TIMEOUT_MS,
-    source: "knowledge.process_knowledge_embeddings",
-    maxWaitSeconds: 10,
-    skipOnReject: true,
-  })};
-end;
-$$;
-
-revoke all on function ${fn("process_knowledge_embeddings")}(integer) from public, anon, authenticated;
-
-do $bsb$
-begin
-  if pg_catalog.to_regprocedure('cron.schedule(text, text, text)') is not null then
-    perform cron.schedule('knowledge_embeddings', '10 seconds', ${sqlString(`select ${fn("process_knowledge_embeddings")}()`)});
-  end if;
-end;
-$bsb$;
-`;
-}
-
 export const KNOWLEDGE: BlockSqlDefinition = {
   name: "knowledge",
   scopes: ["tenant"],
@@ -1066,7 +1076,7 @@ export const KNOWLEDGE: BlockSqlDefinition = {
   description:
     "Documents and chunks for retrieval with an embedding and a tsvector each, scoped to an organization, agent, project, chat, user or record (subject) and grouped into collections with a visibility, a priority and grants, plus system documents shared with every tenant; hybrid search with reciprocal rank fusion, chunks that keep their embedding when unchanged, and an embed job per document when jobs is installed. With ai-files and jobs, queue_knowledge_file ingests a file through a job.",
   requires: ["memberships", "permissions", "vector-search"],
-  integrates: ["ai-chat", "ai-files", "queue", "subjects", "teams"],
+  integrates: ["ai-chat", "ai-files", "drive", "queue", "subjects", "teams"],
   target: "schema",
   version: 8,
   names: NAMES,

@@ -158,7 +158,7 @@ $$;
 revoke execute on function ${fn("import_clear_issues")}(uuid, text, text) from public, anon, authenticated;
 
 -- Pages the issues of one run by keyset on (created_at, id): pass the previous page's next_cursor as
--- after; there is no offset (ADR 1340). The total counts at most 10,000 rows and is null on a
+-- after; there is no offset (ADR 1357). The total counts at most 10,000 rows and is null on a
 -- keyset page, so a caller keeps the one it read on the first page.
 drop function if exists ${fn("list_import_issues")}(uuid, text, integer, integer, text);
 create or replace function ${fn("list_import_issues")}(run uuid, entity text default null, row_limit integer default 50, after text default null)
@@ -277,7 +277,7 @@ $$;
 ${userGrant(`${fn("list_import_conflicts")}(uuid, text, text, integer)`)}
 
 -- Counts and the changed fields of a dry run, paged by position in the diff: pass the previous
--- page's next_cursor as after; there is no offset (ADR 1340).
+-- page's next_cursor as after; there is no offset (ADR 1357).
 drop function if exists ${fn("list_import_diff")}(uuid, text, integer, integer, text);
 create or replace function ${fn("list_import_diff")}(run uuid, entity text default null, row_limit integer default 50, after text default null)
 returns jsonb

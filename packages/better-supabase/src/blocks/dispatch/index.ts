@@ -20,6 +20,30 @@ export {
 } from "./dispatch.ts";
 
 export {
+  BOOKING_STATUSES,
+  JOURNAL_KINDS,
+  OPEN_BOOKING_STATUSES,
+  WORK_ORDER_PROGRESS,
+  workOrderProgress,
+  type BookingFacts,
+  type BookingStatus,
+  type BookingTransition,
+  type JournalKind,
+  type WorkOrderProgress,
+} from "./booking-statuses.ts";
+
+export {
+  type BookingJournalEntry,
+  type BookingJournalInput,
+  type DispatchBookings,
+  type PostingLine,
+  type WorkOrderBooking,
+  type WorkOrderBookingInput,
+  type WorkOrderPosting,
+  type WorkOrderProgressSummary,
+} from "./bookings.ts";
+
+export {
   WORK_ORDER_PRIORITIES,
   WORK_ORDER_STATUSES,
   type WorkOrderPriority,
@@ -61,8 +85,11 @@ export {
 export { dispatchEvents } from "./events.ts";
 
 export type {
+  DispatchBookingCreatedEventData,
+  DispatchBookingStatusChangedEventData,
   DispatchEvents,
   DispatchRoutePlannedEventData,
+  WorkOrderPostedEventData,
   WorkOrderCreatedEventData,
   WorkOrderPartUsedEventData,
   WorkOrderScheduledEventData,
@@ -76,6 +103,12 @@ export {
   type DispatchReplanner,
   type DispatchReplannerOptions,
 } from "./replanner.ts";
+
+export {
+  slaMinutesLeft,
+  slaWeightedOptimizer,
+  type SlaOrderingOptions,
+} from "./sla-ordering.ts";
 
 export {
   openRouteServiceBody,

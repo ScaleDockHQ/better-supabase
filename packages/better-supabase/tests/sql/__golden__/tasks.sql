@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@10 managed
--- @bsb-hash sha256:3d91428de4939e243b0ebca9f9946bb4e1b2c270c0f6d0ddfb10c50d981eb5b7
+-- @bsb-hash sha256:e285eeec70e5057e6547dafc450ccbf145a8942caaa21bb666bbaa5ac8bda469
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -851,7 +851,37 @@ $$;
 revoke execute on function "better_supabase"."archive_tasks"(uuid[], boolean) from public, anon;
 grant execute on function "better_supabase"."archive_tasks"(uuid[], boolean) to authenticated, service_role;
 
--- Deletes an item and its children. Needs tasks.manage, or its author.
+-- Purges an item and its children: the hard delete of a record that has an
+-- archive. Needs tasks.purge (tasks.manage unless the app names a purge key),
+-- or its author. Records task.purged.
+create or replace function "better_supabase"."purge_task"(task uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."tasks";
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  delete from "better_supabase"."tasks" x
+  where x."id" = purge_task.task
+    and ((auth.role() = 'service_role') or x."created_by" = auth.uid() or coalesce(better_supabase.can('tenant', x."tenant_id", 'tasks.manage'), false))
+  returning * into v_row;
+  if v_row."id" is null then
+    return false;
+  end if;
+  null;
+  return true;
+end;
+$$;
+revoke execute on function "better_supabase"."purge_task"(uuid) from public, anon;
+grant execute on function "better_supabase"."purge_task"(uuid) to authenticated, service_role;
+
+-- Deprecated alias of purge_task, kept for one minor release. It records
+-- task.purged and the old task.deleted.
 create or replace function "better_supabase"."delete_task"(task uuid)
 returns boolean
 language plpgsql
@@ -872,14 +902,48 @@ begin
     return false;
   end if;
   null;
+  null;
   return true;
 end;
 $$;
 revoke execute on function "better_supabase"."delete_task"(uuid) from public, anon;
 grant execute on function "better_supabase"."delete_task"(uuid) to authenticated, service_role;
 
--- The set form of delete_task: one delete, one access check per statement.
+-- The set form of purge_task: one delete, one access check per statement.
 -- Returns { ids, skipped } like archive_tasks.
+create or replace function "better_supabase"."purge_tasks"(ids uuid[])
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."tasks";
+  v_ids uuid[] := '{}';
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  for v_row in
+    with removed as (
+      delete from "better_supabase"."tasks" x
+      where x."id" = any (coalesce(purge_tasks.ids, '{}'))
+        and ((auth.role() = 'service_role') or x."created_by" = auth.uid() or coalesce(better_supabase.can('tenant', x."tenant_id", 'tasks.manage'), false))
+      returning x.*
+    )
+    select * from removed
+  loop
+    v_ids := array_append(v_ids, v_row."id");
+    null;
+  end loop;
+  return jsonb_build_object(
+    'ids', to_jsonb(v_ids),
+    'skipped', to_jsonb(array(select distinct i from unnest(coalesce(purge_tasks.ids, '{}')) i where i is not null and not (i = any (v_ids)))));
+end;
+$$;
+revoke execute on function "better_supabase"."purge_tasks"(uuid[]) from public, anon;
+grant execute on function "better_supabase"."purge_tasks"(uuid[]) to authenticated, service_role;
+-- Deprecated alias of purge_tasks, kept for one minor release.
 create or replace function "better_supabase"."delete_tasks"(ids uuid[])
 returns jsonb
 language plpgsql
@@ -903,6 +967,7 @@ begin
     select * from removed
   loop
     v_ids := array_append(v_ids, v_row."id");
+    null;
     null;
   end loop;
   return jsonb_build_object(
@@ -3444,7 +3509,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@10 managed
--- @bsb-hash sha256:4d9302b5ac151deba5479a72fda23f4b9ab265401664d0778ad158f06295eb62
+-- @bsb-hash sha256:6f6f6f2516bf6833d63000e200af4b7ab99304f63ceae06e29a66ecdb02a6f49
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4352,7 +4417,37 @@ $$;
 revoke execute on function "better_supabase"."archive_tasks"(uuid[], boolean) from public, anon;
 grant execute on function "better_supabase"."archive_tasks"(uuid[], boolean) to authenticated, service_role;
 
--- Deletes an item and its children. Needs tasks.manage, or its author.
+-- Purges an item and its children: the hard delete of a record that has an
+-- archive. Needs tasks.purge (tasks.manage unless the app names a purge key),
+-- or its author. Records task.purged.
+create or replace function "better_supabase"."purge_task"(task uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."tasks";
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  delete from "better_supabase"."tasks" x
+  where x."id" = purge_task.task
+    and ((auth.role() = 'service_role') or x."created_by" = auth.uid() or coalesce(better_supabase.can('tenant', x."tenant_id", 'tasks.manage'), false))
+  returning * into v_row;
+  if v_row."id" is null then
+    return false;
+  end if;
+  perform "better_supabase".emit_event('task.purged', jsonb_build_object('organizationId', v_row."tenant_id", 'taskId', v_row."id", 'subjectType', 'task', 'subjectId', v_row."id"::text, 'title', v_row."title", 'actorId', auth.uid(), 'actorKind', "better_supabase"."task_actor"(null) ->> 'kind', 'actorName', "better_supabase"."task_actor"(null) ->> 'name'), 'tasks/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/tasks');
+  return true;
+end;
+$$;
+revoke execute on function "better_supabase"."purge_task"(uuid) from public, anon;
+grant execute on function "better_supabase"."purge_task"(uuid) to authenticated, service_role;
+
+-- Deprecated alias of purge_task, kept for one minor release. It records
+-- task.purged and the old task.deleted.
 create or replace function "better_supabase"."delete_task"(task uuid)
 returns boolean
 language plpgsql
@@ -4372,6 +4467,7 @@ begin
   if v_row."id" is null then
     return false;
   end if;
+  perform "better_supabase".emit_event('task.purged', jsonb_build_object('organizationId', v_row."tenant_id", 'taskId', v_row."id", 'subjectType', 'task', 'subjectId', v_row."id"::text, 'title', v_row."title", 'actorId', auth.uid(), 'actorKind', "better_supabase"."task_actor"(null) ->> 'kind', 'actorName', "better_supabase"."task_actor"(null) ->> 'name'), 'tasks/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/tasks');
   perform "better_supabase".emit_event('task.deleted', jsonb_build_object('organizationId', v_row."tenant_id", 'taskId', v_row."id", 'subjectType', 'task', 'subjectId', v_row."id"::text, 'title', v_row."title", 'actorId', auth.uid(), 'actorKind', "better_supabase"."task_actor"(null) ->> 'kind', 'actorName', "better_supabase"."task_actor"(null) ->> 'name'), 'tasks/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/tasks');
   return true;
 end;
@@ -4379,8 +4475,41 @@ $$;
 revoke execute on function "better_supabase"."delete_task"(uuid) from public, anon;
 grant execute on function "better_supabase"."delete_task"(uuid) to authenticated, service_role;
 
--- The set form of delete_task: one delete, one access check per statement.
+-- The set form of purge_task: one delete, one access check per statement.
 -- Returns { ids, skipped } like archive_tasks.
+create or replace function "better_supabase"."purge_tasks"(ids uuid[])
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."tasks";
+  v_ids uuid[] := '{}';
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  for v_row in
+    with removed as (
+      delete from "better_supabase"."tasks" x
+      where x."id" = any (coalesce(purge_tasks.ids, '{}'))
+        and ((auth.role() = 'service_role') or x."created_by" = auth.uid() or coalesce(better_supabase.can('tenant', x."tenant_id", 'tasks.manage'), false))
+      returning x.*
+    )
+    select * from removed
+  loop
+    v_ids := array_append(v_ids, v_row."id");
+    perform "better_supabase".emit_event('task.purged', jsonb_build_object('organizationId', v_row."tenant_id", 'taskId', v_row."id", 'subjectType', 'task', 'subjectId', v_row."id"::text, 'title', v_row."title", 'actorId', auth.uid(), 'actorKind', "better_supabase"."task_actor"(null) ->> 'kind', 'actorName', "better_supabase"."task_actor"(null) ->> 'name'), 'tasks/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/tasks');
+  end loop;
+  return jsonb_build_object(
+    'ids', to_jsonb(v_ids),
+    'skipped', to_jsonb(array(select distinct i from unnest(coalesce(purge_tasks.ids, '{}')) i where i is not null and not (i = any (v_ids)))));
+end;
+$$;
+revoke execute on function "better_supabase"."purge_tasks"(uuid[]) from public, anon;
+grant execute on function "better_supabase"."purge_tasks"(uuid[]) to authenticated, service_role;
+-- Deprecated alias of purge_tasks, kept for one minor release.
 create or replace function "better_supabase"."delete_tasks"(ids uuid[])
 returns jsonb
 language plpgsql
@@ -4404,6 +4533,7 @@ begin
     select * from removed
   loop
     v_ids := array_append(v_ids, v_row."id");
+    perform "better_supabase".emit_event('task.purged', jsonb_build_object('organizationId', v_row."tenant_id", 'taskId', v_row."id", 'subjectType', 'task', 'subjectId', v_row."id"::text, 'title', v_row."title", 'actorId', auth.uid(), 'actorKind', "better_supabase"."task_actor"(null) ->> 'kind', 'actorName', "better_supabase"."task_actor"(null) ->> 'name'), 'tasks/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/tasks');
     perform "better_supabase".emit_event('task.deleted', jsonb_build_object('organizationId', v_row."tenant_id", 'taskId', v_row."id", 'subjectType', 'task', 'subjectId', v_row."id"::text, 'title', v_row."title", 'actorId', auth.uid(), 'actorKind', "better_supabase"."task_actor"(null) ->> 'kind', 'actorName', "better_supabase"."task_actor"(null) ->> 'name'), 'tasks/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/tasks');
   end loop;
   return jsonb_build_object(
@@ -7363,7 +7493,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@10 managed
--- @bsb-hash sha256:c256f0dfa907c12d7a1adddfca1f71837aafc9d8c075b27dc2327f5a1df8b0ff
+-- @bsb-hash sha256:5118d9e07ffc3a4f07aea87ab06fe9c61a0bcccf3bb1ca8d36e0938d8ee9ede6
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8218,7 +8348,37 @@ $$;
 revoke execute on function "app_private"."archive_tasks"(uuid[], boolean) from public, anon;
 grant execute on function "app_private"."archive_tasks"(uuid[], boolean) to authenticated, service_role;
 
--- Deletes an item and its children. Needs tasks.manage, or its author.
+-- Purges an item and its children: the hard delete of a record that has an
+-- archive. Needs tasks.purge (tasks.manage unless the app names a purge key),
+-- or its author. Records task.purged.
+create or replace function "app_private"."purge_task"(task uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "app_private"."tasks";
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  delete from "app_private"."tasks" x
+  where x."id" = purge_task.task
+    and ((auth.role() = 'service_role') or x."created_by" = auth.uid() or coalesce(better_supabase.can('tenant', x."tenant_id", 'tasks.manage'), false))
+  returning * into v_row;
+  if v_row."id" is null then
+    return false;
+  end if;
+  null;
+  return true;
+end;
+$$;
+revoke execute on function "app_private"."purge_task"(uuid) from public, anon;
+grant execute on function "app_private"."purge_task"(uuid) to authenticated, service_role;
+
+-- Deprecated alias of purge_task, kept for one minor release. It records
+-- task.purged and the old task.deleted.
 create or replace function "app_private"."delete_task"(task uuid)
 returns boolean
 language plpgsql
@@ -8239,14 +8399,48 @@ begin
     return false;
   end if;
   null;
+  null;
   return true;
 end;
 $$;
 revoke execute on function "app_private"."delete_task"(uuid) from public, anon;
 grant execute on function "app_private"."delete_task"(uuid) to authenticated, service_role;
 
--- The set form of delete_task: one delete, one access check per statement.
+-- The set form of purge_task: one delete, one access check per statement.
 -- Returns { ids, skipped } like archive_tasks.
+create or replace function "app_private"."purge_tasks"(ids uuid[])
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "app_private"."tasks";
+  v_ids uuid[] := '{}';
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  for v_row in
+    with removed as (
+      delete from "app_private"."tasks" x
+      where x."id" = any (coalesce(purge_tasks.ids, '{}'))
+        and ((auth.role() = 'service_role') or x."created_by" = auth.uid() or coalesce(better_supabase.can('tenant', x."tenant_id", 'tasks.manage'), false))
+      returning x.*
+    )
+    select * from removed
+  loop
+    v_ids := array_append(v_ids, v_row."id");
+    null;
+  end loop;
+  return jsonb_build_object(
+    'ids', to_jsonb(v_ids),
+    'skipped', to_jsonb(array(select distinct i from unnest(coalesce(purge_tasks.ids, '{}')) i where i is not null and not (i = any (v_ids)))));
+end;
+$$;
+revoke execute on function "app_private"."purge_tasks"(uuid[]) from public, anon;
+grant execute on function "app_private"."purge_tasks"(uuid[]) to authenticated, service_role;
+-- Deprecated alias of purge_tasks, kept for one minor release.
 create or replace function "app_private"."delete_tasks"(ids uuid[])
 returns jsonb
 language plpgsql
@@ -8270,6 +8464,7 @@ begin
     select * from removed
   loop
     v_ids := array_append(v_ids, v_row."id");
+    null;
     null;
   end loop;
   return jsonb_build_object(
@@ -10811,7 +11006,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@10 managed
--- @bsb-hash sha256:f207cfb87d256c4e4911e774f6b409d5572dd6b7e076e08803d3412fb88bb577
+-- @bsb-hash sha256:fe6359b9c525364a22f00bda1245b7edc6f3393a5c702c89fe08b270abf788cb
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11661,7 +11856,37 @@ $$;
 revoke execute on function "better_supabase"."archive_tasks"(uuid[], boolean) from public, anon;
 grant execute on function "better_supabase"."archive_tasks"(uuid[], boolean) to authenticated, service_role;
 
--- Deletes an item and its children. Needs tasks.manage, or its author.
+-- Purges an item and its children: the hard delete of a record that has an
+-- archive. Needs tasks.purge (tasks.manage unless the app names a purge key),
+-- or its author. Records task.purged.
+create or replace function "better_supabase"."purge_task"(task uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."tasks";
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  delete from "better_supabase"."tasks" x
+  where x."id" = purge_task.task
+    and ((auth.role() = 'service_role') or x."created_by" = auth.uid() or coalesce(better_supabase.can('tenant', x."tenant_id", 'tasks.manage'), false))
+  returning * into v_row;
+  if v_row."id" is null then
+    return false;
+  end if;
+  null;
+  return true;
+end;
+$$;
+revoke execute on function "better_supabase"."purge_task"(uuid) from public, anon;
+grant execute on function "better_supabase"."purge_task"(uuid) to authenticated, service_role;
+
+-- Deprecated alias of purge_task, kept for one minor release. It records
+-- task.purged and the old task.deleted.
 create or replace function "better_supabase"."delete_task"(task uuid)
 returns boolean
 language plpgsql
@@ -11682,14 +11907,48 @@ begin
     return false;
   end if;
   null;
+  null;
   return true;
 end;
 $$;
 revoke execute on function "better_supabase"."delete_task"(uuid) from public, anon;
 grant execute on function "better_supabase"."delete_task"(uuid) to authenticated, service_role;
 
--- The set form of delete_task: one delete, one access check per statement.
+-- The set form of purge_task: one delete, one access check per statement.
 -- Returns { ids, skipped } like archive_tasks.
+create or replace function "better_supabase"."purge_tasks"(ids uuid[])
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."tasks";
+  v_ids uuid[] := '{}';
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  for v_row in
+    with removed as (
+      delete from "better_supabase"."tasks" x
+      where x."id" = any (coalesce(purge_tasks.ids, '{}'))
+        and ((auth.role() = 'service_role') or x."created_by" = auth.uid() or coalesce(better_supabase.can('tenant', x."tenant_id", 'tasks.manage'), false))
+      returning x.*
+    )
+    select * from removed
+  loop
+    v_ids := array_append(v_ids, v_row."id");
+    null;
+  end loop;
+  return jsonb_build_object(
+    'ids', to_jsonb(v_ids),
+    'skipped', to_jsonb(array(select distinct i from unnest(coalesce(purge_tasks.ids, '{}')) i where i is not null and not (i = any (v_ids)))));
+end;
+$$;
+revoke execute on function "better_supabase"."purge_tasks"(uuid[]) from public, anon;
+grant execute on function "better_supabase"."purge_tasks"(uuid[]) to authenticated, service_role;
+-- Deprecated alias of purge_tasks, kept for one minor release.
 create or replace function "better_supabase"."delete_tasks"(ids uuid[])
 returns jsonb
 language plpgsql
@@ -11713,6 +11972,7 @@ begin
     select * from removed
   loop
     v_ids := array_append(v_ids, v_row."id");
+    null;
     null;
   end loop;
   return jsonb_build_object(
@@ -14334,6 +14594,15 @@ as $$ select "better_supabase"."archive_tasks"($1, $2) $$;
 revoke execute on function "api"."archive_tasks"(uuid[], boolean) from public, anon;
 grant execute on function "api"."archive_tasks"(uuid[], boolean) to authenticated, service_role;
 
+create or replace function "api"."purge_task"(task uuid)
+returns boolean
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."purge_task"($1) $$;
+revoke execute on function "api"."purge_task"(uuid) from public, anon;
+grant execute on function "api"."purge_task"(uuid) to authenticated, service_role;
+
 create or replace function "api"."delete_task"(task uuid)
 returns boolean
 language sql
@@ -14342,6 +14611,15 @@ set search_path = ''
 as $$ select "better_supabase"."delete_task"($1) $$;
 revoke execute on function "api"."delete_task"(uuid) from public, anon;
 grant execute on function "api"."delete_task"(uuid) to authenticated, service_role;
+
+create or replace function "api"."purge_tasks"(ids uuid[])
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."purge_tasks"($1) $$;
+revoke execute on function "api"."purge_tasks"(uuid[]) from public, anon;
+grant execute on function "api"."purge_tasks"(uuid[]) to authenticated, service_role;
 
 create or replace function "api"."delete_tasks"(ids uuid[])
 returns jsonb
@@ -14751,7 +15029,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@10 managed
--- @bsb-hash sha256:dedcb703301e3c6a646c23eabd4afd269ee6d71158a438bf5a8248e4b54075e6
+-- @bsb-hash sha256:59b9e9e2db2935f612f325980223d0b0e3d864bf04c07db6906d417447c4fdbb
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -15580,7 +15858,37 @@ $$;
 revoke execute on function "better_supabase"."archive_tasks"(uuid[], boolean) from public, anon;
 grant execute on function "better_supabase"."archive_tasks"(uuid[], boolean) to authenticated, service_role;
 
--- Deletes an item and its children. Needs tasks.manage, or its author.
+-- Purges an item and its children: the hard delete of a record that has an
+-- archive. Needs tasks.purge (tasks.manage unless the app names a purge key),
+-- or its author. Records task.purged.
+create or replace function "better_supabase"."purge_task"(task uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."tasks";
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  delete from "better_supabase"."tasks" x
+  where x."id" = purge_task.task
+    and ((auth.role() = 'service_role') or x."created_by" = auth.uid() or coalesce(better_supabase.can('tenant', x."tenant_id", 'tasks.manage'), false))
+  returning * into v_row;
+  if v_row."id" is null then
+    return false;
+  end if;
+  null;
+  return true;
+end;
+$$;
+revoke execute on function "better_supabase"."purge_task"(uuid) from public, anon;
+grant execute on function "better_supabase"."purge_task"(uuid) to authenticated, service_role;
+
+-- Deprecated alias of purge_task, kept for one minor release. It records
+-- task.purged and the old task.deleted.
 create or replace function "better_supabase"."delete_task"(task uuid)
 returns boolean
 language plpgsql
@@ -15601,14 +15909,48 @@ begin
     return false;
   end if;
   null;
+  null;
   return true;
 end;
 $$;
 revoke execute on function "better_supabase"."delete_task"(uuid) from public, anon;
 grant execute on function "better_supabase"."delete_task"(uuid) to authenticated, service_role;
 
--- The set form of delete_task: one delete, one access check per statement.
+-- The set form of purge_task: one delete, one access check per statement.
 -- Returns { ids, skipped } like archive_tasks.
+create or replace function "better_supabase"."purge_tasks"(ids uuid[])
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."tasks";
+  v_ids uuid[] := '{}';
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  for v_row in
+    with removed as (
+      delete from "better_supabase"."tasks" x
+      where x."id" = any (coalesce(purge_tasks.ids, '{}'))
+        and ((auth.role() = 'service_role') or x."created_by" = auth.uid() or coalesce(better_supabase.can('tenant', x."tenant_id", 'tasks.manage'), false))
+      returning x.*
+    )
+    select * from removed
+  loop
+    v_ids := array_append(v_ids, v_row."id");
+    null;
+  end loop;
+  return jsonb_build_object(
+    'ids', to_jsonb(v_ids),
+    'skipped', to_jsonb(array(select distinct i from unnest(coalesce(purge_tasks.ids, '{}')) i where i is not null and not (i = any (v_ids)))));
+end;
+$$;
+revoke execute on function "better_supabase"."purge_tasks"(uuid[]) from public, anon;
+grant execute on function "better_supabase"."purge_tasks"(uuid[]) to authenticated, service_role;
+-- Deprecated alias of purge_tasks, kept for one minor release.
 create or replace function "better_supabase"."delete_tasks"(ids uuid[])
 returns jsonb
 language plpgsql
@@ -15632,6 +15974,7 @@ begin
     select * from removed
   loop
     v_ids := array_append(v_ids, v_row."id");
+    null;
     null;
   end loop;
   return jsonb_build_object(
@@ -18173,7 +18516,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@10 managed
--- @bsb-hash sha256:3d963b8bb636756a43e272856322b48a0e7e03d2111fff7ebd381c61f6aa6379
+-- @bsb-hash sha256:490527eb42cb390928b55f384cc07d1568ef9e74df270e0cf5395969b867473e
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -19023,7 +19366,37 @@ $$;
 revoke execute on function "better_supabase"."archive_tasks"(uuid[], boolean) from public, anon;
 grant execute on function "better_supabase"."archive_tasks"(uuid[], boolean) to authenticated, service_role;
 
--- Deletes an item and its children. Needs tasks.manage, or its author.
+-- Purges an item and its children: the hard delete of a record that has an
+-- archive. Needs tasks.purge (tasks.manage unless the app names a purge key),
+-- or its author. Records task.purged.
+create or replace function "better_supabase"."purge_task"(task uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."tasks";
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  delete from "better_supabase"."tasks" x
+  where x."id" = purge_task.task
+    and ((auth.role() = 'service_role') or x."created_by" = auth.uid() or coalesce(better_supabase.can('tenant', x."org_id", 'tasks.manage'), false))
+  returning * into v_row;
+  if v_row."id" is null then
+    return false;
+  end if;
+  null;
+  return true;
+end;
+$$;
+revoke execute on function "better_supabase"."purge_task"(uuid) from public, anon;
+grant execute on function "better_supabase"."purge_task"(uuid) to authenticated, service_role;
+
+-- Deprecated alias of purge_task, kept for one minor release. It records
+-- task.purged and the old task.deleted.
 create or replace function "better_supabase"."delete_task"(task uuid)
 returns boolean
 language plpgsql
@@ -19044,14 +19417,48 @@ begin
     return false;
   end if;
   null;
+  null;
   return true;
 end;
 $$;
 revoke execute on function "better_supabase"."delete_task"(uuid) from public, anon;
 grant execute on function "better_supabase"."delete_task"(uuid) to authenticated, service_role;
 
--- The set form of delete_task: one delete, one access check per statement.
+-- The set form of purge_task: one delete, one access check per statement.
 -- Returns { ids, skipped } like archive_tasks.
+create or replace function "better_supabase"."purge_tasks"(ids uuid[])
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."tasks";
+  v_ids uuid[] := '{}';
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  for v_row in
+    with removed as (
+      delete from "better_supabase"."tasks" x
+      where x."id" = any (coalesce(purge_tasks.ids, '{}'))
+        and ((auth.role() = 'service_role') or x."created_by" = auth.uid() or coalesce(better_supabase.can('tenant', x."org_id", 'tasks.manage'), false))
+      returning x.*
+    )
+    select * from removed
+  loop
+    v_ids := array_append(v_ids, v_row."id");
+    null;
+  end loop;
+  return jsonb_build_object(
+    'ids', to_jsonb(v_ids),
+    'skipped', to_jsonb(array(select distinct i from unnest(coalesce(purge_tasks.ids, '{}')) i where i is not null and not (i = any (v_ids)))));
+end;
+$$;
+revoke execute on function "better_supabase"."purge_tasks"(uuid[]) from public, anon;
+grant execute on function "better_supabase"."purge_tasks"(uuid[]) to authenticated, service_role;
+-- Deprecated alias of purge_tasks, kept for one minor release.
 create or replace function "better_supabase"."delete_tasks"(ids uuid[])
 returns jsonb
 language plpgsql
@@ -19075,6 +19482,7 @@ begin
     select * from removed
   loop
     v_ids := array_append(v_ids, v_row."id");
+    null;
     null;
   end loop;
   return jsonb_build_object(

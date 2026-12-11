@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_155_banking.sql
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
--- @bsb-hash sha256:bf02fd9d8596239183248c846f8636d56a5a7b72ff36b9b88245f112087c70df
+-- @bsb-hash sha256:3de086007ee567c2584311db94e87d3461e3a898c08f4edb1150981b3f666da5
 -- Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each transaction to invoices, expense reports and accounting entries with suggestions from RF and Dutch payment references, bank rules that book or set aside what they match, and a reconciliation status per account against the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -84,7 +84,7 @@ create table "better_supabase"."bank_statements" (
   -- Minor units of the account's currency.
   "opening_balance" bigint,
   "closing_balance" bigint,
-  "format" text not null constraint bsb_bank_statements_format_check check ("format" in ('camt053', 'mt940', 'csv', 'feed')),
+  "format" text not null constraint bsb_bank_statements_format_check check ("format" in ('camt053', 'mt940', 'coda', 'csv', 'feed')),
   -- The file it was read from.
   "attachment_id" uuid,
   "imported_by" uuid,
@@ -734,8 +734,8 @@ begin
     raise exception 'a statement is an object with a transactions array' using errcode = '22023', hint = 'BANK_STATEMENT_INVALID';
   end if;
   v_format := coalesce(import_bank_statement.statement ->> 'format', 'feed');
-  if v_format not in ('camt053', 'mt940', 'csv', 'feed') then
-    raise exception 'a statement''s format is camt053, mt940, csv or feed' using errcode = '22023', hint = 'BANK_STATEMENT_INVALID';
+  if v_format not in ('camt053', 'mt940', 'coda', 'csv', 'feed') then
+    raise exception 'a statement''s format is camt053, mt940, coda, csv or feed' using errcode = '22023', hint = 'BANK_STATEMENT_INVALID';
   end if;
   if coalesce(import_bank_statement.statement ->> 'openingBalance', '0') !~ '^-?[0-9]{1,18}$'
     or coalesce(import_bank_statement.statement ->> 'closingBalance', '0') !~ '^-?[0-9]{1,18}$'
@@ -1864,7 +1864,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_155_banking.sql
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
--- @bsb-hash sha256:14ff0d5be9f792a24629ac326d8925b067245dcd72bec57d9f83bd26e34c2fbc
+-- @bsb-hash sha256:9e9b60d4a37a42f71e62ab0389c71f0b1f8d1fc31d43471acea20a7f99aa8821
 -- Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each transaction to invoices, expense reports and accounting entries with suggestions from RF and Dutch payment references, bank rules that book or set aside what they match, and a reconciliation status per account against the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1947,7 +1947,7 @@ create table "better_supabase"."bank_statements" (
   -- Minor units of the account's currency.
   "opening_balance" bigint,
   "closing_balance" bigint,
-  "format" text not null constraint bsb_bank_statements_format_check check ("format" in ('camt053', 'mt940', 'csv', 'feed')),
+  "format" text not null constraint bsb_bank_statements_format_check check ("format" in ('camt053', 'mt940', 'coda', 'csv', 'feed')),
   -- The file it was read from.
   "attachment_id" uuid references "better_supabase"."attachments" ("id") on delete set null,
   "imported_by" uuid,
@@ -2672,8 +2672,8 @@ begin
     raise exception 'a statement is an object with a transactions array' using errcode = '22023', hint = 'BANK_STATEMENT_INVALID';
   end if;
   v_format := coalesce(import_bank_statement.statement ->> 'format', 'feed');
-  if v_format not in ('camt053', 'mt940', 'csv', 'feed') then
-    raise exception 'a statement''s format is camt053, mt940, csv or feed' using errcode = '22023', hint = 'BANK_STATEMENT_INVALID';
+  if v_format not in ('camt053', 'mt940', 'coda', 'csv', 'feed') then
+    raise exception 'a statement''s format is camt053, mt940, coda, csv or feed' using errcode = '22023', hint = 'BANK_STATEMENT_INVALID';
   end if;
   if coalesce(import_bank_statement.statement ->> 'openingBalance', '0') !~ '^-?[0-9]{1,18}$'
     or coalesce(import_bank_statement.statement ->> 'closingBalance', '0') !~ '^-?[0-9]{1,18}$'
@@ -4578,7 +4578,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_155_banking.sql
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
--- @bsb-hash sha256:d67924a7e2c7e248e00ca8d376059eda9de6dc2afb8846268edb79f99e73c65b
+-- @bsb-hash sha256:5cb487f0ace621f6793b878ac4d765b1681f89943d650ddd2ec37464fced3a50
 -- Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each transaction to invoices, expense reports and accounting entries with suggestions from RF and Dutch payment references, bank rules that book or set aside what they match, and a reconciliation status per account against the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4666,7 +4666,7 @@ create table "app_private"."bank_statements" (
   -- Minor units of the account's currency.
   "opening_balance" bigint,
   "closing_balance" bigint,
-  "format" text not null constraint bsb_bank_statements_format_check check ("format" in ('camt053', 'mt940', 'csv', 'feed')),
+  "format" text not null constraint bsb_bank_statements_format_check check ("format" in ('camt053', 'mt940', 'coda', 'csv', 'feed')),
   -- The file it was read from.
   "attachment_id" uuid,
   "imported_by" uuid,
@@ -5316,8 +5316,8 @@ begin
     raise exception 'a statement is an object with a transactions array' using errcode = '22023', hint = 'BANK_STATEMENT_INVALID';
   end if;
   v_format := coalesce(import_bank_statement.statement ->> 'format', 'feed');
-  if v_format not in ('camt053', 'mt940', 'csv', 'feed') then
-    raise exception 'a statement''s format is camt053, mt940, csv or feed' using errcode = '22023', hint = 'BANK_STATEMENT_INVALID';
+  if v_format not in ('camt053', 'mt940', 'coda', 'csv', 'feed') then
+    raise exception 'a statement''s format is camt053, mt940, coda, csv or feed' using errcode = '22023', hint = 'BANK_STATEMENT_INVALID';
   end if;
   if coalesce(import_bank_statement.statement ->> 'openingBalance', '0') !~ '^-?[0-9]{1,18}$'
     or coalesce(import_bank_statement.statement ->> 'closingBalance', '0') !~ '^-?[0-9]{1,18}$'
@@ -6446,7 +6446,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_155_banking.sql
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
--- @bsb-hash sha256:bab0ad05dbdc854479d6c00460bce6fb0341d8fed8947a08d0cc19c9c46b5ec7
+-- @bsb-hash sha256:2561cb6f249a0c024142bca3f195f43a3680b1e14f5ccb9bb8458f9d587d881e
 -- Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each transaction to invoices, expense reports and accounting entries with suggestions from RF and Dutch payment references, bank rules that book or set aside what they match, and a reconciliation status per account against the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6529,7 +6529,7 @@ create table "better_supabase"."bank_statements" (
   -- Minor units of the account's currency.
   "opening_balance" bigint,
   "closing_balance" bigint,
-  "format" text not null constraint bsb_bank_statements_format_check check ("format" in ('camt053', 'mt940', 'csv', 'feed')),
+  "format" text not null constraint bsb_bank_statements_format_check check ("format" in ('camt053', 'mt940', 'coda', 'csv', 'feed')),
   -- The file it was read from.
   "attachment_id" uuid,
   "imported_by" uuid,
@@ -7179,8 +7179,8 @@ begin
     raise exception 'a statement is an object with a transactions array' using errcode = '22023', hint = 'BANK_STATEMENT_INVALID';
   end if;
   v_format := coalesce(import_bank_statement.statement ->> 'format', 'feed');
-  if v_format not in ('camt053', 'mt940', 'csv', 'feed') then
-    raise exception 'a statement''s format is camt053, mt940, csv or feed' using errcode = '22023', hint = 'BANK_STATEMENT_INVALID';
+  if v_format not in ('camt053', 'mt940', 'coda', 'csv', 'feed') then
+    raise exception 'a statement''s format is camt053, mt940, coda, csv or feed' using errcode = '22023', hint = 'BANK_STATEMENT_INVALID';
   end if;
   if coalesce(import_bank_statement.statement ->> 'openingBalance', '0') !~ '^-?[0-9]{1,18}$'
     or coalesce(import_bank_statement.statement ->> 'closingBalance', '0') !~ '^-?[0-9]{1,18}$'
@@ -8521,7 +8521,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_155_banking.sql
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
--- @bsb-hash sha256:bece53107e01212816ceedbaf8cd0fe1cfa88ce7ffce73a712a4e7ed5b443ffa
+-- @bsb-hash sha256:6cb19e43168b115d6e9177ae2d97579f026611132abe9639ad7f2206e613f98f
 -- Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each transaction to invoices, expense reports and accounting entries with suggestions from RF and Dutch payment references, bank rules that book or set aside what they match, and a reconciliation status per account against the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8587,7 +8587,7 @@ alter table "better_supabase"."bank_statements" add column if not exists "from_o
 alter table "better_supabase"."bank_statements" add column if not exists "until_on" date;
 alter table "better_supabase"."bank_statements" add column if not exists "opening_balance" bigint;
 alter table "better_supabase"."bank_statements" add column if not exists "closing_balance" bigint;
-alter table "better_supabase"."bank_statements" add column if not exists "format" text constraint bsb_bank_statements_format_check check ("format" in ('camt053', 'mt940', 'csv', 'feed'));
+alter table "better_supabase"."bank_statements" add column if not exists "format" text constraint bsb_bank_statements_format_check check ("format" in ('camt053', 'mt940', 'coda', 'csv', 'feed'));
 alter table "better_supabase"."bank_statements" add column if not exists "attachment_id" uuid;
 alter table "better_supabase"."bank_statements" add column if not exists "imported_by" uuid;
 alter table "better_supabase"."bank_statements" add column if not exists "created_at" timestamptz not null default now();
@@ -9204,8 +9204,8 @@ begin
     raise exception 'a statement is an object with a transactions array' using errcode = '22023', hint = 'BANK_STATEMENT_INVALID';
   end if;
   v_format := coalesce(import_bank_statement.statement ->> 'format', 'feed');
-  if v_format not in ('camt053', 'mt940', 'csv', 'feed') then
-    raise exception 'a statement''s format is camt053, mt940, csv or feed' using errcode = '22023', hint = 'BANK_STATEMENT_INVALID';
+  if v_format not in ('camt053', 'mt940', 'coda', 'csv', 'feed') then
+    raise exception 'a statement''s format is camt053, mt940, coda, csv or feed' using errcode = '22023', hint = 'BANK_STATEMENT_INVALID';
   end if;
   if coalesce(import_bank_statement.statement ->> 'openingBalance', '0') !~ '^-?[0-9]{1,18}$'
     or coalesce(import_bank_statement.statement ->> 'closingBalance', '0') !~ '^-?[0-9]{1,18}$'
@@ -10334,7 +10334,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_155_banking.sql
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
--- @bsb-hash sha256:dddb3c02e900fa1383a9ed9b5e0c4eeed31775db49628f0762e063df62c9938f
+-- @bsb-hash sha256:fb18218662b64340fede35892c1a1c6d692c197bee236dbde978cc5daecfab14
 -- Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each transaction to invoices, expense reports and accounting entries with suggestions from RF and Dutch payment references, bank rules that book or set aside what they match, and a reconciliation status per account against the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10417,7 +10417,7 @@ create table "better_supabase"."bank_statements" (
   -- Minor units of the account's currency.
   "opening_balance" bigint,
   "closing_balance" bigint,
-  "format" text not null constraint bsb_bank_statements_format_check check ("format" in ('camt053', 'mt940', 'csv', 'feed')),
+  "format" text not null constraint bsb_bank_statements_format_check check ("format" in ('camt053', 'mt940', 'coda', 'csv', 'feed')),
   -- The file it was read from.
   "attachment_id" uuid,
   "imported_by" uuid,
@@ -11067,8 +11067,8 @@ begin
     raise exception 'a statement is an object with a transactions array' using errcode = '22023', hint = 'BANK_STATEMENT_INVALID';
   end if;
   v_format := coalesce(import_bank_statement.statement ->> 'format', 'feed');
-  if v_format not in ('camt053', 'mt940', 'csv', 'feed') then
-    raise exception 'a statement''s format is camt053, mt940, csv or feed' using errcode = '22023', hint = 'BANK_STATEMENT_INVALID';
+  if v_format not in ('camt053', 'mt940', 'coda', 'csv', 'feed') then
+    raise exception 'a statement''s format is camt053, mt940, coda, csv or feed' using errcode = '22023', hint = 'BANK_STATEMENT_INVALID';
   end if;
   if coalesce(import_bank_statement.statement ->> 'openingBalance', '0') !~ '^-?[0-9]{1,18}$'
     or coalesce(import_bank_statement.statement ->> 'closingBalance', '0') !~ '^-?[0-9]{1,18}$'

@@ -1,15 +1,18 @@
+import type { Result } from "../../core/result.ts";
 import type { CalendarEventInput } from "./calendar.ts";
 import type { IcsEvent } from "./ics.ts";
 import type { CalendarEvent } from "./occurrences.ts";
 
+import { dbError } from "../../core/errors.ts";
 import { normalizeRrule, validateRrule } from "../../core/recurrence.ts";
+import { err, ok } from "../../core/result.ts";
 import { alarmItem } from "./alarms.ts";
 
 /**
  * The input with its `rrule` normalized (FREQ first, upper case, UNTIL a date
- * for an all-day series). Throws a `TypeError` naming the first problem
- * `validateRrule` finds, so a series is never stored with a rule the expanders
- * would read differently.
+ * for an all-day series), or an `invalid_input` error (hint
+ * `CALENDAR_RULE_INVALID`) naming the first problem `validateRrule` finds, so a
+ * series is never stored with a rule the expanders would read differently.
  */
 export function withNormalRule<
   T extends {
@@ -17,18 +20,28 @@ export function withNormalRule<
     readonly allDay?: boolean;
     readonly tz?: string;
   },
->(input: T): T {
+>(input: T): Result<T> {
   if (typeof input.rrule !== "string") {
-    return input;
+    return ok(input);
   }
 
-  return {
-    ...input,
-    rrule: normalizeRrule(input.rrule, {
-      ...(input.allDay === undefined ? {} : { allDay: input.allDay }),
-      ...(input.tz === undefined ? {} : { tz: input.tz }),
-    }),
-  };
+  try {
+    return ok({
+      ...input,
+      rrule: normalizeRrule(input.rrule, {
+        ...(input.allDay === undefined ? {} : { allDay: input.allDay }),
+        ...(input.tz === undefined ? {} : { tz: input.tz }),
+      }),
+    });
+  } catch (cause) {
+    return err(
+      dbError(
+        "invalid_input",
+        cause instanceof Error ? cause.message : String(cause),
+        { hint: "CALENDAR_RULE_INVALID" },
+      ),
+    );
+  }
 }
 
 /** The jsonb `upsert_calendar_event` takes. */

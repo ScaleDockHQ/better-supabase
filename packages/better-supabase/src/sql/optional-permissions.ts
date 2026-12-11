@@ -20,6 +20,7 @@ export const OPTIONAL_MODULE_PERMISSIONS: Readonly<
     cancelBatch: "tenant",
   },
   deadlines: { prune: "tenant" },
+  deals: { purge: "tenant" },
   drive: { delete: "tenant" },
   activities: { purge: "tenant" },
   agents: { purge: "tenant" },
@@ -47,7 +48,12 @@ export const OPTIONAL_MODULE_PERMISSIONS: Readonly<
   "data-lifecycle": { deletePlatform: "platform", restore: "tenant" },
   tags: { create: "tenant", update: "tenant", delete: "tenant" },
   webhooks: { create: "tenant", update: "tenant", delete: "tenant" },
-  tasks: { create: "tenant", delete: "tenant", claim: "tenant" },
+  tasks: {
+    create: "tenant",
+    delete: "tenant",
+    claim: "tenant",
+    purge: "tenant",
+  },
   calendar: {
     create: "tenant",
     update: "tenant",

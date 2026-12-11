@@ -23,6 +23,9 @@ import type { StandardSchemaV1 } from "../../core/standard.ts";
 import type { ListQueryInput } from "../../list/list-query.ts";
 import type {
   DuplicateViewInput,
+  PublishedChannel,
+  PublishedView,
+  PublishViewInput,
   SavedView,
   SavedViewKind,
   SavedViewList,
@@ -53,7 +56,7 @@ import {
 import { AsyncResult } from "../../core/result.ts";
 import { blockCall, isRecord, recordOf, recordsOf, textOf } from "../shared.ts";
 import { savedViewListSurface } from "./lists.ts";
-import { preferenceOf, viewOf } from "./rows.ts";
+import { preferenceOf, publishedViewOf, viewOf } from "./rows.ts";
 import { SAVED_VIEW_DENSITIES, SAVED_VIEW_SCOPES } from "./types.ts";
 
 /**
@@ -186,6 +189,32 @@ export interface SavedViews<F extends object = Record<never, never>> {
     input?: DuplicateViewInput | undefined;
   }): AsyncResult<SavedViewRef<F>>;
   delete(id: string): AsyncResult<boolean>;
+  /**
+   * Publishes a tenant view as a read-only list (needs `saved_views.publish`).
+   * A column cannot be removed or retyped inside a version; the call fails with
+   * a `conflict` unless `version` is raised.
+   */
+  publish(input: PublishViewInput): AsyncResult<PublishedView>;
+  /** Takes a view off every channel at once. `false` when it was not published. */
+  unpublish(id: string): AsyncResult<boolean>;
+  /** The published views of an organization the caller sees, by tool name. */
+  published(input: {
+    organizationId: string;
+  }): AsyncResult<readonly PublishedView[]>;
+  /** One published view by tool name, or a `not_found` error. */
+  getPublished(input: {
+    organizationId: string;
+    toolName: string;
+  }): AsyncResult<PublishedView>;
+  /**
+   * Writes one audit entry for a read of a published view: the rows that left
+   * and the channel.
+   */
+  logRun(input: {
+    id: string;
+    rows: number;
+    channel: PublishedChannel;
+  }): AsyncResult<boolean>;
 }
 
 const strings = (value: unknown): value is readonly string[] =>
@@ -484,6 +513,40 @@ export function createSavedViews<
       ).andThen((saved) => getFields(fields, saved)),
     delete: (id) =>
       call("delete_view", { view_id: id }, (value) => value === true),
+    publish: (input) =>
+      call(
+        "publish_view",
+        {
+          view_id: input.id,
+          tool_name: input.toolName,
+          description: input.description,
+          columns: input.columns,
+          row_cap: input.rowCap ?? null,
+          version: input.version ?? null,
+        },
+        publishedViewOf,
+      ),
+    unpublish: (id) =>
+      call("unpublish_view", { view_id: id }, (value) => value === true),
+    published: ({ organizationId }) =>
+      call("list_published_views", { tenant: organizationId }, (value) =>
+        recordsOf(value, "list_published_views").map(publishedViewOf),
+      ),
+    getPublished: ({ organizationId, toolName }) =>
+      call(
+        "get_published_view",
+        { tenant: organizationId, tool_name: toolName },
+        (value) =>
+          value === null || value === undefined
+            ? undefined
+            : publishedViewOf(value),
+      ).andThen((view) => foundOrNotFound("published view", view, toolName)),
+    logRun: ({ id, rows, channel }) =>
+      call(
+        "log_view_run",
+        { view_id: id, rows, channel },
+        (value) => value === true,
+      ),
   };
 
   // Helpers call the hooked client, so app hooks see each step.

@@ -53,7 +53,11 @@ import {
 } from "./inventory-procurement.ts";
 import {
   orderHas,
+  closedStatus,
+  purchaseOrderCheckRepairs,
+  purchaseOrderStatuses,
   purchaseOrderWrites,
+  receivedCheck,
   repeatVariants,
 } from "./inventory-purchase-lines.ts";
 import {
@@ -189,6 +193,12 @@ const EVENTS: BlockSqlEvents<InventoryEvents> = {
     "supplierType",
     "supplierId",
   ]),
+  "purchase_order.closed": stockEvent("purchase-orders", [
+    "locationId",
+    "status",
+    "supplierType",
+    "supplierId",
+  ]),
   "purchase_order.line_cancelled": stockEvent("purchase-orders", [
     "locationId",
     "status",
@@ -240,6 +250,9 @@ const NAMES: BlockSqlNames = {
     "transferBackorders",
     "mergeTransfers",
     "reorderChecks",
+    "closedStatus",
+    "overReceipt",
+    "lineRates",
   ],
   hooks: [
     "before_stock_adjust",
@@ -587,7 +600,7 @@ ${read("transferLines")}
 create table if not exists ${t("purchaseOrders")} (
   ${po("id")} uuid primary key default gen_random_uuid(),
   ${po("tenant")} ${ctx.idType} not null,${purchaseTemplates(ctx) ? `\n  ${templateColumnSql(ctx.colName("purchaseOrders", "template"), ctx.of("templates").table("templates"), true)},${ctx.has("purchaseOrders", "sourceTemplate") ? `\n  ${sourceTemplateColumnSql(ctx.colName("purchaseOrders", "sourceTemplate"), ctx.of("templates").table("templates"))},` : ""}` : ""}${orderColumn("location", `uuid not null references ${location}`)}${supplier ? `\n  ${po("supplierType")} text,\n  ${po("supplierId")} text,` : ""}
-  ${po("status")} text not null default 'draft' check (${po("status")} in ('draft', 'ordered', 'partially_received', 'received', 'cancelled')),
+  ${po("status")} text not null default 'draft' check (${po("status")} in (${purchaseOrderStatuses(ctx)})),
   ${po("currency")} char(3) not null check (${po("currency")} ~ '^[A-Z]{3}$'),${ctx.has("purchaseOrders", "exchangeRate") ? `\n  ${po("exchangeRate")} numeric check (${po("exchangeRate")} is null or ${po("exchangeRate")} > 0),` : ""}${ctx.has("purchaseOrders", "number") ? `\n  ${po("number")} text,` : ""}${orderColumn("expectedAt", "timestamptz")}${orderColumn("note", "text")}
   ${po("createdAt")} timestamptz not null default now(),
   ${po("updatedAt")} timestamptz not null default now(),${orderColumn("placedAt", "timestamptz")}${shipping}${supplier ? `\n  check ((${po("supplierType")} is null) = (${po("supplierId")} is null)),` : ""}
@@ -603,7 +616,7 @@ create table if not exists ${t("purchaseOrderLines")} (
   ${pl("order")} uuid not null references ${t("purchaseOrders")} (${po("id")}) on delete cascade,
   ${pl("variant")} uuid not null references ${variants},
   ${pl("quantity")} ${QUANTITY} not null check (${pl("quantity")} > 0),
-  ${pl("received")} ${QUANTITY} not null default 0 check (${pl("received")} between 0 and ${pl("quantity")}${ctx.has("purchaseOrderLines", "quantityCanceled") ? ` - ${pl("quantityCanceled")}` : ""}),${ctx.has("purchaseOrderLines", "quantityCanceled") ? `\n  ${pl("quantityCanceled")} ${QUANTITY} not null default 0 check (${pl("quantityCanceled")} between 0 and ${pl("quantity")}),` : ""}${ctx.has("purchaseOrderLines", "taxCode") ? `\n  ${pl("taxCode")} text,` : ""}${ctx.has("purchaseOrderLines", "taxRateBps") ? `\n  ${pl("taxRateBps")} integer check (${pl("taxRateBps")} between 0 and 100000),` : ""}
+  ${pl("received")} ${QUANTITY} not null default 0 check (${receivedCheck(ctx)}),${ctx.has("purchaseOrderLines", "quantityCanceled") ? `\n  ${pl("quantityCanceled")} ${QUANTITY} not null default 0 check (${pl("quantityCanceled")} between 0 and ${pl("quantity")}),` : ""}${ctx.has("purchaseOrderLines", "taxCode") ? `\n  ${pl("taxCode")} text,` : ""}${ctx.has("purchaseOrderLines", "taxRateBps") ? `\n  ${pl("taxRateBps")} integer check (${pl("taxRateBps")} between 0 and 100000),` : ""}
   ${pl("unitCost")} bigint not null check (${pl("unitCost")} >= 0)${
     repeatVariants(ctx)
       ? `
@@ -905,6 +918,15 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
             returns: "jsonb",
           },
           { name: "cancel_purchase_order", args: ["uuid"], returns: "boolean" },
+          ...(closedStatus(ctx)
+            ? [
+                {
+                  name: "close_purchase_order",
+                  args: ["uuid"],
+                  returns: "boolean",
+                },
+              ]
+            : []),
         ]
       : []),
     ...procurementContract(ctx),
@@ -965,7 +987,10 @@ export const INVENTORY: BlockSqlDefinition = {
   },
   contract,
   build,
-  data: reorderValidation,
+  data: (ctx) =>
+    [reorderValidation(ctx), purchaseOrderCheckRepairs(ctx)]
+      .filter((part) => part !== "")
+      .join("\n"),
   // An app's own security definer trigger calls clear_reorder_supplier, and
   // import_stock_serial calls stock_lot_for as service_role; the Data API
   // calls neither.

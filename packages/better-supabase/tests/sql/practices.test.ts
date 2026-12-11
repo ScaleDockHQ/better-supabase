@@ -277,7 +277,7 @@ const RULES: readonly Rule[] = [
   {
     name: "fractional-number-column",
     schemaOnly: true,
-    why: "Business values are integers: money in minor units with a currency, ratios in basis points, counts in their smallest unit (ScaleDock data conventions, ADR 1340).",
+    why: "Business values are integers: money in minor units with a currency, ratios in basis points, counts in their smallest unit (ScaleDock data conventions, ADR 1357).",
     count: (statements) =>
       columnsOf(statements).filter((column) =>
         /^(?:numeric|decimal|real|double precision|float\d*|money)\b/i.test(
@@ -288,7 +288,7 @@ const RULES: readonly Rule[] = [
   {
     name: "percent-column",
     schemaOnly: true,
-    why: "A percentage or rate is an integer `_bps` column, where 10000 is 100% (ScaleDock data conventions, ADR 1340).",
+    why: "A percentage or rate is an integer `_bps` column, where 10000 is 100% (ScaleDock data conventions, ADR 1357).",
     count: (statements) =>
       columnsOf(statements).filter(
         (column) =>
@@ -299,7 +299,7 @@ const RULES: readonly Rule[] = [
   {
     name: "foreign-key-without-on-delete",
     schemaOnly: true,
-    why: "Every foreign key states its `on delete`; the default is never relied on (ScaleDock data conventions, ADR 1340).",
+    why: "Every foreign key states its `on delete`; the default is never relied on (ScaleDock data conventions, ADR 1357).",
     count: (statements) =>
       foreignKeysOf(statements).filter((key) => !/\bon delete\b/i.test(key))
         .length,
@@ -307,7 +307,7 @@ const RULES: readonly Rule[] = [
   {
     name: "email-column-not-lowercased",
     schemaOnly: true,
-    why: "Emails are stored lowercased, with a `lower(...)` check or `citext` (ScaleDock data conventions, ADR 1340).",
+    why: "Emails are stored lowercased, with a `lower(...)` check or `citext` (ScaleDock data conventions, ADR 1357).",
     count: (statements) => {
       // A block may lowercase a column through a named check it adds with
       // `alter table`, so a check anywhere in the module counts.
@@ -327,7 +327,7 @@ const RULES: readonly Rule[] = [
   },
   {
     name: "offset-paging",
-    why: "Lists page with keyset cursors and return an opaque `nextCursor`; `offset` rescans every skipped row (ScaleDock data conventions, ADR 1340).",
+    why: "Lists page with keyset cursors and return an opaque `nextCursor`; `offset` rescans every skipped row (ScaleDock data conventions, ADR 1357).",
     count: (statements) =>
       statements.filter(
         (statement) =>

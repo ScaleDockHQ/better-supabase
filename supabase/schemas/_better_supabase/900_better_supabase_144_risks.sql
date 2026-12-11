@@ -1,6 +1,6 @@
 -- better-supabase module: risks
 -- @bsb-block risks@1 managed
--- @bsb-hash sha256:e9e577f92ea23cc68508fd46670ebc8f3649600b4cb7b50cee42b28a087af1be
+-- @bsb-hash sha256:99ae57b29a06a77a069c30470b5b35b5ef388d8e27b1ebd5a42c94acf3ba1063
 -- A risk register per organization: risks numbered RSK-0001, scored on a configurable likelihood by impact matrix before and after controls, with an assessment history snapshotted in versions, treatment, scheduled reviews, barriers linked through relations, and a heatmap.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -980,7 +980,7 @@ grant execute on function "better_supabase"."get_risk"(uuid) to authenticated, s
 -- { category, band (residual), ownerId, status (each a value or a list of them),
 -- reviewDue, search, sort, direction, facet, count, limit, after, paged, total,
 -- totalCap }; closed risks are left out unless status asks for them. Pages by
--- keyset (after is the previous nextCursor; there is no offset, ADR 1340). facet returns { facet, values } and count
+-- keyset (after is the previous nextCursor; there is no offset, ADR 1357). facet returns { facet, values } and count
 -- returns { value, exact } under the same filters (ADR 0749).
 create or replace function "better_supabase"."list_risks"(tenant uuid, filters jsonb default '{}'::jsonb)
 returns jsonb

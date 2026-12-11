@@ -358,7 +358,7 @@ export function powersyncNotificationsTransport(
         const all = await list(args);
 
         // The page continues from its before/before_id cursor; there is no
-        // offset (ADR 1340).
+        // offset (ADR 1357).
         return {
           items: all.slice(0, limit(args["max_items"], 1)),
           total: all.length,

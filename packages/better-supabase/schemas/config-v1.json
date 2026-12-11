@@ -5931,6 +5931,7 @@
                 "type": "boolean",
                 "default": false
               },
+              "workingHours": {},
               "noOverlap": {
                 "type": "boolean",
                 "default": false
@@ -6427,6 +6428,10 @@
               "defaultDuration": {
                 "type": "string",
                 "default": "1 hour"
+              },
+              "billableBreaks": {
+                "type": "boolean",
+                "default": false
               }
             }
           }
@@ -7136,6 +7141,15 @@
               "reorderChecks": {
                 "type": "boolean",
                 "default": false
+              },
+              "closedStatus": {
+                "type": "boolean",
+                "default": false
+              },
+              "overReceipt": {},
+              "lineRates": {
+                "type": "string",
+                "default": "bps"
               }
             }
           }
@@ -7290,6 +7304,10 @@
                 "type": "boolean",
                 "default": false
               },
+              "dunningEvidence": {
+                "type": "boolean",
+                "default": false
+              },
               "requireParty": {
                 "type": "boolean",
                 "default": false
@@ -7338,6 +7356,18 @@
                 "default": "knowledge_ingest"
               },
               "autoEmbed": {
+                "type": "boolean",
+                "default": false
+              },
+              "priorityDirection": {
+                "type": "string",
+                "default": "desc"
+              },
+              "chunkIds": {
+                "type": "string",
+                "default": "key"
+              },
+              "driveNodes": {
                 "type": "boolean",
                 "default": false
               }
@@ -8312,6 +8342,14 @@
               "renewalWindowDays": {
                 "type": "number",
                 "default": 30
+              },
+              "levels": {
+                "type": "boolean",
+                "default": false
+              },
+              "records": {
+                "type": "boolean",
+                "default": false
               }
             }
           }
@@ -8856,6 +8894,9 @@
               "fullRows": {
                 "type": "boolean",
                 "default": false
+              },
+              "stateSubjectType": {
+                "type": "string"
               }
             }
           }
@@ -8880,6 +8921,10 @@
               "timeZone": {
                 "type": "string",
                 "default": "UTC"
+              },
+              "owner": {
+                "type": "string",
+                "default": "user"
               }
             }
           }

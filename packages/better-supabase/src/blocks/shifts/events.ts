@@ -24,12 +24,22 @@ export interface ShiftCanceledEventData extends ShiftEventBase {
   readonly reason: string | null;
 }
 
+/** `shift_template.archived` and `shift_template.restored`. */
+export interface ShiftTemplateEventData {
+  readonly organizationId: string;
+  readonly shiftTemplateId: string;
+  readonly name: string;
+}
+
 /** `shift_assignment.created`: a member was put on a shift. */
 export interface ShiftAssignmentCreatedEventData {
   readonly organizationId: string;
   readonly shiftId: string;
   readonly assignmentId: string;
-  readonly userId: string;
+  /** Null for an employee without an account (`owner: "employee"`). */
+  readonly userId: string | null;
+  /** With `owner: "employee"`. */
+  readonly employeeId?: string;
   readonly startsAt: string;
   readonly endsAt: string;
 }
@@ -49,8 +59,12 @@ export interface ShiftSwapRequestedEventData {
   readonly swapId: string;
   readonly assignmentId: string;
   readonly shiftId: string;
-  readonly fromUserId: string;
-  readonly toUserId: string;
+  /** Null for an employee without an account (`owner: "employee"`). */
+  readonly fromUserId: string | null;
+  readonly toUserId: string | null;
+  /** With `owner: "employee"`. */
+  readonly fromEmployeeId?: string;
+  readonly toEmployeeId?: string;
 }
 
 /** `shift_swap.decided`: a swap was approved, rejected or withdrawn. */
@@ -64,6 +78,8 @@ export type ShiftsEvents = {
   readonly "shift.created": ShiftCreatedEventData;
   readonly "shift.published": ShiftPublishedEventData;
   readonly "shift.cancelled": ShiftCanceledEventData;
+  readonly "shift_template.archived": ShiftTemplateEventData;
+  readonly "shift_template.restored": ShiftTemplateEventData;
   readonly "shift_assignment.created": ShiftAssignmentCreatedEventData;
   readonly "shift_assignment.released": ShiftAssignmentReleasedEventData;
   readonly "shift_swap.requested": ShiftSwapRequestedEventData;
@@ -75,6 +91,8 @@ export const shiftsEvents: Events<ShiftsEvents> = defineEvents({
   "shift.created": event<ShiftCreatedEventData>(),
   "shift.published": event<ShiftPublishedEventData>(),
   "shift.cancelled": event<ShiftCanceledEventData>(),
+  "shift_template.archived": event<ShiftTemplateEventData>(),
+  "shift_template.restored": event<ShiftTemplateEventData>(),
   "shift_assignment.created": event<ShiftAssignmentCreatedEventData>(),
   "shift_assignment.released": event<ShiftAssignmentReleasedEventData>(),
   "shift_swap.requested": event<ShiftSwapRequestedEventData>(),

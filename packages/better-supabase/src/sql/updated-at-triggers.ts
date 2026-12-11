@@ -43,7 +43,7 @@ function stampedTables(source: string): ReadonlySet<string> {
  * that has an `updated_at` column, when the `updated-at` module is installed.
  * The ScaleDock data conventions keep `updated_at` current with one shared
  * trigger, so a write that skips the block's functions (the service role, an
- * app's own SQL) still stamps it (ADR 1340). A module that already renders the
+ * app's own SQL) still stamps it (ADR 1357). A module that already renders the
  * trigger for a table keeps its own.
  */
 export function applyUpdatedAtTriggers(

@@ -3,6 +3,7 @@ import type { BlockSqlContext } from "../context.ts";
 import { recordGuard } from "../record-guard.ts";
 import { SERVICE_CALLER } from "../shared.ts";
 import { moduleOperations } from "./permissions-model.ts";
+import { shiftPeople } from "./shifts-owner.ts";
 
 /** The record kinds whose select policy `hideShiftRecord` repeats. */
 export type ShiftRecordKind = "template" | "shift" | "assignment";
@@ -24,6 +25,7 @@ export function hideShiftRecord(
   const read = ctx.permission("read", permissions.read);
   const write = ctx.permission("write", permissions.write);
   const tenant = `${row}.${ctx.col(`${kind}s`, "tenant")}`;
+  const people = shiftPeople(ctx);
 
   const can = (permission: string): string =>
     ctx.can("tenant", tenant, permission);
@@ -31,7 +33,7 @@ export function hideShiftRecord(
   const seen: Record<ShiftRecordKind, string> = {
     template: can(read),
     shift: `(${can(write)} or (${row}.${ctx.col("shifts", "status")} <> 'draft' and ${can(read)}))`,
-    assignment: `(coalesce(${row}.${ctx.col("assignments", "user")} = auth.uid(), false) or ${can(read)})`,
+    assignment: `(${people.isMe(`${row}.${people.col("assignments")}`)} or ${can(read)})`,
   };
 
   return recordGuard({

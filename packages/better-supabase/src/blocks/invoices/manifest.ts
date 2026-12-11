@@ -31,6 +31,8 @@ export const invoicesBlock: BlockOf<
       ...invoiceListSurface,
       mutability: "editable",
       emits: { create: true, update: true, delete: true },
+      expectedVersion: true,
+      idempotent: ["create"],
     },
   },
   links: [

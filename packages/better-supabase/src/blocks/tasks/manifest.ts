@@ -40,8 +40,14 @@ export const tasksBlock: BlockOf<
       offline: "pack",
       expectedVersion: true,
       idempotent: ["create"],
-      bulk: { actions: ["archive", "restore", "remove"] },
-      emits: { create: true, update: true, delete: true },
+      bulk: { actions: ["archive", "restore", "purge", "remove"] },
+      emits: {
+        create: true,
+        update: true,
+        archive: true,
+        restore: true,
+        purge: true,
+      },
     },
     project: {
       ...projectListSurface,

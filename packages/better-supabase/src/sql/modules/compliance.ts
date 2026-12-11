@@ -55,6 +55,14 @@ const EVENTS: BlockSqlEvents<ComplianceEvents> = {
     subject: "policies",
     payload: ["organizationId", "policyId", "versionId", "number"],
   },
+  "compliance_policy.archived": {
+    subject: "policies",
+    payload: ["organizationId", "policyId", "title"],
+  },
+  "compliance_policy.restored": {
+    subject: "policies",
+    payload: ["organizationId", "policyId", "title"],
+  },
   "control_framework.imported": {
     subject: "controls",
     payload: ["organizationId", "frameworkId", "format", "controls"],

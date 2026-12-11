@@ -1,6 +1,6 @@
 -- better-supabase module: invoices
 -- @bsb-block invoices@5 managed
--- @bsb-hash sha256:93739b581582aa5325cb51aa13d95222297f556a0d919e03850a4710fa826301
+-- @bsb-hash sha256:ce91cf8d6745fcca9b76dae9fe858c3ea0078c1aef3c1b9e2f86a73c871085b1
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -598,6 +598,10 @@ begin
   if jsonb_typeof(update_invoice.attrs) is distinct from 'object'
     or (update_invoice.attrs ? 'title' and nullif(trim(update_invoice.attrs ->> 'title'), '') is null) then
     raise exception 'attrs is an object, and a title isn''t empty' using errcode = '22023', hint = 'INVOICE_ATTRS_INVALID';
+  end if;
+  -- expectedVersion is the updatedAt the caller read, compared on the locked row (ADR 0809).
+  if update_invoice.attrs ? 'expectedVersion' and v_row."updated_at" is distinct from (update_invoice.attrs ->> 'expectedVersion')::timestamptz then
+    raise exception 'the invoice changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
   end if;
   if update_invoice.attrs ->> 'purchaseOrderId' is not null then
     if v_row."direction" is distinct from 'purchase' then
@@ -6057,7 +6061,7 @@ as $$
         jsonb_strip_nulls(jsonb_build_object('role', 'payable', 'debit', d.amount::text, 'partyId', inv."company_id"::text)),
         jsonb_build_object('role', 'expense', 'credit', d.amount::text, 'description', 'Early payment discount'))
       else jsonb_build_array(
-        jsonb_build_object('role', 'revenue', 'debit', d.amount::text, 'description', 'Early payment discount'),
+        jsonb_build_object('role', 'revenue', 'postingAccount', 'sales_discount', 'debit', d.amount::text, 'description', 'Early payment discount'),
         jsonb_strip_nulls(jsonb_build_object('role', 'receivable', 'credit', d.amount::text, 'partyId', inv."company_id"::text))) end
   )
   from "better_supabase"."ledger_transactions" y

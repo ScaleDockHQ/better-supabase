@@ -71,6 +71,8 @@ export const SPEC_PINS: {
   readonly pain008v08: "pain.008.001.08";
   /** SWIFT MT940 customer statement layout `parseMt940` reads. */
   readonly mt940: "SR2025";
+  /** CODA bank statement layout (version 2) `parseCoda` reads. */
+  readonly coda: "2";
   /** ISO 11649 creditor references the banking block matches on. */
   readonly iso11649: "2009";
   /** FHIR R4 release whose base resources `better-supabase/fhir` maps to. */
@@ -359,6 +361,7 @@ export const SPEC_PINS: {
   pain001v09: "pain.001.001.09",
   pain008v08: "pain.008.001.08",
   mt940: "SR2025",
+  coda: "2",
   iso11649: "2009",
   fhirR4: "4.0.1",
   cyclonedx: "1.7",

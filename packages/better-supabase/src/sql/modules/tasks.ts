@@ -122,6 +122,7 @@ const EVENTS: BlockSqlEvents<TasksEvents> = {
   "task.reopened": { subject: "tasks", payload: [...ITEM] },
   "task.archived": { subject: "tasks", payload: [...ITEM] },
   "task.restored": { subject: "tasks", payload: [...ITEM] },
+  "task.purged": { subject: "tasks", payload: [...ITEM] },
   "task.deleted": { subject: "tasks", payload: [...ITEM] },
   "task.unblocked": { subject: "tasks", payload: [...ITEM, "waitingOn"] },
   "task.claimed": {
@@ -901,6 +902,9 @@ function build(ctx: BlockSqlContext): string {
 
   const claim = ctx.permission("claim", keys.write);
 
+  const removeKey =
+    ctx.namedKey("delete") ?? ctx.permissionKey("manage", keys.manage);
+
   const n: TaskNames = {
     co: coordinationOf(ctx, claim, ctx.permissionKey("manage", keys.manage)),
     fn: (name) => ctx.fn(name),
@@ -912,9 +916,9 @@ function build(ctx: BlockSqlContext): string {
     create: sqlString(
       ctx.namedKey("create") ?? ctx.permissionKey("write", keys.write),
     ),
-    remove: sqlString(
-      ctx.namedKey("delete") ?? ctx.permissionKey("manage", keys.manage),
-    ),
+    remove: sqlString(removeKey),
+    // Purging falls back to the delete key until the app names its own.
+    purge: sqlString(ctx.namedKey("purge") ?? removeKey),
     authorCanDelete: ctx.flag("authorCanDelete", true),
     notify: ctx.flag("notify", true),
     actionPath: ctx.text("actionPath", ""),
@@ -957,8 +961,10 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
       returns: "integer",
     },
     { name: "archive_task", args: ["uuid", "boolean"], returns: "boolean" },
+    { name: "purge_task", args: ["uuid"], returns: "boolean" },
     { name: "delete_task", args: ["uuid"], returns: "boolean" },
     { name: "archive_tasks", args: ["uuid[]", "boolean"], returns: "jsonb" },
+    { name: "purge_tasks", args: ["uuid[]"], returns: "jsonb" },
     { name: "delete_tasks", args: ["uuid[]"], returns: "jsonb" },
     { name: "task_tree", args: ["uuid"], returns: "jsonb" },
     {

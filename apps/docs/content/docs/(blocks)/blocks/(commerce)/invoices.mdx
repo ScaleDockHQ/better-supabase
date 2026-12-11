@@ -100,6 +100,10 @@ await db.invoices.delete(draftId);
 
 The SQL functions are `update_invoice(invoice, attrs jsonb)` and `delete_invoice(invoice)`. They record `invoice.updated` and `invoice.deleted`.
 
+An invoice carries `updatedAt` when its table has the column. Pass it back as `expectedVersion` in the patch and the update is refused with the hint `STALE_WRITE` (a `conflict` error, see [stale writes](/docs/concepts/results#stale-writes)) when the invoice changed since you read it. The comparison runs on the locked row, so two writers can't both pass it. In SQL it is the `expectedVersion` key of `attrs`.
+
+`create` takes an `idempotencyKey` when `createInvoices` gets the `idempotency` option (`createIdempotency(...)` from `better-supabase/blocks/queue`). A retry with the same key and input returns the first draft, a retry that overlaps the first answers `conflict` (`IDEMPOTENCY_KEY_IN_USE`), and the same key with other input answers `validation` (`IDEMPOTENCY_KEY_REUSED`).
+
 An imported invoice without a title gets `options.titleTemplate` (default `Invoice {number}`, with `draft` for a number not yet given), and an imported opening balance gets `options.openingTitleTemplate` (default `Opening balance {number}`) as its title and line description. Set them in the tenant's language.
 
 ## Archive and restore
@@ -636,6 +640,49 @@ open sales invoices to a collection agency. It needs `invoices.collect`, sets
 `INVOICE_HAND_OVER_INVALID`, `INVOICE_ALREADY_HANDED_OVER` or
 `INVOICE_NOT_PAYABLE`.
 
+### Reminder evidence and reminders the app sends
+
+`dunningEvidence: true` keeps evidence of each reminder on the dunning
+history, and adds `recordReminder` for a reminder the app sent itself, such as
+a "send reminder now" button or a workflow step:
+
+```ts title="better-supabase.config.ts"
+blocks: [{ block: "invoices", options: { dunningEvidence: true } }],
+```
+
+```ts
+await invoices
+  .recordReminder({
+    invoiceId,
+    level: 1,
+    evidence: {
+      recipient: "billing@example.com",
+      subject: "Payment reminder INV-1",
+      providerMessageId: sent.id,
+      attachments: ["invoices/inv-1.pdf"],
+      metadata: { workflowRunId },
+    },
+  })
+  .orThrow();
+```
+
+The history row has the kind `reminder` and the evidence: `recipient`,
+`subject`, `providerMessageId`, `attachments` (a list), `metadata` (an object)
+and `sentBy` (the caller, or the `sentBy` the service role passes).
+`dunningHistory` returns them as `evidence`. `level`, when given, is a reminder
+level of the organization (`INVOICE_DUNNING_LEVEL_NOT_FOUND` otherwise): the
+invoice reaches it, so `runDunning` sends only the levels after it. No fee is
+charged. It needs `invoices.collect`, refuses an invoice that is not an open
+sales invoice with `INVOICE_NOT_PAYABLE` and evidence of the wrong shape with
+`INVOICE_REMINDER_INVALID`, and records `invoice.reminder_sent`.
+
+The block adds the evidence columns to its own history table. Over your own
+table, such as an `invoice_reminder_sends` log, map `tables.dunningHistory`
+and the evidence columns you keep (`recipient`, `subject`,
+`providerMessageId`, `attachments`, `metadata`, `sentBy`), and map the others
+to `null`. Each value takes the column's type, so `attachments` fills a
+`jsonb` or a `text[]` column.
+
 ## Discount matrix
 
 With `options.discountMatrix: true` and the [catalog](/docs/blocks/catalog) block installed, `set_invoice_lines` prices each line that names a catalog variant through the [discount matrix](/docs/blocks/catalog#discount-groups-and-the-matrix) for the invoice's company (else its contact) on the day the lines are set. A line without a `discountBps` takes the rule's discount, and a line without a `unitAmount` takes the rule's fixed price. Values on the line win. The option is off by default.
@@ -900,6 +947,7 @@ Aging has no separate read to add: `aging` already returns the buckets for sales
 | `invoice.discount_applied`                                                                                                         | the invoice, with `reference`, `amount` and `balance`                                                                                         |
 | `invoice.approved`                                                                                                                 | the invoice, with `level` and `approvalStatus`                                                                                                |
 | `invoice.collection_started`                                                                                                       | the invoice, with `agencyPartyId`, `balance` and `level`                                                                                      |
+| `invoice.reminder_sent`                                                                                                            | the invoice, with `level`, `balance` and `historyId` (with `options.dunningEvidence`)                                                         |
 | `invoice.totals_corrected`                                                                                                         | the invoice, with `oldTotal`, `newTotal`, `oldTaxTotal`, `newTaxTotal` and `needsCorrectingEntry` (sent only with `options.correctionEvents`) |
 
 Send the customer's reminder from `invoice.dunning_escalated` with an outbox sink that renders its `templateKey`, or build your own sequence with a [workflow](/docs/blocks/workflows) that waits until the due date and checks the balance.
@@ -917,6 +965,7 @@ The module calls `before_invoice_issue(invoice uuid)`, `after_invoice_issue(invo
 | `INVOICE_ATTRS_INVALID`              | a missing title or a field with a bad value                                                           |
 | `INVOICE_NOT_FOUND`                  | no invoice the caller can read                                                                        |
 | `INVOICE_NOT_DRAFT`                  | the invoice was already issued, so it no longer changes and isn't deleted                             |
+| `STALE_WRITE`                        | the invoice changed since `expectedVersion` was read                                                  |
 | `INVOICE_ARCHIVE_UNSUPPORTED`        | `archive` or `restore` on an invoices table without the `archivedAt` column                           |
 | `INVOICE_EMPTY`                      | an invoice without lines can't be issued                                                              |
 | `INVOICE_NOT_PAYABLE`                | only an issued invoice takes payments, or a written-off one with `paymentsAfterWriteOff`              |

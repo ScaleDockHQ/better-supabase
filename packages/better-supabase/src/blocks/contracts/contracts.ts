@@ -22,6 +22,15 @@ import type { Logger } from "../../core/logger.ts";
 import type { AsyncResult } from "../../core/result.ts";
 import type { StandardSchemaV1 } from "../../core/standard.ts";
 import type { BlockTemporalOptions, RecordRef } from "../shared.ts";
+import type {
+  ContractCoverage,
+  CoverageInput,
+  CoverageStatus,
+  Entitlement,
+  EntitlementPrice,
+  EntitlementPriceQuery,
+  EntitlementQuery,
+} from "./coverage.ts";
 
 import { blockFields } from "../../core/block-fields.ts";
 import { withBlockHooks } from "../../core/block-hooks.ts";
@@ -42,6 +51,12 @@ import {
   requiredInstant,
   textOf,
 } from "../shared.ts";
+import {
+  coverageAttrs,
+  coverageOf,
+  entitlementOf,
+  priceOf,
+} from "./coverage.ts";
 import { contractListSurface, obligationListSurface } from "./lists.ts";
 
 export interface ContractsOptions<
@@ -204,6 +219,57 @@ export interface ContractRenewals {
 }
 
 export interface Contracts<F extends object = Record<never, never>> {
+  /**
+   * Whether a job for a customer on an asset is covered, by what and with which
+   * response policy. The winner is the eligible coverage with the lowest
+   * priority number; ties go to a coverage on the asset itself, then the
+   * cheaper price rule, then the latest start. The warning is `none`,
+   * `expired`, `outside_hours` or `not_covered`, and it never blocks. Needs
+   * `contracts.read`.
+   */
+  resolveEntitlement(query: EntitlementQuery): AsyncResult<Entitlement>;
+  /**
+   * Prices a job line against its entitlement: included lines cost nothing,
+   * discounts and the contract rate apply, and an uncovered line keeps its list
+   * price. `override` needs `contracts.override` and is audited. Needs
+   * `contracts.read`.
+   */
+  entitlementPrice(query: EntitlementPriceQuery): AsyncResult<EntitlementPrice>;
+  /** Saves a draft coverage, or changes `coverageId`. Needs `contracts.write`. */
+  saveCoverage(input: {
+    organizationId: string;
+    input: CoverageInput;
+    coverageId?: string;
+  }): AsyncResult<ContractCoverage>;
+  /** Copies an approved or active coverage into the next draft version. */
+  reviseCoverage(coverageId: string): AsyncResult<ContractCoverage>;
+  /** Approves a draft. Needs `contracts.revise`. */
+  approveCoverage(coverageId: string): AsyncResult<ContractCoverage>;
+  /**
+   * Activates an approved coverage and retires the one it replaces. Needs
+   * `contracts.revise`.
+   */
+  activateCoverage(coverageId: string): AsyncResult<ContractCoverage>;
+  /**
+   * Starts a warranty of `months` on an asset, replacing its active warranty.
+   * Needs `contracts.manage`.
+   */
+  grantWarranty(input: {
+    organizationId: string;
+    assetId: string;
+    months: number;
+    startsOn?: Temporal.PlainDate;
+    slaPolicyId?: string;
+    label?: string;
+  }): AsyncResult<ContractCoverage>;
+  /** The coverages of a contract or asset, newest first. Needs `contracts.read`. */
+  coverages(input: {
+    organizationId: string;
+    contractId?: string;
+    assetId?: string;
+    status?: CoverageStatus;
+    pageSize?: number;
+  }): AsyncResult<readonly ContractCoverage[]>;
   /** Creates a draft. Needs `contracts.write`. */
   create(input: {
     organizationId: string;
@@ -473,7 +539,98 @@ export function createContracts<
     rowOf: (row, fn) => obligationOf(row, fn),
   });
 
+  const coverage = (fn: string) => (value: unknown) => coverageOf(value, fn);
+
+  const entitlementArgs = (
+    query: EntitlementQuery,
+  ): Record<string, unknown> => ({
+    tenant: query.organizationId,
+    subject_type: query.subject?.type ?? null,
+    subject_id: query.subject?.id ?? null,
+    asset_id: query.assetId ?? null,
+    at: instantArg(query.at) ?? null,
+  });
+
   const client: Contracts<F> = {
+    resolveEntitlement: (query) =>
+      call(
+        "resolve_entitlement",
+        { ...entitlementArgs(query), line: query.line ?? null },
+        (value) => entitlementOf(value, "resolve_entitlement"),
+      ),
+    entitlementPrice: (query) =>
+      call(
+        "entitlement_price",
+        {
+          ...entitlementArgs(query),
+          line: query.line,
+          list_price: query.listPrice.amount.toString(),
+          currency: query.listPrice.currency,
+          override: query.override ?? null,
+        },
+        (value) =>
+          priceOf(value, "entitlement_price", query.listPrice.currency),
+      ),
+    saveCoverage: ({ organizationId, input, coverageId }) =>
+      call(
+        "save_contract_coverage",
+        {
+          tenant: organizationId,
+          attrs: coverageAttrs(input),
+          coverage_id: coverageId ?? null,
+        },
+        coverage("save_contract_coverage"),
+      ),
+    reviseCoverage: (coverageId) =>
+      call(
+        "revise_contract_coverage",
+        { coverage_id: coverageId },
+        coverage("revise_contract_coverage"),
+      ),
+    approveCoverage: (coverageId) =>
+      call(
+        "approve_contract_coverage",
+        { coverage_id: coverageId },
+        coverage("approve_contract_coverage"),
+      ),
+    activateCoverage: (coverageId) =>
+      call(
+        "activate_contract_coverage",
+        { coverage_id: coverageId },
+        coverage("activate_contract_coverage"),
+      ),
+    grantWarranty: (input) =>
+      call(
+        "grant_warranty",
+        {
+          tenant: input.organizationId,
+          asset_id: input.assetId,
+          months: input.months,
+          starts_on: input.startsOn?.toString() ?? null,
+          attrs: {
+            ...(input.slaPolicyId === undefined
+              ? {}
+              : { slaPolicyId: input.slaPolicyId }),
+            ...(input.label === undefined ? {} : { label: input.label }),
+          },
+        },
+        coverage("grant_warranty"),
+      ),
+    coverages: (input) =>
+      call(
+        "list_contract_coverages",
+        {
+          tenant: input.organizationId,
+          contract_id: input.contractId ?? null,
+          asset_id: input.assetId ?? null,
+          status: input.status ?? null,
+          page_size: input.pageSize ?? null,
+        },
+        (value) =>
+          recordsOf(value, "list_contract_coverages").map((row) =>
+            coverageOf(row, "list_contract_coverages"),
+          ),
+      ),
     page: (page) =>
       contracts
         .page(page)

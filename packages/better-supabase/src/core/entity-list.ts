@@ -80,7 +80,7 @@ export type ListCallParams<
 /**
  * What an entity list's `page` takes: the shared options and a total. Pages
  * continue from `after`, the previous page's opaque `nextCursor`; there is no
- * offset (ADR 1340).
+ * offset (ADR 1357).
  */
 export interface EntityPageOptions extends PageOptions {
   /** Add `total` and `totalCapped` to the page. */

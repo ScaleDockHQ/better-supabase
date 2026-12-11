@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@5 managed
--- @bsb-hash sha256:c36ea20a5c17ccb03f3b4dc1182dbb48efdc6722ca107209a8eaf1daf7a8fd89
+-- @bsb-hash sha256:d3432b645cb57a2fdcc953698bcd93efb68b81cc20abea58c68584999526fa2f
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -428,6 +428,10 @@ begin
   if jsonb_typeof(update_invoice.attrs) is distinct from 'object'
     or (update_invoice.attrs ? 'title' and nullif(trim(update_invoice.attrs ->> 'title'), '') is null) then
     raise exception 'attrs is an object, and a title isn''t empty' using errcode = '22023', hint = 'INVOICE_ATTRS_INVALID';
+  end if;
+  -- expectedVersion is the updatedAt the caller read, compared on the locked row (ADR 0809).
+  if update_invoice.attrs ? 'expectedVersion' and v_row."updated_at" is distinct from (update_invoice.attrs ->> 'expectedVersion')::timestamptz then
+    raise exception 'the invoice changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
   end if;
   if update_invoice.attrs ->> 'purchaseOrderId' is not null then
     if v_row."direction" is distinct from 'purchase' then
@@ -5056,7 +5060,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@5 managed
--- @bsb-hash sha256:47a4c2533903df74302a17d8917611158b21bbe862aed6bdd003eebf51e985bc
+-- @bsb-hash sha256:24b4c264eb82dcb82d66a762ae08f1d005335642ef2abd382b806666cad8181f
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5522,6 +5526,10 @@ begin
   if jsonb_typeof(update_invoice.attrs) is distinct from 'object'
     or (update_invoice.attrs ? 'title' and nullif(trim(update_invoice.attrs ->> 'title'), '') is null) then
     raise exception 'attrs is an object, and a title isn''t empty' using errcode = '22023', hint = 'INVOICE_ATTRS_INVALID';
+  end if;
+  -- expectedVersion is the updatedAt the caller read, compared on the locked row (ADR 0809).
+  if update_invoice.attrs ? 'expectedVersion' and v_row."updated_at" is distinct from (update_invoice.attrs ->> 'expectedVersion')::timestamptz then
+    raise exception 'the invoice changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
   end if;
   if update_invoice.attrs ->> 'purchaseOrderId' is not null then
     if v_row."direction" is distinct from 'purchase' then
@@ -10801,7 +10809,7 @@ as $$
         jsonb_strip_nulls(jsonb_build_object('role', 'payable', 'debit', d.amount::text, 'partyId', inv."company_id"::text)),
         jsonb_build_object('role', 'expense', 'credit', d.amount::text, 'description', 'Early payment discount'))
       else jsonb_build_array(
-        jsonb_build_object('role', 'revenue', 'debit', d.amount::text, 'description', 'Early payment discount'),
+        jsonb_build_object('role', 'revenue', 'postingAccount', 'sales_discount', 'debit', d.amount::text, 'description', 'Early payment discount'),
         jsonb_strip_nulls(jsonb_build_object('role', 'receivable', 'credit', d.amount::text, 'partyId', inv."company_id"::text))) end
   )
   from "better_supabase"."ledger_transactions" y
@@ -11201,7 +11209,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@5 managed
--- @bsb-hash sha256:9ddbe17583b3d96d2418cf0a33e8ca49eb0cd9b031b11069c55809a711bf6c62
+-- @bsb-hash sha256:09a7472700ea030aefdc6369a6857f51ce555d5c9885e46264180ce0c58e1fe8
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11633,6 +11641,10 @@ begin
   if jsonb_typeof(update_invoice.attrs) is distinct from 'object'
     or (update_invoice.attrs ? 'title' and nullif(trim(update_invoice.attrs ->> 'title'), '') is null) then
     raise exception 'attrs is an object, and a title isn''t empty' using errcode = '22023', hint = 'INVOICE_ATTRS_INVALID';
+  end if;
+  -- expectedVersion is the updatedAt the caller read, compared on the locked row (ADR 0809).
+  if update_invoice.attrs ? 'expectedVersion' and v_row."updated_at" is distinct from (update_invoice.attrs ->> 'expectedVersion')::timestamptz then
+    raise exception 'the invoice changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
   end if;
   if update_invoice.attrs ->> 'purchaseOrderId' is not null then
     if v_row."direction" is distinct from 'purchase' then
@@ -16261,7 +16273,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@5 managed
--- @bsb-hash sha256:23d851a0de6f1b06f0e9699aa39fc4a668e0fc9c69da75700cafd70aa5b63a8e
+-- @bsb-hash sha256:e3881cbe473b743768d0803ed4cfe164b18174f4247322622ce1a3b783448a32
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -16688,6 +16700,10 @@ begin
   if jsonb_typeof(update_invoice.attrs) is distinct from 'object'
     or (update_invoice.attrs ? 'title' and nullif(trim(update_invoice.attrs ->> 'title'), '') is null) then
     raise exception 'attrs is an object, and a title isn''t empty' using errcode = '22023', hint = 'INVOICE_ATTRS_INVALID';
+  end if;
+  -- expectedVersion is the updatedAt the caller read, compared on the locked row (ADR 0809).
+  if update_invoice.attrs ? 'expectedVersion' and v_row."updated_at" is distinct from (update_invoice.attrs ->> 'expectedVersion')::timestamptz then
+    raise exception 'the invoice changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
   end if;
   if update_invoice.attrs ->> 'purchaseOrderId' is not null then
     if v_row."direction" is distinct from 'purchase' then
@@ -21922,7 +21938,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@5 managed
--- @bsb-hash sha256:c4178d5814104fe08255163d925081de828dc21061f20a114371aae132eddee4
+-- @bsb-hash sha256:4d83124ef4ff11bbb875cf8f7e4e8441bef7685344b9ca7a5acd5434946b73bd
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -22312,6 +22328,10 @@ begin
   if jsonb_typeof(update_invoice.attrs) is distinct from 'object'
     or (update_invoice.attrs ? 'title' and nullif(trim(update_invoice.attrs ->> 'title'), '') is null) then
     raise exception 'attrs is an object, and a title isn''t empty' using errcode = '22023', hint = 'INVOICE_ATTRS_INVALID';
+  end if;
+  -- expectedVersion is the updatedAt the caller read, compared on the locked row (ADR 0809).
+  if update_invoice.attrs ? 'expectedVersion' and v_row."updated_at" is distinct from (update_invoice.attrs ->> 'expectedVersion')::timestamptz then
+    raise exception 'the invoice changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
   end if;
   if update_invoice.attrs ->> 'purchaseOrderId' is not null then
     if v_row."direction" is distinct from 'purchase' then
@@ -26937,7 +26957,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@5 managed
--- @bsb-hash sha256:b0154d0a744d31b75c37ce9d28ccdb770a723cac62068dd1ad35897e9fdcbb86
+-- @bsb-hash sha256:4acab62b8fc23d2b1efc0a7a54a31a68c91e73c30076478dc6a558c40f31803a
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -27364,6 +27384,10 @@ begin
   if jsonb_typeof(update_invoice.attrs) is distinct from 'object'
     or (update_invoice.attrs ? 'title' and nullif(trim(update_invoice.attrs ->> 'title'), '') is null) then
     raise exception 'attrs is an object, and a title isn''t empty' using errcode = '22023', hint = 'INVOICE_ATTRS_INVALID';
+  end if;
+  -- expectedVersion is the updatedAt the caller read, compared on the locked row (ADR 0809).
+  if update_invoice.attrs ? 'expectedVersion' and v_row."updated_at" is distinct from (update_invoice.attrs ->> 'expectedVersion')::timestamptz then
+    raise exception 'the invoice changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
   end if;
   if update_invoice.attrs ->> 'purchaseOrderId' is not null then
     if v_row."direction" is distinct from 'purchase' then

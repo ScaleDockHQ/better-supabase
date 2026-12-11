@@ -86,14 +86,15 @@ never expires. `archiveType` stops a type from taking new holdings and from
 showing up in the gap report; its holdings stay, and `restoreType` brings it back (both record an event). `types` lists them by name,
 with `{ includeArchived: true }` for the archived ones too.
 
-| `targetType` | `targetValue`           | Applies to |
-| ------------ | ----------------------- | ---------- |
-| `role`       | a membership role       | members    |
-| `team`       | a team id               | members    |
-| `job_title`  | an employee's job title | members    |
-| `asset_kind` | an asset kind           | assets     |
-| `segment`    | a segment id            | companies  |
-| `holder`     | one holder's id         | any        |
+| `targetType` | `targetValue`           | Applies to                  |
+| ------------ | ----------------------- | --------------------------- |
+| `role`       | a membership role       | members                     |
+| `team`       | a team id               | members                     |
+| `job_title`  | an employee's job title | members                     |
+| `asset_kind` | an asset kind           | assets                      |
+| `segment`    | a segment id            | companies                   |
+| `holder`     | one holder's id         | any                         |
+| `record`     | `<subject type>:<id>`   | any, with `options.records` |
 
 Adding the same target twice keeps one requirement. `removeRequirement`
 deletes one, and `requirements(typeId)` lists them.
@@ -208,12 +209,80 @@ if (read.ok) {
 }
 ```
 
+## Employees, levels and records
+
+Three options, all off by default, fit staff planning where many people have
+no account, and work that needs a skill at some level:
+
+```ts title="better-supabase.config.ts"
+blocks: [
+  "employees",
+  {
+    block: "qualifications",
+    options: {
+      holderTypes: ["member", "employee"],
+      levels: true,
+      records: true,
+    },
+  },
+],
+```
+
+`holderTypes` with `employee` lets a type name rows of the
+[employees](/docs/blocks/employees) table as holders, so a person without an
+account holds a qualification by their employee id. A grant checks that the
+employee is in the organization and not offboarded, `gaps` with
+`holderType: "employee"` lists every current employee, and a `job_title`
+requirement reaches employees as well as members. An employee with an account
+reads their own holdings and gaps, and hears about their expiring holdings.
+
+`levels` adds a `level` column (1 to 5) to holdings and a `min_level` column to
+requirements. `grant` takes `level`, and `addRequirement` takes `minLevel`.
+
+`records` adds the `record` target type: a requirement on one record, such as a
+task, written `<subject type>:<id>`. The record's type must be a
+record type in `config.recordTypes` ([subject registry](/docs/blocks/sql#subject-registry)) with a tenant column, and the caller must
+be able to read it. `requireForRecord` builds the value for you:
+
+```ts
+await db.qualifications
+  .requireForRecord({
+    typeId: welding.id,
+    subjectType: "task",
+    subjectId: taskId,
+    minLevel: 3,
+  })
+  .orThrow();
+
+const checked = await db.qualifications
+  .checkRecord({
+    organizationId,
+    subjectType: "task",
+    subjectId: taskId,
+    holderType: "employee",
+    holderIds: [employeeId, otherEmployeeId],
+  })
+  .orThrow();
+// [{ holderId, qualified: false, missing: [{ typeKey: "welding",
+//   status: "below_level", requiredLevel: 3, level: 1 }] }, ...]
+```
+
+`checkRecord` calls `check_qualification_requirements(tenant, subject_type,
+subject_id, holder_type, holder_ids, on_date)`, which task planning can also
+call from SQL. For each holder, in the order given (up to 500), it lists the
+requirements of the record the holder doesn't meet on the day: `missing` (no
+holding, or only a revoked one), `expired`, or `below_level` (the best valid
+holding is under `min_level`). A record without requirements qualifies
+everyone. Members who can read the record may call it.
+
 ## Options
 
-| Option              | Default                          | Does                                           |
-| ------------------- | -------------------------------- | ---------------------------------------------- |
-| `holderTypes`       | `["member", "company", "asset"]` | The holder types a qualification type may name |
-| `renewalWindowDays` | `30`                             | Days before expiry a holding is `expiring`     |
+| Option              | Default                          | Does                                                                |
+| ------------------- | -------------------------------- | ------------------------------------------------------------------- |
+| `holderTypes`       | `["member", "company", "asset"]` | The holder types a qualification type may name, `employee` included |
+| `renewalWindowDays` | `30`                             | Days before expiry a holding is `expiring`                          |
+| `levels`            | `false`                          | Holdings carry a `level` from 1 to 5 and requirements a `min_level` |
+| `records`           | `false`                          | The `record` target type and `check_qualification_requirements`     |
 
 Pass a Standard Schema as `fields` to type the extra columns, parse them on
 reads and validate them on `grant`:

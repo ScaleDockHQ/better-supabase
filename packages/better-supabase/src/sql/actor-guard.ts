@@ -390,7 +390,7 @@ export function applyActorWriteGuards(
 /**
  * A function a user calls to decide something on someone's behalf: approving,
  * rejecting or signing off a request. An agent or OAuth client acting for the
- * user may prepare such a decision but never make it (ADR 1340).
+ * user may prepare such a decision but never make it (ADR 1357).
  */
 const APPROVAL_FUNCTION = /^(?:decide|approve|reject|sign_off|countersign)_/;
 

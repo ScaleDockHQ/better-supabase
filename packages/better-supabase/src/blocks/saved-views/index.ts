@@ -14,12 +14,19 @@ export type {
 } from "./saved-views.ts";
 
 export {
+  PUBLISHED_CHANNELS,
+  PUBLISHED_COLUMN_TYPES,
   SAVED_VIEW_DENSITIES,
   SAVED_VIEW_KINDS,
   SAVED_VIEW_SCOPES,
 } from "./types.ts";
 
 export type {
+  PublishedChannel,
+  PublishedColumn,
+  PublishedColumnType,
+  PublishedView,
+  PublishViewInput,
   DuplicateViewInput,
   SavedView,
   SavedViewColumns,
@@ -33,7 +40,33 @@ export type {
   SavedViewState,
 } from "./types.ts";
 
-export { viewOf } from "./rows.ts";
+export { publishedViewOf, viewOf } from "./rows.ts";
+
+export {
+  createPublishedViews,
+  projectRow,
+  publishedCsv,
+  publishedOData,
+  publishedTool,
+} from "./published.ts";
+
+export type {
+  PublishedPage,
+  PublishedRunInput,
+  PublishedRunner,
+  PublishedRunOptions,
+  PublishedTool,
+  PublishedViews,
+  PublishedViewsOptions,
+} from "./published.ts";
+
+export {
+  createPublishedFeed,
+  signFeedToken,
+  verifyFeedToken,
+} from "./published-feed.ts";
+
+export type { FeedClaims, PublishedFeedOptions } from "./published-feed.ts";
 
 export {
   displayStateOf,

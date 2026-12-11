@@ -160,6 +160,38 @@ AI chat sharing uses this block. `share_ai_chat`, `revoke_ai_chat_share`, `list_
 
 To run over tables you already have, map `tables.links`, `tables.views` and `tables.state`. The block stores a SHA-256 hash of each token, so a table that keeps plaintext tokens needs `update ... set token = encode(sha256(convert_to(token, 'utf8')), 'hex')` once. Your own view and per-user state tables map onto `views` and `state` when their columns fit. `views` and `state` are optional: map either to `null`, over your tables or the block's own, and the block creates no such table, `record_view` counts no views and `set_user_state` keeps no state.
 
+### A state table of one record type
+
+A per-user state table that holds one record type has no subject type column,
+such as a `file_node_user_state` keyed by node and user. Name the type in
+`stateSubjectType` and map the subject type column to `null`:
+
+```ts title="better-supabase.config.ts"
+blocks: [
+  {
+    block: "share-links",
+    options: { stateSubjectType: "file_node" },
+    tables: { state: "public.file_node_user_state" },
+    columns: {
+      state: {
+        subjectType: null,
+        subjectId: "node_id",
+        recordTenant: "organization_id",
+      },
+    },
+  },
+],
+```
+
+`set_user_state`, the [drive](/docs/blocks/drive) block's stars and opens and
+the [search](/docs/blocks/search) block's recents and favorites then write and
+read that table, and a call for another type stores nothing. The subject id
+column may be a `uuid`. When the table has a tenant column, map
+`columns.state.recordTenant`: the block fills it from the record's tenant column in
+`config.recordTypes`, so the type needs one there. The block leaves the
+table's own checks, indexes and policies alone. The option needs your own
+table; over the block's table it fails at render time.
+
 ## Your own columns
 
 Add columns to the share link table with `alter table ... add column` in your own schema files

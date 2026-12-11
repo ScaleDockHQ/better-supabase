@@ -1,6 +1,6 @@
 -- better-supabase module: deals
 -- @bsb-block deals@1 managed
--- @bsb-hash sha256:9bfb1a197c7be8b9e6ae32de032ef459c42fda17b564984556c27d8632b739cc
+-- @bsb-hash sha256:8c12ce5bbf94802846daeefe29f9d647cefe045c7741102ff28cf53538b4b71f
 -- Deals on pipelines: amounts in minor units, a company and contacts, a deal team, line items, forecast calls with attainment, close-date slips, a next step, locking and batched edits with per-change rejections.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1052,7 +1052,38 @@ $$;
 revoke execute on function "better_supabase"."archive_deal"(uuid, boolean) from public, anon;
 grant execute on function "better_supabase"."archive_deal"(uuid, boolean) to authenticated, service_role;
 
--- Deletes a deal. Needs deals.manage, or the deal's owner.
+-- Purges a deal: the hard delete of a record that has an archive. Needs
+-- deals.purge (deals.manage unless the app names a purge key), or the deal's
+-- owner. Records deal.purged.
+create or replace function "better_supabase"."purge_deal"(deal uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."deals";
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  delete from "better_supabase"."deals" x
+  where x."id" = purge_deal.deal
+    and ((auth.role() = 'service_role') or x."owner_id" = auth.uid() or coalesce(better_supabase.can('tenant', x."tenant_id", 'deals.manage'), false))
+  returning * into v_row;
+  if v_row."id" is null then
+    return false;
+  end if;
+  perform "better_supabase".emit_event('deal.purged', jsonb_build_object('organizationId', v_row."tenant_id", 'dealId', v_row."id", 'subjectType', 'deal', 'subjectId', v_row."id"::text, 'name', v_row."name"), 'deals/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/deals');
+  return true;
+end;
+$$;
+revoke execute on function "better_supabase"."purge_deal"(uuid) from public, anon;
+grant execute on function "better_supabase"."purge_deal"(uuid) to authenticated, service_role;
+
+-- Deprecated alias of purge_deal, kept for one minor release. It purges the
+-- deal and records deal.purged and the old deal.deleted, so a subscriber that
+-- has not moved yet still hears the delete.
 create or replace function "better_supabase"."delete_deal"(deal uuid)
 returns boolean
 language plpgsql
@@ -1072,6 +1103,7 @@ begin
   if v_row."id" is null then
     return false;
   end if;
+  perform "better_supabase".emit_event('deal.purged', jsonb_build_object('organizationId', v_row."tenant_id", 'dealId', v_row."id", 'subjectType', 'deal', 'subjectId', v_row."id"::text, 'name', v_row."name"), 'deals/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/deals');
   perform "better_supabase".emit_event('deal.deleted', jsonb_build_object('organizationId', v_row."tenant_id", 'dealId', v_row."id", 'subjectType', 'deal', 'subjectId', v_row."id"::text, 'name', v_row."name"), 'deals/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/deals');
   return true;
 end;
@@ -2041,6 +2073,15 @@ set search_path = ''
 as $$ select "better_supabase"."archive_deal"($1, $2) $$;
 revoke execute on function "api"."archive_deal"(uuid, boolean) from public, anon;
 grant execute on function "api"."archive_deal"(uuid, boolean) to authenticated, service_role;
+
+create or replace function "api"."purge_deal"(deal uuid)
+returns boolean
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."purge_deal"($1) $$;
+revoke execute on function "api"."purge_deal"(uuid) from public, anon;
+grant execute on function "api"."purge_deal"(uuid) to authenticated, service_role;
 
 create or replace function "api"."delete_deal"(deal uuid)
 returns boolean

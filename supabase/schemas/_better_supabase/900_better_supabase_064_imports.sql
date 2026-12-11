@@ -1,6 +1,6 @@
 -- better-supabase module: imports
 -- @bsb-block imports@4 managed
--- @bsb-hash sha256:ad90a2c8ca84c97cfdc6563932bfdcb985401d43b62e4513358d4fc8ac912dfe
+-- @bsb-hash sha256:64088b36e1e66da473eee3eb413c48b7f45c821b173bb1a736a4c8cecd3e3588
 -- Import runs and the external record map. import_upsert_batch writes items through the targets blocks and the app register, skips equal content, reports rows a user changed since the last import and marks missing keys on full runs. The dry run, parsing and mapping live in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -661,7 +661,7 @@ $$;
 revoke execute on function "better_supabase"."import_clear_issues"(uuid, text, text) from public, anon, authenticated;
 
 -- Pages the issues of one run by keyset on (created_at, id): pass the previous page's next_cursor as
--- after; there is no offset (ADR 1340). The total counts at most 10,000 rows and is null on a
+-- after; there is no offset (ADR 1357). The total counts at most 10,000 rows and is null on a
 -- keyset page, so a caller keeps the one it read on the first page.
 
 create or replace function "better_supabase"."list_import_issues"(run uuid, entity text default null, row_limit integer default 50, after text default null)
@@ -792,7 +792,7 @@ revoke execute on function "better_supabase"."list_import_conflicts"(uuid, text,
 grant execute on function "better_supabase"."list_import_conflicts"(uuid, text, text, integer) to authenticated, service_role;
 
 -- Counts and the changed fields of a dry run, paged by position in the diff: pass the previous
--- page's next_cursor as after; there is no offset (ADR 1340).
+-- page's next_cursor as after; there is no offset (ADR 1357).
 
 create or replace function "better_supabase"."list_import_diff"(run uuid, entity text default null, row_limit integer default 50, after text default null)
 returns jsonb

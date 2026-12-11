@@ -62,9 +62,13 @@ describe.skipIf(!live)("funding", () => {
       const owner = await s.user("owner");
       const carer = await s.user("carer");
       const outsider = await s.user("outsider");
+      const decider = await s.user("decider");
       await s.install(MODULES, LAYOUT);
 
-      const org = await s.organization(owner, { member: carer });
+      const org = await s.organization(owner, {
+        member: carer,
+        admin: decider,
+      });
 
       const [client, unfunded] = await s.rows<{ id: string }>(
         "insert into funding_it.clients (organization_id, name) values ($1, 'Ada'), ($1, 'Bea') returning id",
@@ -80,6 +84,18 @@ describe.skipIf(!live)("funding", () => {
       const funderId = funder?.id ?? "";
 
       const funding = createFunding({ transport: sqlTransport(s.sql) });
+
+      // With the approvals block installed, a claim is sent only once a holder
+      // of funding.approve other than the requester approves its request.
+      const approveClaim = async (claimId: string): Promise<void> => {
+        const asked = await funding.requestClaimApproval(claimId).orThrow();
+
+        await s.as(decider);
+        await s.value("better_supabase.decide_approval($1, 'approved')", [
+          asked.approvalId,
+        ]);
+        await s.as(owner);
+      };
 
       await s.as(owner);
 
@@ -259,6 +275,12 @@ describe.skipIf(!live)("funding", () => {
         },
       });
 
+      expect(await sent.send({ claimId: claim.id }).then(hint)).toBe(
+        "FUNDING_CLAIM_APPROVAL_REQUIRED",
+      );
+
+      await approveClaim(claim.id);
+
       expect(await sent.send({ claimId: claim.id }).orThrow()).toMatchObject({
         status: "sent",
         externalRef: "VZ-77",
@@ -292,6 +314,7 @@ describe.skipIf(!live)("funding", () => {
         })
         .orThrow();
 
+      await approveClaim(second.id);
       await funding
         .markSent({ claimId: second.id, sent: { externalRef: "VZ-78" } })
         .orThrow();

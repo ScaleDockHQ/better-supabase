@@ -32,7 +32,13 @@ export const dealsBlock: BlockOf<
       mutability: "editable",
       expectedVersion: true,
       idempotent: ["create"],
-      emits: { create: true, update: true, delete: true },
+      emits: {
+        create: true,
+        update: true,
+        archive: true,
+        restore: true,
+        purge: true,
+      },
     },
   },
   links: [

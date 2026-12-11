@@ -193,7 +193,7 @@ export function discountSources(
         jsonb_strip_nulls(jsonb_build_object('role', 'payable', 'debit', d.amount::text, 'partyId', ${party("inv")})),
         jsonb_build_object('role', 'expense', 'credit', d.amount::text, 'description', 'Early payment discount'))
       else jsonb_build_array(
-        jsonb_build_object('role', 'revenue', 'debit', d.amount::text, 'description', 'Early payment discount'),
+        jsonb_build_object('role', 'revenue', 'postingAccount', 'sales_discount', 'debit', d.amount::text, 'description', 'Early payment discount'),
         jsonb_strip_nulls(jsonb_build_object('role', 'receivable', 'credit', d.amount::text, 'partyId', ${party("inv")}))) end
   )
   from ${ledger.table("transactions")} y

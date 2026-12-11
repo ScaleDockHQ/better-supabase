@@ -119,6 +119,34 @@ describe("shifts module", () => {
     expect(sql).toContain("shift_id uuid default null, fields jsonb");
   });
 
+  it("keys assignments and availability by employee only when asked", () => {
+    const byEmployee: Layout = {
+      modules: {
+        qualifications: { options: { holderTypes: ["member", "employee"] } },
+        shifts: { options: { owner: "employee" } },
+      },
+    };
+
+    const sql = sqlOf(ALL, byEmployee);
+
+    expect(sql).toContain('unique ("tenant_id", "employee_id", "on_date")');
+    expect(sql).toContain("shift_is_mine");
+    expect(sql).toContain("employee_id uuid default null");
+    expect(sql).toContain(`v_key, 'employee', (v_shift."starts_at"`);
+    expect(sql).toContain("'employeeId'");
+
+    const bare = sqlOf(ALL);
+    expect(bare).not.toContain("shift_is_mine");
+    expect(bare).not.toContain("'employeeId'");
+
+    expect(() =>
+      sqlOf(BASE, { modules: { shifts: { options: { owner: "employee" } } } }),
+    ).toThrow("employees");
+    expect(() =>
+      sqlOf(ALL, { modules: { shifts: { options: { owner: "employee" } } } }),
+    ).toThrow('holderTypes must include "employee"');
+  });
+
   it("renders nothing in custom mode and lists the functions to implement", () => {
     const custom: Layout = { modules: { shifts: { mode: "custom" } } };
     expect(sqlOf(BASE, custom).trim()).toBe("");

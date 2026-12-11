@@ -107,7 +107,12 @@ describe("upgradePlan below the floor", () => {
         from: floor,
         to: floor + 1,
         steps: [
-          { from: floor, description: "A later step.", sql: "select 1;" },
+          {
+            from: floor,
+            description: "A later step.",
+            sql: "select 1;",
+            adopted: [],
+          },
         ],
       },
     ]);

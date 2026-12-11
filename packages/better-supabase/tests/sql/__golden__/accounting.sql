@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:9a574a88eb5dfb88a945d882fcd47bc3ed4d6a33c038c5c5400bd6e34d85b013
+-- @bsb-hash sha256:34444c2ffcd298ef29f6fb86ac216d8ad52329d9e07e14aa0076caa02fe150bc
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -368,6 +368,853 @@ revoke execute on function "better_supabase"."accounting_entry_line_guard"() fro
 create trigger "bsb_accounting_entry_lines_guard" before insert or update or delete on "better_supabase"."accounting_entry_lines"
   for each row execute function "better_supabase"."accounting_entry_line_guard"('tenant_id');
 
+-- Dimension hierarchies, defaults, rules, blocked pairs and allocations.
+alter table "better_supabase"."accounting_dimension_values" add column "parent_value_id" uuid references "better_supabase"."accounting_dimension_values" ("id") on delete set null;
+create index "accounting_dimension_values_parent_idx" on "better_supabase"."accounting_dimension_values" ("parent_value_id") where "parent_value_id" is not null;
+alter table "better_supabase"."accounting_dimension_values" add constraint bsb_accounting_dimension_values_parent_self_check check ("parent_value_id" is null or "parent_value_id" <> "id");
+
+create table "better_supabase"."accounting_dimension_defaults" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  -- Where the default comes from: an account, a party (customer, supplier or
+  -- employee) or another dimension value (a relationship default).
+  "source_kind" text not null constraint bsb_accounting_dimension_defaults_source_kind_check check ("source_kind" in ('account', 'party', 'dimension_value')),
+  -- The account or party id, or the dimension value id, as text.
+  "source_key" text not null constraint bsb_accounting_dimension_defaults_source_key_check check (length("source_key") >= 1 and length("source_key") <= 100),
+  "dimension_id" uuid not null references "better_supabase"."accounting_dimensions" ("id") on delete cascade,
+  "value_id" uuid not null references "better_supabase"."accounting_dimension_values" ("id") on delete cascade,
+  -- Lower wins when two sources default the same dimension of a line.
+  "priority" smallint not null default 10 constraint bsb_accounting_dimension_defaults_priority_check check ("priority" >= 1 and "priority" <= 100),
+  "created_at" timestamptz not null default now(),
+  unique ("tenant_id", "source_kind", "source_key", "dimension_id")
+);
+create index "accounting_dimension_defaults_value_idx" on "better_supabase"."accounting_dimension_defaults" ("value_id");
+create index "accounting_dimension_defaults_dimension_idx" on "better_supabase"."accounting_dimension_defaults" ("dimension_id");
+alter table "better_supabase"."accounting_dimension_defaults" enable row level security;
+revoke all on "better_supabase"."accounting_dimension_defaults" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_dimension_defaults" to authenticated;
+grant all on "better_supabase"."accounting_dimension_defaults" to service_role;
+create policy bsb_accounting_dimension_defaults_read on "better_supabase"."accounting_dimension_defaults"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+create table "better_supabase"."accounting_dimension_rules" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "scope_kind" text not null constraint bsb_accounting_dimension_rules_scope_kind_check check ("scope_kind" in ('account', 'account_type')),
+  -- The account id, or the account type, as text.
+  "scope_key" text not null constraint bsb_accounting_dimension_rules_scope_key_check check (length("scope_key") >= 1 and length("scope_key") <= 100),
+  "dimension_id" uuid not null references "better_supabase"."accounting_dimensions" ("id") on delete cascade,
+  "mode" text not null constraint bsb_accounting_dimension_rules_mode_check check ("mode" in ('code_mandatory', 'same_code', 'no_code')),
+  -- The one value a same_code rule allows.
+  "value_id" uuid references "better_supabase"."accounting_dimension_values" ("id") on delete cascade,
+  "created_at" timestamptz not null default now(),
+  constraint bsb_accounting_dimension_rules_check check (("mode" = 'same_code') = ("value_id" is not null)),
+  unique ("tenant_id", "scope_kind", "scope_key", "dimension_id")
+);
+create index "accounting_dimension_rules_dimension_idx" on "better_supabase"."accounting_dimension_rules" ("dimension_id");
+create index "accounting_dimension_rules_value_idx" on "better_supabase"."accounting_dimension_rules" ("value_id") where "value_id" is not null;
+alter table "better_supabase"."accounting_dimension_rules" enable row level security;
+revoke all on "better_supabase"."accounting_dimension_rules" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_dimension_rules" to authenticated;
+grant all on "better_supabase"."accounting_dimension_rules" to service_role;
+create policy bsb_accounting_dimension_rules_read on "better_supabase"."accounting_dimension_rules"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+create table "better_supabase"."accounting_dimension_blocks" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  -- Two values of different dimensions that no line may carry together.
+  "value_a_id" uuid not null references "better_supabase"."accounting_dimension_values" ("id") on delete cascade,
+  "value_b_id" uuid not null references "better_supabase"."accounting_dimension_values" ("id") on delete cascade,
+  "created_at" timestamptz not null default now(),
+  constraint bsb_accounting_dimension_blocks_check check ("value_a_id" < "value_b_id"),
+  unique ("tenant_id", "value_a_id", "value_b_id")
+);
+create index "accounting_dimension_blocks_value_a_idx" on "better_supabase"."accounting_dimension_blocks" ("value_a_id");
+create index "accounting_dimension_blocks_value_b_idx" on "better_supabase"."accounting_dimension_blocks" ("value_b_id");
+alter table "better_supabase"."accounting_dimension_blocks" enable row level security;
+revoke all on "better_supabase"."accounting_dimension_blocks" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_dimension_blocks" to authenticated;
+grant all on "better_supabase"."accounting_dimension_blocks" to service_role;
+create policy bsb_accounting_dimension_blocks_read on "better_supabase"."accounting_dimension_blocks"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+create table "better_supabase"."accounting_allocation_rules" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "name" text not null constraint bsb_accounting_allocation_rules_name_check check (length("name") >= 1 and length("name") <= 200),
+  -- The cost that is spread: the net debit on this account in the period, on
+  -- lines that carry the source dimensions and none of the target dimension.
+  "source_account_id" uuid not null references "better_supabase"."accounting_accounts" ("id") on delete restrict,
+  "source_dimensions" jsonb not null default '{}'::jsonb constraint bsb_accounting_allocation_rules_source_dimensions_check check (jsonb_typeof("source_dimensions") = 'object'),
+  -- The dimension whose values receive the cost.
+  "dimension_id" uuid not null references "better_supabase"."accounting_dimensions" ("id") on delete restrict,
+  -- percentage weights add up to 100; statistical weights are any basis, such as square meters.
+  "basis" text not null default 'statistical' constraint bsb_accounting_allocation_rules_basis_check check ("basis" in ('percentage', 'statistical')),
+  "active" boolean not null default true,
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now(),
+  unique ("tenant_id", "name")
+);
+create index "accounting_allocation_rules_source_account_idx" on "better_supabase"."accounting_allocation_rules" ("source_account_id");
+create index "accounting_allocation_rules_dimension_idx" on "better_supabase"."accounting_allocation_rules" ("dimension_id");
+alter table "better_supabase"."accounting_allocation_rules" enable row level security;
+revoke all on "better_supabase"."accounting_allocation_rules" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_allocation_rules" to authenticated;
+grant all on "better_supabase"."accounting_allocation_rules" to service_role;
+create policy bsb_accounting_allocation_rules_read on "better_supabase"."accounting_allocation_rules"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+create table "better_supabase"."accounting_allocation_targets" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "rule_id" uuid not null references "better_supabase"."accounting_allocation_rules" ("id") on delete cascade,
+  "value_id" uuid not null references "better_supabase"."accounting_dimension_values" ("id") on delete restrict,
+  "weight" numeric not null constraint bsb_accounting_allocation_targets_weight_check check ("weight" > 0),
+  unique ("rule_id", "value_id")
+);
+create index "accounting_allocation_targets_value_idx" on "better_supabase"."accounting_allocation_targets" ("value_id");
+alter table "better_supabase"."accounting_allocation_targets" enable row level security;
+revoke all on "better_supabase"."accounting_allocation_targets" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_allocation_targets" to authenticated;
+grant all on "better_supabase"."accounting_allocation_targets" to service_role;
+create policy bsb_accounting_allocation_targets_read on "better_supabase"."accounting_allocation_targets"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+create table "better_supabase"."accounting_allocation_runs" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "rule_id" uuid not null references "better_supabase"."accounting_allocation_rules" ("id") on delete restrict,
+  "period_id" uuid not null references "better_supabase"."accounting_periods" ("id") on delete restrict,
+  -- Null when there was nothing to allocate.
+  "entry_id" uuid references "better_supabase"."accounting_entries" ("id") on delete restrict,
+  "amount" bigint not null,
+  "created_by" uuid,
+  "created_at" timestamptz not null default now(),
+  unique ("rule_id", "period_id")
+);
+create index "accounting_allocation_runs_period_idx" on "better_supabase"."accounting_allocation_runs" ("period_id");
+create index "accounting_allocation_runs_entry_idx" on "better_supabase"."accounting_allocation_runs" ("entry_id") where "entry_id" is not null;
+alter table "better_supabase"."accounting_allocation_runs" enable row level security;
+revoke all on "better_supabase"."accounting_allocation_runs" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_allocation_runs" to authenticated;
+grant all on "better_supabase"."accounting_allocation_runs" to service_role;
+create policy bsb_accounting_allocation_runs_read on "better_supabase"."accounting_allocation_runs"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+-- Puts a dimension value under another value of the same dimension, or at the
+-- top when parent_value_id is null. A value can't sit under itself or under
+-- one of its own descendants. Needs accounting.manage.
+create or replace function "better_supabase"."set_accounting_dimension_value_parent"(value_id uuid, parent_value_id uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_value "better_supabase"."accounting_dimension_values"%rowtype;
+  v_parent "better_supabase"."accounting_dimension_values"%rowtype;
+  v_dimension "better_supabase"."accounting_dimensions"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_value from "better_supabase"."accounting_dimension_values" y where y."id" = set_accounting_dimension_value_parent.value_id for update;
+  if not found then
+    raise exception 'dimension value not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_value."tenant_id", 'accounting.read'), false)) then
+    raise exception 'dimension value not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_value."tenant_id", 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage dimensions' using errcode = '42501', hint = 'ACCOUNTING_DIMENSION_FORBIDDEN';
+  end if;
+  if set_accounting_dimension_value_parent.parent_value_id is not null then
+    select * into v_parent from "better_supabase"."accounting_dimension_values" y where y."id" = set_accounting_dimension_value_parent.parent_value_id;
+    if not found or v_parent."dimension_id" <> v_value."dimension_id" then
+      raise exception 'a parent is a value of the same dimension' using errcode = '22023', hint = 'ACCOUNTING_DIMENSION_INVALID';
+    end if;
+    if v_parent."id" = v_value."id" or exists (
+      with recursive up (id) as (
+        select v_parent."id"
+        union
+        select y."parent_value_id" from "better_supabase"."accounting_dimension_values" y join up on y."id" = up.id where y."parent_value_id" is not null
+      )
+      select 1 from up where up.id = v_value."id"
+    ) then
+      raise exception 'a dimension value can''t sit under itself or its own descendants' using errcode = '22023', hint = 'ACCOUNTING_DIMENSION_INVALID';
+    end if;
+  end if;
+  update "better_supabase"."accounting_dimension_values" y set "parent_value_id" = set_accounting_dimension_value_parent.parent_value_id where y."id" = v_value."id";
+  select * into v_dimension from "better_supabase"."accounting_dimensions" y where y."id" = v_value."dimension_id";
+  return jsonb_build_object('id', v_value."id", 'dimensionId', v_value."dimension_id", 'dimensionKey', v_dimension."key", 'code', v_value."code",
+    'parentId', set_accounting_dimension_value_parent.parent_value_id);
+end;
+$$;
+revoke execute on function "better_supabase"."set_accounting_dimension_value_parent"(uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."set_accounting_dimension_value_parent"(uuid, uuid) to authenticated, service_role;
+
+-- The value and every value below it, as codes. A value with no hierarchy
+-- returns itself, and an unknown value returns an empty array.
+create or replace function "better_supabase"."accounting_dimension_value_family"(tenant uuid, dimension_key text, code text)
+returns text[]
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  with recursive down (id, code) as (
+    select w."id", w."code" from "better_supabase"."accounting_dimension_values" w join "better_supabase"."accounting_dimensions" z on z."id" = w."dimension_id"
+    where z."tenant_id" = accounting_dimension_value_family.tenant and z."key" = accounting_dimension_value_family.dimension_key
+      and w."code" = accounting_dimension_value_family.code
+    union
+    select c."id", c."code" from "better_supabase"."accounting_dimension_values" c join down on c."parent_value_id" = down.id
+  )
+  select coalesce(array_agg(down.code order by down.code), '{}'::text[]) from down
+$$;
+revoke execute on function "better_supabase"."accounting_dimension_value_family"(uuid, text, text) from public, anon;
+grant execute on function "better_supabase"."accounting_dimension_value_family"(uuid, text, text) to authenticated, service_role;
+
+-- Turns a dimensions filter into the filters a report matches with @>. A key
+-- whose value is { "rollup": "code" } stands for that value and every value
+-- below it; any other filter comes back as it is.
+create or replace function "better_supabase"."accounting_expand_dimension_filter"(tenant uuid, filter jsonb)
+returns jsonb[]
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+declare
+  v_result jsonb[] := array[coalesce(accounting_expand_dimension_filter.filter, '{}'::jsonb)];
+  v_item record;
+  v_codes text[];
+  v_next jsonb[];
+  v_one jsonb;
+begin
+  if accounting_expand_dimension_filter.filter is null or not exists (
+    select 1 from jsonb_each(accounting_expand_dimension_filter.filter) q where jsonb_typeof(q.value) = 'object'
+  ) then
+    return v_result;
+  end if;
+  for v_item in select q.key, q.value from jsonb_each(accounting_expand_dimension_filter.filter) q where jsonb_typeof(q.value) = 'object' loop
+    v_codes := "better_supabase"."accounting_dimension_value_family"(accounting_expand_dimension_filter.tenant, v_item.key, v_item.value ->> 'rollup');
+    if cardinality(v_codes) = 0 then
+      v_codes := array[coalesce(v_item.value ->> 'rollup', '')];
+    end if;
+    v_next := '{}'::jsonb[];
+    foreach v_one in array v_result loop
+      v_next := v_next || array(select (v_one - v_item.key) || jsonb_build_object(v_item.key, c) from unnest(v_codes) c);
+    end loop;
+    v_result := v_next;
+  end loop;
+  return v_result;
+end;
+$$;
+revoke execute on function "better_supabase"."accounting_expand_dimension_filter"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."accounting_expand_dimension_filter"(uuid, jsonb) to authenticated, service_role;
+
+-- Fills the dimensions the lines of a draft entry omit from the defaults, then
+-- checks the required, same code and no code rules and the blocked pairs.
+-- Called by accounting_post; exempt skips both.
+create or replace function "better_supabase"."accounting_apply_dimension_rules"(entry_id uuid, exempt boolean)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_entry "better_supabase"."accounting_entries"%rowtype;
+  v_line record;
+  v_pick record;
+  v_dims jsonb;
+  v_bad record;
+begin
+  if coalesce(accounting_apply_dimension_rules.exempt, false) then
+    return;
+  end if;
+  select * into v_entry from "better_supabase"."accounting_entries" y where y."id" = accounting_apply_dimension_rules.entry_id;
+  if not found then
+    return;
+  end if;
+  for v_line in select y."id" as id, y."account_id" as account, y."party_id" as party, y."dimensions" as dimensions
+    from "better_supabase"."accounting_entry_lines" y where y."entry_id" = v_entry."id" order by y."position", y."id"
+  loop
+    v_dims := v_line.dimensions;
+    for v_pick in
+      select distinct on (z."key") z."key" as key, w."code" as code
+      from "better_supabase"."accounting_dimension_defaults" y
+      join "better_supabase"."accounting_dimensions" z on z."id" = y."dimension_id"
+      join "better_supabase"."accounting_dimension_values" w on w."id" = y."value_id"
+      where y."tenant_id" = v_entry."tenant_id" and y."source_kind" in ('account', 'party') and w."archived_at" is null
+        and ((y."source_kind" = 'party' and y."source_key" = v_line.party::text)
+          or (y."source_kind" = 'account' and y."source_key" = v_line.account::text))
+      order by z."key", y."priority", y."source_kind"
+    loop
+      if not v_dims ? v_pick.key then
+        v_dims := v_dims || jsonb_build_object(v_pick.key, v_pick.code);
+      end if;
+    end loop;
+    for v_pick in
+      select distinct on (tz."key") tz."key" as key, tw."code" as code
+      from jsonb_each_text(v_dims) cur
+      join "better_supabase"."accounting_dimensions" sz on sz."tenant_id" = v_entry."tenant_id" and sz."key" = cur.key
+      join "better_supabase"."accounting_dimension_values" sw on sw."dimension_id" = sz."id" and sw."code" = cur.value
+      join "better_supabase"."accounting_dimension_defaults" y on y."tenant_id" = v_entry."tenant_id" and y."source_kind" = 'dimension_value' and y."source_key" = sw."id"::text
+      join "better_supabase"."accounting_dimensions" tz on tz."id" = y."dimension_id"
+      join "better_supabase"."accounting_dimension_values" tw on tw."id" = y."value_id"
+      where tw."archived_at" is null
+      order by tz."key", y."priority"
+    loop
+      if not v_dims ? v_pick.key then
+        v_dims := v_dims || jsonb_build_object(v_pick.key, v_pick.code);
+      end if;
+    end loop;
+    if v_dims is distinct from v_line.dimensions then
+      update "better_supabase"."accounting_entry_lines" y set "dimensions" = v_dims where y."id" = v_line.id;
+    end if;
+  end loop;
+  select q.account_code, q.dim_key, q.mode into v_bad
+  from (
+    select ac."code" as account_code, z."key" as dim_key, r."mode" as mode,
+      y."dimensions" as dims, w."code" as same_code
+    from "better_supabase"."accounting_entry_lines" y
+    join "better_supabase"."accounting_accounts" ac on ac."id" = y."account_id"
+    join "better_supabase"."accounting_dimension_rules" r on r."tenant_id" = v_entry."tenant_id"
+      and ((r."scope_kind" = 'account' and r."scope_key" = ac."id"::text)
+        or (r."scope_kind" = 'account_type' and r."scope_key" = ac."type"
+          and not exists (
+            select 1 from "better_supabase"."accounting_dimension_rules" o
+            where o."tenant_id" = r."tenant_id" and o."dimension_id" = r."dimension_id"
+              and o."scope_kind" = 'account' and o."scope_key" = ac."id"::text
+          )))
+    join "better_supabase"."accounting_dimensions" z on z."id" = r."dimension_id"
+    left join "better_supabase"."accounting_dimension_values" w on w."id" = r."value_id"
+    where y."entry_id" = v_entry."id"
+  ) q
+  where (q.mode = 'code_mandatory' and not q.dims ? q.dim_key)
+    or (q.mode = 'no_code' and q.dims ? q.dim_key)
+    or (q.mode = 'same_code' and q.dims ->> q.dim_key is distinct from q.same_code)
+  order by q.account_code, q.dim_key
+  limit 1;
+  if found then
+    if v_bad.mode = 'no_code' then
+      raise exception 'account % takes no % dimension', v_bad.account_code, v_bad.dim_key using errcode = '22023', hint = 'ACCOUNTING_DIMENSION_NOT_ALLOWED';
+    end if;
+    raise exception 'account % needs the % dimension', v_bad.account_code, v_bad.dim_key using errcode = '22023', hint = 'ACCOUNTING_DIMENSION_REQUIRED';
+  end if;
+  if exists (
+    select 1 from "better_supabase"."accounting_entry_lines" y
+    join "better_supabase"."accounting_dimension_blocks" b on b."tenant_id" = v_entry."tenant_id"
+    join "better_supabase"."accounting_dimension_values" wa on wa."id" = b."value_a_id"
+    join "better_supabase"."accounting_dimensions" za on za."id" = wa."dimension_id"
+    join "better_supabase"."accounting_dimension_values" wb on wb."id" = b."value_b_id"
+    join "better_supabase"."accounting_dimensions" zb on zb."id" = wb."dimension_id"
+    where y."entry_id" = v_entry."id"
+      and y."dimensions" ->> za."key" = wa."code"
+      and y."dimensions" ->> zb."key" = wb."code"
+  ) then
+    raise exception 'a line carries dimension values that are blocked together' using errcode = '22023', hint = 'ACCOUNTING_DIMENSION_BLOCKED';
+  end if;
+end;
+$$;
+revoke execute on function "better_supabase"."accounting_apply_dimension_rules"(uuid, boolean) from public, anon, authenticated;
+
+-- Sets the dimension value a source defaults on a line that omits the dimension.
+-- sourceKind is account, party or dimension_value (a relationship default: a
+-- customer presets a location, a location presets a region); source_key is the
+-- account, party or value id. A lower priority wins. A null value_code removes
+-- the default. Needs accounting.manage.
+create or replace function "better_supabase"."upsert_accounting_dimension_default"(tenant uuid, source_kind text, source_key text, dimension_key text, value_code text, priority integer default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_dimension uuid;
+  v_value uuid;
+  v_row "better_supabase"."accounting_dimension_defaults"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', upsert_accounting_dimension_default.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage dimension defaults' using errcode = '42501', hint = 'ACCOUNTING_DIMENSION_FORBIDDEN';
+  end if;
+  if upsert_accounting_dimension_default.source_kind is null or upsert_accounting_dimension_default.source_kind not in ('account', 'party', 'dimension_value')
+    or length(coalesce(upsert_accounting_dimension_default.source_key, '')) not between 1 and 100
+    or coalesce(upsert_accounting_dimension_default.priority, 10) not between 1 and 100 then
+    raise exception 'a default needs a source kind of account, party or dimension_value, a source key and a priority from 1 to 100' using errcode = '22023', hint = 'ACCOUNTING_DIMENSION_INVALID';
+  end if;
+  select y."id" into v_dimension from "better_supabase"."accounting_dimensions" y where y."tenant_id" = upsert_accounting_dimension_default.tenant and y."key" = upsert_accounting_dimension_default.dimension_key;
+  if v_dimension is null then
+    raise exception 'dimension not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  if upsert_accounting_dimension_default.value_code is null then
+    delete from "better_supabase"."accounting_dimension_defaults" y
+    where y."tenant_id" = upsert_accounting_dimension_default.tenant and y."source_kind" = upsert_accounting_dimension_default.source_kind
+      and y."source_key" = upsert_accounting_dimension_default.source_key and y."dimension_id" = v_dimension
+    returning * into v_row;
+    return case when v_row."id" is null then null else jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'sourceKind', v_row."source_kind", 'sourceKey', v_row."source_key", 'dimensionId', v_row."dimension_id", 'valueId', v_row."value_id", 'priority', v_row."priority") end;
+  end if;
+  select y."id" into v_value from "better_supabase"."accounting_dimension_values" y where y."dimension_id" = v_dimension and y."code" = upsert_accounting_dimension_default.value_code;
+  if v_value is null then
+    raise exception 'dimension value not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  insert into "better_supabase"."accounting_dimension_defaults" ("tenant_id", "source_kind", "source_key", "dimension_id", "value_id", "priority")
+  values (upsert_accounting_dimension_default.tenant, upsert_accounting_dimension_default.source_kind, upsert_accounting_dimension_default.source_key,
+    v_dimension, v_value, coalesce(upsert_accounting_dimension_default.priority, 10))
+  on conflict ("tenant_id", "source_kind", "source_key", "dimension_id") do update
+    set "value_id" = excluded."value_id", "priority" = excluded."priority"
+  returning * into v_row;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'sourceKind', v_row."source_kind", 'sourceKey', v_row."source_key", 'dimensionId', v_row."dimension_id", 'valueId', v_row."value_id", 'priority', v_row."priority");
+end;
+$$;
+revoke execute on function "better_supabase"."upsert_accounting_dimension_default"(uuid, text, text, text, text, integer) from public, anon;
+grant execute on function "better_supabase"."upsert_accounting_dimension_default"(uuid, text, text, text, text, integer) to authenticated, service_role;
+
+create or replace function "better_supabase"."list_accounting_dimension_defaults"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'sourceKind', x."source_kind", 'sourceKey', x."source_key", 'dimensionId', x."dimension_id", 'valueId', x."value_id", 'priority', x."priority") order by x."source_kind", x."source_key", x."dimension_id"), '[]'::jsonb)
+  from "better_supabase"."accounting_dimension_defaults" x
+  where x."tenant_id" = list_accounting_dimension_defaults.tenant
+$$;
+revoke execute on function "better_supabase"."list_accounting_dimension_defaults"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_accounting_dimension_defaults"(uuid) to authenticated, service_role;
+
+-- Sets how a dimension is used on an account (scope_kind account, scope_key its
+-- id) or on every account of a type (scope_kind account_type, scope_key such as
+-- expense). mode is code_mandatory, same_code (value_code is the only value) or
+-- no_code; a null mode removes the rule. A rule on an account wins over one on
+-- its type. Posting checks it; system postings, year-end closes and ledger
+-- imports are exempt. Needs accounting.manage.
+create or replace function "better_supabase"."upsert_accounting_dimension_rule"(tenant uuid, scope_kind text, scope_key text, dimension_key text, mode text, value_code text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_dimension uuid;
+  v_value uuid;
+  v_row "better_supabase"."accounting_dimension_rules"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', upsert_accounting_dimension_rule.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage dimension rules' using errcode = '42501', hint = 'ACCOUNTING_DIMENSION_FORBIDDEN';
+  end if;
+  if upsert_accounting_dimension_rule.scope_kind is null or upsert_accounting_dimension_rule.scope_kind not in ('account', 'account_type')
+    or length(coalesce(upsert_accounting_dimension_rule.scope_key, '')) not between 1 and 100
+    or (upsert_accounting_dimension_rule.mode is not null and upsert_accounting_dimension_rule.mode not in ('code_mandatory', 'same_code', 'no_code'))
+    or coalesce(upsert_accounting_dimension_rule.mode = 'same_code', false) <> (upsert_accounting_dimension_rule.value_code is not null) then
+    raise exception 'a rule needs a scope of account or account_type, a scope key, a mode of code_mandatory, same_code or no_code, and a value code only for same_code' using errcode = '22023', hint = 'ACCOUNTING_DIMENSION_INVALID';
+  end if;
+  if upsert_accounting_dimension_rule.scope_kind = 'account_type' and upsert_accounting_dimension_rule.scope_key not in ('asset', 'liability', 'equity', 'income', 'expense') then
+    raise exception 'an account type is asset, liability, equity, income or expense' using errcode = '22023', hint = 'ACCOUNTING_DIMENSION_INVALID';
+  end if;
+  select y."id" into v_dimension from "better_supabase"."accounting_dimensions" y where y."tenant_id" = upsert_accounting_dimension_rule.tenant and y."key" = upsert_accounting_dimension_rule.dimension_key;
+  if v_dimension is null then
+    raise exception 'dimension not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  if upsert_accounting_dimension_rule.mode is null then
+    delete from "better_supabase"."accounting_dimension_rules" y
+    where y."tenant_id" = upsert_accounting_dimension_rule.tenant and y."scope_kind" = upsert_accounting_dimension_rule.scope_kind
+      and y."scope_key" = upsert_accounting_dimension_rule.scope_key and y."dimension_id" = v_dimension
+    returning * into v_row;
+    return case when v_row."id" is null then null else jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'scopeKind', v_row."scope_kind", 'scopeKey', v_row."scope_key", 'dimensionId', v_row."dimension_id", 'mode', v_row."mode", 'valueId', v_row."value_id") end;
+  end if;
+  if upsert_accounting_dimension_rule.value_code is not null then
+    select y."id" into v_value from "better_supabase"."accounting_dimension_values" y where y."dimension_id" = v_dimension and y."code" = upsert_accounting_dimension_rule.value_code;
+  if v_value is null then
+    raise exception 'dimension value not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  end if;
+  insert into "better_supabase"."accounting_dimension_rules" ("tenant_id", "scope_kind", "scope_key", "dimension_id", "mode", "value_id")
+  values (upsert_accounting_dimension_rule.tenant, upsert_accounting_dimension_rule.scope_kind, upsert_accounting_dimension_rule.scope_key,
+    v_dimension, upsert_accounting_dimension_rule.mode, v_value)
+  on conflict ("tenant_id", "scope_kind", "scope_key", "dimension_id") do update
+    set "mode" = excluded."mode", "value_id" = excluded."value_id"
+  returning * into v_row;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'scopeKind', v_row."scope_kind", 'scopeKey', v_row."scope_key", 'dimensionId', v_row."dimension_id", 'mode', v_row."mode", 'valueId', v_row."value_id");
+end;
+$$;
+revoke execute on function "better_supabase"."upsert_accounting_dimension_rule"(uuid, text, text, text, text, text) from public, anon;
+grant execute on function "better_supabase"."upsert_accounting_dimension_rule"(uuid, text, text, text, text, text) to authenticated, service_role;
+
+create or replace function "better_supabase"."list_accounting_dimension_rules"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'scopeKind', x."scope_kind", 'scopeKey', x."scope_key", 'dimensionId', x."dimension_id", 'mode', x."mode", 'valueId', x."value_id") order by x."scope_kind", x."scope_key", x."dimension_id"), '[]'::jsonb)
+  from "better_supabase"."accounting_dimension_rules" x
+  where x."tenant_id" = list_accounting_dimension_rules.tenant
+$$;
+revoke execute on function "better_supabase"."list_accounting_dimension_rules"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_accounting_dimension_rules"(uuid) to authenticated, service_role;
+
+-- Blocks (blocked true) or allows (false) a line carrying both values, which
+-- belong to two different dimensions. Needs accounting.manage.
+create or replace function "better_supabase"."upsert_accounting_dimension_block"(tenant uuid, dimension_a text, code_a text, dimension_b text, code_b text, blocked boolean default true)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_dimension_a uuid;
+  v_dimension_b uuid;
+  v_a uuid;
+  v_b uuid;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', upsert_accounting_dimension_block.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage dimension rules' using errcode = '42501', hint = 'ACCOUNTING_DIMENSION_FORBIDDEN';
+  end if;
+  select y."id" into v_dimension_a from "better_supabase"."accounting_dimensions" y where y."tenant_id" = upsert_accounting_dimension_block.tenant and y."key" = upsert_accounting_dimension_block.dimension_a;
+  if v_dimension_a is null then
+    raise exception 'dimension not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  select y."id" into v_dimension_b from "better_supabase"."accounting_dimensions" y where y."tenant_id" = upsert_accounting_dimension_block.tenant and y."key" = upsert_accounting_dimension_block.dimension_b;
+  if v_dimension_b is null then
+    raise exception 'dimension not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  if v_dimension_a = v_dimension_b then
+    raise exception 'a blocked pair is two values of different dimensions' using errcode = '22023', hint = 'ACCOUNTING_DIMENSION_INVALID';
+  end if;
+  select y."id" into v_a from "better_supabase"."accounting_dimension_values" y where y."dimension_id" = v_dimension_a and y."code" = upsert_accounting_dimension_block.code_a;
+  if v_a is null then
+    raise exception 'dimension value not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  select y."id" into v_b from "better_supabase"."accounting_dimension_values" y where y."dimension_id" = v_dimension_b and y."code" = upsert_accounting_dimension_block.code_b;
+  if v_b is null then
+    raise exception 'dimension value not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  if coalesce(upsert_accounting_dimension_block.blocked, true) then
+    insert into "better_supabase"."accounting_dimension_blocks" ("tenant_id", "value_a_id", "value_b_id")
+    values (upsert_accounting_dimension_block.tenant, least(v_a, v_b), greatest(v_a, v_b))
+    on conflict do nothing;
+  else
+    delete from "better_supabase"."accounting_dimension_blocks" y
+    where y."tenant_id" = upsert_accounting_dimension_block.tenant and y."value_a_id" = least(v_a, v_b) and y."value_b_id" = greatest(v_a, v_b);
+  end if;
+  return jsonb_build_object('dimensionA', upsert_accounting_dimension_block.dimension_a, 'codeA', upsert_accounting_dimension_block.code_a,
+    'dimensionB', upsert_accounting_dimension_block.dimension_b, 'codeB', upsert_accounting_dimension_block.code_b,
+    'blocked', coalesce(upsert_accounting_dimension_block.blocked, true));
+end;
+$$;
+revoke execute on function "better_supabase"."upsert_accounting_dimension_block"(uuid, text, text, text, text, boolean) from public, anon;
+grant execute on function "better_supabase"."upsert_accounting_dimension_block"(uuid, text, text, text, text, boolean) to authenticated, service_role;
+
+create or replace function "better_supabase"."list_accounting_dimension_blocks"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('dimensionA', za."key", 'codeA', wa."code", 'dimensionB', zb."key", 'codeB', wb."code")
+    order by za."key", wa."code", zb."key", wb."code"), '[]'::jsonb)
+  from "better_supabase"."accounting_dimension_blocks" x
+  join "better_supabase"."accounting_dimension_values" wa on wa."id" = x."value_a_id"
+  join "better_supabase"."accounting_dimensions" za on za."id" = wa."dimension_id"
+  join "better_supabase"."accounting_dimension_values" wb on wb."id" = x."value_b_id"
+  join "better_supabase"."accounting_dimensions" zb on zb."id" = wb."dimension_id"
+  where x."tenant_id" = list_accounting_dimension_blocks.tenant
+$$;
+revoke execute on function "better_supabase"."list_accounting_dimension_blocks"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_accounting_dimension_blocks"(uuid) to authenticated, service_role;
+
+-- Adds or changes an allocation rule that spreads the net debit on an account
+-- over the values of a dimension. targets is an array of { code, weight }; the
+-- weights of a percentage rule add up to 100. source_dimensions narrows the
+-- lines that count. Needs accounting.manage.
+create or replace function "better_supabase"."upsert_accounting_allocation_rule"(tenant uuid, name text, source_account_id uuid, dimension_key text, targets jsonb, source_dimensions jsonb default '{}'::jsonb, basis text default 'statistical', active boolean default true, rule_id uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_dimension uuid;
+  v_value uuid;
+  v_target record;
+  v_row "better_supabase"."accounting_allocation_rules"%rowtype;
+  v_total numeric := 0;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', upsert_accounting_allocation_rule.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage allocation rules' using errcode = '42501', hint = 'ACCOUNTING_DIMENSION_FORBIDDEN';
+  end if;
+  if length(trim(coalesce(upsert_accounting_allocation_rule.name, ''))) not between 1 and 200
+    or coalesce(upsert_accounting_allocation_rule.basis, 'statistical') not in ('percentage', 'statistical')
+    or jsonb_typeof(upsert_accounting_allocation_rule.targets) is distinct from 'array'
+    or jsonb_array_length(upsert_accounting_allocation_rule.targets) < 1
+    or jsonb_typeof(coalesce(upsert_accounting_allocation_rule.source_dimensions, '{}'::jsonb)) <> 'object' then
+    raise exception 'a rule needs a name, a basis of percentage or statistical, source dimensions as an object and at least one target' using errcode = '22023', hint = 'ACCOUNTING_ALLOCATION_INVALID';
+  end if;
+  if not exists (select 1 from "better_supabase"."accounting_accounts" y where y."id" = upsert_accounting_allocation_rule.source_account_id and y."tenant_id" = upsert_accounting_allocation_rule.tenant) then
+    raise exception 'the source account doesn''t exist here' using errcode = 'P0002', hint = 'ACCOUNTING_ACCOUNT_NOT_FOUND';
+  end if;
+  select y."id" into v_dimension from "better_supabase"."accounting_dimensions" y where y."tenant_id" = upsert_accounting_allocation_rule.tenant and y."key" = upsert_accounting_allocation_rule.dimension_key;
+  if v_dimension is null then
+    raise exception 'dimension not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  for v_target in select q.value from jsonb_array_elements(upsert_accounting_allocation_rule.targets) q loop
+    if jsonb_typeof(v_target.value) is distinct from 'object' or coalesce(v_target.value ->> 'code', '') = ''
+      or coalesce(v_target.value ->> 'weight', '') !~ '^[0-9]+(\.[0-9]+)?$' or (v_target.value ->> 'weight')::numeric <= 0 then
+      raise exception 'every target has a code and a weight above zero' using errcode = '22023', hint = 'ACCOUNTING_ALLOCATION_INVALID';
+    end if;
+    select y."id" into v_value from "better_supabase"."accounting_dimension_values" y where y."dimension_id" = v_dimension and y."code" = v_target.value ->> 'code';
+  if v_value is null then
+    raise exception 'dimension value not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+    v_total := v_total + (v_target.value ->> 'weight')::numeric;
+  end loop;
+  if coalesce(upsert_accounting_allocation_rule.basis, 'statistical') = 'percentage' and v_total <> 100 then
+    raise exception 'the weights of a percentage rule add up to 100' using errcode = '22023', hint = 'ACCOUNTING_ALLOCATION_INVALID';
+  end if;
+  if upsert_accounting_allocation_rule.rule_id is null then
+    insert into "better_supabase"."accounting_allocation_rules" ("tenant_id", "name", "source_account_id", "source_dimensions", "dimension_id", "basis", "active")
+    values (upsert_accounting_allocation_rule.tenant, trim(upsert_accounting_allocation_rule.name), upsert_accounting_allocation_rule.source_account_id,
+      coalesce(upsert_accounting_allocation_rule.source_dimensions, '{}'::jsonb), v_dimension, coalesce(upsert_accounting_allocation_rule.basis, 'statistical'),
+      coalesce(upsert_accounting_allocation_rule.active, true))
+    returning * into v_row;
+  else
+    update "better_supabase"."accounting_allocation_rules" y set "name" = trim(upsert_accounting_allocation_rule.name), "source_account_id" = upsert_accounting_allocation_rule.source_account_id,
+      "source_dimensions" = coalesce(upsert_accounting_allocation_rule.source_dimensions, '{}'::jsonb), "dimension_id" = v_dimension,
+      "basis" = coalesce(upsert_accounting_allocation_rule.basis, 'statistical'), "active" = coalesce(upsert_accounting_allocation_rule.active, true), "updated_at" = now()
+    where y."id" = upsert_accounting_allocation_rule.rule_id and y."tenant_id" = upsert_accounting_allocation_rule.tenant
+    returning * into v_row;
+    if not found then
+      raise exception 'allocation rule not found' using errcode = 'P0002', hint = 'ACCOUNTING_ALLOCATION_NOT_FOUND';
+    end if;
+    delete from "better_supabase"."accounting_allocation_targets" y where y."rule_id" = v_row."id";
+  end if;
+  insert into "better_supabase"."accounting_allocation_targets" ("tenant_id", "rule_id", "value_id", "weight")
+  select v_row."tenant_id", v_row."id", w."id", (q.value ->> 'weight')::numeric
+  from jsonb_array_elements(upsert_accounting_allocation_rule.targets) q
+  join "better_supabase"."accounting_dimension_values" w on w."dimension_id" = v_dimension and w."code" = q.value ->> 'code';
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'name', v_row."name", 'sourceAccountId', v_row."source_account_id", 'sourceDimensions', v_row."source_dimensions", 'dimensionId', v_row."dimension_id", 'basis', v_row."basis", 'active', v_row."active", 'targets', coalesce((select jsonb_agg(jsonb_build_object('valueId', tg."value_id", 'code', tv."code", 'weight', tg."weight"::text) order by tv."code") from "better_supabase"."accounting_allocation_targets" tg join "better_supabase"."accounting_dimension_values" tv on tv."id" = tg."value_id" where tg."rule_id" = v_row."id"), '[]'::jsonb), 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."upsert_accounting_allocation_rule"(uuid, text, uuid, text, jsonb, jsonb, text, boolean, uuid) from public, anon;
+grant execute on function "better_supabase"."upsert_accounting_allocation_rule"(uuid, text, uuid, text, jsonb, jsonb, text, boolean, uuid) to authenticated, service_role;
+
+create or replace function "better_supabase"."list_accounting_allocation_rules"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'name', x."name", 'sourceAccountId', x."source_account_id", 'sourceDimensions', x."source_dimensions", 'dimensionId', x."dimension_id", 'basis', x."basis", 'active', x."active", 'targets', coalesce((select jsonb_agg(jsonb_build_object('valueId', tg."value_id", 'code', tv."code", 'weight', tg."weight"::text) order by tv."code") from "better_supabase"."accounting_allocation_targets" tg join "better_supabase"."accounting_dimension_values" tv on tv."id" = tg."value_id" where tg."rule_id" = x."id"), '[]'::jsonb), 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."name"), '[]'::jsonb)
+  from "better_supabase"."accounting_allocation_rules" x
+  where x."tenant_id" = list_accounting_allocation_rules.tenant
+$$;
+revoke execute on function "better_supabase"."list_accounting_allocation_rules"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_accounting_allocation_rules"(uuid) to authenticated, service_role;
+
+create or replace function "better_supabase"."list_accounting_allocation_runs"(tenant uuid, rule_id uuid default null)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'ruleId', x."rule_id", 'periodId', x."period_id", 'entryId', x."entry_id", 'amount', x."amount"::text, 'createdAt', x."created_at") order by x."created_at" desc, x."id"), '[]'::jsonb)
+  from "better_supabase"."accounting_allocation_runs" x
+  where x."tenant_id" = list_accounting_allocation_runs.tenant
+    and (list_accounting_allocation_runs.rule_id is null or x."rule_id" = list_accounting_allocation_runs.rule_id)
+$$;
+revoke execute on function "better_supabase"."list_accounting_allocation_runs"(uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."list_accounting_allocation_runs"(uuid, uuid) to authenticated, service_role;
+
+-- Runs an allocation rule for one accounting period. It books one entry dated
+-- on the period's last day in the general journal (or journal_id): a credit on
+-- the source account for what was spread, and a debit on it per target
+-- tagged with the target value, split by weight with the remainder on the last
+-- target. The entry carries the source type allocation and the rule and period
+-- ids, so a rule runs once per period: a second call returns the first run
+-- with alreadyRun true and books nothing. A period with nothing to allocate
+-- records a run with no entry. Needs accounting.post.
+create or replace function "better_supabase"."run_accounting_allocation"(rule_id uuid, period_id uuid, journal_id uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_rule "better_supabase"."accounting_allocation_rules"%rowtype;
+  v_period "better_supabase"."accounting_periods"%rowtype;
+  v_run "better_supabase"."accounting_allocation_runs"%rowtype;
+  v_journal uuid := run_accounting_allocation.journal_id;
+  v_dimension "better_supabase"."accounting_dimensions"%rowtype;
+  v_net numeric;
+  v_amount bigint;
+  v_total_weight numeric;
+  v_lines jsonb := '[]'::jsonb;
+  v_left bigint;
+  v_part bigint;
+  v_target record;
+  v_count integer;
+  v_index integer := 0;
+  v_entry jsonb;
+  v_debit boolean;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_rule from "better_supabase"."accounting_allocation_rules" y where y."id" = run_accounting_allocation.rule_id for update;
+  if not found then
+    raise exception 'allocation rule not found' using errcode = 'P0002', hint = 'ACCOUNTING_ALLOCATION_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_rule."tenant_id", 'accounting.read'), false)) then
+    raise exception 'allocation rule not found' using errcode = 'P0002', hint = 'ACCOUNTING_ALLOCATION_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_rule."tenant_id", 'accounting.post'), false)) then
+    raise exception 'not allowed to run allocations' using errcode = '42501', hint = 'ACCOUNTING_ALLOCATION_FORBIDDEN';
+  end if;
+  select * into v_period from "better_supabase"."accounting_periods" y where y."id" = run_accounting_allocation.period_id and y."tenant_id" = v_rule."tenant_id";
+  if not found then
+    raise exception 'period not found' using errcode = 'P0002', hint = 'ACCOUNTING_PERIOD_NOT_FOUND';
+  end if;
+  select * into v_run from "better_supabase"."accounting_allocation_runs" y where y."rule_id" = v_rule."id" and y."period_id" = v_period."id";
+  if found then
+    return jsonb_build_object('id', v_run."id", 'organizationId', v_run."tenant_id", 'ruleId', v_run."rule_id", 'periodId', v_run."period_id", 'entryId', v_run."entry_id", 'amount', v_run."amount"::text, 'createdAt', v_run."created_at") || jsonb_build_object('alreadyRun', true);
+  end if;
+  if not v_rule."active" then
+    raise exception 'the allocation rule is not active' using errcode = '22023', hint = 'ACCOUNTING_ALLOCATION_INVALID';
+  end if;
+  select * into v_dimension from "better_supabase"."accounting_dimensions" y where y."id" = v_rule."dimension_id";
+  select coalesce(sum(y."debit" - y."credit"), 0) into v_net
+  from "better_supabase"."accounting_entry_lines" y join "better_supabase"."accounting_entries" z on z."id" = y."entry_id"
+  where y."account_id" = v_rule."source_account_id" and z."tenant_id" = v_rule."tenant_id"
+    and z."status" in ('posted', 'reversed') and z."source_type" is distinct from 'fiscal_year'
+    and z."entry_date" between v_period."starts_on" and v_period."ends_on"
+    and y."dimensions" @> v_rule."source_dimensions" and not y."dimensions" ? v_dimension."key";
+  v_amount := abs(v_net)::bigint;
+  if v_amount = 0 then
+    insert into "better_supabase"."accounting_allocation_runs" ("tenant_id", "rule_id", "period_id", "amount", "created_by")
+    values (v_rule."tenant_id", v_rule."id", v_period."id", 0, auth.uid())
+    returning * into v_run;
+    return jsonb_build_object('id', v_run."id", 'organizationId', v_run."tenant_id", 'ruleId', v_run."rule_id", 'periodId', v_run."period_id", 'entryId', v_run."entry_id", 'amount', v_run."amount"::text, 'createdAt', v_run."created_at") || jsonb_build_object('alreadyRun', false);
+  end if;
+  if v_journal is null then
+    select y."id" into v_journal from "better_supabase"."accounting_journals" y
+    where y."tenant_id" = v_rule."tenant_id" and y."type" = 'general'
+    order by y."code" limit 1;
+  end if;
+  if v_journal is null then
+    raise exception 'the books have no general journal to post the allocation in' using errcode = 'BSCFG', hint = 'ACCOUNTING_JOURNAL_NOT_FOUND';
+  end if;
+  select sum(t."weight"), count(*) into v_total_weight, v_count from "better_supabase"."accounting_allocation_targets" t where t."rule_id" = v_rule."id";
+  v_debit := v_net > 0;
+  -- The spread cost leaves the source lines as they were tagged...
+  v_lines := jsonb_build_array(jsonb_build_object('accountId', v_rule."source_account_id",
+    case when v_debit then 'credit' else 'debit' end, v_amount::text, 'dimensions', v_rule."source_dimensions"));
+  v_left := v_amount;
+  -- ...and lands on the targets by weight.
+  for v_target in
+    select t."weight" as weight, w."code" as code from "better_supabase"."accounting_allocation_targets" t join "better_supabase"."accounting_dimension_values" w on w."id" = t."value_id"
+    where t."rule_id" = v_rule."id" order by w."code"
+  loop
+    v_index := v_index + 1;
+    v_part := case when v_index = v_count then v_left else floor(v_amount * v_target.weight / v_total_weight)::bigint end;
+    v_left := v_left - v_part;
+    if v_part > 0 then
+      v_lines := v_lines || jsonb_build_array(jsonb_build_object('accountId', v_rule."source_account_id",
+        case when v_debit then 'debit' else 'credit' end, v_part::text,
+        'dimensions', v_rule."source_dimensions" || jsonb_build_object(v_dimension."key", v_target.code),
+        'description', 'allocation: ' || v_rule."name"));
+    end if;
+  end loop;
+  v_entry := "better_supabase"."upsert_accounting_entry"(v_journal, v_period."ends_on", v_lines, 'Allocation ' || v_rule."name", null,
+    'allocation', v_rule."id"::text || ':' || v_period."id"::text);
+  v_entry := "better_supabase"."post_accounting_entry"((v_entry ->> 'id')::uuid);
+  insert into "better_supabase"."accounting_allocation_runs" ("tenant_id", "rule_id", "period_id", "entry_id", "amount", "created_by")
+  values (v_rule."tenant_id", v_rule."id", v_period."id", (v_entry ->> 'id')::uuid, v_amount, auth.uid())
+  returning * into v_run;
+  return jsonb_build_object('id', v_run."id", 'organizationId', v_run."tenant_id", 'ruleId', v_run."rule_id", 'periodId', v_run."period_id", 'entryId', v_run."entry_id", 'amount', v_run."amount"::text, 'createdAt', v_run."created_at") || jsonb_build_object('alreadyRun', false);
+end;
+$$;
+revoke execute on function "better_supabase"."run_accounting_allocation"(uuid, uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."run_accounting_allocation"(uuid, uuid, uuid) to authenticated, service_role;
+
+-- The posting setup matrix: for a customer group and a product group, the
+-- accounts a document line posts to. An empty group is the default for every
+-- group, so a row with both groups empty is the default for the organization.
+create table "better_supabase"."accounting_posting_setup" (
+  "tenant_id" uuid not null,
+  "customer_group" text not null default '' constraint bsb_accounting_posting_setup_customer_group_check check (length("customer_group") <= 100 and "customer_group" = trim("customer_group")),
+  "product_group" text not null default '' constraint bsb_accounting_posting_setup_product_group_check check (length("product_group") <= 100 and "product_group" = trim("product_group")),
+  "sales_account_id" uuid references "better_supabase"."accounting_accounts" ("id") on delete restrict,
+  "sales_discount_account_id" uuid references "better_supabase"."accounting_accounts" ("id") on delete restrict,
+  "cogs_account_id" uuid references "better_supabase"."accounting_accounts" ("id") on delete restrict,
+  "purchase_account_id" uuid references "better_supabase"."accounting_accounts" ("id") on delete restrict,
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now(),
+  primary key ("tenant_id", "customer_group", "product_group")
+);
+create index "accounting_posting_setup_sales_account_idx" on "better_supabase"."accounting_posting_setup" ("sales_account_id") where "sales_account_id" is not null;
+create index "accounting_posting_setup_sales_discount_account_idx" on "better_supabase"."accounting_posting_setup" ("sales_discount_account_id") where "sales_discount_account_id" is not null;
+create index "accounting_posting_setup_cogs_account_idx" on "better_supabase"."accounting_posting_setup" ("cogs_account_id") where "cogs_account_id" is not null;
+create index "accounting_posting_setup_purchase_account_idx" on "better_supabase"."accounting_posting_setup" ("purchase_account_id") where "purchase_account_id" is not null;
+alter table "better_supabase"."accounting_posting_setup" enable row level security;
+revoke all on "better_supabase"."accounting_posting_setup" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_posting_setup" to authenticated;
+grant all on "better_supabase"."accounting_posting_setup" to service_role;
+create policy bsb_accounting_posting_setup_read on "better_supabase"."accounting_posting_setup"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+-- The combinations a line asked for that no setup row covered, so the setup
+-- page can list them. A row stays until a setup covers its kind.
+create table "better_supabase"."accounting_posting_gaps" (
+  "tenant_id" uuid not null,
+  "customer_group" text not null default '' constraint bsb_accounting_posting_gaps_customer_group_check check (length("customer_group") <= 100 and "customer_group" = trim("customer_group")),
+  "product_group" text not null default '' constraint bsb_accounting_posting_gaps_product_group_check check (length("product_group") <= 100 and "product_group" = trim("product_group")),
+  "kind" text not null constraint bsb_accounting_posting_gaps_kind_check check ("kind" in ('sales', 'sales_discount', 'cogs', 'purchase')),
+  "uses" bigint not null default 1,
+  "first_seen_at" timestamptz not null default now(),
+  "last_seen_at" timestamptz not null default now(),
+  primary key ("tenant_id", "customer_group", "product_group", "kind")
+);
+alter table "better_supabase"."accounting_posting_gaps" enable row level security;
+revoke all on "better_supabase"."accounting_posting_gaps" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_posting_gaps" to authenticated;
+grant all on "better_supabase"."accounting_posting_gaps" to service_role;
+create policy bsb_accounting_posting_gaps_read on "better_supabase"."accounting_posting_gaps"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
 create or replace function "better_supabase"."ensure_accounting_defaults"(tenant uuid, variant text default null)
 returns void
 language plpgsql
@@ -660,6 +1507,7 @@ as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."accounting_accounts"%rowtype;
+  v_was timestamptz;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -685,10 +1533,16 @@ begin
   ) then
     raise exception 'the account is mapped to a role, a journal or a tax code' using errcode = '55000', hint = 'ACCOUNTING_ACCOUNT_IN_USE';
   end if;
+  v_was := v_row."archived_at";
   update "better_supabase"."accounting_accounts" y set "archived_at" = case when coalesce(archive_accounting_account.archived, true) then coalesce(y."archived_at", now()) end,
     "updated_at" = now()
   where y."id" = v_row."id"
   returning * into v_row;
+  if coalesce(archive_accounting_account.archived, true) and v_was is null then
+    null;
+  elsif not coalesce(archive_accounting_account.archived, true) and v_was is not null then
+    null;
+  end if;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'code', v_row."code", 'name', v_row."name", 'type', v_row."type", 'subtype', v_row."subtype", 'parentId', v_row."parent_id", 'currency', v_row."currency", 'reconcilable', v_row."reconcilable", 'normalSide', v_row."normal_side", 'level', v_row."level", 'defaultTaxCodeId', v_row."default_tax_code_id", 'active', v_row."active", 'roles', coalesce((select jsonb_agg(ar."role" order by ar."role") from "better_supabase"."accounting_account_roles" ar where ar."account_id" = v_row."id"), '[]'::jsonb), 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
@@ -1141,7 +1995,7 @@ begin
   values (upsert_accounting_dimension.tenant, upsert_accounting_dimension.key, trim(upsert_accounting_dimension.name))
   on conflict ("tenant_id", "key") do update set "name" = excluded."name"
   returning * into v_row;
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'key', v_row."key", 'name', v_row."name", 'values', coalesce((select jsonb_agg(jsonb_build_object('id', dv."id", 'code', dv."code", 'name', dv."name", 'archivedAt', dv."archived_at") order by dv."code") from "better_supabase"."accounting_dimension_values" dv where dv."dimension_id" = v_row."id"), '[]'::jsonb), 'createdAt', v_row."created_at");
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'key', v_row."key", 'name', v_row."name", 'values', coalesce((select jsonb_agg(jsonb_build_object('id', dv."id", 'code', dv."code", 'name', dv."name", 'parentId', dv."parent_value_id", 'archivedAt', dv."archived_at") order by dv."code") from "better_supabase"."accounting_dimension_values" dv where dv."dimension_id" = v_row."id"), '[]'::jsonb), 'createdAt', v_row."created_at");
 end;
 $$;
 revoke execute on function "better_supabase"."upsert_accounting_dimension"(uuid, text, text) from public, anon;
@@ -1179,7 +2033,7 @@ begin
     case when coalesce(upsert_accounting_dimension_value.archived, false) then now() end)
   on conflict ("dimension_id", "code") do update
     set "name" = excluded."name", "archived_at" = case when excluded."archived_at" is null then null else coalesce(y."archived_at", excluded."archived_at") end;
-  return jsonb_build_object('id', v_dimension."id", 'organizationId', v_dimension."tenant_id", 'key', v_dimension."key", 'name', v_dimension."name", 'values', coalesce((select jsonb_agg(jsonb_build_object('id', dv."id", 'code', dv."code", 'name', dv."name", 'archivedAt', dv."archived_at") order by dv."code") from "better_supabase"."accounting_dimension_values" dv where dv."dimension_id" = v_dimension."id"), '[]'::jsonb), 'createdAt', v_dimension."created_at");
+  return jsonb_build_object('id', v_dimension."id", 'organizationId', v_dimension."tenant_id", 'key', v_dimension."key", 'name', v_dimension."name", 'values', coalesce((select jsonb_agg(jsonb_build_object('id', dv."id", 'code', dv."code", 'name', dv."name", 'parentId', dv."parent_value_id", 'archivedAt', dv."archived_at") order by dv."code") from "better_supabase"."accounting_dimension_values" dv where dv."dimension_id" = v_dimension."id"), '[]'::jsonb), 'createdAt', v_dimension."created_at");
 end;
 $$;
 revoke execute on function "better_supabase"."upsert_accounting_dimension_value"(uuid, text, text, boolean) from public, anon;
@@ -1192,7 +2046,7 @@ stable
 security invoker
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'key', x."key", 'name', x."name", 'values', coalesce((select jsonb_agg(jsonb_build_object('id', dv."id", 'code', dv."code", 'name', dv."name", 'archivedAt', dv."archived_at") order by dv."code") from "better_supabase"."accounting_dimension_values" dv where dv."dimension_id" = x."id"), '[]'::jsonb), 'createdAt', x."created_at") order by x."key"), '[]'::jsonb)
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'key', x."key", 'name', x."name", 'values', coalesce((select jsonb_agg(jsonb_build_object('id', dv."id", 'code', dv."code", 'name', dv."name", 'parentId', dv."parent_value_id", 'archivedAt', dv."archived_at") order by dv."code") from "better_supabase"."accounting_dimension_values" dv where dv."dimension_id" = x."id"), '[]'::jsonb), 'createdAt', x."created_at") order by x."key"), '[]'::jsonb)
   from "better_supabase"."accounting_dimensions" x
   where x."tenant_id" = list_accounting_dimensions.tenant
 $$;
@@ -1269,6 +2123,165 @@ $$;
 revoke execute on function "better_supabase"."accounting_fx_rate"(uuid, text, text, date) from public, anon;
 grant execute on function "better_supabase"."accounting_fx_rate"(uuid, text, text, date) to authenticated, service_role;
 
+-- The account a line of this kind posts to: the most specific setup row that
+-- names one. A row for the product group beats a row for the customer group
+-- only, and both beat the default row. Returns null when no row names an
+-- account of the kind, which makes posting fall back to the role's account.
+create or replace function "better_supabase"."accounting_posting_account"(tenant uuid, customer_group text, product_group text, kind text)
+returns uuid
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select case accounting_posting_account.kind when 'sales' then y."sales_account_id" when 'sales_discount' then y."sales_discount_account_id" when 'cogs' then y."cogs_account_id" when 'purchase' then y."purchase_account_id" end
+  from "better_supabase"."accounting_posting_setup" y
+  where y."tenant_id" = accounting_posting_account.tenant
+    and y."customer_group" in ('', coalesce(trim(accounting_posting_account.customer_group), ''))
+    and y."product_group" in ('', coalesce(trim(accounting_posting_account.product_group), ''))
+    and case accounting_posting_account.kind when 'sales' then y."sales_account_id" when 'sales_discount' then y."sales_discount_account_id" when 'cogs' then y."cogs_account_id" when 'purchase' then y."purchase_account_id" end is not null
+  order by (y."product_group" <> '') desc, (y."customer_group" <> '') desc
+  limit 1
+$$;
+revoke execute on function "better_supabase"."accounting_posting_account"(uuid, text, text, text) from public, anon;
+grant execute on function "better_supabase"."accounting_posting_account"(uuid, text, text, text) to authenticated, service_role;
+
+-- Saves the accounts for a customer group and a product group (null is the
+-- default for every group). Saving a pair again replaces its accounts, and a
+-- null account clears that kind. Posted entries keep the accounts they used.
+create or replace function "better_supabase"."upsert_accounting_posting_setup"(tenant uuid, customer_group text default null, product_group text default null, sales_account_id uuid default null, sales_discount_account_id uuid default null, cogs_account_id uuid default null, purchase_account_id uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_customer text := coalesce(trim(upsert_accounting_posting_setup.customer_group), '');
+  v_product text := coalesce(trim(upsert_accounting_posting_setup.product_group), '');
+  v_row "better_supabase"."accounting_posting_setup"%rowtype;
+  v_id uuid;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', upsert_accounting_posting_setup.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage the posting setup' using errcode = '42501', hint = 'ACCOUNTING_POSTING_SETUP_FORBIDDEN';
+  end if;
+  if length(v_customer) > 100 or length(v_product) > 100 then
+    raise exception 'a group is at most 100 characters' using errcode = '22023', hint = 'ACCOUNTING_POSTING_SETUP_INVALID';
+  end if;
+  if upsert_accounting_posting_setup.sales_account_id is null and upsert_accounting_posting_setup.sales_discount_account_id is null
+    and upsert_accounting_posting_setup.cogs_account_id is null and upsert_accounting_posting_setup.purchase_account_id is null then
+    raise exception 'a setup names at least one account; delete the setup to clear it' using errcode = '22023', hint = 'ACCOUNTING_POSTING_SETUP_INVALID';
+  end if;
+  for v_id in select q.id from unnest(array[upsert_accounting_posting_setup.sales_account_id, upsert_accounting_posting_setup.sales_discount_account_id,
+    upsert_accounting_posting_setup.cogs_account_id, upsert_accounting_posting_setup.purchase_account_id]) q(id) where q.id is not null loop
+    if not exists (
+      select 1 from "better_supabase"."accounting_accounts" y where y."id" = v_id
+        and y."tenant_id" = upsert_accounting_posting_setup.tenant and y."archived_at" is null
+    ) then
+      raise exception 'account not found' using errcode = 'P0002', hint = 'ACCOUNTING_ACCOUNT_NOT_FOUND';
+    end if;
+  end loop;
+  insert into "better_supabase"."accounting_posting_setup" ("tenant_id", "customer_group", "product_group", "sales_account_id", "sales_discount_account_id", "cogs_account_id", "purchase_account_id")
+  values (upsert_accounting_posting_setup.tenant, v_customer, v_product, upsert_accounting_posting_setup.sales_account_id,
+    upsert_accounting_posting_setup.sales_discount_account_id, upsert_accounting_posting_setup.cogs_account_id, upsert_accounting_posting_setup.purchase_account_id)
+  on conflict ("tenant_id", "customer_group", "product_group") do update set
+    "sales_account_id" = excluded."sales_account_id", "sales_discount_account_id" = excluded."sales_discount_account_id",
+    "cogs_account_id" = excluded."cogs_account_id", "purchase_account_id" = excluded."purchase_account_id", "updated_at" = now()
+  returning * into v_row;
+  return jsonb_build_object('organizationId', v_row."tenant_id", 'customerGroup', nullif(v_row."customer_group", ''), 'productGroup', nullif(v_row."product_group", ''), 'salesAccountId', v_row."sales_account_id", 'salesDiscountAccountId', v_row."sales_discount_account_id", 'cogsAccountId', v_row."cogs_account_id", 'purchaseAccountId', v_row."purchase_account_id", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."upsert_accounting_posting_setup"(uuid, text, text, uuid, uuid, uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."upsert_accounting_posting_setup"(uuid, text, text, uuid, uuid, uuid, uuid) to authenticated, service_role;
+
+-- Deletes the setup of a customer group and a product group (null is the
+-- default). Posted entries are not touched.
+create or replace function "better_supabase"."delete_accounting_posting_setup"(tenant uuid, customer_group text default null, product_group text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."accounting_posting_setup"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', delete_accounting_posting_setup.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage the posting setup' using errcode = '42501', hint = 'ACCOUNTING_POSTING_SETUP_FORBIDDEN';
+  end if;
+  delete from "better_supabase"."accounting_posting_setup" y
+  where y."tenant_id" = delete_accounting_posting_setup.tenant
+    and y."customer_group" = coalesce(trim(delete_accounting_posting_setup.customer_group), '')
+    and y."product_group" = coalesce(trim(delete_accounting_posting_setup.product_group), '')
+  returning * into v_row;
+  if not found then
+    raise exception 'posting setup not found' using errcode = 'P0002', hint = 'ACCOUNTING_POSTING_SETUP_NOT_FOUND';
+  end if;
+  return jsonb_build_object('organizationId', v_row."tenant_id", 'customerGroup', nullif(v_row."customer_group", ''), 'productGroup', nullif(v_row."product_group", ''), 'salesAccountId', v_row."sales_account_id", 'salesDiscountAccountId', v_row."sales_discount_account_id", 'cogsAccountId', v_row."cogs_account_id", 'purchaseAccountId', v_row."purchase_account_id", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."delete_accounting_posting_setup"(uuid, text, text) from public, anon;
+grant execute on function "better_supabase"."delete_accounting_posting_setup"(uuid, text, text) to authenticated, service_role;
+
+-- Every setup row of the organization: the default first, then by group.
+create or replace function "better_supabase"."list_accounting_posting_setup"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('organizationId', x."tenant_id", 'customerGroup', nullif(x."customer_group", ''), 'productGroup', nullif(x."product_group", ''), 'salesAccountId', x."sales_account_id", 'salesDiscountAccountId', x."sales_discount_account_id", 'cogsAccountId', x."cogs_account_id", 'purchaseAccountId', x."purchase_account_id", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."customer_group", x."product_group"), '[]'::jsonb)
+  from "better_supabase"."accounting_posting_setup" x
+  where x."tenant_id" = list_accounting_posting_setup.tenant
+$$;
+revoke execute on function "better_supabase"."list_accounting_posting_setup"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_accounting_posting_setup"(uuid) to authenticated, service_role;
+
+-- The combinations in use that no setup row covers yet, most used first.
+create or replace function "better_supabase"."list_accounting_posting_gaps"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('customerGroup', nullif(x."customer_group", ''), 'productGroup', nullif(x."product_group", ''), 'kind', x."kind", 'uses', x."uses"::text, 'firstSeenAt', x."first_seen_at", 'lastSeenAt', x."last_seen_at")
+    order by x."uses" desc, x."customer_group", x."product_group", x."kind"), '[]'::jsonb)
+  from "better_supabase"."accounting_posting_gaps" x
+  where x."tenant_id" = list_accounting_posting_gaps.tenant
+    and "better_supabase"."accounting_posting_account"(x."tenant_id", x."customer_group", x."product_group", x."kind") is null
+$$;
+revoke execute on function "better_supabase"."list_accounting_posting_gaps"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_accounting_posting_gaps"(uuid) to authenticated, service_role;
+
+-- Records that a line asked for a combination no setup row covered. Called by
+-- accounting_post_source; the setup page reads what it collects.
+create or replace function "better_supabase"."accounting_posting_gap"(tenant uuid, customer_group text, product_group text, kind text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+begin
+  if accounting_posting_gap.kind is null or accounting_posting_gap.kind not in ('sales', 'sales_discount', 'cogs', 'purchase') then
+    raise exception 'unknown posting account kind' using errcode = '22023', hint = 'ACCOUNTING_POSTING_SETUP_INVALID';
+  end if;
+  insert into "better_supabase"."accounting_posting_gaps" ("tenant_id", "customer_group", "product_group", "kind")
+  values (accounting_posting_gap.tenant, coalesce(trim(accounting_posting_gap.customer_group), ''), coalesce(trim(accounting_posting_gap.product_group), ''), accounting_posting_gap.kind)
+  on conflict ("tenant_id", "customer_group", "product_group", "kind") do update set
+    "uses" = "better_supabase"."accounting_posting_gaps"."uses" + 1, "last_seen_at" = now();
+end;
+$$;
+revoke execute on function "better_supabase"."accounting_posting_gap"(uuid, text, text, text) from public, anon, authenticated;
+
 -- Posts a draft entry: balanced in the functional currency, dated in an open
 -- period after the lock date, with known dimension values; then numbers it per
 -- journal and fiscal year. Called by the posting, reversal and year close
@@ -1317,6 +2330,10 @@ begin
   ) then
     raise exception 'an account of the entry is archived or inactive' using errcode = '22023', hint = 'ACCOUNTING_ACCOUNT_INVALID';
   end if;
+  perform "better_supabase"."accounting_apply_dimension_rules"(v_row."id",
+    coalesce(accounting_post.closing, false) or better_supabase.import_run() is not null
+    or v_row."reverses_id" is not null
+    or v_row."source_type" in ('fx_revaluation', 'fiscal_year', 'opening_balance', 'allocation'));
   if exists (
     select 1 from "better_supabase"."accounting_entry_lines" y, jsonb_each(y."dimensions") dim
     where y."entry_id" = v_row."id"
@@ -2007,6 +3024,9 @@ declare
   v_fx uuid;
   v_currency text;
   v_account uuid;
+  v_posting text;
+  v_customer_group text;
+  v_product_group text;
   v_tax "better_supabase"."tax_codes"%rowtype;
   v_diff bigint;
   v_largest integer;
@@ -2092,8 +3112,25 @@ begin
     elsif v_line.value ->> 'accountCode' is not null then
       select y."id" into v_account from "better_supabase"."accounting_accounts" y where y."code" = v_line.value ->> 'accountCode' and y."tenant_id" = v_tenant and y."archived_at" is null;
     elsif v_line.value ->> 'role' is not null then
-      select y."id" into v_account from "better_supabase"."accounting_account_roles" z join "better_supabase"."accounting_accounts" y on y."id" = z."account_id"
+      -- The posting setup matrix decides the account of a sales, discount, cost
+      -- of goods or purchase line; the role's account is the fallback.
+      v_posting := coalesce(nullif(v_line.value ->> 'postingAccount', ''),
+        case when v_line.value ->> 'role' = 'revenue' then 'sales'
+          when v_line.value ->> 'role' = 'cogs' then 'cogs'
+          when v_line.value ->> 'role' = 'expense' and v_journal."type" = 'purchase' then 'purchase' end);
+      if v_posting in ('sales', 'sales_discount', 'cogs', 'purchase') then
+        v_customer_group := coalesce(nullif(trim(v_line.value ->> 'customerGroup'), ''), nullif(trim(v_doc ->> 'customerGroup'), ''), '');
+        v_product_group := coalesce(nullif(trim(v_line.value ->> 'productGroup'), ''), '');
+        v_account := "better_supabase"."accounting_posting_account"(v_tenant, v_customer_group, v_product_group, v_posting);
+        if v_account is null and (v_customer_group <> '' or v_product_group <> '') then
+          perform "better_supabase"."accounting_posting_gap"(v_tenant, v_customer_group, v_product_group, v_posting);
+          raise warning 'ACCOUNTING_POSTING_SETUP_MISSING: no posting setup names a % account for customer group "%" and product group "%"; the role account is used', v_posting, v_customer_group, v_product_group;
+        end if;
+      end if;
+      if v_account is null then
+        select y."id" into v_account from "better_supabase"."accounting_account_roles" z join "better_supabase"."accounting_accounts" y on y."id" = z."account_id"
       where z."tenant_id" = v_tenant and z."role" = v_line.value ->> 'role' and y."archived_at" is null;
+      end if;
     end if;
     if v_account is null then
       select y."id" into v_account from "better_supabase"."accounting_account_roles" z join "better_supabase"."accounting_accounts" y on y."id" = z."account_id"
@@ -2715,7 +3752,7 @@ as $$
       sum(case when accounting_trial_balance.since is null or z."entry_date" >= accounting_trial_balance.since then y."credit" else 0 end) as credit
     from "better_supabase"."accounting_entry_lines" y join "better_supabase"."accounting_entries" z on z."id" = y."entry_id"
     where z."tenant_id" = accounting_trial_balance.tenant and z."status" in ('posted', 'reversed')
-      and y."dimensions" @> coalesce(accounting_trial_balance.dimensions, '{}'::jsonb)
+      and y."dimensions" @> any((select "better_supabase"."accounting_expand_dimension_filter"(accounting_trial_balance.tenant, coalesce(accounting_trial_balance.dimensions, '{}'::jsonb)))::jsonb[])
       and (accounting_trial_balance.until is null or z."entry_date" <= accounting_trial_balance.until)
     group by y."account_id"
   )
@@ -2743,7 +3780,7 @@ as $$
     select y."account_id" as account, sum(y."credit") - sum(y."debit") as credit_balance
     from "better_supabase"."accounting_entry_lines" y join "better_supabase"."accounting_entries" z on z."id" = y."entry_id"
     where z."tenant_id" = accounting_profit_and_loss.tenant and z."status" in ('posted', 'reversed')
-      and y."dimensions" @> coalesce(accounting_profit_and_loss.dimensions, '{}'::jsonb)
+      and y."dimensions" @> any((select "better_supabase"."accounting_expand_dimension_filter"(accounting_profit_and_loss.tenant, coalesce(accounting_profit_and_loss.dimensions, '{}'::jsonb)))::jsonb[])
       and z."source_type" is distinct from 'fiscal_year'
       and (accounting_profit_and_loss.since is null or z."entry_date" >= accounting_profit_and_loss.since)
       and (accounting_profit_and_loss.until is null or z."entry_date" <= accounting_profit_and_loss.until)
@@ -2777,7 +3814,7 @@ as $$
     select y."account_id" as account, sum(y."debit") - sum(y."credit") as debit_balance
     from "better_supabase"."accounting_entry_lines" y join "better_supabase"."accounting_entries" z on z."id" = y."entry_id"
     where z."tenant_id" = accounting_balance_sheet.tenant and z."status" in ('posted', 'reversed')
-      and y."dimensions" @> coalesce(accounting_balance_sheet.dimensions, '{}'::jsonb)
+      and y."dimensions" @> any((select "better_supabase"."accounting_expand_dimension_filter"(accounting_balance_sheet.tenant, coalesce(accounting_balance_sheet.dimensions, '{}'::jsonb)))::jsonb[])
       and z."entry_date" <= coalesce(accounting_balance_sheet.as_of, current_date)
     group by y."account_id"
   ),
@@ -2881,7 +3918,7 @@ as $$
       sum(case when accounting_column_balance.since is null or z."entry_date" >= accounting_column_balance.since then y."credit" else 0 end) as credit
     from "better_supabase"."accounting_entry_lines" y join "better_supabase"."accounting_entries" z on z."id" = y."entry_id"
     where z."tenant_id" = accounting_column_balance.tenant and z."status" in ('posted', 'reversed')
-      and y."dimensions" @> coalesce(accounting_column_balance.dimensions, '{}'::jsonb)
+      and y."dimensions" @> any((select "better_supabase"."accounting_expand_dimension_filter"(accounting_column_balance.tenant, coalesce(accounting_column_balance.dimensions, '{}'::jsonb)))::jsonb[])
       and (accounting_column_balance.until is null or z."entry_date" <= accounting_column_balance.until)
     group by y."account_id"
   ),
@@ -3588,7 +4625,7 @@ as $$
         join "better_supabase"."accounting_entries" w on w."id" = z."entry_id"
         join "better_supabase"."accounting_periods" v on v."id" = w."period_id"
         cross join budget g
-        where z."account_id" = q.account and z."dimensions" @> q.dimensions
+        where z."account_id" = q.account and z."dimensions" @> any((select "better_supabase"."accounting_expand_dimension_filter"(g."tenant_id", q.dimensions))::jsonb[])
           and w."status" in ('posted', 'reversed') and w."source_type" is distinct from 'fiscal_year'
           and v."tenant_id" = g."tenant_id" and v."fiscal_year" = g."fiscal_year"
           and (accounting_budget_vs_actual.period_number is null or v."number" = accounting_budget_vs_actual.period_number)
@@ -4231,6 +5268,38 @@ create policy bsb_tenant_scope_update on "better_supabase"."accounting_account_r
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_account_roles" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_posting_setup" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_posting_setup" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_posting_setup" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_posting_setup" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_posting_gaps" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_posting_gaps" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_posting_gaps" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_posting_gaps" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_journals" as restrictive
   for select to public
   using (
@@ -4327,6 +5396,102 @@ create policy bsb_tenant_scope_update on "better_supabase"."accounting_dimension
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_dimension_values" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_dimension_defaults" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_dimension_defaults" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_dimension_defaults" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_dimension_defaults" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_dimension_rules" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_dimension_rules" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_dimension_rules" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_dimension_rules" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_dimension_blocks" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_dimension_blocks" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_dimension_blocks" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_dimension_blocks" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_allocation_rules" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_allocation_rules" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_allocation_rules" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_allocation_rules" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_allocation_targets" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_allocation_targets" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_allocation_targets" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_allocation_targets" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_allocation_runs" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_allocation_runs" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_allocation_runs" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_allocation_runs" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_fx_rates" as restrictive
   for select to public
   using (
@@ -4395,6 +5560,8 @@ create policy bsb_tenant_scope_delete on "better_supabase"."accounting_budget_li
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "accounting_dimension_values_tenant_idx" on "better_supabase"."accounting_dimension_values" ("tenant_id");
+create index "accounting_allocation_targets_tenant_idx" on "better_supabase"."accounting_allocation_targets" ("tenant_id");
+create index "accounting_allocation_runs_tenant_idx" on "better_supabase"."accounting_allocation_runs" ("tenant_id");
 create index "accounting_budget_lines_tenant_idx" on "better_supabase"."accounting_budget_lines" ("tenant_id");
 
 create trigger bsb_updated_at before update on "better_supabase"."accounting_settings"
@@ -4406,10 +5573,16 @@ create trigger bsb_updated_at before update on "better_supabase"."accounting_acc
 create trigger bsb_updated_at before update on "better_supabase"."accounting_account_roles"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."accounting_posting_setup"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 create trigger bsb_updated_at before update on "better_supabase"."accounting_journals"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 create trigger bsb_updated_at before update on "better_supabase"."accounting_entries"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."accounting_allocation_rules"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 create trigger bsb_updated_at before update on "better_supabase"."accounting_opening_balances"
@@ -4453,7 +5626,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:c478130167101465d88e570c31a4472a2937e3cecba5afc8767a20168af26320
+-- @bsb-hash sha256:351eb99608e43d60403160129bcbad6b7cb70559295123955c89e56979722c44
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4838,6 +6011,853 @@ revoke execute on function "better_supabase"."accounting_entry_line_guard"() fro
 create trigger "bsb_accounting_entry_lines_guard" before insert or update or delete on "better_supabase"."accounting_entry_lines"
   for each row execute function "better_supabase"."accounting_entry_line_guard"('tenant_id');
 
+-- Dimension hierarchies, defaults, rules, blocked pairs and allocations.
+alter table "better_supabase"."accounting_dimension_values" add column "parent_value_id" uuid references "better_supabase"."accounting_dimension_values" ("id") on delete set null;
+create index "accounting_dimension_values_parent_idx" on "better_supabase"."accounting_dimension_values" ("parent_value_id") where "parent_value_id" is not null;
+alter table "better_supabase"."accounting_dimension_values" add constraint bsb_accounting_dimension_values_parent_self_check check ("parent_value_id" is null or "parent_value_id" <> "id");
+
+create table "better_supabase"."accounting_dimension_defaults" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  -- Where the default comes from: an account, a party (customer, supplier or
+  -- employee) or another dimension value (a relationship default).
+  "source_kind" text not null constraint bsb_accounting_dimension_defaults_source_kind_check check ("source_kind" in ('account', 'party', 'dimension_value')),
+  -- The account or party id, or the dimension value id, as text.
+  "source_key" text not null constraint bsb_accounting_dimension_defaults_source_key_check check (length("source_key") >= 1 and length("source_key") <= 100),
+  "dimension_id" uuid not null references "better_supabase"."accounting_dimensions" ("id") on delete cascade,
+  "value_id" uuid not null references "better_supabase"."accounting_dimension_values" ("id") on delete cascade,
+  -- Lower wins when two sources default the same dimension of a line.
+  "priority" smallint not null default 10 constraint bsb_accounting_dimension_defaults_priority_check check ("priority" >= 1 and "priority" <= 100),
+  "created_at" timestamptz not null default now(),
+  unique ("tenant_id", "source_kind", "source_key", "dimension_id")
+);
+create index "accounting_dimension_defaults_value_idx" on "better_supabase"."accounting_dimension_defaults" ("value_id");
+create index "accounting_dimension_defaults_dimension_idx" on "better_supabase"."accounting_dimension_defaults" ("dimension_id");
+alter table "better_supabase"."accounting_dimension_defaults" enable row level security;
+revoke all on "better_supabase"."accounting_dimension_defaults" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_dimension_defaults" to authenticated;
+grant all on "better_supabase"."accounting_dimension_defaults" to service_role;
+create policy bsb_accounting_dimension_defaults_read on "better_supabase"."accounting_dimension_defaults"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+create table "better_supabase"."accounting_dimension_rules" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "scope_kind" text not null constraint bsb_accounting_dimension_rules_scope_kind_check check ("scope_kind" in ('account', 'account_type')),
+  -- The account id, or the account type, as text.
+  "scope_key" text not null constraint bsb_accounting_dimension_rules_scope_key_check check (length("scope_key") >= 1 and length("scope_key") <= 100),
+  "dimension_id" uuid not null references "better_supabase"."accounting_dimensions" ("id") on delete cascade,
+  "mode" text not null constraint bsb_accounting_dimension_rules_mode_check check ("mode" in ('code_mandatory', 'same_code', 'no_code')),
+  -- The one value a same_code rule allows.
+  "value_id" uuid references "better_supabase"."accounting_dimension_values" ("id") on delete cascade,
+  "created_at" timestamptz not null default now(),
+  constraint bsb_accounting_dimension_rules_check check (("mode" = 'same_code') = ("value_id" is not null)),
+  unique ("tenant_id", "scope_kind", "scope_key", "dimension_id")
+);
+create index "accounting_dimension_rules_dimension_idx" on "better_supabase"."accounting_dimension_rules" ("dimension_id");
+create index "accounting_dimension_rules_value_idx" on "better_supabase"."accounting_dimension_rules" ("value_id") where "value_id" is not null;
+alter table "better_supabase"."accounting_dimension_rules" enable row level security;
+revoke all on "better_supabase"."accounting_dimension_rules" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_dimension_rules" to authenticated;
+grant all on "better_supabase"."accounting_dimension_rules" to service_role;
+create policy bsb_accounting_dimension_rules_read on "better_supabase"."accounting_dimension_rules"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+create table "better_supabase"."accounting_dimension_blocks" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  -- Two values of different dimensions that no line may carry together.
+  "value_a_id" uuid not null references "better_supabase"."accounting_dimension_values" ("id") on delete cascade,
+  "value_b_id" uuid not null references "better_supabase"."accounting_dimension_values" ("id") on delete cascade,
+  "created_at" timestamptz not null default now(),
+  constraint bsb_accounting_dimension_blocks_check check ("value_a_id" < "value_b_id"),
+  unique ("tenant_id", "value_a_id", "value_b_id")
+);
+create index "accounting_dimension_blocks_value_a_idx" on "better_supabase"."accounting_dimension_blocks" ("value_a_id");
+create index "accounting_dimension_blocks_value_b_idx" on "better_supabase"."accounting_dimension_blocks" ("value_b_id");
+alter table "better_supabase"."accounting_dimension_blocks" enable row level security;
+revoke all on "better_supabase"."accounting_dimension_blocks" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_dimension_blocks" to authenticated;
+grant all on "better_supabase"."accounting_dimension_blocks" to service_role;
+create policy bsb_accounting_dimension_blocks_read on "better_supabase"."accounting_dimension_blocks"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+create table "better_supabase"."accounting_allocation_rules" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "name" text not null constraint bsb_accounting_allocation_rules_name_check check (length("name") >= 1 and length("name") <= 200),
+  -- The cost that is spread: the net debit on this account in the period, on
+  -- lines that carry the source dimensions and none of the target dimension.
+  "source_account_id" uuid not null references "better_supabase"."accounting_accounts" ("id") on delete restrict,
+  "source_dimensions" jsonb not null default '{}'::jsonb constraint bsb_accounting_allocation_rules_source_dimensions_check check (jsonb_typeof("source_dimensions") = 'object'),
+  -- The dimension whose values receive the cost.
+  "dimension_id" uuid not null references "better_supabase"."accounting_dimensions" ("id") on delete restrict,
+  -- percentage weights add up to 100; statistical weights are any basis, such as square meters.
+  "basis" text not null default 'statistical' constraint bsb_accounting_allocation_rules_basis_check check ("basis" in ('percentage', 'statistical')),
+  "active" boolean not null default true,
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now(),
+  unique ("tenant_id", "name")
+);
+create index "accounting_allocation_rules_source_account_idx" on "better_supabase"."accounting_allocation_rules" ("source_account_id");
+create index "accounting_allocation_rules_dimension_idx" on "better_supabase"."accounting_allocation_rules" ("dimension_id");
+alter table "better_supabase"."accounting_allocation_rules" enable row level security;
+revoke all on "better_supabase"."accounting_allocation_rules" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_allocation_rules" to authenticated;
+grant all on "better_supabase"."accounting_allocation_rules" to service_role;
+create policy bsb_accounting_allocation_rules_read on "better_supabase"."accounting_allocation_rules"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+create table "better_supabase"."accounting_allocation_targets" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "rule_id" uuid not null references "better_supabase"."accounting_allocation_rules" ("id") on delete cascade,
+  "value_id" uuid not null references "better_supabase"."accounting_dimension_values" ("id") on delete restrict,
+  "weight" numeric not null constraint bsb_accounting_allocation_targets_weight_check check ("weight" > 0),
+  unique ("rule_id", "value_id")
+);
+create index "accounting_allocation_targets_value_idx" on "better_supabase"."accounting_allocation_targets" ("value_id");
+alter table "better_supabase"."accounting_allocation_targets" enable row level security;
+revoke all on "better_supabase"."accounting_allocation_targets" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_allocation_targets" to authenticated;
+grant all on "better_supabase"."accounting_allocation_targets" to service_role;
+create policy bsb_accounting_allocation_targets_read on "better_supabase"."accounting_allocation_targets"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+create table "better_supabase"."accounting_allocation_runs" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "rule_id" uuid not null references "better_supabase"."accounting_allocation_rules" ("id") on delete restrict,
+  "period_id" uuid not null references "better_supabase"."accounting_periods" ("id") on delete restrict,
+  -- Null when there was nothing to allocate.
+  "entry_id" uuid references "better_supabase"."accounting_entries" ("id") on delete restrict,
+  "amount" bigint not null,
+  "created_by" uuid,
+  "created_at" timestamptz not null default now(),
+  unique ("rule_id", "period_id")
+);
+create index "accounting_allocation_runs_period_idx" on "better_supabase"."accounting_allocation_runs" ("period_id");
+create index "accounting_allocation_runs_entry_idx" on "better_supabase"."accounting_allocation_runs" ("entry_id") where "entry_id" is not null;
+alter table "better_supabase"."accounting_allocation_runs" enable row level security;
+revoke all on "better_supabase"."accounting_allocation_runs" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_allocation_runs" to authenticated;
+grant all on "better_supabase"."accounting_allocation_runs" to service_role;
+create policy bsb_accounting_allocation_runs_read on "better_supabase"."accounting_allocation_runs"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+-- Puts a dimension value under another value of the same dimension, or at the
+-- top when parent_value_id is null. A value can't sit under itself or under
+-- one of its own descendants. Needs accounting.manage.
+create or replace function "better_supabase"."set_accounting_dimension_value_parent"(value_id uuid, parent_value_id uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_value "better_supabase"."accounting_dimension_values"%rowtype;
+  v_parent "better_supabase"."accounting_dimension_values"%rowtype;
+  v_dimension "better_supabase"."accounting_dimensions"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_value from "better_supabase"."accounting_dimension_values" y where y."id" = set_accounting_dimension_value_parent.value_id for update;
+  if not found then
+    raise exception 'dimension value not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_value."tenant_id", 'accounting.read'), false)) then
+    raise exception 'dimension value not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_value."tenant_id", 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage dimensions' using errcode = '42501', hint = 'ACCOUNTING_DIMENSION_FORBIDDEN';
+  end if;
+  if set_accounting_dimension_value_parent.parent_value_id is not null then
+    select * into v_parent from "better_supabase"."accounting_dimension_values" y where y."id" = set_accounting_dimension_value_parent.parent_value_id;
+    if not found or v_parent."dimension_id" <> v_value."dimension_id" then
+      raise exception 'a parent is a value of the same dimension' using errcode = '22023', hint = 'ACCOUNTING_DIMENSION_INVALID';
+    end if;
+    if v_parent."id" = v_value."id" or exists (
+      with recursive up (id) as (
+        select v_parent."id"
+        union
+        select y."parent_value_id" from "better_supabase"."accounting_dimension_values" y join up on y."id" = up.id where y."parent_value_id" is not null
+      )
+      select 1 from up where up.id = v_value."id"
+    ) then
+      raise exception 'a dimension value can''t sit under itself or its own descendants' using errcode = '22023', hint = 'ACCOUNTING_DIMENSION_INVALID';
+    end if;
+  end if;
+  update "better_supabase"."accounting_dimension_values" y set "parent_value_id" = set_accounting_dimension_value_parent.parent_value_id where y."id" = v_value."id";
+  select * into v_dimension from "better_supabase"."accounting_dimensions" y where y."id" = v_value."dimension_id";
+  return jsonb_build_object('id', v_value."id", 'dimensionId', v_value."dimension_id", 'dimensionKey', v_dimension."key", 'code', v_value."code",
+    'parentId', set_accounting_dimension_value_parent.parent_value_id);
+end;
+$$;
+revoke execute on function "better_supabase"."set_accounting_dimension_value_parent"(uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."set_accounting_dimension_value_parent"(uuid, uuid) to authenticated, service_role;
+
+-- The value and every value below it, as codes. A value with no hierarchy
+-- returns itself, and an unknown value returns an empty array.
+create or replace function "better_supabase"."accounting_dimension_value_family"(tenant uuid, dimension_key text, code text)
+returns text[]
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  with recursive down (id, code) as (
+    select w."id", w."code" from "better_supabase"."accounting_dimension_values" w join "better_supabase"."accounting_dimensions" z on z."id" = w."dimension_id"
+    where z."tenant_id" = accounting_dimension_value_family.tenant and z."key" = accounting_dimension_value_family.dimension_key
+      and w."code" = accounting_dimension_value_family.code
+    union
+    select c."id", c."code" from "better_supabase"."accounting_dimension_values" c join down on c."parent_value_id" = down.id
+  )
+  select coalesce(array_agg(down.code order by down.code), '{}'::text[]) from down
+$$;
+revoke execute on function "better_supabase"."accounting_dimension_value_family"(uuid, text, text) from public, anon;
+grant execute on function "better_supabase"."accounting_dimension_value_family"(uuid, text, text) to authenticated, service_role;
+
+-- Turns a dimensions filter into the filters a report matches with @>. A key
+-- whose value is { "rollup": "code" } stands for that value and every value
+-- below it; any other filter comes back as it is.
+create or replace function "better_supabase"."accounting_expand_dimension_filter"(tenant uuid, filter jsonb)
+returns jsonb[]
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+declare
+  v_result jsonb[] := array[coalesce(accounting_expand_dimension_filter.filter, '{}'::jsonb)];
+  v_item record;
+  v_codes text[];
+  v_next jsonb[];
+  v_one jsonb;
+begin
+  if accounting_expand_dimension_filter.filter is null or not exists (
+    select 1 from jsonb_each(accounting_expand_dimension_filter.filter) q where jsonb_typeof(q.value) = 'object'
+  ) then
+    return v_result;
+  end if;
+  for v_item in select q.key, q.value from jsonb_each(accounting_expand_dimension_filter.filter) q where jsonb_typeof(q.value) = 'object' loop
+    v_codes := "better_supabase"."accounting_dimension_value_family"(accounting_expand_dimension_filter.tenant, v_item.key, v_item.value ->> 'rollup');
+    if cardinality(v_codes) = 0 then
+      v_codes := array[coalesce(v_item.value ->> 'rollup', '')];
+    end if;
+    v_next := '{}'::jsonb[];
+    foreach v_one in array v_result loop
+      v_next := v_next || array(select (v_one - v_item.key) || jsonb_build_object(v_item.key, c) from unnest(v_codes) c);
+    end loop;
+    v_result := v_next;
+  end loop;
+  return v_result;
+end;
+$$;
+revoke execute on function "better_supabase"."accounting_expand_dimension_filter"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."accounting_expand_dimension_filter"(uuid, jsonb) to authenticated, service_role;
+
+-- Fills the dimensions the lines of a draft entry omit from the defaults, then
+-- checks the required, same code and no code rules and the blocked pairs.
+-- Called by accounting_post; exempt skips both.
+create or replace function "better_supabase"."accounting_apply_dimension_rules"(entry_id uuid, exempt boolean)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_entry "better_supabase"."accounting_entries"%rowtype;
+  v_line record;
+  v_pick record;
+  v_dims jsonb;
+  v_bad record;
+begin
+  if coalesce(accounting_apply_dimension_rules.exempt, false) then
+    return;
+  end if;
+  select * into v_entry from "better_supabase"."accounting_entries" y where y."id" = accounting_apply_dimension_rules.entry_id;
+  if not found then
+    return;
+  end if;
+  for v_line in select y."id" as id, y."account_id" as account, y."party_id" as party, y."dimensions" as dimensions
+    from "better_supabase"."accounting_entry_lines" y where y."entry_id" = v_entry."id" order by y."position", y."id"
+  loop
+    v_dims := v_line.dimensions;
+    for v_pick in
+      select distinct on (z."key") z."key" as key, w."code" as code
+      from "better_supabase"."accounting_dimension_defaults" y
+      join "better_supabase"."accounting_dimensions" z on z."id" = y."dimension_id"
+      join "better_supabase"."accounting_dimension_values" w on w."id" = y."value_id"
+      where y."tenant_id" = v_entry."tenant_id" and y."source_kind" in ('account', 'party') and w."archived_at" is null
+        and ((y."source_kind" = 'party' and y."source_key" = v_line.party::text)
+          or (y."source_kind" = 'account' and y."source_key" = v_line.account::text))
+      order by z."key", y."priority", y."source_kind"
+    loop
+      if not v_dims ? v_pick.key then
+        v_dims := v_dims || jsonb_build_object(v_pick.key, v_pick.code);
+      end if;
+    end loop;
+    for v_pick in
+      select distinct on (tz."key") tz."key" as key, tw."code" as code
+      from jsonb_each_text(v_dims) cur
+      join "better_supabase"."accounting_dimensions" sz on sz."tenant_id" = v_entry."tenant_id" and sz."key" = cur.key
+      join "better_supabase"."accounting_dimension_values" sw on sw."dimension_id" = sz."id" and sw."code" = cur.value
+      join "better_supabase"."accounting_dimension_defaults" y on y."tenant_id" = v_entry."tenant_id" and y."source_kind" = 'dimension_value' and y."source_key" = sw."id"::text
+      join "better_supabase"."accounting_dimensions" tz on tz."id" = y."dimension_id"
+      join "better_supabase"."accounting_dimension_values" tw on tw."id" = y."value_id"
+      where tw."archived_at" is null
+      order by tz."key", y."priority"
+    loop
+      if not v_dims ? v_pick.key then
+        v_dims := v_dims || jsonb_build_object(v_pick.key, v_pick.code);
+      end if;
+    end loop;
+    if v_dims is distinct from v_line.dimensions then
+      update "better_supabase"."accounting_entry_lines" y set "dimensions" = v_dims where y."id" = v_line.id;
+    end if;
+  end loop;
+  select q.account_code, q.dim_key, q.mode into v_bad
+  from (
+    select ac."code" as account_code, z."key" as dim_key, r."mode" as mode,
+      y."dimensions" as dims, w."code" as same_code
+    from "better_supabase"."accounting_entry_lines" y
+    join "better_supabase"."accounting_accounts" ac on ac."id" = y."account_id"
+    join "better_supabase"."accounting_dimension_rules" r on r."tenant_id" = v_entry."tenant_id"
+      and ((r."scope_kind" = 'account' and r."scope_key" = ac."id"::text)
+        or (r."scope_kind" = 'account_type' and r."scope_key" = ac."type"
+          and not exists (
+            select 1 from "better_supabase"."accounting_dimension_rules" o
+            where o."tenant_id" = r."tenant_id" and o."dimension_id" = r."dimension_id"
+              and o."scope_kind" = 'account' and o."scope_key" = ac."id"::text
+          )))
+    join "better_supabase"."accounting_dimensions" z on z."id" = r."dimension_id"
+    left join "better_supabase"."accounting_dimension_values" w on w."id" = r."value_id"
+    where y."entry_id" = v_entry."id"
+  ) q
+  where (q.mode = 'code_mandatory' and not q.dims ? q.dim_key)
+    or (q.mode = 'no_code' and q.dims ? q.dim_key)
+    or (q.mode = 'same_code' and q.dims ->> q.dim_key is distinct from q.same_code)
+  order by q.account_code, q.dim_key
+  limit 1;
+  if found then
+    if v_bad.mode = 'no_code' then
+      raise exception 'account % takes no % dimension', v_bad.account_code, v_bad.dim_key using errcode = '22023', hint = 'ACCOUNTING_DIMENSION_NOT_ALLOWED';
+    end if;
+    raise exception 'account % needs the % dimension', v_bad.account_code, v_bad.dim_key using errcode = '22023', hint = 'ACCOUNTING_DIMENSION_REQUIRED';
+  end if;
+  if exists (
+    select 1 from "better_supabase"."accounting_entry_lines" y
+    join "better_supabase"."accounting_dimension_blocks" b on b."tenant_id" = v_entry."tenant_id"
+    join "better_supabase"."accounting_dimension_values" wa on wa."id" = b."value_a_id"
+    join "better_supabase"."accounting_dimensions" za on za."id" = wa."dimension_id"
+    join "better_supabase"."accounting_dimension_values" wb on wb."id" = b."value_b_id"
+    join "better_supabase"."accounting_dimensions" zb on zb."id" = wb."dimension_id"
+    where y."entry_id" = v_entry."id"
+      and y."dimensions" ->> za."key" = wa."code"
+      and y."dimensions" ->> zb."key" = wb."code"
+  ) then
+    raise exception 'a line carries dimension values that are blocked together' using errcode = '22023', hint = 'ACCOUNTING_DIMENSION_BLOCKED';
+  end if;
+end;
+$$;
+revoke execute on function "better_supabase"."accounting_apply_dimension_rules"(uuid, boolean) from public, anon, authenticated;
+
+-- Sets the dimension value a source defaults on a line that omits the dimension.
+-- sourceKind is account, party or dimension_value (a relationship default: a
+-- customer presets a location, a location presets a region); source_key is the
+-- account, party or value id. A lower priority wins. A null value_code removes
+-- the default. Needs accounting.manage.
+create or replace function "better_supabase"."upsert_accounting_dimension_default"(tenant uuid, source_kind text, source_key text, dimension_key text, value_code text, priority integer default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_dimension uuid;
+  v_value uuid;
+  v_row "better_supabase"."accounting_dimension_defaults"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', upsert_accounting_dimension_default.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage dimension defaults' using errcode = '42501', hint = 'ACCOUNTING_DIMENSION_FORBIDDEN';
+  end if;
+  if upsert_accounting_dimension_default.source_kind is null or upsert_accounting_dimension_default.source_kind not in ('account', 'party', 'dimension_value')
+    or length(coalesce(upsert_accounting_dimension_default.source_key, '')) not between 1 and 100
+    or coalesce(upsert_accounting_dimension_default.priority, 10) not between 1 and 100 then
+    raise exception 'a default needs a source kind of account, party or dimension_value, a source key and a priority from 1 to 100' using errcode = '22023', hint = 'ACCOUNTING_DIMENSION_INVALID';
+  end if;
+  select y."id" into v_dimension from "better_supabase"."accounting_dimensions" y where y."tenant_id" = upsert_accounting_dimension_default.tenant and y."key" = upsert_accounting_dimension_default.dimension_key;
+  if v_dimension is null then
+    raise exception 'dimension not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  if upsert_accounting_dimension_default.value_code is null then
+    delete from "better_supabase"."accounting_dimension_defaults" y
+    where y."tenant_id" = upsert_accounting_dimension_default.tenant and y."source_kind" = upsert_accounting_dimension_default.source_kind
+      and y."source_key" = upsert_accounting_dimension_default.source_key and y."dimension_id" = v_dimension
+    returning * into v_row;
+    return case when v_row."id" is null then null else jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'sourceKind', v_row."source_kind", 'sourceKey', v_row."source_key", 'dimensionId', v_row."dimension_id", 'valueId', v_row."value_id", 'priority', v_row."priority") end;
+  end if;
+  select y."id" into v_value from "better_supabase"."accounting_dimension_values" y where y."dimension_id" = v_dimension and y."code" = upsert_accounting_dimension_default.value_code;
+  if v_value is null then
+    raise exception 'dimension value not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  insert into "better_supabase"."accounting_dimension_defaults" ("tenant_id", "source_kind", "source_key", "dimension_id", "value_id", "priority")
+  values (upsert_accounting_dimension_default.tenant, upsert_accounting_dimension_default.source_kind, upsert_accounting_dimension_default.source_key,
+    v_dimension, v_value, coalesce(upsert_accounting_dimension_default.priority, 10))
+  on conflict ("tenant_id", "source_kind", "source_key", "dimension_id") do update
+    set "value_id" = excluded."value_id", "priority" = excluded."priority"
+  returning * into v_row;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'sourceKind', v_row."source_kind", 'sourceKey', v_row."source_key", 'dimensionId', v_row."dimension_id", 'valueId', v_row."value_id", 'priority', v_row."priority");
+end;
+$$;
+revoke execute on function "better_supabase"."upsert_accounting_dimension_default"(uuid, text, text, text, text, integer) from public, anon;
+grant execute on function "better_supabase"."upsert_accounting_dimension_default"(uuid, text, text, text, text, integer) to authenticated, service_role;
+
+create or replace function "better_supabase"."list_accounting_dimension_defaults"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'sourceKind', x."source_kind", 'sourceKey', x."source_key", 'dimensionId', x."dimension_id", 'valueId', x."value_id", 'priority', x."priority") order by x."source_kind", x."source_key", x."dimension_id"), '[]'::jsonb)
+  from "better_supabase"."accounting_dimension_defaults" x
+  where x."tenant_id" = list_accounting_dimension_defaults.tenant
+$$;
+revoke execute on function "better_supabase"."list_accounting_dimension_defaults"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_accounting_dimension_defaults"(uuid) to authenticated, service_role;
+
+-- Sets how a dimension is used on an account (scope_kind account, scope_key its
+-- id) or on every account of a type (scope_kind account_type, scope_key such as
+-- expense). mode is code_mandatory, same_code (value_code is the only value) or
+-- no_code; a null mode removes the rule. A rule on an account wins over one on
+-- its type. Posting checks it; system postings, year-end closes and ledger
+-- imports are exempt. Needs accounting.manage.
+create or replace function "better_supabase"."upsert_accounting_dimension_rule"(tenant uuid, scope_kind text, scope_key text, dimension_key text, mode text, value_code text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_dimension uuid;
+  v_value uuid;
+  v_row "better_supabase"."accounting_dimension_rules"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', upsert_accounting_dimension_rule.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage dimension rules' using errcode = '42501', hint = 'ACCOUNTING_DIMENSION_FORBIDDEN';
+  end if;
+  if upsert_accounting_dimension_rule.scope_kind is null or upsert_accounting_dimension_rule.scope_kind not in ('account', 'account_type')
+    or length(coalesce(upsert_accounting_dimension_rule.scope_key, '')) not between 1 and 100
+    or (upsert_accounting_dimension_rule.mode is not null and upsert_accounting_dimension_rule.mode not in ('code_mandatory', 'same_code', 'no_code'))
+    or coalesce(upsert_accounting_dimension_rule.mode = 'same_code', false) <> (upsert_accounting_dimension_rule.value_code is not null) then
+    raise exception 'a rule needs a scope of account or account_type, a scope key, a mode of code_mandatory, same_code or no_code, and a value code only for same_code' using errcode = '22023', hint = 'ACCOUNTING_DIMENSION_INVALID';
+  end if;
+  if upsert_accounting_dimension_rule.scope_kind = 'account_type' and upsert_accounting_dimension_rule.scope_key not in ('asset', 'liability', 'equity', 'income', 'expense') then
+    raise exception 'an account type is asset, liability, equity, income or expense' using errcode = '22023', hint = 'ACCOUNTING_DIMENSION_INVALID';
+  end if;
+  select y."id" into v_dimension from "better_supabase"."accounting_dimensions" y where y."tenant_id" = upsert_accounting_dimension_rule.tenant and y."key" = upsert_accounting_dimension_rule.dimension_key;
+  if v_dimension is null then
+    raise exception 'dimension not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  if upsert_accounting_dimension_rule.mode is null then
+    delete from "better_supabase"."accounting_dimension_rules" y
+    where y."tenant_id" = upsert_accounting_dimension_rule.tenant and y."scope_kind" = upsert_accounting_dimension_rule.scope_kind
+      and y."scope_key" = upsert_accounting_dimension_rule.scope_key and y."dimension_id" = v_dimension
+    returning * into v_row;
+    return case when v_row."id" is null then null else jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'scopeKind', v_row."scope_kind", 'scopeKey', v_row."scope_key", 'dimensionId', v_row."dimension_id", 'mode', v_row."mode", 'valueId', v_row."value_id") end;
+  end if;
+  if upsert_accounting_dimension_rule.value_code is not null then
+    select y."id" into v_value from "better_supabase"."accounting_dimension_values" y where y."dimension_id" = v_dimension and y."code" = upsert_accounting_dimension_rule.value_code;
+  if v_value is null then
+    raise exception 'dimension value not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  end if;
+  insert into "better_supabase"."accounting_dimension_rules" ("tenant_id", "scope_kind", "scope_key", "dimension_id", "mode", "value_id")
+  values (upsert_accounting_dimension_rule.tenant, upsert_accounting_dimension_rule.scope_kind, upsert_accounting_dimension_rule.scope_key,
+    v_dimension, upsert_accounting_dimension_rule.mode, v_value)
+  on conflict ("tenant_id", "scope_kind", "scope_key", "dimension_id") do update
+    set "mode" = excluded."mode", "value_id" = excluded."value_id"
+  returning * into v_row;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'scopeKind', v_row."scope_kind", 'scopeKey', v_row."scope_key", 'dimensionId', v_row."dimension_id", 'mode', v_row."mode", 'valueId', v_row."value_id");
+end;
+$$;
+revoke execute on function "better_supabase"."upsert_accounting_dimension_rule"(uuid, text, text, text, text, text) from public, anon;
+grant execute on function "better_supabase"."upsert_accounting_dimension_rule"(uuid, text, text, text, text, text) to authenticated, service_role;
+
+create or replace function "better_supabase"."list_accounting_dimension_rules"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'scopeKind', x."scope_kind", 'scopeKey', x."scope_key", 'dimensionId', x."dimension_id", 'mode', x."mode", 'valueId', x."value_id") order by x."scope_kind", x."scope_key", x."dimension_id"), '[]'::jsonb)
+  from "better_supabase"."accounting_dimension_rules" x
+  where x."tenant_id" = list_accounting_dimension_rules.tenant
+$$;
+revoke execute on function "better_supabase"."list_accounting_dimension_rules"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_accounting_dimension_rules"(uuid) to authenticated, service_role;
+
+-- Blocks (blocked true) or allows (false) a line carrying both values, which
+-- belong to two different dimensions. Needs accounting.manage.
+create or replace function "better_supabase"."upsert_accounting_dimension_block"(tenant uuid, dimension_a text, code_a text, dimension_b text, code_b text, blocked boolean default true)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_dimension_a uuid;
+  v_dimension_b uuid;
+  v_a uuid;
+  v_b uuid;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', upsert_accounting_dimension_block.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage dimension rules' using errcode = '42501', hint = 'ACCOUNTING_DIMENSION_FORBIDDEN';
+  end if;
+  select y."id" into v_dimension_a from "better_supabase"."accounting_dimensions" y where y."tenant_id" = upsert_accounting_dimension_block.tenant and y."key" = upsert_accounting_dimension_block.dimension_a;
+  if v_dimension_a is null then
+    raise exception 'dimension not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  select y."id" into v_dimension_b from "better_supabase"."accounting_dimensions" y where y."tenant_id" = upsert_accounting_dimension_block.tenant and y."key" = upsert_accounting_dimension_block.dimension_b;
+  if v_dimension_b is null then
+    raise exception 'dimension not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  if v_dimension_a = v_dimension_b then
+    raise exception 'a blocked pair is two values of different dimensions' using errcode = '22023', hint = 'ACCOUNTING_DIMENSION_INVALID';
+  end if;
+  select y."id" into v_a from "better_supabase"."accounting_dimension_values" y where y."dimension_id" = v_dimension_a and y."code" = upsert_accounting_dimension_block.code_a;
+  if v_a is null then
+    raise exception 'dimension value not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  select y."id" into v_b from "better_supabase"."accounting_dimension_values" y where y."dimension_id" = v_dimension_b and y."code" = upsert_accounting_dimension_block.code_b;
+  if v_b is null then
+    raise exception 'dimension value not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  if coalesce(upsert_accounting_dimension_block.blocked, true) then
+    insert into "better_supabase"."accounting_dimension_blocks" ("tenant_id", "value_a_id", "value_b_id")
+    values (upsert_accounting_dimension_block.tenant, least(v_a, v_b), greatest(v_a, v_b))
+    on conflict do nothing;
+  else
+    delete from "better_supabase"."accounting_dimension_blocks" y
+    where y."tenant_id" = upsert_accounting_dimension_block.tenant and y."value_a_id" = least(v_a, v_b) and y."value_b_id" = greatest(v_a, v_b);
+  end if;
+  return jsonb_build_object('dimensionA', upsert_accounting_dimension_block.dimension_a, 'codeA', upsert_accounting_dimension_block.code_a,
+    'dimensionB', upsert_accounting_dimension_block.dimension_b, 'codeB', upsert_accounting_dimension_block.code_b,
+    'blocked', coalesce(upsert_accounting_dimension_block.blocked, true));
+end;
+$$;
+revoke execute on function "better_supabase"."upsert_accounting_dimension_block"(uuid, text, text, text, text, boolean) from public, anon;
+grant execute on function "better_supabase"."upsert_accounting_dimension_block"(uuid, text, text, text, text, boolean) to authenticated, service_role;
+
+create or replace function "better_supabase"."list_accounting_dimension_blocks"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('dimensionA', za."key", 'codeA', wa."code", 'dimensionB', zb."key", 'codeB', wb."code")
+    order by za."key", wa."code", zb."key", wb."code"), '[]'::jsonb)
+  from "better_supabase"."accounting_dimension_blocks" x
+  join "better_supabase"."accounting_dimension_values" wa on wa."id" = x."value_a_id"
+  join "better_supabase"."accounting_dimensions" za on za."id" = wa."dimension_id"
+  join "better_supabase"."accounting_dimension_values" wb on wb."id" = x."value_b_id"
+  join "better_supabase"."accounting_dimensions" zb on zb."id" = wb."dimension_id"
+  where x."tenant_id" = list_accounting_dimension_blocks.tenant
+$$;
+revoke execute on function "better_supabase"."list_accounting_dimension_blocks"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_accounting_dimension_blocks"(uuid) to authenticated, service_role;
+
+-- Adds or changes an allocation rule that spreads the net debit on an account
+-- over the values of a dimension. targets is an array of { code, weight }; the
+-- weights of a percentage rule add up to 100. source_dimensions narrows the
+-- lines that count. Needs accounting.manage.
+create or replace function "better_supabase"."upsert_accounting_allocation_rule"(tenant uuid, name text, source_account_id uuid, dimension_key text, targets jsonb, source_dimensions jsonb default '{}'::jsonb, basis text default 'statistical', active boolean default true, rule_id uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_dimension uuid;
+  v_value uuid;
+  v_target record;
+  v_row "better_supabase"."accounting_allocation_rules"%rowtype;
+  v_total numeric := 0;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', upsert_accounting_allocation_rule.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage allocation rules' using errcode = '42501', hint = 'ACCOUNTING_DIMENSION_FORBIDDEN';
+  end if;
+  if length(trim(coalesce(upsert_accounting_allocation_rule.name, ''))) not between 1 and 200
+    or coalesce(upsert_accounting_allocation_rule.basis, 'statistical') not in ('percentage', 'statistical')
+    or jsonb_typeof(upsert_accounting_allocation_rule.targets) is distinct from 'array'
+    or jsonb_array_length(upsert_accounting_allocation_rule.targets) < 1
+    or jsonb_typeof(coalesce(upsert_accounting_allocation_rule.source_dimensions, '{}'::jsonb)) <> 'object' then
+    raise exception 'a rule needs a name, a basis of percentage or statistical, source dimensions as an object and at least one target' using errcode = '22023', hint = 'ACCOUNTING_ALLOCATION_INVALID';
+  end if;
+  if not exists (select 1 from "better_supabase"."accounting_accounts" y where y."id" = upsert_accounting_allocation_rule.source_account_id and y."tenant_id" = upsert_accounting_allocation_rule.tenant) then
+    raise exception 'the source account doesn''t exist here' using errcode = 'P0002', hint = 'ACCOUNTING_ACCOUNT_NOT_FOUND';
+  end if;
+  select y."id" into v_dimension from "better_supabase"."accounting_dimensions" y where y."tenant_id" = upsert_accounting_allocation_rule.tenant and y."key" = upsert_accounting_allocation_rule.dimension_key;
+  if v_dimension is null then
+    raise exception 'dimension not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  for v_target in select q.value from jsonb_array_elements(upsert_accounting_allocation_rule.targets) q loop
+    if jsonb_typeof(v_target.value) is distinct from 'object' or coalesce(v_target.value ->> 'code', '') = ''
+      or coalesce(v_target.value ->> 'weight', '') !~ '^[0-9]+(\.[0-9]+)?$' or (v_target.value ->> 'weight')::numeric <= 0 then
+      raise exception 'every target has a code and a weight above zero' using errcode = '22023', hint = 'ACCOUNTING_ALLOCATION_INVALID';
+    end if;
+    select y."id" into v_value from "better_supabase"."accounting_dimension_values" y where y."dimension_id" = v_dimension and y."code" = v_target.value ->> 'code';
+  if v_value is null then
+    raise exception 'dimension value not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+    v_total := v_total + (v_target.value ->> 'weight')::numeric;
+  end loop;
+  if coalesce(upsert_accounting_allocation_rule.basis, 'statistical') = 'percentage' and v_total <> 100 then
+    raise exception 'the weights of a percentage rule add up to 100' using errcode = '22023', hint = 'ACCOUNTING_ALLOCATION_INVALID';
+  end if;
+  if upsert_accounting_allocation_rule.rule_id is null then
+    insert into "better_supabase"."accounting_allocation_rules" ("tenant_id", "name", "source_account_id", "source_dimensions", "dimension_id", "basis", "active")
+    values (upsert_accounting_allocation_rule.tenant, trim(upsert_accounting_allocation_rule.name), upsert_accounting_allocation_rule.source_account_id,
+      coalesce(upsert_accounting_allocation_rule.source_dimensions, '{}'::jsonb), v_dimension, coalesce(upsert_accounting_allocation_rule.basis, 'statistical'),
+      coalesce(upsert_accounting_allocation_rule.active, true))
+    returning * into v_row;
+  else
+    update "better_supabase"."accounting_allocation_rules" y set "name" = trim(upsert_accounting_allocation_rule.name), "source_account_id" = upsert_accounting_allocation_rule.source_account_id,
+      "source_dimensions" = coalesce(upsert_accounting_allocation_rule.source_dimensions, '{}'::jsonb), "dimension_id" = v_dimension,
+      "basis" = coalesce(upsert_accounting_allocation_rule.basis, 'statistical'), "active" = coalesce(upsert_accounting_allocation_rule.active, true), "updated_at" = now()
+    where y."id" = upsert_accounting_allocation_rule.rule_id and y."tenant_id" = upsert_accounting_allocation_rule.tenant
+    returning * into v_row;
+    if not found then
+      raise exception 'allocation rule not found' using errcode = 'P0002', hint = 'ACCOUNTING_ALLOCATION_NOT_FOUND';
+    end if;
+    delete from "better_supabase"."accounting_allocation_targets" y where y."rule_id" = v_row."id";
+  end if;
+  insert into "better_supabase"."accounting_allocation_targets" ("tenant_id", "rule_id", "value_id", "weight")
+  select v_row."tenant_id", v_row."id", w."id", (q.value ->> 'weight')::numeric
+  from jsonb_array_elements(upsert_accounting_allocation_rule.targets) q
+  join "better_supabase"."accounting_dimension_values" w on w."dimension_id" = v_dimension and w."code" = q.value ->> 'code';
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'name', v_row."name", 'sourceAccountId', v_row."source_account_id", 'sourceDimensions', v_row."source_dimensions", 'dimensionId', v_row."dimension_id", 'basis', v_row."basis", 'active', v_row."active", 'targets', coalesce((select jsonb_agg(jsonb_build_object('valueId', tg."value_id", 'code', tv."code", 'weight', tg."weight"::text) order by tv."code") from "better_supabase"."accounting_allocation_targets" tg join "better_supabase"."accounting_dimension_values" tv on tv."id" = tg."value_id" where tg."rule_id" = v_row."id"), '[]'::jsonb), 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."upsert_accounting_allocation_rule"(uuid, text, uuid, text, jsonb, jsonb, text, boolean, uuid) from public, anon;
+grant execute on function "better_supabase"."upsert_accounting_allocation_rule"(uuid, text, uuid, text, jsonb, jsonb, text, boolean, uuid) to authenticated, service_role;
+
+create or replace function "better_supabase"."list_accounting_allocation_rules"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'name', x."name", 'sourceAccountId', x."source_account_id", 'sourceDimensions', x."source_dimensions", 'dimensionId', x."dimension_id", 'basis', x."basis", 'active', x."active", 'targets', coalesce((select jsonb_agg(jsonb_build_object('valueId', tg."value_id", 'code', tv."code", 'weight', tg."weight"::text) order by tv."code") from "better_supabase"."accounting_allocation_targets" tg join "better_supabase"."accounting_dimension_values" tv on tv."id" = tg."value_id" where tg."rule_id" = x."id"), '[]'::jsonb), 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."name"), '[]'::jsonb)
+  from "better_supabase"."accounting_allocation_rules" x
+  where x."tenant_id" = list_accounting_allocation_rules.tenant
+$$;
+revoke execute on function "better_supabase"."list_accounting_allocation_rules"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_accounting_allocation_rules"(uuid) to authenticated, service_role;
+
+create or replace function "better_supabase"."list_accounting_allocation_runs"(tenant uuid, rule_id uuid default null)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'ruleId', x."rule_id", 'periodId', x."period_id", 'entryId', x."entry_id", 'amount', x."amount"::text, 'createdAt', x."created_at") order by x."created_at" desc, x."id"), '[]'::jsonb)
+  from "better_supabase"."accounting_allocation_runs" x
+  where x."tenant_id" = list_accounting_allocation_runs.tenant
+    and (list_accounting_allocation_runs.rule_id is null or x."rule_id" = list_accounting_allocation_runs.rule_id)
+$$;
+revoke execute on function "better_supabase"."list_accounting_allocation_runs"(uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."list_accounting_allocation_runs"(uuid, uuid) to authenticated, service_role;
+
+-- Runs an allocation rule for one accounting period. It books one entry dated
+-- on the period's last day in the general journal (or journal_id): a credit on
+-- the source account for what was spread, and a debit on it per target
+-- tagged with the target value, split by weight with the remainder on the last
+-- target. The entry carries the source type allocation and the rule and period
+-- ids, so a rule runs once per period: a second call returns the first run
+-- with alreadyRun true and books nothing. A period with nothing to allocate
+-- records a run with no entry. Needs accounting.post.
+create or replace function "better_supabase"."run_accounting_allocation"(rule_id uuid, period_id uuid, journal_id uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_rule "better_supabase"."accounting_allocation_rules"%rowtype;
+  v_period "better_supabase"."accounting_periods"%rowtype;
+  v_run "better_supabase"."accounting_allocation_runs"%rowtype;
+  v_journal uuid := run_accounting_allocation.journal_id;
+  v_dimension "better_supabase"."accounting_dimensions"%rowtype;
+  v_net numeric;
+  v_amount bigint;
+  v_total_weight numeric;
+  v_lines jsonb := '[]'::jsonb;
+  v_left bigint;
+  v_part bigint;
+  v_target record;
+  v_count integer;
+  v_index integer := 0;
+  v_entry jsonb;
+  v_debit boolean;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_rule from "better_supabase"."accounting_allocation_rules" y where y."id" = run_accounting_allocation.rule_id for update;
+  if not found then
+    raise exception 'allocation rule not found' using errcode = 'P0002', hint = 'ACCOUNTING_ALLOCATION_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_rule."tenant_id", 'accounting.read'), false)) then
+    raise exception 'allocation rule not found' using errcode = 'P0002', hint = 'ACCOUNTING_ALLOCATION_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_rule."tenant_id", 'accounting.post'), false)) then
+    raise exception 'not allowed to run allocations' using errcode = '42501', hint = 'ACCOUNTING_ALLOCATION_FORBIDDEN';
+  end if;
+  select * into v_period from "better_supabase"."accounting_periods" y where y."id" = run_accounting_allocation.period_id and y."tenant_id" = v_rule."tenant_id";
+  if not found then
+    raise exception 'period not found' using errcode = 'P0002', hint = 'ACCOUNTING_PERIOD_NOT_FOUND';
+  end if;
+  select * into v_run from "better_supabase"."accounting_allocation_runs" y where y."rule_id" = v_rule."id" and y."period_id" = v_period."id";
+  if found then
+    return jsonb_build_object('id', v_run."id", 'organizationId', v_run."tenant_id", 'ruleId', v_run."rule_id", 'periodId', v_run."period_id", 'entryId', v_run."entry_id", 'amount', v_run."amount"::text, 'createdAt', v_run."created_at") || jsonb_build_object('alreadyRun', true);
+  end if;
+  if not v_rule."active" then
+    raise exception 'the allocation rule is not active' using errcode = '22023', hint = 'ACCOUNTING_ALLOCATION_INVALID';
+  end if;
+  select * into v_dimension from "better_supabase"."accounting_dimensions" y where y."id" = v_rule."dimension_id";
+  select coalesce(sum(y."debit" - y."credit"), 0) into v_net
+  from "better_supabase"."accounting_entry_lines" y join "better_supabase"."accounting_entries" z on z."id" = y."entry_id"
+  where y."account_id" = v_rule."source_account_id" and z."tenant_id" = v_rule."tenant_id"
+    and z."status" in ('posted', 'reversed') and z."source_type" is distinct from 'fiscal_year'
+    and z."entry_date" between v_period."starts_on" and v_period."ends_on"
+    and y."dimensions" @> v_rule."source_dimensions" and not y."dimensions" ? v_dimension."key";
+  v_amount := abs(v_net)::bigint;
+  if v_amount = 0 then
+    insert into "better_supabase"."accounting_allocation_runs" ("tenant_id", "rule_id", "period_id", "amount", "created_by")
+    values (v_rule."tenant_id", v_rule."id", v_period."id", 0, auth.uid())
+    returning * into v_run;
+    return jsonb_build_object('id', v_run."id", 'organizationId', v_run."tenant_id", 'ruleId', v_run."rule_id", 'periodId', v_run."period_id", 'entryId', v_run."entry_id", 'amount', v_run."amount"::text, 'createdAt', v_run."created_at") || jsonb_build_object('alreadyRun', false);
+  end if;
+  if v_journal is null then
+    select y."id" into v_journal from "better_supabase"."accounting_journals" y
+    where y."tenant_id" = v_rule."tenant_id" and y."type" = 'general'
+    order by y."code" limit 1;
+  end if;
+  if v_journal is null then
+    raise exception 'the books have no general journal to post the allocation in' using errcode = 'BSCFG', hint = 'ACCOUNTING_JOURNAL_NOT_FOUND';
+  end if;
+  select sum(t."weight"), count(*) into v_total_weight, v_count from "better_supabase"."accounting_allocation_targets" t where t."rule_id" = v_rule."id";
+  v_debit := v_net > 0;
+  -- The spread cost leaves the source lines as they were tagged...
+  v_lines := jsonb_build_array(jsonb_build_object('accountId', v_rule."source_account_id",
+    case when v_debit then 'credit' else 'debit' end, v_amount::text, 'dimensions', v_rule."source_dimensions"));
+  v_left := v_amount;
+  -- ...and lands on the targets by weight.
+  for v_target in
+    select t."weight" as weight, w."code" as code from "better_supabase"."accounting_allocation_targets" t join "better_supabase"."accounting_dimension_values" w on w."id" = t."value_id"
+    where t."rule_id" = v_rule."id" order by w."code"
+  loop
+    v_index := v_index + 1;
+    v_part := case when v_index = v_count then v_left else floor(v_amount * v_target.weight / v_total_weight)::bigint end;
+    v_left := v_left - v_part;
+    if v_part > 0 then
+      v_lines := v_lines || jsonb_build_array(jsonb_build_object('accountId', v_rule."source_account_id",
+        case when v_debit then 'debit' else 'credit' end, v_part::text,
+        'dimensions', v_rule."source_dimensions" || jsonb_build_object(v_dimension."key", v_target.code),
+        'description', 'allocation: ' || v_rule."name"));
+    end if;
+  end loop;
+  v_entry := "better_supabase"."upsert_accounting_entry"(v_journal, v_period."ends_on", v_lines, 'Allocation ' || v_rule."name", null,
+    'allocation', v_rule."id"::text || ':' || v_period."id"::text);
+  v_entry := "better_supabase"."post_accounting_entry"((v_entry ->> 'id')::uuid);
+  insert into "better_supabase"."accounting_allocation_runs" ("tenant_id", "rule_id", "period_id", "entry_id", "amount", "created_by")
+  values (v_rule."tenant_id", v_rule."id", v_period."id", (v_entry ->> 'id')::uuid, v_amount, auth.uid())
+  returning * into v_run;
+  return jsonb_build_object('id', v_run."id", 'organizationId', v_run."tenant_id", 'ruleId', v_run."rule_id", 'periodId', v_run."period_id", 'entryId', v_run."entry_id", 'amount', v_run."amount"::text, 'createdAt', v_run."created_at") || jsonb_build_object('alreadyRun', false);
+end;
+$$;
+revoke execute on function "better_supabase"."run_accounting_allocation"(uuid, uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."run_accounting_allocation"(uuid, uuid, uuid) to authenticated, service_role;
+
+-- The posting setup matrix: for a customer group and a product group, the
+-- accounts a document line posts to. An empty group is the default for every
+-- group, so a row with both groups empty is the default for the organization.
+create table "better_supabase"."accounting_posting_setup" (
+  "tenant_id" uuid not null,
+  "customer_group" text not null default '' constraint bsb_accounting_posting_setup_customer_group_check check (length("customer_group") <= 100 and "customer_group" = trim("customer_group")),
+  "product_group" text not null default '' constraint bsb_accounting_posting_setup_product_group_check check (length("product_group") <= 100 and "product_group" = trim("product_group")),
+  "sales_account_id" uuid references "better_supabase"."accounting_accounts" ("id") on delete restrict,
+  "sales_discount_account_id" uuid references "better_supabase"."accounting_accounts" ("id") on delete restrict,
+  "cogs_account_id" uuid references "better_supabase"."accounting_accounts" ("id") on delete restrict,
+  "purchase_account_id" uuid references "better_supabase"."accounting_accounts" ("id") on delete restrict,
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now(),
+  primary key ("tenant_id", "customer_group", "product_group")
+);
+create index "accounting_posting_setup_sales_account_idx" on "better_supabase"."accounting_posting_setup" ("sales_account_id") where "sales_account_id" is not null;
+create index "accounting_posting_setup_sales_discount_account_idx" on "better_supabase"."accounting_posting_setup" ("sales_discount_account_id") where "sales_discount_account_id" is not null;
+create index "accounting_posting_setup_cogs_account_idx" on "better_supabase"."accounting_posting_setup" ("cogs_account_id") where "cogs_account_id" is not null;
+create index "accounting_posting_setup_purchase_account_idx" on "better_supabase"."accounting_posting_setup" ("purchase_account_id") where "purchase_account_id" is not null;
+alter table "better_supabase"."accounting_posting_setup" enable row level security;
+revoke all on "better_supabase"."accounting_posting_setup" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_posting_setup" to authenticated;
+grant all on "better_supabase"."accounting_posting_setup" to service_role;
+create policy bsb_accounting_posting_setup_read on "better_supabase"."accounting_posting_setup"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+-- The combinations a line asked for that no setup row covered, so the setup
+-- page can list them. A row stays until a setup covers its kind.
+create table "better_supabase"."accounting_posting_gaps" (
+  "tenant_id" uuid not null,
+  "customer_group" text not null default '' constraint bsb_accounting_posting_gaps_customer_group_check check (length("customer_group") <= 100 and "customer_group" = trim("customer_group")),
+  "product_group" text not null default '' constraint bsb_accounting_posting_gaps_product_group_check check (length("product_group") <= 100 and "product_group" = trim("product_group")),
+  "kind" text not null constraint bsb_accounting_posting_gaps_kind_check check ("kind" in ('sales', 'sales_discount', 'cogs', 'purchase')),
+  "uses" bigint not null default 1,
+  "first_seen_at" timestamptz not null default now(),
+  "last_seen_at" timestamptz not null default now(),
+  primary key ("tenant_id", "customer_group", "product_group", "kind")
+);
+alter table "better_supabase"."accounting_posting_gaps" enable row level security;
+revoke all on "better_supabase"."accounting_posting_gaps" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_posting_gaps" to authenticated;
+grant all on "better_supabase"."accounting_posting_gaps" to service_role;
+create policy bsb_accounting_posting_gaps_read on "better_supabase"."accounting_posting_gaps"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
 create or replace function "better_supabase"."ensure_accounting_defaults"(tenant uuid, variant text default null)
 returns void
 language plpgsql
@@ -5130,6 +7150,7 @@ as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."accounting_accounts"%rowtype;
+  v_was timestamptz;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -5155,10 +7176,36 @@ begin
   ) then
     raise exception 'the account is mapped to a role, a journal or a tax code' using errcode = '55000', hint = 'ACCOUNTING_ACCOUNT_IN_USE';
   end if;
+  v_was := v_row."archived_at";
   update "better_supabase"."accounting_accounts" y set "archived_at" = case when coalesce(archive_accounting_account.archived, true) then coalesce(y."archived_at", now()) end,
     "updated_at" = now()
   where y."id" = v_row."id"
   returning * into v_row;
+  if coalesce(archive_accounting_account.archived, true) and v_was is null then
+    perform "better_supabase".emit_event('accounting_account.archived', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'code', v_row."code", 'name', v_row."name"), 'accounting-accounts/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/accounting');
+  perform better_supabase.audit_event(
+    event_type => 'accounting_account.archived',
+    category => 'data',
+    target_type => 'accounting_account',
+    record_id => v_row."id"::text,
+    target_label => v_row."code",
+    summary => 'archived account ' || v_row."code",
+    tenant => (v_row."tenant_id")::uuid,
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'code', v_row."code", 'name', v_row."name")
+  );
+  elsif not coalesce(archive_accounting_account.archived, true) and v_was is not null then
+    perform "better_supabase".emit_event('accounting_account.restored', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'code', v_row."code", 'name', v_row."name"), 'accounting-accounts/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/accounting');
+  perform better_supabase.audit_event(
+    event_type => 'accounting_account.restored',
+    category => 'data',
+    target_type => 'accounting_account',
+    record_id => v_row."id"::text,
+    target_label => v_row."code",
+    summary => 'restored account ' || v_row."code",
+    tenant => (v_row."tenant_id")::uuid,
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'code', v_row."code", 'name', v_row."name")
+  );
+  end if;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'code', v_row."code", 'name', v_row."name", 'type', v_row."type", 'subtype', v_row."subtype", 'parentId', v_row."parent_id", 'currency', v_row."currency", 'reconcilable', v_row."reconcilable", 'normalSide', v_row."normal_side", 'level', v_row."level", 'defaultTaxCodeId', v_row."default_tax_code_id", 'active', v_row."active", 'roles', coalesce((select jsonb_agg(ar."role" order by ar."role") from "better_supabase"."accounting_account_roles" ar where ar."account_id" = v_row."id"), '[]'::jsonb), 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
@@ -5611,7 +7658,7 @@ begin
   values (upsert_accounting_dimension.tenant, upsert_accounting_dimension.key, trim(upsert_accounting_dimension.name))
   on conflict ("tenant_id", "key") do update set "name" = excluded."name"
   returning * into v_row;
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'key', v_row."key", 'name', v_row."name", 'values', coalesce((select jsonb_agg(jsonb_build_object('id', dv."id", 'code', dv."code", 'name', dv."name", 'archivedAt', dv."archived_at") order by dv."code") from "better_supabase"."accounting_dimension_values" dv where dv."dimension_id" = v_row."id"), '[]'::jsonb), 'createdAt', v_row."created_at");
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'key', v_row."key", 'name', v_row."name", 'values', coalesce((select jsonb_agg(jsonb_build_object('id', dv."id", 'code', dv."code", 'name', dv."name", 'parentId', dv."parent_value_id", 'archivedAt', dv."archived_at") order by dv."code") from "better_supabase"."accounting_dimension_values" dv where dv."dimension_id" = v_row."id"), '[]'::jsonb), 'createdAt', v_row."created_at");
 end;
 $$;
 revoke execute on function "better_supabase"."upsert_accounting_dimension"(uuid, text, text) from public, anon;
@@ -5649,7 +7696,7 @@ begin
     case when coalesce(upsert_accounting_dimension_value.archived, false) then now() end)
   on conflict ("dimension_id", "code") do update
     set "name" = excluded."name", "archived_at" = case when excluded."archived_at" is null then null else coalesce(y."archived_at", excluded."archived_at") end;
-  return jsonb_build_object('id', v_dimension."id", 'organizationId', v_dimension."tenant_id", 'key', v_dimension."key", 'name', v_dimension."name", 'values', coalesce((select jsonb_agg(jsonb_build_object('id', dv."id", 'code', dv."code", 'name', dv."name", 'archivedAt', dv."archived_at") order by dv."code") from "better_supabase"."accounting_dimension_values" dv where dv."dimension_id" = v_dimension."id"), '[]'::jsonb), 'createdAt', v_dimension."created_at");
+  return jsonb_build_object('id', v_dimension."id", 'organizationId', v_dimension."tenant_id", 'key', v_dimension."key", 'name', v_dimension."name", 'values', coalesce((select jsonb_agg(jsonb_build_object('id', dv."id", 'code', dv."code", 'name', dv."name", 'parentId', dv."parent_value_id", 'archivedAt', dv."archived_at") order by dv."code") from "better_supabase"."accounting_dimension_values" dv where dv."dimension_id" = v_dimension."id"), '[]'::jsonb), 'createdAt', v_dimension."created_at");
 end;
 $$;
 revoke execute on function "better_supabase"."upsert_accounting_dimension_value"(uuid, text, text, boolean) from public, anon;
@@ -5662,7 +7709,7 @@ stable
 security invoker
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'key', x."key", 'name', x."name", 'values', coalesce((select jsonb_agg(jsonb_build_object('id', dv."id", 'code', dv."code", 'name', dv."name", 'archivedAt', dv."archived_at") order by dv."code") from "better_supabase"."accounting_dimension_values" dv where dv."dimension_id" = x."id"), '[]'::jsonb), 'createdAt', x."created_at") order by x."key"), '[]'::jsonb)
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'key', x."key", 'name', x."name", 'values', coalesce((select jsonb_agg(jsonb_build_object('id', dv."id", 'code', dv."code", 'name', dv."name", 'parentId', dv."parent_value_id", 'archivedAt', dv."archived_at") order by dv."code") from "better_supabase"."accounting_dimension_values" dv where dv."dimension_id" = x."id"), '[]'::jsonb), 'createdAt', x."created_at") order by x."key"), '[]'::jsonb)
   from "better_supabase"."accounting_dimensions" x
   where x."tenant_id" = list_accounting_dimensions.tenant
 $$;
@@ -5739,6 +7786,165 @@ $$;
 revoke execute on function "better_supabase"."accounting_fx_rate"(uuid, text, text, date) from public, anon;
 grant execute on function "better_supabase"."accounting_fx_rate"(uuid, text, text, date) to authenticated, service_role;
 
+-- The account a line of this kind posts to: the most specific setup row that
+-- names one. A row for the product group beats a row for the customer group
+-- only, and both beat the default row. Returns null when no row names an
+-- account of the kind, which makes posting fall back to the role's account.
+create or replace function "better_supabase"."accounting_posting_account"(tenant uuid, customer_group text, product_group text, kind text)
+returns uuid
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select case accounting_posting_account.kind when 'sales' then y."sales_account_id" when 'sales_discount' then y."sales_discount_account_id" when 'cogs' then y."cogs_account_id" when 'purchase' then y."purchase_account_id" end
+  from "better_supabase"."accounting_posting_setup" y
+  where y."tenant_id" = accounting_posting_account.tenant
+    and y."customer_group" in ('', coalesce(trim(accounting_posting_account.customer_group), ''))
+    and y."product_group" in ('', coalesce(trim(accounting_posting_account.product_group), ''))
+    and case accounting_posting_account.kind when 'sales' then y."sales_account_id" when 'sales_discount' then y."sales_discount_account_id" when 'cogs' then y."cogs_account_id" when 'purchase' then y."purchase_account_id" end is not null
+  order by (y."product_group" <> '') desc, (y."customer_group" <> '') desc
+  limit 1
+$$;
+revoke execute on function "better_supabase"."accounting_posting_account"(uuid, text, text, text) from public, anon;
+grant execute on function "better_supabase"."accounting_posting_account"(uuid, text, text, text) to authenticated, service_role;
+
+-- Saves the accounts for a customer group and a product group (null is the
+-- default for every group). Saving a pair again replaces its accounts, and a
+-- null account clears that kind. Posted entries keep the accounts they used.
+create or replace function "better_supabase"."upsert_accounting_posting_setup"(tenant uuid, customer_group text default null, product_group text default null, sales_account_id uuid default null, sales_discount_account_id uuid default null, cogs_account_id uuid default null, purchase_account_id uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_customer text := coalesce(trim(upsert_accounting_posting_setup.customer_group), '');
+  v_product text := coalesce(trim(upsert_accounting_posting_setup.product_group), '');
+  v_row "better_supabase"."accounting_posting_setup"%rowtype;
+  v_id uuid;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', upsert_accounting_posting_setup.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage the posting setup' using errcode = '42501', hint = 'ACCOUNTING_POSTING_SETUP_FORBIDDEN';
+  end if;
+  if length(v_customer) > 100 or length(v_product) > 100 then
+    raise exception 'a group is at most 100 characters' using errcode = '22023', hint = 'ACCOUNTING_POSTING_SETUP_INVALID';
+  end if;
+  if upsert_accounting_posting_setup.sales_account_id is null and upsert_accounting_posting_setup.sales_discount_account_id is null
+    and upsert_accounting_posting_setup.cogs_account_id is null and upsert_accounting_posting_setup.purchase_account_id is null then
+    raise exception 'a setup names at least one account; delete the setup to clear it' using errcode = '22023', hint = 'ACCOUNTING_POSTING_SETUP_INVALID';
+  end if;
+  for v_id in select q.id from unnest(array[upsert_accounting_posting_setup.sales_account_id, upsert_accounting_posting_setup.sales_discount_account_id,
+    upsert_accounting_posting_setup.cogs_account_id, upsert_accounting_posting_setup.purchase_account_id]) q(id) where q.id is not null loop
+    if not exists (
+      select 1 from "better_supabase"."accounting_accounts" y where y."id" = v_id
+        and y."tenant_id" = upsert_accounting_posting_setup.tenant and y."archived_at" is null
+    ) then
+      raise exception 'account not found' using errcode = 'P0002', hint = 'ACCOUNTING_ACCOUNT_NOT_FOUND';
+    end if;
+  end loop;
+  insert into "better_supabase"."accounting_posting_setup" ("tenant_id", "customer_group", "product_group", "sales_account_id", "sales_discount_account_id", "cogs_account_id", "purchase_account_id")
+  values (upsert_accounting_posting_setup.tenant, v_customer, v_product, upsert_accounting_posting_setup.sales_account_id,
+    upsert_accounting_posting_setup.sales_discount_account_id, upsert_accounting_posting_setup.cogs_account_id, upsert_accounting_posting_setup.purchase_account_id)
+  on conflict ("tenant_id", "customer_group", "product_group") do update set
+    "sales_account_id" = excluded."sales_account_id", "sales_discount_account_id" = excluded."sales_discount_account_id",
+    "cogs_account_id" = excluded."cogs_account_id", "purchase_account_id" = excluded."purchase_account_id", "updated_at" = now()
+  returning * into v_row;
+  return jsonb_build_object('organizationId', v_row."tenant_id", 'customerGroup', nullif(v_row."customer_group", ''), 'productGroup', nullif(v_row."product_group", ''), 'salesAccountId', v_row."sales_account_id", 'salesDiscountAccountId', v_row."sales_discount_account_id", 'cogsAccountId', v_row."cogs_account_id", 'purchaseAccountId', v_row."purchase_account_id", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."upsert_accounting_posting_setup"(uuid, text, text, uuid, uuid, uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."upsert_accounting_posting_setup"(uuid, text, text, uuid, uuid, uuid, uuid) to authenticated, service_role;
+
+-- Deletes the setup of a customer group and a product group (null is the
+-- default). Posted entries are not touched.
+create or replace function "better_supabase"."delete_accounting_posting_setup"(tenant uuid, customer_group text default null, product_group text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."accounting_posting_setup"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', delete_accounting_posting_setup.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage the posting setup' using errcode = '42501', hint = 'ACCOUNTING_POSTING_SETUP_FORBIDDEN';
+  end if;
+  delete from "better_supabase"."accounting_posting_setup" y
+  where y."tenant_id" = delete_accounting_posting_setup.tenant
+    and y."customer_group" = coalesce(trim(delete_accounting_posting_setup.customer_group), '')
+    and y."product_group" = coalesce(trim(delete_accounting_posting_setup.product_group), '')
+  returning * into v_row;
+  if not found then
+    raise exception 'posting setup not found' using errcode = 'P0002', hint = 'ACCOUNTING_POSTING_SETUP_NOT_FOUND';
+  end if;
+  return jsonb_build_object('organizationId', v_row."tenant_id", 'customerGroup', nullif(v_row."customer_group", ''), 'productGroup', nullif(v_row."product_group", ''), 'salesAccountId', v_row."sales_account_id", 'salesDiscountAccountId', v_row."sales_discount_account_id", 'cogsAccountId', v_row."cogs_account_id", 'purchaseAccountId', v_row."purchase_account_id", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."delete_accounting_posting_setup"(uuid, text, text) from public, anon;
+grant execute on function "better_supabase"."delete_accounting_posting_setup"(uuid, text, text) to authenticated, service_role;
+
+-- Every setup row of the organization: the default first, then by group.
+create or replace function "better_supabase"."list_accounting_posting_setup"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('organizationId', x."tenant_id", 'customerGroup', nullif(x."customer_group", ''), 'productGroup', nullif(x."product_group", ''), 'salesAccountId', x."sales_account_id", 'salesDiscountAccountId', x."sales_discount_account_id", 'cogsAccountId', x."cogs_account_id", 'purchaseAccountId', x."purchase_account_id", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."customer_group", x."product_group"), '[]'::jsonb)
+  from "better_supabase"."accounting_posting_setup" x
+  where x."tenant_id" = list_accounting_posting_setup.tenant
+$$;
+revoke execute on function "better_supabase"."list_accounting_posting_setup"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_accounting_posting_setup"(uuid) to authenticated, service_role;
+
+-- The combinations in use that no setup row covers yet, most used first.
+create or replace function "better_supabase"."list_accounting_posting_gaps"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('customerGroup', nullif(x."customer_group", ''), 'productGroup', nullif(x."product_group", ''), 'kind', x."kind", 'uses', x."uses"::text, 'firstSeenAt', x."first_seen_at", 'lastSeenAt', x."last_seen_at")
+    order by x."uses" desc, x."customer_group", x."product_group", x."kind"), '[]'::jsonb)
+  from "better_supabase"."accounting_posting_gaps" x
+  where x."tenant_id" = list_accounting_posting_gaps.tenant
+    and "better_supabase"."accounting_posting_account"(x."tenant_id", x."customer_group", x."product_group", x."kind") is null
+$$;
+revoke execute on function "better_supabase"."list_accounting_posting_gaps"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_accounting_posting_gaps"(uuid) to authenticated, service_role;
+
+-- Records that a line asked for a combination no setup row covered. Called by
+-- accounting_post_source; the setup page reads what it collects.
+create or replace function "better_supabase"."accounting_posting_gap"(tenant uuid, customer_group text, product_group text, kind text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+begin
+  if accounting_posting_gap.kind is null or accounting_posting_gap.kind not in ('sales', 'sales_discount', 'cogs', 'purchase') then
+    raise exception 'unknown posting account kind' using errcode = '22023', hint = 'ACCOUNTING_POSTING_SETUP_INVALID';
+  end if;
+  insert into "better_supabase"."accounting_posting_gaps" ("tenant_id", "customer_group", "product_group", "kind")
+  values (accounting_posting_gap.tenant, coalesce(trim(accounting_posting_gap.customer_group), ''), coalesce(trim(accounting_posting_gap.product_group), ''), accounting_posting_gap.kind)
+  on conflict ("tenant_id", "customer_group", "product_group", "kind") do update set
+    "uses" = "better_supabase"."accounting_posting_gaps"."uses" + 1, "last_seen_at" = now();
+end;
+$$;
+revoke execute on function "better_supabase"."accounting_posting_gap"(uuid, text, text, text) from public, anon, authenticated;
+
 -- Posts a draft entry: balanced in the functional currency, dated in an open
 -- period after the lock date, with known dimension values; then numbers it per
 -- journal and fiscal year. Called by the posting, reversal and year close
@@ -5787,6 +7993,10 @@ begin
   ) then
     raise exception 'an account of the entry is archived or inactive' using errcode = '22023', hint = 'ACCOUNTING_ACCOUNT_INVALID';
   end if;
+  perform "better_supabase"."accounting_apply_dimension_rules"(v_row."id",
+    coalesce(accounting_post.closing, false) or better_supabase.import_run() is not null
+    or v_row."reverses_id" is not null
+    or v_row."source_type" in ('fx_revaluation', 'fiscal_year', 'opening_balance', 'allocation'));
   if exists (
     select 1 from "better_supabase"."accounting_entry_lines" y, jsonb_each(y."dimensions") dim
     where y."entry_id" = v_row."id"
@@ -6499,6 +8709,9 @@ declare
   v_fx uuid;
   v_currency text;
   v_account uuid;
+  v_posting text;
+  v_customer_group text;
+  v_product_group text;
   v_tax "better_supabase"."tax_codes"%rowtype;
   v_diff bigint;
   v_largest integer;
@@ -6627,8 +8840,25 @@ begin
     elsif v_line.value ->> 'accountCode' is not null then
       select y."id" into v_account from "better_supabase"."accounting_accounts" y where y."code" = v_line.value ->> 'accountCode' and y."tenant_id" = v_tenant and y."archived_at" is null;
     elsif v_line.value ->> 'role' is not null then
-      select y."id" into v_account from "better_supabase"."accounting_account_roles" z join "better_supabase"."accounting_accounts" y on y."id" = z."account_id"
+      -- The posting setup matrix decides the account of a sales, discount, cost
+      -- of goods or purchase line; the role's account is the fallback.
+      v_posting := coalesce(nullif(v_line.value ->> 'postingAccount', ''),
+        case when v_line.value ->> 'role' = 'revenue' then 'sales'
+          when v_line.value ->> 'role' = 'cogs' then 'cogs'
+          when v_line.value ->> 'role' = 'expense' and v_journal."type" = 'purchase' then 'purchase' end);
+      if v_posting in ('sales', 'sales_discount', 'cogs', 'purchase') then
+        v_customer_group := coalesce(nullif(trim(v_line.value ->> 'customerGroup'), ''), nullif(trim(v_doc ->> 'customerGroup'), ''), '');
+        v_product_group := coalesce(nullif(trim(v_line.value ->> 'productGroup'), ''), '');
+        v_account := "better_supabase"."accounting_posting_account"(v_tenant, v_customer_group, v_product_group, v_posting);
+        if v_account is null and (v_customer_group <> '' or v_product_group <> '') then
+          perform "better_supabase"."accounting_posting_gap"(v_tenant, v_customer_group, v_product_group, v_posting);
+          raise warning 'ACCOUNTING_POSTING_SETUP_MISSING: no posting setup names a % account for customer group "%" and product group "%"; the role account is used', v_posting, v_customer_group, v_product_group;
+        end if;
+      end if;
+      if v_account is null then
+        select y."id" into v_account from "better_supabase"."accounting_account_roles" z join "better_supabase"."accounting_accounts" y on y."id" = z."account_id"
       where z."tenant_id" = v_tenant and z."role" = v_line.value ->> 'role' and y."archived_at" is null;
+      end if;
     end if;
     if v_account is null then
       select y."id" into v_account from "better_supabase"."accounting_account_roles" z join "better_supabase"."accounting_accounts" y on y."id" = z."account_id"
@@ -7344,7 +9574,7 @@ as $$
       sum(case when accounting_trial_balance.since is null or z."entry_date" >= accounting_trial_balance.since then y."credit" else 0 end) as credit
     from "better_supabase"."accounting_entry_lines" y join "better_supabase"."accounting_entries" z on z."id" = y."entry_id"
     where z."tenant_id" = accounting_trial_balance.tenant and z."status" in ('posted', 'reversed')
-      and y."dimensions" @> coalesce(accounting_trial_balance.dimensions, '{}'::jsonb)
+      and y."dimensions" @> any((select "better_supabase"."accounting_expand_dimension_filter"(accounting_trial_balance.tenant, coalesce(accounting_trial_balance.dimensions, '{}'::jsonb)))::jsonb[])
       and (accounting_trial_balance.until is null or z."entry_date" <= accounting_trial_balance.until)
     group by y."account_id"
   )
@@ -7372,7 +9602,7 @@ as $$
     select y."account_id" as account, sum(y."credit") - sum(y."debit") as credit_balance
     from "better_supabase"."accounting_entry_lines" y join "better_supabase"."accounting_entries" z on z."id" = y."entry_id"
     where z."tenant_id" = accounting_profit_and_loss.tenant and z."status" in ('posted', 'reversed')
-      and y."dimensions" @> coalesce(accounting_profit_and_loss.dimensions, '{}'::jsonb)
+      and y."dimensions" @> any((select "better_supabase"."accounting_expand_dimension_filter"(accounting_profit_and_loss.tenant, coalesce(accounting_profit_and_loss.dimensions, '{}'::jsonb)))::jsonb[])
       and z."source_type" is distinct from 'fiscal_year'
       and (accounting_profit_and_loss.since is null or z."entry_date" >= accounting_profit_and_loss.since)
       and (accounting_profit_and_loss.until is null or z."entry_date" <= accounting_profit_and_loss.until)
@@ -7406,7 +9636,7 @@ as $$
     select y."account_id" as account, sum(y."debit") - sum(y."credit") as debit_balance
     from "better_supabase"."accounting_entry_lines" y join "better_supabase"."accounting_entries" z on z."id" = y."entry_id"
     where z."tenant_id" = accounting_balance_sheet.tenant and z."status" in ('posted', 'reversed')
-      and y."dimensions" @> coalesce(accounting_balance_sheet.dimensions, '{}'::jsonb)
+      and y."dimensions" @> any((select "better_supabase"."accounting_expand_dimension_filter"(accounting_balance_sheet.tenant, coalesce(accounting_balance_sheet.dimensions, '{}'::jsonb)))::jsonb[])
       and z."entry_date" <= coalesce(accounting_balance_sheet.as_of, current_date)
     group by y."account_id"
   ),
@@ -7510,7 +9740,7 @@ as $$
       sum(case when accounting_column_balance.since is null or z."entry_date" >= accounting_column_balance.since then y."credit" else 0 end) as credit
     from "better_supabase"."accounting_entry_lines" y join "better_supabase"."accounting_entries" z on z."id" = y."entry_id"
     where z."tenant_id" = accounting_column_balance.tenant and z."status" in ('posted', 'reversed')
-      and y."dimensions" @> coalesce(accounting_column_balance.dimensions, '{}'::jsonb)
+      and y."dimensions" @> any((select "better_supabase"."accounting_expand_dimension_filter"(accounting_column_balance.tenant, coalesce(accounting_column_balance.dimensions, '{}'::jsonb)))::jsonb[])
       and (accounting_column_balance.until is null or z."entry_date" <= accounting_column_balance.until)
     group by y."account_id"
   ),
@@ -8237,7 +10467,7 @@ as $$
         join "better_supabase"."accounting_entries" w on w."id" = z."entry_id"
         join "better_supabase"."accounting_periods" v on v."id" = w."period_id"
         cross join budget g
-        where z."account_id" = q.account and z."dimensions" @> q.dimensions
+        where z."account_id" = q.account and z."dimensions" @> any((select "better_supabase"."accounting_expand_dimension_filter"(g."tenant_id", q.dimensions))::jsonb[])
           and w."status" in ('posted', 'reversed') and w."source_type" is distinct from 'fiscal_year'
           and v."tenant_id" = g."tenant_id" and v."fiscal_year" = g."fiscal_year"
           and (accounting_budget_vs_actual.period_number is null or v."number" = accounting_budget_vs_actual.period_number)
@@ -8880,6 +11110,38 @@ create policy bsb_tenant_scope_update on "better_supabase"."accounting_account_r
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_account_roles" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_posting_setup" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_posting_setup" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_posting_setup" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_posting_setup" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_posting_gaps" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_posting_gaps" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_posting_gaps" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_posting_gaps" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_journals" as restrictive
   for select to public
   using (
@@ -8976,6 +11238,102 @@ create policy bsb_tenant_scope_update on "better_supabase"."accounting_dimension
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_dimension_values" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_dimension_defaults" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_dimension_defaults" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_dimension_defaults" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_dimension_defaults" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_dimension_rules" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_dimension_rules" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_dimension_rules" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_dimension_rules" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_dimension_blocks" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_dimension_blocks" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_dimension_blocks" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_dimension_blocks" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_allocation_rules" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_allocation_rules" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_allocation_rules" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_allocation_rules" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_allocation_targets" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_allocation_targets" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_allocation_targets" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_allocation_targets" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_allocation_runs" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_allocation_runs" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_allocation_runs" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_allocation_runs" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_fx_rates" as restrictive
   for select to public
   using (
@@ -9044,6 +11402,8 @@ create policy bsb_tenant_scope_delete on "better_supabase"."accounting_budget_li
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "accounting_dimension_values_tenant_idx" on "better_supabase"."accounting_dimension_values" ("tenant_id");
+create index "accounting_allocation_targets_tenant_idx" on "better_supabase"."accounting_allocation_targets" ("tenant_id");
+create index "accounting_allocation_runs_tenant_idx" on "better_supabase"."accounting_allocation_runs" ("tenant_id");
 create index "accounting_budget_lines_tenant_idx" on "better_supabase"."accounting_budget_lines" ("tenant_id");
 
 create trigger bsb_updated_at before update on "better_supabase"."accounting_settings"
@@ -9055,10 +11415,16 @@ create trigger bsb_updated_at before update on "better_supabase"."accounting_acc
 create trigger bsb_updated_at before update on "better_supabase"."accounting_account_roles"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."accounting_posting_setup"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 create trigger bsb_updated_at before update on "better_supabase"."accounting_journals"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 create trigger bsb_updated_at before update on "better_supabase"."accounting_entries"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."accounting_allocation_rules"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 create trigger bsb_updated_at before update on "better_supabase"."accounting_opening_balances"
@@ -9110,7 +11476,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:43e2c550477ae3ab5bbd2a4d7898656aa97a3f4c7f4d4cfa09d918797fe09a0e
+-- @bsb-hash sha256:1652a3954f2133301f45d3c96777d28522a5858462330b24c133b6c740aa5110
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9482,6 +11848,853 @@ revoke execute on function "app_private"."accounting_entry_line_guard"() from pu
 create trigger "bsb_accounting_entry_lines_guard" before insert or update or delete on "app_private"."accounting_entry_lines"
   for each row execute function "app_private"."accounting_entry_line_guard"('tenant_id');
 
+-- Dimension hierarchies, defaults, rules, blocked pairs and allocations.
+alter table "app_private"."accounting_dimension_values" add column "parent_value_id" uuid references "app_private"."accounting_dimension_values" ("id") on delete set null;
+create index "accounting_dimension_values_parent_idx" on "app_private"."accounting_dimension_values" ("parent_value_id") where "parent_value_id" is not null;
+alter table "app_private"."accounting_dimension_values" add constraint bsb_accounting_dimension_values_parent_self_check check ("parent_value_id" is null or "parent_value_id" <> "id");
+
+create table "app_private"."accounting_dimension_defaults" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  -- Where the default comes from: an account, a party (customer, supplier or
+  -- employee) or another dimension value (a relationship default).
+  "source_kind" text not null constraint bsb_accounting_dimension_defaults_source_kind_check check ("source_kind" in ('account', 'party', 'dimension_value')),
+  -- The account or party id, or the dimension value id, as text.
+  "source_key" text not null constraint bsb_accounting_dimension_defaults_source_key_check check (length("source_key") >= 1 and length("source_key") <= 100),
+  "dimension_id" uuid not null references "app_private"."accounting_dimensions" ("id") on delete cascade,
+  "value_id" uuid not null references "app_private"."accounting_dimension_values" ("id") on delete cascade,
+  -- Lower wins when two sources default the same dimension of a line.
+  "priority" smallint not null default 10 constraint bsb_accounting_dimension_defaults_priority_check check ("priority" >= 1 and "priority" <= 100),
+  "created_at" timestamptz not null default now(),
+  unique ("tenant_id", "source_kind", "source_key", "dimension_id")
+);
+create index "accounting_dimension_defaults_value_idx" on "app_private"."accounting_dimension_defaults" ("value_id");
+create index "accounting_dimension_defaults_dimension_idx" on "app_private"."accounting_dimension_defaults" ("dimension_id");
+alter table "app_private"."accounting_dimension_defaults" enable row level security;
+revoke all on "app_private"."accounting_dimension_defaults" from public, anon, authenticated;
+grant select on "app_private"."accounting_dimension_defaults" to authenticated;
+grant all on "app_private"."accounting_dimension_defaults" to service_role;
+create policy bsb_accounting_dimension_defaults_read on "app_private"."accounting_dimension_defaults"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+create table "app_private"."accounting_dimension_rules" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "scope_kind" text not null constraint bsb_accounting_dimension_rules_scope_kind_check check ("scope_kind" in ('account', 'account_type')),
+  -- The account id, or the account type, as text.
+  "scope_key" text not null constraint bsb_accounting_dimension_rules_scope_key_check check (length("scope_key") >= 1 and length("scope_key") <= 100),
+  "dimension_id" uuid not null references "app_private"."accounting_dimensions" ("id") on delete cascade,
+  "mode" text not null constraint bsb_accounting_dimension_rules_mode_check check ("mode" in ('code_mandatory', 'same_code', 'no_code')),
+  -- The one value a same_code rule allows.
+  "value_id" uuid references "app_private"."accounting_dimension_values" ("id") on delete cascade,
+  "created_at" timestamptz not null default now(),
+  constraint bsb_accounting_dimension_rules_check check (("mode" = 'same_code') = ("value_id" is not null)),
+  unique ("tenant_id", "scope_kind", "scope_key", "dimension_id")
+);
+create index "accounting_dimension_rules_dimension_idx" on "app_private"."accounting_dimension_rules" ("dimension_id");
+create index "accounting_dimension_rules_value_idx" on "app_private"."accounting_dimension_rules" ("value_id") where "value_id" is not null;
+alter table "app_private"."accounting_dimension_rules" enable row level security;
+revoke all on "app_private"."accounting_dimension_rules" from public, anon, authenticated;
+grant select on "app_private"."accounting_dimension_rules" to authenticated;
+grant all on "app_private"."accounting_dimension_rules" to service_role;
+create policy bsb_accounting_dimension_rules_read on "app_private"."accounting_dimension_rules"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+create table "app_private"."accounting_dimension_blocks" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  -- Two values of different dimensions that no line may carry together.
+  "value_a_id" uuid not null references "app_private"."accounting_dimension_values" ("id") on delete cascade,
+  "value_b_id" uuid not null references "app_private"."accounting_dimension_values" ("id") on delete cascade,
+  "created_at" timestamptz not null default now(),
+  constraint bsb_accounting_dimension_blocks_check check ("value_a_id" < "value_b_id"),
+  unique ("tenant_id", "value_a_id", "value_b_id")
+);
+create index "accounting_dimension_blocks_value_a_idx" on "app_private"."accounting_dimension_blocks" ("value_a_id");
+create index "accounting_dimension_blocks_value_b_idx" on "app_private"."accounting_dimension_blocks" ("value_b_id");
+alter table "app_private"."accounting_dimension_blocks" enable row level security;
+revoke all on "app_private"."accounting_dimension_blocks" from public, anon, authenticated;
+grant select on "app_private"."accounting_dimension_blocks" to authenticated;
+grant all on "app_private"."accounting_dimension_blocks" to service_role;
+create policy bsb_accounting_dimension_blocks_read on "app_private"."accounting_dimension_blocks"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+create table "app_private"."accounting_allocation_rules" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "name" text not null constraint bsb_accounting_allocation_rules_name_check check (length("name") >= 1 and length("name") <= 200),
+  -- The cost that is spread: the net debit on this account in the period, on
+  -- lines that carry the source dimensions and none of the target dimension.
+  "source_account_id" uuid not null references "app_private"."accounting_accounts" ("id") on delete restrict,
+  "source_dimensions" jsonb not null default '{}'::jsonb constraint bsb_accounting_allocation_rules_source_dimensions_check check (jsonb_typeof("source_dimensions") = 'object'),
+  -- The dimension whose values receive the cost.
+  "dimension_id" uuid not null references "app_private"."accounting_dimensions" ("id") on delete restrict,
+  -- percentage weights add up to 100; statistical weights are any basis, such as square meters.
+  "basis" text not null default 'statistical' constraint bsb_accounting_allocation_rules_basis_check check ("basis" in ('percentage', 'statistical')),
+  "active" boolean not null default true,
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now(),
+  unique ("tenant_id", "name")
+);
+create index "accounting_allocation_rules_source_account_idx" on "app_private"."accounting_allocation_rules" ("source_account_id");
+create index "accounting_allocation_rules_dimension_idx" on "app_private"."accounting_allocation_rules" ("dimension_id");
+alter table "app_private"."accounting_allocation_rules" enable row level security;
+revoke all on "app_private"."accounting_allocation_rules" from public, anon, authenticated;
+grant select on "app_private"."accounting_allocation_rules" to authenticated;
+grant all on "app_private"."accounting_allocation_rules" to service_role;
+create policy bsb_accounting_allocation_rules_read on "app_private"."accounting_allocation_rules"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+create table "app_private"."accounting_allocation_targets" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "rule_id" uuid not null references "app_private"."accounting_allocation_rules" ("id") on delete cascade,
+  "value_id" uuid not null references "app_private"."accounting_dimension_values" ("id") on delete restrict,
+  "weight" numeric not null constraint bsb_accounting_allocation_targets_weight_check check ("weight" > 0),
+  unique ("rule_id", "value_id")
+);
+create index "accounting_allocation_targets_value_idx" on "app_private"."accounting_allocation_targets" ("value_id");
+alter table "app_private"."accounting_allocation_targets" enable row level security;
+revoke all on "app_private"."accounting_allocation_targets" from public, anon, authenticated;
+grant select on "app_private"."accounting_allocation_targets" to authenticated;
+grant all on "app_private"."accounting_allocation_targets" to service_role;
+create policy bsb_accounting_allocation_targets_read on "app_private"."accounting_allocation_targets"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+create table "app_private"."accounting_allocation_runs" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "rule_id" uuid not null references "app_private"."accounting_allocation_rules" ("id") on delete restrict,
+  "period_id" uuid not null references "app_private"."accounting_periods" ("id") on delete restrict,
+  -- Null when there was nothing to allocate.
+  "entry_id" uuid references "app_private"."accounting_entries" ("id") on delete restrict,
+  "amount" bigint not null,
+  "created_by" uuid,
+  "created_at" timestamptz not null default now(),
+  unique ("rule_id", "period_id")
+);
+create index "accounting_allocation_runs_period_idx" on "app_private"."accounting_allocation_runs" ("period_id");
+create index "accounting_allocation_runs_entry_idx" on "app_private"."accounting_allocation_runs" ("entry_id") where "entry_id" is not null;
+alter table "app_private"."accounting_allocation_runs" enable row level security;
+revoke all on "app_private"."accounting_allocation_runs" from public, anon, authenticated;
+grant select on "app_private"."accounting_allocation_runs" to authenticated;
+grant all on "app_private"."accounting_allocation_runs" to service_role;
+create policy bsb_accounting_allocation_runs_read on "app_private"."accounting_allocation_runs"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+-- Puts a dimension value under another value of the same dimension, or at the
+-- top when parent_value_id is null. A value can't sit under itself or under
+-- one of its own descendants. Needs accounting.manage.
+create or replace function "app_private"."set_accounting_dimension_value_parent"(value_id uuid, parent_value_id uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_value "app_private"."accounting_dimension_values"%rowtype;
+  v_parent "app_private"."accounting_dimension_values"%rowtype;
+  v_dimension "app_private"."accounting_dimensions"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_value from "app_private"."accounting_dimension_values" y where y."id" = set_accounting_dimension_value_parent.value_id for update;
+  if not found then
+    raise exception 'dimension value not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_value."tenant_id", 'accounting.read'), false)) then
+    raise exception 'dimension value not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_value."tenant_id", 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage dimensions' using errcode = '42501', hint = 'ACCOUNTING_DIMENSION_FORBIDDEN';
+  end if;
+  if set_accounting_dimension_value_parent.parent_value_id is not null then
+    select * into v_parent from "app_private"."accounting_dimension_values" y where y."id" = set_accounting_dimension_value_parent.parent_value_id;
+    if not found or v_parent."dimension_id" <> v_value."dimension_id" then
+      raise exception 'a parent is a value of the same dimension' using errcode = '22023', hint = 'ACCOUNTING_DIMENSION_INVALID';
+    end if;
+    if v_parent."id" = v_value."id" or exists (
+      with recursive up (id) as (
+        select v_parent."id"
+        union
+        select y."parent_value_id" from "app_private"."accounting_dimension_values" y join up on y."id" = up.id where y."parent_value_id" is not null
+      )
+      select 1 from up where up.id = v_value."id"
+    ) then
+      raise exception 'a dimension value can''t sit under itself or its own descendants' using errcode = '22023', hint = 'ACCOUNTING_DIMENSION_INVALID';
+    end if;
+  end if;
+  update "app_private"."accounting_dimension_values" y set "parent_value_id" = set_accounting_dimension_value_parent.parent_value_id where y."id" = v_value."id";
+  select * into v_dimension from "app_private"."accounting_dimensions" y where y."id" = v_value."dimension_id";
+  return jsonb_build_object('id', v_value."id", 'dimensionId', v_value."dimension_id", 'dimensionKey', v_dimension."key", 'code', v_value."code",
+    'parentId', set_accounting_dimension_value_parent.parent_value_id);
+end;
+$$;
+revoke execute on function "app_private"."set_accounting_dimension_value_parent"(uuid, uuid) from public, anon;
+grant execute on function "app_private"."set_accounting_dimension_value_parent"(uuid, uuid) to authenticated, service_role;
+
+-- The value and every value below it, as codes. A value with no hierarchy
+-- returns itself, and an unknown value returns an empty array.
+create or replace function "app_private"."accounting_dimension_value_family"(tenant uuid, dimension_key text, code text)
+returns text[]
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  with recursive down (id, code) as (
+    select w."id", w."code" from "app_private"."accounting_dimension_values" w join "app_private"."accounting_dimensions" z on z."id" = w."dimension_id"
+    where z."tenant_id" = accounting_dimension_value_family.tenant and z."key" = accounting_dimension_value_family.dimension_key
+      and w."code" = accounting_dimension_value_family.code
+    union
+    select c."id", c."code" from "app_private"."accounting_dimension_values" c join down on c."parent_value_id" = down.id
+  )
+  select coalesce(array_agg(down.code order by down.code), '{}'::text[]) from down
+$$;
+revoke execute on function "app_private"."accounting_dimension_value_family"(uuid, text, text) from public, anon;
+grant execute on function "app_private"."accounting_dimension_value_family"(uuid, text, text) to authenticated, service_role;
+
+-- Turns a dimensions filter into the filters a report matches with @>. A key
+-- whose value is { "rollup": "code" } stands for that value and every value
+-- below it; any other filter comes back as it is.
+create or replace function "app_private"."accounting_expand_dimension_filter"(tenant uuid, filter jsonb)
+returns jsonb[]
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+declare
+  v_result jsonb[] := array[coalesce(accounting_expand_dimension_filter.filter, '{}'::jsonb)];
+  v_item record;
+  v_codes text[];
+  v_next jsonb[];
+  v_one jsonb;
+begin
+  if accounting_expand_dimension_filter.filter is null or not exists (
+    select 1 from jsonb_each(accounting_expand_dimension_filter.filter) q where jsonb_typeof(q.value) = 'object'
+  ) then
+    return v_result;
+  end if;
+  for v_item in select q.key, q.value from jsonb_each(accounting_expand_dimension_filter.filter) q where jsonb_typeof(q.value) = 'object' loop
+    v_codes := "app_private"."accounting_dimension_value_family"(accounting_expand_dimension_filter.tenant, v_item.key, v_item.value ->> 'rollup');
+    if cardinality(v_codes) = 0 then
+      v_codes := array[coalesce(v_item.value ->> 'rollup', '')];
+    end if;
+    v_next := '{}'::jsonb[];
+    foreach v_one in array v_result loop
+      v_next := v_next || array(select (v_one - v_item.key) || jsonb_build_object(v_item.key, c) from unnest(v_codes) c);
+    end loop;
+    v_result := v_next;
+  end loop;
+  return v_result;
+end;
+$$;
+revoke execute on function "app_private"."accounting_expand_dimension_filter"(uuid, jsonb) from public, anon;
+grant execute on function "app_private"."accounting_expand_dimension_filter"(uuid, jsonb) to authenticated, service_role;
+
+-- Fills the dimensions the lines of a draft entry omit from the defaults, then
+-- checks the required, same code and no code rules and the blocked pairs.
+-- Called by accounting_post; exempt skips both.
+create or replace function "app_private"."accounting_apply_dimension_rules"(entry_id uuid, exempt boolean)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_entry "app_private"."accounting_entries"%rowtype;
+  v_line record;
+  v_pick record;
+  v_dims jsonb;
+  v_bad record;
+begin
+  if coalesce(accounting_apply_dimension_rules.exempt, false) then
+    return;
+  end if;
+  select * into v_entry from "app_private"."accounting_entries" y where y."id" = accounting_apply_dimension_rules.entry_id;
+  if not found then
+    return;
+  end if;
+  for v_line in select y."id" as id, y."account_id" as account, y."party_id" as party, y."dimensions" as dimensions
+    from "app_private"."accounting_entry_lines" y where y."entry_id" = v_entry."id" order by y."position", y."id"
+  loop
+    v_dims := v_line.dimensions;
+    for v_pick in
+      select distinct on (z."key") z."key" as key, w."code" as code
+      from "app_private"."accounting_dimension_defaults" y
+      join "app_private"."accounting_dimensions" z on z."id" = y."dimension_id"
+      join "app_private"."accounting_dimension_values" w on w."id" = y."value_id"
+      where y."tenant_id" = v_entry."tenant_id" and y."source_kind" in ('account', 'party') and w."archived_at" is null
+        and ((y."source_kind" = 'party' and y."source_key" = v_line.party::text)
+          or (y."source_kind" = 'account' and y."source_key" = v_line.account::text))
+      order by z."key", y."priority", y."source_kind"
+    loop
+      if not v_dims ? v_pick.key then
+        v_dims := v_dims || jsonb_build_object(v_pick.key, v_pick.code);
+      end if;
+    end loop;
+    for v_pick in
+      select distinct on (tz."key") tz."key" as key, tw."code" as code
+      from jsonb_each_text(v_dims) cur
+      join "app_private"."accounting_dimensions" sz on sz."tenant_id" = v_entry."tenant_id" and sz."key" = cur.key
+      join "app_private"."accounting_dimension_values" sw on sw."dimension_id" = sz."id" and sw."code" = cur.value
+      join "app_private"."accounting_dimension_defaults" y on y."tenant_id" = v_entry."tenant_id" and y."source_kind" = 'dimension_value' and y."source_key" = sw."id"::text
+      join "app_private"."accounting_dimensions" tz on tz."id" = y."dimension_id"
+      join "app_private"."accounting_dimension_values" tw on tw."id" = y."value_id"
+      where tw."archived_at" is null
+      order by tz."key", y."priority"
+    loop
+      if not v_dims ? v_pick.key then
+        v_dims := v_dims || jsonb_build_object(v_pick.key, v_pick.code);
+      end if;
+    end loop;
+    if v_dims is distinct from v_line.dimensions then
+      update "app_private"."accounting_entry_lines" y set "dimensions" = v_dims where y."id" = v_line.id;
+    end if;
+  end loop;
+  select q.account_code, q.dim_key, q.mode into v_bad
+  from (
+    select ac."code" as account_code, z."key" as dim_key, r."mode" as mode,
+      y."dimensions" as dims, w."code" as same_code
+    from "app_private"."accounting_entry_lines" y
+    join "app_private"."accounting_accounts" ac on ac."id" = y."account_id"
+    join "app_private"."accounting_dimension_rules" r on r."tenant_id" = v_entry."tenant_id"
+      and ((r."scope_kind" = 'account' and r."scope_key" = ac."id"::text)
+        or (r."scope_kind" = 'account_type' and r."scope_key" = ac."type"
+          and not exists (
+            select 1 from "app_private"."accounting_dimension_rules" o
+            where o."tenant_id" = r."tenant_id" and o."dimension_id" = r."dimension_id"
+              and o."scope_kind" = 'account' and o."scope_key" = ac."id"::text
+          )))
+    join "app_private"."accounting_dimensions" z on z."id" = r."dimension_id"
+    left join "app_private"."accounting_dimension_values" w on w."id" = r."value_id"
+    where y."entry_id" = v_entry."id"
+  ) q
+  where (q.mode = 'code_mandatory' and not q.dims ? q.dim_key)
+    or (q.mode = 'no_code' and q.dims ? q.dim_key)
+    or (q.mode = 'same_code' and q.dims ->> q.dim_key is distinct from q.same_code)
+  order by q.account_code, q.dim_key
+  limit 1;
+  if found then
+    if v_bad.mode = 'no_code' then
+      raise exception 'account % takes no % dimension', v_bad.account_code, v_bad.dim_key using errcode = '22023', hint = 'ACCOUNTING_DIMENSION_NOT_ALLOWED';
+    end if;
+    raise exception 'account % needs the % dimension', v_bad.account_code, v_bad.dim_key using errcode = '22023', hint = 'ACCOUNTING_DIMENSION_REQUIRED';
+  end if;
+  if exists (
+    select 1 from "app_private"."accounting_entry_lines" y
+    join "app_private"."accounting_dimension_blocks" b on b."tenant_id" = v_entry."tenant_id"
+    join "app_private"."accounting_dimension_values" wa on wa."id" = b."value_a_id"
+    join "app_private"."accounting_dimensions" za on za."id" = wa."dimension_id"
+    join "app_private"."accounting_dimension_values" wb on wb."id" = b."value_b_id"
+    join "app_private"."accounting_dimensions" zb on zb."id" = wb."dimension_id"
+    where y."entry_id" = v_entry."id"
+      and y."dimensions" ->> za."key" = wa."code"
+      and y."dimensions" ->> zb."key" = wb."code"
+  ) then
+    raise exception 'a line carries dimension values that are blocked together' using errcode = '22023', hint = 'ACCOUNTING_DIMENSION_BLOCKED';
+  end if;
+end;
+$$;
+revoke execute on function "app_private"."accounting_apply_dimension_rules"(uuid, boolean) from public, anon, authenticated;
+
+-- Sets the dimension value a source defaults on a line that omits the dimension.
+-- sourceKind is account, party or dimension_value (a relationship default: a
+-- customer presets a location, a location presets a region); source_key is the
+-- account, party or value id. A lower priority wins. A null value_code removes
+-- the default. Needs accounting.manage.
+create or replace function "app_private"."upsert_accounting_dimension_default"(tenant uuid, source_kind text, source_key text, dimension_key text, value_code text, priority integer default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_dimension uuid;
+  v_value uuid;
+  v_row "app_private"."accounting_dimension_defaults"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', upsert_accounting_dimension_default.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage dimension defaults' using errcode = '42501', hint = 'ACCOUNTING_DIMENSION_FORBIDDEN';
+  end if;
+  if upsert_accounting_dimension_default.source_kind is null or upsert_accounting_dimension_default.source_kind not in ('account', 'party', 'dimension_value')
+    or length(coalesce(upsert_accounting_dimension_default.source_key, '')) not between 1 and 100
+    or coalesce(upsert_accounting_dimension_default.priority, 10) not between 1 and 100 then
+    raise exception 'a default needs a source kind of account, party or dimension_value, a source key and a priority from 1 to 100' using errcode = '22023', hint = 'ACCOUNTING_DIMENSION_INVALID';
+  end if;
+  select y."id" into v_dimension from "app_private"."accounting_dimensions" y where y."tenant_id" = upsert_accounting_dimension_default.tenant and y."key" = upsert_accounting_dimension_default.dimension_key;
+  if v_dimension is null then
+    raise exception 'dimension not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  if upsert_accounting_dimension_default.value_code is null then
+    delete from "app_private"."accounting_dimension_defaults" y
+    where y."tenant_id" = upsert_accounting_dimension_default.tenant and y."source_kind" = upsert_accounting_dimension_default.source_kind
+      and y."source_key" = upsert_accounting_dimension_default.source_key and y."dimension_id" = v_dimension
+    returning * into v_row;
+    return case when v_row."id" is null then null else jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'sourceKind', v_row."source_kind", 'sourceKey', v_row."source_key", 'dimensionId', v_row."dimension_id", 'valueId', v_row."value_id", 'priority', v_row."priority") end;
+  end if;
+  select y."id" into v_value from "app_private"."accounting_dimension_values" y where y."dimension_id" = v_dimension and y."code" = upsert_accounting_dimension_default.value_code;
+  if v_value is null then
+    raise exception 'dimension value not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  insert into "app_private"."accounting_dimension_defaults" ("tenant_id", "source_kind", "source_key", "dimension_id", "value_id", "priority")
+  values (upsert_accounting_dimension_default.tenant, upsert_accounting_dimension_default.source_kind, upsert_accounting_dimension_default.source_key,
+    v_dimension, v_value, coalesce(upsert_accounting_dimension_default.priority, 10))
+  on conflict ("tenant_id", "source_kind", "source_key", "dimension_id") do update
+    set "value_id" = excluded."value_id", "priority" = excluded."priority"
+  returning * into v_row;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'sourceKind', v_row."source_kind", 'sourceKey', v_row."source_key", 'dimensionId', v_row."dimension_id", 'valueId', v_row."value_id", 'priority', v_row."priority");
+end;
+$$;
+revoke execute on function "app_private"."upsert_accounting_dimension_default"(uuid, text, text, text, text, integer) from public, anon;
+grant execute on function "app_private"."upsert_accounting_dimension_default"(uuid, text, text, text, text, integer) to authenticated, service_role;
+
+create or replace function "app_private"."list_accounting_dimension_defaults"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'sourceKind', x."source_kind", 'sourceKey', x."source_key", 'dimensionId', x."dimension_id", 'valueId', x."value_id", 'priority', x."priority") order by x."source_kind", x."source_key", x."dimension_id"), '[]'::jsonb)
+  from "app_private"."accounting_dimension_defaults" x
+  where x."tenant_id" = list_accounting_dimension_defaults.tenant
+$$;
+revoke execute on function "app_private"."list_accounting_dimension_defaults"(uuid) from public, anon;
+grant execute on function "app_private"."list_accounting_dimension_defaults"(uuid) to authenticated, service_role;
+
+-- Sets how a dimension is used on an account (scope_kind account, scope_key its
+-- id) or on every account of a type (scope_kind account_type, scope_key such as
+-- expense). mode is code_mandatory, same_code (value_code is the only value) or
+-- no_code; a null mode removes the rule. A rule on an account wins over one on
+-- its type. Posting checks it; system postings, year-end closes and ledger
+-- imports are exempt. Needs accounting.manage.
+create or replace function "app_private"."upsert_accounting_dimension_rule"(tenant uuid, scope_kind text, scope_key text, dimension_key text, mode text, value_code text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_dimension uuid;
+  v_value uuid;
+  v_row "app_private"."accounting_dimension_rules"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', upsert_accounting_dimension_rule.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage dimension rules' using errcode = '42501', hint = 'ACCOUNTING_DIMENSION_FORBIDDEN';
+  end if;
+  if upsert_accounting_dimension_rule.scope_kind is null or upsert_accounting_dimension_rule.scope_kind not in ('account', 'account_type')
+    or length(coalesce(upsert_accounting_dimension_rule.scope_key, '')) not between 1 and 100
+    or (upsert_accounting_dimension_rule.mode is not null and upsert_accounting_dimension_rule.mode not in ('code_mandatory', 'same_code', 'no_code'))
+    or coalesce(upsert_accounting_dimension_rule.mode = 'same_code', false) <> (upsert_accounting_dimension_rule.value_code is not null) then
+    raise exception 'a rule needs a scope of account or account_type, a scope key, a mode of code_mandatory, same_code or no_code, and a value code only for same_code' using errcode = '22023', hint = 'ACCOUNTING_DIMENSION_INVALID';
+  end if;
+  if upsert_accounting_dimension_rule.scope_kind = 'account_type' and upsert_accounting_dimension_rule.scope_key not in ('asset', 'liability', 'equity', 'income', 'expense') then
+    raise exception 'an account type is asset, liability, equity, income or expense' using errcode = '22023', hint = 'ACCOUNTING_DIMENSION_INVALID';
+  end if;
+  select y."id" into v_dimension from "app_private"."accounting_dimensions" y where y."tenant_id" = upsert_accounting_dimension_rule.tenant and y."key" = upsert_accounting_dimension_rule.dimension_key;
+  if v_dimension is null then
+    raise exception 'dimension not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  if upsert_accounting_dimension_rule.mode is null then
+    delete from "app_private"."accounting_dimension_rules" y
+    where y."tenant_id" = upsert_accounting_dimension_rule.tenant and y."scope_kind" = upsert_accounting_dimension_rule.scope_kind
+      and y."scope_key" = upsert_accounting_dimension_rule.scope_key and y."dimension_id" = v_dimension
+    returning * into v_row;
+    return case when v_row."id" is null then null else jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'scopeKind', v_row."scope_kind", 'scopeKey', v_row."scope_key", 'dimensionId', v_row."dimension_id", 'mode', v_row."mode", 'valueId', v_row."value_id") end;
+  end if;
+  if upsert_accounting_dimension_rule.value_code is not null then
+    select y."id" into v_value from "app_private"."accounting_dimension_values" y where y."dimension_id" = v_dimension and y."code" = upsert_accounting_dimension_rule.value_code;
+  if v_value is null then
+    raise exception 'dimension value not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  end if;
+  insert into "app_private"."accounting_dimension_rules" ("tenant_id", "scope_kind", "scope_key", "dimension_id", "mode", "value_id")
+  values (upsert_accounting_dimension_rule.tenant, upsert_accounting_dimension_rule.scope_kind, upsert_accounting_dimension_rule.scope_key,
+    v_dimension, upsert_accounting_dimension_rule.mode, v_value)
+  on conflict ("tenant_id", "scope_kind", "scope_key", "dimension_id") do update
+    set "mode" = excluded."mode", "value_id" = excluded."value_id"
+  returning * into v_row;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'scopeKind', v_row."scope_kind", 'scopeKey', v_row."scope_key", 'dimensionId', v_row."dimension_id", 'mode', v_row."mode", 'valueId', v_row."value_id");
+end;
+$$;
+revoke execute on function "app_private"."upsert_accounting_dimension_rule"(uuid, text, text, text, text, text) from public, anon;
+grant execute on function "app_private"."upsert_accounting_dimension_rule"(uuid, text, text, text, text, text) to authenticated, service_role;
+
+create or replace function "app_private"."list_accounting_dimension_rules"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'scopeKind', x."scope_kind", 'scopeKey', x."scope_key", 'dimensionId', x."dimension_id", 'mode', x."mode", 'valueId', x."value_id") order by x."scope_kind", x."scope_key", x."dimension_id"), '[]'::jsonb)
+  from "app_private"."accounting_dimension_rules" x
+  where x."tenant_id" = list_accounting_dimension_rules.tenant
+$$;
+revoke execute on function "app_private"."list_accounting_dimension_rules"(uuid) from public, anon;
+grant execute on function "app_private"."list_accounting_dimension_rules"(uuid) to authenticated, service_role;
+
+-- Blocks (blocked true) or allows (false) a line carrying both values, which
+-- belong to two different dimensions. Needs accounting.manage.
+create or replace function "app_private"."upsert_accounting_dimension_block"(tenant uuid, dimension_a text, code_a text, dimension_b text, code_b text, blocked boolean default true)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_dimension_a uuid;
+  v_dimension_b uuid;
+  v_a uuid;
+  v_b uuid;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', upsert_accounting_dimension_block.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage dimension rules' using errcode = '42501', hint = 'ACCOUNTING_DIMENSION_FORBIDDEN';
+  end if;
+  select y."id" into v_dimension_a from "app_private"."accounting_dimensions" y where y."tenant_id" = upsert_accounting_dimension_block.tenant and y."key" = upsert_accounting_dimension_block.dimension_a;
+  if v_dimension_a is null then
+    raise exception 'dimension not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  select y."id" into v_dimension_b from "app_private"."accounting_dimensions" y where y."tenant_id" = upsert_accounting_dimension_block.tenant and y."key" = upsert_accounting_dimension_block.dimension_b;
+  if v_dimension_b is null then
+    raise exception 'dimension not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  if v_dimension_a = v_dimension_b then
+    raise exception 'a blocked pair is two values of different dimensions' using errcode = '22023', hint = 'ACCOUNTING_DIMENSION_INVALID';
+  end if;
+  select y."id" into v_a from "app_private"."accounting_dimension_values" y where y."dimension_id" = v_dimension_a and y."code" = upsert_accounting_dimension_block.code_a;
+  if v_a is null then
+    raise exception 'dimension value not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  select y."id" into v_b from "app_private"."accounting_dimension_values" y where y."dimension_id" = v_dimension_b and y."code" = upsert_accounting_dimension_block.code_b;
+  if v_b is null then
+    raise exception 'dimension value not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  if coalesce(upsert_accounting_dimension_block.blocked, true) then
+    insert into "app_private"."accounting_dimension_blocks" ("tenant_id", "value_a_id", "value_b_id")
+    values (upsert_accounting_dimension_block.tenant, least(v_a, v_b), greatest(v_a, v_b))
+    on conflict do nothing;
+  else
+    delete from "app_private"."accounting_dimension_blocks" y
+    where y."tenant_id" = upsert_accounting_dimension_block.tenant and y."value_a_id" = least(v_a, v_b) and y."value_b_id" = greatest(v_a, v_b);
+  end if;
+  return jsonb_build_object('dimensionA', upsert_accounting_dimension_block.dimension_a, 'codeA', upsert_accounting_dimension_block.code_a,
+    'dimensionB', upsert_accounting_dimension_block.dimension_b, 'codeB', upsert_accounting_dimension_block.code_b,
+    'blocked', coalesce(upsert_accounting_dimension_block.blocked, true));
+end;
+$$;
+revoke execute on function "app_private"."upsert_accounting_dimension_block"(uuid, text, text, text, text, boolean) from public, anon;
+grant execute on function "app_private"."upsert_accounting_dimension_block"(uuid, text, text, text, text, boolean) to authenticated, service_role;
+
+create or replace function "app_private"."list_accounting_dimension_blocks"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('dimensionA', za."key", 'codeA', wa."code", 'dimensionB', zb."key", 'codeB', wb."code")
+    order by za."key", wa."code", zb."key", wb."code"), '[]'::jsonb)
+  from "app_private"."accounting_dimension_blocks" x
+  join "app_private"."accounting_dimension_values" wa on wa."id" = x."value_a_id"
+  join "app_private"."accounting_dimensions" za on za."id" = wa."dimension_id"
+  join "app_private"."accounting_dimension_values" wb on wb."id" = x."value_b_id"
+  join "app_private"."accounting_dimensions" zb on zb."id" = wb."dimension_id"
+  where x."tenant_id" = list_accounting_dimension_blocks.tenant
+$$;
+revoke execute on function "app_private"."list_accounting_dimension_blocks"(uuid) from public, anon;
+grant execute on function "app_private"."list_accounting_dimension_blocks"(uuid) to authenticated, service_role;
+
+-- Adds or changes an allocation rule that spreads the net debit on an account
+-- over the values of a dimension. targets is an array of { code, weight }; the
+-- weights of a percentage rule add up to 100. source_dimensions narrows the
+-- lines that count. Needs accounting.manage.
+create or replace function "app_private"."upsert_accounting_allocation_rule"(tenant uuid, name text, source_account_id uuid, dimension_key text, targets jsonb, source_dimensions jsonb default '{}'::jsonb, basis text default 'statistical', active boolean default true, rule_id uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_dimension uuid;
+  v_value uuid;
+  v_target record;
+  v_row "app_private"."accounting_allocation_rules"%rowtype;
+  v_total numeric := 0;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', upsert_accounting_allocation_rule.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage allocation rules' using errcode = '42501', hint = 'ACCOUNTING_DIMENSION_FORBIDDEN';
+  end if;
+  if length(trim(coalesce(upsert_accounting_allocation_rule.name, ''))) not between 1 and 200
+    or coalesce(upsert_accounting_allocation_rule.basis, 'statistical') not in ('percentage', 'statistical')
+    or jsonb_typeof(upsert_accounting_allocation_rule.targets) is distinct from 'array'
+    or jsonb_array_length(upsert_accounting_allocation_rule.targets) < 1
+    or jsonb_typeof(coalesce(upsert_accounting_allocation_rule.source_dimensions, '{}'::jsonb)) <> 'object' then
+    raise exception 'a rule needs a name, a basis of percentage or statistical, source dimensions as an object and at least one target' using errcode = '22023', hint = 'ACCOUNTING_ALLOCATION_INVALID';
+  end if;
+  if not exists (select 1 from "app_private"."accounting_accounts" y where y."id" = upsert_accounting_allocation_rule.source_account_id and y."tenant_id" = upsert_accounting_allocation_rule.tenant) then
+    raise exception 'the source account doesn''t exist here' using errcode = 'P0002', hint = 'ACCOUNTING_ACCOUNT_NOT_FOUND';
+  end if;
+  select y."id" into v_dimension from "app_private"."accounting_dimensions" y where y."tenant_id" = upsert_accounting_allocation_rule.tenant and y."key" = upsert_accounting_allocation_rule.dimension_key;
+  if v_dimension is null then
+    raise exception 'dimension not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  for v_target in select q.value from jsonb_array_elements(upsert_accounting_allocation_rule.targets) q loop
+    if jsonb_typeof(v_target.value) is distinct from 'object' or coalesce(v_target.value ->> 'code', '') = ''
+      or coalesce(v_target.value ->> 'weight', '') !~ '^[0-9]+(\.[0-9]+)?$' or (v_target.value ->> 'weight')::numeric <= 0 then
+      raise exception 'every target has a code and a weight above zero' using errcode = '22023', hint = 'ACCOUNTING_ALLOCATION_INVALID';
+    end if;
+    select y."id" into v_value from "app_private"."accounting_dimension_values" y where y."dimension_id" = v_dimension and y."code" = v_target.value ->> 'code';
+  if v_value is null then
+    raise exception 'dimension value not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+    v_total := v_total + (v_target.value ->> 'weight')::numeric;
+  end loop;
+  if coalesce(upsert_accounting_allocation_rule.basis, 'statistical') = 'percentage' and v_total <> 100 then
+    raise exception 'the weights of a percentage rule add up to 100' using errcode = '22023', hint = 'ACCOUNTING_ALLOCATION_INVALID';
+  end if;
+  if upsert_accounting_allocation_rule.rule_id is null then
+    insert into "app_private"."accounting_allocation_rules" ("tenant_id", "name", "source_account_id", "source_dimensions", "dimension_id", "basis", "active")
+    values (upsert_accounting_allocation_rule.tenant, trim(upsert_accounting_allocation_rule.name), upsert_accounting_allocation_rule.source_account_id,
+      coalesce(upsert_accounting_allocation_rule.source_dimensions, '{}'::jsonb), v_dimension, coalesce(upsert_accounting_allocation_rule.basis, 'statistical'),
+      coalesce(upsert_accounting_allocation_rule.active, true))
+    returning * into v_row;
+  else
+    update "app_private"."accounting_allocation_rules" y set "name" = trim(upsert_accounting_allocation_rule.name), "source_account_id" = upsert_accounting_allocation_rule.source_account_id,
+      "source_dimensions" = coalesce(upsert_accounting_allocation_rule.source_dimensions, '{}'::jsonb), "dimension_id" = v_dimension,
+      "basis" = coalesce(upsert_accounting_allocation_rule.basis, 'statistical'), "active" = coalesce(upsert_accounting_allocation_rule.active, true), "updated_at" = now()
+    where y."id" = upsert_accounting_allocation_rule.rule_id and y."tenant_id" = upsert_accounting_allocation_rule.tenant
+    returning * into v_row;
+    if not found then
+      raise exception 'allocation rule not found' using errcode = 'P0002', hint = 'ACCOUNTING_ALLOCATION_NOT_FOUND';
+    end if;
+    delete from "app_private"."accounting_allocation_targets" y where y."rule_id" = v_row."id";
+  end if;
+  insert into "app_private"."accounting_allocation_targets" ("tenant_id", "rule_id", "value_id", "weight")
+  select v_row."tenant_id", v_row."id", w."id", (q.value ->> 'weight')::numeric
+  from jsonb_array_elements(upsert_accounting_allocation_rule.targets) q
+  join "app_private"."accounting_dimension_values" w on w."dimension_id" = v_dimension and w."code" = q.value ->> 'code';
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'name', v_row."name", 'sourceAccountId', v_row."source_account_id", 'sourceDimensions', v_row."source_dimensions", 'dimensionId', v_row."dimension_id", 'basis', v_row."basis", 'active', v_row."active", 'targets', coalesce((select jsonb_agg(jsonb_build_object('valueId', tg."value_id", 'code', tv."code", 'weight', tg."weight"::text) order by tv."code") from "app_private"."accounting_allocation_targets" tg join "app_private"."accounting_dimension_values" tv on tv."id" = tg."value_id" where tg."rule_id" = v_row."id"), '[]'::jsonb), 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "app_private"."upsert_accounting_allocation_rule"(uuid, text, uuid, text, jsonb, jsonb, text, boolean, uuid) from public, anon;
+grant execute on function "app_private"."upsert_accounting_allocation_rule"(uuid, text, uuid, text, jsonb, jsonb, text, boolean, uuid) to authenticated, service_role;
+
+create or replace function "app_private"."list_accounting_allocation_rules"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'name', x."name", 'sourceAccountId', x."source_account_id", 'sourceDimensions', x."source_dimensions", 'dimensionId', x."dimension_id", 'basis', x."basis", 'active', x."active", 'targets', coalesce((select jsonb_agg(jsonb_build_object('valueId', tg."value_id", 'code', tv."code", 'weight', tg."weight"::text) order by tv."code") from "app_private"."accounting_allocation_targets" tg join "app_private"."accounting_dimension_values" tv on tv."id" = tg."value_id" where tg."rule_id" = x."id"), '[]'::jsonb), 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."name"), '[]'::jsonb)
+  from "app_private"."accounting_allocation_rules" x
+  where x."tenant_id" = list_accounting_allocation_rules.tenant
+$$;
+revoke execute on function "app_private"."list_accounting_allocation_rules"(uuid) from public, anon;
+grant execute on function "app_private"."list_accounting_allocation_rules"(uuid) to authenticated, service_role;
+
+create or replace function "app_private"."list_accounting_allocation_runs"(tenant uuid, rule_id uuid default null)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'ruleId', x."rule_id", 'periodId', x."period_id", 'entryId', x."entry_id", 'amount', x."amount"::text, 'createdAt', x."created_at") order by x."created_at" desc, x."id"), '[]'::jsonb)
+  from "app_private"."accounting_allocation_runs" x
+  where x."tenant_id" = list_accounting_allocation_runs.tenant
+    and (list_accounting_allocation_runs.rule_id is null or x."rule_id" = list_accounting_allocation_runs.rule_id)
+$$;
+revoke execute on function "app_private"."list_accounting_allocation_runs"(uuid, uuid) from public, anon;
+grant execute on function "app_private"."list_accounting_allocation_runs"(uuid, uuid) to authenticated, service_role;
+
+-- Runs an allocation rule for one accounting period. It books one entry dated
+-- on the period's last day in the general journal (or journal_id): a credit on
+-- the source account for what was spread, and a debit on it per target
+-- tagged with the target value, split by weight with the remainder on the last
+-- target. The entry carries the source type allocation and the rule and period
+-- ids, so a rule runs once per period: a second call returns the first run
+-- with alreadyRun true and books nothing. A period with nothing to allocate
+-- records a run with no entry. Needs accounting.post.
+create or replace function "app_private"."run_accounting_allocation"(rule_id uuid, period_id uuid, journal_id uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_rule "app_private"."accounting_allocation_rules"%rowtype;
+  v_period "app_private"."accounting_periods"%rowtype;
+  v_run "app_private"."accounting_allocation_runs"%rowtype;
+  v_journal uuid := run_accounting_allocation.journal_id;
+  v_dimension "app_private"."accounting_dimensions"%rowtype;
+  v_net numeric;
+  v_amount bigint;
+  v_total_weight numeric;
+  v_lines jsonb := '[]'::jsonb;
+  v_left bigint;
+  v_part bigint;
+  v_target record;
+  v_count integer;
+  v_index integer := 0;
+  v_entry jsonb;
+  v_debit boolean;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_rule from "app_private"."accounting_allocation_rules" y where y."id" = run_accounting_allocation.rule_id for update;
+  if not found then
+    raise exception 'allocation rule not found' using errcode = 'P0002', hint = 'ACCOUNTING_ALLOCATION_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_rule."tenant_id", 'accounting.read'), false)) then
+    raise exception 'allocation rule not found' using errcode = 'P0002', hint = 'ACCOUNTING_ALLOCATION_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_rule."tenant_id", 'accounting.post'), false)) then
+    raise exception 'not allowed to run allocations' using errcode = '42501', hint = 'ACCOUNTING_ALLOCATION_FORBIDDEN';
+  end if;
+  select * into v_period from "app_private"."accounting_periods" y where y."id" = run_accounting_allocation.period_id and y."tenant_id" = v_rule."tenant_id";
+  if not found then
+    raise exception 'period not found' using errcode = 'P0002', hint = 'ACCOUNTING_PERIOD_NOT_FOUND';
+  end if;
+  select * into v_run from "app_private"."accounting_allocation_runs" y where y."rule_id" = v_rule."id" and y."period_id" = v_period."id";
+  if found then
+    return jsonb_build_object('id', v_run."id", 'organizationId', v_run."tenant_id", 'ruleId', v_run."rule_id", 'periodId', v_run."period_id", 'entryId', v_run."entry_id", 'amount', v_run."amount"::text, 'createdAt', v_run."created_at") || jsonb_build_object('alreadyRun', true);
+  end if;
+  if not v_rule."active" then
+    raise exception 'the allocation rule is not active' using errcode = '22023', hint = 'ACCOUNTING_ALLOCATION_INVALID';
+  end if;
+  select * into v_dimension from "app_private"."accounting_dimensions" y where y."id" = v_rule."dimension_id";
+  select coalesce(sum(y."debit" - y."credit"), 0) into v_net
+  from "app_private"."accounting_entry_lines" y join "app_private"."accounting_entries" z on z."id" = y."entry_id"
+  where y."account_id" = v_rule."source_account_id" and z."tenant_id" = v_rule."tenant_id"
+    and z."status" in ('posted', 'reversed') and z."source_type" is distinct from 'fiscal_year'
+    and z."entry_date" between v_period."starts_on" and v_period."ends_on"
+    and y."dimensions" @> v_rule."source_dimensions" and not y."dimensions" ? v_dimension."key";
+  v_amount := abs(v_net)::bigint;
+  if v_amount = 0 then
+    insert into "app_private"."accounting_allocation_runs" ("tenant_id", "rule_id", "period_id", "amount", "created_by")
+    values (v_rule."tenant_id", v_rule."id", v_period."id", 0, auth.uid())
+    returning * into v_run;
+    return jsonb_build_object('id', v_run."id", 'organizationId', v_run."tenant_id", 'ruleId', v_run."rule_id", 'periodId', v_run."period_id", 'entryId', v_run."entry_id", 'amount', v_run."amount"::text, 'createdAt', v_run."created_at") || jsonb_build_object('alreadyRun', false);
+  end if;
+  if v_journal is null then
+    select y."id" into v_journal from "app_private"."accounting_journals" y
+    where y."tenant_id" = v_rule."tenant_id" and y."type" = 'general'
+    order by y."code" limit 1;
+  end if;
+  if v_journal is null then
+    raise exception 'the books have no general journal to post the allocation in' using errcode = 'BSCFG', hint = 'ACCOUNTING_JOURNAL_NOT_FOUND';
+  end if;
+  select sum(t."weight"), count(*) into v_total_weight, v_count from "app_private"."accounting_allocation_targets" t where t."rule_id" = v_rule."id";
+  v_debit := v_net > 0;
+  -- The spread cost leaves the source lines as they were tagged...
+  v_lines := jsonb_build_array(jsonb_build_object('accountId', v_rule."source_account_id",
+    case when v_debit then 'credit' else 'debit' end, v_amount::text, 'dimensions', v_rule."source_dimensions"));
+  v_left := v_amount;
+  -- ...and lands on the targets by weight.
+  for v_target in
+    select t."weight" as weight, w."code" as code from "app_private"."accounting_allocation_targets" t join "app_private"."accounting_dimension_values" w on w."id" = t."value_id"
+    where t."rule_id" = v_rule."id" order by w."code"
+  loop
+    v_index := v_index + 1;
+    v_part := case when v_index = v_count then v_left else floor(v_amount * v_target.weight / v_total_weight)::bigint end;
+    v_left := v_left - v_part;
+    if v_part > 0 then
+      v_lines := v_lines || jsonb_build_array(jsonb_build_object('accountId', v_rule."source_account_id",
+        case when v_debit then 'debit' else 'credit' end, v_part::text,
+        'dimensions', v_rule."source_dimensions" || jsonb_build_object(v_dimension."key", v_target.code),
+        'description', 'allocation: ' || v_rule."name"));
+    end if;
+  end loop;
+  v_entry := "app_private"."upsert_accounting_entry"(v_journal, v_period."ends_on", v_lines, 'Allocation ' || v_rule."name", null,
+    'allocation', v_rule."id"::text || ':' || v_period."id"::text);
+  v_entry := "app_private"."post_accounting_entry"((v_entry ->> 'id')::uuid);
+  insert into "app_private"."accounting_allocation_runs" ("tenant_id", "rule_id", "period_id", "entry_id", "amount", "created_by")
+  values (v_rule."tenant_id", v_rule."id", v_period."id", (v_entry ->> 'id')::uuid, v_amount, auth.uid())
+  returning * into v_run;
+  return jsonb_build_object('id', v_run."id", 'organizationId', v_run."tenant_id", 'ruleId', v_run."rule_id", 'periodId', v_run."period_id", 'entryId', v_run."entry_id", 'amount', v_run."amount"::text, 'createdAt', v_run."created_at") || jsonb_build_object('alreadyRun', false);
+end;
+$$;
+revoke execute on function "app_private"."run_accounting_allocation"(uuid, uuid, uuid) from public, anon;
+grant execute on function "app_private"."run_accounting_allocation"(uuid, uuid, uuid) to authenticated, service_role;
+
+-- The posting setup matrix: for a customer group and a product group, the
+-- accounts a document line posts to. An empty group is the default for every
+-- group, so a row with both groups empty is the default for the organization.
+create table "app_private"."accounting_posting_setup" (
+  "tenant_id" uuid not null,
+  "customer_group" text not null default '' constraint bsb_accounting_posting_setup_customer_group_check check (length("customer_group") <= 100 and "customer_group" = trim("customer_group")),
+  "product_group" text not null default '' constraint bsb_accounting_posting_setup_product_group_check check (length("product_group") <= 100 and "product_group" = trim("product_group")),
+  "sales_account_id" uuid references "app_private"."accounting_accounts" ("id") on delete restrict,
+  "sales_discount_account_id" uuid references "app_private"."accounting_accounts" ("id") on delete restrict,
+  "cogs_account_id" uuid references "app_private"."accounting_accounts" ("id") on delete restrict,
+  "purchase_account_id" uuid references "app_private"."accounting_accounts" ("id") on delete restrict,
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now(),
+  primary key ("tenant_id", "customer_group", "product_group")
+);
+create index "accounting_posting_setup_sales_account_idx" on "app_private"."accounting_posting_setup" ("sales_account_id") where "sales_account_id" is not null;
+create index "accounting_posting_setup_sales_discount_account_idx" on "app_private"."accounting_posting_setup" ("sales_discount_account_id") where "sales_discount_account_id" is not null;
+create index "accounting_posting_setup_cogs_account_idx" on "app_private"."accounting_posting_setup" ("cogs_account_id") where "cogs_account_id" is not null;
+create index "accounting_posting_setup_purchase_account_idx" on "app_private"."accounting_posting_setup" ("purchase_account_id") where "purchase_account_id" is not null;
+alter table "app_private"."accounting_posting_setup" enable row level security;
+revoke all on "app_private"."accounting_posting_setup" from public, anon, authenticated;
+grant select on "app_private"."accounting_posting_setup" to authenticated;
+grant all on "app_private"."accounting_posting_setup" to service_role;
+create policy bsb_accounting_posting_setup_read on "app_private"."accounting_posting_setup"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+-- The combinations a line asked for that no setup row covered, so the setup
+-- page can list them. A row stays until a setup covers its kind.
+create table "app_private"."accounting_posting_gaps" (
+  "tenant_id" uuid not null,
+  "customer_group" text not null default '' constraint bsb_accounting_posting_gaps_customer_group_check check (length("customer_group") <= 100 and "customer_group" = trim("customer_group")),
+  "product_group" text not null default '' constraint bsb_accounting_posting_gaps_product_group_check check (length("product_group") <= 100 and "product_group" = trim("product_group")),
+  "kind" text not null constraint bsb_accounting_posting_gaps_kind_check check ("kind" in ('sales', 'sales_discount', 'cogs', 'purchase')),
+  "uses" bigint not null default 1,
+  "first_seen_at" timestamptz not null default now(),
+  "last_seen_at" timestamptz not null default now(),
+  primary key ("tenant_id", "customer_group", "product_group", "kind")
+);
+alter table "app_private"."accounting_posting_gaps" enable row level security;
+revoke all on "app_private"."accounting_posting_gaps" from public, anon, authenticated;
+grant select on "app_private"."accounting_posting_gaps" to authenticated;
+grant all on "app_private"."accounting_posting_gaps" to service_role;
+create policy bsb_accounting_posting_gaps_read on "app_private"."accounting_posting_gaps"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
 create or replace function "app_private"."ensure_accounting_defaults"(tenant uuid, variant text default null)
 returns void
 language plpgsql
@@ -9774,6 +12987,7 @@ as $$
 #variable_conflict use_column
 declare
   v_row "app_private"."accounting_accounts"%rowtype;
+  v_was timestamptz;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -9799,10 +13013,16 @@ begin
   ) then
     raise exception 'the account is mapped to a role, a journal or a tax code' using errcode = '55000', hint = 'ACCOUNTING_ACCOUNT_IN_USE';
   end if;
+  v_was := v_row."archived_at";
   update "app_private"."accounting_accounts" y set "archived_at" = case when coalesce(archive_accounting_account.archived, true) then coalesce(y."archived_at", now()) end,
     "updated_at" = now()
   where y."id" = v_row."id"
   returning * into v_row;
+  if coalesce(archive_accounting_account.archived, true) and v_was is null then
+    null;
+  elsif not coalesce(archive_accounting_account.archived, true) and v_was is not null then
+    null;
+  end if;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'code', v_row."code", 'name', v_row."name", 'type', v_row."type", 'subtype', v_row."subtype", 'parentId', v_row."parent_id", 'currency', v_row."currency", 'reconcilable', v_row."reconcilable", 'normalSide', v_row."normal_side", 'level', v_row."level", 'defaultTaxCodeId', v_row."default_tax_code_id", 'active', v_row."active", 'roles', coalesce((select jsonb_agg(ar."role" order by ar."role") from "app_private"."accounting_account_roles" ar where ar."account_id" = v_row."id"), '[]'::jsonb), 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
@@ -10255,7 +13475,7 @@ begin
   values (upsert_accounting_dimension.tenant, upsert_accounting_dimension.key, trim(upsert_accounting_dimension.name))
   on conflict ("tenant_id", "key") do update set "name" = excluded."name"
   returning * into v_row;
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'key', v_row."key", 'name', v_row."name", 'values', coalesce((select jsonb_agg(jsonb_build_object('id', dv."id", 'code', dv."code", 'name', dv."name", 'archivedAt', dv."archived_at") order by dv."code") from "app_private"."accounting_dimension_values" dv where dv."dimension_id" = v_row."id"), '[]'::jsonb), 'createdAt', v_row."created_at");
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'key', v_row."key", 'name', v_row."name", 'values', coalesce((select jsonb_agg(jsonb_build_object('id', dv."id", 'code', dv."code", 'name', dv."name", 'parentId', dv."parent_value_id", 'archivedAt', dv."archived_at") order by dv."code") from "app_private"."accounting_dimension_values" dv where dv."dimension_id" = v_row."id"), '[]'::jsonb), 'createdAt', v_row."created_at");
 end;
 $$;
 revoke execute on function "app_private"."upsert_accounting_dimension"(uuid, text, text) from public, anon;
@@ -10293,7 +13513,7 @@ begin
     case when coalesce(upsert_accounting_dimension_value.archived, false) then now() end)
   on conflict ("dimension_id", "code") do update
     set "name" = excluded."name", "archived_at" = case when excluded."archived_at" is null then null else coalesce(y."archived_at", excluded."archived_at") end;
-  return jsonb_build_object('id', v_dimension."id", 'organizationId', v_dimension."tenant_id", 'key', v_dimension."key", 'name', v_dimension."name", 'values', coalesce((select jsonb_agg(jsonb_build_object('id', dv."id", 'code', dv."code", 'name', dv."name", 'archivedAt', dv."archived_at") order by dv."code") from "app_private"."accounting_dimension_values" dv where dv."dimension_id" = v_dimension."id"), '[]'::jsonb), 'createdAt', v_dimension."created_at");
+  return jsonb_build_object('id', v_dimension."id", 'organizationId', v_dimension."tenant_id", 'key', v_dimension."key", 'name', v_dimension."name", 'values', coalesce((select jsonb_agg(jsonb_build_object('id', dv."id", 'code', dv."code", 'name', dv."name", 'parentId', dv."parent_value_id", 'archivedAt', dv."archived_at") order by dv."code") from "app_private"."accounting_dimension_values" dv where dv."dimension_id" = v_dimension."id"), '[]'::jsonb), 'createdAt', v_dimension."created_at");
 end;
 $$;
 revoke execute on function "app_private"."upsert_accounting_dimension_value"(uuid, text, text, boolean) from public, anon;
@@ -10306,7 +13526,7 @@ stable
 security invoker
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'key', x."key", 'name', x."name", 'values', coalesce((select jsonb_agg(jsonb_build_object('id', dv."id", 'code', dv."code", 'name', dv."name", 'archivedAt', dv."archived_at") order by dv."code") from "app_private"."accounting_dimension_values" dv where dv."dimension_id" = x."id"), '[]'::jsonb), 'createdAt', x."created_at") order by x."key"), '[]'::jsonb)
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'key', x."key", 'name', x."name", 'values', coalesce((select jsonb_agg(jsonb_build_object('id', dv."id", 'code', dv."code", 'name', dv."name", 'parentId', dv."parent_value_id", 'archivedAt', dv."archived_at") order by dv."code") from "app_private"."accounting_dimension_values" dv where dv."dimension_id" = x."id"), '[]'::jsonb), 'createdAt', x."created_at") order by x."key"), '[]'::jsonb)
   from "app_private"."accounting_dimensions" x
   where x."tenant_id" = list_accounting_dimensions.tenant
 $$;
@@ -10383,6 +13603,165 @@ $$;
 revoke execute on function "app_private"."accounting_fx_rate"(uuid, text, text, date) from public, anon;
 grant execute on function "app_private"."accounting_fx_rate"(uuid, text, text, date) to authenticated, service_role;
 
+-- The account a line of this kind posts to: the most specific setup row that
+-- names one. A row for the product group beats a row for the customer group
+-- only, and both beat the default row. Returns null when no row names an
+-- account of the kind, which makes posting fall back to the role's account.
+create or replace function "app_private"."accounting_posting_account"(tenant uuid, customer_group text, product_group text, kind text)
+returns uuid
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select case accounting_posting_account.kind when 'sales' then y."sales_account_id" when 'sales_discount' then y."sales_discount_account_id" when 'cogs' then y."cogs_account_id" when 'purchase' then y."purchase_account_id" end
+  from "app_private"."accounting_posting_setup" y
+  where y."tenant_id" = accounting_posting_account.tenant
+    and y."customer_group" in ('', coalesce(trim(accounting_posting_account.customer_group), ''))
+    and y."product_group" in ('', coalesce(trim(accounting_posting_account.product_group), ''))
+    and case accounting_posting_account.kind when 'sales' then y."sales_account_id" when 'sales_discount' then y."sales_discount_account_id" when 'cogs' then y."cogs_account_id" when 'purchase' then y."purchase_account_id" end is not null
+  order by (y."product_group" <> '') desc, (y."customer_group" <> '') desc
+  limit 1
+$$;
+revoke execute on function "app_private"."accounting_posting_account"(uuid, text, text, text) from public, anon;
+grant execute on function "app_private"."accounting_posting_account"(uuid, text, text, text) to authenticated, service_role;
+
+-- Saves the accounts for a customer group and a product group (null is the
+-- default for every group). Saving a pair again replaces its accounts, and a
+-- null account clears that kind. Posted entries keep the accounts they used.
+create or replace function "app_private"."upsert_accounting_posting_setup"(tenant uuid, customer_group text default null, product_group text default null, sales_account_id uuid default null, sales_discount_account_id uuid default null, cogs_account_id uuid default null, purchase_account_id uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_customer text := coalesce(trim(upsert_accounting_posting_setup.customer_group), '');
+  v_product text := coalesce(trim(upsert_accounting_posting_setup.product_group), '');
+  v_row "app_private"."accounting_posting_setup"%rowtype;
+  v_id uuid;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', upsert_accounting_posting_setup.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage the posting setup' using errcode = '42501', hint = 'ACCOUNTING_POSTING_SETUP_FORBIDDEN';
+  end if;
+  if length(v_customer) > 100 or length(v_product) > 100 then
+    raise exception 'a group is at most 100 characters' using errcode = '22023', hint = 'ACCOUNTING_POSTING_SETUP_INVALID';
+  end if;
+  if upsert_accounting_posting_setup.sales_account_id is null and upsert_accounting_posting_setup.sales_discount_account_id is null
+    and upsert_accounting_posting_setup.cogs_account_id is null and upsert_accounting_posting_setup.purchase_account_id is null then
+    raise exception 'a setup names at least one account; delete the setup to clear it' using errcode = '22023', hint = 'ACCOUNTING_POSTING_SETUP_INVALID';
+  end if;
+  for v_id in select q.id from unnest(array[upsert_accounting_posting_setup.sales_account_id, upsert_accounting_posting_setup.sales_discount_account_id,
+    upsert_accounting_posting_setup.cogs_account_id, upsert_accounting_posting_setup.purchase_account_id]) q(id) where q.id is not null loop
+    if not exists (
+      select 1 from "app_private"."accounting_accounts" y where y."id" = v_id
+        and y."tenant_id" = upsert_accounting_posting_setup.tenant and y."archived_at" is null
+    ) then
+      raise exception 'account not found' using errcode = 'P0002', hint = 'ACCOUNTING_ACCOUNT_NOT_FOUND';
+    end if;
+  end loop;
+  insert into "app_private"."accounting_posting_setup" ("tenant_id", "customer_group", "product_group", "sales_account_id", "sales_discount_account_id", "cogs_account_id", "purchase_account_id")
+  values (upsert_accounting_posting_setup.tenant, v_customer, v_product, upsert_accounting_posting_setup.sales_account_id,
+    upsert_accounting_posting_setup.sales_discount_account_id, upsert_accounting_posting_setup.cogs_account_id, upsert_accounting_posting_setup.purchase_account_id)
+  on conflict ("tenant_id", "customer_group", "product_group") do update set
+    "sales_account_id" = excluded."sales_account_id", "sales_discount_account_id" = excluded."sales_discount_account_id",
+    "cogs_account_id" = excluded."cogs_account_id", "purchase_account_id" = excluded."purchase_account_id", "updated_at" = now()
+  returning * into v_row;
+  return jsonb_build_object('organizationId', v_row."tenant_id", 'customerGroup', nullif(v_row."customer_group", ''), 'productGroup', nullif(v_row."product_group", ''), 'salesAccountId', v_row."sales_account_id", 'salesDiscountAccountId', v_row."sales_discount_account_id", 'cogsAccountId', v_row."cogs_account_id", 'purchaseAccountId', v_row."purchase_account_id", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "app_private"."upsert_accounting_posting_setup"(uuid, text, text, uuid, uuid, uuid, uuid) from public, anon;
+grant execute on function "app_private"."upsert_accounting_posting_setup"(uuid, text, text, uuid, uuid, uuid, uuid) to authenticated, service_role;
+
+-- Deletes the setup of a customer group and a product group (null is the
+-- default). Posted entries are not touched.
+create or replace function "app_private"."delete_accounting_posting_setup"(tenant uuid, customer_group text default null, product_group text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "app_private"."accounting_posting_setup"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', delete_accounting_posting_setup.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage the posting setup' using errcode = '42501', hint = 'ACCOUNTING_POSTING_SETUP_FORBIDDEN';
+  end if;
+  delete from "app_private"."accounting_posting_setup" y
+  where y."tenant_id" = delete_accounting_posting_setup.tenant
+    and y."customer_group" = coalesce(trim(delete_accounting_posting_setup.customer_group), '')
+    and y."product_group" = coalesce(trim(delete_accounting_posting_setup.product_group), '')
+  returning * into v_row;
+  if not found then
+    raise exception 'posting setup not found' using errcode = 'P0002', hint = 'ACCOUNTING_POSTING_SETUP_NOT_FOUND';
+  end if;
+  return jsonb_build_object('organizationId', v_row."tenant_id", 'customerGroup', nullif(v_row."customer_group", ''), 'productGroup', nullif(v_row."product_group", ''), 'salesAccountId', v_row."sales_account_id", 'salesDiscountAccountId', v_row."sales_discount_account_id", 'cogsAccountId', v_row."cogs_account_id", 'purchaseAccountId', v_row."purchase_account_id", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "app_private"."delete_accounting_posting_setup"(uuid, text, text) from public, anon;
+grant execute on function "app_private"."delete_accounting_posting_setup"(uuid, text, text) to authenticated, service_role;
+
+-- Every setup row of the organization: the default first, then by group.
+create or replace function "app_private"."list_accounting_posting_setup"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('organizationId', x."tenant_id", 'customerGroup', nullif(x."customer_group", ''), 'productGroup', nullif(x."product_group", ''), 'salesAccountId', x."sales_account_id", 'salesDiscountAccountId', x."sales_discount_account_id", 'cogsAccountId', x."cogs_account_id", 'purchaseAccountId', x."purchase_account_id", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."customer_group", x."product_group"), '[]'::jsonb)
+  from "app_private"."accounting_posting_setup" x
+  where x."tenant_id" = list_accounting_posting_setup.tenant
+$$;
+revoke execute on function "app_private"."list_accounting_posting_setup"(uuid) from public, anon;
+grant execute on function "app_private"."list_accounting_posting_setup"(uuid) to authenticated, service_role;
+
+-- The combinations in use that no setup row covers yet, most used first.
+create or replace function "app_private"."list_accounting_posting_gaps"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('customerGroup', nullif(x."customer_group", ''), 'productGroup', nullif(x."product_group", ''), 'kind', x."kind", 'uses', x."uses"::text, 'firstSeenAt', x."first_seen_at", 'lastSeenAt', x."last_seen_at")
+    order by x."uses" desc, x."customer_group", x."product_group", x."kind"), '[]'::jsonb)
+  from "app_private"."accounting_posting_gaps" x
+  where x."tenant_id" = list_accounting_posting_gaps.tenant
+    and "app_private"."accounting_posting_account"(x."tenant_id", x."customer_group", x."product_group", x."kind") is null
+$$;
+revoke execute on function "app_private"."list_accounting_posting_gaps"(uuid) from public, anon;
+grant execute on function "app_private"."list_accounting_posting_gaps"(uuid) to authenticated, service_role;
+
+-- Records that a line asked for a combination no setup row covered. Called by
+-- accounting_post_source; the setup page reads what it collects.
+create or replace function "app_private"."accounting_posting_gap"(tenant uuid, customer_group text, product_group text, kind text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+begin
+  if accounting_posting_gap.kind is null or accounting_posting_gap.kind not in ('sales', 'sales_discount', 'cogs', 'purchase') then
+    raise exception 'unknown posting account kind' using errcode = '22023', hint = 'ACCOUNTING_POSTING_SETUP_INVALID';
+  end if;
+  insert into "app_private"."accounting_posting_gaps" ("tenant_id", "customer_group", "product_group", "kind")
+  values (accounting_posting_gap.tenant, coalesce(trim(accounting_posting_gap.customer_group), ''), coalesce(trim(accounting_posting_gap.product_group), ''), accounting_posting_gap.kind)
+  on conflict ("tenant_id", "customer_group", "product_group", "kind") do update set
+    "uses" = "app_private"."accounting_posting_gaps"."uses" + 1, "last_seen_at" = now();
+end;
+$$;
+revoke execute on function "app_private"."accounting_posting_gap"(uuid, text, text, text) from public, anon, authenticated;
+
 -- Posts a draft entry: balanced in the functional currency, dated in an open
 -- period after the lock date, with known dimension values; then numbers it per
 -- journal and fiscal year. Called by the posting, reversal and year close
@@ -10431,6 +13810,10 @@ begin
   ) then
     raise exception 'an account of the entry is archived or inactive' using errcode = '22023', hint = 'ACCOUNTING_ACCOUNT_INVALID';
   end if;
+  perform "app_private"."accounting_apply_dimension_rules"(v_row."id",
+    coalesce(accounting_post.closing, false) or better_supabase.import_run() is not null
+    or v_row."reverses_id" is not null
+    or v_row."source_type" in ('fx_revaluation', 'fiscal_year', 'opening_balance', 'allocation'));
   if exists (
     select 1 from "app_private"."accounting_entry_lines" y, jsonb_each(y."dimensions") dim
     where y."entry_id" = v_row."id"
@@ -11121,6 +14504,9 @@ declare
   v_fx uuid;
   v_currency text;
   v_account uuid;
+  v_posting text;
+  v_customer_group text;
+  v_product_group text;
   v_tax "better_supabase"."tax_codes"%rowtype;
   v_diff bigint;
   v_largest integer;
@@ -11206,8 +14592,25 @@ begin
     elsif v_line.value ->> 'accountCode' is not null then
       select y."id" into v_account from "app_private"."accounting_accounts" y where y."code" = v_line.value ->> 'accountCode' and y."tenant_id" = v_tenant and y."archived_at" is null;
     elsif v_line.value ->> 'role' is not null then
-      select y."id" into v_account from "app_private"."accounting_account_roles" z join "app_private"."accounting_accounts" y on y."id" = z."account_id"
+      -- The posting setup matrix decides the account of a sales, discount, cost
+      -- of goods or purchase line; the role's account is the fallback.
+      v_posting := coalesce(nullif(v_line.value ->> 'postingAccount', ''),
+        case when v_line.value ->> 'role' = 'revenue' then 'sales'
+          when v_line.value ->> 'role' = 'cogs' then 'cogs'
+          when v_line.value ->> 'role' = 'expense' and v_journal."type" = 'purchase' then 'purchase' end);
+      if v_posting in ('sales', 'sales_discount', 'cogs', 'purchase') then
+        v_customer_group := coalesce(nullif(trim(v_line.value ->> 'customerGroup'), ''), nullif(trim(v_doc ->> 'customerGroup'), ''), '');
+        v_product_group := coalesce(nullif(trim(v_line.value ->> 'productGroup'), ''), '');
+        v_account := "app_private"."accounting_posting_account"(v_tenant, v_customer_group, v_product_group, v_posting);
+        if v_account is null and (v_customer_group <> '' or v_product_group <> '') then
+          perform "app_private"."accounting_posting_gap"(v_tenant, v_customer_group, v_product_group, v_posting);
+          raise warning 'ACCOUNTING_POSTING_SETUP_MISSING: no posting setup names a % account for customer group "%" and product group "%"; the role account is used', v_posting, v_customer_group, v_product_group;
+        end if;
+      end if;
+      if v_account is null then
+        select y."id" into v_account from "app_private"."accounting_account_roles" z join "app_private"."accounting_accounts" y on y."id" = z."account_id"
       where z."tenant_id" = v_tenant and z."role" = v_line.value ->> 'role' and y."archived_at" is null;
+      end if;
     end if;
     if v_account is null then
       select y."id" into v_account from "app_private"."accounting_account_roles" z join "app_private"."accounting_accounts" y on y."id" = z."account_id"
@@ -11829,7 +15232,7 @@ as $$
       sum(case when accounting_trial_balance.since is null or z."entry_date" >= accounting_trial_balance.since then y."credit" else 0 end) as credit
     from "app_private"."accounting_entry_lines" y join "app_private"."accounting_entries" z on z."id" = y."entry_id"
     where z."tenant_id" = accounting_trial_balance.tenant and z."status" in ('posted', 'reversed')
-      and y."dimensions" @> coalesce(accounting_trial_balance.dimensions, '{}'::jsonb)
+      and y."dimensions" @> any((select "app_private"."accounting_expand_dimension_filter"(accounting_trial_balance.tenant, coalesce(accounting_trial_balance.dimensions, '{}'::jsonb)))::jsonb[])
       and (accounting_trial_balance.until is null or z."entry_date" <= accounting_trial_balance.until)
     group by y."account_id"
   )
@@ -11857,7 +15260,7 @@ as $$
     select y."account_id" as account, sum(y."credit") - sum(y."debit") as credit_balance
     from "app_private"."accounting_entry_lines" y join "app_private"."accounting_entries" z on z."id" = y."entry_id"
     where z."tenant_id" = accounting_profit_and_loss.tenant and z."status" in ('posted', 'reversed')
-      and y."dimensions" @> coalesce(accounting_profit_and_loss.dimensions, '{}'::jsonb)
+      and y."dimensions" @> any((select "app_private"."accounting_expand_dimension_filter"(accounting_profit_and_loss.tenant, coalesce(accounting_profit_and_loss.dimensions, '{}'::jsonb)))::jsonb[])
       and z."source_type" is distinct from 'fiscal_year'
       and (accounting_profit_and_loss.since is null or z."entry_date" >= accounting_profit_and_loss.since)
       and (accounting_profit_and_loss.until is null or z."entry_date" <= accounting_profit_and_loss.until)
@@ -11891,7 +15294,7 @@ as $$
     select y."account_id" as account, sum(y."debit") - sum(y."credit") as debit_balance
     from "app_private"."accounting_entry_lines" y join "app_private"."accounting_entries" z on z."id" = y."entry_id"
     where z."tenant_id" = accounting_balance_sheet.tenant and z."status" in ('posted', 'reversed')
-      and y."dimensions" @> coalesce(accounting_balance_sheet.dimensions, '{}'::jsonb)
+      and y."dimensions" @> any((select "app_private"."accounting_expand_dimension_filter"(accounting_balance_sheet.tenant, coalesce(accounting_balance_sheet.dimensions, '{}'::jsonb)))::jsonb[])
       and z."entry_date" <= coalesce(accounting_balance_sheet.as_of, current_date)
     group by y."account_id"
   ),
@@ -11995,7 +15398,7 @@ as $$
       sum(case when accounting_column_balance.since is null or z."entry_date" >= accounting_column_balance.since then y."credit" else 0 end) as credit
     from "app_private"."accounting_entry_lines" y join "app_private"."accounting_entries" z on z."id" = y."entry_id"
     where z."tenant_id" = accounting_column_balance.tenant and z."status" in ('posted', 'reversed')
-      and y."dimensions" @> coalesce(accounting_column_balance.dimensions, '{}'::jsonb)
+      and y."dimensions" @> any((select "app_private"."accounting_expand_dimension_filter"(accounting_column_balance.tenant, coalesce(accounting_column_balance.dimensions, '{}'::jsonb)))::jsonb[])
       and (accounting_column_balance.until is null or z."entry_date" <= accounting_column_balance.until)
     group by y."account_id"
   ),
@@ -12702,7 +16105,7 @@ as $$
         join "app_private"."accounting_entries" w on w."id" = z."entry_id"
         join "app_private"."accounting_periods" v on v."id" = w."period_id"
         cross join budget g
-        where z."account_id" = q.account and z."dimensions" @> q.dimensions
+        where z."account_id" = q.account and z."dimensions" @> any((select "app_private"."accounting_expand_dimension_filter"(g."tenant_id", q.dimensions))::jsonb[])
           and w."status" in ('posted', 'reversed') and w."source_type" is distinct from 'fiscal_year'
           and v."tenant_id" = g."tenant_id" and v."fiscal_year" = g."fiscal_year"
           and (accounting_budget_vs_actual.period_number is null or v."number" = accounting_budget_vs_actual.period_number)
@@ -13345,6 +16748,38 @@ create policy bsb_tenant_scope_update on "app_private"."accounting_account_roles
 create policy bsb_tenant_scope_delete on "app_private"."accounting_account_roles" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "app_private"."accounting_posting_setup" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "app_private"."accounting_posting_setup" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "app_private"."accounting_posting_setup" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "app_private"."accounting_posting_setup" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "app_private"."accounting_posting_gaps" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "app_private"."accounting_posting_gaps" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "app_private"."accounting_posting_gaps" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "app_private"."accounting_posting_gaps" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."accounting_journals" as restrictive
   for select to public
   using (
@@ -13441,6 +16876,102 @@ create policy bsb_tenant_scope_update on "app_private"."accounting_dimension_val
 create policy bsb_tenant_scope_delete on "app_private"."accounting_dimension_values" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "app_private"."accounting_dimension_defaults" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "app_private"."accounting_dimension_defaults" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "app_private"."accounting_dimension_defaults" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "app_private"."accounting_dimension_defaults" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "app_private"."accounting_dimension_rules" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "app_private"."accounting_dimension_rules" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "app_private"."accounting_dimension_rules" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "app_private"."accounting_dimension_rules" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "app_private"."accounting_dimension_blocks" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "app_private"."accounting_dimension_blocks" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "app_private"."accounting_dimension_blocks" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "app_private"."accounting_dimension_blocks" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "app_private"."accounting_allocation_rules" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "app_private"."accounting_allocation_rules" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "app_private"."accounting_allocation_rules" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "app_private"."accounting_allocation_rules" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "app_private"."accounting_allocation_targets" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "app_private"."accounting_allocation_targets" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "app_private"."accounting_allocation_targets" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "app_private"."accounting_allocation_targets" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "app_private"."accounting_allocation_runs" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "app_private"."accounting_allocation_runs" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "app_private"."accounting_allocation_runs" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "app_private"."accounting_allocation_runs" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."accounting_fx_rates" as restrictive
   for select to public
   using (
@@ -13509,6 +17040,8 @@ create policy bsb_tenant_scope_delete on "app_private"."accounting_budget_lines"
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "accounting_dimension_values_tenant_idx" on "app_private"."accounting_dimension_values" ("tenant_id");
+create index "accounting_allocation_targets_tenant_idx" on "app_private"."accounting_allocation_targets" ("tenant_id");
+create index "accounting_allocation_runs_tenant_idx" on "app_private"."accounting_allocation_runs" ("tenant_id");
 create index "accounting_budget_lines_tenant_idx" on "app_private"."accounting_budget_lines" ("tenant_id");
 
 create trigger bsb_updated_at before update on "app_private"."accounting_settings"
@@ -13520,10 +17053,16 @@ create trigger bsb_updated_at before update on "app_private"."accounting_account
 create trigger bsb_updated_at before update on "app_private"."accounting_account_roles"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "app_private"."accounting_posting_setup"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 create trigger bsb_updated_at before update on "app_private"."accounting_journals"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 create trigger bsb_updated_at before update on "app_private"."accounting_entries"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "app_private"."accounting_allocation_rules"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 create trigger bsb_updated_at before update on "app_private"."accounting_opening_balances"
@@ -13567,7 +17106,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:af3867f8c341cbf5b118a732b4afea84b09666affd4fbb91d2e0d5f1fc41b6aa
+-- @bsb-hash sha256:de4a61371dc5e4f39b4f24c8040100e587b97df2da86e12392fee410794849f1
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -13934,6 +17473,853 @@ revoke execute on function "better_supabase"."accounting_entry_line_guard"() fro
 create trigger "bsb_accounting_entry_lines_guard" before insert or update or delete on "better_supabase"."accounting_entry_lines"
   for each row execute function "better_supabase"."accounting_entry_line_guard"('tenant_id');
 
+-- Dimension hierarchies, defaults, rules, blocked pairs and allocations.
+alter table "better_supabase"."accounting_dimension_values" add column "parent_value_id" uuid references "better_supabase"."accounting_dimension_values" ("id") on delete set null;
+create index "accounting_dimension_values_parent_idx" on "better_supabase"."accounting_dimension_values" ("parent_value_id") where "parent_value_id" is not null;
+alter table "better_supabase"."accounting_dimension_values" add constraint bsb_accounting_dimension_values_parent_self_check check ("parent_value_id" is null or "parent_value_id" <> "id");
+
+create table "better_supabase"."accounting_dimension_defaults" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  -- Where the default comes from: an account, a party (customer, supplier or
+  -- employee) or another dimension value (a relationship default).
+  "source_kind" text not null constraint bsb_accounting_dimension_defaults_source_kind_check check ("source_kind" in ('account', 'party', 'dimension_value')),
+  -- The account or party id, or the dimension value id, as text.
+  "source_key" text not null constraint bsb_accounting_dimension_defaults_source_key_check check (length("source_key") >= 1 and length("source_key") <= 100),
+  "dimension_id" uuid not null references "better_supabase"."accounting_dimensions" ("id") on delete cascade,
+  "value_id" uuid not null references "better_supabase"."accounting_dimension_values" ("id") on delete cascade,
+  -- Lower wins when two sources default the same dimension of a line.
+  "priority" smallint not null default 10 constraint bsb_accounting_dimension_defaults_priority_check check ("priority" >= 1 and "priority" <= 100),
+  "created_at" timestamptz not null default now(),
+  unique ("tenant_id", "source_kind", "source_key", "dimension_id")
+);
+create index "accounting_dimension_defaults_value_idx" on "better_supabase"."accounting_dimension_defaults" ("value_id");
+create index "accounting_dimension_defaults_dimension_idx" on "better_supabase"."accounting_dimension_defaults" ("dimension_id");
+alter table "better_supabase"."accounting_dimension_defaults" enable row level security;
+revoke all on "better_supabase"."accounting_dimension_defaults" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_dimension_defaults" to authenticated;
+grant all on "better_supabase"."accounting_dimension_defaults" to service_role;
+create policy bsb_accounting_dimension_defaults_read on "better_supabase"."accounting_dimension_defaults"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+create table "better_supabase"."accounting_dimension_rules" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "scope_kind" text not null constraint bsb_accounting_dimension_rules_scope_kind_check check ("scope_kind" in ('account', 'account_type')),
+  -- The account id, or the account type, as text.
+  "scope_key" text not null constraint bsb_accounting_dimension_rules_scope_key_check check (length("scope_key") >= 1 and length("scope_key") <= 100),
+  "dimension_id" uuid not null references "better_supabase"."accounting_dimensions" ("id") on delete cascade,
+  "mode" text not null constraint bsb_accounting_dimension_rules_mode_check check ("mode" in ('code_mandatory', 'same_code', 'no_code')),
+  -- The one value a same_code rule allows.
+  "value_id" uuid references "better_supabase"."accounting_dimension_values" ("id") on delete cascade,
+  "created_at" timestamptz not null default now(),
+  constraint bsb_accounting_dimension_rules_check check (("mode" = 'same_code') = ("value_id" is not null)),
+  unique ("tenant_id", "scope_kind", "scope_key", "dimension_id")
+);
+create index "accounting_dimension_rules_dimension_idx" on "better_supabase"."accounting_dimension_rules" ("dimension_id");
+create index "accounting_dimension_rules_value_idx" on "better_supabase"."accounting_dimension_rules" ("value_id") where "value_id" is not null;
+alter table "better_supabase"."accounting_dimension_rules" enable row level security;
+revoke all on "better_supabase"."accounting_dimension_rules" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_dimension_rules" to authenticated;
+grant all on "better_supabase"."accounting_dimension_rules" to service_role;
+create policy bsb_accounting_dimension_rules_read on "better_supabase"."accounting_dimension_rules"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+create table "better_supabase"."accounting_dimension_blocks" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  -- Two values of different dimensions that no line may carry together.
+  "value_a_id" uuid not null references "better_supabase"."accounting_dimension_values" ("id") on delete cascade,
+  "value_b_id" uuid not null references "better_supabase"."accounting_dimension_values" ("id") on delete cascade,
+  "created_at" timestamptz not null default now(),
+  constraint bsb_accounting_dimension_blocks_check check ("value_a_id" < "value_b_id"),
+  unique ("tenant_id", "value_a_id", "value_b_id")
+);
+create index "accounting_dimension_blocks_value_a_idx" on "better_supabase"."accounting_dimension_blocks" ("value_a_id");
+create index "accounting_dimension_blocks_value_b_idx" on "better_supabase"."accounting_dimension_blocks" ("value_b_id");
+alter table "better_supabase"."accounting_dimension_blocks" enable row level security;
+revoke all on "better_supabase"."accounting_dimension_blocks" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_dimension_blocks" to authenticated;
+grant all on "better_supabase"."accounting_dimension_blocks" to service_role;
+create policy bsb_accounting_dimension_blocks_read on "better_supabase"."accounting_dimension_blocks"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+create table "better_supabase"."accounting_allocation_rules" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "name" text not null constraint bsb_accounting_allocation_rules_name_check check (length("name") >= 1 and length("name") <= 200),
+  -- The cost that is spread: the net debit on this account in the period, on
+  -- lines that carry the source dimensions and none of the target dimension.
+  "source_account_id" uuid not null references "better_supabase"."accounting_accounts" ("id") on delete restrict,
+  "source_dimensions" jsonb not null default '{}'::jsonb constraint bsb_accounting_allocation_rules_source_dimensions_check check (jsonb_typeof("source_dimensions") = 'object'),
+  -- The dimension whose values receive the cost.
+  "dimension_id" uuid not null references "better_supabase"."accounting_dimensions" ("id") on delete restrict,
+  -- percentage weights add up to 100; statistical weights are any basis, such as square meters.
+  "basis" text not null default 'statistical' constraint bsb_accounting_allocation_rules_basis_check check ("basis" in ('percentage', 'statistical')),
+  "active" boolean not null default true,
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now(),
+  unique ("tenant_id", "name")
+);
+create index "accounting_allocation_rules_source_account_idx" on "better_supabase"."accounting_allocation_rules" ("source_account_id");
+create index "accounting_allocation_rules_dimension_idx" on "better_supabase"."accounting_allocation_rules" ("dimension_id");
+alter table "better_supabase"."accounting_allocation_rules" enable row level security;
+revoke all on "better_supabase"."accounting_allocation_rules" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_allocation_rules" to authenticated;
+grant all on "better_supabase"."accounting_allocation_rules" to service_role;
+create policy bsb_accounting_allocation_rules_read on "better_supabase"."accounting_allocation_rules"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+create table "better_supabase"."accounting_allocation_targets" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "rule_id" uuid not null references "better_supabase"."accounting_allocation_rules" ("id") on delete cascade,
+  "value_id" uuid not null references "better_supabase"."accounting_dimension_values" ("id") on delete restrict,
+  "weight" numeric not null constraint bsb_accounting_allocation_targets_weight_check check ("weight" > 0),
+  unique ("rule_id", "value_id")
+);
+create index "accounting_allocation_targets_value_idx" on "better_supabase"."accounting_allocation_targets" ("value_id");
+alter table "better_supabase"."accounting_allocation_targets" enable row level security;
+revoke all on "better_supabase"."accounting_allocation_targets" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_allocation_targets" to authenticated;
+grant all on "better_supabase"."accounting_allocation_targets" to service_role;
+create policy bsb_accounting_allocation_targets_read on "better_supabase"."accounting_allocation_targets"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+create table "better_supabase"."accounting_allocation_runs" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "rule_id" uuid not null references "better_supabase"."accounting_allocation_rules" ("id") on delete restrict,
+  "period_id" uuid not null references "better_supabase"."accounting_periods" ("id") on delete restrict,
+  -- Null when there was nothing to allocate.
+  "entry_id" uuid references "better_supabase"."accounting_entries" ("id") on delete restrict,
+  "amount" bigint not null,
+  "created_by" uuid,
+  "created_at" timestamptz not null default now(),
+  unique ("rule_id", "period_id")
+);
+create index "accounting_allocation_runs_period_idx" on "better_supabase"."accounting_allocation_runs" ("period_id");
+create index "accounting_allocation_runs_entry_idx" on "better_supabase"."accounting_allocation_runs" ("entry_id") where "entry_id" is not null;
+alter table "better_supabase"."accounting_allocation_runs" enable row level security;
+revoke all on "better_supabase"."accounting_allocation_runs" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_allocation_runs" to authenticated;
+grant all on "better_supabase"."accounting_allocation_runs" to service_role;
+create policy bsb_accounting_allocation_runs_read on "better_supabase"."accounting_allocation_runs"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+-- Puts a dimension value under another value of the same dimension, or at the
+-- top when parent_value_id is null. A value can't sit under itself or under
+-- one of its own descendants. Needs accounting.manage.
+create or replace function "better_supabase"."set_accounting_dimension_value_parent"(value_id uuid, parent_value_id uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_value "better_supabase"."accounting_dimension_values"%rowtype;
+  v_parent "better_supabase"."accounting_dimension_values"%rowtype;
+  v_dimension "better_supabase"."accounting_dimensions"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_value from "better_supabase"."accounting_dimension_values" y where y."id" = set_accounting_dimension_value_parent.value_id for update;
+  if not found then
+    raise exception 'dimension value not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_value."tenant_id", 'accounting.read'), false)) then
+    raise exception 'dimension value not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_value."tenant_id", 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage dimensions' using errcode = '42501', hint = 'ACCOUNTING_DIMENSION_FORBIDDEN';
+  end if;
+  if set_accounting_dimension_value_parent.parent_value_id is not null then
+    select * into v_parent from "better_supabase"."accounting_dimension_values" y where y."id" = set_accounting_dimension_value_parent.parent_value_id;
+    if not found or v_parent."dimension_id" <> v_value."dimension_id" then
+      raise exception 'a parent is a value of the same dimension' using errcode = '22023', hint = 'ACCOUNTING_DIMENSION_INVALID';
+    end if;
+    if v_parent."id" = v_value."id" or exists (
+      with recursive up (id) as (
+        select v_parent."id"
+        union
+        select y."parent_value_id" from "better_supabase"."accounting_dimension_values" y join up on y."id" = up.id where y."parent_value_id" is not null
+      )
+      select 1 from up where up.id = v_value."id"
+    ) then
+      raise exception 'a dimension value can''t sit under itself or its own descendants' using errcode = '22023', hint = 'ACCOUNTING_DIMENSION_INVALID';
+    end if;
+  end if;
+  update "better_supabase"."accounting_dimension_values" y set "parent_value_id" = set_accounting_dimension_value_parent.parent_value_id where y."id" = v_value."id";
+  select * into v_dimension from "better_supabase"."accounting_dimensions" y where y."id" = v_value."dimension_id";
+  return jsonb_build_object('id', v_value."id", 'dimensionId', v_value."dimension_id", 'dimensionKey', v_dimension."key", 'code', v_value."code",
+    'parentId', set_accounting_dimension_value_parent.parent_value_id);
+end;
+$$;
+revoke execute on function "better_supabase"."set_accounting_dimension_value_parent"(uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."set_accounting_dimension_value_parent"(uuid, uuid) to authenticated, service_role;
+
+-- The value and every value below it, as codes. A value with no hierarchy
+-- returns itself, and an unknown value returns an empty array.
+create or replace function "better_supabase"."accounting_dimension_value_family"(tenant uuid, dimension_key text, code text)
+returns text[]
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  with recursive down (id, code) as (
+    select w."id", w."code" from "better_supabase"."accounting_dimension_values" w join "better_supabase"."accounting_dimensions" z on z."id" = w."dimension_id"
+    where z."tenant_id" = accounting_dimension_value_family.tenant and z."key" = accounting_dimension_value_family.dimension_key
+      and w."code" = accounting_dimension_value_family.code
+    union
+    select c."id", c."code" from "better_supabase"."accounting_dimension_values" c join down on c."parent_value_id" = down.id
+  )
+  select coalesce(array_agg(down.code order by down.code), '{}'::text[]) from down
+$$;
+revoke execute on function "better_supabase"."accounting_dimension_value_family"(uuid, text, text) from public, anon;
+grant execute on function "better_supabase"."accounting_dimension_value_family"(uuid, text, text) to authenticated, service_role;
+
+-- Turns a dimensions filter into the filters a report matches with @>. A key
+-- whose value is { "rollup": "code" } stands for that value and every value
+-- below it; any other filter comes back as it is.
+create or replace function "better_supabase"."accounting_expand_dimension_filter"(tenant uuid, filter jsonb)
+returns jsonb[]
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+declare
+  v_result jsonb[] := array[coalesce(accounting_expand_dimension_filter.filter, '{}'::jsonb)];
+  v_item record;
+  v_codes text[];
+  v_next jsonb[];
+  v_one jsonb;
+begin
+  if accounting_expand_dimension_filter.filter is null or not exists (
+    select 1 from jsonb_each(accounting_expand_dimension_filter.filter) q where jsonb_typeof(q.value) = 'object'
+  ) then
+    return v_result;
+  end if;
+  for v_item in select q.key, q.value from jsonb_each(accounting_expand_dimension_filter.filter) q where jsonb_typeof(q.value) = 'object' loop
+    v_codes := "better_supabase"."accounting_dimension_value_family"(accounting_expand_dimension_filter.tenant, v_item.key, v_item.value ->> 'rollup');
+    if cardinality(v_codes) = 0 then
+      v_codes := array[coalesce(v_item.value ->> 'rollup', '')];
+    end if;
+    v_next := '{}'::jsonb[];
+    foreach v_one in array v_result loop
+      v_next := v_next || array(select (v_one - v_item.key) || jsonb_build_object(v_item.key, c) from unnest(v_codes) c);
+    end loop;
+    v_result := v_next;
+  end loop;
+  return v_result;
+end;
+$$;
+revoke execute on function "better_supabase"."accounting_expand_dimension_filter"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."accounting_expand_dimension_filter"(uuid, jsonb) to authenticated, service_role;
+
+-- Fills the dimensions the lines of a draft entry omit from the defaults, then
+-- checks the required, same code and no code rules and the blocked pairs.
+-- Called by accounting_post; exempt skips both.
+create or replace function "better_supabase"."accounting_apply_dimension_rules"(entry_id uuid, exempt boolean)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_entry "better_supabase"."accounting_entries"%rowtype;
+  v_line record;
+  v_pick record;
+  v_dims jsonb;
+  v_bad record;
+begin
+  if coalesce(accounting_apply_dimension_rules.exempt, false) then
+    return;
+  end if;
+  select * into v_entry from "better_supabase"."accounting_entries" y where y."id" = accounting_apply_dimension_rules.entry_id;
+  if not found then
+    return;
+  end if;
+  for v_line in select y."id" as id, y."account_id" as account, y."party_id" as party, y."dimensions" as dimensions
+    from "better_supabase"."accounting_entry_lines" y where y."entry_id" = v_entry."id" order by y."position", y."id"
+  loop
+    v_dims := v_line.dimensions;
+    for v_pick in
+      select distinct on (z."key") z."key" as key, w."code" as code
+      from "better_supabase"."accounting_dimension_defaults" y
+      join "better_supabase"."accounting_dimensions" z on z."id" = y."dimension_id"
+      join "better_supabase"."accounting_dimension_values" w on w."id" = y."value_id"
+      where y."tenant_id" = v_entry."tenant_id" and y."source_kind" in ('account', 'party') and w."archived_at" is null
+        and ((y."source_kind" = 'party' and y."source_key" = v_line.party::text)
+          or (y."source_kind" = 'account' and y."source_key" = v_line.account::text))
+      order by z."key", y."priority", y."source_kind"
+    loop
+      if not v_dims ? v_pick.key then
+        v_dims := v_dims || jsonb_build_object(v_pick.key, v_pick.code);
+      end if;
+    end loop;
+    for v_pick in
+      select distinct on (tz."key") tz."key" as key, tw."code" as code
+      from jsonb_each_text(v_dims) cur
+      join "better_supabase"."accounting_dimensions" sz on sz."tenant_id" = v_entry."tenant_id" and sz."key" = cur.key
+      join "better_supabase"."accounting_dimension_values" sw on sw."dimension_id" = sz."id" and sw."code" = cur.value
+      join "better_supabase"."accounting_dimension_defaults" y on y."tenant_id" = v_entry."tenant_id" and y."source_kind" = 'dimension_value' and y."source_key" = sw."id"::text
+      join "better_supabase"."accounting_dimensions" tz on tz."id" = y."dimension_id"
+      join "better_supabase"."accounting_dimension_values" tw on tw."id" = y."value_id"
+      where tw."archived_at" is null
+      order by tz."key", y."priority"
+    loop
+      if not v_dims ? v_pick.key then
+        v_dims := v_dims || jsonb_build_object(v_pick.key, v_pick.code);
+      end if;
+    end loop;
+    if v_dims is distinct from v_line.dimensions then
+      update "better_supabase"."accounting_entry_lines" y set "dimensions" = v_dims where y."id" = v_line.id;
+    end if;
+  end loop;
+  select q.account_code, q.dim_key, q.mode into v_bad
+  from (
+    select ac."code" as account_code, z."key" as dim_key, r."mode" as mode,
+      y."dimensions" as dims, w."code" as same_code
+    from "better_supabase"."accounting_entry_lines" y
+    join "better_supabase"."accounting_accounts" ac on ac."id" = y."account_id"
+    join "better_supabase"."accounting_dimension_rules" r on r."tenant_id" = v_entry."tenant_id"
+      and ((r."scope_kind" = 'account' and r."scope_key" = ac."id"::text)
+        or (r."scope_kind" = 'account_type' and r."scope_key" = ac."type"
+          and not exists (
+            select 1 from "better_supabase"."accounting_dimension_rules" o
+            where o."tenant_id" = r."tenant_id" and o."dimension_id" = r."dimension_id"
+              and o."scope_kind" = 'account' and o."scope_key" = ac."id"::text
+          )))
+    join "better_supabase"."accounting_dimensions" z on z."id" = r."dimension_id"
+    left join "better_supabase"."accounting_dimension_values" w on w."id" = r."value_id"
+    where y."entry_id" = v_entry."id"
+  ) q
+  where (q.mode = 'code_mandatory' and not q.dims ? q.dim_key)
+    or (q.mode = 'no_code' and q.dims ? q.dim_key)
+    or (q.mode = 'same_code' and q.dims ->> q.dim_key is distinct from q.same_code)
+  order by q.account_code, q.dim_key
+  limit 1;
+  if found then
+    if v_bad.mode = 'no_code' then
+      raise exception 'account % takes no % dimension', v_bad.account_code, v_bad.dim_key using errcode = '22023', hint = 'ACCOUNTING_DIMENSION_NOT_ALLOWED';
+    end if;
+    raise exception 'account % needs the % dimension', v_bad.account_code, v_bad.dim_key using errcode = '22023', hint = 'ACCOUNTING_DIMENSION_REQUIRED';
+  end if;
+  if exists (
+    select 1 from "better_supabase"."accounting_entry_lines" y
+    join "better_supabase"."accounting_dimension_blocks" b on b."tenant_id" = v_entry."tenant_id"
+    join "better_supabase"."accounting_dimension_values" wa on wa."id" = b."value_a_id"
+    join "better_supabase"."accounting_dimensions" za on za."id" = wa."dimension_id"
+    join "better_supabase"."accounting_dimension_values" wb on wb."id" = b."value_b_id"
+    join "better_supabase"."accounting_dimensions" zb on zb."id" = wb."dimension_id"
+    where y."entry_id" = v_entry."id"
+      and y."dimensions" ->> za."key" = wa."code"
+      and y."dimensions" ->> zb."key" = wb."code"
+  ) then
+    raise exception 'a line carries dimension values that are blocked together' using errcode = '22023', hint = 'ACCOUNTING_DIMENSION_BLOCKED';
+  end if;
+end;
+$$;
+revoke execute on function "better_supabase"."accounting_apply_dimension_rules"(uuid, boolean) from public, anon, authenticated;
+
+-- Sets the dimension value a source defaults on a line that omits the dimension.
+-- sourceKind is account, party or dimension_value (a relationship default: a
+-- customer presets a location, a location presets a region); source_key is the
+-- account, party or value id. A lower priority wins. A null value_code removes
+-- the default. Needs accounting.manage.
+create or replace function "better_supabase"."upsert_accounting_dimension_default"(tenant uuid, source_kind text, source_key text, dimension_key text, value_code text, priority integer default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_dimension uuid;
+  v_value uuid;
+  v_row "better_supabase"."accounting_dimension_defaults"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', upsert_accounting_dimension_default.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage dimension defaults' using errcode = '42501', hint = 'ACCOUNTING_DIMENSION_FORBIDDEN';
+  end if;
+  if upsert_accounting_dimension_default.source_kind is null or upsert_accounting_dimension_default.source_kind not in ('account', 'party', 'dimension_value')
+    or length(coalesce(upsert_accounting_dimension_default.source_key, '')) not between 1 and 100
+    or coalesce(upsert_accounting_dimension_default.priority, 10) not between 1 and 100 then
+    raise exception 'a default needs a source kind of account, party or dimension_value, a source key and a priority from 1 to 100' using errcode = '22023', hint = 'ACCOUNTING_DIMENSION_INVALID';
+  end if;
+  select y."id" into v_dimension from "better_supabase"."accounting_dimensions" y where y."tenant_id" = upsert_accounting_dimension_default.tenant and y."key" = upsert_accounting_dimension_default.dimension_key;
+  if v_dimension is null then
+    raise exception 'dimension not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  if upsert_accounting_dimension_default.value_code is null then
+    delete from "better_supabase"."accounting_dimension_defaults" y
+    where y."tenant_id" = upsert_accounting_dimension_default.tenant and y."source_kind" = upsert_accounting_dimension_default.source_kind
+      and y."source_key" = upsert_accounting_dimension_default.source_key and y."dimension_id" = v_dimension
+    returning * into v_row;
+    return case when v_row."id" is null then null else jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'sourceKind', v_row."source_kind", 'sourceKey', v_row."source_key", 'dimensionId', v_row."dimension_id", 'valueId', v_row."value_id", 'priority', v_row."priority") end;
+  end if;
+  select y."id" into v_value from "better_supabase"."accounting_dimension_values" y where y."dimension_id" = v_dimension and y."code" = upsert_accounting_dimension_default.value_code;
+  if v_value is null then
+    raise exception 'dimension value not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  insert into "better_supabase"."accounting_dimension_defaults" ("tenant_id", "source_kind", "source_key", "dimension_id", "value_id", "priority")
+  values (upsert_accounting_dimension_default.tenant, upsert_accounting_dimension_default.source_kind, upsert_accounting_dimension_default.source_key,
+    v_dimension, v_value, coalesce(upsert_accounting_dimension_default.priority, 10))
+  on conflict ("tenant_id", "source_kind", "source_key", "dimension_id") do update
+    set "value_id" = excluded."value_id", "priority" = excluded."priority"
+  returning * into v_row;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'sourceKind', v_row."source_kind", 'sourceKey', v_row."source_key", 'dimensionId', v_row."dimension_id", 'valueId', v_row."value_id", 'priority', v_row."priority");
+end;
+$$;
+revoke execute on function "better_supabase"."upsert_accounting_dimension_default"(uuid, text, text, text, text, integer) from public, anon;
+grant execute on function "better_supabase"."upsert_accounting_dimension_default"(uuid, text, text, text, text, integer) to authenticated, service_role;
+
+create or replace function "better_supabase"."list_accounting_dimension_defaults"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'sourceKind', x."source_kind", 'sourceKey', x."source_key", 'dimensionId', x."dimension_id", 'valueId', x."value_id", 'priority', x."priority") order by x."source_kind", x."source_key", x."dimension_id"), '[]'::jsonb)
+  from "better_supabase"."accounting_dimension_defaults" x
+  where x."tenant_id" = list_accounting_dimension_defaults.tenant
+$$;
+revoke execute on function "better_supabase"."list_accounting_dimension_defaults"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_accounting_dimension_defaults"(uuid) to authenticated, service_role;
+
+-- Sets how a dimension is used on an account (scope_kind account, scope_key its
+-- id) or on every account of a type (scope_kind account_type, scope_key such as
+-- expense). mode is code_mandatory, same_code (value_code is the only value) or
+-- no_code; a null mode removes the rule. A rule on an account wins over one on
+-- its type. Posting checks it; system postings, year-end closes and ledger
+-- imports are exempt. Needs accounting.manage.
+create or replace function "better_supabase"."upsert_accounting_dimension_rule"(tenant uuid, scope_kind text, scope_key text, dimension_key text, mode text, value_code text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_dimension uuid;
+  v_value uuid;
+  v_row "better_supabase"."accounting_dimension_rules"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', upsert_accounting_dimension_rule.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage dimension rules' using errcode = '42501', hint = 'ACCOUNTING_DIMENSION_FORBIDDEN';
+  end if;
+  if upsert_accounting_dimension_rule.scope_kind is null or upsert_accounting_dimension_rule.scope_kind not in ('account', 'account_type')
+    or length(coalesce(upsert_accounting_dimension_rule.scope_key, '')) not between 1 and 100
+    or (upsert_accounting_dimension_rule.mode is not null and upsert_accounting_dimension_rule.mode not in ('code_mandatory', 'same_code', 'no_code'))
+    or coalesce(upsert_accounting_dimension_rule.mode = 'same_code', false) <> (upsert_accounting_dimension_rule.value_code is not null) then
+    raise exception 'a rule needs a scope of account or account_type, a scope key, a mode of code_mandatory, same_code or no_code, and a value code only for same_code' using errcode = '22023', hint = 'ACCOUNTING_DIMENSION_INVALID';
+  end if;
+  if upsert_accounting_dimension_rule.scope_kind = 'account_type' and upsert_accounting_dimension_rule.scope_key not in ('asset', 'liability', 'equity', 'income', 'expense') then
+    raise exception 'an account type is asset, liability, equity, income or expense' using errcode = '22023', hint = 'ACCOUNTING_DIMENSION_INVALID';
+  end if;
+  select y."id" into v_dimension from "better_supabase"."accounting_dimensions" y where y."tenant_id" = upsert_accounting_dimension_rule.tenant and y."key" = upsert_accounting_dimension_rule.dimension_key;
+  if v_dimension is null then
+    raise exception 'dimension not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  if upsert_accounting_dimension_rule.mode is null then
+    delete from "better_supabase"."accounting_dimension_rules" y
+    where y."tenant_id" = upsert_accounting_dimension_rule.tenant and y."scope_kind" = upsert_accounting_dimension_rule.scope_kind
+      and y."scope_key" = upsert_accounting_dimension_rule.scope_key and y."dimension_id" = v_dimension
+    returning * into v_row;
+    return case when v_row."id" is null then null else jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'scopeKind', v_row."scope_kind", 'scopeKey', v_row."scope_key", 'dimensionId', v_row."dimension_id", 'mode', v_row."mode", 'valueId', v_row."value_id") end;
+  end if;
+  if upsert_accounting_dimension_rule.value_code is not null then
+    select y."id" into v_value from "better_supabase"."accounting_dimension_values" y where y."dimension_id" = v_dimension and y."code" = upsert_accounting_dimension_rule.value_code;
+  if v_value is null then
+    raise exception 'dimension value not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  end if;
+  insert into "better_supabase"."accounting_dimension_rules" ("tenant_id", "scope_kind", "scope_key", "dimension_id", "mode", "value_id")
+  values (upsert_accounting_dimension_rule.tenant, upsert_accounting_dimension_rule.scope_kind, upsert_accounting_dimension_rule.scope_key,
+    v_dimension, upsert_accounting_dimension_rule.mode, v_value)
+  on conflict ("tenant_id", "scope_kind", "scope_key", "dimension_id") do update
+    set "mode" = excluded."mode", "value_id" = excluded."value_id"
+  returning * into v_row;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'scopeKind', v_row."scope_kind", 'scopeKey', v_row."scope_key", 'dimensionId', v_row."dimension_id", 'mode', v_row."mode", 'valueId', v_row."value_id");
+end;
+$$;
+revoke execute on function "better_supabase"."upsert_accounting_dimension_rule"(uuid, text, text, text, text, text) from public, anon;
+grant execute on function "better_supabase"."upsert_accounting_dimension_rule"(uuid, text, text, text, text, text) to authenticated, service_role;
+
+create or replace function "better_supabase"."list_accounting_dimension_rules"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'scopeKind', x."scope_kind", 'scopeKey', x."scope_key", 'dimensionId', x."dimension_id", 'mode', x."mode", 'valueId', x."value_id") order by x."scope_kind", x."scope_key", x."dimension_id"), '[]'::jsonb)
+  from "better_supabase"."accounting_dimension_rules" x
+  where x."tenant_id" = list_accounting_dimension_rules.tenant
+$$;
+revoke execute on function "better_supabase"."list_accounting_dimension_rules"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_accounting_dimension_rules"(uuid) to authenticated, service_role;
+
+-- Blocks (blocked true) or allows (false) a line carrying both values, which
+-- belong to two different dimensions. Needs accounting.manage.
+create or replace function "better_supabase"."upsert_accounting_dimension_block"(tenant uuid, dimension_a text, code_a text, dimension_b text, code_b text, blocked boolean default true)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_dimension_a uuid;
+  v_dimension_b uuid;
+  v_a uuid;
+  v_b uuid;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', upsert_accounting_dimension_block.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage dimension rules' using errcode = '42501', hint = 'ACCOUNTING_DIMENSION_FORBIDDEN';
+  end if;
+  select y."id" into v_dimension_a from "better_supabase"."accounting_dimensions" y where y."tenant_id" = upsert_accounting_dimension_block.tenant and y."key" = upsert_accounting_dimension_block.dimension_a;
+  if v_dimension_a is null then
+    raise exception 'dimension not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  select y."id" into v_dimension_b from "better_supabase"."accounting_dimensions" y where y."tenant_id" = upsert_accounting_dimension_block.tenant and y."key" = upsert_accounting_dimension_block.dimension_b;
+  if v_dimension_b is null then
+    raise exception 'dimension not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  if v_dimension_a = v_dimension_b then
+    raise exception 'a blocked pair is two values of different dimensions' using errcode = '22023', hint = 'ACCOUNTING_DIMENSION_INVALID';
+  end if;
+  select y."id" into v_a from "better_supabase"."accounting_dimension_values" y where y."dimension_id" = v_dimension_a and y."code" = upsert_accounting_dimension_block.code_a;
+  if v_a is null then
+    raise exception 'dimension value not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  select y."id" into v_b from "better_supabase"."accounting_dimension_values" y where y."dimension_id" = v_dimension_b and y."code" = upsert_accounting_dimension_block.code_b;
+  if v_b is null then
+    raise exception 'dimension value not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  if coalesce(upsert_accounting_dimension_block.blocked, true) then
+    insert into "better_supabase"."accounting_dimension_blocks" ("tenant_id", "value_a_id", "value_b_id")
+    values (upsert_accounting_dimension_block.tenant, least(v_a, v_b), greatest(v_a, v_b))
+    on conflict do nothing;
+  else
+    delete from "better_supabase"."accounting_dimension_blocks" y
+    where y."tenant_id" = upsert_accounting_dimension_block.tenant and y."value_a_id" = least(v_a, v_b) and y."value_b_id" = greatest(v_a, v_b);
+  end if;
+  return jsonb_build_object('dimensionA', upsert_accounting_dimension_block.dimension_a, 'codeA', upsert_accounting_dimension_block.code_a,
+    'dimensionB', upsert_accounting_dimension_block.dimension_b, 'codeB', upsert_accounting_dimension_block.code_b,
+    'blocked', coalesce(upsert_accounting_dimension_block.blocked, true));
+end;
+$$;
+revoke execute on function "better_supabase"."upsert_accounting_dimension_block"(uuid, text, text, text, text, boolean) from public, anon;
+grant execute on function "better_supabase"."upsert_accounting_dimension_block"(uuid, text, text, text, text, boolean) to authenticated, service_role;
+
+create or replace function "better_supabase"."list_accounting_dimension_blocks"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('dimensionA', za."key", 'codeA', wa."code", 'dimensionB', zb."key", 'codeB', wb."code")
+    order by za."key", wa."code", zb."key", wb."code"), '[]'::jsonb)
+  from "better_supabase"."accounting_dimension_blocks" x
+  join "better_supabase"."accounting_dimension_values" wa on wa."id" = x."value_a_id"
+  join "better_supabase"."accounting_dimensions" za on za."id" = wa."dimension_id"
+  join "better_supabase"."accounting_dimension_values" wb on wb."id" = x."value_b_id"
+  join "better_supabase"."accounting_dimensions" zb on zb."id" = wb."dimension_id"
+  where x."tenant_id" = list_accounting_dimension_blocks.tenant
+$$;
+revoke execute on function "better_supabase"."list_accounting_dimension_blocks"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_accounting_dimension_blocks"(uuid) to authenticated, service_role;
+
+-- Adds or changes an allocation rule that spreads the net debit on an account
+-- over the values of a dimension. targets is an array of { code, weight }; the
+-- weights of a percentage rule add up to 100. source_dimensions narrows the
+-- lines that count. Needs accounting.manage.
+create or replace function "better_supabase"."upsert_accounting_allocation_rule"(tenant uuid, name text, source_account_id uuid, dimension_key text, targets jsonb, source_dimensions jsonb default '{}'::jsonb, basis text default 'statistical', active boolean default true, rule_id uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_dimension uuid;
+  v_value uuid;
+  v_target record;
+  v_row "better_supabase"."accounting_allocation_rules"%rowtype;
+  v_total numeric := 0;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', upsert_accounting_allocation_rule.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage allocation rules' using errcode = '42501', hint = 'ACCOUNTING_DIMENSION_FORBIDDEN';
+  end if;
+  if length(trim(coalesce(upsert_accounting_allocation_rule.name, ''))) not between 1 and 200
+    or coalesce(upsert_accounting_allocation_rule.basis, 'statistical') not in ('percentage', 'statistical')
+    or jsonb_typeof(upsert_accounting_allocation_rule.targets) is distinct from 'array'
+    or jsonb_array_length(upsert_accounting_allocation_rule.targets) < 1
+    or jsonb_typeof(coalesce(upsert_accounting_allocation_rule.source_dimensions, '{}'::jsonb)) <> 'object' then
+    raise exception 'a rule needs a name, a basis of percentage or statistical, source dimensions as an object and at least one target' using errcode = '22023', hint = 'ACCOUNTING_ALLOCATION_INVALID';
+  end if;
+  if not exists (select 1 from "better_supabase"."accounting_accounts" y where y."id" = upsert_accounting_allocation_rule.source_account_id and y."tenant_id" = upsert_accounting_allocation_rule.tenant) then
+    raise exception 'the source account doesn''t exist here' using errcode = 'P0002', hint = 'ACCOUNTING_ACCOUNT_NOT_FOUND';
+  end if;
+  select y."id" into v_dimension from "better_supabase"."accounting_dimensions" y where y."tenant_id" = upsert_accounting_allocation_rule.tenant and y."key" = upsert_accounting_allocation_rule.dimension_key;
+  if v_dimension is null then
+    raise exception 'dimension not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  for v_target in select q.value from jsonb_array_elements(upsert_accounting_allocation_rule.targets) q loop
+    if jsonb_typeof(v_target.value) is distinct from 'object' or coalesce(v_target.value ->> 'code', '') = ''
+      or coalesce(v_target.value ->> 'weight', '') !~ '^[0-9]+(\.[0-9]+)?$' or (v_target.value ->> 'weight')::numeric <= 0 then
+      raise exception 'every target has a code and a weight above zero' using errcode = '22023', hint = 'ACCOUNTING_ALLOCATION_INVALID';
+    end if;
+    select y."id" into v_value from "better_supabase"."accounting_dimension_values" y where y."dimension_id" = v_dimension and y."code" = v_target.value ->> 'code';
+  if v_value is null then
+    raise exception 'dimension value not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+    v_total := v_total + (v_target.value ->> 'weight')::numeric;
+  end loop;
+  if coalesce(upsert_accounting_allocation_rule.basis, 'statistical') = 'percentage' and v_total <> 100 then
+    raise exception 'the weights of a percentage rule add up to 100' using errcode = '22023', hint = 'ACCOUNTING_ALLOCATION_INVALID';
+  end if;
+  if upsert_accounting_allocation_rule.rule_id is null then
+    insert into "better_supabase"."accounting_allocation_rules" ("tenant_id", "name", "source_account_id", "source_dimensions", "dimension_id", "basis", "active")
+    values (upsert_accounting_allocation_rule.tenant, trim(upsert_accounting_allocation_rule.name), upsert_accounting_allocation_rule.source_account_id,
+      coalesce(upsert_accounting_allocation_rule.source_dimensions, '{}'::jsonb), v_dimension, coalesce(upsert_accounting_allocation_rule.basis, 'statistical'),
+      coalesce(upsert_accounting_allocation_rule.active, true))
+    returning * into v_row;
+  else
+    update "better_supabase"."accounting_allocation_rules" y set "name" = trim(upsert_accounting_allocation_rule.name), "source_account_id" = upsert_accounting_allocation_rule.source_account_id,
+      "source_dimensions" = coalesce(upsert_accounting_allocation_rule.source_dimensions, '{}'::jsonb), "dimension_id" = v_dimension,
+      "basis" = coalesce(upsert_accounting_allocation_rule.basis, 'statistical'), "active" = coalesce(upsert_accounting_allocation_rule.active, true), "updated_at" = now()
+    where y."id" = upsert_accounting_allocation_rule.rule_id and y."tenant_id" = upsert_accounting_allocation_rule.tenant
+    returning * into v_row;
+    if not found then
+      raise exception 'allocation rule not found' using errcode = 'P0002', hint = 'ACCOUNTING_ALLOCATION_NOT_FOUND';
+    end if;
+    delete from "better_supabase"."accounting_allocation_targets" y where y."rule_id" = v_row."id";
+  end if;
+  insert into "better_supabase"."accounting_allocation_targets" ("tenant_id", "rule_id", "value_id", "weight")
+  select v_row."tenant_id", v_row."id", w."id", (q.value ->> 'weight')::numeric
+  from jsonb_array_elements(upsert_accounting_allocation_rule.targets) q
+  join "better_supabase"."accounting_dimension_values" w on w."dimension_id" = v_dimension and w."code" = q.value ->> 'code';
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'name', v_row."name", 'sourceAccountId', v_row."source_account_id", 'sourceDimensions', v_row."source_dimensions", 'dimensionId', v_row."dimension_id", 'basis', v_row."basis", 'active', v_row."active", 'targets', coalesce((select jsonb_agg(jsonb_build_object('valueId', tg."value_id", 'code', tv."code", 'weight', tg."weight"::text) order by tv."code") from "better_supabase"."accounting_allocation_targets" tg join "better_supabase"."accounting_dimension_values" tv on tv."id" = tg."value_id" where tg."rule_id" = v_row."id"), '[]'::jsonb), 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."upsert_accounting_allocation_rule"(uuid, text, uuid, text, jsonb, jsonb, text, boolean, uuid) from public, anon;
+grant execute on function "better_supabase"."upsert_accounting_allocation_rule"(uuid, text, uuid, text, jsonb, jsonb, text, boolean, uuid) to authenticated, service_role;
+
+create or replace function "better_supabase"."list_accounting_allocation_rules"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'name', x."name", 'sourceAccountId', x."source_account_id", 'sourceDimensions', x."source_dimensions", 'dimensionId', x."dimension_id", 'basis', x."basis", 'active', x."active", 'targets', coalesce((select jsonb_agg(jsonb_build_object('valueId', tg."value_id", 'code', tv."code", 'weight', tg."weight"::text) order by tv."code") from "better_supabase"."accounting_allocation_targets" tg join "better_supabase"."accounting_dimension_values" tv on tv."id" = tg."value_id" where tg."rule_id" = x."id"), '[]'::jsonb), 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."name"), '[]'::jsonb)
+  from "better_supabase"."accounting_allocation_rules" x
+  where x."tenant_id" = list_accounting_allocation_rules.tenant
+$$;
+revoke execute on function "better_supabase"."list_accounting_allocation_rules"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_accounting_allocation_rules"(uuid) to authenticated, service_role;
+
+create or replace function "better_supabase"."list_accounting_allocation_runs"(tenant uuid, rule_id uuid default null)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'ruleId', x."rule_id", 'periodId', x."period_id", 'entryId', x."entry_id", 'amount', x."amount"::text, 'createdAt', x."created_at") order by x."created_at" desc, x."id"), '[]'::jsonb)
+  from "better_supabase"."accounting_allocation_runs" x
+  where x."tenant_id" = list_accounting_allocation_runs.tenant
+    and (list_accounting_allocation_runs.rule_id is null or x."rule_id" = list_accounting_allocation_runs.rule_id)
+$$;
+revoke execute on function "better_supabase"."list_accounting_allocation_runs"(uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."list_accounting_allocation_runs"(uuid, uuid) to authenticated, service_role;
+
+-- Runs an allocation rule for one accounting period. It books one entry dated
+-- on the period's last day in the general journal (or journal_id): a credit on
+-- the source account for what was spread, and a debit on it per target
+-- tagged with the target value, split by weight with the remainder on the last
+-- target. The entry carries the source type allocation and the rule and period
+-- ids, so a rule runs once per period: a second call returns the first run
+-- with alreadyRun true and books nothing. A period with nothing to allocate
+-- records a run with no entry. Needs accounting.post.
+create or replace function "better_supabase"."run_accounting_allocation"(rule_id uuid, period_id uuid, journal_id uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_rule "better_supabase"."accounting_allocation_rules"%rowtype;
+  v_period "better_supabase"."accounting_periods"%rowtype;
+  v_run "better_supabase"."accounting_allocation_runs"%rowtype;
+  v_journal uuid := run_accounting_allocation.journal_id;
+  v_dimension "better_supabase"."accounting_dimensions"%rowtype;
+  v_net numeric;
+  v_amount bigint;
+  v_total_weight numeric;
+  v_lines jsonb := '[]'::jsonb;
+  v_left bigint;
+  v_part bigint;
+  v_target record;
+  v_count integer;
+  v_index integer := 0;
+  v_entry jsonb;
+  v_debit boolean;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_rule from "better_supabase"."accounting_allocation_rules" y where y."id" = run_accounting_allocation.rule_id for update;
+  if not found then
+    raise exception 'allocation rule not found' using errcode = 'P0002', hint = 'ACCOUNTING_ALLOCATION_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_rule."tenant_id", 'accounting.read'), false)) then
+    raise exception 'allocation rule not found' using errcode = 'P0002', hint = 'ACCOUNTING_ALLOCATION_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_rule."tenant_id", 'accounting.post'), false)) then
+    raise exception 'not allowed to run allocations' using errcode = '42501', hint = 'ACCOUNTING_ALLOCATION_FORBIDDEN';
+  end if;
+  select * into v_period from "better_supabase"."accounting_periods" y where y."id" = run_accounting_allocation.period_id and y."tenant_id" = v_rule."tenant_id";
+  if not found then
+    raise exception 'period not found' using errcode = 'P0002', hint = 'ACCOUNTING_PERIOD_NOT_FOUND';
+  end if;
+  select * into v_run from "better_supabase"."accounting_allocation_runs" y where y."rule_id" = v_rule."id" and y."period_id" = v_period."id";
+  if found then
+    return jsonb_build_object('id', v_run."id", 'organizationId', v_run."tenant_id", 'ruleId', v_run."rule_id", 'periodId', v_run."period_id", 'entryId', v_run."entry_id", 'amount', v_run."amount"::text, 'createdAt', v_run."created_at") || jsonb_build_object('alreadyRun', true);
+  end if;
+  if not v_rule."active" then
+    raise exception 'the allocation rule is not active' using errcode = '22023', hint = 'ACCOUNTING_ALLOCATION_INVALID';
+  end if;
+  select * into v_dimension from "better_supabase"."accounting_dimensions" y where y."id" = v_rule."dimension_id";
+  select coalesce(sum(y."debit" - y."credit"), 0) into v_net
+  from "better_supabase"."accounting_entry_lines" y join "better_supabase"."accounting_entries" z on z."id" = y."entry_id"
+  where y."account_id" = v_rule."source_account_id" and z."tenant_id" = v_rule."tenant_id"
+    and z."status" in ('posted', 'reversed') and z."source_type" is distinct from 'fiscal_year'
+    and z."entry_date" between v_period."starts_on" and v_period."ends_on"
+    and y."dimensions" @> v_rule."source_dimensions" and not y."dimensions" ? v_dimension."key";
+  v_amount := abs(v_net)::bigint;
+  if v_amount = 0 then
+    insert into "better_supabase"."accounting_allocation_runs" ("tenant_id", "rule_id", "period_id", "amount", "created_by")
+    values (v_rule."tenant_id", v_rule."id", v_period."id", 0, auth.uid())
+    returning * into v_run;
+    return jsonb_build_object('id', v_run."id", 'organizationId', v_run."tenant_id", 'ruleId', v_run."rule_id", 'periodId', v_run."period_id", 'entryId', v_run."entry_id", 'amount', v_run."amount"::text, 'createdAt', v_run."created_at") || jsonb_build_object('alreadyRun', false);
+  end if;
+  if v_journal is null then
+    select y."id" into v_journal from "better_supabase"."accounting_journals" y
+    where y."tenant_id" = v_rule."tenant_id" and y."type" = 'general'
+    order by y."code" limit 1;
+  end if;
+  if v_journal is null then
+    raise exception 'the books have no general journal to post the allocation in' using errcode = 'BSCFG', hint = 'ACCOUNTING_JOURNAL_NOT_FOUND';
+  end if;
+  select sum(t."weight"), count(*) into v_total_weight, v_count from "better_supabase"."accounting_allocation_targets" t where t."rule_id" = v_rule."id";
+  v_debit := v_net > 0;
+  -- The spread cost leaves the source lines as they were tagged...
+  v_lines := jsonb_build_array(jsonb_build_object('accountId', v_rule."source_account_id",
+    case when v_debit then 'credit' else 'debit' end, v_amount::text, 'dimensions', v_rule."source_dimensions"));
+  v_left := v_amount;
+  -- ...and lands on the targets by weight.
+  for v_target in
+    select t."weight" as weight, w."code" as code from "better_supabase"."accounting_allocation_targets" t join "better_supabase"."accounting_dimension_values" w on w."id" = t."value_id"
+    where t."rule_id" = v_rule."id" order by w."code"
+  loop
+    v_index := v_index + 1;
+    v_part := case when v_index = v_count then v_left else floor(v_amount * v_target.weight / v_total_weight)::bigint end;
+    v_left := v_left - v_part;
+    if v_part > 0 then
+      v_lines := v_lines || jsonb_build_array(jsonb_build_object('accountId', v_rule."source_account_id",
+        case when v_debit then 'debit' else 'credit' end, v_part::text,
+        'dimensions', v_rule."source_dimensions" || jsonb_build_object(v_dimension."key", v_target.code),
+        'description', 'allocation: ' || v_rule."name"));
+    end if;
+  end loop;
+  v_entry := "better_supabase"."upsert_accounting_entry"(v_journal, v_period."ends_on", v_lines, 'Allocation ' || v_rule."name", null,
+    'allocation', v_rule."id"::text || ':' || v_period."id"::text);
+  v_entry := "better_supabase"."post_accounting_entry"((v_entry ->> 'id')::uuid);
+  insert into "better_supabase"."accounting_allocation_runs" ("tenant_id", "rule_id", "period_id", "entry_id", "amount", "created_by")
+  values (v_rule."tenant_id", v_rule."id", v_period."id", (v_entry ->> 'id')::uuid, v_amount, auth.uid())
+  returning * into v_run;
+  return jsonb_build_object('id', v_run."id", 'organizationId', v_run."tenant_id", 'ruleId', v_run."rule_id", 'periodId', v_run."period_id", 'entryId', v_run."entry_id", 'amount', v_run."amount"::text, 'createdAt', v_run."created_at") || jsonb_build_object('alreadyRun', false);
+end;
+$$;
+revoke execute on function "better_supabase"."run_accounting_allocation"(uuid, uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."run_accounting_allocation"(uuid, uuid, uuid) to authenticated, service_role;
+
+-- The posting setup matrix: for a customer group and a product group, the
+-- accounts a document line posts to. An empty group is the default for every
+-- group, so a row with both groups empty is the default for the organization.
+create table "better_supabase"."accounting_posting_setup" (
+  "tenant_id" uuid not null,
+  "customer_group" text not null default '' constraint bsb_accounting_posting_setup_customer_group_check check (length("customer_group") <= 100 and "customer_group" = trim("customer_group")),
+  "product_group" text not null default '' constraint bsb_accounting_posting_setup_product_group_check check (length("product_group") <= 100 and "product_group" = trim("product_group")),
+  "sales_account_id" uuid references "better_supabase"."accounting_accounts" ("id") on delete restrict,
+  "sales_discount_account_id" uuid references "better_supabase"."accounting_accounts" ("id") on delete restrict,
+  "cogs_account_id" uuid references "better_supabase"."accounting_accounts" ("id") on delete restrict,
+  "purchase_account_id" uuid references "better_supabase"."accounting_accounts" ("id") on delete restrict,
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now(),
+  primary key ("tenant_id", "customer_group", "product_group")
+);
+create index "accounting_posting_setup_sales_account_idx" on "better_supabase"."accounting_posting_setup" ("sales_account_id") where "sales_account_id" is not null;
+create index "accounting_posting_setup_sales_discount_account_idx" on "better_supabase"."accounting_posting_setup" ("sales_discount_account_id") where "sales_discount_account_id" is not null;
+create index "accounting_posting_setup_cogs_account_idx" on "better_supabase"."accounting_posting_setup" ("cogs_account_id") where "cogs_account_id" is not null;
+create index "accounting_posting_setup_purchase_account_idx" on "better_supabase"."accounting_posting_setup" ("purchase_account_id") where "purchase_account_id" is not null;
+alter table "better_supabase"."accounting_posting_setup" enable row level security;
+revoke all on "better_supabase"."accounting_posting_setup" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_posting_setup" to authenticated;
+grant all on "better_supabase"."accounting_posting_setup" to service_role;
+create policy bsb_accounting_posting_setup_read on "better_supabase"."accounting_posting_setup"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+-- The combinations a line asked for that no setup row covered, so the setup
+-- page can list them. A row stays until a setup covers its kind.
+create table "better_supabase"."accounting_posting_gaps" (
+  "tenant_id" uuid not null,
+  "customer_group" text not null default '' constraint bsb_accounting_posting_gaps_customer_group_check check (length("customer_group") <= 100 and "customer_group" = trim("customer_group")),
+  "product_group" text not null default '' constraint bsb_accounting_posting_gaps_product_group_check check (length("product_group") <= 100 and "product_group" = trim("product_group")),
+  "kind" text not null constraint bsb_accounting_posting_gaps_kind_check check ("kind" in ('sales', 'sales_discount', 'cogs', 'purchase')),
+  "uses" bigint not null default 1,
+  "first_seen_at" timestamptz not null default now(),
+  "last_seen_at" timestamptz not null default now(),
+  primary key ("tenant_id", "customer_group", "product_group", "kind")
+);
+alter table "better_supabase"."accounting_posting_gaps" enable row level security;
+revoke all on "better_supabase"."accounting_posting_gaps" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_posting_gaps" to authenticated;
+grant all on "better_supabase"."accounting_posting_gaps" to service_role;
+create policy bsb_accounting_posting_gaps_read on "better_supabase"."accounting_posting_gaps"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
 create or replace function "better_supabase"."ensure_accounting_defaults"(tenant uuid, variant text default null)
 returns void
 language plpgsql
@@ -14226,6 +18612,7 @@ as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."accounting_accounts"%rowtype;
+  v_was timestamptz;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -14251,10 +18638,16 @@ begin
   ) then
     raise exception 'the account is mapped to a role, a journal or a tax code' using errcode = '55000', hint = 'ACCOUNTING_ACCOUNT_IN_USE';
   end if;
+  v_was := v_row."archived_at";
   update "better_supabase"."accounting_accounts" y set "archived_at" = case when coalesce(archive_accounting_account.archived, true) then coalesce(y."archived_at", now()) end,
     "updated_at" = now()
   where y."id" = v_row."id"
   returning * into v_row;
+  if coalesce(archive_accounting_account.archived, true) and v_was is null then
+    null;
+  elsif not coalesce(archive_accounting_account.archived, true) and v_was is not null then
+    null;
+  end if;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'code', v_row."code", 'name', v_row."name", 'type', v_row."type", 'subtype', v_row."subtype", 'parentId', v_row."parent_id", 'currency', v_row."currency", 'reconcilable', v_row."reconcilable", 'normalSide', v_row."normal_side", 'level', v_row."level", 'defaultTaxCodeId', v_row."default_tax_code_id", 'active', v_row."active", 'roles', coalesce((select jsonb_agg(ar."role" order by ar."role") from "better_supabase"."accounting_account_roles" ar where ar."account_id" = v_row."id"), '[]'::jsonb), 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
@@ -14707,7 +19100,7 @@ begin
   values (upsert_accounting_dimension.tenant, upsert_accounting_dimension.key, trim(upsert_accounting_dimension.name))
   on conflict ("tenant_id", "key") do update set "name" = excluded."name"
   returning * into v_row;
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'key', v_row."key", 'name', v_row."name", 'values', coalesce((select jsonb_agg(jsonb_build_object('id', dv."id", 'code', dv."code", 'name', dv."name", 'archivedAt', dv."archived_at") order by dv."code") from "better_supabase"."accounting_dimension_values" dv where dv."dimension_id" = v_row."id"), '[]'::jsonb), 'createdAt', v_row."created_at");
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'key', v_row."key", 'name', v_row."name", 'values', coalesce((select jsonb_agg(jsonb_build_object('id', dv."id", 'code', dv."code", 'name', dv."name", 'parentId', dv."parent_value_id", 'archivedAt', dv."archived_at") order by dv."code") from "better_supabase"."accounting_dimension_values" dv where dv."dimension_id" = v_row."id"), '[]'::jsonb), 'createdAt', v_row."created_at");
 end;
 $$;
 revoke execute on function "better_supabase"."upsert_accounting_dimension"(uuid, text, text) from public, anon;
@@ -14745,7 +19138,7 @@ begin
     case when coalesce(upsert_accounting_dimension_value.archived, false) then now() end)
   on conflict ("dimension_id", "code") do update
     set "name" = excluded."name", "archived_at" = case when excluded."archived_at" is null then null else coalesce(y."archived_at", excluded."archived_at") end;
-  return jsonb_build_object('id', v_dimension."id", 'organizationId', v_dimension."tenant_id", 'key', v_dimension."key", 'name', v_dimension."name", 'values', coalesce((select jsonb_agg(jsonb_build_object('id', dv."id", 'code', dv."code", 'name', dv."name", 'archivedAt', dv."archived_at") order by dv."code") from "better_supabase"."accounting_dimension_values" dv where dv."dimension_id" = v_dimension."id"), '[]'::jsonb), 'createdAt', v_dimension."created_at");
+  return jsonb_build_object('id', v_dimension."id", 'organizationId', v_dimension."tenant_id", 'key', v_dimension."key", 'name', v_dimension."name", 'values', coalesce((select jsonb_agg(jsonb_build_object('id', dv."id", 'code', dv."code", 'name', dv."name", 'parentId', dv."parent_value_id", 'archivedAt', dv."archived_at") order by dv."code") from "better_supabase"."accounting_dimension_values" dv where dv."dimension_id" = v_dimension."id"), '[]'::jsonb), 'createdAt', v_dimension."created_at");
 end;
 $$;
 revoke execute on function "better_supabase"."upsert_accounting_dimension_value"(uuid, text, text, boolean) from public, anon;
@@ -14758,7 +19151,7 @@ stable
 security invoker
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'key', x."key", 'name', x."name", 'values', coalesce((select jsonb_agg(jsonb_build_object('id', dv."id", 'code', dv."code", 'name', dv."name", 'archivedAt', dv."archived_at") order by dv."code") from "better_supabase"."accounting_dimension_values" dv where dv."dimension_id" = x."id"), '[]'::jsonb), 'createdAt', x."created_at") order by x."key"), '[]'::jsonb)
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'key', x."key", 'name', x."name", 'values', coalesce((select jsonb_agg(jsonb_build_object('id', dv."id", 'code', dv."code", 'name', dv."name", 'parentId', dv."parent_value_id", 'archivedAt', dv."archived_at") order by dv."code") from "better_supabase"."accounting_dimension_values" dv where dv."dimension_id" = x."id"), '[]'::jsonb), 'createdAt', x."created_at") order by x."key"), '[]'::jsonb)
   from "better_supabase"."accounting_dimensions" x
   where x."tenant_id" = list_accounting_dimensions.tenant
 $$;
@@ -14835,6 +19228,165 @@ $$;
 revoke execute on function "better_supabase"."accounting_fx_rate"(uuid, text, text, date) from public, anon;
 grant execute on function "better_supabase"."accounting_fx_rate"(uuid, text, text, date) to authenticated, service_role;
 
+-- The account a line of this kind posts to: the most specific setup row that
+-- names one. A row for the product group beats a row for the customer group
+-- only, and both beat the default row. Returns null when no row names an
+-- account of the kind, which makes posting fall back to the role's account.
+create or replace function "better_supabase"."accounting_posting_account"(tenant uuid, customer_group text, product_group text, kind text)
+returns uuid
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select case accounting_posting_account.kind when 'sales' then y."sales_account_id" when 'sales_discount' then y."sales_discount_account_id" when 'cogs' then y."cogs_account_id" when 'purchase' then y."purchase_account_id" end
+  from "better_supabase"."accounting_posting_setup" y
+  where y."tenant_id" = accounting_posting_account.tenant
+    and y."customer_group" in ('', coalesce(trim(accounting_posting_account.customer_group), ''))
+    and y."product_group" in ('', coalesce(trim(accounting_posting_account.product_group), ''))
+    and case accounting_posting_account.kind when 'sales' then y."sales_account_id" when 'sales_discount' then y."sales_discount_account_id" when 'cogs' then y."cogs_account_id" when 'purchase' then y."purchase_account_id" end is not null
+  order by (y."product_group" <> '') desc, (y."customer_group" <> '') desc
+  limit 1
+$$;
+revoke execute on function "better_supabase"."accounting_posting_account"(uuid, text, text, text) from public, anon;
+grant execute on function "better_supabase"."accounting_posting_account"(uuid, text, text, text) to authenticated, service_role;
+
+-- Saves the accounts for a customer group and a product group (null is the
+-- default for every group). Saving a pair again replaces its accounts, and a
+-- null account clears that kind. Posted entries keep the accounts they used.
+create or replace function "better_supabase"."upsert_accounting_posting_setup"(tenant uuid, customer_group text default null, product_group text default null, sales_account_id uuid default null, sales_discount_account_id uuid default null, cogs_account_id uuid default null, purchase_account_id uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_customer text := coalesce(trim(upsert_accounting_posting_setup.customer_group), '');
+  v_product text := coalesce(trim(upsert_accounting_posting_setup.product_group), '');
+  v_row "better_supabase"."accounting_posting_setup"%rowtype;
+  v_id uuid;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', upsert_accounting_posting_setup.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage the posting setup' using errcode = '42501', hint = 'ACCOUNTING_POSTING_SETUP_FORBIDDEN';
+  end if;
+  if length(v_customer) > 100 or length(v_product) > 100 then
+    raise exception 'a group is at most 100 characters' using errcode = '22023', hint = 'ACCOUNTING_POSTING_SETUP_INVALID';
+  end if;
+  if upsert_accounting_posting_setup.sales_account_id is null and upsert_accounting_posting_setup.sales_discount_account_id is null
+    and upsert_accounting_posting_setup.cogs_account_id is null and upsert_accounting_posting_setup.purchase_account_id is null then
+    raise exception 'a setup names at least one account; delete the setup to clear it' using errcode = '22023', hint = 'ACCOUNTING_POSTING_SETUP_INVALID';
+  end if;
+  for v_id in select q.id from unnest(array[upsert_accounting_posting_setup.sales_account_id, upsert_accounting_posting_setup.sales_discount_account_id,
+    upsert_accounting_posting_setup.cogs_account_id, upsert_accounting_posting_setup.purchase_account_id]) q(id) where q.id is not null loop
+    if not exists (
+      select 1 from "better_supabase"."accounting_accounts" y where y."id" = v_id
+        and y."tenant_id" = upsert_accounting_posting_setup.tenant and y."archived_at" is null
+    ) then
+      raise exception 'account not found' using errcode = 'P0002', hint = 'ACCOUNTING_ACCOUNT_NOT_FOUND';
+    end if;
+  end loop;
+  insert into "better_supabase"."accounting_posting_setup" ("tenant_id", "customer_group", "product_group", "sales_account_id", "sales_discount_account_id", "cogs_account_id", "purchase_account_id")
+  values (upsert_accounting_posting_setup.tenant, v_customer, v_product, upsert_accounting_posting_setup.sales_account_id,
+    upsert_accounting_posting_setup.sales_discount_account_id, upsert_accounting_posting_setup.cogs_account_id, upsert_accounting_posting_setup.purchase_account_id)
+  on conflict ("tenant_id", "customer_group", "product_group") do update set
+    "sales_account_id" = excluded."sales_account_id", "sales_discount_account_id" = excluded."sales_discount_account_id",
+    "cogs_account_id" = excluded."cogs_account_id", "purchase_account_id" = excluded."purchase_account_id", "updated_at" = now()
+  returning * into v_row;
+  return jsonb_build_object('organizationId', v_row."tenant_id", 'customerGroup', nullif(v_row."customer_group", ''), 'productGroup', nullif(v_row."product_group", ''), 'salesAccountId', v_row."sales_account_id", 'salesDiscountAccountId', v_row."sales_discount_account_id", 'cogsAccountId', v_row."cogs_account_id", 'purchaseAccountId', v_row."purchase_account_id", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."upsert_accounting_posting_setup"(uuid, text, text, uuid, uuid, uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."upsert_accounting_posting_setup"(uuid, text, text, uuid, uuid, uuid, uuid) to authenticated, service_role;
+
+-- Deletes the setup of a customer group and a product group (null is the
+-- default). Posted entries are not touched.
+create or replace function "better_supabase"."delete_accounting_posting_setup"(tenant uuid, customer_group text default null, product_group text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."accounting_posting_setup"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', delete_accounting_posting_setup.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage the posting setup' using errcode = '42501', hint = 'ACCOUNTING_POSTING_SETUP_FORBIDDEN';
+  end if;
+  delete from "better_supabase"."accounting_posting_setup" y
+  where y."tenant_id" = delete_accounting_posting_setup.tenant
+    and y."customer_group" = coalesce(trim(delete_accounting_posting_setup.customer_group), '')
+    and y."product_group" = coalesce(trim(delete_accounting_posting_setup.product_group), '')
+  returning * into v_row;
+  if not found then
+    raise exception 'posting setup not found' using errcode = 'P0002', hint = 'ACCOUNTING_POSTING_SETUP_NOT_FOUND';
+  end if;
+  return jsonb_build_object('organizationId', v_row."tenant_id", 'customerGroup', nullif(v_row."customer_group", ''), 'productGroup', nullif(v_row."product_group", ''), 'salesAccountId', v_row."sales_account_id", 'salesDiscountAccountId', v_row."sales_discount_account_id", 'cogsAccountId', v_row."cogs_account_id", 'purchaseAccountId', v_row."purchase_account_id", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."delete_accounting_posting_setup"(uuid, text, text) from public, anon;
+grant execute on function "better_supabase"."delete_accounting_posting_setup"(uuid, text, text) to authenticated, service_role;
+
+-- Every setup row of the organization: the default first, then by group.
+create or replace function "better_supabase"."list_accounting_posting_setup"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('organizationId', x."tenant_id", 'customerGroup', nullif(x."customer_group", ''), 'productGroup', nullif(x."product_group", ''), 'salesAccountId', x."sales_account_id", 'salesDiscountAccountId', x."sales_discount_account_id", 'cogsAccountId', x."cogs_account_id", 'purchaseAccountId', x."purchase_account_id", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."customer_group", x."product_group"), '[]'::jsonb)
+  from "better_supabase"."accounting_posting_setup" x
+  where x."tenant_id" = list_accounting_posting_setup.tenant
+$$;
+revoke execute on function "better_supabase"."list_accounting_posting_setup"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_accounting_posting_setup"(uuid) to authenticated, service_role;
+
+-- The combinations in use that no setup row covers yet, most used first.
+create or replace function "better_supabase"."list_accounting_posting_gaps"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('customerGroup', nullif(x."customer_group", ''), 'productGroup', nullif(x."product_group", ''), 'kind', x."kind", 'uses', x."uses"::text, 'firstSeenAt', x."first_seen_at", 'lastSeenAt', x."last_seen_at")
+    order by x."uses" desc, x."customer_group", x."product_group", x."kind"), '[]'::jsonb)
+  from "better_supabase"."accounting_posting_gaps" x
+  where x."tenant_id" = list_accounting_posting_gaps.tenant
+    and "better_supabase"."accounting_posting_account"(x."tenant_id", x."customer_group", x."product_group", x."kind") is null
+$$;
+revoke execute on function "better_supabase"."list_accounting_posting_gaps"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_accounting_posting_gaps"(uuid) to authenticated, service_role;
+
+-- Records that a line asked for a combination no setup row covered. Called by
+-- accounting_post_source; the setup page reads what it collects.
+create or replace function "better_supabase"."accounting_posting_gap"(tenant uuid, customer_group text, product_group text, kind text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+begin
+  if accounting_posting_gap.kind is null or accounting_posting_gap.kind not in ('sales', 'sales_discount', 'cogs', 'purchase') then
+    raise exception 'unknown posting account kind' using errcode = '22023', hint = 'ACCOUNTING_POSTING_SETUP_INVALID';
+  end if;
+  insert into "better_supabase"."accounting_posting_gaps" ("tenant_id", "customer_group", "product_group", "kind")
+  values (accounting_posting_gap.tenant, coalesce(trim(accounting_posting_gap.customer_group), ''), coalesce(trim(accounting_posting_gap.product_group), ''), accounting_posting_gap.kind)
+  on conflict ("tenant_id", "customer_group", "product_group", "kind") do update set
+    "uses" = "better_supabase"."accounting_posting_gaps"."uses" + 1, "last_seen_at" = now();
+end;
+$$;
+revoke execute on function "better_supabase"."accounting_posting_gap"(uuid, text, text, text) from public, anon, authenticated;
+
 -- Posts a draft entry: balanced in the functional currency, dated in an open
 -- period after the lock date, with known dimension values; then numbers it per
 -- journal and fiscal year. Called by the posting, reversal and year close
@@ -14883,6 +19435,10 @@ begin
   ) then
     raise exception 'an account of the entry is archived or inactive' using errcode = '22023', hint = 'ACCOUNTING_ACCOUNT_INVALID';
   end if;
+  perform "better_supabase"."accounting_apply_dimension_rules"(v_row."id",
+    coalesce(accounting_post.closing, false) or better_supabase.import_run() is not null
+    or v_row."reverses_id" is not null
+    or v_row."source_type" in ('fx_revaluation', 'fiscal_year', 'opening_balance', 'allocation'));
   if exists (
     select 1 from "better_supabase"."accounting_entry_lines" y, jsonb_each(y."dimensions") dim
     where y."entry_id" = v_row."id"
@@ -15573,6 +20129,9 @@ declare
   v_fx uuid;
   v_currency text;
   v_account uuid;
+  v_posting text;
+  v_customer_group text;
+  v_product_group text;
   v_tax "better_supabase"."tax_codes"%rowtype;
   v_diff bigint;
   v_largest integer;
@@ -15658,8 +20217,25 @@ begin
     elsif v_line.value ->> 'accountCode' is not null then
       select y."id" into v_account from "better_supabase"."accounting_accounts" y where y."code" = v_line.value ->> 'accountCode' and y."tenant_id" = v_tenant and y."archived_at" is null;
     elsif v_line.value ->> 'role' is not null then
-      select y."id" into v_account from "better_supabase"."accounting_account_roles" z join "better_supabase"."accounting_accounts" y on y."id" = z."account_id"
+      -- The posting setup matrix decides the account of a sales, discount, cost
+      -- of goods or purchase line; the role's account is the fallback.
+      v_posting := coalesce(nullif(v_line.value ->> 'postingAccount', ''),
+        case when v_line.value ->> 'role' = 'revenue' then 'sales'
+          when v_line.value ->> 'role' = 'cogs' then 'cogs'
+          when v_line.value ->> 'role' = 'expense' and v_journal."type" = 'purchase' then 'purchase' end);
+      if v_posting in ('sales', 'sales_discount', 'cogs', 'purchase') then
+        v_customer_group := coalesce(nullif(trim(v_line.value ->> 'customerGroup'), ''), nullif(trim(v_doc ->> 'customerGroup'), ''), '');
+        v_product_group := coalesce(nullif(trim(v_line.value ->> 'productGroup'), ''), '');
+        v_account := "better_supabase"."accounting_posting_account"(v_tenant, v_customer_group, v_product_group, v_posting);
+        if v_account is null and (v_customer_group <> '' or v_product_group <> '') then
+          perform "better_supabase"."accounting_posting_gap"(v_tenant, v_customer_group, v_product_group, v_posting);
+          raise warning 'ACCOUNTING_POSTING_SETUP_MISSING: no posting setup names a % account for customer group "%" and product group "%"; the role account is used', v_posting, v_customer_group, v_product_group;
+        end if;
+      end if;
+      if v_account is null then
+        select y."id" into v_account from "better_supabase"."accounting_account_roles" z join "better_supabase"."accounting_accounts" y on y."id" = z."account_id"
       where z."tenant_id" = v_tenant and z."role" = v_line.value ->> 'role' and y."archived_at" is null;
+      end if;
     end if;
     if v_account is null then
       select y."id" into v_account from "better_supabase"."accounting_account_roles" z join "better_supabase"."accounting_accounts" y on y."id" = z."account_id"
@@ -16281,7 +20857,7 @@ as $$
       sum(case when accounting_trial_balance.since is null or z."entry_date" >= accounting_trial_balance.since then y."credit" else 0 end) as credit
     from "better_supabase"."accounting_entry_lines" y join "better_supabase"."accounting_entries" z on z."id" = y."entry_id"
     where z."tenant_id" = accounting_trial_balance.tenant and z."status" in ('posted', 'reversed')
-      and y."dimensions" @> coalesce(accounting_trial_balance.dimensions, '{}'::jsonb)
+      and y."dimensions" @> any((select "better_supabase"."accounting_expand_dimension_filter"(accounting_trial_balance.tenant, coalesce(accounting_trial_balance.dimensions, '{}'::jsonb)))::jsonb[])
       and (accounting_trial_balance.until is null or z."entry_date" <= accounting_trial_balance.until)
     group by y."account_id"
   )
@@ -16309,7 +20885,7 @@ as $$
     select y."account_id" as account, sum(y."credit") - sum(y."debit") as credit_balance
     from "better_supabase"."accounting_entry_lines" y join "better_supabase"."accounting_entries" z on z."id" = y."entry_id"
     where z."tenant_id" = accounting_profit_and_loss.tenant and z."status" in ('posted', 'reversed')
-      and y."dimensions" @> coalesce(accounting_profit_and_loss.dimensions, '{}'::jsonb)
+      and y."dimensions" @> any((select "better_supabase"."accounting_expand_dimension_filter"(accounting_profit_and_loss.tenant, coalesce(accounting_profit_and_loss.dimensions, '{}'::jsonb)))::jsonb[])
       and z."source_type" is distinct from 'fiscal_year'
       and (accounting_profit_and_loss.since is null or z."entry_date" >= accounting_profit_and_loss.since)
       and (accounting_profit_and_loss.until is null or z."entry_date" <= accounting_profit_and_loss.until)
@@ -16343,7 +20919,7 @@ as $$
     select y."account_id" as account, sum(y."debit") - sum(y."credit") as debit_balance
     from "better_supabase"."accounting_entry_lines" y join "better_supabase"."accounting_entries" z on z."id" = y."entry_id"
     where z."tenant_id" = accounting_balance_sheet.tenant and z."status" in ('posted', 'reversed')
-      and y."dimensions" @> coalesce(accounting_balance_sheet.dimensions, '{}'::jsonb)
+      and y."dimensions" @> any((select "better_supabase"."accounting_expand_dimension_filter"(accounting_balance_sheet.tenant, coalesce(accounting_balance_sheet.dimensions, '{}'::jsonb)))::jsonb[])
       and z."entry_date" <= coalesce(accounting_balance_sheet.as_of, current_date)
     group by y."account_id"
   ),
@@ -16447,7 +21023,7 @@ as $$
       sum(case when accounting_column_balance.since is null or z."entry_date" >= accounting_column_balance.since then y."credit" else 0 end) as credit
     from "better_supabase"."accounting_entry_lines" y join "better_supabase"."accounting_entries" z on z."id" = y."entry_id"
     where z."tenant_id" = accounting_column_balance.tenant and z."status" in ('posted', 'reversed')
-      and y."dimensions" @> coalesce(accounting_column_balance.dimensions, '{}'::jsonb)
+      and y."dimensions" @> any((select "better_supabase"."accounting_expand_dimension_filter"(accounting_column_balance.tenant, coalesce(accounting_column_balance.dimensions, '{}'::jsonb)))::jsonb[])
       and (accounting_column_balance.until is null or z."entry_date" <= accounting_column_balance.until)
     group by y."account_id"
   ),
@@ -17154,7 +21730,7 @@ as $$
         join "better_supabase"."accounting_entries" w on w."id" = z."entry_id"
         join "better_supabase"."accounting_periods" v on v."id" = w."period_id"
         cross join budget g
-        where z."account_id" = q.account and z."dimensions" @> q.dimensions
+        where z."account_id" = q.account and z."dimensions" @> any((select "better_supabase"."accounting_expand_dimension_filter"(g."tenant_id", q.dimensions))::jsonb[])
           and w."status" in ('posted', 'reversed') and w."source_type" is distinct from 'fiscal_year'
           and v."tenant_id" = g."tenant_id" and v."fiscal_year" = g."fiscal_year"
           and (accounting_budget_vs_actual.period_number is null or v."number" = accounting_budget_vs_actual.period_number)
@@ -17797,6 +22373,38 @@ create policy bsb_tenant_scope_update on "better_supabase"."accounting_account_r
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_account_roles" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_posting_setup" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_posting_setup" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_posting_setup" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_posting_setup" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_posting_gaps" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_posting_gaps" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_posting_gaps" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_posting_gaps" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_journals" as restrictive
   for select to public
   using (
@@ -17893,6 +22501,102 @@ create policy bsb_tenant_scope_update on "better_supabase"."accounting_dimension
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_dimension_values" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_dimension_defaults" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_dimension_defaults" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_dimension_defaults" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_dimension_defaults" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_dimension_rules" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_dimension_rules" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_dimension_rules" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_dimension_rules" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_dimension_blocks" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_dimension_blocks" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_dimension_blocks" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_dimension_blocks" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_allocation_rules" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_allocation_rules" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_allocation_rules" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_allocation_rules" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_allocation_targets" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_allocation_targets" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_allocation_targets" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_allocation_targets" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_allocation_runs" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_allocation_runs" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_allocation_runs" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_allocation_runs" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_fx_rates" as restrictive
   for select to public
   using (
@@ -17961,6 +22665,8 @@ create policy bsb_tenant_scope_delete on "better_supabase"."accounting_budget_li
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "accounting_dimension_values_tenant_idx" on "better_supabase"."accounting_dimension_values" ("tenant_id");
+create index "accounting_allocation_targets_tenant_idx" on "better_supabase"."accounting_allocation_targets" ("tenant_id");
+create index "accounting_allocation_runs_tenant_idx" on "better_supabase"."accounting_allocation_runs" ("tenant_id");
 create index "accounting_budget_lines_tenant_idx" on "better_supabase"."accounting_budget_lines" ("tenant_id");
 
 create trigger bsb_updated_at before update on "better_supabase"."accounting_settings"
@@ -17972,10 +22678,16 @@ create trigger bsb_updated_at before update on "better_supabase"."accounting_acc
 create trigger bsb_updated_at before update on "better_supabase"."accounting_account_roles"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."accounting_posting_setup"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 create trigger bsb_updated_at before update on "better_supabase"."accounting_journals"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 create trigger bsb_updated_at before update on "better_supabase"."accounting_entries"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."accounting_allocation_rules"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 create trigger bsb_updated_at before update on "better_supabase"."accounting_opening_balances"
@@ -17991,6 +22703,130 @@ grant usage on schema "api" to anon, authenticated, service_role;
 
 -- Helpers for the module's policies and triggers have no entry point.
 
+
+create or replace function "api"."set_accounting_dimension_value_parent"(value_id uuid, parent_value_id uuid default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."set_accounting_dimension_value_parent"($1, $2) $$;
+revoke execute on function "api"."set_accounting_dimension_value_parent"(uuid, uuid) from public, anon;
+grant execute on function "api"."set_accounting_dimension_value_parent"(uuid, uuid) to authenticated, service_role;
+
+create or replace function "api"."accounting_dimension_value_family"(tenant uuid, dimension_key text, code text)
+returns text[]
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."accounting_dimension_value_family"($1, $2, $3) $$;
+revoke execute on function "api"."accounting_dimension_value_family"(uuid, text, text) from public, anon;
+grant execute on function "api"."accounting_dimension_value_family"(uuid, text, text) to authenticated, service_role;
+
+create or replace function "api"."accounting_expand_dimension_filter"(tenant uuid, filter jsonb)
+returns jsonb[]
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."accounting_expand_dimension_filter"($1, $2) $$;
+revoke execute on function "api"."accounting_expand_dimension_filter"(uuid, jsonb) from public, anon;
+grant execute on function "api"."accounting_expand_dimension_filter"(uuid, jsonb) to authenticated, service_role;
+
+create or replace function "api"."upsert_accounting_dimension_default"(tenant uuid, source_kind text, source_key text, dimension_key text, value_code text, priority integer default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."upsert_accounting_dimension_default"($1, $2, $3, $4, $5, $6) $$;
+revoke execute on function "api"."upsert_accounting_dimension_default"(uuid, text, text, text, text, integer) from public, anon;
+grant execute on function "api"."upsert_accounting_dimension_default"(uuid, text, text, text, text, integer) to authenticated, service_role;
+
+create or replace function "api"."list_accounting_dimension_defaults"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."list_accounting_dimension_defaults"($1) $$;
+revoke execute on function "api"."list_accounting_dimension_defaults"(uuid) from public, anon;
+grant execute on function "api"."list_accounting_dimension_defaults"(uuid) to authenticated, service_role;
+
+create or replace function "api"."upsert_accounting_dimension_rule"(tenant uuid, scope_kind text, scope_key text, dimension_key text, mode text, value_code text default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."upsert_accounting_dimension_rule"($1, $2, $3, $4, $5, $6) $$;
+revoke execute on function "api"."upsert_accounting_dimension_rule"(uuid, text, text, text, text, text) from public, anon;
+grant execute on function "api"."upsert_accounting_dimension_rule"(uuid, text, text, text, text, text) to authenticated, service_role;
+
+create or replace function "api"."list_accounting_dimension_rules"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."list_accounting_dimension_rules"($1) $$;
+revoke execute on function "api"."list_accounting_dimension_rules"(uuid) from public, anon;
+grant execute on function "api"."list_accounting_dimension_rules"(uuid) to authenticated, service_role;
+
+create or replace function "api"."upsert_accounting_dimension_block"(tenant uuid, dimension_a text, code_a text, dimension_b text, code_b text, blocked boolean default true)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."upsert_accounting_dimension_block"($1, $2, $3, $4, $5, $6) $$;
+revoke execute on function "api"."upsert_accounting_dimension_block"(uuid, text, text, text, text, boolean) from public, anon;
+grant execute on function "api"."upsert_accounting_dimension_block"(uuid, text, text, text, text, boolean) to authenticated, service_role;
+
+create or replace function "api"."list_accounting_dimension_blocks"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."list_accounting_dimension_blocks"($1) $$;
+revoke execute on function "api"."list_accounting_dimension_blocks"(uuid) from public, anon;
+grant execute on function "api"."list_accounting_dimension_blocks"(uuid) to authenticated, service_role;
+
+create or replace function "api"."upsert_accounting_allocation_rule"(tenant uuid, name text, source_account_id uuid, dimension_key text, targets jsonb, source_dimensions jsonb default '{}'::jsonb, basis text default 'statistical', active boolean default true, rule_id uuid default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."upsert_accounting_allocation_rule"($1, $2, $3, $4, $5, $6, $7, $8, $9) $$;
+revoke execute on function "api"."upsert_accounting_allocation_rule"(uuid, text, uuid, text, jsonb, jsonb, text, boolean, uuid) from public, anon;
+grant execute on function "api"."upsert_accounting_allocation_rule"(uuid, text, uuid, text, jsonb, jsonb, text, boolean, uuid) to authenticated, service_role;
+
+create or replace function "api"."list_accounting_allocation_rules"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."list_accounting_allocation_rules"($1) $$;
+revoke execute on function "api"."list_accounting_allocation_rules"(uuid) from public, anon;
+grant execute on function "api"."list_accounting_allocation_rules"(uuid) to authenticated, service_role;
+
+create or replace function "api"."list_accounting_allocation_runs"(tenant uuid, rule_id uuid default null)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."list_accounting_allocation_runs"($1, $2) $$;
+revoke execute on function "api"."list_accounting_allocation_runs"(uuid, uuid) from public, anon;
+grant execute on function "api"."list_accounting_allocation_runs"(uuid, uuid) to authenticated, service_role;
+
+create or replace function "api"."run_accounting_allocation"(rule_id uuid, period_id uuid, journal_id uuid default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."run_accounting_allocation"($1, $2, $3) $$;
+revoke execute on function "api"."run_accounting_allocation"(uuid, uuid, uuid) from public, anon;
+grant execute on function "api"."run_accounting_allocation"(uuid, uuid, uuid) to authenticated, service_role;
 
 create or replace function "api"."setup_accounting"(tenant uuid, functional_currency text, fiscal_year_start_month integer, chart text)
 returns jsonb
@@ -18160,6 +22996,54 @@ set search_path = ''
 as $$ select "better_supabase"."accounting_fx_rate"($1, $2, $3, $4) $$;
 revoke execute on function "api"."accounting_fx_rate"(uuid, text, text, date) from public, anon;
 grant execute on function "api"."accounting_fx_rate"(uuid, text, text, date) to authenticated, service_role;
+
+create or replace function "api"."accounting_posting_account"(tenant uuid, customer_group text, product_group text, kind text)
+returns uuid
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."accounting_posting_account"($1, $2, $3, $4) $$;
+revoke execute on function "api"."accounting_posting_account"(uuid, text, text, text) from public, anon;
+grant execute on function "api"."accounting_posting_account"(uuid, text, text, text) to authenticated, service_role;
+
+create or replace function "api"."upsert_accounting_posting_setup"(tenant uuid, customer_group text default null, product_group text default null, sales_account_id uuid default null, sales_discount_account_id uuid default null, cogs_account_id uuid default null, purchase_account_id uuid default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."upsert_accounting_posting_setup"($1, $2, $3, $4, $5, $6, $7) $$;
+revoke execute on function "api"."upsert_accounting_posting_setup"(uuid, text, text, uuid, uuid, uuid, uuid) from public, anon;
+grant execute on function "api"."upsert_accounting_posting_setup"(uuid, text, text, uuid, uuid, uuid, uuid) to authenticated, service_role;
+
+create or replace function "api"."delete_accounting_posting_setup"(tenant uuid, customer_group text default null, product_group text default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."delete_accounting_posting_setup"($1, $2, $3) $$;
+revoke execute on function "api"."delete_accounting_posting_setup"(uuid, text, text) from public, anon;
+grant execute on function "api"."delete_accounting_posting_setup"(uuid, text, text) to authenticated, service_role;
+
+create or replace function "api"."list_accounting_posting_setup"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."list_accounting_posting_setup"($1) $$;
+revoke execute on function "api"."list_accounting_posting_setup"(uuid) from public, anon;
+grant execute on function "api"."list_accounting_posting_setup"(uuid) to authenticated, service_role;
+
+create or replace function "api"."list_accounting_posting_gaps"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."list_accounting_posting_gaps"($1) $$;
+revoke execute on function "api"."list_accounting_posting_gaps"(uuid) from public, anon;
+grant execute on function "api"."list_accounting_posting_gaps"(uuid) to authenticated, service_role;
 
 create or replace function "api"."upsert_accounting_entry"(journal_id uuid, entry_date date, lines jsonb, memo text default null, reference text default null, source_type text default null, source_id text default null, entry_id uuid default null)
 returns jsonb
@@ -18563,7 +23447,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:1e393cc6d2b4ad8237e5a4600aab343d00b07e87b95e96edc12588b6ab7b3061
+-- @bsb-hash sha256:2a771e8b117b87dd3d9834ce4fc3fc881044055dac8658f26eafd232c71b7fff
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -18881,6 +23765,822 @@ revoke execute on function "better_supabase"."accounting_entry_line_guard"() fro
 create trigger "bsb_accounting_entry_lines_guard" before insert or update or delete on "better_supabase"."accounting_entry_lines"
   for each row execute function "better_supabase"."accounting_entry_line_guard"('tenant_id');
 
+-- Dimension hierarchies, defaults, rules, blocked pairs and allocations.
+alter table "better_supabase"."accounting_dimension_values" add column if not exists "parent_value_id" uuid references "better_supabase"."accounting_dimension_values" ("id") on delete set null;
+create index if not exists "accounting_dimension_values_parent_idx" on "better_supabase"."accounting_dimension_values" ("parent_value_id") where "parent_value_id" is not null;
+
+-- better_supabase.accounting_dimension_defaults is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."accounting_dimension_defaults" add column if not exists "id" uuid default gen_random_uuid();
+alter table "better_supabase"."accounting_dimension_defaults" add column if not exists "tenant_id" uuid;
+alter table "better_supabase"."accounting_dimension_defaults" add column if not exists "source_kind" text constraint bsb_accounting_dimension_defaults_source_kind_check check ("source_kind" in ('account', 'party', 'dimension_value'));
+alter table "better_supabase"."accounting_dimension_defaults" add column if not exists "source_key" text constraint bsb_accounting_dimension_defaults_source_key_check check (length("source_key") >= 1 and length("source_key") <= 100);
+alter table "better_supabase"."accounting_dimension_defaults" add column if not exists "dimension_id" uuid references "better_supabase"."accounting_dimensions" ("id") on delete cascade;
+alter table "better_supabase"."accounting_dimension_defaults" add column if not exists "value_id" uuid references "better_supabase"."accounting_dimension_values" ("id") on delete cascade;
+alter table "better_supabase"."accounting_dimension_defaults" add column if not exists "priority" smallint not null default 10 constraint bsb_accounting_dimension_defaults_priority_check check ("priority" >= 1 and "priority" <= 100);
+alter table "better_supabase"."accounting_dimension_defaults" add column if not exists "created_at" timestamptz not null default now();
+create unique index if not exists "accounting_dimension_defaults_tenant_id_source_kind_source_key_" on "better_supabase"."accounting_dimension_defaults" ("tenant_id", "source_kind", "source_key", "dimension_id");
+create index if not exists "accounting_dimension_defaults_value_idx" on "better_supabase"."accounting_dimension_defaults" ("value_id");
+create index if not exists "accounting_dimension_defaults_dimension_idx" on "better_supabase"."accounting_dimension_defaults" ("dimension_id");
+alter table "better_supabase"."accounting_dimension_defaults" enable row level security;
+grant select on "better_supabase"."accounting_dimension_defaults" to authenticated;
+grant all on "better_supabase"."accounting_dimension_defaults" to service_role;
+create policy bsb_accounting_dimension_defaults_select on "better_supabase"."accounting_dimension_defaults"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+-- better_supabase.accounting_dimension_rules is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."accounting_dimension_rules" add column if not exists "id" uuid default gen_random_uuid();
+alter table "better_supabase"."accounting_dimension_rules" add column if not exists "tenant_id" uuid;
+alter table "better_supabase"."accounting_dimension_rules" add column if not exists "scope_kind" text constraint bsb_accounting_dimension_rules_scope_kind_check check ("scope_kind" in ('account', 'account_type'));
+alter table "better_supabase"."accounting_dimension_rules" add column if not exists "scope_key" text constraint bsb_accounting_dimension_rules_scope_key_check check (length("scope_key") >= 1 and length("scope_key") <= 100);
+alter table "better_supabase"."accounting_dimension_rules" add column if not exists "dimension_id" uuid references "better_supabase"."accounting_dimensions" ("id") on delete cascade;
+alter table "better_supabase"."accounting_dimension_rules" add column if not exists "mode" text constraint bsb_accounting_dimension_rules_mode_check check ("mode" in ('code_mandatory', 'same_code', 'no_code'));
+alter table "better_supabase"."accounting_dimension_rules" add column if not exists "value_id" uuid references "better_supabase"."accounting_dimension_values" ("id") on delete cascade;
+alter table "better_supabase"."accounting_dimension_rules" add column if not exists "created_at" timestamptz not null default now();
+create unique index if not exists "accounting_dimension_rules_tenant_id_scope_kind_scope_key_dimen" on "better_supabase"."accounting_dimension_rules" ("tenant_id", "scope_kind", "scope_key", "dimension_id");
+create index if not exists "accounting_dimension_rules_dimension_idx" on "better_supabase"."accounting_dimension_rules" ("dimension_id");
+create index if not exists "accounting_dimension_rules_value_idx" on "better_supabase"."accounting_dimension_rules" ("value_id") where "value_id" is not null;
+alter table "better_supabase"."accounting_dimension_rules" enable row level security;
+grant select on "better_supabase"."accounting_dimension_rules" to authenticated;
+grant all on "better_supabase"."accounting_dimension_rules" to service_role;
+create policy bsb_accounting_dimension_rules_select on "better_supabase"."accounting_dimension_rules"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+-- better_supabase.accounting_dimension_blocks is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."accounting_dimension_blocks" add column if not exists "id" uuid default gen_random_uuid();
+alter table "better_supabase"."accounting_dimension_blocks" add column if not exists "tenant_id" uuid;
+alter table "better_supabase"."accounting_dimension_blocks" add column if not exists "value_a_id" uuid references "better_supabase"."accounting_dimension_values" ("id") on delete cascade;
+alter table "better_supabase"."accounting_dimension_blocks" add column if not exists "value_b_id" uuid references "better_supabase"."accounting_dimension_values" ("id") on delete cascade;
+alter table "better_supabase"."accounting_dimension_blocks" add column if not exists "created_at" timestamptz not null default now();
+create unique index if not exists "accounting_dimension_blocks_tenant_id_value_a_id_value_b_id_key" on "better_supabase"."accounting_dimension_blocks" ("tenant_id", "value_a_id", "value_b_id");
+create index if not exists "accounting_dimension_blocks_value_a_idx" on "better_supabase"."accounting_dimension_blocks" ("value_a_id");
+create index if not exists "accounting_dimension_blocks_value_b_idx" on "better_supabase"."accounting_dimension_blocks" ("value_b_id");
+alter table "better_supabase"."accounting_dimension_blocks" enable row level security;
+grant select on "better_supabase"."accounting_dimension_blocks" to authenticated;
+grant all on "better_supabase"."accounting_dimension_blocks" to service_role;
+create policy bsb_accounting_dimension_blocks_select on "better_supabase"."accounting_dimension_blocks"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+-- better_supabase.accounting_allocation_rules is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."accounting_allocation_rules" add column if not exists "id" uuid default gen_random_uuid();
+alter table "better_supabase"."accounting_allocation_rules" add column if not exists "tenant_id" uuid;
+alter table "better_supabase"."accounting_allocation_rules" add column if not exists "name" text constraint bsb_accounting_allocation_rules_name_check check (length("name") >= 1 and length("name") <= 200);
+alter table "better_supabase"."accounting_allocation_rules" add column if not exists "source_account_id" uuid references "better_supabase"."accounting_accounts" ("id") on delete restrict;
+alter table "better_supabase"."accounting_allocation_rules" add column if not exists "source_dimensions" jsonb not null default '{}'::jsonb constraint bsb_accounting_allocation_rules_source_dimensions_check check (jsonb_typeof("source_dimensions") = 'object');
+alter table "better_supabase"."accounting_allocation_rules" add column if not exists "dimension_id" uuid references "better_supabase"."accounting_dimensions" ("id") on delete restrict;
+alter table "better_supabase"."accounting_allocation_rules" add column if not exists "basis" text not null default 'statistical' constraint bsb_accounting_allocation_rules_basis_check check ("basis" in ('percentage', 'statistical'));
+alter table "better_supabase"."accounting_allocation_rules" add column if not exists "active" boolean not null default true;
+alter table "better_supabase"."accounting_allocation_rules" add column if not exists "created_at" timestamptz not null default now();
+alter table "better_supabase"."accounting_allocation_rules" add column if not exists "updated_at" timestamptz not null default now();
+create unique index if not exists "accounting_allocation_rules_tenant_id_name_key" on "better_supabase"."accounting_allocation_rules" ("tenant_id", "name");
+create index if not exists "accounting_allocation_rules_source_account_idx" on "better_supabase"."accounting_allocation_rules" ("source_account_id");
+create index if not exists "accounting_allocation_rules_dimension_idx" on "better_supabase"."accounting_allocation_rules" ("dimension_id");
+alter table "better_supabase"."accounting_allocation_rules" enable row level security;
+grant select on "better_supabase"."accounting_allocation_rules" to authenticated;
+grant all on "better_supabase"."accounting_allocation_rules" to service_role;
+create policy bsb_accounting_allocation_rules_select on "better_supabase"."accounting_allocation_rules"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+-- better_supabase.accounting_allocation_targets is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."accounting_allocation_targets" add column if not exists "id" uuid default gen_random_uuid();
+alter table "better_supabase"."accounting_allocation_targets" add column if not exists "tenant_id" uuid;
+alter table "better_supabase"."accounting_allocation_targets" add column if not exists "rule_id" uuid references "better_supabase"."accounting_allocation_rules" ("id") on delete cascade;
+alter table "better_supabase"."accounting_allocation_targets" add column if not exists "value_id" uuid references "better_supabase"."accounting_dimension_values" ("id") on delete restrict;
+alter table "better_supabase"."accounting_allocation_targets" add column if not exists "weight" numeric constraint bsb_accounting_allocation_targets_weight_check check ("weight" > 0);
+create unique index if not exists "accounting_allocation_targets_rule_id_value_id_key" on "better_supabase"."accounting_allocation_targets" ("rule_id", "value_id");
+create index if not exists "accounting_allocation_targets_value_idx" on "better_supabase"."accounting_allocation_targets" ("value_id");
+alter table "better_supabase"."accounting_allocation_targets" enable row level security;
+grant select on "better_supabase"."accounting_allocation_targets" to authenticated;
+grant all on "better_supabase"."accounting_allocation_targets" to service_role;
+create policy bsb_accounting_allocation_targets_select on "better_supabase"."accounting_allocation_targets"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+-- better_supabase.accounting_allocation_runs is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."accounting_allocation_runs" add column if not exists "id" uuid default gen_random_uuid();
+alter table "better_supabase"."accounting_allocation_runs" add column if not exists "tenant_id" uuid;
+alter table "better_supabase"."accounting_allocation_runs" add column if not exists "rule_id" uuid references "better_supabase"."accounting_allocation_rules" ("id") on delete restrict;
+alter table "better_supabase"."accounting_allocation_runs" add column if not exists "period_id" uuid references "better_supabase"."accounting_periods" ("id") on delete restrict;
+alter table "better_supabase"."accounting_allocation_runs" add column if not exists "entry_id" uuid references "better_supabase"."accounting_entries" ("id") on delete restrict;
+alter table "better_supabase"."accounting_allocation_runs" add column if not exists "amount" bigint;
+alter table "better_supabase"."accounting_allocation_runs" add column if not exists "created_by" uuid;
+alter table "better_supabase"."accounting_allocation_runs" add column if not exists "created_at" timestamptz not null default now();
+create unique index if not exists "accounting_allocation_runs_rule_id_period_id_key" on "better_supabase"."accounting_allocation_runs" ("rule_id", "period_id");
+create index if not exists "accounting_allocation_runs_period_idx" on "better_supabase"."accounting_allocation_runs" ("period_id");
+create index if not exists "accounting_allocation_runs_entry_idx" on "better_supabase"."accounting_allocation_runs" ("entry_id") where "entry_id" is not null;
+alter table "better_supabase"."accounting_allocation_runs" enable row level security;
+grant select on "better_supabase"."accounting_allocation_runs" to authenticated;
+grant all on "better_supabase"."accounting_allocation_runs" to service_role;
+create policy bsb_accounting_allocation_runs_select on "better_supabase"."accounting_allocation_runs"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+-- Puts a dimension value under another value of the same dimension, or at the
+-- top when parent_value_id is null. A value can't sit under itself or under
+-- one of its own descendants. Needs accounting.manage.
+create or replace function "better_supabase"."set_accounting_dimension_value_parent"(value_id uuid, parent_value_id uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_value "better_supabase"."accounting_dimension_values"%rowtype;
+  v_parent "better_supabase"."accounting_dimension_values"%rowtype;
+  v_dimension "better_supabase"."accounting_dimensions"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_value from "better_supabase"."accounting_dimension_values" y where y."id" = set_accounting_dimension_value_parent.value_id for update;
+  if not found then
+    raise exception 'dimension value not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_value."tenant_id", 'accounting.read'), false)) then
+    raise exception 'dimension value not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_value."tenant_id", 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage dimensions' using errcode = '42501', hint = 'ACCOUNTING_DIMENSION_FORBIDDEN';
+  end if;
+  if set_accounting_dimension_value_parent.parent_value_id is not null then
+    select * into v_parent from "better_supabase"."accounting_dimension_values" y where y."id" = set_accounting_dimension_value_parent.parent_value_id;
+    if not found or v_parent."dimension_id" <> v_value."dimension_id" then
+      raise exception 'a parent is a value of the same dimension' using errcode = '22023', hint = 'ACCOUNTING_DIMENSION_INVALID';
+    end if;
+    if v_parent."id" = v_value."id" or exists (
+      with recursive up (id) as (
+        select v_parent."id"
+        union
+        select y."parent_value_id" from "better_supabase"."accounting_dimension_values" y join up on y."id" = up.id where y."parent_value_id" is not null
+      )
+      select 1 from up where up.id = v_value."id"
+    ) then
+      raise exception 'a dimension value can''t sit under itself or its own descendants' using errcode = '22023', hint = 'ACCOUNTING_DIMENSION_INVALID';
+    end if;
+  end if;
+  update "better_supabase"."accounting_dimension_values" y set "parent_value_id" = set_accounting_dimension_value_parent.parent_value_id where y."id" = v_value."id";
+  select * into v_dimension from "better_supabase"."accounting_dimensions" y where y."id" = v_value."dimension_id";
+  return jsonb_build_object('id', v_value."id", 'dimensionId', v_value."dimension_id", 'dimensionKey', v_dimension."key", 'code', v_value."code",
+    'parentId', set_accounting_dimension_value_parent.parent_value_id);
+end;
+$$;
+revoke execute on function "better_supabase"."set_accounting_dimension_value_parent"(uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."set_accounting_dimension_value_parent"(uuid, uuid) to authenticated, service_role;
+
+-- The value and every value below it, as codes. A value with no hierarchy
+-- returns itself, and an unknown value returns an empty array.
+create or replace function "better_supabase"."accounting_dimension_value_family"(tenant uuid, dimension_key text, code text)
+returns text[]
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  with recursive down (id, code) as (
+    select w."id", w."code" from "better_supabase"."accounting_dimension_values" w join "better_supabase"."accounting_dimensions" z on z."id" = w."dimension_id"
+    where z."tenant_id" = accounting_dimension_value_family.tenant and z."key" = accounting_dimension_value_family.dimension_key
+      and w."code" = accounting_dimension_value_family.code
+    union
+    select c."id", c."code" from "better_supabase"."accounting_dimension_values" c join down on c."parent_value_id" = down.id
+  )
+  select coalesce(array_agg(down.code order by down.code), '{}'::text[]) from down
+$$;
+revoke execute on function "better_supabase"."accounting_dimension_value_family"(uuid, text, text) from public, anon;
+grant execute on function "better_supabase"."accounting_dimension_value_family"(uuid, text, text) to authenticated, service_role;
+
+-- Turns a dimensions filter into the filters a report matches with @>. A key
+-- whose value is { "rollup": "code" } stands for that value and every value
+-- below it; any other filter comes back as it is.
+create or replace function "better_supabase"."accounting_expand_dimension_filter"(tenant uuid, filter jsonb)
+returns jsonb[]
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+declare
+  v_result jsonb[] := array[coalesce(accounting_expand_dimension_filter.filter, '{}'::jsonb)];
+  v_item record;
+  v_codes text[];
+  v_next jsonb[];
+  v_one jsonb;
+begin
+  if accounting_expand_dimension_filter.filter is null or not exists (
+    select 1 from jsonb_each(accounting_expand_dimension_filter.filter) q where jsonb_typeof(q.value) = 'object'
+  ) then
+    return v_result;
+  end if;
+  for v_item in select q.key, q.value from jsonb_each(accounting_expand_dimension_filter.filter) q where jsonb_typeof(q.value) = 'object' loop
+    v_codes := "better_supabase"."accounting_dimension_value_family"(accounting_expand_dimension_filter.tenant, v_item.key, v_item.value ->> 'rollup');
+    if cardinality(v_codes) = 0 then
+      v_codes := array[coalesce(v_item.value ->> 'rollup', '')];
+    end if;
+    v_next := '{}'::jsonb[];
+    foreach v_one in array v_result loop
+      v_next := v_next || array(select (v_one - v_item.key) || jsonb_build_object(v_item.key, c) from unnest(v_codes) c);
+    end loop;
+    v_result := v_next;
+  end loop;
+  return v_result;
+end;
+$$;
+revoke execute on function "better_supabase"."accounting_expand_dimension_filter"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."accounting_expand_dimension_filter"(uuid, jsonb) to authenticated, service_role;
+
+-- Fills the dimensions the lines of a draft entry omit from the defaults, then
+-- checks the required, same code and no code rules and the blocked pairs.
+-- Called by accounting_post; exempt skips both.
+create or replace function "better_supabase"."accounting_apply_dimension_rules"(entry_id uuid, exempt boolean)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_entry "better_supabase"."accounting_entries"%rowtype;
+  v_line record;
+  v_pick record;
+  v_dims jsonb;
+  v_bad record;
+begin
+  if coalesce(accounting_apply_dimension_rules.exempt, false) then
+    return;
+  end if;
+  select * into v_entry from "better_supabase"."accounting_entries" y where y."id" = accounting_apply_dimension_rules.entry_id;
+  if not found then
+    return;
+  end if;
+  for v_line in select y."id" as id, y."account_id" as account, y."party_id" as party, y."dimensions" as dimensions
+    from "better_supabase"."accounting_entry_lines" y where y."entry_id" = v_entry."id" order by y."position", y."id"
+  loop
+    v_dims := v_line.dimensions;
+    for v_pick in
+      select distinct on (z."key") z."key" as key, w."code" as code
+      from "better_supabase"."accounting_dimension_defaults" y
+      join "better_supabase"."accounting_dimensions" z on z."id" = y."dimension_id"
+      join "better_supabase"."accounting_dimension_values" w on w."id" = y."value_id"
+      where y."tenant_id" = v_entry."tenant_id" and y."source_kind" in ('account', 'party') and w."archived_at" is null
+        and ((y."source_kind" = 'party' and y."source_key" = v_line.party::text)
+          or (y."source_kind" = 'account' and y."source_key" = v_line.account::text))
+      order by z."key", y."priority", y."source_kind"
+    loop
+      if not v_dims ? v_pick.key then
+        v_dims := v_dims || jsonb_build_object(v_pick.key, v_pick.code);
+      end if;
+    end loop;
+    for v_pick in
+      select distinct on (tz."key") tz."key" as key, tw."code" as code
+      from jsonb_each_text(v_dims) cur
+      join "better_supabase"."accounting_dimensions" sz on sz."tenant_id" = v_entry."tenant_id" and sz."key" = cur.key
+      join "better_supabase"."accounting_dimension_values" sw on sw."dimension_id" = sz."id" and sw."code" = cur.value
+      join "better_supabase"."accounting_dimension_defaults" y on y."tenant_id" = v_entry."tenant_id" and y."source_kind" = 'dimension_value' and y."source_key" = sw."id"::text
+      join "better_supabase"."accounting_dimensions" tz on tz."id" = y."dimension_id"
+      join "better_supabase"."accounting_dimension_values" tw on tw."id" = y."value_id"
+      where tw."archived_at" is null
+      order by tz."key", y."priority"
+    loop
+      if not v_dims ? v_pick.key then
+        v_dims := v_dims || jsonb_build_object(v_pick.key, v_pick.code);
+      end if;
+    end loop;
+    if v_dims is distinct from v_line.dimensions then
+      update "better_supabase"."accounting_entry_lines" y set "dimensions" = v_dims where y."id" = v_line.id;
+    end if;
+  end loop;
+  select q.account_code, q.dim_key, q.mode into v_bad
+  from (
+    select ac."code" as account_code, z."key" as dim_key, r."mode" as mode,
+      y."dimensions" as dims, w."code" as same_code
+    from "better_supabase"."accounting_entry_lines" y
+    join "better_supabase"."accounting_accounts" ac on ac."id" = y."account_id"
+    join "better_supabase"."accounting_dimension_rules" r on r."tenant_id" = v_entry."tenant_id"
+      and ((r."scope_kind" = 'account' and r."scope_key" = ac."id"::text)
+        or (r."scope_kind" = 'account_type' and r."scope_key" = ac."type"
+          and not exists (
+            select 1 from "better_supabase"."accounting_dimension_rules" o
+            where o."tenant_id" = r."tenant_id" and o."dimension_id" = r."dimension_id"
+              and o."scope_kind" = 'account' and o."scope_key" = ac."id"::text
+          )))
+    join "better_supabase"."accounting_dimensions" z on z."id" = r."dimension_id"
+    left join "better_supabase"."accounting_dimension_values" w on w."id" = r."value_id"
+    where y."entry_id" = v_entry."id"
+  ) q
+  where (q.mode = 'code_mandatory' and not q.dims ? q.dim_key)
+    or (q.mode = 'no_code' and q.dims ? q.dim_key)
+    or (q.mode = 'same_code' and q.dims ->> q.dim_key is distinct from q.same_code)
+  order by q.account_code, q.dim_key
+  limit 1;
+  if found then
+    if v_bad.mode = 'no_code' then
+      raise exception 'account % takes no % dimension', v_bad.account_code, v_bad.dim_key using errcode = '22023', hint = 'ACCOUNTING_DIMENSION_NOT_ALLOWED';
+    end if;
+    raise exception 'account % needs the % dimension', v_bad.account_code, v_bad.dim_key using errcode = '22023', hint = 'ACCOUNTING_DIMENSION_REQUIRED';
+  end if;
+  if exists (
+    select 1 from "better_supabase"."accounting_entry_lines" y
+    join "better_supabase"."accounting_dimension_blocks" b on b."tenant_id" = v_entry."tenant_id"
+    join "better_supabase"."accounting_dimension_values" wa on wa."id" = b."value_a_id"
+    join "better_supabase"."accounting_dimensions" za on za."id" = wa."dimension_id"
+    join "better_supabase"."accounting_dimension_values" wb on wb."id" = b."value_b_id"
+    join "better_supabase"."accounting_dimensions" zb on zb."id" = wb."dimension_id"
+    where y."entry_id" = v_entry."id"
+      and y."dimensions" ->> za."key" = wa."code"
+      and y."dimensions" ->> zb."key" = wb."code"
+  ) then
+    raise exception 'a line carries dimension values that are blocked together' using errcode = '22023', hint = 'ACCOUNTING_DIMENSION_BLOCKED';
+  end if;
+end;
+$$;
+revoke execute on function "better_supabase"."accounting_apply_dimension_rules"(uuid, boolean) from public, anon, authenticated;
+
+-- Sets the dimension value a source defaults on a line that omits the dimension.
+-- sourceKind is account, party or dimension_value (a relationship default: a
+-- customer presets a location, a location presets a region); source_key is the
+-- account, party or value id. A lower priority wins. A null value_code removes
+-- the default. Needs accounting.manage.
+create or replace function "better_supabase"."upsert_accounting_dimension_default"(tenant uuid, source_kind text, source_key text, dimension_key text, value_code text, priority integer default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_dimension uuid;
+  v_value uuid;
+  v_row "better_supabase"."accounting_dimension_defaults"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', upsert_accounting_dimension_default.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage dimension defaults' using errcode = '42501', hint = 'ACCOUNTING_DIMENSION_FORBIDDEN';
+  end if;
+  if upsert_accounting_dimension_default.source_kind is null or upsert_accounting_dimension_default.source_kind not in ('account', 'party', 'dimension_value')
+    or length(coalesce(upsert_accounting_dimension_default.source_key, '')) not between 1 and 100
+    or coalesce(upsert_accounting_dimension_default.priority, 10) not between 1 and 100 then
+    raise exception 'a default needs a source kind of account, party or dimension_value, a source key and a priority from 1 to 100' using errcode = '22023', hint = 'ACCOUNTING_DIMENSION_INVALID';
+  end if;
+  select y."id" into v_dimension from "better_supabase"."accounting_dimensions" y where y."tenant_id" = upsert_accounting_dimension_default.tenant and y."key" = upsert_accounting_dimension_default.dimension_key;
+  if v_dimension is null then
+    raise exception 'dimension not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  if upsert_accounting_dimension_default.value_code is null then
+    delete from "better_supabase"."accounting_dimension_defaults" y
+    where y."tenant_id" = upsert_accounting_dimension_default.tenant and y."source_kind" = upsert_accounting_dimension_default.source_kind
+      and y."source_key" = upsert_accounting_dimension_default.source_key and y."dimension_id" = v_dimension
+    returning * into v_row;
+    return case when v_row."id" is null then null else jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'sourceKind', v_row."source_kind", 'sourceKey', v_row."source_key", 'dimensionId', v_row."dimension_id", 'valueId', v_row."value_id", 'priority', v_row."priority") end;
+  end if;
+  select y."id" into v_value from "better_supabase"."accounting_dimension_values" y where y."dimension_id" = v_dimension and y."code" = upsert_accounting_dimension_default.value_code;
+  if v_value is null then
+    raise exception 'dimension value not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  insert into "better_supabase"."accounting_dimension_defaults" ("tenant_id", "source_kind", "source_key", "dimension_id", "value_id", "priority")
+  values (upsert_accounting_dimension_default.tenant, upsert_accounting_dimension_default.source_kind, upsert_accounting_dimension_default.source_key,
+    v_dimension, v_value, coalesce(upsert_accounting_dimension_default.priority, 10))
+  on conflict ("tenant_id", "source_kind", "source_key", "dimension_id") do update
+    set "value_id" = excluded."value_id", "priority" = excluded."priority"
+  returning * into v_row;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'sourceKind', v_row."source_kind", 'sourceKey', v_row."source_key", 'dimensionId', v_row."dimension_id", 'valueId', v_row."value_id", 'priority', v_row."priority");
+end;
+$$;
+revoke execute on function "better_supabase"."upsert_accounting_dimension_default"(uuid, text, text, text, text, integer) from public, anon;
+grant execute on function "better_supabase"."upsert_accounting_dimension_default"(uuid, text, text, text, text, integer) to authenticated, service_role;
+
+create or replace function "better_supabase"."list_accounting_dimension_defaults"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'sourceKind', x."source_kind", 'sourceKey', x."source_key", 'dimensionId', x."dimension_id", 'valueId', x."value_id", 'priority', x."priority") order by x."source_kind", x."source_key", x."dimension_id"), '[]'::jsonb)
+  from "better_supabase"."accounting_dimension_defaults" x
+  where x."tenant_id" = list_accounting_dimension_defaults.tenant
+$$;
+revoke execute on function "better_supabase"."list_accounting_dimension_defaults"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_accounting_dimension_defaults"(uuid) to authenticated, service_role;
+
+-- Sets how a dimension is used on an account (scope_kind account, scope_key its
+-- id) or on every account of a type (scope_kind account_type, scope_key such as
+-- expense). mode is code_mandatory, same_code (value_code is the only value) or
+-- no_code; a null mode removes the rule. A rule on an account wins over one on
+-- its type. Posting checks it; system postings, year-end closes and ledger
+-- imports are exempt. Needs accounting.manage.
+create or replace function "better_supabase"."upsert_accounting_dimension_rule"(tenant uuid, scope_kind text, scope_key text, dimension_key text, mode text, value_code text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_dimension uuid;
+  v_value uuid;
+  v_row "better_supabase"."accounting_dimension_rules"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', upsert_accounting_dimension_rule.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage dimension rules' using errcode = '42501', hint = 'ACCOUNTING_DIMENSION_FORBIDDEN';
+  end if;
+  if upsert_accounting_dimension_rule.scope_kind is null or upsert_accounting_dimension_rule.scope_kind not in ('account', 'account_type')
+    or length(coalesce(upsert_accounting_dimension_rule.scope_key, '')) not between 1 and 100
+    or (upsert_accounting_dimension_rule.mode is not null and upsert_accounting_dimension_rule.mode not in ('code_mandatory', 'same_code', 'no_code'))
+    or coalesce(upsert_accounting_dimension_rule.mode = 'same_code', false) <> (upsert_accounting_dimension_rule.value_code is not null) then
+    raise exception 'a rule needs a scope of account or account_type, a scope key, a mode of code_mandatory, same_code or no_code, and a value code only for same_code' using errcode = '22023', hint = 'ACCOUNTING_DIMENSION_INVALID';
+  end if;
+  if upsert_accounting_dimension_rule.scope_kind = 'account_type' and upsert_accounting_dimension_rule.scope_key not in ('asset', 'liability', 'equity', 'income', 'expense') then
+    raise exception 'an account type is asset, liability, equity, income or expense' using errcode = '22023', hint = 'ACCOUNTING_DIMENSION_INVALID';
+  end if;
+  select y."id" into v_dimension from "better_supabase"."accounting_dimensions" y where y."tenant_id" = upsert_accounting_dimension_rule.tenant and y."key" = upsert_accounting_dimension_rule.dimension_key;
+  if v_dimension is null then
+    raise exception 'dimension not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  if upsert_accounting_dimension_rule.mode is null then
+    delete from "better_supabase"."accounting_dimension_rules" y
+    where y."tenant_id" = upsert_accounting_dimension_rule.tenant and y."scope_kind" = upsert_accounting_dimension_rule.scope_kind
+      and y."scope_key" = upsert_accounting_dimension_rule.scope_key and y."dimension_id" = v_dimension
+    returning * into v_row;
+    return case when v_row."id" is null then null else jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'scopeKind', v_row."scope_kind", 'scopeKey', v_row."scope_key", 'dimensionId', v_row."dimension_id", 'mode', v_row."mode", 'valueId', v_row."value_id") end;
+  end if;
+  if upsert_accounting_dimension_rule.value_code is not null then
+    select y."id" into v_value from "better_supabase"."accounting_dimension_values" y where y."dimension_id" = v_dimension and y."code" = upsert_accounting_dimension_rule.value_code;
+  if v_value is null then
+    raise exception 'dimension value not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  end if;
+  insert into "better_supabase"."accounting_dimension_rules" ("tenant_id", "scope_kind", "scope_key", "dimension_id", "mode", "value_id")
+  values (upsert_accounting_dimension_rule.tenant, upsert_accounting_dimension_rule.scope_kind, upsert_accounting_dimension_rule.scope_key,
+    v_dimension, upsert_accounting_dimension_rule.mode, v_value)
+  on conflict ("tenant_id", "scope_kind", "scope_key", "dimension_id") do update
+    set "mode" = excluded."mode", "value_id" = excluded."value_id"
+  returning * into v_row;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'scopeKind', v_row."scope_kind", 'scopeKey', v_row."scope_key", 'dimensionId', v_row."dimension_id", 'mode', v_row."mode", 'valueId', v_row."value_id");
+end;
+$$;
+revoke execute on function "better_supabase"."upsert_accounting_dimension_rule"(uuid, text, text, text, text, text) from public, anon;
+grant execute on function "better_supabase"."upsert_accounting_dimension_rule"(uuid, text, text, text, text, text) to authenticated, service_role;
+
+create or replace function "better_supabase"."list_accounting_dimension_rules"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'scopeKind', x."scope_kind", 'scopeKey', x."scope_key", 'dimensionId', x."dimension_id", 'mode', x."mode", 'valueId', x."value_id") order by x."scope_kind", x."scope_key", x."dimension_id"), '[]'::jsonb)
+  from "better_supabase"."accounting_dimension_rules" x
+  where x."tenant_id" = list_accounting_dimension_rules.tenant
+$$;
+revoke execute on function "better_supabase"."list_accounting_dimension_rules"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_accounting_dimension_rules"(uuid) to authenticated, service_role;
+
+-- Blocks (blocked true) or allows (false) a line carrying both values, which
+-- belong to two different dimensions. Needs accounting.manage.
+create or replace function "better_supabase"."upsert_accounting_dimension_block"(tenant uuid, dimension_a text, code_a text, dimension_b text, code_b text, blocked boolean default true)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_dimension_a uuid;
+  v_dimension_b uuid;
+  v_a uuid;
+  v_b uuid;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', upsert_accounting_dimension_block.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage dimension rules' using errcode = '42501', hint = 'ACCOUNTING_DIMENSION_FORBIDDEN';
+  end if;
+  select y."id" into v_dimension_a from "better_supabase"."accounting_dimensions" y where y."tenant_id" = upsert_accounting_dimension_block.tenant and y."key" = upsert_accounting_dimension_block.dimension_a;
+  if v_dimension_a is null then
+    raise exception 'dimension not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  select y."id" into v_dimension_b from "better_supabase"."accounting_dimensions" y where y."tenant_id" = upsert_accounting_dimension_block.tenant and y."key" = upsert_accounting_dimension_block.dimension_b;
+  if v_dimension_b is null then
+    raise exception 'dimension not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  if v_dimension_a = v_dimension_b then
+    raise exception 'a blocked pair is two values of different dimensions' using errcode = '22023', hint = 'ACCOUNTING_DIMENSION_INVALID';
+  end if;
+  select y."id" into v_a from "better_supabase"."accounting_dimension_values" y where y."dimension_id" = v_dimension_a and y."code" = upsert_accounting_dimension_block.code_a;
+  if v_a is null then
+    raise exception 'dimension value not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  select y."id" into v_b from "better_supabase"."accounting_dimension_values" y where y."dimension_id" = v_dimension_b and y."code" = upsert_accounting_dimension_block.code_b;
+  if v_b is null then
+    raise exception 'dimension value not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  if coalesce(upsert_accounting_dimension_block.blocked, true) then
+    insert into "better_supabase"."accounting_dimension_blocks" ("tenant_id", "value_a_id", "value_b_id")
+    values (upsert_accounting_dimension_block.tenant, least(v_a, v_b), greatest(v_a, v_b))
+    on conflict do nothing;
+  else
+    delete from "better_supabase"."accounting_dimension_blocks" y
+    where y."tenant_id" = upsert_accounting_dimension_block.tenant and y."value_a_id" = least(v_a, v_b) and y."value_b_id" = greatest(v_a, v_b);
+  end if;
+  return jsonb_build_object('dimensionA', upsert_accounting_dimension_block.dimension_a, 'codeA', upsert_accounting_dimension_block.code_a,
+    'dimensionB', upsert_accounting_dimension_block.dimension_b, 'codeB', upsert_accounting_dimension_block.code_b,
+    'blocked', coalesce(upsert_accounting_dimension_block.blocked, true));
+end;
+$$;
+revoke execute on function "better_supabase"."upsert_accounting_dimension_block"(uuid, text, text, text, text, boolean) from public, anon;
+grant execute on function "better_supabase"."upsert_accounting_dimension_block"(uuid, text, text, text, text, boolean) to authenticated, service_role;
+
+create or replace function "better_supabase"."list_accounting_dimension_blocks"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('dimensionA', za."key", 'codeA', wa."code", 'dimensionB', zb."key", 'codeB', wb."code")
+    order by za."key", wa."code", zb."key", wb."code"), '[]'::jsonb)
+  from "better_supabase"."accounting_dimension_blocks" x
+  join "better_supabase"."accounting_dimension_values" wa on wa."id" = x."value_a_id"
+  join "better_supabase"."accounting_dimensions" za on za."id" = wa."dimension_id"
+  join "better_supabase"."accounting_dimension_values" wb on wb."id" = x."value_b_id"
+  join "better_supabase"."accounting_dimensions" zb on zb."id" = wb."dimension_id"
+  where x."tenant_id" = list_accounting_dimension_blocks.tenant
+$$;
+revoke execute on function "better_supabase"."list_accounting_dimension_blocks"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_accounting_dimension_blocks"(uuid) to authenticated, service_role;
+
+-- Adds or changes an allocation rule that spreads the net debit on an account
+-- over the values of a dimension. targets is an array of { code, weight }; the
+-- weights of a percentage rule add up to 100. source_dimensions narrows the
+-- lines that count. Needs accounting.manage.
+create or replace function "better_supabase"."upsert_accounting_allocation_rule"(tenant uuid, name text, source_account_id uuid, dimension_key text, targets jsonb, source_dimensions jsonb default '{}'::jsonb, basis text default 'statistical', active boolean default true, rule_id uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_dimension uuid;
+  v_value uuid;
+  v_target record;
+  v_row "better_supabase"."accounting_allocation_rules"%rowtype;
+  v_total numeric := 0;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', upsert_accounting_allocation_rule.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage allocation rules' using errcode = '42501', hint = 'ACCOUNTING_DIMENSION_FORBIDDEN';
+  end if;
+  if length(trim(coalesce(upsert_accounting_allocation_rule.name, ''))) not between 1 and 200
+    or coalesce(upsert_accounting_allocation_rule.basis, 'statistical') not in ('percentage', 'statistical')
+    or jsonb_typeof(upsert_accounting_allocation_rule.targets) is distinct from 'array'
+    or jsonb_array_length(upsert_accounting_allocation_rule.targets) < 1
+    or jsonb_typeof(coalesce(upsert_accounting_allocation_rule.source_dimensions, '{}'::jsonb)) <> 'object' then
+    raise exception 'a rule needs a name, a basis of percentage or statistical, source dimensions as an object and at least one target' using errcode = '22023', hint = 'ACCOUNTING_ALLOCATION_INVALID';
+  end if;
+  if not exists (select 1 from "better_supabase"."accounting_accounts" y where y."id" = upsert_accounting_allocation_rule.source_account_id and y."tenant_id" = upsert_accounting_allocation_rule.tenant) then
+    raise exception 'the source account doesn''t exist here' using errcode = 'P0002', hint = 'ACCOUNTING_ACCOUNT_NOT_FOUND';
+  end if;
+  select y."id" into v_dimension from "better_supabase"."accounting_dimensions" y where y."tenant_id" = upsert_accounting_allocation_rule.tenant and y."key" = upsert_accounting_allocation_rule.dimension_key;
+  if v_dimension is null then
+    raise exception 'dimension not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  for v_target in select q.value from jsonb_array_elements(upsert_accounting_allocation_rule.targets) q loop
+    if jsonb_typeof(v_target.value) is distinct from 'object' or coalesce(v_target.value ->> 'code', '') = ''
+      or coalesce(v_target.value ->> 'weight', '') !~ '^[0-9]+(\.[0-9]+)?$' or (v_target.value ->> 'weight')::numeric <= 0 then
+      raise exception 'every target has a code and a weight above zero' using errcode = '22023', hint = 'ACCOUNTING_ALLOCATION_INVALID';
+    end if;
+    select y."id" into v_value from "better_supabase"."accounting_dimension_values" y where y."dimension_id" = v_dimension and y."code" = v_target.value ->> 'code';
+  if v_value is null then
+    raise exception 'dimension value not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+    v_total := v_total + (v_target.value ->> 'weight')::numeric;
+  end loop;
+  if coalesce(upsert_accounting_allocation_rule.basis, 'statistical') = 'percentage' and v_total <> 100 then
+    raise exception 'the weights of a percentage rule add up to 100' using errcode = '22023', hint = 'ACCOUNTING_ALLOCATION_INVALID';
+  end if;
+  if upsert_accounting_allocation_rule.rule_id is null then
+    insert into "better_supabase"."accounting_allocation_rules" ("tenant_id", "name", "source_account_id", "source_dimensions", "dimension_id", "basis", "active")
+    values (upsert_accounting_allocation_rule.tenant, trim(upsert_accounting_allocation_rule.name), upsert_accounting_allocation_rule.source_account_id,
+      coalesce(upsert_accounting_allocation_rule.source_dimensions, '{}'::jsonb), v_dimension, coalesce(upsert_accounting_allocation_rule.basis, 'statistical'),
+      coalesce(upsert_accounting_allocation_rule.active, true))
+    returning * into v_row;
+  else
+    update "better_supabase"."accounting_allocation_rules" y set "name" = trim(upsert_accounting_allocation_rule.name), "source_account_id" = upsert_accounting_allocation_rule.source_account_id,
+      "source_dimensions" = coalesce(upsert_accounting_allocation_rule.source_dimensions, '{}'::jsonb), "dimension_id" = v_dimension,
+      "basis" = coalesce(upsert_accounting_allocation_rule.basis, 'statistical'), "active" = coalesce(upsert_accounting_allocation_rule.active, true), "updated_at" = now()
+    where y."id" = upsert_accounting_allocation_rule.rule_id and y."tenant_id" = upsert_accounting_allocation_rule.tenant
+    returning * into v_row;
+    if not found then
+      raise exception 'allocation rule not found' using errcode = 'P0002', hint = 'ACCOUNTING_ALLOCATION_NOT_FOUND';
+    end if;
+    delete from "better_supabase"."accounting_allocation_targets" y where y."rule_id" = v_row."id";
+  end if;
+  insert into "better_supabase"."accounting_allocation_targets" ("tenant_id", "rule_id", "value_id", "weight")
+  select v_row."tenant_id", v_row."id", w."id", (q.value ->> 'weight')::numeric
+  from jsonb_array_elements(upsert_accounting_allocation_rule.targets) q
+  join "better_supabase"."accounting_dimension_values" w on w."dimension_id" = v_dimension and w."code" = q.value ->> 'code';
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'name', v_row."name", 'sourceAccountId', v_row."source_account_id", 'sourceDimensions', v_row."source_dimensions", 'dimensionId', v_row."dimension_id", 'basis', v_row."basis", 'active', v_row."active", 'targets', coalesce((select jsonb_agg(jsonb_build_object('valueId', tg."value_id", 'code', tv."code", 'weight', tg."weight"::text) order by tv."code") from "better_supabase"."accounting_allocation_targets" tg join "better_supabase"."accounting_dimension_values" tv on tv."id" = tg."value_id" where tg."rule_id" = v_row."id"), '[]'::jsonb), 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."upsert_accounting_allocation_rule"(uuid, text, uuid, text, jsonb, jsonb, text, boolean, uuid) from public, anon;
+grant execute on function "better_supabase"."upsert_accounting_allocation_rule"(uuid, text, uuid, text, jsonb, jsonb, text, boolean, uuid) to authenticated, service_role;
+
+create or replace function "better_supabase"."list_accounting_allocation_rules"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'name', x."name", 'sourceAccountId', x."source_account_id", 'sourceDimensions', x."source_dimensions", 'dimensionId', x."dimension_id", 'basis', x."basis", 'active', x."active", 'targets', coalesce((select jsonb_agg(jsonb_build_object('valueId', tg."value_id", 'code', tv."code", 'weight', tg."weight"::text) order by tv."code") from "better_supabase"."accounting_allocation_targets" tg join "better_supabase"."accounting_dimension_values" tv on tv."id" = tg."value_id" where tg."rule_id" = x."id"), '[]'::jsonb), 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."name"), '[]'::jsonb)
+  from "better_supabase"."accounting_allocation_rules" x
+  where x."tenant_id" = list_accounting_allocation_rules.tenant
+$$;
+revoke execute on function "better_supabase"."list_accounting_allocation_rules"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_accounting_allocation_rules"(uuid) to authenticated, service_role;
+
+create or replace function "better_supabase"."list_accounting_allocation_runs"(tenant uuid, rule_id uuid default null)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'ruleId', x."rule_id", 'periodId', x."period_id", 'entryId', x."entry_id", 'amount', x."amount"::text, 'createdAt', x."created_at") order by x."created_at" desc, x."id"), '[]'::jsonb)
+  from "better_supabase"."accounting_allocation_runs" x
+  where x."tenant_id" = list_accounting_allocation_runs.tenant
+    and (list_accounting_allocation_runs.rule_id is null or x."rule_id" = list_accounting_allocation_runs.rule_id)
+$$;
+revoke execute on function "better_supabase"."list_accounting_allocation_runs"(uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."list_accounting_allocation_runs"(uuid, uuid) to authenticated, service_role;
+
+-- Runs an allocation rule for one accounting period. It books one entry dated
+-- on the period's last day in the general journal (or journal_id): a credit on
+-- the source account for what was spread, and a debit on it per target
+-- tagged with the target value, split by weight with the remainder on the last
+-- target. The entry carries the source type allocation and the rule and period
+-- ids, so a rule runs once per period: a second call returns the first run
+-- with alreadyRun true and books nothing. A period with nothing to allocate
+-- records a run with no entry. Needs accounting.post.
+create or replace function "better_supabase"."run_accounting_allocation"(rule_id uuid, period_id uuid, journal_id uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_rule "better_supabase"."accounting_allocation_rules"%rowtype;
+  v_period "better_supabase"."accounting_periods"%rowtype;
+  v_run "better_supabase"."accounting_allocation_runs"%rowtype;
+  v_journal uuid := run_accounting_allocation.journal_id;
+  v_dimension "better_supabase"."accounting_dimensions"%rowtype;
+  v_net numeric;
+  v_amount bigint;
+  v_total_weight numeric;
+  v_lines jsonb := '[]'::jsonb;
+  v_left bigint;
+  v_part bigint;
+  v_target record;
+  v_count integer;
+  v_index integer := 0;
+  v_entry jsonb;
+  v_debit boolean;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_rule from "better_supabase"."accounting_allocation_rules" y where y."id" = run_accounting_allocation.rule_id for update;
+  if not found then
+    raise exception 'allocation rule not found' using errcode = 'P0002', hint = 'ACCOUNTING_ALLOCATION_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_rule."tenant_id", 'accounting.read'), false)) then
+    raise exception 'allocation rule not found' using errcode = 'P0002', hint = 'ACCOUNTING_ALLOCATION_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_rule."tenant_id", 'accounting.post'), false)) then
+    raise exception 'not allowed to run allocations' using errcode = '42501', hint = 'ACCOUNTING_ALLOCATION_FORBIDDEN';
+  end if;
+  select * into v_period from "better_supabase"."accounting_periods" y where y."id" = run_accounting_allocation.period_id and y."tenant_id" = v_rule."tenant_id";
+  if not found then
+    raise exception 'period not found' using errcode = 'P0002', hint = 'ACCOUNTING_PERIOD_NOT_FOUND';
+  end if;
+  select * into v_run from "better_supabase"."accounting_allocation_runs" y where y."rule_id" = v_rule."id" and y."period_id" = v_period."id";
+  if found then
+    return jsonb_build_object('id', v_run."id", 'organizationId', v_run."tenant_id", 'ruleId', v_run."rule_id", 'periodId', v_run."period_id", 'entryId', v_run."entry_id", 'amount', v_run."amount"::text, 'createdAt', v_run."created_at") || jsonb_build_object('alreadyRun', true);
+  end if;
+  if not v_rule."active" then
+    raise exception 'the allocation rule is not active' using errcode = '22023', hint = 'ACCOUNTING_ALLOCATION_INVALID';
+  end if;
+  select * into v_dimension from "better_supabase"."accounting_dimensions" y where y."id" = v_rule."dimension_id";
+  select coalesce(sum(y."debit" - y."credit"), 0) into v_net
+  from "better_supabase"."accounting_entry_lines" y join "better_supabase"."accounting_entries" z on z."id" = y."entry_id"
+  where y."account_id" = v_rule."source_account_id" and z."tenant_id" = v_rule."tenant_id"
+    and z."status" in ('posted', 'reversed') and z."source_type" is distinct from 'fiscal_year'
+    and z."entry_date" between v_period."starts_on" and v_period."ends_on"
+    and y."dimensions" @> v_rule."source_dimensions" and not y."dimensions" ? v_dimension."key";
+  v_amount := abs(v_net)::bigint;
+  if v_amount = 0 then
+    insert into "better_supabase"."accounting_allocation_runs" ("tenant_id", "rule_id", "period_id", "amount", "created_by")
+    values (v_rule."tenant_id", v_rule."id", v_period."id", 0, auth.uid())
+    returning * into v_run;
+    return jsonb_build_object('id', v_run."id", 'organizationId', v_run."tenant_id", 'ruleId', v_run."rule_id", 'periodId', v_run."period_id", 'entryId', v_run."entry_id", 'amount', v_run."amount"::text, 'createdAt', v_run."created_at") || jsonb_build_object('alreadyRun', false);
+  end if;
+  if v_journal is null then
+    select y."id" into v_journal from "better_supabase"."accounting_journals" y
+    where y."tenant_id" = v_rule."tenant_id" and y."type" = 'general'
+    order by y."code" limit 1;
+  end if;
+  if v_journal is null then
+    raise exception 'the books have no general journal to post the allocation in' using errcode = 'BSCFG', hint = 'ACCOUNTING_JOURNAL_NOT_FOUND';
+  end if;
+  select sum(t."weight"), count(*) into v_total_weight, v_count from "better_supabase"."accounting_allocation_targets" t where t."rule_id" = v_rule."id";
+  v_debit := v_net > 0;
+  -- The spread cost leaves the source lines as they were tagged...
+  v_lines := jsonb_build_array(jsonb_build_object('accountId', v_rule."source_account_id",
+    case when v_debit then 'credit' else 'debit' end, v_amount::text, 'dimensions', v_rule."source_dimensions"));
+  v_left := v_amount;
+  -- ...and lands on the targets by weight.
+  for v_target in
+    select t."weight" as weight, w."code" as code from "better_supabase"."accounting_allocation_targets" t join "better_supabase"."accounting_dimension_values" w on w."id" = t."value_id"
+    where t."rule_id" = v_rule."id" order by w."code"
+  loop
+    v_index := v_index + 1;
+    v_part := case when v_index = v_count then v_left else floor(v_amount * v_target.weight / v_total_weight)::bigint end;
+    v_left := v_left - v_part;
+    if v_part > 0 then
+      v_lines := v_lines || jsonb_build_array(jsonb_build_object('accountId', v_rule."source_account_id",
+        case when v_debit then 'debit' else 'credit' end, v_part::text,
+        'dimensions', v_rule."source_dimensions" || jsonb_build_object(v_dimension."key", v_target.code),
+        'description', 'allocation: ' || v_rule."name"));
+    end if;
+  end loop;
+  v_entry := "better_supabase"."upsert_accounting_entry"(v_journal, v_period."ends_on", v_lines, 'Allocation ' || v_rule."name", null,
+    'allocation', v_rule."id"::text || ':' || v_period."id"::text);
+  v_entry := "better_supabase"."post_accounting_entry"((v_entry ->> 'id')::uuid);
+  insert into "better_supabase"."accounting_allocation_runs" ("tenant_id", "rule_id", "period_id", "entry_id", "amount", "created_by")
+  values (v_rule."tenant_id", v_rule."id", v_period."id", (v_entry ->> 'id')::uuid, v_amount, auth.uid())
+  returning * into v_run;
+  return jsonb_build_object('id', v_run."id", 'organizationId', v_run."tenant_id", 'ruleId', v_run."rule_id", 'periodId', v_run."period_id", 'entryId', v_run."entry_id", 'amount', v_run."amount"::text, 'createdAt', v_run."created_at") || jsonb_build_object('alreadyRun', false);
+end;
+$$;
+revoke execute on function "better_supabase"."run_accounting_allocation"(uuid, uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."run_accounting_allocation"(uuid, uuid, uuid) to authenticated, service_role;
+
+-- The posting setup matrix: for a customer group and a product group, the
+-- accounts a document line posts to. An empty group is the default for every
+-- group, so a row with both groups empty is the default for the organization.
+-- better_supabase.accounting_posting_setup is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."accounting_posting_setup" add column if not exists "tenant_id" uuid;
+alter table "better_supabase"."accounting_posting_setup" add column if not exists "customer_group" text not null default '' constraint bsb_accounting_posting_setup_customer_group_check check (length("customer_group") <= 100 and "customer_group" = trim("customer_group"));
+alter table "better_supabase"."accounting_posting_setup" add column if not exists "product_group" text not null default '' constraint bsb_accounting_posting_setup_product_group_check check (length("product_group") <= 100 and "product_group" = trim("product_group"));
+alter table "better_supabase"."accounting_posting_setup" add column if not exists "sales_account_id" uuid references "better_supabase"."accounting_accounts" ("id") on delete restrict;
+alter table "better_supabase"."accounting_posting_setup" add column if not exists "sales_discount_account_id" uuid references "better_supabase"."accounting_accounts" ("id") on delete restrict;
+alter table "better_supabase"."accounting_posting_setup" add column if not exists "cogs_account_id" uuid references "better_supabase"."accounting_accounts" ("id") on delete restrict;
+alter table "better_supabase"."accounting_posting_setup" add column if not exists "purchase_account_id" uuid references "better_supabase"."accounting_accounts" ("id") on delete restrict;
+alter table "better_supabase"."accounting_posting_setup" add column if not exists "created_at" timestamptz not null default now();
+alter table "better_supabase"."accounting_posting_setup" add column if not exists "updated_at" timestamptz not null default now();
+create unique index if not exists "accounting_posting_setup_tenant_id_customer_group_product_group" on "better_supabase"."accounting_posting_setup" ("tenant_id", "customer_group", "product_group");
+create index if not exists "accounting_posting_setup_sales_account_idx" on "better_supabase"."accounting_posting_setup" ("sales_account_id") where "sales_account_id" is not null;
+create index if not exists "accounting_posting_setup_sales_discount_account_idx" on "better_supabase"."accounting_posting_setup" ("sales_discount_account_id") where "sales_discount_account_id" is not null;
+create index if not exists "accounting_posting_setup_cogs_account_idx" on "better_supabase"."accounting_posting_setup" ("cogs_account_id") where "cogs_account_id" is not null;
+create index if not exists "accounting_posting_setup_purchase_account_idx" on "better_supabase"."accounting_posting_setup" ("purchase_account_id") where "purchase_account_id" is not null;
+alter table "better_supabase"."accounting_posting_setup" enable row level security;
+grant select on "better_supabase"."accounting_posting_setup" to authenticated;
+grant all on "better_supabase"."accounting_posting_setup" to service_role;
+create policy bsb_accounting_posting_setup_select on "better_supabase"."accounting_posting_setup"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+-- The combinations a line asked for that no setup row covered, so the setup
+-- page can list them. A row stays until a setup covers its kind.
+-- better_supabase.accounting_posting_gaps is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."accounting_posting_gaps" add column if not exists "tenant_id" uuid;
+alter table "better_supabase"."accounting_posting_gaps" add column if not exists "customer_group" text not null default '' constraint bsb_accounting_posting_gaps_customer_group_check check (length("customer_group") <= 100 and "customer_group" = trim("customer_group"));
+alter table "better_supabase"."accounting_posting_gaps" add column if not exists "product_group" text not null default '' constraint bsb_accounting_posting_gaps_product_group_check check (length("product_group") <= 100 and "product_group" = trim("product_group"));
+alter table "better_supabase"."accounting_posting_gaps" add column if not exists "kind" text constraint bsb_accounting_posting_gaps_kind_check check ("kind" in ('sales', 'sales_discount', 'cogs', 'purchase'));
+alter table "better_supabase"."accounting_posting_gaps" add column if not exists "uses" bigint not null default 1;
+alter table "better_supabase"."accounting_posting_gaps" add column if not exists "first_seen_at" timestamptz not null default now();
+alter table "better_supabase"."accounting_posting_gaps" add column if not exists "last_seen_at" timestamptz not null default now();
+create unique index if not exists "accounting_posting_gaps_tenant_id_customer_group_product_group_" on "better_supabase"."accounting_posting_gaps" ("tenant_id", "customer_group", "product_group", "kind");
+alter table "better_supabase"."accounting_posting_gaps" enable row level security;
+grant select on "better_supabase"."accounting_posting_gaps" to authenticated;
+grant all on "better_supabase"."accounting_posting_gaps" to service_role;
+create policy bsb_accounting_posting_gaps_select on "better_supabase"."accounting_posting_gaps"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
 create or replace function "better_supabase"."ensure_accounting_defaults"(tenant uuid, variant text default null)
 returns void
 language plpgsql
@@ -19173,6 +24873,7 @@ as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."accounting_accounts"%rowtype;
+  v_was timestamptz;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -19198,10 +24899,16 @@ begin
   ) then
     raise exception 'the account is mapped to a role, a journal or a tax code' using errcode = '55000', hint = 'ACCOUNTING_ACCOUNT_IN_USE';
   end if;
+  v_was := v_row."archived_at";
   update "better_supabase"."accounting_accounts" y set "archived_at" = case when coalesce(archive_accounting_account.archived, true) then coalesce(y."archived_at", now()) end,
     "updated_at" = now()
   where y."id" = v_row."id"
   returning * into v_row;
+  if coalesce(archive_accounting_account.archived, true) and v_was is null then
+    null;
+  elsif not coalesce(archive_accounting_account.archived, true) and v_was is not null then
+    null;
+  end if;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'code', v_row."code", 'name', v_row."name", 'type', v_row."type", 'subtype', v_row."subtype", 'parentId', v_row."parent_id", 'currency', v_row."currency", 'reconcilable', v_row."reconcilable", 'normalSide', v_row."normal_side", 'level', v_row."level", 'defaultTaxCodeId', v_row."default_tax_code_id", 'active', v_row."active", 'roles', coalesce((select jsonb_agg(ar."role" order by ar."role") from "better_supabase"."accounting_account_roles" ar where ar."account_id" = v_row."id"), '[]'::jsonb), 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
@@ -19654,7 +25361,7 @@ begin
   values (upsert_accounting_dimension.tenant, upsert_accounting_dimension.key, trim(upsert_accounting_dimension.name))
   on conflict ("tenant_id", "key") do update set "name" = excluded."name"
   returning * into v_row;
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'key', v_row."key", 'name', v_row."name", 'values', coalesce((select jsonb_agg(jsonb_build_object('id', dv."id", 'code', dv."code", 'name', dv."name", 'archivedAt', dv."archived_at") order by dv."code") from "better_supabase"."accounting_dimension_values" dv where dv."dimension_id" = v_row."id"), '[]'::jsonb), 'createdAt', v_row."created_at");
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'key', v_row."key", 'name', v_row."name", 'values', coalesce((select jsonb_agg(jsonb_build_object('id', dv."id", 'code', dv."code", 'name', dv."name", 'parentId', dv."parent_value_id", 'archivedAt', dv."archived_at") order by dv."code") from "better_supabase"."accounting_dimension_values" dv where dv."dimension_id" = v_row."id"), '[]'::jsonb), 'createdAt', v_row."created_at");
 end;
 $$;
 revoke execute on function "better_supabase"."upsert_accounting_dimension"(uuid, text, text) from public, anon;
@@ -19692,7 +25399,7 @@ begin
     case when coalesce(upsert_accounting_dimension_value.archived, false) then now() end)
   on conflict ("dimension_id", "code") do update
     set "name" = excluded."name", "archived_at" = case when excluded."archived_at" is null then null else coalesce(y."archived_at", excluded."archived_at") end;
-  return jsonb_build_object('id', v_dimension."id", 'organizationId', v_dimension."tenant_id", 'key', v_dimension."key", 'name', v_dimension."name", 'values', coalesce((select jsonb_agg(jsonb_build_object('id', dv."id", 'code', dv."code", 'name', dv."name", 'archivedAt', dv."archived_at") order by dv."code") from "better_supabase"."accounting_dimension_values" dv where dv."dimension_id" = v_dimension."id"), '[]'::jsonb), 'createdAt', v_dimension."created_at");
+  return jsonb_build_object('id', v_dimension."id", 'organizationId', v_dimension."tenant_id", 'key', v_dimension."key", 'name', v_dimension."name", 'values', coalesce((select jsonb_agg(jsonb_build_object('id', dv."id", 'code', dv."code", 'name', dv."name", 'parentId', dv."parent_value_id", 'archivedAt', dv."archived_at") order by dv."code") from "better_supabase"."accounting_dimension_values" dv where dv."dimension_id" = v_dimension."id"), '[]'::jsonb), 'createdAt', v_dimension."created_at");
 end;
 $$;
 revoke execute on function "better_supabase"."upsert_accounting_dimension_value"(uuid, text, text, boolean) from public, anon;
@@ -19705,7 +25412,7 @@ stable
 security invoker
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'key', x."key", 'name', x."name", 'values', coalesce((select jsonb_agg(jsonb_build_object('id', dv."id", 'code', dv."code", 'name', dv."name", 'archivedAt', dv."archived_at") order by dv."code") from "better_supabase"."accounting_dimension_values" dv where dv."dimension_id" = x."id"), '[]'::jsonb), 'createdAt', x."created_at") order by x."key"), '[]'::jsonb)
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'key', x."key", 'name', x."name", 'values', coalesce((select jsonb_agg(jsonb_build_object('id', dv."id", 'code', dv."code", 'name', dv."name", 'parentId', dv."parent_value_id", 'archivedAt', dv."archived_at") order by dv."code") from "better_supabase"."accounting_dimension_values" dv where dv."dimension_id" = x."id"), '[]'::jsonb), 'createdAt', x."created_at") order by x."key"), '[]'::jsonb)
   from "better_supabase"."accounting_dimensions" x
   where x."tenant_id" = list_accounting_dimensions.tenant
 $$;
@@ -19782,6 +25489,165 @@ $$;
 revoke execute on function "better_supabase"."accounting_fx_rate"(uuid, text, text, date) from public, anon;
 grant execute on function "better_supabase"."accounting_fx_rate"(uuid, text, text, date) to authenticated, service_role;
 
+-- The account a line of this kind posts to: the most specific setup row that
+-- names one. A row for the product group beats a row for the customer group
+-- only, and both beat the default row. Returns null when no row names an
+-- account of the kind, which makes posting fall back to the role's account.
+create or replace function "better_supabase"."accounting_posting_account"(tenant uuid, customer_group text, product_group text, kind text)
+returns uuid
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select case accounting_posting_account.kind when 'sales' then y."sales_account_id" when 'sales_discount' then y."sales_discount_account_id" when 'cogs' then y."cogs_account_id" when 'purchase' then y."purchase_account_id" end
+  from "better_supabase"."accounting_posting_setup" y
+  where y."tenant_id" = accounting_posting_account.tenant
+    and y."customer_group" in ('', coalesce(trim(accounting_posting_account.customer_group), ''))
+    and y."product_group" in ('', coalesce(trim(accounting_posting_account.product_group), ''))
+    and case accounting_posting_account.kind when 'sales' then y."sales_account_id" when 'sales_discount' then y."sales_discount_account_id" when 'cogs' then y."cogs_account_id" when 'purchase' then y."purchase_account_id" end is not null
+  order by (y."product_group" <> '') desc, (y."customer_group" <> '') desc
+  limit 1
+$$;
+revoke execute on function "better_supabase"."accounting_posting_account"(uuid, text, text, text) from public, anon;
+grant execute on function "better_supabase"."accounting_posting_account"(uuid, text, text, text) to authenticated, service_role;
+
+-- Saves the accounts for a customer group and a product group (null is the
+-- default for every group). Saving a pair again replaces its accounts, and a
+-- null account clears that kind. Posted entries keep the accounts they used.
+create or replace function "better_supabase"."upsert_accounting_posting_setup"(tenant uuid, customer_group text default null, product_group text default null, sales_account_id uuid default null, sales_discount_account_id uuid default null, cogs_account_id uuid default null, purchase_account_id uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_customer text := coalesce(trim(upsert_accounting_posting_setup.customer_group), '');
+  v_product text := coalesce(trim(upsert_accounting_posting_setup.product_group), '');
+  v_row "better_supabase"."accounting_posting_setup"%rowtype;
+  v_id uuid;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', upsert_accounting_posting_setup.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage the posting setup' using errcode = '42501', hint = 'ACCOUNTING_POSTING_SETUP_FORBIDDEN';
+  end if;
+  if length(v_customer) > 100 or length(v_product) > 100 then
+    raise exception 'a group is at most 100 characters' using errcode = '22023', hint = 'ACCOUNTING_POSTING_SETUP_INVALID';
+  end if;
+  if upsert_accounting_posting_setup.sales_account_id is null and upsert_accounting_posting_setup.sales_discount_account_id is null
+    and upsert_accounting_posting_setup.cogs_account_id is null and upsert_accounting_posting_setup.purchase_account_id is null then
+    raise exception 'a setup names at least one account; delete the setup to clear it' using errcode = '22023', hint = 'ACCOUNTING_POSTING_SETUP_INVALID';
+  end if;
+  for v_id in select q.id from unnest(array[upsert_accounting_posting_setup.sales_account_id, upsert_accounting_posting_setup.sales_discount_account_id,
+    upsert_accounting_posting_setup.cogs_account_id, upsert_accounting_posting_setup.purchase_account_id]) q(id) where q.id is not null loop
+    if not exists (
+      select 1 from "better_supabase"."accounting_accounts" y where y."id" = v_id
+        and y."tenant_id" = upsert_accounting_posting_setup.tenant and y."archived_at" is null
+    ) then
+      raise exception 'account not found' using errcode = 'P0002', hint = 'ACCOUNTING_ACCOUNT_NOT_FOUND';
+    end if;
+  end loop;
+  insert into "better_supabase"."accounting_posting_setup" ("tenant_id", "customer_group", "product_group", "sales_account_id", "sales_discount_account_id", "cogs_account_id", "purchase_account_id")
+  values (upsert_accounting_posting_setup.tenant, v_customer, v_product, upsert_accounting_posting_setup.sales_account_id,
+    upsert_accounting_posting_setup.sales_discount_account_id, upsert_accounting_posting_setup.cogs_account_id, upsert_accounting_posting_setup.purchase_account_id)
+  on conflict ("tenant_id", "customer_group", "product_group") do update set
+    "sales_account_id" = excluded."sales_account_id", "sales_discount_account_id" = excluded."sales_discount_account_id",
+    "cogs_account_id" = excluded."cogs_account_id", "purchase_account_id" = excluded."purchase_account_id", "updated_at" = now()
+  returning * into v_row;
+  return jsonb_build_object('organizationId', v_row."tenant_id", 'customerGroup', nullif(v_row."customer_group", ''), 'productGroup', nullif(v_row."product_group", ''), 'salesAccountId', v_row."sales_account_id", 'salesDiscountAccountId', v_row."sales_discount_account_id", 'cogsAccountId', v_row."cogs_account_id", 'purchaseAccountId', v_row."purchase_account_id", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."upsert_accounting_posting_setup"(uuid, text, text, uuid, uuid, uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."upsert_accounting_posting_setup"(uuid, text, text, uuid, uuid, uuid, uuid) to authenticated, service_role;
+
+-- Deletes the setup of a customer group and a product group (null is the
+-- default). Posted entries are not touched.
+create or replace function "better_supabase"."delete_accounting_posting_setup"(tenant uuid, customer_group text default null, product_group text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."accounting_posting_setup"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', delete_accounting_posting_setup.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage the posting setup' using errcode = '42501', hint = 'ACCOUNTING_POSTING_SETUP_FORBIDDEN';
+  end if;
+  delete from "better_supabase"."accounting_posting_setup" y
+  where y."tenant_id" = delete_accounting_posting_setup.tenant
+    and y."customer_group" = coalesce(trim(delete_accounting_posting_setup.customer_group), '')
+    and y."product_group" = coalesce(trim(delete_accounting_posting_setup.product_group), '')
+  returning * into v_row;
+  if not found then
+    raise exception 'posting setup not found' using errcode = 'P0002', hint = 'ACCOUNTING_POSTING_SETUP_NOT_FOUND';
+  end if;
+  return jsonb_build_object('organizationId', v_row."tenant_id", 'customerGroup', nullif(v_row."customer_group", ''), 'productGroup', nullif(v_row."product_group", ''), 'salesAccountId', v_row."sales_account_id", 'salesDiscountAccountId', v_row."sales_discount_account_id", 'cogsAccountId', v_row."cogs_account_id", 'purchaseAccountId', v_row."purchase_account_id", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."delete_accounting_posting_setup"(uuid, text, text) from public, anon;
+grant execute on function "better_supabase"."delete_accounting_posting_setup"(uuid, text, text) to authenticated, service_role;
+
+-- Every setup row of the organization: the default first, then by group.
+create or replace function "better_supabase"."list_accounting_posting_setup"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('organizationId', x."tenant_id", 'customerGroup', nullif(x."customer_group", ''), 'productGroup', nullif(x."product_group", ''), 'salesAccountId', x."sales_account_id", 'salesDiscountAccountId', x."sales_discount_account_id", 'cogsAccountId', x."cogs_account_id", 'purchaseAccountId', x."purchase_account_id", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."customer_group", x."product_group"), '[]'::jsonb)
+  from "better_supabase"."accounting_posting_setup" x
+  where x."tenant_id" = list_accounting_posting_setup.tenant
+$$;
+revoke execute on function "better_supabase"."list_accounting_posting_setup"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_accounting_posting_setup"(uuid) to authenticated, service_role;
+
+-- The combinations in use that no setup row covers yet, most used first.
+create or replace function "better_supabase"."list_accounting_posting_gaps"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('customerGroup', nullif(x."customer_group", ''), 'productGroup', nullif(x."product_group", ''), 'kind', x."kind", 'uses', x."uses"::text, 'firstSeenAt', x."first_seen_at", 'lastSeenAt', x."last_seen_at")
+    order by x."uses" desc, x."customer_group", x."product_group", x."kind"), '[]'::jsonb)
+  from "better_supabase"."accounting_posting_gaps" x
+  where x."tenant_id" = list_accounting_posting_gaps.tenant
+    and "better_supabase"."accounting_posting_account"(x."tenant_id", x."customer_group", x."product_group", x."kind") is null
+$$;
+revoke execute on function "better_supabase"."list_accounting_posting_gaps"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_accounting_posting_gaps"(uuid) to authenticated, service_role;
+
+-- Records that a line asked for a combination no setup row covered. Called by
+-- accounting_post_source; the setup page reads what it collects.
+create or replace function "better_supabase"."accounting_posting_gap"(tenant uuid, customer_group text, product_group text, kind text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+begin
+  if accounting_posting_gap.kind is null or accounting_posting_gap.kind not in ('sales', 'sales_discount', 'cogs', 'purchase') then
+    raise exception 'unknown posting account kind' using errcode = '22023', hint = 'ACCOUNTING_POSTING_SETUP_INVALID';
+  end if;
+  insert into "better_supabase"."accounting_posting_gaps" ("tenant_id", "customer_group", "product_group", "kind")
+  values (accounting_posting_gap.tenant, coalesce(trim(accounting_posting_gap.customer_group), ''), coalesce(trim(accounting_posting_gap.product_group), ''), accounting_posting_gap.kind)
+  on conflict ("tenant_id", "customer_group", "product_group", "kind") do update set
+    "uses" = "better_supabase"."accounting_posting_gaps"."uses" + 1, "last_seen_at" = now();
+end;
+$$;
+revoke execute on function "better_supabase"."accounting_posting_gap"(uuid, text, text, text) from public, anon, authenticated;
+
 -- Posts a draft entry: balanced in the functional currency, dated in an open
 -- period after the lock date, with known dimension values; then numbers it per
 -- journal and fiscal year. Called by the posting, reversal and year close
@@ -19830,6 +25696,10 @@ begin
   ) then
     raise exception 'an account of the entry is archived or inactive' using errcode = '22023', hint = 'ACCOUNTING_ACCOUNT_INVALID';
   end if;
+  perform "better_supabase"."accounting_apply_dimension_rules"(v_row."id",
+    coalesce(accounting_post.closing, false) or better_supabase.import_run() is not null
+    or v_row."reverses_id" is not null
+    or v_row."source_type" in ('fx_revaluation', 'fiscal_year', 'opening_balance', 'allocation'));
   if exists (
     select 1 from "better_supabase"."accounting_entry_lines" y, jsonb_each(y."dimensions") dim
     where y."entry_id" = v_row."id"
@@ -20520,6 +26390,9 @@ declare
   v_fx uuid;
   v_currency text;
   v_account uuid;
+  v_posting text;
+  v_customer_group text;
+  v_product_group text;
   v_tax "better_supabase"."tax_codes"%rowtype;
   v_diff bigint;
   v_largest integer;
@@ -20605,8 +26478,25 @@ begin
     elsif v_line.value ->> 'accountCode' is not null then
       select y."id" into v_account from "better_supabase"."accounting_accounts" y where y."code" = v_line.value ->> 'accountCode' and y."tenant_id" = v_tenant and y."archived_at" is null;
     elsif v_line.value ->> 'role' is not null then
-      select y."id" into v_account from "better_supabase"."accounting_account_roles" z join "better_supabase"."accounting_accounts" y on y."id" = z."account_id"
+      -- The posting setup matrix decides the account of a sales, discount, cost
+      -- of goods or purchase line; the role's account is the fallback.
+      v_posting := coalesce(nullif(v_line.value ->> 'postingAccount', ''),
+        case when v_line.value ->> 'role' = 'revenue' then 'sales'
+          when v_line.value ->> 'role' = 'cogs' then 'cogs'
+          when v_line.value ->> 'role' = 'expense' and v_journal."type" = 'purchase' then 'purchase' end);
+      if v_posting in ('sales', 'sales_discount', 'cogs', 'purchase') then
+        v_customer_group := coalesce(nullif(trim(v_line.value ->> 'customerGroup'), ''), nullif(trim(v_doc ->> 'customerGroup'), ''), '');
+        v_product_group := coalesce(nullif(trim(v_line.value ->> 'productGroup'), ''), '');
+        v_account := "better_supabase"."accounting_posting_account"(v_tenant, v_customer_group, v_product_group, v_posting);
+        if v_account is null and (v_customer_group <> '' or v_product_group <> '') then
+          perform "better_supabase"."accounting_posting_gap"(v_tenant, v_customer_group, v_product_group, v_posting);
+          raise warning 'ACCOUNTING_POSTING_SETUP_MISSING: no posting setup names a % account for customer group "%" and product group "%"; the role account is used', v_posting, v_customer_group, v_product_group;
+        end if;
+      end if;
+      if v_account is null then
+        select y."id" into v_account from "better_supabase"."accounting_account_roles" z join "better_supabase"."accounting_accounts" y on y."id" = z."account_id"
       where z."tenant_id" = v_tenant and z."role" = v_line.value ->> 'role' and y."archived_at" is null;
+      end if;
     end if;
     if v_account is null then
       select y."id" into v_account from "better_supabase"."accounting_account_roles" z join "better_supabase"."accounting_accounts" y on y."id" = z."account_id"
@@ -21228,7 +27118,7 @@ as $$
       sum(case when accounting_trial_balance.since is null or z."entry_date" >= accounting_trial_balance.since then y."credit" else 0 end) as credit
     from "better_supabase"."accounting_entry_lines" y join "better_supabase"."accounting_entries" z on z."id" = y."entry_id"
     where z."tenant_id" = accounting_trial_balance.tenant and z."status" in ('posted', 'reversed')
-      and y."dimensions" @> coalesce(accounting_trial_balance.dimensions, '{}'::jsonb)
+      and y."dimensions" @> any((select "better_supabase"."accounting_expand_dimension_filter"(accounting_trial_balance.tenant, coalesce(accounting_trial_balance.dimensions, '{}'::jsonb)))::jsonb[])
       and (accounting_trial_balance.until is null or z."entry_date" <= accounting_trial_balance.until)
     group by y."account_id"
   )
@@ -21256,7 +27146,7 @@ as $$
     select y."account_id" as account, sum(y."credit") - sum(y."debit") as credit_balance
     from "better_supabase"."accounting_entry_lines" y join "better_supabase"."accounting_entries" z on z."id" = y."entry_id"
     where z."tenant_id" = accounting_profit_and_loss.tenant and z."status" in ('posted', 'reversed')
-      and y."dimensions" @> coalesce(accounting_profit_and_loss.dimensions, '{}'::jsonb)
+      and y."dimensions" @> any((select "better_supabase"."accounting_expand_dimension_filter"(accounting_profit_and_loss.tenant, coalesce(accounting_profit_and_loss.dimensions, '{}'::jsonb)))::jsonb[])
       and z."source_type" is distinct from 'fiscal_year'
       and (accounting_profit_and_loss.since is null or z."entry_date" >= accounting_profit_and_loss.since)
       and (accounting_profit_and_loss.until is null or z."entry_date" <= accounting_profit_and_loss.until)
@@ -21290,7 +27180,7 @@ as $$
     select y."account_id" as account, sum(y."debit") - sum(y."credit") as debit_balance
     from "better_supabase"."accounting_entry_lines" y join "better_supabase"."accounting_entries" z on z."id" = y."entry_id"
     where z."tenant_id" = accounting_balance_sheet.tenant and z."status" in ('posted', 'reversed')
-      and y."dimensions" @> coalesce(accounting_balance_sheet.dimensions, '{}'::jsonb)
+      and y."dimensions" @> any((select "better_supabase"."accounting_expand_dimension_filter"(accounting_balance_sheet.tenant, coalesce(accounting_balance_sheet.dimensions, '{}'::jsonb)))::jsonb[])
       and z."entry_date" <= coalesce(accounting_balance_sheet.as_of, current_date)
     group by y."account_id"
   ),
@@ -21394,7 +27284,7 @@ as $$
       sum(case when accounting_column_balance.since is null or z."entry_date" >= accounting_column_balance.since then y."credit" else 0 end) as credit
     from "better_supabase"."accounting_entry_lines" y join "better_supabase"."accounting_entries" z on z."id" = y."entry_id"
     where z."tenant_id" = accounting_column_balance.tenant and z."status" in ('posted', 'reversed')
-      and y."dimensions" @> coalesce(accounting_column_balance.dimensions, '{}'::jsonb)
+      and y."dimensions" @> any((select "better_supabase"."accounting_expand_dimension_filter"(accounting_column_balance.tenant, coalesce(accounting_column_balance.dimensions, '{}'::jsonb)))::jsonb[])
       and (accounting_column_balance.until is null or z."entry_date" <= accounting_column_balance.until)
     group by y."account_id"
   ),
@@ -22094,7 +27984,7 @@ as $$
         join "better_supabase"."accounting_entries" w on w."id" = z."entry_id"
         join "better_supabase"."accounting_periods" v on v."id" = w."period_id"
         cross join budget g
-        where z."account_id" = q.account and z."dimensions" @> q.dimensions
+        where z."account_id" = q.account and z."dimensions" @> any((select "better_supabase"."accounting_expand_dimension_filter"(g."tenant_id", q.dimensions))::jsonb[])
           and w."status" in ('posted', 'reversed') and w."source_type" is distinct from 'fiscal_year'
           and v."tenant_id" = g."tenant_id" and v."fiscal_year" = g."fiscal_year"
           and (accounting_budget_vs_actual.period_number is null or v."number" = accounting_budget_vs_actual.period_number)
@@ -22731,6 +28621,38 @@ create policy bsb_tenant_scope_update on "better_supabase"."accounting_account_r
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_account_roles" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_posting_setup" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_posting_setup" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_posting_setup" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_posting_setup" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_posting_gaps" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_posting_gaps" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_posting_gaps" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_posting_gaps" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_journals" as restrictive
   for select to public
   using (
@@ -22827,6 +28749,102 @@ create policy bsb_tenant_scope_update on "better_supabase"."accounting_dimension
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_dimension_values" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_dimension_defaults" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_dimension_defaults" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_dimension_defaults" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_dimension_defaults" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_dimension_rules" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_dimension_rules" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_dimension_rules" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_dimension_rules" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_dimension_blocks" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_dimension_blocks" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_dimension_blocks" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_dimension_blocks" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_allocation_rules" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_allocation_rules" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_allocation_rules" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_allocation_rules" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_allocation_targets" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_allocation_targets" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_allocation_targets" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_allocation_targets" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_allocation_runs" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_allocation_runs" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_allocation_runs" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_allocation_runs" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_fx_rates" as restrictive
   for select to public
   using (
@@ -22895,6 +28913,8 @@ create policy bsb_tenant_scope_delete on "better_supabase"."accounting_budget_li
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index if not exists "accounting_dimension_values_tenant_idx" on "better_supabase"."accounting_dimension_values" ("tenant_id");
+create index if not exists "accounting_allocation_targets_tenant_idx" on "better_supabase"."accounting_allocation_targets" ("tenant_id");
+create index if not exists "accounting_allocation_runs_tenant_idx" on "better_supabase"."accounting_allocation_runs" ("tenant_id");
 create index if not exists "accounting_budget_lines_tenant_idx" on "better_supabase"."accounting_budget_lines" ("tenant_id");
 
 create trigger bsb_updated_at before update on "better_supabase"."accounting_settings"
@@ -22906,10 +28926,16 @@ create trigger bsb_updated_at before update on "better_supabase"."accounting_acc
 create trigger bsb_updated_at before update on "better_supabase"."accounting_account_roles"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."accounting_posting_setup"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 create trigger bsb_updated_at before update on "better_supabase"."accounting_journals"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 create trigger bsb_updated_at before update on "better_supabase"."accounting_entries"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."accounting_allocation_rules"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 create trigger bsb_updated_at before update on "better_supabase"."accounting_opening_balances"
@@ -22953,7 +28979,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:dccf817c443d24fc0745c1aaade1aeac77e10150e74e506150a1e4505d90ff9c
+-- @bsb-hash sha256:994b64e42497bb5418db1267a0fa320753d7df078a4d24c15f3a025477bf295f
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -23320,6 +29346,853 @@ revoke execute on function "better_supabase"."accounting_entry_line_guard"() fro
 create trigger "bsb_accounting_entry_lines_guard" before insert or update or delete on "better_supabase"."accounting_entry_lines"
   for each row execute function "better_supabase"."accounting_entry_line_guard"('org_id');
 
+-- Dimension hierarchies, defaults, rules, blocked pairs and allocations.
+alter table "better_supabase"."accounting_dimension_values" add column "parent_value_id" uuid references "better_supabase"."accounting_dimension_values" ("id") on delete set null;
+create index "accounting_dimension_values_parent_idx" on "better_supabase"."accounting_dimension_values" ("parent_value_id") where "parent_value_id" is not null;
+alter table "better_supabase"."accounting_dimension_values" add constraint bsb_accounting_dimension_values_parent_self_check check ("parent_value_id" is null or "parent_value_id" <> "id");
+
+create table "better_supabase"."accounting_dimension_defaults" (
+  "id" uuid primary key default gen_random_uuid(),
+  "org_id" uuid not null,
+  -- Where the default comes from: an account, a party (customer, supplier or
+  -- employee) or another dimension value (a relationship default).
+  "source_kind" text not null constraint bsb_accounting_dimension_defaults_source_kind_check check ("source_kind" in ('account', 'party', 'dimension_value')),
+  -- The account or party id, or the dimension value id, as text.
+  "source_key" text not null constraint bsb_accounting_dimension_defaults_source_key_check check (length("source_key") >= 1 and length("source_key") <= 100),
+  "dimension_id" uuid not null references "better_supabase"."accounting_dimensions" ("id") on delete cascade,
+  "value_id" uuid not null references "better_supabase"."accounting_dimension_values" ("id") on delete cascade,
+  -- Lower wins when two sources default the same dimension of a line.
+  "priority" smallint not null default 10 constraint bsb_accounting_dimension_defaults_priority_check check ("priority" >= 1 and "priority" <= 100),
+  "created_at" timestamptz not null default now(),
+  unique ("org_id", "source_kind", "source_key", "dimension_id")
+);
+create index "accounting_dimension_defaults_value_idx" on "better_supabase"."accounting_dimension_defaults" ("value_id");
+create index "accounting_dimension_defaults_dimension_idx" on "better_supabase"."accounting_dimension_defaults" ("dimension_id");
+alter table "better_supabase"."accounting_dimension_defaults" enable row level security;
+revoke all on "better_supabase"."accounting_dimension_defaults" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_dimension_defaults" to authenticated;
+grant all on "better_supabase"."accounting_dimension_defaults" to service_role;
+create policy bsb_accounting_dimension_defaults_read on "better_supabase"."accounting_dimension_defaults"
+  for select to authenticated
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+create table "better_supabase"."accounting_dimension_rules" (
+  "id" uuid primary key default gen_random_uuid(),
+  "org_id" uuid not null,
+  "scope_kind" text not null constraint bsb_accounting_dimension_rules_scope_kind_check check ("scope_kind" in ('account', 'account_type')),
+  -- The account id, or the account type, as text.
+  "scope_key" text not null constraint bsb_accounting_dimension_rules_scope_key_check check (length("scope_key") >= 1 and length("scope_key") <= 100),
+  "dimension_id" uuid not null references "better_supabase"."accounting_dimensions" ("id") on delete cascade,
+  "mode" text not null constraint bsb_accounting_dimension_rules_mode_check check ("mode" in ('code_mandatory', 'same_code', 'no_code')),
+  -- The one value a same_code rule allows.
+  "value_id" uuid references "better_supabase"."accounting_dimension_values" ("id") on delete cascade,
+  "created_at" timestamptz not null default now(),
+  constraint bsb_accounting_dimension_rules_check check (("mode" = 'same_code') = ("value_id" is not null)),
+  unique ("org_id", "scope_kind", "scope_key", "dimension_id")
+);
+create index "accounting_dimension_rules_dimension_idx" on "better_supabase"."accounting_dimension_rules" ("dimension_id");
+create index "accounting_dimension_rules_value_idx" on "better_supabase"."accounting_dimension_rules" ("value_id") where "value_id" is not null;
+alter table "better_supabase"."accounting_dimension_rules" enable row level security;
+revoke all on "better_supabase"."accounting_dimension_rules" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_dimension_rules" to authenticated;
+grant all on "better_supabase"."accounting_dimension_rules" to service_role;
+create policy bsb_accounting_dimension_rules_read on "better_supabase"."accounting_dimension_rules"
+  for select to authenticated
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+create table "better_supabase"."accounting_dimension_blocks" (
+  "id" uuid primary key default gen_random_uuid(),
+  "org_id" uuid not null,
+  -- Two values of different dimensions that no line may carry together.
+  "value_a_id" uuid not null references "better_supabase"."accounting_dimension_values" ("id") on delete cascade,
+  "value_b_id" uuid not null references "better_supabase"."accounting_dimension_values" ("id") on delete cascade,
+  "created_at" timestamptz not null default now(),
+  constraint bsb_accounting_dimension_blocks_check check ("value_a_id" < "value_b_id"),
+  unique ("org_id", "value_a_id", "value_b_id")
+);
+create index "accounting_dimension_blocks_value_a_idx" on "better_supabase"."accounting_dimension_blocks" ("value_a_id");
+create index "accounting_dimension_blocks_value_b_idx" on "better_supabase"."accounting_dimension_blocks" ("value_b_id");
+alter table "better_supabase"."accounting_dimension_blocks" enable row level security;
+revoke all on "better_supabase"."accounting_dimension_blocks" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_dimension_blocks" to authenticated;
+grant all on "better_supabase"."accounting_dimension_blocks" to service_role;
+create policy bsb_accounting_dimension_blocks_read on "better_supabase"."accounting_dimension_blocks"
+  for select to authenticated
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+create table "better_supabase"."accounting_allocation_rules" (
+  "id" uuid primary key default gen_random_uuid(),
+  "org_id" uuid not null,
+  "name" text not null constraint bsb_accounting_allocation_rules_name_check check (length("name") >= 1 and length("name") <= 200),
+  -- The cost that is spread: the net debit on this account in the period, on
+  -- lines that carry the source dimensions and none of the target dimension.
+  "source_account_id" uuid not null references "better_supabase"."accounting_accounts" ("id") on delete restrict,
+  "source_dimensions" jsonb not null default '{}'::jsonb constraint bsb_accounting_allocation_rules_source_dimensions_check check (jsonb_typeof("source_dimensions") = 'object'),
+  -- The dimension whose values receive the cost.
+  "dimension_id" uuid not null references "better_supabase"."accounting_dimensions" ("id") on delete restrict,
+  -- percentage weights add up to 100; statistical weights are any basis, such as square meters.
+  "basis" text not null default 'statistical' constraint bsb_accounting_allocation_rules_basis_check check ("basis" in ('percentage', 'statistical')),
+  "active" boolean not null default true,
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now(),
+  unique ("org_id", "name")
+);
+create index "accounting_allocation_rules_source_account_idx" on "better_supabase"."accounting_allocation_rules" ("source_account_id");
+create index "accounting_allocation_rules_dimension_idx" on "better_supabase"."accounting_allocation_rules" ("dimension_id");
+alter table "better_supabase"."accounting_allocation_rules" enable row level security;
+revoke all on "better_supabase"."accounting_allocation_rules" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_allocation_rules" to authenticated;
+grant all on "better_supabase"."accounting_allocation_rules" to service_role;
+create policy bsb_accounting_allocation_rules_read on "better_supabase"."accounting_allocation_rules"
+  for select to authenticated
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+create table "better_supabase"."accounting_allocation_targets" (
+  "id" uuid primary key default gen_random_uuid(),
+  "org_id" uuid not null,
+  "rule_id" uuid not null references "better_supabase"."accounting_allocation_rules" ("id") on delete cascade,
+  "value_id" uuid not null references "better_supabase"."accounting_dimension_values" ("id") on delete restrict,
+  "weight" numeric not null constraint bsb_accounting_allocation_targets_weight_check check ("weight" > 0),
+  unique ("rule_id", "value_id")
+);
+create index "accounting_allocation_targets_value_idx" on "better_supabase"."accounting_allocation_targets" ("value_id");
+alter table "better_supabase"."accounting_allocation_targets" enable row level security;
+revoke all on "better_supabase"."accounting_allocation_targets" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_allocation_targets" to authenticated;
+grant all on "better_supabase"."accounting_allocation_targets" to service_role;
+create policy bsb_accounting_allocation_targets_read on "better_supabase"."accounting_allocation_targets"
+  for select to authenticated
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+create table "better_supabase"."accounting_allocation_runs" (
+  "id" uuid primary key default gen_random_uuid(),
+  "org_id" uuid not null,
+  "rule_id" uuid not null references "better_supabase"."accounting_allocation_rules" ("id") on delete restrict,
+  "period_id" uuid not null references "better_supabase"."accounting_periods" ("id") on delete restrict,
+  -- Null when there was nothing to allocate.
+  "entry_id" uuid references "better_supabase"."accounting_entries" ("id") on delete restrict,
+  "amount" bigint not null,
+  "created_by" uuid,
+  "created_at" timestamptz not null default now(),
+  unique ("rule_id", "period_id")
+);
+create index "accounting_allocation_runs_period_idx" on "better_supabase"."accounting_allocation_runs" ("period_id");
+create index "accounting_allocation_runs_entry_idx" on "better_supabase"."accounting_allocation_runs" ("entry_id") where "entry_id" is not null;
+alter table "better_supabase"."accounting_allocation_runs" enable row level security;
+revoke all on "better_supabase"."accounting_allocation_runs" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_allocation_runs" to authenticated;
+grant all on "better_supabase"."accounting_allocation_runs" to service_role;
+create policy bsb_accounting_allocation_runs_read on "better_supabase"."accounting_allocation_runs"
+  for select to authenticated
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+-- Puts a dimension value under another value of the same dimension, or at the
+-- top when parent_value_id is null. A value can't sit under itself or under
+-- one of its own descendants. Needs accounting.manage.
+create or replace function "better_supabase"."set_accounting_dimension_value_parent"(value_id uuid, parent_value_id uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_value "better_supabase"."accounting_dimension_values"%rowtype;
+  v_parent "better_supabase"."accounting_dimension_values"%rowtype;
+  v_dimension "better_supabase"."accounting_dimensions"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_value from "better_supabase"."accounting_dimension_values" y where y."id" = set_accounting_dimension_value_parent.value_id for update;
+  if not found then
+    raise exception 'dimension value not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_value."org_id", 'accounting.read'), false)) then
+    raise exception 'dimension value not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_value."org_id", 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage dimensions' using errcode = '42501', hint = 'ACCOUNTING_DIMENSION_FORBIDDEN';
+  end if;
+  if set_accounting_dimension_value_parent.parent_value_id is not null then
+    select * into v_parent from "better_supabase"."accounting_dimension_values" y where y."id" = set_accounting_dimension_value_parent.parent_value_id;
+    if not found or v_parent."dimension_id" <> v_value."dimension_id" then
+      raise exception 'a parent is a value of the same dimension' using errcode = '22023', hint = 'ACCOUNTING_DIMENSION_INVALID';
+    end if;
+    if v_parent."id" = v_value."id" or exists (
+      with recursive up (id) as (
+        select v_parent."id"
+        union
+        select y."parent_value_id" from "better_supabase"."accounting_dimension_values" y join up on y."id" = up.id where y."parent_value_id" is not null
+      )
+      select 1 from up where up.id = v_value."id"
+    ) then
+      raise exception 'a dimension value can''t sit under itself or its own descendants' using errcode = '22023', hint = 'ACCOUNTING_DIMENSION_INVALID';
+    end if;
+  end if;
+  update "better_supabase"."accounting_dimension_values" y set "parent_value_id" = set_accounting_dimension_value_parent.parent_value_id where y."id" = v_value."id";
+  select * into v_dimension from "better_supabase"."accounting_dimensions" y where y."id" = v_value."dimension_id";
+  return jsonb_build_object('id', v_value."id", 'dimensionId', v_value."dimension_id", 'dimensionKey', v_dimension."key", 'code', v_value."code",
+    'parentId', set_accounting_dimension_value_parent.parent_value_id);
+end;
+$$;
+revoke execute on function "better_supabase"."set_accounting_dimension_value_parent"(uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."set_accounting_dimension_value_parent"(uuid, uuid) to authenticated, service_role;
+
+-- The value and every value below it, as codes. A value with no hierarchy
+-- returns itself, and an unknown value returns an empty array.
+create or replace function "better_supabase"."accounting_dimension_value_family"(tenant uuid, dimension_key text, code text)
+returns text[]
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  with recursive down (id, code) as (
+    select w."id", w."code" from "better_supabase"."accounting_dimension_values" w join "better_supabase"."accounting_dimensions" z on z."id" = w."dimension_id"
+    where z."org_id" = accounting_dimension_value_family.tenant and z."key" = accounting_dimension_value_family.dimension_key
+      and w."code" = accounting_dimension_value_family.code
+    union
+    select c."id", c."code" from "better_supabase"."accounting_dimension_values" c join down on c."parent_value_id" = down.id
+  )
+  select coalesce(array_agg(down.code order by down.code), '{}'::text[]) from down
+$$;
+revoke execute on function "better_supabase"."accounting_dimension_value_family"(uuid, text, text) from public, anon;
+grant execute on function "better_supabase"."accounting_dimension_value_family"(uuid, text, text) to authenticated, service_role;
+
+-- Turns a dimensions filter into the filters a report matches with @>. A key
+-- whose value is { "rollup": "code" } stands for that value and every value
+-- below it; any other filter comes back as it is.
+create or replace function "better_supabase"."accounting_expand_dimension_filter"(tenant uuid, filter jsonb)
+returns jsonb[]
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+declare
+  v_result jsonb[] := array[coalesce(accounting_expand_dimension_filter.filter, '{}'::jsonb)];
+  v_item record;
+  v_codes text[];
+  v_next jsonb[];
+  v_one jsonb;
+begin
+  if accounting_expand_dimension_filter.filter is null or not exists (
+    select 1 from jsonb_each(accounting_expand_dimension_filter.filter) q where jsonb_typeof(q.value) = 'object'
+  ) then
+    return v_result;
+  end if;
+  for v_item in select q.key, q.value from jsonb_each(accounting_expand_dimension_filter.filter) q where jsonb_typeof(q.value) = 'object' loop
+    v_codes := "better_supabase"."accounting_dimension_value_family"(accounting_expand_dimension_filter.tenant, v_item.key, v_item.value ->> 'rollup');
+    if cardinality(v_codes) = 0 then
+      v_codes := array[coalesce(v_item.value ->> 'rollup', '')];
+    end if;
+    v_next := '{}'::jsonb[];
+    foreach v_one in array v_result loop
+      v_next := v_next || array(select (v_one - v_item.key) || jsonb_build_object(v_item.key, c) from unnest(v_codes) c);
+    end loop;
+    v_result := v_next;
+  end loop;
+  return v_result;
+end;
+$$;
+revoke execute on function "better_supabase"."accounting_expand_dimension_filter"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."accounting_expand_dimension_filter"(uuid, jsonb) to authenticated, service_role;
+
+-- Fills the dimensions the lines of a draft entry omit from the defaults, then
+-- checks the required, same code and no code rules and the blocked pairs.
+-- Called by accounting_post; exempt skips both.
+create or replace function "better_supabase"."accounting_apply_dimension_rules"(entry_id uuid, exempt boolean)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_entry "better_supabase"."accounting_entries"%rowtype;
+  v_line record;
+  v_pick record;
+  v_dims jsonb;
+  v_bad record;
+begin
+  if coalesce(accounting_apply_dimension_rules.exempt, false) then
+    return;
+  end if;
+  select * into v_entry from "better_supabase"."accounting_entries" y where y."id" = accounting_apply_dimension_rules.entry_id;
+  if not found then
+    return;
+  end if;
+  for v_line in select y."id" as id, y."account_id" as account, y."party_id" as party, y."dimensions" as dimensions
+    from "better_supabase"."accounting_entry_lines" y where y."entry_id" = v_entry."id" order by y."position", y."id"
+  loop
+    v_dims := v_line.dimensions;
+    for v_pick in
+      select distinct on (z."key") z."key" as key, w."code" as code
+      from "better_supabase"."accounting_dimension_defaults" y
+      join "better_supabase"."accounting_dimensions" z on z."id" = y."dimension_id"
+      join "better_supabase"."accounting_dimension_values" w on w."id" = y."value_id"
+      where y."org_id" = v_entry."org_id" and y."source_kind" in ('account', 'party') and w."archived_at" is null
+        and ((y."source_kind" = 'party' and y."source_key" = v_line.party::text)
+          or (y."source_kind" = 'account' and y."source_key" = v_line.account::text))
+      order by z."key", y."priority", y."source_kind"
+    loop
+      if not v_dims ? v_pick.key then
+        v_dims := v_dims || jsonb_build_object(v_pick.key, v_pick.code);
+      end if;
+    end loop;
+    for v_pick in
+      select distinct on (tz."key") tz."key" as key, tw."code" as code
+      from jsonb_each_text(v_dims) cur
+      join "better_supabase"."accounting_dimensions" sz on sz."org_id" = v_entry."org_id" and sz."key" = cur.key
+      join "better_supabase"."accounting_dimension_values" sw on sw."dimension_id" = sz."id" and sw."code" = cur.value
+      join "better_supabase"."accounting_dimension_defaults" y on y."org_id" = v_entry."org_id" and y."source_kind" = 'dimension_value' and y."source_key" = sw."id"::text
+      join "better_supabase"."accounting_dimensions" tz on tz."id" = y."dimension_id"
+      join "better_supabase"."accounting_dimension_values" tw on tw."id" = y."value_id"
+      where tw."archived_at" is null
+      order by tz."key", y."priority"
+    loop
+      if not v_dims ? v_pick.key then
+        v_dims := v_dims || jsonb_build_object(v_pick.key, v_pick.code);
+      end if;
+    end loop;
+    if v_dims is distinct from v_line.dimensions then
+      update "better_supabase"."accounting_entry_lines" y set "dimensions" = v_dims where y."id" = v_line.id;
+    end if;
+  end loop;
+  select q.account_code, q.dim_key, q.mode into v_bad
+  from (
+    select ac."code" as account_code, z."key" as dim_key, r."mode" as mode,
+      y."dimensions" as dims, w."code" as same_code
+    from "better_supabase"."accounting_entry_lines" y
+    join "better_supabase"."accounting_accounts" ac on ac."id" = y."account_id"
+    join "better_supabase"."accounting_dimension_rules" r on r."org_id" = v_entry."org_id"
+      and ((r."scope_kind" = 'account' and r."scope_key" = ac."id"::text)
+        or (r."scope_kind" = 'account_type' and r."scope_key" = ac."type"
+          and not exists (
+            select 1 from "better_supabase"."accounting_dimension_rules" o
+            where o."org_id" = r."org_id" and o."dimension_id" = r."dimension_id"
+              and o."scope_kind" = 'account' and o."scope_key" = ac."id"::text
+          )))
+    join "better_supabase"."accounting_dimensions" z on z."id" = r."dimension_id"
+    left join "better_supabase"."accounting_dimension_values" w on w."id" = r."value_id"
+    where y."entry_id" = v_entry."id"
+  ) q
+  where (q.mode = 'code_mandatory' and not q.dims ? q.dim_key)
+    or (q.mode = 'no_code' and q.dims ? q.dim_key)
+    or (q.mode = 'same_code' and q.dims ->> q.dim_key is distinct from q.same_code)
+  order by q.account_code, q.dim_key
+  limit 1;
+  if found then
+    if v_bad.mode = 'no_code' then
+      raise exception 'account % takes no % dimension', v_bad.account_code, v_bad.dim_key using errcode = '22023', hint = 'ACCOUNTING_DIMENSION_NOT_ALLOWED';
+    end if;
+    raise exception 'account % needs the % dimension', v_bad.account_code, v_bad.dim_key using errcode = '22023', hint = 'ACCOUNTING_DIMENSION_REQUIRED';
+  end if;
+  if exists (
+    select 1 from "better_supabase"."accounting_entry_lines" y
+    join "better_supabase"."accounting_dimension_blocks" b on b."org_id" = v_entry."org_id"
+    join "better_supabase"."accounting_dimension_values" wa on wa."id" = b."value_a_id"
+    join "better_supabase"."accounting_dimensions" za on za."id" = wa."dimension_id"
+    join "better_supabase"."accounting_dimension_values" wb on wb."id" = b."value_b_id"
+    join "better_supabase"."accounting_dimensions" zb on zb."id" = wb."dimension_id"
+    where y."entry_id" = v_entry."id"
+      and y."dimensions" ->> za."key" = wa."code"
+      and y."dimensions" ->> zb."key" = wb."code"
+  ) then
+    raise exception 'a line carries dimension values that are blocked together' using errcode = '22023', hint = 'ACCOUNTING_DIMENSION_BLOCKED';
+  end if;
+end;
+$$;
+revoke execute on function "better_supabase"."accounting_apply_dimension_rules"(uuid, boolean) from public, anon, authenticated;
+
+-- Sets the dimension value a source defaults on a line that omits the dimension.
+-- sourceKind is account, party or dimension_value (a relationship default: a
+-- customer presets a location, a location presets a region); source_key is the
+-- account, party or value id. A lower priority wins. A null value_code removes
+-- the default. Needs accounting.manage.
+create or replace function "better_supabase"."upsert_accounting_dimension_default"(tenant uuid, source_kind text, source_key text, dimension_key text, value_code text, priority integer default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_dimension uuid;
+  v_value uuid;
+  v_row "better_supabase"."accounting_dimension_defaults"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', upsert_accounting_dimension_default.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage dimension defaults' using errcode = '42501', hint = 'ACCOUNTING_DIMENSION_FORBIDDEN';
+  end if;
+  if upsert_accounting_dimension_default.source_kind is null or upsert_accounting_dimension_default.source_kind not in ('account', 'party', 'dimension_value')
+    or length(coalesce(upsert_accounting_dimension_default.source_key, '')) not between 1 and 100
+    or coalesce(upsert_accounting_dimension_default.priority, 10) not between 1 and 100 then
+    raise exception 'a default needs a source kind of account, party or dimension_value, a source key and a priority from 1 to 100' using errcode = '22023', hint = 'ACCOUNTING_DIMENSION_INVALID';
+  end if;
+  select y."id" into v_dimension from "better_supabase"."accounting_dimensions" y where y."org_id" = upsert_accounting_dimension_default.tenant and y."key" = upsert_accounting_dimension_default.dimension_key;
+  if v_dimension is null then
+    raise exception 'dimension not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  if upsert_accounting_dimension_default.value_code is null then
+    delete from "better_supabase"."accounting_dimension_defaults" y
+    where y."org_id" = upsert_accounting_dimension_default.tenant and y."source_kind" = upsert_accounting_dimension_default.source_kind
+      and y."source_key" = upsert_accounting_dimension_default.source_key and y."dimension_id" = v_dimension
+    returning * into v_row;
+    return case when v_row."id" is null then null else jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'sourceKind', v_row."source_kind", 'sourceKey', v_row."source_key", 'dimensionId', v_row."dimension_id", 'valueId', v_row."value_id", 'priority', v_row."priority") end;
+  end if;
+  select y."id" into v_value from "better_supabase"."accounting_dimension_values" y where y."dimension_id" = v_dimension and y."code" = upsert_accounting_dimension_default.value_code;
+  if v_value is null then
+    raise exception 'dimension value not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  insert into "better_supabase"."accounting_dimension_defaults" ("org_id", "source_kind", "source_key", "dimension_id", "value_id", "priority")
+  values (upsert_accounting_dimension_default.tenant, upsert_accounting_dimension_default.source_kind, upsert_accounting_dimension_default.source_key,
+    v_dimension, v_value, coalesce(upsert_accounting_dimension_default.priority, 10))
+  on conflict ("org_id", "source_kind", "source_key", "dimension_id") do update
+    set "value_id" = excluded."value_id", "priority" = excluded."priority"
+  returning * into v_row;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'sourceKind', v_row."source_kind", 'sourceKey', v_row."source_key", 'dimensionId', v_row."dimension_id", 'valueId', v_row."value_id", 'priority', v_row."priority");
+end;
+$$;
+revoke execute on function "better_supabase"."upsert_accounting_dimension_default"(uuid, text, text, text, text, integer) from public, anon;
+grant execute on function "better_supabase"."upsert_accounting_dimension_default"(uuid, text, text, text, text, integer) to authenticated, service_role;
+
+create or replace function "better_supabase"."list_accounting_dimension_defaults"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."org_id", 'sourceKind', x."source_kind", 'sourceKey', x."source_key", 'dimensionId', x."dimension_id", 'valueId', x."value_id", 'priority', x."priority") order by x."source_kind", x."source_key", x."dimension_id"), '[]'::jsonb)
+  from "better_supabase"."accounting_dimension_defaults" x
+  where x."org_id" = list_accounting_dimension_defaults.tenant
+$$;
+revoke execute on function "better_supabase"."list_accounting_dimension_defaults"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_accounting_dimension_defaults"(uuid) to authenticated, service_role;
+
+-- Sets how a dimension is used on an account (scope_kind account, scope_key its
+-- id) or on every account of a type (scope_kind account_type, scope_key such as
+-- expense). mode is code_mandatory, same_code (value_code is the only value) or
+-- no_code; a null mode removes the rule. A rule on an account wins over one on
+-- its type. Posting checks it; system postings, year-end closes and ledger
+-- imports are exempt. Needs accounting.manage.
+create or replace function "better_supabase"."upsert_accounting_dimension_rule"(tenant uuid, scope_kind text, scope_key text, dimension_key text, mode text, value_code text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_dimension uuid;
+  v_value uuid;
+  v_row "better_supabase"."accounting_dimension_rules"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', upsert_accounting_dimension_rule.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage dimension rules' using errcode = '42501', hint = 'ACCOUNTING_DIMENSION_FORBIDDEN';
+  end if;
+  if upsert_accounting_dimension_rule.scope_kind is null or upsert_accounting_dimension_rule.scope_kind not in ('account', 'account_type')
+    or length(coalesce(upsert_accounting_dimension_rule.scope_key, '')) not between 1 and 100
+    or (upsert_accounting_dimension_rule.mode is not null and upsert_accounting_dimension_rule.mode not in ('code_mandatory', 'same_code', 'no_code'))
+    or coalesce(upsert_accounting_dimension_rule.mode = 'same_code', false) <> (upsert_accounting_dimension_rule.value_code is not null) then
+    raise exception 'a rule needs a scope of account or account_type, a scope key, a mode of code_mandatory, same_code or no_code, and a value code only for same_code' using errcode = '22023', hint = 'ACCOUNTING_DIMENSION_INVALID';
+  end if;
+  if upsert_accounting_dimension_rule.scope_kind = 'account_type' and upsert_accounting_dimension_rule.scope_key not in ('asset', 'liability', 'equity', 'income', 'expense') then
+    raise exception 'an account type is asset, liability, equity, income or expense' using errcode = '22023', hint = 'ACCOUNTING_DIMENSION_INVALID';
+  end if;
+  select y."id" into v_dimension from "better_supabase"."accounting_dimensions" y where y."org_id" = upsert_accounting_dimension_rule.tenant and y."key" = upsert_accounting_dimension_rule.dimension_key;
+  if v_dimension is null then
+    raise exception 'dimension not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  if upsert_accounting_dimension_rule.mode is null then
+    delete from "better_supabase"."accounting_dimension_rules" y
+    where y."org_id" = upsert_accounting_dimension_rule.tenant and y."scope_kind" = upsert_accounting_dimension_rule.scope_kind
+      and y."scope_key" = upsert_accounting_dimension_rule.scope_key and y."dimension_id" = v_dimension
+    returning * into v_row;
+    return case when v_row."id" is null then null else jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'scopeKind', v_row."scope_kind", 'scopeKey', v_row."scope_key", 'dimensionId', v_row."dimension_id", 'mode', v_row."mode", 'valueId', v_row."value_id") end;
+  end if;
+  if upsert_accounting_dimension_rule.value_code is not null then
+    select y."id" into v_value from "better_supabase"."accounting_dimension_values" y where y."dimension_id" = v_dimension and y."code" = upsert_accounting_dimension_rule.value_code;
+  if v_value is null then
+    raise exception 'dimension value not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  end if;
+  insert into "better_supabase"."accounting_dimension_rules" ("org_id", "scope_kind", "scope_key", "dimension_id", "mode", "value_id")
+  values (upsert_accounting_dimension_rule.tenant, upsert_accounting_dimension_rule.scope_kind, upsert_accounting_dimension_rule.scope_key,
+    v_dimension, upsert_accounting_dimension_rule.mode, v_value)
+  on conflict ("org_id", "scope_kind", "scope_key", "dimension_id") do update
+    set "mode" = excluded."mode", "value_id" = excluded."value_id"
+  returning * into v_row;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'scopeKind', v_row."scope_kind", 'scopeKey', v_row."scope_key", 'dimensionId', v_row."dimension_id", 'mode', v_row."mode", 'valueId', v_row."value_id");
+end;
+$$;
+revoke execute on function "better_supabase"."upsert_accounting_dimension_rule"(uuid, text, text, text, text, text) from public, anon;
+grant execute on function "better_supabase"."upsert_accounting_dimension_rule"(uuid, text, text, text, text, text) to authenticated, service_role;
+
+create or replace function "better_supabase"."list_accounting_dimension_rules"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."org_id", 'scopeKind', x."scope_kind", 'scopeKey', x."scope_key", 'dimensionId', x."dimension_id", 'mode', x."mode", 'valueId', x."value_id") order by x."scope_kind", x."scope_key", x."dimension_id"), '[]'::jsonb)
+  from "better_supabase"."accounting_dimension_rules" x
+  where x."org_id" = list_accounting_dimension_rules.tenant
+$$;
+revoke execute on function "better_supabase"."list_accounting_dimension_rules"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_accounting_dimension_rules"(uuid) to authenticated, service_role;
+
+-- Blocks (blocked true) or allows (false) a line carrying both values, which
+-- belong to two different dimensions. Needs accounting.manage.
+create or replace function "better_supabase"."upsert_accounting_dimension_block"(tenant uuid, dimension_a text, code_a text, dimension_b text, code_b text, blocked boolean default true)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_dimension_a uuid;
+  v_dimension_b uuid;
+  v_a uuid;
+  v_b uuid;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', upsert_accounting_dimension_block.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage dimension rules' using errcode = '42501', hint = 'ACCOUNTING_DIMENSION_FORBIDDEN';
+  end if;
+  select y."id" into v_dimension_a from "better_supabase"."accounting_dimensions" y where y."org_id" = upsert_accounting_dimension_block.tenant and y."key" = upsert_accounting_dimension_block.dimension_a;
+  if v_dimension_a is null then
+    raise exception 'dimension not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  select y."id" into v_dimension_b from "better_supabase"."accounting_dimensions" y where y."org_id" = upsert_accounting_dimension_block.tenant and y."key" = upsert_accounting_dimension_block.dimension_b;
+  if v_dimension_b is null then
+    raise exception 'dimension not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  if v_dimension_a = v_dimension_b then
+    raise exception 'a blocked pair is two values of different dimensions' using errcode = '22023', hint = 'ACCOUNTING_DIMENSION_INVALID';
+  end if;
+  select y."id" into v_a from "better_supabase"."accounting_dimension_values" y where y."dimension_id" = v_dimension_a and y."code" = upsert_accounting_dimension_block.code_a;
+  if v_a is null then
+    raise exception 'dimension value not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  select y."id" into v_b from "better_supabase"."accounting_dimension_values" y where y."dimension_id" = v_dimension_b and y."code" = upsert_accounting_dimension_block.code_b;
+  if v_b is null then
+    raise exception 'dimension value not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  if coalesce(upsert_accounting_dimension_block.blocked, true) then
+    insert into "better_supabase"."accounting_dimension_blocks" ("org_id", "value_a_id", "value_b_id")
+    values (upsert_accounting_dimension_block.tenant, least(v_a, v_b), greatest(v_a, v_b))
+    on conflict do nothing;
+  else
+    delete from "better_supabase"."accounting_dimension_blocks" y
+    where y."org_id" = upsert_accounting_dimension_block.tenant and y."value_a_id" = least(v_a, v_b) and y."value_b_id" = greatest(v_a, v_b);
+  end if;
+  return jsonb_build_object('dimensionA', upsert_accounting_dimension_block.dimension_a, 'codeA', upsert_accounting_dimension_block.code_a,
+    'dimensionB', upsert_accounting_dimension_block.dimension_b, 'codeB', upsert_accounting_dimension_block.code_b,
+    'blocked', coalesce(upsert_accounting_dimension_block.blocked, true));
+end;
+$$;
+revoke execute on function "better_supabase"."upsert_accounting_dimension_block"(uuid, text, text, text, text, boolean) from public, anon;
+grant execute on function "better_supabase"."upsert_accounting_dimension_block"(uuid, text, text, text, text, boolean) to authenticated, service_role;
+
+create or replace function "better_supabase"."list_accounting_dimension_blocks"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('dimensionA', za."key", 'codeA', wa."code", 'dimensionB', zb."key", 'codeB', wb."code")
+    order by za."key", wa."code", zb."key", wb."code"), '[]'::jsonb)
+  from "better_supabase"."accounting_dimension_blocks" x
+  join "better_supabase"."accounting_dimension_values" wa on wa."id" = x."value_a_id"
+  join "better_supabase"."accounting_dimensions" za on za."id" = wa."dimension_id"
+  join "better_supabase"."accounting_dimension_values" wb on wb."id" = x."value_b_id"
+  join "better_supabase"."accounting_dimensions" zb on zb."id" = wb."dimension_id"
+  where x."org_id" = list_accounting_dimension_blocks.tenant
+$$;
+revoke execute on function "better_supabase"."list_accounting_dimension_blocks"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_accounting_dimension_blocks"(uuid) to authenticated, service_role;
+
+-- Adds or changes an allocation rule that spreads the net debit on an account
+-- over the values of a dimension. targets is an array of { code, weight }; the
+-- weights of a percentage rule add up to 100. source_dimensions narrows the
+-- lines that count. Needs accounting.manage.
+create or replace function "better_supabase"."upsert_accounting_allocation_rule"(tenant uuid, name text, source_account_id uuid, dimension_key text, targets jsonb, source_dimensions jsonb default '{}'::jsonb, basis text default 'statistical', active boolean default true, rule_id uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_dimension uuid;
+  v_value uuid;
+  v_target record;
+  v_row "better_supabase"."accounting_allocation_rules"%rowtype;
+  v_total numeric := 0;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', upsert_accounting_allocation_rule.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage allocation rules' using errcode = '42501', hint = 'ACCOUNTING_DIMENSION_FORBIDDEN';
+  end if;
+  if length(trim(coalesce(upsert_accounting_allocation_rule.name, ''))) not between 1 and 200
+    or coalesce(upsert_accounting_allocation_rule.basis, 'statistical') not in ('percentage', 'statistical')
+    or jsonb_typeof(upsert_accounting_allocation_rule.targets) is distinct from 'array'
+    or jsonb_array_length(upsert_accounting_allocation_rule.targets) < 1
+    or jsonb_typeof(coalesce(upsert_accounting_allocation_rule.source_dimensions, '{}'::jsonb)) <> 'object' then
+    raise exception 'a rule needs a name, a basis of percentage or statistical, source dimensions as an object and at least one target' using errcode = '22023', hint = 'ACCOUNTING_ALLOCATION_INVALID';
+  end if;
+  if not exists (select 1 from "better_supabase"."accounting_accounts" y where y."id" = upsert_accounting_allocation_rule.source_account_id and y."org_id" = upsert_accounting_allocation_rule.tenant) then
+    raise exception 'the source account doesn''t exist here' using errcode = 'P0002', hint = 'ACCOUNTING_ACCOUNT_NOT_FOUND';
+  end if;
+  select y."id" into v_dimension from "better_supabase"."accounting_dimensions" y where y."org_id" = upsert_accounting_allocation_rule.tenant and y."key" = upsert_accounting_allocation_rule.dimension_key;
+  if v_dimension is null then
+    raise exception 'dimension not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+  for v_target in select q.value from jsonb_array_elements(upsert_accounting_allocation_rule.targets) q loop
+    if jsonb_typeof(v_target.value) is distinct from 'object' or coalesce(v_target.value ->> 'code', '') = ''
+      or coalesce(v_target.value ->> 'weight', '') !~ '^[0-9]+(\.[0-9]+)?$' or (v_target.value ->> 'weight')::numeric <= 0 then
+      raise exception 'every target has a code and a weight above zero' using errcode = '22023', hint = 'ACCOUNTING_ALLOCATION_INVALID';
+    end if;
+    select y."id" into v_value from "better_supabase"."accounting_dimension_values" y where y."dimension_id" = v_dimension and y."code" = v_target.value ->> 'code';
+  if v_value is null then
+    raise exception 'dimension value not found' using errcode = 'P0002', hint = 'ACCOUNTING_DIMENSION_NOT_FOUND';
+  end if;
+    v_total := v_total + (v_target.value ->> 'weight')::numeric;
+  end loop;
+  if coalesce(upsert_accounting_allocation_rule.basis, 'statistical') = 'percentage' and v_total <> 100 then
+    raise exception 'the weights of a percentage rule add up to 100' using errcode = '22023', hint = 'ACCOUNTING_ALLOCATION_INVALID';
+  end if;
+  if upsert_accounting_allocation_rule.rule_id is null then
+    insert into "better_supabase"."accounting_allocation_rules" ("org_id", "name", "source_account_id", "source_dimensions", "dimension_id", "basis", "active")
+    values (upsert_accounting_allocation_rule.tenant, trim(upsert_accounting_allocation_rule.name), upsert_accounting_allocation_rule.source_account_id,
+      coalesce(upsert_accounting_allocation_rule.source_dimensions, '{}'::jsonb), v_dimension, coalesce(upsert_accounting_allocation_rule.basis, 'statistical'),
+      coalesce(upsert_accounting_allocation_rule.active, true))
+    returning * into v_row;
+  else
+    update "better_supabase"."accounting_allocation_rules" y set "name" = trim(upsert_accounting_allocation_rule.name), "source_account_id" = upsert_accounting_allocation_rule.source_account_id,
+      "source_dimensions" = coalesce(upsert_accounting_allocation_rule.source_dimensions, '{}'::jsonb), "dimension_id" = v_dimension,
+      "basis" = coalesce(upsert_accounting_allocation_rule.basis, 'statistical'), "active" = coalesce(upsert_accounting_allocation_rule.active, true), "updated_at" = now()
+    where y."id" = upsert_accounting_allocation_rule.rule_id and y."org_id" = upsert_accounting_allocation_rule.tenant
+    returning * into v_row;
+    if not found then
+      raise exception 'allocation rule not found' using errcode = 'P0002', hint = 'ACCOUNTING_ALLOCATION_NOT_FOUND';
+    end if;
+    delete from "better_supabase"."accounting_allocation_targets" y where y."rule_id" = v_row."id";
+  end if;
+  insert into "better_supabase"."accounting_allocation_targets" ("org_id", "rule_id", "value_id", "weight")
+  select v_row."org_id", v_row."id", w."id", (q.value ->> 'weight')::numeric
+  from jsonb_array_elements(upsert_accounting_allocation_rule.targets) q
+  join "better_supabase"."accounting_dimension_values" w on w."dimension_id" = v_dimension and w."code" = q.value ->> 'code';
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'name', v_row."name", 'sourceAccountId', v_row."source_account_id", 'sourceDimensions', v_row."source_dimensions", 'dimensionId', v_row."dimension_id", 'basis', v_row."basis", 'active', v_row."active", 'targets', coalesce((select jsonb_agg(jsonb_build_object('valueId', tg."value_id", 'code', tv."code", 'weight', tg."weight"::text) order by tv."code") from "better_supabase"."accounting_allocation_targets" tg join "better_supabase"."accounting_dimension_values" tv on tv."id" = tg."value_id" where tg."rule_id" = v_row."id"), '[]'::jsonb), 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."upsert_accounting_allocation_rule"(uuid, text, uuid, text, jsonb, jsonb, text, boolean, uuid) from public, anon;
+grant execute on function "better_supabase"."upsert_accounting_allocation_rule"(uuid, text, uuid, text, jsonb, jsonb, text, boolean, uuid) to authenticated, service_role;
+
+create or replace function "better_supabase"."list_accounting_allocation_rules"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."org_id", 'name', x."name", 'sourceAccountId', x."source_account_id", 'sourceDimensions', x."source_dimensions", 'dimensionId', x."dimension_id", 'basis', x."basis", 'active', x."active", 'targets', coalesce((select jsonb_agg(jsonb_build_object('valueId', tg."value_id", 'code', tv."code", 'weight', tg."weight"::text) order by tv."code") from "better_supabase"."accounting_allocation_targets" tg join "better_supabase"."accounting_dimension_values" tv on tv."id" = tg."value_id" where tg."rule_id" = x."id"), '[]'::jsonb), 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."name"), '[]'::jsonb)
+  from "better_supabase"."accounting_allocation_rules" x
+  where x."org_id" = list_accounting_allocation_rules.tenant
+$$;
+revoke execute on function "better_supabase"."list_accounting_allocation_rules"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_accounting_allocation_rules"(uuid) to authenticated, service_role;
+
+create or replace function "better_supabase"."list_accounting_allocation_runs"(tenant uuid, rule_id uuid default null)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."org_id", 'ruleId', x."rule_id", 'periodId', x."period_id", 'entryId', x."entry_id", 'amount', x."amount"::text, 'createdAt', x."created_at") order by x."created_at" desc, x."id"), '[]'::jsonb)
+  from "better_supabase"."accounting_allocation_runs" x
+  where x."org_id" = list_accounting_allocation_runs.tenant
+    and (list_accounting_allocation_runs.rule_id is null or x."rule_id" = list_accounting_allocation_runs.rule_id)
+$$;
+revoke execute on function "better_supabase"."list_accounting_allocation_runs"(uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."list_accounting_allocation_runs"(uuid, uuid) to authenticated, service_role;
+
+-- Runs an allocation rule for one accounting period. It books one entry dated
+-- on the period's last day in the general journal (or journal_id): a credit on
+-- the source account for what was spread, and a debit on it per target
+-- tagged with the target value, split by weight with the remainder on the last
+-- target. The entry carries the source type allocation and the rule and period
+-- ids, so a rule runs once per period: a second call returns the first run
+-- with alreadyRun true and books nothing. A period with nothing to allocate
+-- records a run with no entry. Needs accounting.post.
+create or replace function "better_supabase"."run_accounting_allocation"(rule_id uuid, period_id uuid, journal_id uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_rule "better_supabase"."accounting_allocation_rules"%rowtype;
+  v_period "better_supabase"."accounting_periods"%rowtype;
+  v_run "better_supabase"."accounting_allocation_runs"%rowtype;
+  v_journal uuid := run_accounting_allocation.journal_id;
+  v_dimension "better_supabase"."accounting_dimensions"%rowtype;
+  v_net numeric;
+  v_amount bigint;
+  v_total_weight numeric;
+  v_lines jsonb := '[]'::jsonb;
+  v_left bigint;
+  v_part bigint;
+  v_target record;
+  v_count integer;
+  v_index integer := 0;
+  v_entry jsonb;
+  v_debit boolean;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_rule from "better_supabase"."accounting_allocation_rules" y where y."id" = run_accounting_allocation.rule_id for update;
+  if not found then
+    raise exception 'allocation rule not found' using errcode = 'P0002', hint = 'ACCOUNTING_ALLOCATION_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_rule."org_id", 'accounting.read'), false)) then
+    raise exception 'allocation rule not found' using errcode = 'P0002', hint = 'ACCOUNTING_ALLOCATION_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_rule."org_id", 'accounting.post'), false)) then
+    raise exception 'not allowed to run allocations' using errcode = '42501', hint = 'ACCOUNTING_ALLOCATION_FORBIDDEN';
+  end if;
+  select * into v_period from "better_supabase"."accounting_periods" y where y."id" = run_accounting_allocation.period_id and y."org_id" = v_rule."org_id";
+  if not found then
+    raise exception 'period not found' using errcode = 'P0002', hint = 'ACCOUNTING_PERIOD_NOT_FOUND';
+  end if;
+  select * into v_run from "better_supabase"."accounting_allocation_runs" y where y."rule_id" = v_rule."id" and y."period_id" = v_period."id";
+  if found then
+    return jsonb_build_object('id', v_run."id", 'organizationId', v_run."org_id", 'ruleId', v_run."rule_id", 'periodId', v_run."period_id", 'entryId', v_run."entry_id", 'amount', v_run."amount"::text, 'createdAt', v_run."created_at") || jsonb_build_object('alreadyRun', true);
+  end if;
+  if not v_rule."active" then
+    raise exception 'the allocation rule is not active' using errcode = '22023', hint = 'ACCOUNTING_ALLOCATION_INVALID';
+  end if;
+  select * into v_dimension from "better_supabase"."accounting_dimensions" y where y."id" = v_rule."dimension_id";
+  select coalesce(sum(y."debit" - y."credit"), 0) into v_net
+  from "better_supabase"."accounting_entry_lines" y join "better_supabase"."accounting_entries" z on z."id" = y."entry_id"
+  where y."account_id" = v_rule."source_account_id" and z."org_id" = v_rule."org_id"
+    and z."status" in ('posted', 'reversed') and z."source_type" is distinct from 'fiscal_year'
+    and z."entry_date" between v_period."starts_on" and v_period."ends_on"
+    and y."dimensions" @> v_rule."source_dimensions" and not y."dimensions" ? v_dimension."key";
+  v_amount := abs(v_net)::bigint;
+  if v_amount = 0 then
+    insert into "better_supabase"."accounting_allocation_runs" ("org_id", "rule_id", "period_id", "amount", "created_by")
+    values (v_rule."org_id", v_rule."id", v_period."id", 0, auth.uid())
+    returning * into v_run;
+    return jsonb_build_object('id', v_run."id", 'organizationId', v_run."org_id", 'ruleId', v_run."rule_id", 'periodId', v_run."period_id", 'entryId', v_run."entry_id", 'amount', v_run."amount"::text, 'createdAt', v_run."created_at") || jsonb_build_object('alreadyRun', false);
+  end if;
+  if v_journal is null then
+    select y."id" into v_journal from "better_supabase"."accounting_journals" y
+    where y."org_id" = v_rule."org_id" and y."type" = 'general'
+    order by y."code" limit 1;
+  end if;
+  if v_journal is null then
+    raise exception 'the books have no general journal to post the allocation in' using errcode = 'BSCFG', hint = 'ACCOUNTING_JOURNAL_NOT_FOUND';
+  end if;
+  select sum(t."weight"), count(*) into v_total_weight, v_count from "better_supabase"."accounting_allocation_targets" t where t."rule_id" = v_rule."id";
+  v_debit := v_net > 0;
+  -- The spread cost leaves the source lines as they were tagged...
+  v_lines := jsonb_build_array(jsonb_build_object('accountId', v_rule."source_account_id",
+    case when v_debit then 'credit' else 'debit' end, v_amount::text, 'dimensions', v_rule."source_dimensions"));
+  v_left := v_amount;
+  -- ...and lands on the targets by weight.
+  for v_target in
+    select t."weight" as weight, w."code" as code from "better_supabase"."accounting_allocation_targets" t join "better_supabase"."accounting_dimension_values" w on w."id" = t."value_id"
+    where t."rule_id" = v_rule."id" order by w."code"
+  loop
+    v_index := v_index + 1;
+    v_part := case when v_index = v_count then v_left else floor(v_amount * v_target.weight / v_total_weight)::bigint end;
+    v_left := v_left - v_part;
+    if v_part > 0 then
+      v_lines := v_lines || jsonb_build_array(jsonb_build_object('accountId', v_rule."source_account_id",
+        case when v_debit then 'debit' else 'credit' end, v_part::text,
+        'dimensions', v_rule."source_dimensions" || jsonb_build_object(v_dimension."key", v_target.code),
+        'description', 'allocation: ' || v_rule."name"));
+    end if;
+  end loop;
+  v_entry := "better_supabase"."upsert_accounting_entry"(v_journal, v_period."ends_on", v_lines, 'Allocation ' || v_rule."name", null,
+    'allocation', v_rule."id"::text || ':' || v_period."id"::text);
+  v_entry := "better_supabase"."post_accounting_entry"((v_entry ->> 'id')::uuid);
+  insert into "better_supabase"."accounting_allocation_runs" ("org_id", "rule_id", "period_id", "entry_id", "amount", "created_by")
+  values (v_rule."org_id", v_rule."id", v_period."id", (v_entry ->> 'id')::uuid, v_amount, auth.uid())
+  returning * into v_run;
+  return jsonb_build_object('id', v_run."id", 'organizationId', v_run."org_id", 'ruleId', v_run."rule_id", 'periodId', v_run."period_id", 'entryId', v_run."entry_id", 'amount', v_run."amount"::text, 'createdAt', v_run."created_at") || jsonb_build_object('alreadyRun', false);
+end;
+$$;
+revoke execute on function "better_supabase"."run_accounting_allocation"(uuid, uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."run_accounting_allocation"(uuid, uuid, uuid) to authenticated, service_role;
+
+-- The posting setup matrix: for a customer group and a product group, the
+-- accounts a document line posts to. An empty group is the default for every
+-- group, so a row with both groups empty is the default for the organization.
+create table "better_supabase"."accounting_posting_setup" (
+  "org_id" uuid not null,
+  "customer_group" text not null default '' constraint bsb_accounting_posting_setup_customer_group_check check (length("customer_group") <= 100 and "customer_group" = trim("customer_group")),
+  "product_group" text not null default '' constraint bsb_accounting_posting_setup_product_group_check check (length("product_group") <= 100 and "product_group" = trim("product_group")),
+  "sales_account_id" uuid references "better_supabase"."accounting_accounts" ("id") on delete restrict,
+  "sales_discount_account_id" uuid references "better_supabase"."accounting_accounts" ("id") on delete restrict,
+  "cogs_account_id" uuid references "better_supabase"."accounting_accounts" ("id") on delete restrict,
+  "purchase_account_id" uuid references "better_supabase"."accounting_accounts" ("id") on delete restrict,
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now(),
+  primary key ("org_id", "customer_group", "product_group")
+);
+create index "accounting_posting_setup_sales_account_idx" on "better_supabase"."accounting_posting_setup" ("sales_account_id") where "sales_account_id" is not null;
+create index "accounting_posting_setup_sales_discount_account_idx" on "better_supabase"."accounting_posting_setup" ("sales_discount_account_id") where "sales_discount_account_id" is not null;
+create index "accounting_posting_setup_cogs_account_idx" on "better_supabase"."accounting_posting_setup" ("cogs_account_id") where "cogs_account_id" is not null;
+create index "accounting_posting_setup_purchase_account_idx" on "better_supabase"."accounting_posting_setup" ("purchase_account_id") where "purchase_account_id" is not null;
+alter table "better_supabase"."accounting_posting_setup" enable row level security;
+revoke all on "better_supabase"."accounting_posting_setup" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_posting_setup" to authenticated;
+grant all on "better_supabase"."accounting_posting_setup" to service_role;
+create policy bsb_accounting_posting_setup_read on "better_supabase"."accounting_posting_setup"
+  for select to authenticated
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+-- The combinations a line asked for that no setup row covered, so the setup
+-- page can list them. A row stays until a setup covers its kind.
+create table "better_supabase"."accounting_posting_gaps" (
+  "org_id" uuid not null,
+  "customer_group" text not null default '' constraint bsb_accounting_posting_gaps_customer_group_check check (length("customer_group") <= 100 and "customer_group" = trim("customer_group")),
+  "product_group" text not null default '' constraint bsb_accounting_posting_gaps_product_group_check check (length("product_group") <= 100 and "product_group" = trim("product_group")),
+  "kind" text not null constraint bsb_accounting_posting_gaps_kind_check check ("kind" in ('sales', 'sales_discount', 'cogs', 'purchase')),
+  "uses" bigint not null default 1,
+  "first_seen_at" timestamptz not null default now(),
+  "last_seen_at" timestamptz not null default now(),
+  primary key ("org_id", "customer_group", "product_group", "kind")
+);
+alter table "better_supabase"."accounting_posting_gaps" enable row level security;
+revoke all on "better_supabase"."accounting_posting_gaps" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_posting_gaps" to authenticated;
+grant all on "better_supabase"."accounting_posting_gaps" to service_role;
+create policy bsb_accounting_posting_gaps_read on "better_supabase"."accounting_posting_gaps"
+  for select to authenticated
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
 create or replace function "better_supabase"."ensure_accounting_defaults"(tenant uuid, variant text default null)
 returns void
 language plpgsql
@@ -23612,6 +30485,7 @@ as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."accounting_accounts"%rowtype;
+  v_was timestamptz;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -23637,10 +30511,16 @@ begin
   ) then
     raise exception 'the account is mapped to a role, a journal or a tax code' using errcode = '55000', hint = 'ACCOUNTING_ACCOUNT_IN_USE';
   end if;
+  v_was := v_row."archived_at";
   update "better_supabase"."accounting_accounts" y set "archived_at" = case when coalesce(archive_accounting_account.archived, true) then coalesce(y."archived_at", now()) end,
     "updated_at" = now()
   where y."id" = v_row."id"
   returning * into v_row;
+  if coalesce(archive_accounting_account.archived, true) and v_was is null then
+    null;
+  elsif not coalesce(archive_accounting_account.archived, true) and v_was is not null then
+    null;
+  end if;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'code', v_row."code", 'name', v_row."name", 'type', v_row."type", 'subtype', v_row."subtype", 'parentId', v_row."parent_id", 'currency', v_row."currency", 'reconcilable', v_row."reconcilable", 'normalSide', v_row."normal_side", 'level', v_row."level", 'defaultTaxCodeId', v_row."default_tax_code_id", 'active', v_row."active", 'roles', coalesce((select jsonb_agg(ar."role" order by ar."role") from "better_supabase"."accounting_account_roles" ar where ar."account_id" = v_row."id"), '[]'::jsonb), 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
@@ -24093,7 +30973,7 @@ begin
   values (upsert_accounting_dimension.tenant, upsert_accounting_dimension.key, trim(upsert_accounting_dimension.name))
   on conflict ("org_id", "key") do update set "name" = excluded."name"
   returning * into v_row;
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'key', v_row."key", 'name', v_row."name", 'values', coalesce((select jsonb_agg(jsonb_build_object('id', dv."id", 'code', dv."code", 'name', dv."name", 'archivedAt', dv."archived_at") order by dv."code") from "better_supabase"."accounting_dimension_values" dv where dv."dimension_id" = v_row."id"), '[]'::jsonb), 'createdAt', v_row."created_at");
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'key', v_row."key", 'name', v_row."name", 'values', coalesce((select jsonb_agg(jsonb_build_object('id', dv."id", 'code', dv."code", 'name', dv."name", 'parentId', dv."parent_value_id", 'archivedAt', dv."archived_at") order by dv."code") from "better_supabase"."accounting_dimension_values" dv where dv."dimension_id" = v_row."id"), '[]'::jsonb), 'createdAt', v_row."created_at");
 end;
 $$;
 revoke execute on function "better_supabase"."upsert_accounting_dimension"(uuid, text, text) from public, anon;
@@ -24131,7 +31011,7 @@ begin
     case when coalesce(upsert_accounting_dimension_value.archived, false) then now() end)
   on conflict ("dimension_id", "code") do update
     set "name" = excluded."name", "archived_at" = case when excluded."archived_at" is null then null else coalesce(y."archived_at", excluded."archived_at") end;
-  return jsonb_build_object('id', v_dimension."id", 'organizationId', v_dimension."org_id", 'key', v_dimension."key", 'name', v_dimension."name", 'values', coalesce((select jsonb_agg(jsonb_build_object('id', dv."id", 'code', dv."code", 'name', dv."name", 'archivedAt', dv."archived_at") order by dv."code") from "better_supabase"."accounting_dimension_values" dv where dv."dimension_id" = v_dimension."id"), '[]'::jsonb), 'createdAt', v_dimension."created_at");
+  return jsonb_build_object('id', v_dimension."id", 'organizationId', v_dimension."org_id", 'key', v_dimension."key", 'name', v_dimension."name", 'values', coalesce((select jsonb_agg(jsonb_build_object('id', dv."id", 'code', dv."code", 'name', dv."name", 'parentId', dv."parent_value_id", 'archivedAt', dv."archived_at") order by dv."code") from "better_supabase"."accounting_dimension_values" dv where dv."dimension_id" = v_dimension."id"), '[]'::jsonb), 'createdAt', v_dimension."created_at");
 end;
 $$;
 revoke execute on function "better_supabase"."upsert_accounting_dimension_value"(uuid, text, text, boolean) from public, anon;
@@ -24144,7 +31024,7 @@ stable
 security invoker
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."org_id", 'key', x."key", 'name', x."name", 'values', coalesce((select jsonb_agg(jsonb_build_object('id', dv."id", 'code', dv."code", 'name', dv."name", 'archivedAt', dv."archived_at") order by dv."code") from "better_supabase"."accounting_dimension_values" dv where dv."dimension_id" = x."id"), '[]'::jsonb), 'createdAt', x."created_at") order by x."key"), '[]'::jsonb)
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."org_id", 'key', x."key", 'name', x."name", 'values', coalesce((select jsonb_agg(jsonb_build_object('id', dv."id", 'code', dv."code", 'name', dv."name", 'parentId', dv."parent_value_id", 'archivedAt', dv."archived_at") order by dv."code") from "better_supabase"."accounting_dimension_values" dv where dv."dimension_id" = x."id"), '[]'::jsonb), 'createdAt', x."created_at") order by x."key"), '[]'::jsonb)
   from "better_supabase"."accounting_dimensions" x
   where x."org_id" = list_accounting_dimensions.tenant
 $$;
@@ -24221,6 +31101,165 @@ $$;
 revoke execute on function "better_supabase"."accounting_fx_rate"(uuid, text, text, date) from public, anon;
 grant execute on function "better_supabase"."accounting_fx_rate"(uuid, text, text, date) to authenticated, service_role;
 
+-- The account a line of this kind posts to: the most specific setup row that
+-- names one. A row for the product group beats a row for the customer group
+-- only, and both beat the default row. Returns null when no row names an
+-- account of the kind, which makes posting fall back to the role's account.
+create or replace function "better_supabase"."accounting_posting_account"(tenant uuid, customer_group text, product_group text, kind text)
+returns uuid
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select case accounting_posting_account.kind when 'sales' then y."sales_account_id" when 'sales_discount' then y."sales_discount_account_id" when 'cogs' then y."cogs_account_id" when 'purchase' then y."purchase_account_id" end
+  from "better_supabase"."accounting_posting_setup" y
+  where y."org_id" = accounting_posting_account.tenant
+    and y."customer_group" in ('', coalesce(trim(accounting_posting_account.customer_group), ''))
+    and y."product_group" in ('', coalesce(trim(accounting_posting_account.product_group), ''))
+    and case accounting_posting_account.kind when 'sales' then y."sales_account_id" when 'sales_discount' then y."sales_discount_account_id" when 'cogs' then y."cogs_account_id" when 'purchase' then y."purchase_account_id" end is not null
+  order by (y."product_group" <> '') desc, (y."customer_group" <> '') desc
+  limit 1
+$$;
+revoke execute on function "better_supabase"."accounting_posting_account"(uuid, text, text, text) from public, anon;
+grant execute on function "better_supabase"."accounting_posting_account"(uuid, text, text, text) to authenticated, service_role;
+
+-- Saves the accounts for a customer group and a product group (null is the
+-- default for every group). Saving a pair again replaces its accounts, and a
+-- null account clears that kind. Posted entries keep the accounts they used.
+create or replace function "better_supabase"."upsert_accounting_posting_setup"(tenant uuid, customer_group text default null, product_group text default null, sales_account_id uuid default null, sales_discount_account_id uuid default null, cogs_account_id uuid default null, purchase_account_id uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_customer text := coalesce(trim(upsert_accounting_posting_setup.customer_group), '');
+  v_product text := coalesce(trim(upsert_accounting_posting_setup.product_group), '');
+  v_row "better_supabase"."accounting_posting_setup"%rowtype;
+  v_id uuid;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', upsert_accounting_posting_setup.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage the posting setup' using errcode = '42501', hint = 'ACCOUNTING_POSTING_SETUP_FORBIDDEN';
+  end if;
+  if length(v_customer) > 100 or length(v_product) > 100 then
+    raise exception 'a group is at most 100 characters' using errcode = '22023', hint = 'ACCOUNTING_POSTING_SETUP_INVALID';
+  end if;
+  if upsert_accounting_posting_setup.sales_account_id is null and upsert_accounting_posting_setup.sales_discount_account_id is null
+    and upsert_accounting_posting_setup.cogs_account_id is null and upsert_accounting_posting_setup.purchase_account_id is null then
+    raise exception 'a setup names at least one account; delete the setup to clear it' using errcode = '22023', hint = 'ACCOUNTING_POSTING_SETUP_INVALID';
+  end if;
+  for v_id in select q.id from unnest(array[upsert_accounting_posting_setup.sales_account_id, upsert_accounting_posting_setup.sales_discount_account_id,
+    upsert_accounting_posting_setup.cogs_account_id, upsert_accounting_posting_setup.purchase_account_id]) q(id) where q.id is not null loop
+    if not exists (
+      select 1 from "better_supabase"."accounting_accounts" y where y."id" = v_id
+        and y."org_id" = upsert_accounting_posting_setup.tenant and y."archived_at" is null
+    ) then
+      raise exception 'account not found' using errcode = 'P0002', hint = 'ACCOUNTING_ACCOUNT_NOT_FOUND';
+    end if;
+  end loop;
+  insert into "better_supabase"."accounting_posting_setup" ("org_id", "customer_group", "product_group", "sales_account_id", "sales_discount_account_id", "cogs_account_id", "purchase_account_id")
+  values (upsert_accounting_posting_setup.tenant, v_customer, v_product, upsert_accounting_posting_setup.sales_account_id,
+    upsert_accounting_posting_setup.sales_discount_account_id, upsert_accounting_posting_setup.cogs_account_id, upsert_accounting_posting_setup.purchase_account_id)
+  on conflict ("org_id", "customer_group", "product_group") do update set
+    "sales_account_id" = excluded."sales_account_id", "sales_discount_account_id" = excluded."sales_discount_account_id",
+    "cogs_account_id" = excluded."cogs_account_id", "purchase_account_id" = excluded."purchase_account_id", "updated_at" = now()
+  returning * into v_row;
+  return jsonb_build_object('organizationId', v_row."org_id", 'customerGroup', nullif(v_row."customer_group", ''), 'productGroup', nullif(v_row."product_group", ''), 'salesAccountId', v_row."sales_account_id", 'salesDiscountAccountId', v_row."sales_discount_account_id", 'cogsAccountId', v_row."cogs_account_id", 'purchaseAccountId', v_row."purchase_account_id", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."upsert_accounting_posting_setup"(uuid, text, text, uuid, uuid, uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."upsert_accounting_posting_setup"(uuid, text, text, uuid, uuid, uuid, uuid) to authenticated, service_role;
+
+-- Deletes the setup of a customer group and a product group (null is the
+-- default). Posted entries are not touched.
+create or replace function "better_supabase"."delete_accounting_posting_setup"(tenant uuid, customer_group text default null, product_group text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."accounting_posting_setup"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', delete_accounting_posting_setup.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage the posting setup' using errcode = '42501', hint = 'ACCOUNTING_POSTING_SETUP_FORBIDDEN';
+  end if;
+  delete from "better_supabase"."accounting_posting_setup" y
+  where y."org_id" = delete_accounting_posting_setup.tenant
+    and y."customer_group" = coalesce(trim(delete_accounting_posting_setup.customer_group), '')
+    and y."product_group" = coalesce(trim(delete_accounting_posting_setup.product_group), '')
+  returning * into v_row;
+  if not found then
+    raise exception 'posting setup not found' using errcode = 'P0002', hint = 'ACCOUNTING_POSTING_SETUP_NOT_FOUND';
+  end if;
+  return jsonb_build_object('organizationId', v_row."org_id", 'customerGroup', nullif(v_row."customer_group", ''), 'productGroup', nullif(v_row."product_group", ''), 'salesAccountId', v_row."sales_account_id", 'salesDiscountAccountId', v_row."sales_discount_account_id", 'cogsAccountId', v_row."cogs_account_id", 'purchaseAccountId', v_row."purchase_account_id", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."delete_accounting_posting_setup"(uuid, text, text) from public, anon;
+grant execute on function "better_supabase"."delete_accounting_posting_setup"(uuid, text, text) to authenticated, service_role;
+
+-- Every setup row of the organization: the default first, then by group.
+create or replace function "better_supabase"."list_accounting_posting_setup"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('organizationId', x."org_id", 'customerGroup', nullif(x."customer_group", ''), 'productGroup', nullif(x."product_group", ''), 'salesAccountId', x."sales_account_id", 'salesDiscountAccountId', x."sales_discount_account_id", 'cogsAccountId', x."cogs_account_id", 'purchaseAccountId', x."purchase_account_id", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."customer_group", x."product_group"), '[]'::jsonb)
+  from "better_supabase"."accounting_posting_setup" x
+  where x."org_id" = list_accounting_posting_setup.tenant
+$$;
+revoke execute on function "better_supabase"."list_accounting_posting_setup"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_accounting_posting_setup"(uuid) to authenticated, service_role;
+
+-- The combinations in use that no setup row covers yet, most used first.
+create or replace function "better_supabase"."list_accounting_posting_gaps"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('customerGroup', nullif(x."customer_group", ''), 'productGroup', nullif(x."product_group", ''), 'kind', x."kind", 'uses', x."uses"::text, 'firstSeenAt', x."first_seen_at", 'lastSeenAt', x."last_seen_at")
+    order by x."uses" desc, x."customer_group", x."product_group", x."kind"), '[]'::jsonb)
+  from "better_supabase"."accounting_posting_gaps" x
+  where x."org_id" = list_accounting_posting_gaps.tenant
+    and "better_supabase"."accounting_posting_account"(x."org_id", x."customer_group", x."product_group", x."kind") is null
+$$;
+revoke execute on function "better_supabase"."list_accounting_posting_gaps"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_accounting_posting_gaps"(uuid) to authenticated, service_role;
+
+-- Records that a line asked for a combination no setup row covered. Called by
+-- accounting_post_source; the setup page reads what it collects.
+create or replace function "better_supabase"."accounting_posting_gap"(tenant uuid, customer_group text, product_group text, kind text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+begin
+  if accounting_posting_gap.kind is null or accounting_posting_gap.kind not in ('sales', 'sales_discount', 'cogs', 'purchase') then
+    raise exception 'unknown posting account kind' using errcode = '22023', hint = 'ACCOUNTING_POSTING_SETUP_INVALID';
+  end if;
+  insert into "better_supabase"."accounting_posting_gaps" ("org_id", "customer_group", "product_group", "kind")
+  values (accounting_posting_gap.tenant, coalesce(trim(accounting_posting_gap.customer_group), ''), coalesce(trim(accounting_posting_gap.product_group), ''), accounting_posting_gap.kind)
+  on conflict ("org_id", "customer_group", "product_group", "kind") do update set
+    "uses" = "better_supabase"."accounting_posting_gaps"."uses" + 1, "last_seen_at" = now();
+end;
+$$;
+revoke execute on function "better_supabase"."accounting_posting_gap"(uuid, text, text, text) from public, anon, authenticated;
+
 -- Posts a draft entry: balanced in the functional currency, dated in an open
 -- period after the lock date, with known dimension values; then numbers it per
 -- journal and fiscal year. Called by the posting, reversal and year close
@@ -24269,6 +31308,10 @@ begin
   ) then
     raise exception 'an account of the entry is archived or inactive' using errcode = '22023', hint = 'ACCOUNTING_ACCOUNT_INVALID';
   end if;
+  perform "better_supabase"."accounting_apply_dimension_rules"(v_row."id",
+    coalesce(accounting_post.closing, false) or better_supabase.import_run() is not null
+    or v_row."reverses_id" is not null
+    or v_row."source_type" in ('fx_revaluation', 'fiscal_year', 'opening_balance', 'allocation'));
   if exists (
     select 1 from "better_supabase"."accounting_entry_lines" y, jsonb_each(y."dimensions") dim
     where y."entry_id" = v_row."id"
@@ -24959,6 +32002,9 @@ declare
   v_fx uuid;
   v_currency text;
   v_account uuid;
+  v_posting text;
+  v_customer_group text;
+  v_product_group text;
   v_tax "better_supabase"."tax_codes"%rowtype;
   v_diff bigint;
   v_largest integer;
@@ -25044,8 +32090,25 @@ begin
     elsif v_line.value ->> 'accountCode' is not null then
       select y."id" into v_account from "better_supabase"."accounting_accounts" y where y."code" = v_line.value ->> 'accountCode' and y."org_id" = v_tenant and y."archived_at" is null;
     elsif v_line.value ->> 'role' is not null then
-      select y."id" into v_account from "better_supabase"."accounting_account_roles" z join "better_supabase"."accounting_accounts" y on y."id" = z."account_id"
+      -- The posting setup matrix decides the account of a sales, discount, cost
+      -- of goods or purchase line; the role's account is the fallback.
+      v_posting := coalesce(nullif(v_line.value ->> 'postingAccount', ''),
+        case when v_line.value ->> 'role' = 'revenue' then 'sales'
+          when v_line.value ->> 'role' = 'cogs' then 'cogs'
+          when v_line.value ->> 'role' = 'expense' and v_journal."type" = 'purchase' then 'purchase' end);
+      if v_posting in ('sales', 'sales_discount', 'cogs', 'purchase') then
+        v_customer_group := coalesce(nullif(trim(v_line.value ->> 'customerGroup'), ''), nullif(trim(v_doc ->> 'customerGroup'), ''), '');
+        v_product_group := coalesce(nullif(trim(v_line.value ->> 'productGroup'), ''), '');
+        v_account := "better_supabase"."accounting_posting_account"(v_tenant, v_customer_group, v_product_group, v_posting);
+        if v_account is null and (v_customer_group <> '' or v_product_group <> '') then
+          perform "better_supabase"."accounting_posting_gap"(v_tenant, v_customer_group, v_product_group, v_posting);
+          raise warning 'ACCOUNTING_POSTING_SETUP_MISSING: no posting setup names a % account for customer group "%" and product group "%"; the role account is used', v_posting, v_customer_group, v_product_group;
+        end if;
+      end if;
+      if v_account is null then
+        select y."id" into v_account from "better_supabase"."accounting_account_roles" z join "better_supabase"."accounting_accounts" y on y."id" = z."account_id"
       where z."org_id" = v_tenant and z."role" = v_line.value ->> 'role' and y."archived_at" is null;
+      end if;
     end if;
     if v_account is null then
       select y."id" into v_account from "better_supabase"."accounting_account_roles" z join "better_supabase"."accounting_accounts" y on y."id" = z."account_id"
@@ -25667,7 +32730,7 @@ as $$
       sum(case when accounting_trial_balance.since is null or z."entry_date" >= accounting_trial_balance.since then y."credit" else 0 end) as credit
     from "better_supabase"."accounting_entry_lines" y join "better_supabase"."accounting_entries" z on z."id" = y."entry_id"
     where z."org_id" = accounting_trial_balance.tenant and z."status" in ('posted', 'reversed')
-      and y."dimensions" @> coalesce(accounting_trial_balance.dimensions, '{}'::jsonb)
+      and y."dimensions" @> any((select "better_supabase"."accounting_expand_dimension_filter"(accounting_trial_balance.tenant, coalesce(accounting_trial_balance.dimensions, '{}'::jsonb)))::jsonb[])
       and (accounting_trial_balance.until is null or z."entry_date" <= accounting_trial_balance.until)
     group by y."account_id"
   )
@@ -25695,7 +32758,7 @@ as $$
     select y."account_id" as account, sum(y."credit") - sum(y."debit") as credit_balance
     from "better_supabase"."accounting_entry_lines" y join "better_supabase"."accounting_entries" z on z."id" = y."entry_id"
     where z."org_id" = accounting_profit_and_loss.tenant and z."status" in ('posted', 'reversed')
-      and y."dimensions" @> coalesce(accounting_profit_and_loss.dimensions, '{}'::jsonb)
+      and y."dimensions" @> any((select "better_supabase"."accounting_expand_dimension_filter"(accounting_profit_and_loss.tenant, coalesce(accounting_profit_and_loss.dimensions, '{}'::jsonb)))::jsonb[])
       and z."source_type" is distinct from 'fiscal_year'
       and (accounting_profit_and_loss.since is null or z."entry_date" >= accounting_profit_and_loss.since)
       and (accounting_profit_and_loss.until is null or z."entry_date" <= accounting_profit_and_loss.until)
@@ -25729,7 +32792,7 @@ as $$
     select y."account_id" as account, sum(y."debit") - sum(y."credit") as debit_balance
     from "better_supabase"."accounting_entry_lines" y join "better_supabase"."accounting_entries" z on z."id" = y."entry_id"
     where z."org_id" = accounting_balance_sheet.tenant and z."status" in ('posted', 'reversed')
-      and y."dimensions" @> coalesce(accounting_balance_sheet.dimensions, '{}'::jsonb)
+      and y."dimensions" @> any((select "better_supabase"."accounting_expand_dimension_filter"(accounting_balance_sheet.tenant, coalesce(accounting_balance_sheet.dimensions, '{}'::jsonb)))::jsonb[])
       and z."entry_date" <= coalesce(accounting_balance_sheet.as_of, current_date)
     group by y."account_id"
   ),
@@ -25833,7 +32896,7 @@ as $$
       sum(case when accounting_column_balance.since is null or z."entry_date" >= accounting_column_balance.since then y."credit" else 0 end) as credit
     from "better_supabase"."accounting_entry_lines" y join "better_supabase"."accounting_entries" z on z."id" = y."entry_id"
     where z."org_id" = accounting_column_balance.tenant and z."status" in ('posted', 'reversed')
-      and y."dimensions" @> coalesce(accounting_column_balance.dimensions, '{}'::jsonb)
+      and y."dimensions" @> any((select "better_supabase"."accounting_expand_dimension_filter"(accounting_column_balance.tenant, coalesce(accounting_column_balance.dimensions, '{}'::jsonb)))::jsonb[])
       and (accounting_column_balance.until is null or z."entry_date" <= accounting_column_balance.until)
     group by y."account_id"
   ),
@@ -26540,7 +33603,7 @@ as $$
         join "better_supabase"."accounting_entries" w on w."id" = z."entry_id"
         join "better_supabase"."accounting_periods" v on v."id" = w."period_id"
         cross join budget g
-        where z."account_id" = q.account and z."dimensions" @> q.dimensions
+        where z."account_id" = q.account and z."dimensions" @> any((select "better_supabase"."accounting_expand_dimension_filter"(g."org_id", q.dimensions))::jsonb[])
           and w."status" in ('posted', 'reversed') and w."source_type" is distinct from 'fiscal_year'
           and v."org_id" = g."org_id" and v."fiscal_year" = g."fiscal_year"
           and (accounting_budget_vs_actual.period_number is null or v."number" = accounting_budget_vs_actual.period_number)
@@ -27183,6 +34246,38 @@ create policy bsb_tenant_scope_update on "better_supabase"."accounting_account_r
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_account_roles" as restrictive
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_posting_setup" as restrictive
+  for select to public
+  using (
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_posting_setup" as restrictive
+  for insert to public
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_posting_setup" as restrictive
+  for update to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_posting_setup" as restrictive
+  for delete to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_posting_gaps" as restrictive
+  for select to public
+  using (
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_posting_gaps" as restrictive
+  for insert to public
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_posting_gaps" as restrictive
+  for update to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_posting_gaps" as restrictive
+  for delete to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_journals" as restrictive
   for select to public
   using (
@@ -27279,6 +34374,102 @@ create policy bsb_tenant_scope_update on "better_supabase"."accounting_dimension
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_dimension_values" as restrictive
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_dimension_defaults" as restrictive
+  for select to public
+  using (
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_dimension_defaults" as restrictive
+  for insert to public
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_dimension_defaults" as restrictive
+  for update to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_dimension_defaults" as restrictive
+  for delete to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_dimension_rules" as restrictive
+  for select to public
+  using (
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_dimension_rules" as restrictive
+  for insert to public
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_dimension_rules" as restrictive
+  for update to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_dimension_rules" as restrictive
+  for delete to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_dimension_blocks" as restrictive
+  for select to public
+  using (
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_dimension_blocks" as restrictive
+  for insert to public
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_dimension_blocks" as restrictive
+  for update to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_dimension_blocks" as restrictive
+  for delete to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_allocation_rules" as restrictive
+  for select to public
+  using (
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_allocation_rules" as restrictive
+  for insert to public
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_allocation_rules" as restrictive
+  for update to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_allocation_rules" as restrictive
+  for delete to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_allocation_targets" as restrictive
+  for select to public
+  using (
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_allocation_targets" as restrictive
+  for insert to public
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_allocation_targets" as restrictive
+  for update to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_allocation_targets" as restrictive
+  for delete to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_allocation_runs" as restrictive
+  for select to public
+  using (
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_allocation_runs" as restrictive
+  for insert to public
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_allocation_runs" as restrictive
+  for update to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_allocation_runs" as restrictive
+  for delete to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_fx_rates" as restrictive
   for select to public
   using (
@@ -27347,6 +34538,8 @@ create policy bsb_tenant_scope_delete on "better_supabase"."accounting_budget_li
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "accounting_dimension_values_tenant_idx" on "better_supabase"."accounting_dimension_values" ("org_id");
+create index "accounting_allocation_targets_tenant_idx" on "better_supabase"."accounting_allocation_targets" ("org_id");
+create index "accounting_allocation_runs_tenant_idx" on "better_supabase"."accounting_allocation_runs" ("org_id");
 create index "accounting_budget_lines_tenant_idx" on "better_supabase"."accounting_budget_lines" ("org_id");
 
 create trigger bsb_updated_at before update on "better_supabase"."accounting_settings"
@@ -27358,10 +34551,16 @@ create trigger bsb_updated_at before update on "better_supabase"."accounting_acc
 create trigger bsb_updated_at before update on "better_supabase"."accounting_account_roles"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."accounting_posting_setup"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 create trigger bsb_updated_at before update on "better_supabase"."accounting_journals"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 create trigger bsb_updated_at before update on "better_supabase"."accounting_entries"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."accounting_allocation_rules"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 create trigger bsb_updated_at before update on "better_supabase"."accounting_opening_balances"

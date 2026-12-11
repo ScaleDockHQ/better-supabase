@@ -19,7 +19,7 @@ export const hiringBlock: BlockOf<"hiring", typeof createHiring, HiringEvents> =
     entities: {
       job_opening: { mutability: "state-machine" },
       application: { mutability: "state-machine", emits: { create: true } },
-      interview: { mutability: "state-machine" },
+      interview: { mutability: "state-machine", emits: { create: true } },
     },
     concerns: ["lifecycle"],
     description:

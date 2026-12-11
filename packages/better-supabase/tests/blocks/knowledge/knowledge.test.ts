@@ -287,6 +287,31 @@ describe("createKnowledge", () => {
     });
   });
 
+  it("passes a drive node only when the document names one", async () => {
+    const { transport, calls } = fakeTransport({
+      create_knowledge_document: (args) =>
+        documentRow({ drive_node_id: args["drive_node_id"] ?? null }),
+    });
+
+    const knowledge = createKnowledge({ transport });
+
+    const linked = await knowledge.documents
+      .create({
+        organizationId: "o1",
+        document: { title: "Handbook", driveNodeId: "n1" },
+      })
+      .orThrow();
+
+    const plain = await knowledge.documents
+      .create({ organizationId: "o1", document: { title: "Notes" } })
+      .orThrow();
+
+    expect(linked.driveNodeId).toBe("n1");
+    expect(plain).not.toHaveProperty("driveNodeId");
+    expect(calls[0]?.args).toMatchObject({ drive_node_id: "n1" });
+    expect(calls[1]?.args).not.toHaveProperty("drive_node_id");
+  });
+
   it("ingests a file through ai-files and the extractor", async () => {
     const { transport, calls } = fakeTransport({
       create_knowledge_document: (args) =>

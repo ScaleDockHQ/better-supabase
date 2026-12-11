@@ -1,6 +1,6 @@
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
--- @bsb-hash sha256:41ee105054e33de603d19c7d342865cc3fb521b5c32082754a5b3db16e6a6ac8
+-- @bsb-hash sha256:35b8804c94aed2b201af490e8662b5b7402f683ce77716f8f41813969ece67b4
 -- Field service work orders at asset locations: a schedule board of technicians' slots, a status lifecycle from scheduled to done, day routes with ordered stops, and the parts each job used, linked to assets or inventory when those blocks are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -143,6 +143,84 @@ alter table "better_supabase"."work_order_parts" add constraint "work_order_part
   foreign key ("variant_id") references "better_supabase"."product_variants" ("id") on delete set null;
 alter table "better_supabase"."work_order_parts" add constraint "work_order_parts_location_fkey"
   foreign key ("location_id") references "better_supabase"."inventory_locations" ("id") on delete set null;
+
+-- Bookings: one technician's visit to a work order. A work order can have
+-- several, one after another or side by side, and its status follows from
+-- them. A booking carries its own lifecycle; completes_work_order says that
+-- the visit finished the whole job.
+create table "better_supabase"."dispatch_bookings" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "work_order_id" uuid not null references "better_supabase"."work_orders" ("id") on delete cascade,
+  "technician_id" uuid references auth.users (id) on delete set null,
+  "starts_at" timestamptz not null,
+  "ends_at" timestamptz not null,
+  "status" text not null default 'scheduled' constraint bsb_dispatch_bookings_status_check check ("status" in ('scheduled', 'en_route', 'on_site', 'completed', 'cancelled')),
+  "substatus" text constraint bsb_dispatch_bookings_substatus_check check ("substatus" is null or length("substatus") >= 1 and length("substatus") <= 60),
+  "completes_work_order" boolean not null default false,
+  "en_route_at" timestamptz,
+  "arrived_at" timestamptz,
+  "completed_at" timestamptz,
+  "cancelled_at" timestamptz,
+  "note" text constraint bsb_dispatch_bookings_note_check check ("note" is null or length("note") <= 10000),
+  "created_by" uuid,
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now(),
+  constraint bsb_dispatch_bookings_check check ("ends_at" > "starts_at"),
+  constraint bsb_dispatch_bookings_check1 check (not "completes_work_order" or "status" = 'completed')
+);
+create index "dispatch_bookings_order_idx" on "better_supabase"."dispatch_bookings" ("work_order_id", "starts_at");
+create index "dispatch_bookings_slot_idx" on "better_supabase"."dispatch_bookings" ("technician_id", "starts_at") where "status" in ('scheduled', 'en_route', 'on_site');
+create index "dispatch_bookings_technician_idx" on "better_supabase"."dispatch_bookings" ("technician_id") where "technician_id" is not null;
+create index "dispatch_bookings_tenant_idx" on "better_supabase"."dispatch_bookings" ("tenant_id", "starts_at");
+alter table "better_supabase"."dispatch_bookings" enable row level security;
+revoke all on "better_supabase"."dispatch_bookings" from public, anon, authenticated;
+grant select on "better_supabase"."dispatch_bookings" to authenticated;
+grant all on "better_supabase"."dispatch_bookings" to service_role;
+create policy bsb_dispatch_bookings_read on "better_supabase"."dispatch_bookings"
+  for select to authenticated
+  using ("technician_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))));
+-- A booking's journal: working, travel and break time, each billable or not.
+create table "better_supabase"."dispatch_booking_journals" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "booking_id" uuid not null references "better_supabase"."dispatch_bookings" ("id") on delete cascade,
+  "kind" text not null constraint bsb_dispatch_booking_journals_kind_check check ("kind" in ('working', 'travel', 'break')),
+  "started_at" timestamptz not null,
+  "ended_at" timestamptz not null,
+  "billable" boolean not null,
+  "recorded_by" uuid,
+  "created_at" timestamptz not null default now(),
+  constraint bsb_dispatch_booking_journals_check check ("ended_at" > "started_at")
+);
+create index "dispatch_booking_journals_booking_idx" on "better_supabase"."dispatch_booking_journals" ("booking_id", "started_at");
+create index "dispatch_booking_journals_tenant_idx" on "better_supabase"."dispatch_booking_journals" ("tenant_id");
+alter table "better_supabase"."dispatch_booking_journals" enable row level security;
+revoke all on "better_supabase"."dispatch_booking_journals" from public, anon, authenticated;
+grant select on "better_supabase"."dispatch_booking_journals" to authenticated;
+grant all on "better_supabase"."dispatch_booking_journals" to service_role;
+create policy bsb_dispatch_booking_journals_read on "better_supabase"."dispatch_booking_journals"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))));
+-- A posting closes a done work order once: the billable time and the parts as
+-- lines for invoicing. A work order has at most one.
+create table "better_supabase"."work_order_postings" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "work_order_id" uuid not null unique references "better_supabase"."work_orders" ("id") on delete cascade,
+  "lines" jsonb not null default '[]'::jsonb constraint bsb_work_order_postings_lines_check check (jsonb_typeof("lines") = 'array'),
+  "billable_seconds" integer not null default 0 constraint bsb_work_order_postings_billable_seconds_check check ("billable_seconds" >= 0),
+  "posted_by" uuid,
+  "posted_at" timestamptz not null default now()
+);
+create index "work_order_postings_tenant_idx" on "better_supabase"."work_order_postings" ("tenant_id", "posted_at" desc);
+alter table "better_supabase"."work_order_postings" enable row level security;
+revoke all on "better_supabase"."work_order_postings" from public, anon, authenticated;
+grant select on "better_supabase"."work_order_postings" to authenticated;
+grant all on "better_supabase"."work_order_postings" to service_role;
+create policy bsb_work_order_postings_read on "better_supabase"."work_order_postings"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))));
 -- Creates a work order in tenant. With a technician and starts_at (or a
 -- booking to take the slot from) it is scheduled at once; otherwise it waits
 -- in the backlog. ends_at defaults to starts_at plus the default duration.
@@ -158,6 +236,7 @@ declare
   v_starts timestamptz := create_work_order.starts_at;
   v_ends timestamptz := create_work_order.ends_at;
   v_during tstzrange;
+  v_entitlement jsonb;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -322,7 +401,12 @@ begin
     metadata => jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'technicianId', v_row."technician_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at")
   );
   end if;
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id"::text, 'title', v_row."title", 'description', v_row."description", 'priority', v_row."priority", 'status', v_row."status", 'technicianId', v_row."technician_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'day', (v_row."starts_at" at time zone 'UTC')::date, 'locationId', v_row."location_id", 'assetId', v_row."asset_id", 'bookingId', v_row."booking_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'address', v_row."address", 'enRouteAt', v_row."en_route_at", 'arrivedAt', v_row."arrived_at", 'completedAt', v_row."completed_at", 'cancelledAt', v_row."cancelled_at", 'cancelReason', v_row."cancel_reason", 'completionNote', v_row."completion_note", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+  begin
+    v_entitlement := "better_supabase"."entitlement_for"(create_work_order.tenant, create_work_order.subject_type, create_work_order.subject_id, create_work_order.asset_id, coalesce(v_starts, now()), null);
+  exception when others then
+    v_entitlement := null;
+  end;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id"::text, 'title', v_row."title", 'description', v_row."description", 'priority', v_row."priority", 'status', v_row."status", 'technicianId', v_row."technician_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'day', (v_row."starts_at" at time zone 'UTC')::date, 'locationId', v_row."location_id", 'assetId', v_row."asset_id", 'bookingId', v_row."booking_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'address', v_row."address", 'enRouteAt', v_row."en_route_at", 'arrivedAt', v_row."arrived_at", 'completedAt', v_row."completed_at", 'cancelledAt', v_row."cancelled_at", 'cancelReason', v_row."cancel_reason", 'completionNote', v_row."completion_note", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") || jsonb_build_object('entitlement', v_entitlement);
 end;
 $$;
 revoke execute on function "better_supabase"."create_work_order"(uuid, text, text, text, uuid, uuid, uuid, text, text, text, uuid, timestamptz, timestamptz) from public, anon;
@@ -1237,6 +1321,9 @@ begin
   if v_order."status" = 'cancelled' then
     raise exception 'a cancelled work order takes no parts' using errcode = '55000', hint = 'DISPATCH_STATUS_INVALID';
   end if;
+  if exists (select 1 from "better_supabase"."work_order_postings" po where po."work_order_id" = v_order."id") then
+    raise exception 'the work order is posted and takes no more parts' using errcode = '55000', hint = 'DISPATCH_POSTED';
+  end if;
   if record_work_order_part.asset_id is not null and not exists (
     select 1 from "better_supabase"."assets" a
     where a."id" = record_work_order_part.asset_id and a."tenant_id" = v_order."tenant_id"
@@ -1324,6 +1411,554 @@ $$;
 revoke execute on function "better_supabase"."delete_work_order_part"(uuid) from public, anon;
 grant execute on function "better_supabase"."delete_work_order_part"(uuid) to authenticated, service_role;
 
+-- Books a technician for a visit to a work order: the slot must be free, and
+-- the work order follows its bookings from then on.
+create or replace function "better_supabase"."create_dispatch_booking"(work_order_id uuid, technician uuid, starts_at timestamptz, ends_at timestamptz default null, substatus text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_order "better_supabase"."work_orders"%rowtype;
+  v_focal "better_supabase"."dispatch_bookings"%rowtype;
+  v_open bigint;
+  v_completed bigint;
+  v_on_site bigint;
+  v_en_route bigint;
+  v_flag boolean;
+  v_status text;
+  v_from text;
+  v_row "better_supabase"."dispatch_bookings"%rowtype;
+  v_starts timestamptz := create_dispatch_booking.starts_at;
+  v_ends timestamptz;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_order from "better_supabase"."work_orders" x where x."id" = create_dispatch_booking.work_order_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_order."tenant_id", 'dispatch.manage'), false)) then
+    raise exception 'work order not found' using errcode = 'P0002', hint = 'DISPATCH_NOT_FOUND';
+  end if;
+  if v_order."status" in ('done', 'cancelled') then
+    raise exception 'a done or cancelled work order takes no booking' using errcode = '55000', hint = 'DISPATCH_STATUS_INVALID';
+  end if;
+  if exists (select 1 from "better_supabase"."work_order_postings" po where po."work_order_id" = v_order."id") then
+    raise exception 'the work order is posted and can''t change' using errcode = '55000', hint = 'DISPATCH_POSTED';
+  end if;
+  if v_starts is null then
+    raise exception 'a booking needs a start' using errcode = '22023', hint = 'DISPATCH_SLOT_INVALID';
+  end if;
+  v_ends := coalesce(create_dispatch_booking.ends_at, v_starts + '1 hour'::interval);
+  if not coalesce(better_supabase.can_user(create_dispatch_booking.technician, 'tenant', v_order."tenant_id", 'dispatch.work'), false) then
+    raise exception 'the technician is not a member who can do field work here' using errcode = '22023', hint = 'DISPATCH_TECHNICIAN_INVALID';
+  end if;
+  if v_ends <= v_starts then
+    raise exception 'a slot ends after it starts' using errcode = '22023', hint = 'DISPATCH_SLOT_INVALID';
+  end if;
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('bsb:dispatch:' || create_dispatch_booking.technician::text, 0));
+  if exists (
+    select 1 from "better_supabase"."dispatch_bookings" o
+    where o."tenant_id" = v_order."tenant_id" and o."technician_id" = create_dispatch_booking.technician
+      and o."id" is distinct from null::uuid
+      and o."status" in ('scheduled', 'en_route', 'on_site')
+      and o."starts_at" < v_ends and o."ends_at" > v_starts
+  ) then
+    raise exception 'the technician already has a booking in that slot' using errcode = '23P01', hint = 'DISPATCH_SLOT_TAKEN';
+  end if;
+  begin
+    insert into "better_supabase"."dispatch_bookings" ("tenant_id", "work_order_id", "technician_id", "starts_at", "ends_at", "substatus", "created_by")
+    values (v_order."tenant_id", v_order."id", create_dispatch_booking.technician, v_starts, v_ends, nullif(btrim(create_dispatch_booking.substatus), ''), auth.uid())
+    returning * into v_row;
+  exception when check_violation then
+    raise exception 'a substatus has 1 to 60 characters' using errcode = '22023', hint = 'DISPATCH_BOOKING_INVALID';
+  end;
+  perform "better_supabase".emit_event('dispatch_booking.created', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'workOrderId', v_row."work_order_id", 'technicianId', v_row."technician_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at"), 'work-orders/' || v_row."work_order_id"::text, (v_row."tenant_id")::text, null, 'better-supabase/dispatch');
+  perform better_supabase.audit_event(
+    event_type => 'dispatch_booking.created',
+    category => 'data',
+    target_type => 'dispatch_booking',
+    record_id => v_row."id"::text,
+    summary => 'created booking',
+    tenant => (v_row."tenant_id")::uuid,
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'workOrderId', v_row."work_order_id", 'technicianId', v_row."technician_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at")
+  );
+  select
+    count(*) filter (where y."status" in ('scheduled', 'en_route', 'on_site')),
+    count(*) filter (where y."status" = 'completed'),
+    count(*) filter (where y."status" = 'on_site'),
+    count(*) filter (where y."status" = 'en_route'),
+    coalesce(bool_or(y."completes_work_order"), false)
+  into v_open, v_completed, v_on_site, v_en_route, v_flag
+  from "better_supabase"."dispatch_bookings" y where y."work_order_id" = v_order."id";
+  v_status := case
+    when v_flag or (v_open = 0 and v_completed > 0) then 'done'
+    when v_open = 0 then 'unscheduled'
+    when v_on_site > 0 then 'on_site'
+    when v_en_route > 0 then 'en_route'
+    else 'scheduled'
+  end;
+  select * into v_focal from "better_supabase"."dispatch_bookings" y
+  where y."work_order_id" = v_order."id" and y."status" <> 'cancelled'
+  order by
+    case y."status" when 'on_site' then 0 when 'en_route' then 1 when 'scheduled' then 2 else 3 end,
+    case when y."status" = 'completed' then null else y."starts_at" end nulls last,
+    y."ends_at" desc, y."id"
+  limit 1;
+  v_from := v_order."status";
+  update "better_supabase"."work_orders" x set
+    "status" = v_status,
+    "technician_id" = v_focal."technician_id",
+    "starts_at" = v_focal."starts_at",
+    "ends_at" = v_focal."ends_at",
+    "en_route_at" = case when v_status = 'en_route' and x."en_route_at" is null then now() else x."en_route_at" end,
+    "arrived_at" = case when v_status = 'on_site' and x."arrived_at" is null then now() else x."arrived_at" end,
+    "completed_at" = case when v_status = 'done' and x."completed_at" is null then now() else x."completed_at" end,
+    "updated_at" = now()
+  where x."id" = v_order."id"
+  returning * into v_order;
+  if v_from is distinct from v_status then
+    perform "better_supabase".emit_event('work_order.status_changed', jsonb_build_object('organizationId', v_order."tenant_id"::text, 'id', v_order."id", 'from', v_from, 'to', v_status, 'technicianId', v_order."technician_id", 'startsAt', v_order."starts_at"), 'work-orders/' || v_order."id"::text, (v_order."tenant_id")::text, null, 'better-supabase/dispatch');
+  perform better_supabase.audit_event(
+    event_type => 'work_order.status_changed',
+    category => 'data',
+    target_type => 'work_order',
+    record_id => v_order."id"::text,
+    target_label => v_order."title",
+    summary => 'work order ' || replace(v_status, '_', ' '),
+    tenant => (v_order."tenant_id")::uuid,
+    metadata => jsonb_build_object('organizationId', v_order."tenant_id"::text, 'id', v_order."id", 'from', v_from, 'to', v_status, 'technicianId', v_order."technician_id", 'startsAt', v_order."starts_at")
+  );
+  end if;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id"::text, 'workOrderId', v_row."work_order_id", 'technicianId', v_row."technician_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status", 'substatus', v_row."substatus", 'completesWorkOrder', v_row."completes_work_order", 'enRouteAt', v_row."en_route_at", 'arrivedAt', v_row."arrived_at", 'completedAt', v_row."completed_at", 'cancelledAt', v_row."cancelled_at", 'note', v_row."note", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."create_dispatch_booking"(uuid, uuid, timestamptz, timestamptz, text) from public, anon;
+grant execute on function "better_supabase"."create_dispatch_booking"(uuid, uuid, timestamptz, timestamptz, text) to authenticated, service_role;
+
+-- Moves a booking on: en_route, on_site, completed or cancelled. The booking's
+-- technician moves their own bookings with dispatch.work; cancelling needs
+-- dispatch.manage. completes_work_order marks a completed visit as the one
+-- that finished the job: the work order is done, and its other live bookings
+-- are cancelled.
+create or replace function "better_supabase"."set_dispatch_booking_status"(booking_id uuid, status text, note text default null, completes_work_order boolean default false, substatus text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_order "better_supabase"."work_orders"%rowtype;
+  v_focal "better_supabase"."dispatch_bookings"%rowtype;
+  v_open bigint;
+  v_completed bigint;
+  v_on_site bigint;
+  v_en_route bigint;
+  v_flag boolean;
+  v_status text;
+  v_from text;
+  v_row "better_supabase"."dispatch_bookings"%rowtype;
+  v_from_booking text;
+  v_to text := set_dispatch_booking_status.status;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select o.* into v_order from "better_supabase"."work_orders" o
+  join "better_supabase"."dispatch_bookings" y on y."work_order_id" = o."id"
+  where y."id" = set_dispatch_booking_status.booking_id
+  for update of o;
+  select * into v_row from "better_supabase"."dispatch_bookings" y where y."id" = set_dispatch_booking_status.booking_id for update;
+  if not found or not ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'dispatch.manage'), false)) or (coalesce(v_row."technician_id" = auth.uid(), false) and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'dispatch.work'), false))) then
+    raise exception 'booking not found' using errcode = 'P0002', hint = 'DISPATCH_NOT_FOUND';
+  end if;
+  if v_order."status" = 'cancelled' then
+    raise exception 'a cancelled work order takes no booking changes' using errcode = '55000', hint = 'DISPATCH_STATUS_INVALID';
+  end if;
+  if exists (select 1 from "better_supabase"."work_order_postings" po where po."work_order_id" = v_row."work_order_id") then
+    raise exception 'the work order is posted and can''t change' using errcode = '55000', hint = 'DISPATCH_POSTED';
+  end if;
+  v_from_booking := v_row."status";
+  if v_to = v_from_booking then
+    return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id"::text, 'workOrderId', v_row."work_order_id", 'technicianId', v_row."technician_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status", 'substatus', v_row."substatus", 'completesWorkOrder', v_row."completes_work_order", 'enRouteAt', v_row."en_route_at", 'arrivedAt', v_row."arrived_at", 'completedAt', v_row."completed_at", 'cancelledAt', v_row."cancelled_at", 'note', v_row."note", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+  end if;
+  if not (
+    (v_to = 'en_route' and v_from_booking = 'scheduled')
+    or (v_to = 'on_site' and v_from_booking in ('scheduled', 'en_route'))
+    or (v_to = 'completed' and v_from_booking = 'on_site')
+    or (v_to = 'cancelled' and v_from_booking in ('scheduled', 'en_route', 'on_site'))
+  ) then
+    raise exception 'a booking can''t move to that status from where it is' using errcode = '55000', hint = 'DISPATCH_TRANSITION_INVALID';
+  end if;
+  if v_to = 'cancelled' and not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'dispatch.manage'), false)) then
+    raise exception 'only a dispatcher can cancel a booking' using errcode = '42501', hint = 'DISPATCH_FORBIDDEN';
+  end if;
+  if coalesce(set_dispatch_booking_status.completes_work_order, false) and v_to <> 'completed' then
+    raise exception 'only a completed booking can complete the work order' using errcode = '22023', hint = 'DISPATCH_BOOKING_INVALID';
+  end if;
+  update "better_supabase"."dispatch_bookings" y set
+    "status" = v_to,
+    "en_route_at" = case when v_to = 'en_route' then now() else y."en_route_at" end,
+    "arrived_at" = case when v_to = 'on_site' then now() else y."arrived_at" end,
+    "completed_at" = case when v_to = 'completed' then now() else y."completed_at" end,
+    "cancelled_at" = case when v_to = 'cancelled' then now() else y."cancelled_at" end,
+    "completes_work_order" = (v_to = 'completed' and coalesce(set_dispatch_booking_status.completes_work_order, false)),
+    "substatus" = coalesce(nullif(btrim(set_dispatch_booking_status.substatus), ''), y."substatus"),
+    "note" = coalesce(set_dispatch_booking_status.note, y."note"),
+    "updated_at" = now()
+  where y."id" = v_row."id"
+  returning * into v_row;
+  if v_row."completes_work_order" then
+    update "better_supabase"."dispatch_bookings" y set "status" = 'cancelled', "cancelled_at" = now(), "updated_at" = now()
+    where y."work_order_id" = v_row."work_order_id" and y."id" <> v_row."id"
+      and y."status" in ('scheduled', 'en_route', 'on_site');
+  end if;
+  perform "better_supabase".emit_event('dispatch_booking.status_changed', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'workOrderId', v_row."work_order_id", 'technicianId', v_row."technician_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'from', v_from_booking, 'to', v_row."status", 'completesWorkOrder', v_row."completes_work_order"), 'work-orders/' || v_row."work_order_id"::text, (v_row."tenant_id")::text, null, 'better-supabase/dispatch');
+  perform better_supabase.audit_event(
+    event_type => 'dispatch_booking.status_changed',
+    category => 'data',
+    target_type => 'dispatch_booking',
+    record_id => v_row."id"::text,
+    summary => 'booking ' || replace(v_row."status", '_', ' '),
+    tenant => (v_row."tenant_id")::uuid,
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'workOrderId', v_row."work_order_id", 'technicianId', v_row."technician_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'from', v_from_booking, 'to', v_row."status", 'completesWorkOrder', v_row."completes_work_order")
+  );
+  select
+    count(*) filter (where y."status" in ('scheduled', 'en_route', 'on_site')),
+    count(*) filter (where y."status" = 'completed'),
+    count(*) filter (where y."status" = 'on_site'),
+    count(*) filter (where y."status" = 'en_route'),
+    coalesce(bool_or(y."completes_work_order"), false)
+  into v_open, v_completed, v_on_site, v_en_route, v_flag
+  from "better_supabase"."dispatch_bookings" y where y."work_order_id" = v_order."id";
+  v_status := case
+    when v_flag or (v_open = 0 and v_completed > 0) then 'done'
+    when v_open = 0 then 'unscheduled'
+    when v_on_site > 0 then 'on_site'
+    when v_en_route > 0 then 'en_route'
+    else 'scheduled'
+  end;
+  select * into v_focal from "better_supabase"."dispatch_bookings" y
+  where y."work_order_id" = v_order."id" and y."status" <> 'cancelled'
+  order by
+    case y."status" when 'on_site' then 0 when 'en_route' then 1 when 'scheduled' then 2 else 3 end,
+    case when y."status" = 'completed' then null else y."starts_at" end nulls last,
+    y."ends_at" desc, y."id"
+  limit 1;
+  v_from := v_order."status";
+  update "better_supabase"."work_orders" x set
+    "status" = v_status,
+    "technician_id" = v_focal."technician_id",
+    "starts_at" = v_focal."starts_at",
+    "ends_at" = v_focal."ends_at",
+    "en_route_at" = case when v_status = 'en_route' and x."en_route_at" is null then now() else x."en_route_at" end,
+    "arrived_at" = case when v_status = 'on_site' and x."arrived_at" is null then now() else x."arrived_at" end,
+    "completed_at" = case when v_status = 'done' and x."completed_at" is null then now() else x."completed_at" end,
+    "updated_at" = now()
+  where x."id" = v_order."id"
+  returning * into v_order;
+  if v_from is distinct from v_status then
+    perform "better_supabase".emit_event('work_order.status_changed', jsonb_build_object('organizationId', v_order."tenant_id"::text, 'id', v_order."id", 'from', v_from, 'to', v_status, 'technicianId', v_order."technician_id", 'startsAt', v_order."starts_at"), 'work-orders/' || v_order."id"::text, (v_order."tenant_id")::text, null, 'better-supabase/dispatch');
+  perform better_supabase.audit_event(
+    event_type => 'work_order.status_changed',
+    category => 'data',
+    target_type => 'work_order',
+    record_id => v_order."id"::text,
+    target_label => v_order."title",
+    summary => 'work order ' || replace(v_status, '_', ' '),
+    tenant => (v_order."tenant_id")::uuid,
+    metadata => jsonb_build_object('organizationId', v_order."tenant_id"::text, 'id', v_order."id", 'from', v_from, 'to', v_status, 'technicianId', v_order."technician_id", 'startsAt', v_order."starts_at")
+  );
+  end if;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id"::text, 'workOrderId', v_row."work_order_id", 'technicianId', v_row."technician_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status", 'substatus', v_row."substatus", 'completesWorkOrder', v_row."completes_work_order", 'enRouteAt', v_row."en_route_at", 'arrivedAt', v_row."arrived_at", 'completedAt', v_row."completed_at", 'cancelledAt', v_row."cancelled_at", 'note', v_row."note", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."set_dispatch_booking_status"(uuid, text, text, boolean, text) from public, anon;
+grant execute on function "better_supabase"."set_dispatch_booking_status"(uuid, text, text, boolean, text) to authenticated, service_role;
+
+-- A work order's bookings, by start; empty for a caller who can't read it.
+create or replace function "better_supabase"."list_dispatch_bookings"(work_order_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_order "better_supabase"."work_orders"%rowtype;
+begin
+  select * into v_order from "better_supabase"."work_orders" x where x."id" = list_dispatch_bookings.work_order_id;
+  if not found or not (
+    (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_order."tenant_id", 'dispatch.read'), false))
+    or exists (
+      select 1 from "better_supabase"."dispatch_bookings" y
+      where y."work_order_id" = v_order."id" and y."technician_id" = auth.uid()
+        and coalesce(better_supabase.can('tenant', y."tenant_id", 'dispatch.work'), false)
+    )
+  ) then
+    return '[]'::jsonb;
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'organizationId', y."tenant_id"::text, 'workOrderId', y."work_order_id", 'technicianId', y."technician_id", 'startsAt', y."starts_at", 'endsAt', y."ends_at", 'status', y."status", 'substatus', y."substatus", 'completesWorkOrder', y."completes_work_order", 'enRouteAt', y."en_route_at", 'arrivedAt', y."arrived_at", 'completedAt', y."completed_at", 'cancelledAt', y."cancelled_at", 'note', y."note", 'createdBy', y."created_by", 'createdAt', y."created_at", 'updatedAt', y."updated_at") order by y."starts_at", y."id"), '[]'::jsonb)
+    from "better_supabase"."dispatch_bookings" y where y."work_order_id" = v_order."id"
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."list_dispatch_bookings"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_dispatch_bookings"(uuid) to authenticated, service_role;
+
+-- The roll-up of a work order's bookings (unscheduled, scheduled, in_progress
+-- or completed), its billable seconds and whether it is posted; null for a
+-- caller who can't read it.
+create or replace function "better_supabase"."get_work_order_progress"(work_order_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_order "better_supabase"."work_orders"%rowtype;
+  v_open bigint;
+  v_completed bigint;
+  v_active bigint;
+  v_flag boolean;
+  v_progress text;
+  v_seconds bigint;
+begin
+  select * into v_order from "better_supabase"."work_orders" x where x."id" = get_work_order_progress.work_order_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_order."tenant_id", 'dispatch.read'), false)) then
+    return null;
+  end if;
+  select
+    count(*) filter (where y."status" in ('scheduled', 'en_route', 'on_site')),
+    count(*) filter (where y."status" = 'completed'),
+    count(*) filter (where y."status" in ('en_route', 'on_site')),
+    coalesce(bool_or(y."completes_work_order"), false)
+  into v_open, v_completed, v_active, v_flag
+  from "better_supabase"."dispatch_bookings" y where y."work_order_id" = v_order."id";
+  v_progress := case
+    when v_flag or (v_open = 0 and v_completed > 0) then 'completed'
+    when v_open = 0 then 'unscheduled'
+    when v_completed > 0 or v_active > 0 then 'in_progress'
+    else 'scheduled'
+  end;
+  select coalesce(sum(extract(epoch from z."ended_at" - z."started_at"))::bigint, 0) into v_seconds
+  from "better_supabase"."dispatch_booking_journals" z join "better_supabase"."dispatch_bookings" y on y."id" = z."booking_id"
+  where y."work_order_id" = v_order."id" and z."billable";
+  return jsonb_build_object('workOrderId', v_order."id", 'progress', v_progress, 'billableSeconds', v_seconds, 'billableMinutes', round(v_seconds / 60.0)::integer, 'posted', exists (select 1 from "better_supabase"."work_order_postings" po where po."work_order_id" = v_order."id"));
+end;
+$$;
+revoke execute on function "better_supabase"."get_work_order_progress"(uuid) from public, anon;
+grant execute on function "better_supabase"."get_work_order_progress"(uuid) to authenticated, service_role;
+
+-- Records time on a booking: working, travel or break. Working and travel are
+-- billable unless billable says otherwise; a break is billable only when the
+-- app turned on blocks.dispatch.options.billableBreaks and billable says so.
+create or replace function "better_supabase"."record_booking_journal"(booking_id uuid, kind text, started_at timestamptz, ended_at timestamptz, billable boolean default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_booking "better_supabase"."dispatch_bookings"%rowtype;
+  v_row "better_supabase"."dispatch_booking_journals"%rowtype;
+  v_billable boolean;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_booking from "better_supabase"."dispatch_bookings" y where y."id" = record_booking_journal.booking_id;
+  if not found or not ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_booking."tenant_id", 'dispatch.manage'), false)) or (coalesce(v_booking."technician_id" = auth.uid(), false) and coalesce(better_supabase.can('tenant', v_booking."tenant_id", 'dispatch.work'), false))) then
+    raise exception 'booking not found' using errcode = 'P0002', hint = 'DISPATCH_NOT_FOUND';
+  end if;
+  if exists (select 1 from "better_supabase"."work_order_postings" po where po."work_order_id" = v_booking."work_order_id") then
+    raise exception 'the work order is posted and can''t change' using errcode = '55000', hint = 'DISPATCH_POSTED';
+  end if;
+  if v_booking."status" = 'cancelled' then
+    raise exception 'a cancelled booking takes no time' using errcode = '55000', hint = 'DISPATCH_STATUS_INVALID';
+  end if;
+  if record_booking_journal.kind = 'break' then
+    v_billable := coalesce(record_booking_journal.billable, false);
+    if v_billable and not false then
+      raise exception 'a break is billable only when billableBreaks is on' using errcode = '22023', hint = 'DISPATCH_JOURNAL_INVALID';
+    end if;
+  else
+    v_billable := coalesce(record_booking_journal.billable, true);
+  end if;
+  begin
+    insert into "better_supabase"."dispatch_booking_journals" ("tenant_id", "booking_id", "kind", "started_at", "ended_at", "billable", "recorded_by")
+    values (v_booking."tenant_id", v_booking."id", record_booking_journal.kind, record_booking_journal.started_at, record_booking_journal.ended_at, v_billable, auth.uid())
+    returning * into v_row;
+  exception when check_violation or not_null_violation then
+    raise exception 'a journal entry is working, travel or break time that ends after it starts' using errcode = '22023', hint = 'DISPATCH_JOURNAL_INVALID';
+  end;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id"::text, 'bookingId', v_row."booking_id", 'kind', v_row."kind", 'startedAt', v_row."started_at", 'endedAt', v_row."ended_at", 'seconds', extract(epoch from v_row."ended_at" - v_row."started_at")::integer, 'billable', v_row."billable", 'recordedBy', v_row."recorded_by", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."record_booking_journal"(uuid, text, timestamptz, timestamptz, boolean) from public, anon;
+grant execute on function "better_supabase"."record_booking_journal"(uuid, text, timestamptz, timestamptz, boolean) to authenticated, service_role;
+
+-- A booking's journal, oldest first.
+create or replace function "better_supabase"."list_booking_journals"(booking_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_booking "better_supabase"."dispatch_bookings"%rowtype;
+begin
+  select * into v_booking from "better_supabase"."dispatch_bookings" y where y."id" = list_booking_journals.booking_id;
+  if not found or not ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_booking."tenant_id", 'dispatch.read'), false)) or ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_booking."tenant_id", 'dispatch.manage'), false)) or (coalesce(v_booking."technician_id" = auth.uid(), false) and coalesce(better_supabase.can('tenant', v_booking."tenant_id", 'dispatch.work'), false)))) then
+    return '[]'::jsonb;
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', z."id", 'organizationId', z."tenant_id"::text, 'bookingId', z."booking_id", 'kind', z."kind", 'startedAt', z."started_at", 'endedAt', z."ended_at", 'seconds', extract(epoch from z."ended_at" - z."started_at")::integer, 'billable', z."billable", 'recordedBy', z."recorded_by", 'createdAt', z."created_at") order by z."started_at", z."id"), '[]'::jsonb)
+    from "better_supabase"."dispatch_booking_journals" z where z."booking_id" = v_booking."id"
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."list_booking_journals"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_booking_journals"(uuid) to authenticated, service_role;
+
+-- Removes a journal entry recorded by mistake, until the work order is posted.
+create or replace function "better_supabase"."delete_booking_journal"(journal_id uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."dispatch_booking_journals"%rowtype;
+  v_booking "better_supabase"."dispatch_bookings"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."dispatch_booking_journals" z where z."id" = delete_booking_journal.journal_id for update;
+  if not found then
+    return false;
+  end if;
+  select * into v_booking from "better_supabase"."dispatch_bookings" y where y."id" = v_row."booking_id";
+  if not ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_booking."tenant_id", 'dispatch.manage'), false)) or (coalesce(v_booking."technician_id" = auth.uid(), false) and coalesce(better_supabase.can('tenant', v_booking."tenant_id", 'dispatch.work'), false))) then
+    return false;
+  end if;
+  if exists (select 1 from "better_supabase"."work_order_postings" po where po."work_order_id" = v_booking."work_order_id") then
+    raise exception 'the work order is posted and can''t change' using errcode = '55000', hint = 'DISPATCH_POSTED';
+  end if;
+  delete from "better_supabase"."dispatch_booking_journals" z where z."id" = v_row."id";
+  return true;
+end;
+$$;
+revoke execute on function "better_supabase"."delete_booking_journal"(uuid) from public, anon;
+grant execute on function "better_supabase"."delete_booking_journal"(uuid) to authenticated, service_role;
+
+-- Posts a done work order, once: its billable journal time (per technician,
+-- labor and travel) and its parts become the lines a billing step takes. A
+-- second call returns the posting that exists and writes nothing, so the
+-- lines are never duplicated. Needs dispatch.manage, the back office, not the
+-- technician who completed the work.
+create or replace function "better_supabase"."post_work_order"(work_order_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_order "better_supabase"."work_orders"%rowtype;
+  v_row "better_supabase"."work_order_postings"%rowtype;
+  v_lines jsonb;
+  v_seconds bigint;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_order from "better_supabase"."work_orders" x where x."id" = post_work_order.work_order_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_order."tenant_id", 'dispatch.manage'), false)) then
+    raise exception 'work order not found' using errcode = 'P0002', hint = 'DISPATCH_NOT_FOUND';
+  end if;
+  select * into v_row from "better_supabase"."work_order_postings" po where po."work_order_id" = v_order."id";
+  if found then
+    return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id"::text, 'workOrderId', v_row."work_order_id", 'lines', v_row."lines", 'billableSeconds', v_row."billable_seconds", 'billableMinutes', round(v_row."billable_seconds" / 60.0)::integer, 'postedBy', v_row."posted_by", 'postedAt', v_row."posted_at", 'created', false);
+  end if;
+  if v_order."status" <> 'done' or exists (
+    select 1 from "better_supabase"."dispatch_bookings" y
+    where y."work_order_id" = v_order."id" and y."status" in ('scheduled', 'en_route', 'on_site')
+  ) then
+    raise exception 'only a done work order without live bookings can be posted' using errcode = '55000', hint = 'DISPATCH_STATUS_INVALID';
+  end if;
+  with time_lines as (
+    select y."technician_id" as technician,
+      case z."kind" when 'working' then 'labor' else z."kind" end as kind,
+      sum(extract(epoch from z."ended_at" - z."started_at"))::bigint as seconds
+    from "better_supabase"."dispatch_booking_journals" z join "better_supabase"."dispatch_bookings" y on y."id" = z."booking_id"
+    where y."work_order_id" = v_order."id" and z."billable"
+    group by y."technician_id", case z."kind" when 'working' then 'labor' else z."kind" end
+  )
+  select
+    coalesce((select jsonb_agg(jsonb_build_object('type', 'time', 'kind', t.kind, 'technicianId', t.technician, 'seconds', t.seconds, 'minutes', round(t.seconds / 60.0)::integer) order by t.technician, t.kind) from time_lines t), '[]'::jsonb)
+    || coalesce((select jsonb_agg(jsonb_build_object('type', 'part', 'partId', y."id", 'name', y."name", 'quantity', y."quantity"::text, 'unit', y."unit", 'variantId', y."variant_id") order by y."created_at", y."id") from "better_supabase"."work_order_parts" y where y."work_order_id" = v_order."id"), '[]'::jsonb),
+    coalesce((select sum(t.seconds) from time_lines t), 0)
+  into v_lines, v_seconds;
+  insert into "better_supabase"."work_order_postings" ("tenant_id", "work_order_id", "lines", "billable_seconds", "posted_by")
+  values (v_order."tenant_id", v_order."id", v_lines, v_seconds, auth.uid())
+  on conflict ("work_order_id") do nothing
+  returning * into v_row;
+  if not found then
+    select * into v_row from "better_supabase"."work_order_postings" po where po."work_order_id" = v_order."id";
+    return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id"::text, 'workOrderId', v_row."work_order_id", 'lines', v_row."lines", 'billableSeconds', v_row."billable_seconds", 'billableMinutes', round(v_row."billable_seconds" / 60.0)::integer, 'postedBy', v_row."posted_by", 'postedAt', v_row."posted_at", 'created', false);
+  end if;
+  perform "better_supabase".emit_event('work_order.posted', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."work_order_id", 'postingId', v_row."id", 'billableSeconds', v_row."billable_seconds", 'lines', jsonb_array_length(v_row."lines")), 'work-orders/' || v_row."work_order_id"::text, (v_row."tenant_id")::text, null, 'better-supabase/dispatch');
+  perform better_supabase.audit_event(
+    event_type => 'work_order.posted',
+    category => 'data',
+    target_type => 'work_order',
+    record_id => v_row."work_order_id"::text,
+    target_label => v_order."title",
+    summary => 'posted work order',
+    tenant => (v_row."tenant_id")::uuid,
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."work_order_id", 'postingId', v_row."id", 'billableSeconds', v_row."billable_seconds", 'lines', jsonb_array_length(v_row."lines"))
+  );
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id"::text, 'workOrderId', v_row."work_order_id", 'lines', v_row."lines", 'billableSeconds', v_row."billable_seconds", 'billableMinutes', round(v_row."billable_seconds" / 60.0)::integer, 'postedBy', v_row."posted_by", 'postedAt', v_row."posted_at", 'created', true);
+end;
+$$;
+revoke execute on function "better_supabase"."post_work_order"(uuid) from public, anon;
+grant execute on function "better_supabase"."post_work_order"(uuid) to authenticated, service_role;
+
+-- The posting of a work order, or null when it is not posted or the caller
+-- can't read it.
+create or replace function "better_supabase"."get_work_order_posting"(work_order_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."work_order_postings"%rowtype;
+begin
+  select * into v_row from "better_supabase"."work_order_postings" po where po."work_order_id" = get_work_order_posting.work_order_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'dispatch.read'), false)) then
+    return null;
+  end if;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id"::text, 'workOrderId', v_row."work_order_id", 'lines', v_row."lines", 'billableSeconds', v_row."billable_seconds", 'billableMinutes', round(v_row."billable_seconds" / 60.0)::integer, 'postedBy', v_row."posted_by", 'postedAt', v_row."posted_at", 'created', false);
+end;
+$$;
+revoke execute on function "better_supabase"."get_work_order_posting"(uuid) from public, anon;
+grant execute on function "better_supabase"."get_work_order_posting"(uuid) to authenticated, service_role;
+
 -- Moves this module's rows from one subject record to another when
 -- better_supabase.merge_subject_refs merges them.
 create or replace function "better_supabase"."dispatch_subject_merge"(subject_table text, keep text, drop text)
@@ -1396,6 +2031,54 @@ create policy bsb_tenant_scope_update on "better_supabase"."dispatch_route_stops
 create policy bsb_tenant_scope_delete on "better_supabase"."dispatch_route_stops" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."dispatch_bookings" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("technician_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."dispatch_bookings" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."dispatch_bookings" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."dispatch_bookings" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."dispatch_booking_journals" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."dispatch_booking_journals" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."dispatch_booking_journals" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."dispatch_booking_journals" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."work_order_postings" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."work_order_postings" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."work_order_postings" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."work_order_postings" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."work_order_parts" as restrictive
   for select to public
   using (
@@ -1422,6 +2105,9 @@ create trigger bsb_updated_at before update on "better_supabase"."work_orders"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 create trigger bsb_updated_at before update on "better_supabase"."dispatch_routes"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."dispatch_bookings"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 create trigger "bsb_search_work_order_index"
@@ -1581,3 +2267,88 @@ set search_path = ''
 as $$ select "better_supabase"."delete_work_order_part"($1) $$;
 revoke execute on function "api"."delete_work_order_part"(uuid) from public, anon;
 grant execute on function "api"."delete_work_order_part"(uuid) to authenticated, service_role;
+
+create or replace function "api"."create_dispatch_booking"(work_order_id uuid, technician uuid, starts_at timestamptz, ends_at timestamptz default null, substatus text default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."create_dispatch_booking"($1, $2, $3, $4, $5) $$;
+revoke execute on function "api"."create_dispatch_booking"(uuid, uuid, timestamptz, timestamptz, text) from public, anon;
+grant execute on function "api"."create_dispatch_booking"(uuid, uuid, timestamptz, timestamptz, text) to authenticated, service_role;
+
+create or replace function "api"."set_dispatch_booking_status"(booking_id uuid, status text, note text default null, completes_work_order boolean default false, substatus text default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."set_dispatch_booking_status"($1, $2, $3, $4, $5) $$;
+revoke execute on function "api"."set_dispatch_booking_status"(uuid, text, text, boolean, text) from public, anon;
+grant execute on function "api"."set_dispatch_booking_status"(uuid, text, text, boolean, text) to authenticated, service_role;
+
+create or replace function "api"."list_dispatch_bookings"(work_order_id uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."list_dispatch_bookings"($1) $$;
+revoke execute on function "api"."list_dispatch_bookings"(uuid) from public, anon;
+grant execute on function "api"."list_dispatch_bookings"(uuid) to authenticated, service_role;
+
+create or replace function "api"."get_work_order_progress"(work_order_id uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."get_work_order_progress"($1) $$;
+revoke execute on function "api"."get_work_order_progress"(uuid) from public, anon;
+grant execute on function "api"."get_work_order_progress"(uuid) to authenticated, service_role;
+
+create or replace function "api"."record_booking_journal"(booking_id uuid, kind text, started_at timestamptz, ended_at timestamptz, billable boolean default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."record_booking_journal"($1, $2, $3, $4, $5) $$;
+revoke execute on function "api"."record_booking_journal"(uuid, text, timestamptz, timestamptz, boolean) from public, anon;
+grant execute on function "api"."record_booking_journal"(uuid, text, timestamptz, timestamptz, boolean) to authenticated, service_role;
+
+create or replace function "api"."list_booking_journals"(booking_id uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."list_booking_journals"($1) $$;
+revoke execute on function "api"."list_booking_journals"(uuid) from public, anon;
+grant execute on function "api"."list_booking_journals"(uuid) to authenticated, service_role;
+
+create or replace function "api"."delete_booking_journal"(journal_id uuid)
+returns boolean
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."delete_booking_journal"($1) $$;
+revoke execute on function "api"."delete_booking_journal"(uuid) from public, anon;
+grant execute on function "api"."delete_booking_journal"(uuid) to authenticated, service_role;
+
+create or replace function "api"."post_work_order"(work_order_id uuid)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."post_work_order"($1) $$;
+revoke execute on function "api"."post_work_order"(uuid) from public, anon;
+grant execute on function "api"."post_work_order"(uuid) to authenticated, service_role;
+
+create or replace function "api"."get_work_order_posting"(work_order_id uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."get_work_order_posting"($1) $$;
+revoke execute on function "api"."get_work_order_posting"(uuid) from public, anon;
+grant execute on function "api"."get_work_order_posting"(uuid) to authenticated, service_role;

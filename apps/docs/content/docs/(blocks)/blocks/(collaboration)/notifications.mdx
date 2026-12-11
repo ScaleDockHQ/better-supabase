@@ -259,7 +259,7 @@ reads the partial inbox index in order. The total stops at `totalCap`
 hundreds of thousands of rows is never counted in full; pass `totalCap: null`
 for an exact count. The page continues by key, so it never reads the rows of
 earlier pages, and `hasMore` says whether another page follows. There is no
-`offset` (ADR 1340): a page number is a cursor the app keeps per page.
+`offset` (ADR 1357): a page number is a cursor the app keeps per page.
 `list` stays the cheaper choice for an infinite scroll.
 
 `page` returns `limit`, the page size it applied: `limit` clamped to 1

@@ -324,6 +324,8 @@ export interface InvoiceEventData extends SubjectEventData {
   readonly newTaxTotal?: string;
   /** For `invoice.totals_corrected`: a posted entry books the old amounts. */
   readonly needsCorrectingEntry?: boolean;
+  /** For `invoice.reminder_sent`: the dunning history row it wrote. */
+  readonly historyId?: string;
 }
 
 /** Events from the sla module: a clock on a record warned, breached or was met. */

@@ -84,3 +84,48 @@ export function isIban(iban: string): boolean {
     mod97(`${value.slice(4)}${value.slice(0, 4)}`) === 1
   );
 }
+
+/**
+ * Whether `value` holds a Belgian structured communication (OGM): ten digits
+ * and their MOD 97 check.
+ */
+export function isOgm(value: string): boolean {
+  const digits = value.replaceAll(/\D/g, "");
+
+  if (digits.length !== 12) {
+    return false;
+  }
+
+  const remainder = Number(BigInt(digits.slice(0, 10)) % 97n);
+
+  return (remainder === 0 ? 97 : remainder) === Number(digits.slice(10));
+}
+
+/** `+++123/4567/89012+++` for twelve digits. */
+export function formatOgm(digits: string): string {
+  return `+++${digits.slice(0, 3)}/${digits.slice(3, 7)}/${digits.slice(7, 12)}+++`;
+}
+
+/**
+ * A Belgian structured communication (OGM) for ten digits, such as an invoice
+ * number: `ogmReference("1234567890")` is `+++123/4567/89002+++`. Throws for
+ * anything but ten digits.
+ */
+export function ogmReference(payload: string): string {
+  if (!/^\d{10}$/.test(payload)) {
+    throw new RangeError(`An OGM carries ten digits, not "${payload}"`);
+  }
+
+  const remainder = Number(BigInt(payload) % 97n);
+
+  return formatOgm(
+    `${payload}${String(remainder === 0 ? 97 : remainder).padStart(2, "0")}`,
+  );
+}
+
+/** The IBAN of a 12 digit Belgian account number (BBAN). */
+export function belgianIban(bban: string): string {
+  const check = 98 - mod97(`${bban}BE00`);
+
+  return `BE${String(check).padStart(2, "0")}${bban}`;
+}

@@ -3,7 +3,7 @@
 
 /** The permission catalog in bit order, for `permissionsOf(session, tenant, { catalog })`. */
 export const proxyPermissions = {
-  hash: "ff2133ab",
+  hash: "b2838995",
   keys: [
     "access_requests.create",
     "access_requests.emergency",
@@ -71,6 +71,7 @@ export const proxyPermissions = {
     "banking.manage",
     "banking.read",
     "banking.reconcile",
+    "billable_time.approve",
     "billable_time.invoice",
     "billable_time.manage",
     "billable_time.read",
@@ -126,7 +127,9 @@ export const proxyPermissions = {
     "content.read",
     "content.write",
     "contracts.manage",
+    "contracts.override",
     "contracts.read",
+    "contracts.revise",
     "contracts.write",
     "courses.enroll",
     "courses.manage",
@@ -300,6 +303,7 @@ export const proxyPermissions = {
     "payroll_export.export",
     "payroll_export.read",
     "periods.manage",
+    "periods.post_closing",
     "periods.read",
     "periods.write",
     "pipelines.manage",
@@ -338,6 +342,7 @@ export const proxyPermissions = {
     "risks.read",
     "risks.write",
     "roles.manage",
+    "saved_views.publish",
     "saved_views.read",
     "saved_views.share",
     "scores.compute",

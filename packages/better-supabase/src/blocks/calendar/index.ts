@@ -22,12 +22,15 @@ export {
 
 export {
   commonFreeTime,
+  defaultWorkingHoursOf,
   freeBusyOf,
   workingHoursOf,
   type BusyRange,
   type CalendarEventKind,
   type CalendarTransparency,
   type CommonFreeTimeOptions,
+  type DefaultBreak,
+  type DefaultWorkingHours,
   type FreeBusy,
   type WeeklyHours,
   type WorkingHours,

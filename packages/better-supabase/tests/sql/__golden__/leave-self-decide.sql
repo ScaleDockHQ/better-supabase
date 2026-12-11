@@ -19,7 +19,7 @@ begin
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or ((coalesce(better_supabase.can('tenant', v_row."tenant_id", 'leave.approve'), false) or (coalesce((select mgr."user_id" from "better_supabase"."employees" me
       join "better_supabase"."employees" mgr on mgr."id" = me."manager_id"
-      where me."tenant_id" = v_row."tenant_id" and (case when v_row."employee_id"::text is not null then me."id"::text = v_row."employee_id"::text else me."user_id" = (select lo."user_id" from "better_supabase"."employees" lo where lo."id" = v_row."employee_id") end)
+      where me."tenant_id" = v_row."tenant_id" and (case when v_row."employee_id"::text is not null then me."id" = better_supabase.try_column_type(v_row."employee_id"::text, (null::"better_supabase"."employees")."id") else me."user_id" = (select lo."user_id" from "better_supabase"."employees" lo where lo."id" = v_row."employee_id") end)
         and mgr."user_id" is not null and mgr."status" <> 'offboarded' and (mgr."end_date" is null or mgr."end_date" >= current_date)
       limit 1) = auth.uid(), false) and exists (
       select 1 from "better_supabase"."memberships" mm

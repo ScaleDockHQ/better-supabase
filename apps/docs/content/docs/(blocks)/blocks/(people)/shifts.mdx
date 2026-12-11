@@ -85,8 +85,10 @@ end at or before the start runs into the next day, so `22:00` to `06:00` is a
 night shift. `weekdays` are ISO weekdays, 1 (Monday) to 7 (Sunday).
 `generate` covers at most 92 days and skips days that already have the
 template's shift, so running it twice creates nothing new. `archiveTemplate`
-stops a template from generating; its shifts stay. `restoreTemplate` lets it
-generate again.
+stops a template from generating and records `shift_template.archived`; its
+shifts stay. `restoreTemplate` lets it generate again and records
+`shift_template.restored`. Archiving an archived template, or restoring an
+active one, changes nothing and records nothing.
 
 ## Shifts
 
@@ -226,6 +228,7 @@ member already logged.
 | `minRestHours`       | `11`      | Hours a member rests between two shifts, 0 to 48          |
 | `qualificationCheck` | `"block"` | `"block"` refuses an unqualified member, `"warn"` assigns |
 | `timeZone`           | `"UTC"`   | The IANA zone templates and days are in                   |
+| `owner`              | `"user"`  | Who works a shift: a member, or `"employee"`              |
 
 ```ts title="better-supabase.config.ts"
 blocks: [
@@ -245,6 +248,41 @@ const shifts = createShifts({
   fields: z.object({ site_code: z.string().optional() }),
 });
 ```
+
+## Employees without an account
+
+With `owner: "employee"`, assignments and availability point at a row of the
+[employees](/docs/blocks/employees) block (`employee_id`), so staff who never
+sign in still get shifts. An employee who has an account sees their own
+shifts and availability, and a manager sees their reports'. The rows keep
+`user_id` filled when the employee has an account, and the client returns
+`employeeId` next to `userId`, which is missing for an employee without one.
+With the qualifications block installed, its `holderTypes` must include
+`"employee"`, because the assignment check reads the employee's
+qualifications.
+
+```ts title="better-supabase.config.ts"
+blocks: [
+  { block: "employees" },
+  { block: "qualifications", options: { holderTypes: ["member", "employee"] } },
+  { block: "shifts", options: { owner: "employee" } },
+],
+```
+
+```ts
+await shifts.assign({ shiftId, employeeId });
+await shifts.assign({ shiftId, userId }); // the employee of this user
+await shifts.setAvailability({
+  organizationId,
+  input: { onDate, kind: "unavailable", employeeId },
+});
+await shifts.requestSwap({ assignmentId, toEmployeeId });
+await shifts.fill({ shiftId, employeeIds: [first, second] });
+```
+
+`hours` groups by employee, and `toTimeEntries` writes entries for employees
+with an account only, because a time entry needs its user. Set `owner` when
+you install the block: switching it later changes the tables' person column.
 
 ## Adopting tables
 
@@ -272,15 +310,16 @@ blocks: [
 
 ## Events
 
-| Event                       | Data                                                                            |
-| --------------------------- | ------------------------------------------------------------------------------- |
-| `shift.created`             | `organizationId`, `shiftId`, `teamId`, `startsAt`, `endsAt`, `status`           |
-| `shift.published`           | `organizationId`, `shiftId`, `teamId`, `startsAt`, `endsAt`                     |
-| `shift.cancelled`           | the same shift fields, with `reason`                                            |
-| `shift_assignment.created`  | `organizationId`, `shiftId`, `assignmentId`, `userId`, `startsAt`, `endsAt`     |
-| `shift_assignment.released` | the same assignment fields, with `reason`                                       |
-| `shift_swap.requested`      | `organizationId`, `swapId`, `assignmentId`, `shiftId`, `fromUserId`, `toUserId` |
-| `shift_swap.decided`        | the same swap fields, with `status`                                             |
+| Event                                                | Data                                                                            |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `shift.created`                                      | `organizationId`, `shiftId`, `teamId`, `startsAt`, `endsAt`, `status`           |
+| `shift.published`                                    | `organizationId`, `shiftId`, `teamId`, `startsAt`, `endsAt`                     |
+| `shift.cancelled`                                    | the same shift fields, with `reason`                                            |
+| `shift_assignment.created`                           | `organizationId`, `shiftId`, `assignmentId`, `userId`, `startsAt`, `endsAt`     |
+| `shift_assignment.released`                          | the same assignment fields, with `reason`                                       |
+| `shift_swap.requested`                               | `organizationId`, `swapId`, `assignmentId`, `shiftId`, `fromUserId`, `toUserId` |
+| `shift_swap.decided`                                 | the same swap fields, with `status`                                             |
+| `shift_template.archived`, `shift_template.restored` | `organizationId`, `shiftTemplateId`, `name`                                     |
 
 A released assignment's `reason` is the planner's text, `shift_canceled`,
 `swapped` or `request_rejected`. With notifications installed, a member hears

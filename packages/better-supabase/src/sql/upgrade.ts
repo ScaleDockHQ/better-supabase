@@ -59,7 +59,41 @@ export interface BlockSqlUpgradePlan {
     readonly from: number;
     readonly description: string;
     readonly sql: string;
+    /**
+     * The tables of the app's own (`layout.ownTables`, including the ones a
+     * block's `tables` maps onto) that `sql` names, as `schema.table`.
+     */
+    readonly adopted: readonly string[];
   }[];
+}
+
+const escaped = (text: string): string =>
+  text.replaceAll(/[$()*+.?[\\\]^{|}]/gu, String.raw`\$&`);
+
+/**
+ * The entries of `ownTables` (`schema.table`) that `sql` names, quoted or not.
+ * A step reads a mapped table through `ctx.table`, so this is the list of the
+ * app's tables the step alters or copies into.
+ */
+export function adoptedTablesOf(
+  sql: string,
+  ownTables: Readonly<Record<string, string>> | undefined,
+): readonly string[] {
+  return Object.keys(ownTables ?? {})
+    .filter((key) => {
+      const dot = key.indexOf(".");
+      const schema = dot === -1 ? "public" : key.slice(0, dot);
+      const name = key.slice(dot + 1);
+
+      return (
+        sql.includes(`"${schema}"."${name}"`) ||
+        new RegExp(
+          String.raw`(?<![\w."])${escaped(schema)}\.${escaped(name)}(?![\w"])`,
+          "u",
+        ).test(sql)
+      );
+    })
+    .toSorted();
 }
 
 /**
@@ -160,15 +194,20 @@ export function upgradePlan(
     const steps = [...moves, ...(module.upgrades ?? [])]
       .filter((step) => step.from >= entry.version && step.from < to)
       .toSorted((a, b) => a.from - b.from)
-      .map((step) => ({
-        from: step.from,
-        description: step.description,
+      .map((step) => {
         // Upgrade steps run over an installed database, so each statement
         // they repeat is rerunnable.
-        sql: rerunnableDdl(
+        const sql = rerunnableDdl(
           step.sql(moves.includes(step) ? ctx : contextAt(step.from)).trim(),
-        ),
-      }));
+        );
+
+        return {
+          from: step.from,
+          description: step.description,
+          sql,
+          adopted: adoptedTablesOf(sql, layout.ownTables),
+        };
+      });
 
     return [{ module: entry.module, from: entry.version, to, steps }];
   });

@@ -15,6 +15,7 @@ import type {
   TenantOption,
 } from "../../core/entity-list.ts";
 import type { DbError, ErrorMapper } from "../../core/errors.ts";
+import type { IdempotencyClaims } from "../../core/idempotent-write.ts";
 import type { Logger } from "../../core/logger.ts";
 import type { StandardSchemaV1 } from "../../core/standard.ts";
 import type { Line, LineInput, Totals } from "../sales-lines.ts";
@@ -42,6 +43,7 @@ import { requireTenant } from "../../core/block-tenant.ts";
 import { entityList, tenantOrOption } from "../../core/entity-list.ts";
 import { dbError } from "../../core/errors.ts";
 import { isRecord } from "../../core/guards.ts";
+import { idempotentCall } from "../../core/idempotent-write.ts";
 import { AsyncResult } from "../../core/result.ts";
 import {
   amountsError,
@@ -246,6 +248,11 @@ export interface Invoice<F extends object = Record<never, never>> {
    */
   readonly fields: Readonly<Record<string, unknown>> & F;
   readonly createdAt: Temporal.Instant;
+  /**
+   * When the invoice last changed. Pass it back as `expectedVersion` in
+   * `update`. Absent when the table has no `updated_at` column.
+   */
+  readonly updatedAt?: Temporal.Instant;
 }
 
 /** A condition `issue` accepted but the caller should see. */
@@ -313,6 +320,11 @@ export interface InvoicePatch<F extends object = Record<never, never>> {
   readonly purchaseOrderId?: string | null;
   readonly dimensions?: Readonly<Record<string, string>> | null;
   readonly fields?: Partial<F> & Readonly<Record<string, unknown>>;
+  /**
+   * The invoice's `updatedAt` as you read it. The update is refused with a
+   * `STALE_WRITE` conflict when the invoice changed since (ADR 0809).
+   */
+  readonly expectedVersion?: Temporal.Instant | undefined;
 }
 
 /** What is owed in one currency, by days past due. */
@@ -348,6 +360,8 @@ export interface Invoices<F extends object = Record<never, never>>
     organizationId: string;
     input: InvoiceInput<F>;
     lines?: readonly LineInput[] | undefined;
+    /** Makes a retry return the first invoice (`idempotency` option). */
+    idempotencyKey?: string | undefined;
   }): AsyncResult<Invoice<F>>;
   update(input: {
     invoiceId: string;
@@ -567,6 +581,8 @@ export interface InvoicesOptions<
   readonly schema?: string;
   readonly hooks?: NoInfer<BlockHooks<Invoices<FieldsOf<S>>>>;
   readonly logger?: Logger;
+  /** Claims `create({ idempotencyKey })`: `createIdempotency(...)`. */
+  readonly idempotency?: IdempotencyClaims | undefined;
   readonly mappers?: readonly ErrorMapper[];
 }
 
@@ -810,6 +826,7 @@ function invoiceOf(value: unknown): Invoice {
       Object.entries(row).filter(([key]) => !KNOWN.has(key)),
     ),
     createdAt: requiredInstant(row["created_at"], "createdAt"),
+    updatedAt: optionalInstant(row["updated_at"]),
   });
 }
 
@@ -844,16 +861,16 @@ export function createInvoices<
   const call = blockCall(options.transport, options.schema, options.mappers);
   const fields: BlockFields<F> = blockFields(options.fields, "invoice fields");
 
+  const withFields = (read: Invoice): AsyncResult<Invoice<F>> =>
+    AsyncResult.from(() => fields.read(read.fields)).map((value) => ({
+      ...read,
+      fields: value,
+    }));
+
   const invoice = (
     fn: string,
     args: Readonly<Record<string, unknown>>,
-  ): AsyncResult<Invoice<F>> =>
-    call(fn, args, invoiceOf).andThen((read) =>
-      AsyncResult.from(() => fields.read(read.fields)).map((value) => ({
-        ...read,
-        fields: value,
-      })),
-    );
+  ): AsyncResult<Invoice<F>> => call(fn, args, invoiceOf).andThen(withFields);
 
   const invoiceList = entityList<Invoice, TenantOption>({
     entity: "invoice",
@@ -865,7 +882,7 @@ export function createInvoices<
   });
 
   const client: Invoices<F> = {
-    create: ({ organizationId, input, lines }) => {
+    create: ({ organizationId, input, lines, idempotencyKey }) => {
       const { fields: extra, discountAmount, ...rest } = input;
       const amounts = (lines ?? []).map((line) => line.unitAmount);
 
@@ -879,8 +896,8 @@ export function createInvoices<
       const currency = input.currency ?? amounts[0]?.currency;
 
       return AsyncResult.from(() => fields.write({ ...extra })).andThen(
-        (valid) =>
-          invoice("create_invoice", {
+        (valid) => {
+          const sent = {
             tenant: organizationId,
             attrs: attrsArg({
               ...rest,
@@ -891,7 +908,18 @@ export function createInvoices<
               ...valid,
             }),
             lines: lines === undefined ? null : lines.map(invoiceLineArg),
-          }),
+          };
+
+          return idempotentCall({
+            claims: options.idempotency,
+            key: idempotencyKey,
+            scope: organizationId,
+            name: "create_invoice",
+            args: sent,
+            run: () => call("create_invoice", sent, (value) => value),
+            decode: invoiceOf,
+          }).andThen(withFields);
+        },
       );
     },
     update: ({ invoiceId, patch }) => {

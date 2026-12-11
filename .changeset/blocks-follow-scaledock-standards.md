@@ -2,7 +2,7 @@
 "better-supabase": minor
 ---
 
-Blocks now follow the ScaleDock standards by default (ADR 1340), so an app that installs a block gets keyset paging, Problem Details, principal and actor separation, validated codes and the GDPR defaults without extra work. This release is breaking. Run `better-supabase upgrade`, then `pnpm supabase:diff` or your migration step: module upgrade steps convert stored rows where the shape changed.
+Blocks now follow the ScaleDock standards by default (ADR 1357), so an app that installs a block gets keyset paging, Problem Details, principal and actor separation, validated codes and the GDPR defaults without extra work. This release is breaking. Run `better-supabase upgrade`, then `pnpm supabase:diff` or your migration step: module upgrade steps convert stored rows where the shape changed.
 
 **Paging.** Every block list pages by keyset only. `offset`, `skip` and `row_offset` are gone from every list option and SQL function, and the list template refuses `offset`. `ListPage.nextCursor` is an opaque string to pass back as `after`. Lists that ordered by a timestamp alone now break ties on the row id, so a page never repeats or skips rows that share a time.
 

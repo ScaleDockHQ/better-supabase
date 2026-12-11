@@ -5,6 +5,7 @@ import type {
   BlockSqlEvents,
   BlockSqlNames,
 } from "../context.ts";
+import type { BlockContributes } from "../contributions.ts";
 import type { BlockSqlDefinition, BlockSqlLayout } from "../module-types.ts";
 
 import { sqlIdent } from "../../core/template.ts";
@@ -14,7 +15,12 @@ import { schemaPreamble } from "../shared.ts";
 import { moveSubjectRows, subjectMergeHandler } from "../subject-merge-sql.ts";
 import { registeredSubjects } from "../subject-registry.ts";
 import { registryReadable } from "./attachments-app.ts";
-import { fundingClaimFunctions, invoicesClaims } from "./funding-claims.ts";
+import {
+  claimApprovals,
+  claimApprovalSubject,
+  fundingClaimFunctions,
+  invoicesClaims,
+} from "./funding-claims.ts";
 import { fundingFunctions } from "./funding-functions.ts";
 import {
   AWARD_STATUSES,
@@ -196,6 +202,7 @@ const NAMES: BlockSqlNames = {
         total: "total",
         currency: "currency",
         invoice: "invoice_id",
+        approval: "approval_id",
         archivedAt: "archived_at",
         createdBy: "created_by",
         createdAt: "created_at",
@@ -203,6 +210,7 @@ const NAMES: BlockSqlNames = {
       },
       optional: [
         "invoice",
+        "approval",
         "archivedAt",
         "createdBy",
         "createdAt",
@@ -351,7 +359,7 @@ create table if not exists ${claims} (
   -- The funder's response as the format parsed it.
   ${c("response")} jsonb,
   ${c("total")} bigint not null default 0,
-  ${c("currency")} char(3) not null check (${c("currency")} ~ '^[A-Z]{3}$'),${opt("claims", "invoice", () => `${c("invoice")} uuid`)}${opt("claims", "archivedAt", () => `${c("archivedAt")} timestamptz`)}${opt("claims", "createdBy", () => `${c("createdBy")} uuid`)}${stamps("claims", ["createdAt", "updatedAt"])}
+  ${c("currency")} char(3) not null check (${c("currency")} ~ '^[A-Z]{3}$'),${opt("claims", "invoice", () => `${c("invoice")} uuid`)}${opt("claims", "approval", () => `${c("approval")} uuid`)}${opt("claims", "archivedAt", () => `${c("archivedAt")} timestamptz`)}${opt("claims", "createdBy", () => `${c("createdBy")} uuid`)}${stamps("claims", ["createdAt", "updatedAt"])}
   check (${c("periodEnd")} >= ${c("periodStart")}),
   unique (${c("tenant")}, ${c("id")})
 );${appKey("claims", "tenant_id", `${c("tenant")}, ${c("id")}`)}
@@ -525,6 +533,15 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
       args: ["uuid", "jsonb", "jsonb"],
       returns: "jsonb",
     },
+    ...(claimApprovals(ctx)
+      ? [
+          {
+            name: "request_funding_claim_approval",
+            args: ["uuid"],
+            returns: "jsonb",
+          },
+        ]
+      : []),
     ...(ctx.has("claims", "archivedAt")
       ? archiveRestoreContract("funding_claim")
       : []),
@@ -548,7 +565,27 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
   ];
 }
 
+/**
+ * What funding adds to approvals: a claim's request, action `send`. Approving
+ * it changes nothing in the claim; `mark_funding_claim_sent` reads the
+ * request's status, so a rejected or cancelled request leaves the claim a draft
+ * that can ask again.
+ */
+const CONTRIBUTES: BlockContributes = {
+  approvals: (own) =>
+    claimApprovals(own)
+      ? [
+          {
+            subject: claimApprovalSubject(own),
+            access: "declared",
+            approve: () => "null;",
+          },
+        ]
+      : [],
+};
+
 export const FUNDING: BlockSqlDefinition = {
+  contributes: CONTRIBUTES,
   name: "funding",
   scopes: ["tenant"],
   title: "Funding",
@@ -559,6 +596,8 @@ export const FUNDING: BlockSqlDefinition = {
     "time-entries",
     "bookings",
     "invoices",
+    "approvals",
+    "ledger",
     "numbering",
     "notifications",
     "outbox",

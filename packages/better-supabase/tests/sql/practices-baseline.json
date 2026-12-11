@@ -3,9 +3,9 @@
     "security-definer-functions": 41
   },
   "accounting": {
-    "security-definer-functions": 258,
-    "row-triggers": 66,
-    "fractional-number-column": 4
+    "security-definer-functions": 318,
+    "row-triggers": 78,
+    "fractional-number-column": 6
   },
   "acknowledgements": {
     "security-definer-functions": 66
@@ -67,7 +67,7 @@
     "fractional-number-column": 6
   },
   "approvals": {
-    "security-definer-functions": 187,
+    "security-definer-functions": 211,
     "row-triggers": 6
   },
   "assets": {
@@ -96,8 +96,10 @@
     "row-triggers": 24
   },
   "billable-time": {
-    "security-definer-functions": 85,
-    "row-triggers": 12
+    "security-definer-functions": 147,
+    "row-triggers": 20,
+    "fractional-number-column": 2,
+    "percent-column": 2
   },
   "billing": {
     "security-definer-functions": 120
@@ -172,7 +174,7 @@
     "row-triggers": 6
   },
   "contracts": {
-    "security-definer-functions": 66,
+    "security-definer-functions": 126,
     "row-triggers": 18
   },
   "courses": {
@@ -204,13 +206,13 @@
     "row-triggers": 6
   },
   "deals": {
-    "security-definer-functions": 72,
+    "security-definer-functions": 78,
     "row-triggers": 12,
     "fractional-number-column": 2
   },
   "dispatch": {
-    "security-definer-functions": 90,
-    "row-triggers": 12,
+    "security-definer-functions": 144,
+    "row-triggers": 18,
     "fractional-number-column": 2
   },
   "document-templates": {
@@ -230,7 +232,7 @@
   },
   "drive-files": {
     "security-definer-functions": 28,
-    "row-triggers": 4
+    "row-triggers": 3
   },
   "drive": {
     "security-definer-functions": 223,
@@ -283,7 +285,7 @@
     "fractional-number-column": 4
   },
   "funding": {
-    "security-definer-functions": 74,
+    "security-definer-functions": 75,
     "row-triggers": 18,
     "fractional-number-column": 6
   },
@@ -485,7 +487,7 @@
     "fractional-number-column": 2
   },
   "periods": {
-    "security-definer-functions": 42
+    "security-definer-functions": 54
   },
   "permissions": {
     "security-definer-functions": 108
@@ -506,7 +508,7 @@
     "row-triggers": 6
   },
   "projects": {
-    "security-definer-functions": 30,
+    "security-definer-functions": 36,
     "row-triggers": 6
   },
   "promotions": {
@@ -578,7 +580,7 @@
     "row-triggers": 12
   },
   "saved-views": {
-    "security-definer-functions": 36,
+    "security-definer-functions": 54,
     "row-triggers": 12
   },
   "scores": {
@@ -665,7 +667,7 @@
     "row-triggers": 6
   },
   "tasks": {
-    "security-definer-functions": 285,
+    "security-definer-functions": 297,
     "row-triggers": 50,
     "fractional-number-column": 10
   },
