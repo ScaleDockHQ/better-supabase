@@ -1,6 +1,6 @@
 -- better-supabase module: comments
 -- @bsb-block comments@10 managed
--- @bsb-hash sha256:36b7469ee5d2de6d9d31ffb44944a35628aa0867cc818179fa4f9fc9eee24707
+-- @bsb-hash sha256:37cd1c789b226c375ab89c18b786c5948853434b7899102840ac5695742518f2
 -- Comments on any record as its conversation on the messaging core: whoever reads the record reads them, with replies, mentions and mention groups, anchors, files, edits with history, pins, resolved threads and read markers. The author and the mentioned follow the record and its followers hear of new comments (with notifications), and a comment becomes a work item (with tasks).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -112,12 +112,13 @@ revoke execute on function "better_supabase"."comments_json"(uuid[]) from public
 grant execute on function "better_supabase"."comments_json"(uuid[]) to authenticated, service_role;
 
 -- A page of a record conversation's sent comment ids, as their owner, once
--- the conversation passes the read check.
+-- the conversation passes the read check. after and after_id are the last
+-- comment's sent_at and id (keyset, no offset).
+
 create or replace function "better_supabase"."comment_page"(
   conversation uuid,
   after timestamptz default null,
   max_rows integer default 100,
-  skip integer default 0,
   after_id uuid default null,
   include_deleted boolean default true
 )
@@ -151,12 +152,11 @@ begin
         or (x."sent_at", x."id") > (comment_page.after, coalesce(comment_page.after_id, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid)))
     order by x."sent_at", x."id"
     limit least(greatest(coalesce(comment_page.max_rows, 100), 1), 500)
-    offset greatest(coalesce(comment_page.skip, 0), 0)
   );
 end;
 $$;
-revoke execute on function "better_supabase"."comment_page"(uuid, timestamptz, integer, integer, uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."comment_page"(uuid, timestamptz, integer, integer, uuid, boolean) to authenticated, service_role;
+revoke execute on function "better_supabase"."comment_page"(uuid, timestamptz, integer, uuid, boolean) from public, anon;
+grant execute on function "better_supabase"."comment_page"(uuid, timestamptz, integer, uuid, boolean) to authenticated, service_role;
 
 -- One comment the caller reads, or null.
 create or replace function "better_supabase"."get_comment"(message uuid)
@@ -305,8 +305,8 @@ grant execute on function "better_supabase"."comment_sent"(uuid) to authenticate
 
 -- A record's comments and replies in one list, oldest first; deleted ones
 -- stay as placeholders so replies keep their parent, unless include_deleted
--- is false. Page with after and after_id (the last comment's sent_at and id)
--- or skip (an offset).
+-- is false. Page with after and after_id, the last comment's sent_at and id
+-- (keyset, no offset).
 
 create or replace function "better_supabase"."list_comments"(
   tenant uuid,
@@ -314,7 +314,6 @@ create or replace function "better_supabase"."list_comments"(
   subject_id text,
   after timestamptz default null,
   max_rows integer default 100,
-  skip integer default 0,
   after_id uuid default null,
   include_deleted boolean default true
 )
@@ -330,22 +329,22 @@ begin
   if v_conv is null then
     return '[]'::jsonb;
   end if;
-  return "better_supabase"."comments_json"("better_supabase"."comment_page"(v_conv, list_comments.after, list_comments.max_rows, list_comments.skip, list_comments.after_id, list_comments.include_deleted));
+  return "better_supabase"."comments_json"("better_supabase"."comment_page"(v_conv, list_comments.after, list_comments.max_rows, list_comments.after_id, list_comments.include_deleted));
 end;
 $$;
-revoke execute on function "better_supabase"."list_comments"(uuid, text, text, timestamptz, integer, integer, uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."list_comments"(uuid, text, text, timestamptz, integer, integer, uuid, boolean) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_comments"(uuid, text, text, timestamptz, integer, uuid, boolean) from public, anon;
+grant execute on function "better_supabase"."list_comments"(uuid, text, text, timestamptz, integer, uuid, boolean) to authenticated, service_role;
 
 -- list_comments without any check, as the owner. Only for the app's own
 -- security definer function after it checked that the caller reads the
 -- record and holds the comment read key in its tenant. Service role only.
+
 create or replace function "better_supabase"."list_comments_unchecked"(
   tenant uuid,
   subject_type text,
   subject_id text,
   after timestamptz default null,
   max_rows integer default 100,
-  skip integer default 0,
   after_id uuid default null,
   include_deleted boolean default true
 )
@@ -373,7 +372,6 @@ begin
         or (x."sent_at", x."id") > (list_comments_unchecked.after, coalesce(list_comments_unchecked.after_id, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid)))
     order by x."sent_at", x."id"
     limit least(greatest(coalesce(list_comments_unchecked.max_rows, 100), 1), 500)
-    offset greatest(coalesce(list_comments_unchecked.skip, 0), 0)
   );
   return (
     with e as materialized (
@@ -399,8 +397,8 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."list_comments_unchecked"(uuid, text, text, timestamptz, integer, integer, uuid, boolean) from public, anon, authenticated;
-grant execute on function "better_supabase"."list_comments_unchecked"(uuid, text, text, timestamptz, integer, integer, uuid, boolean) to service_role;
+revoke execute on function "better_supabase"."list_comments_unchecked"(uuid, text, text, timestamptz, integer, uuid, boolean) from public, anon, authenticated;
+grant execute on function "better_supabase"."list_comments_unchecked"(uuid, text, text, timestamptz, integer, uuid, boolean) to service_role;
 
 -- The top-level comments anchored to a file, oldest first: on its pages,
 -- regions and moments, on any record the caller can read.

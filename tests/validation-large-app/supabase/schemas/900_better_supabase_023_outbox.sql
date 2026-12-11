@@ -1,6 +1,6 @@
 -- better-supabase module: outbox
 -- @bsb-block outbox@7 managed
--- @bsb-hash sha256:dbc52fcabde553bd44a8b622d5f5f16cc03c5ed2bcfa94d1da5f40859ebb0f8a
+-- @bsb-hash sha256:3d4f1d00e714945cefbd7d1bb06b5df3a3fc455bb000d4273231daae1fe14874
 -- Events written in the same transaction as the change, read by named consumers with their own cursor and lease, kept for history and relayed as CloudEvents.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -45,18 +45,23 @@ revoke all on "better_supabase"."outbox_dead_letters" from public, anon, authent
 grant all on "better_supabase"."outbox_dead_letters" to service_role;
 
 
--- create or replace can't change the return type of an earlier install.
+-- create or replace can't change the return type or the arguments of an
+-- earlier install.
 
 -- Appends an event in the caller's transaction, so it exists only if the
 -- transaction commits, and returns its id. A repeated key (per tenant)
--- returns the first event's id.
+-- returns the first event's id. The payload is at most 65536 bytes as JSON.
+-- traceparent and tracestate (W3C Trace Context) default to the request
+-- headers PostgREST exposes; a malformed traceparent is dropped, not refused.
 create or replace function "better_supabase"."emit_event"(
   event_type text,
   payload jsonb default '{}',
   subject text default null,
   tenant text default null,
   key text default null,
-  source text default null
+  source text default null,
+  traceparent text default null,
+  tracestate text default null
 )
 returns text
 language plpgsql
@@ -68,9 +73,29 @@ declare
   found_id text;
   v_run uuid := better_supabase.import_run();
   v_mode text;
+  v_headers jsonb := case
+    when traceparent is null then nullif(current_setting('request.headers', true), '')::jsonb
+  end;
+  v_traceparent text := left(coalesce(traceparent, v_headers ->> 'traceparent'), 55);
+  v_tracestate text := coalesce(tracestate, v_headers ->> 'tracestate');
 begin
   if event_type is null or btrim(event_type) = '' then
     raise exception 'An event needs a type' using errcode = '22023', hint = 'OUTBOX_TYPE_REQUIRED';
+  end if;
+  if octet_length(coalesce(payload, '{}')::text) > 65536 then
+    raise exception 'An event payload is at most 65536 bytes; store the data and send its id' using errcode = '22023', hint = 'OUTBOX_PAYLOAD_TOO_LARGE';
+  end if;
+  -- Version 00 has four fields; a later version's extra fields are cut off.
+  if v_traceparent is null
+    or v_traceparent !~ '^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$'
+    or left(v_traceparent, 2) = 'ff'
+    or substr(v_traceparent, 4, 32) = repeat('0', 32)
+    or substr(v_traceparent, 37, 16) = repeat('0', 16) then
+    v_traceparent := null;
+    v_tracestate := null;
+  end if;
+  if octet_length(v_tracestate) > 512 then
+    v_tracestate := null;
   end if;
   -- In import mode (ADR 0141) the run's imports.events policy decides: the
   -- event type's own entry, then the default, then skip.
@@ -105,8 +130,8 @@ begin
   return found_id;
 end;
 $$;
-revoke execute on function "better_supabase"."emit_event"(text, jsonb, text, text, text, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."emit_event"(text, jsonb, text, text, text, text) to service_role;
+revoke execute on function "better_supabase"."emit_event"(text, jsonb, text, text, text, text, text, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."emit_event"(text, jsonb, text, text, text, text, text, text) to service_role;
 
 -- Registers a consumer. A new one starts after the latest event, or at the
 -- first with from_start. Registering again changes only its types. The start
@@ -514,3 +539,7 @@ create or replace trigger bsb_notify_work
   after insert on "large_app"."workflow_events"
   referencing new table as new_rows
   for each statement execute function "better_supabase"."outbox_notify"();
+
+create trigger bsb_updated_at before update on "better_supabase"."outbox_consumers"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');

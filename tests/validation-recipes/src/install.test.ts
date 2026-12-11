@@ -43,7 +43,7 @@ describe.skipIf(!live)("installing a recipe", () => {
       await withRecipe(pool, recipe, async (s) => {
         expect(
           await s.value<boolean>(
-            "to_regprocedure('better_supabase.emit_event(text, jsonb, text, text, text, text)') is not null",
+            "to_regprocedure('better_supabase.emit_event(text, jsonb, text, text, text, text, text, text)') is not null",
           ),
         ).toBe(true);
       });

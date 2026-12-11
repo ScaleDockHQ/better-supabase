@@ -1,12 +1,12 @@
 -- better-supabase module: state-machine
--- @bsb-block state-machine@3 managed
--- @bsb-hash sha256:e4c119cfcf3a9bd550d366399b0d3298b69f1ec84798fdd6271b129083ff7ad3
+-- @bsb-block state-machine@4 managed
+-- @bsb-hash sha256:e070842ecd3dada25e7f880de04ce93b7a830bd2b74dd23d42c331ff11079812
 -- Allowed status transitions as the caller, a history row and a status.changed event. A machine can also write a stages timeline and keep a lifecycle row (pause, flags, pinned version). Each machine is a subject table named in options.machines, or a config.recordTypes type.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 -- large_app.status_history is the app's table, and it has every column this block needs.
-create index if not exists status_history_subject_idx on "large_app"."status_history" ("subject_type", "subject_id", "created_at" desc);
+create index if not exists status_history_subject_idx on "large_app"."status_history" ("subject_type", "subject_id", "created_at" desc, "id" desc);
 alter table "large_app"."status_history" enable row level security;
 grant select on "large_app"."status_history" to authenticated;
 grant all on "large_app"."status_history" to service_role;
@@ -217,8 +217,11 @@ $$;
 revoke execute on function "better_supabase"."status_state"(text, text) from public, anon;
 grant execute on function "better_supabase"."status_state"(text, text) to authenticated, service_role;
 
--- The record's status changes, newest first, as the caller.
-create or replace function "better_supabase"."list_status_history"(subject_type text, subject_id text, before timestamptz default null, max_rows integer default 50)
+-- The record's status changes, newest first, as the caller. before and
+-- before_id (the last change's createdAt and id) page back; changes that
+-- share a time order by id as text in byte order, which is uuid order.
+
+create or replace function "better_supabase"."list_status_history"(subject_type text, subject_id text, before timestamptz default null, before_id text default null, max_rows integer default 50)
 returns jsonb
 language plpgsql
 stable
@@ -229,8 +232,8 @@ begin
   raise exception 'unknown subject' using errcode = '22023', hint = 'STATE_MACHINE_UNKNOWN';
 end;
 $$;
-revoke execute on function "better_supabase"."list_status_history"(text, text, timestamptz, integer) from public, anon;
-grant execute on function "better_supabase"."list_status_history"(text, text, timestamptz, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_status_history"(text, text, timestamptz, text, integer) from public, anon;
+grant execute on function "better_supabase"."list_status_history"(text, text, timestamptz, text, integer) to authenticated, service_role;
 
 -- The record's stages timeline in display order, as the caller; empty for a
 -- machine without stages: true.
@@ -304,3 +307,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."subject_lifecycles" 
 -- don't start with it.
 create index if not exists "status_history_tenant_idx" on "large_app"."status_history" ("tenant_id");
 create index "status_stages_tenant_idx" on "better_supabase"."status_stages" ("tenant_id");
+
+create trigger bsb_updated_at before update on "better_supabase"."subject_lifecycles"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
