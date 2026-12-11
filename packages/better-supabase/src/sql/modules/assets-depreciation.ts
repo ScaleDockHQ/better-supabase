@@ -11,6 +11,7 @@ import {
   userGrant,
   conflict,
 } from "../shared.ts";
+import { holdsPair, readsAsset as readsAssetRow } from "./assets-shape.ts";
 import { lockModuleTable } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
@@ -237,7 +238,6 @@ export function depreciationFunctions(ctx: BlockSqlContext): string {
   const fn = (name: string): string => ctx.fn(name);
   const idType = ctx.idType;
   const permissions = moduleOperations("assets");
-  const read = ctx.permission("read", permissions.read);
   const manage = ctx.permission("manage", permissions.manage);
   const books = booksAccounting(ctx);
 
@@ -247,8 +247,7 @@ export function depreciationFunctions(ctx: BlockSqlContext): string {
   const allowed = (tenant: string, permission: string): string =>
     `(${SERVICE_CALLER} or ${ctx.can("tenant", tenant, permission)})`;
 
-  const readsAsset = (row: string): string =>
-    `(${allowed(`${row}.${s("tenant")}`, read)} or (${row}.${s("assigneeType")} = 'member' and coalesce(${row}.${s("assigneeId")} = auth.uid()::text, false)))`;
+  const readsAsset = (row: string): string => readsAssetRow(ctx, row);
 
   const assetMissing = fail("ASSETS_NOT_FOUND", "asset not found", "P0002");
 
@@ -413,9 +412,13 @@ begin
   update ${assets} x set
     ${s("disposedOn")} = dispose_asset.disposed_on,
     ${s("disposalAmount")} = coalesce(dispose_asset.amount, 0),
-    ${s("status")} = ${ctx.cast("assets", "status", "'retired'")},
+    ${s("status")} = ${ctx.cast("assets", "status", "'retired'")},${
+      holdsPair(ctx)
+        ? `
     ${s("assigneeType")} = null,
-    ${s("assigneeId")} = null,${ctx.has("assets", "retiredAt") ? `\n    ${s("retiredAt")} = coalesce(x.${s("retiredAt")}, now()),` : ""}
+    ${s("assigneeId")} = null,`
+        : ""
+    }${ctx.has("assets", "retiredAt") ? `\n    ${s("retiredAt")} = coalesce(x.${s("retiredAt")}, now()),` : ""}
     ${s("updatedAt")} = now()
   where x.${s("id")} = v_row.${s("id")}
   returning * into v_row;${books ? `\n  v_entry := ${post("asset_disposal", `v_row.${s("id")}`)};` : ""}

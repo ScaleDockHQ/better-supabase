@@ -3263,6 +3263,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "custom"
       ],
       "events": [
+        "asset.acknowledged",
         "asset.assigned",
         "asset.created",
         "asset.depreciated",

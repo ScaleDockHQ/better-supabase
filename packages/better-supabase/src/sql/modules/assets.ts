@@ -34,6 +34,18 @@ import {
 import { assetImportSql, assetImportTargets } from "./assets-import.ts";
 import { lineLinks, ownershipCheck } from "./assets-links.ts";
 import { meterImportTargets, meterReadingsSql } from "./assets-meters.ts";
+import {
+  assetOwner,
+  ownerColumn,
+  ownershipData,
+  ownershipTablesSql,
+} from "./assets-owner.ts";
+import {
+  assetStatuses,
+  hasLocations,
+  holdsPair,
+  nestsLocations,
+} from "./assets-shape.ts";
 import { lockModuleTable } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
@@ -77,6 +89,10 @@ const EVENTS: BlockSqlEvents<AssetsEvents> = {
   "asset.updated": { subject: "assets", payload: ASSET_PAYLOAD },
   "asset.assigned": { subject: "assets", payload: ASSET_PAYLOAD },
   "asset.released": { subject: "assets", payload: ASSET_PAYLOAD },
+  "asset.acknowledged": {
+    subject: "assets",
+    payload: [...ASSET_PAYLOAD, "assignmentId", "acknowledgedAt"],
+  },
   "asset.transferred": {
     subject: "assets",
     payload: [
@@ -116,7 +132,7 @@ const EVENTS: BlockSqlEvents<AssetsEvents> = {
 };
 
 const NAMES: BlockSqlNames = {
-  options: ["postgis"],
+  options: ["postgis", "owner", "statuses"],
   entities: {
     asset: {
       table: "assets",
@@ -143,6 +159,7 @@ const NAMES: BlockSqlNames = {
     locations: {
       name: "asset_locations",
       app: {},
+      optionalTable: true,
       lifecycle: { tenant: "tenant", export: true },
       columns: {
         id: "id",
@@ -159,7 +176,16 @@ const NAMES: BlockSqlNames = {
         createdAt: "created_at",
         updatedAt: "updated_at",
       },
-      optional: ["code", "address", "latitude", "longitude", "metadata"],
+      optional: [
+        "parent",
+        "code",
+        "address",
+        "latitude",
+        "longitude",
+        "metadata",
+        "archivedAt",
+      ],
+      typed: ["kind"],
     },
     assets: {
       name: "assets",
@@ -182,6 +208,7 @@ const NAMES: BlockSqlNames = {
         status: "status",
         assigneeType: "assignee_type",
         assigneeId: "assignee_id",
+        owner: "owner_id",
         latitude: "latitude",
         longitude: "longitude",
         metadata: "metadata",
@@ -192,6 +219,11 @@ const NAMES: BlockSqlNames = {
         ...DEPRECIATION_COLUMNS,
       },
       optional: [
+        "location",
+        "kind",
+        "assigneeType",
+        "assigneeId",
+        "owner",
         "tag",
         "serial",
         "make",
@@ -207,7 +239,7 @@ const NAMES: BlockSqlNames = {
         "createdBy",
         ...Object.keys(DEPRECIATION_COLUMNS),
       ],
-      typed: ["status"],
+      typed: ["status", "ownership"],
     },
     assignments: {
       name: "asset_assignments",
@@ -224,8 +256,39 @@ const NAMES: BlockSqlNames = {
         assignedBy: "assigned_by",
         assignedAt: "assigned_at",
         releasedAt: "released_at",
+        expectedReturnOn: "expected_return_on",
+        conditionOut: "condition_out",
+        conditionIn: "condition_in",
+        acknowledgedAt: "acknowledged_at",
       },
-      optional: ["note", "ownership", "assignedBy"],
+      optional: [
+        "note",
+        "ownership",
+        "assignedBy",
+        "expectedReturnOn",
+        "conditionOut",
+        "conditionIn",
+        "acknowledgedAt",
+      ],
+    },
+    ownerships: {
+      name: "asset_ownerships",
+      app: {},
+      optionalTable: true,
+      omitUnlessSet: "owner",
+      lifecycle: { tenant: "tenant", export: true },
+      columns: {
+        id: "id",
+        tenant: "tenant_id",
+        asset: "asset_id",
+        owner: "owner_id",
+        ownership: "ownership",
+        note: "note",
+        changedBy: "changed_by",
+        startedAt: "started_at",
+        endedAt: "ended_at",
+      },
+      optional: ["note", "changedBy"],
     },
     meterReadings: {
       name: "asset_meter_readings",
@@ -304,7 +367,6 @@ function build(ctx: BlockSqlContext): string {
   const l = (column: string): string => ctx.col("locations", column);
   const s = (column: string): string => ctx.col("assets", column);
   const g = (column: string): string => ctx.col("assignments", column);
-  const fn = (name: string): string => ctx.fn(name);
   const permissions = moduleOperations("assets");
   const read = ctx.permission("read", permissions.read);
   const postgis = assetsPostgis(ctx);
@@ -363,15 +425,23 @@ create index if not exists ${sqlIdent(`${line.name}_asset_idx`)} on ${line.table
     .filter((part) => part !== "")
     .join("\n");
 
-  const tables = ctx.manages
-    ? `${postgis ? "create extension if not exists postgis with schema extensions;\n" : ""}create table if not exists ${locations} (
+  const located = hasLocations(ctx);
+  const nested = nestsLocations(ctx);
+  const pair = holdsPair(ctx);
+  const owner = assetOwner(ctx);
+  const kinded = ctx.has("assets", "kind");
+
+  const statusValues = assetStatuses(ctx)
+    .map((value) => `'${value}'`)
+    .join(", ");
+
+  const locationTable = located
+    ? `create table if not exists ${locations} (
   ${l("id")} uuid primary key default gen_random_uuid(),
-  ${l("tenant")} ${idType} not null,
-  ${l("parent")} uuid references ${locations} (${l("id")}) on delete restrict,
+  ${l("tenant")} ${idType} not null,${column("locations", "parent", (parent) => `${parent} uuid references ${locations} (${l("id")}) on delete restrict`)}
   -- site, building, floor, unit, room, or the app's own kind.
   ${l("kind")} text not null check (${l("kind")} ~ '^[a-z][a-z0-9_]{0,62}$'),
-  ${l("name")} text not null check (length(${l("name")}) between 1 and 200),${column("locations", "code", (code) => `${code} text check (${code} is null or length(${code}) between 1 and 100)`)}${object("locations", "address")}${placed ? `\n  ${coordinates(l("latitude"), l("longitude"))}` : ""}${postgis ? `${placed ? `\n  ${pointColumn(l("latitude"), l("longitude"))}` : ""}\n  -- A site's or unit's outline, from GeoJSON.\n  area ${GEOGRAPHY}(MultiPolygon, 4326),` : ""}${object("locations", "metadata")}
-  ${l("archivedAt")} timestamptz,
+  ${l("name")} text not null check (length(${l("name")}) between 1 and 200),${column("locations", "code", (code) => `${code} text check (${code} is null or length(${code}) between 1 and 100)`)}${object("locations", "address")}${placed ? `\n  ${coordinates(l("latitude"), l("longitude"))}` : ""}${postgis ? `${placed ? `\n  ${pointColumn(l("latitude"), l("longitude"))}` : ""}\n  -- A site's or unit's outline, from GeoJSON.\n  area ${GEOGRAPHY}(MultiPolygon, 4326),` : ""}${object("locations", "metadata")}${column("locations", "archivedAt", (archived) => `${archived} timestamptz`)}
   ${l("createdAt")} timestamptz not null default now(),
   ${l("updatedAt")} timestamptz not null default now()${constraints([
     ctx.has("locations", "code")
@@ -382,32 +452,75 @@ create index if not exists ${sqlIdent(`${line.name}_asset_idx`)} on ${line.table
       : undefined,
   ])}
 );
-create index if not exists ${name("locations", "parent_idx")} on ${locations} (${l("parent")}, ${l("tenant")});${placed ? `\ncreate index if not exists ${name("locations", "coordinates_idx")} on ${locations} (${l("tenant")}, ${l("latitude")}, ${l("longitude")}) where ${l("latitude")} is not null;` : ""}
-${postgis ? `${placed ? `create index if not exists ${name("locations", "point_idx")} on ${locations} using gist (point);\n` : ""}create index if not exists ${name("locations", "area_idx")} on ${locations} using gist (area);\n` : ""}
+${nested ? `create index if not exists ${name("locations", "parent_idx")} on ${locations} (${l("parent")}, ${l("tenant")});` : `create index if not exists ${name("locations", "tenant_idx")} on ${locations} (${l("tenant")});`}${placed ? `\ncreate index if not exists ${name("locations", "coordinates_idx")} on ${locations} (${l("tenant")}, ${l("latitude")}, ${l("longitude")}) where ${l("latitude")} is not null;` : ""}
+${postgis ? `${placed ? `create index if not exists ${name("locations", "point_idx")} on ${locations} using gist (point);\n` : ""}create index if not exists ${name("locations", "area_idx")} on ${locations} using gist (area);\n` : ""}`
+    : "";
+
+  const lending = (
+    [
+      ["expectedReturnOn", (on: string) => `${on} date`],
+      [
+        "conditionOut",
+        (out: string) =>
+          `${out} text check (${out} is null or length(${out}) <= 2000)`,
+      ],
+      [
+        "conditionIn",
+        (back: string) =>
+          `${back} text check (${back} is null or length(${back}) <= 2000)`,
+      ],
+      ["acknowledgedAt", (at: string) => `${at} timestamptz`],
+    ] as const
+  )
+    .filter(([logical]) => ctx.has("assignments", logical))
+    .map(([logical, definition]) => `,\n  ${definition(g(logical))}`)
+    .join("");
+
+  const tables = ctx.manages
+    ? `${postgis ? "create extension if not exists postgis with schema extensions;\n" : ""}${locationTable}
 create table if not exists ${assets} (
   ${s("id")} uuid primary key default gen_random_uuid(),
-  ${s("tenant")} ${idType} not null,
-  ${s("location")} uuid references ${locations} (${l("id")}) on delete set null,
-  ${s("kind")} text not null check (${s("kind")} ~ '^[a-z][a-z0-9_]{0,62}$'),
+  ${s("tenant")} ${idType} not null,${column("assets", "location", (location) => `${location} uuid${located ? ` references ${locations} (${l("id")}) on delete set null` : ""}`)}${column("assets", "kind", (kind) => `${kind} text not null check (${kind} ~ '^[a-z][a-z0-9_]{0,62}$')`)}
   ${s("name")} text not null check (length(${s("name")}) between 1 and 200),${ctx.has("assets", "tag") ? "\n  -- The asset tag, unique per organization." : ""}${column("assets", "tag", (tag) => `${tag} text check (${tag} is null or length(${tag}) between 1 and 100)`)}${column("assets", "serial", (serial) => `${serial} text check (${serial} is null or length(${serial}) <= 200)`)}${column("assets", "make", (make) => `${make} text`)}${column("assets", "model", (model) => `${model} text`)}${column("assets", "modelYear", (year) => `${year} integer`)}${column("assets", "ownership", (ownership) => `${ownership} text ${ownershipCheck(ownership)}`)}${column("assets", "product", (product) => `${product} uuid`)}${ctx.has("assets", "parent") ? "\n  -- The asset this one is part of or fitted to, such as a tractor's loader." : ""}${column("assets", "parent", (parent) => `${parent} uuid references ${assets} (${s("id")}) on delete set null`)}
-  ${s("status")} text not null default 'active' check (${s("status")} in ('active', 'maintenance', 'retired')),
+  ${s("status")} text not null default 'active' check (${s("status")} in (${statusValues})),${
+    pair
+      ? `
   -- member (a user id) or a subject type such as party, with its id.
   ${s("assigneeType")} text check (${s("assigneeType")} is null or ${s("assigneeType")} ~ '^[a-z][a-z0-9_-]{0,62}$'),
-  ${s("assigneeId")} text,${tracked ? `\n  -- Where a moving asset (a vehicle) was last seen.\n  ${coordinates(s("latitude"), s("longitude"))}` : ""}${postgis && tracked ? `\n  ${pointColumn(s("latitude"), s("longitude"))}` : ""}${object("assets", "metadata")}${column("assets", "retiredAt", (retired) => `${retired} timestamptz`)}${column("assets", "createdBy", (createdBy) => `${createdBy} uuid`)}
+  ${s("assigneeId")} text,`
+      : ""
+  }${owner === undefined ? "" : `\n  -- The ${owner.type} that owns the asset; asset_ownerships keeps every owner.${column("assets", "owner", (column) => ownerColumn(owner, column))}`}${tracked ? `\n  -- Where a moving asset (a vehicle) was last seen.\n  ${coordinates(s("latitude"), s("longitude"))}` : ""}${postgis && tracked ? `\n  ${pointColumn(s("latitude"), s("longitude"))}` : ""}${object("assets", "metadata")}${column("assets", "retiredAt", (retired) => `${retired} timestamptz`)}${column("assets", "createdBy", (createdBy) => `${createdBy} uuid`)}
   ${s("createdAt")} timestamptz not null default now(),
   ${s("updatedAt")} timestamptz not null default now()${constraints([
     ctx.has("assets", "tag")
       ? `unique (${s("tenant")}, ${s("tag")})`
       : undefined,
-    `check ((${s("assigneeType")} is null) = (${s("assigneeId")} is null))`,
+    pair
+      ? `check ((${s("assigneeType")} is null) = (${s("assigneeId")} is null))`
+      : undefined,
     tracked
       ? `check ((${s("latitude")} is null) = (${s("longitude")} is null))`
       : undefined,
   ])}
 );
-create index if not exists ${name("assets", "location_idx")} on ${assets} (${s("location")}, ${s("tenant")});
-create index if not exists ${name("assets", "assignee_idx")} on ${assets} (${s("tenant")}, ${s("assigneeType")}, ${s("assigneeId")}) where ${s("assigneeType")} is not null;
-create index if not exists ${name("assets", "kind_idx")} on ${assets} (${s("tenant")}, ${s("kind")}, ${s("status")});${ctx.has("assets", "parent") ? `\ncreate index if not exists ${name("assets", "parent_idx")} on ${assets} (${s("parent")}) where ${s("parent")} is not null;` : ""}${tracked ? `\ncreate index if not exists ${name("assets", "coordinates_idx")} on ${assets} (${s("tenant")}, ${s("latitude")}, ${s("longitude")}) where ${s("latitude")} is not null;` : ""}
+${[
+  ctx.has("assets", "location")
+    ? `create index if not exists ${name("assets", "location_idx")} on ${assets} (${s("location")}, ${s("tenant")});`
+    : undefined,
+  pair
+    ? `create index if not exists ${name("assets", "assignee_idx")} on ${assets} (${s("tenant")}, ${s("assigneeType")}, ${s("assigneeId")}) where ${s("assigneeType")} is not null;`
+    : undefined,
+  owner === undefined
+    ? undefined
+    : `create index if not exists ${name("assets", "owner_idx")} on ${assets} (${s("owner")}) where ${s("owner")} is not null;`,
+  kinded
+    ? `create index if not exists ${name("assets", "kind_idx")} on ${assets} (${s("tenant")}, ${s("kind")}, ${s("status")});`
+    : `create index if not exists ${name("assets", "status_idx")} on ${assets} (${s("tenant")}, ${s("status")});`,
+]
+  .filter((line) => line !== undefined)
+  .join(
+    "\n",
+  )}${ctx.has("assets", "parent") ? `\ncreate index if not exists ${name("assets", "parent_idx")} on ${assets} (${s("parent")}) where ${s("parent")} is not null;` : ""}${tracked ? `\ncreate index if not exists ${name("assets", "coordinates_idx")} on ${assets} (${s("tenant")}, ${s("latitude")}, ${s("longitude")}) where ${s("latitude")} is not null;` : ""}
 ${postgis && tracked ? `create index if not exists ${name("assets", "point_idx")} on ${assets} using gist (point);\n` : ""}
 create table if not exists ${assignments} (
   ${g("id")} uuid primary key default gen_random_uuid(),
@@ -416,29 +529,60 @@ create table if not exists ${assignments} (
   ${g("assigneeType")} text not null,
   ${g("assigneeId")} text not null,${column("assignments", "note", (note) => `${note} text check (${note} is null or length(${note}) <= 2000)`)}${column("assignments", "ownership", (ownership) => `${ownership} text ${ownershipCheck(ownership)}`)}${column("assignments", "assignedBy", (by) => `${by} uuid`)}
   ${g("assignedAt")} timestamptz not null default now(),
-  ${g("releasedAt")} timestamptz
+  ${g("releasedAt")} timestamptz${lending}
 );
 create unique index if not exists ${name("assignments", "open_idx")} on ${assignments} (${g("asset")}) where ${g("releasedAt")} is null;
 create index if not exists ${name("assignments", "history_idx")} on ${assignments} (${g("asset")}, ${g("assignedAt")} desc);
-
-${lockModuleTable(ctx, "locations", { read: true })}
+create index if not exists ${name("assignments", "assignee_idx")} on ${assignments} (${g("assigneeType")}, ${g("assigneeId")}, ${g("assignedAt")} desc);
+${ownershipTablesSql(ctx)}
+${
+  located
+    ? `${lockModuleTable(ctx, "locations", { read: true })}
 ${renderPolicy(makePolicy({ table: locations, name: policyName("locations"), command: "select", roles: ["authenticated"], using: ctx.scope.check(l("tenant"), read) }), { target: locations })}
-${lockModuleTable(ctx, "assets", { read: true })}
+`
+    : ""
+}${lockModuleTable(ctx, "assets", { read: true })}
 ${renderPolicy(
   makePolicy({
     table: assets,
     name: policyName("assets"),
     command: "select",
     roles: ["authenticated"],
-    using: `${ctx.scope.check(s("tenant"), read)}
-    or (${s("assigneeType")} = 'member' and ${s("assigneeId")} = (select auth.uid())::text)`,
+    using: pair
+      ? `${ctx.scope.check(s("tenant"), read)}
+    or (${s("assigneeType")} = 'member' and ${s("assigneeId")} = (select auth.uid())::text)`
+      : ctx.scope.check(s("tenant"), read),
   }),
   { target: assets },
 )}
 ${lockModuleTable(ctx, "assignments", { read: true })}
 ${renderPolicy(makePolicy({ table: assignments, name: policyName("assignments"), command: "select", roles: ["authenticated"], using: `${g("asset")} in (select y.${s("id")} from ${assets} y)` }), { target: assignments })}
+${nested ? `\n${locationParentCheck(ctx)}` : ""}
+${ctx.has("assets", "parent") ? assetParentCheck(ctx) : ""}
+${depreciationTables(ctx)}
+${links}
+`
+    : "";
 
--- A location's parent is in the same organization and never one of its own
+  return `${schemaPreamble(ctx)}
+${tables}
+${assetsFunctions(ctx)}
+${meterReadingsSql(ctx)}
+${dueChecksSql(ctx)}
+${depreciationFunctions(ctx)}
+${assetImportSql(ctx)}
+${accountingSourcesSql(ctx, assetAccountingSources(ctx))}
+${assetsSubjectMerge(ctx)}`;
+}
+
+// A location's parent is in the same organization and never one of its own
+// descendants, so the hierarchy stays a tree.
+function locationParentCheck(ctx: BlockSqlContext): string {
+  const locations = ctx.table("locations");
+  const l = (column: string): string => ctx.col("locations", column);
+  const fn = (name: string): string => ctx.fn(name);
+
+  return `-- A location's parent is in the same organization and never one of its own
 -- descendants, so the hierarchy stays a tree.
 create or replace function ${fn("asset_location_check_parent")}()
 returns trigger
@@ -471,22 +615,7 @@ $$;
 ${triggerGrant(`${fn("asset_location_check_parent")}()`)}
 drop trigger if exists ${ctx.trigger("asset_locations_parent")} on ${locations};
 create trigger ${ctx.trigger("asset_locations_parent")} before insert or update of ${l("parent")} on ${locations}
-  for each row execute function ${fn("asset_location_check_parent")}();
-${ctx.has("assets", "parent") ? assetParentCheck(ctx) : ""}
-${depreciationTables(ctx)}
-${links}
-`
-    : "";
-
-  return `${schemaPreamble(ctx)}
-${tables}
-${assetsFunctions(ctx)}
-${meterReadingsSql(ctx)}
-${dueChecksSql(ctx)}
-${depreciationFunctions(ctx)}
-${assetImportSql(ctx)}
-${accountingSourcesSql(ctx, assetAccountingSources(ctx))}
-${assetsSubjectMerge(ctx)}`;
+  for each row execute function ${fn("asset_location_check_parent")}();`;
 }
 
 // A parent asset is in the same organization and never one of the asset's own
@@ -548,15 +677,19 @@ function assetsSubjectMerge(ctx: BlockSqlContext): string {
   return subjectMergeHandler(
     ctx,
     subjects,
-    `${moveSubjectRows(
-      {
-        table: ctx.table("assets"),
-        type: ctx.col("assets", "assigneeType"),
-        id: ctx.col("assets", "assigneeId"),
-      },
-      "v_type",
-    )}
-    ${moveSubjectRows(
+    `${
+      holdsPair(ctx)
+        ? `${moveSubjectRows(
+            {
+              table: ctx.table("assets"),
+              type: ctx.col("assets", "assigneeType"),
+              id: ctx.col("assets", "assigneeId"),
+            },
+            "v_type",
+          )}
+    `
+        : ""
+    }${moveSubjectRows(
       {
         table: ctx.table("assignments"),
         type: ctx.col("assignments", "assigneeType"),
@@ -591,7 +724,19 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
     { name: "get_asset", args: ["uuid"], returns: "jsonb" },
     {
       name: "assign_asset",
-      args: ["uuid", "text", "text", "text"],
+      args: ["uuid", "text", "text", "text", "date", "text"],
+      returns: "jsonb",
+    },
+    { name: "release_asset", args: ["uuid", "text"], returns: "jsonb" },
+    { name: "acknowledge_asset_assignment", args: ["uuid"], returns: "jsonb" },
+    {
+      name: "asset_ownership_history",
+      args: ["uuid", "integer"],
+      returns: "jsonb",
+    },
+    {
+      name: "assets_owned_by",
+      args: ["text", "text", "timestamptz", "integer"],
       returns: "jsonb",
     },
     ...(ctx.has("assets", "ownership")
@@ -625,7 +770,11 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
 }
 
 export const ASSETS: BlockSqlDefinition = {
-  internal: ["asset_location_check_parent", "asset_check_parent"],
+  internal: [
+    "asset_location_check_parent",
+    "asset_check_parent",
+    "asset_record_owner",
+  ],
   name: "assets",
   scopes: ["tenant"],
   title: "Assets and locations",
@@ -644,9 +793,19 @@ export const ASSETS: BlockSqlDefinition = {
   ],
   target: "schema",
   modes: ["managed", "custom"],
+  version: 2,
   names: NAMES,
   contract,
   build,
+  data: ownershipData,
+  upgrades: [
+    {
+      from: 1,
+      description:
+        "asset_assignments gains the nullable expected_return_on, condition_out, condition_in and acknowledged_at columns for lending equipment, assign_asset takes expected_return_on and condition_out, release_asset takes condition_in, and acknowledge_asset_assignment, asset_ownership_history and assets_owned_by are new. An index on (assignee_type, assignee_id, assigned_at) serves assets_owned_by. Existing rows keep null in the new columns.",
+      sql: () => "",
+    },
+  ],
   contributes: {
     accounting: (own) =>
       accountingContributions(own, assetAccountingSources(own)),

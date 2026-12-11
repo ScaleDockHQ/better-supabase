@@ -118,7 +118,16 @@ export interface AssetLocationPatch {
   readonly metadata?: Readonly<Record<string, unknown>> | null;
 }
 
-export type AssetStatus = "active" | "maintenance" | "retired";
+/**
+ * `active`, `maintenance` or `retired`, or a status the app adds through
+ * `blocks.assets.options.statuses` or its own table, such as `pending`. Only
+ * `retired` ends an asset's service.
+ */
+export type AssetStatus =
+  | "active"
+  | "maintenance"
+  | "retired"
+  | (string & Record<never, never>);
 
 /**
  * `straight_line` spreads the cost less the residual value over the useful
@@ -151,6 +160,9 @@ export interface Asset {
   readonly parentId?: string;
   /** Absent when the assets table has no ownership column. */
   readonly ownership?: AssetOwnership;
+  /** The owner's id, with `blocks.assets.options.owner`. */
+  readonly ownerId?: string;
+  /** Empty when the assets table has no kind column. */
   readonly kind: string;
   readonly name: string;
   /** The asset tag, unique in the organization. */
@@ -234,7 +246,8 @@ export interface AssetDepreciationRun {
 }
 
 export interface AssetInput {
-  readonly kind: string;
+  /** Leave it out when the assets table has no kind column. */
+  readonly kind?: string;
   readonly name: string;
   readonly locationId?: string;
   readonly tag?: string;
@@ -291,6 +304,30 @@ export interface AssetAssignment {
   readonly assignedBy?: string;
   readonly assignedAt: Temporal.Instant;
   readonly releasedAt?: Temporal.Instant;
+  /** When a lent asset is due back. */
+  readonly expectedReturnOn?: Temporal.PlainDate;
+  /** The condition the asset left in. */
+  readonly conditionOut?: string;
+  /** The condition the asset came back in. */
+  readonly conditionIn?: string;
+  /** When the holder confirmed they received the asset. */
+  readonly acknowledgedAt?: Temporal.Instant;
+}
+
+/**
+ * One period of an asset's ownership: who owned it, as what, from when until
+ * when (open while `endedAt` is absent), and who recorded the change.
+ */
+export interface AssetOwnershipPeriod {
+  readonly id: string;
+  readonly assetId: string;
+  /** Absent for stock and other periods without an owner. */
+  readonly owner?: AssetAssignee;
+  readonly ownership?: AssetOwnership;
+  readonly note?: string;
+  readonly changedBy?: string;
+  readonly startedAt: Temporal.Instant;
+  readonly endedAt?: Temporal.Instant;
 }
 
 export interface AssetsNearOptions extends GeoPoint {
@@ -361,13 +398,47 @@ export interface Assets {
       readonly pageSize?: number;
     },
   ): AsyncResult<readonly Asset[]>;
-  /** Needs `assets.assign`. Ends the previous assignment. */
+  /**
+   * Needs `assets.assign`. Ends the previous assignment. A loan of equipment
+   * records `expectedReturnOn` and the condition it left in.
+   */
   assign(
     input: { assetId: string; assignee: AssetAssignee } & {
       readonly note?: string;
+      readonly expectedReturnOn?: Temporal.PlainDate;
+      readonly conditionOut?: string;
     },
   ): AsyncResult<Asset>;
-  release(assetId: string): AsyncResult<Asset>;
+  /** Ends the assignment; `conditionIn` records the condition it came back in. */
+  release(
+    assetId: string,
+    options?: { readonly conditionIn?: string },
+  ): AsyncResult<Asset>;
+  /**
+   * The holder confirms they received the asset. The member who holds it, or a
+   * member with `assets.assign`, can acknowledge it; a second call changes
+   * nothing.
+   */
+  acknowledge(assetId: string): AsyncResult<AssetAssignment>;
+  /**
+   * The asset's ownership periods, newest first. With
+   * `blocks.assets.options.owner` they come from `asset_ownerships`, else from
+   * the assignments `transfer` opened.
+   */
+  ownershipHistory(
+    input: { assetId: string } & { readonly pageSize?: number },
+  ): AsyncResult<readonly AssetOwnershipPeriod[]>;
+  /**
+   * The assets an owner owned at `at` (default now), each with its ownership
+   * period. Without the typed owner, `owner.type` is required.
+   */
+  ownedBy(input: {
+    owner: { readonly id: string; readonly type?: string };
+    at?: Temporal.Instant;
+    pageSize?: number;
+  }): AsyncResult<
+    readonly (Asset & { readonly period: AssetOwnershipPeriod })[]
+  >;
   /**
    * Needs `assets.assign`. Moves the asset to a new owner in one step: sets
    * `ownership`, ends the current assignment and, with an `owner`, opens one
@@ -432,8 +503,6 @@ export interface Assets {
     readonly until?: Temporal.PlainDate;
   }): AsyncResult<AssetDepreciationRun>;
 }
-
-const STATUSES: readonly AssetStatus[] = ["active", "maintenance", "retired"];
 
 const OWNERSHIPS: readonly AssetOwnership[] = [
   "customer",
@@ -521,9 +590,9 @@ function assetOf(value: unknown, fn: string): Asset {
   return {
     id: textOf(row["id"]),
     organizationId: textOf(row["organizationId"]),
-    kind: textOf(row["kind"]),
+    kind: optionalText(row["kind"]) ?? "",
     name: textOf(row["name"]),
-    status: enumOrThrow(row["status"], STATUSES, "asset status"),
+    status: textOf(row["status"]),
     metadata: objectOf(row["metadata"]),
     createdAt: requiredInstant(row["createdAt"], "createdAt"),
     updatedAt: requiredInstant(row["updatedAt"], "updatedAt"),
@@ -536,6 +605,7 @@ function assetOf(value: unknown, fn: string): Asset {
     ...optional("locationId", optionalText(row["locationId"])),
     ...optional("parentId", optionalText(row["parentId"])),
     ...optional("ownership", ownershipOf(row["ownership"])),
+    ...optional("ownerId", optionalText(row["ownerId"])),
     ...optional("tag", optionalText(row["tag"])),
     ...optional("serialNumber", optionalText(row["serialNumber"])),
     ...optional("point", pointOf(row)),
@@ -614,6 +684,35 @@ function assignmentOf(value: unknown, fn: string): AssetAssignment {
     ...optional("ownership", ownershipOf(row["ownership"])),
     ...optional("assignedBy", optionalText(row["assignedBy"])),
     ...optional("releasedAt", optionalInstant(row["releasedAt"])),
+    ...optional(
+      "expectedReturnOn",
+      optionalPlainDateOf(row["expectedReturnOn"]),
+    ),
+    ...optional("conditionOut", optionalText(row["conditionOut"])),
+    ...optional("conditionIn", optionalText(row["conditionIn"])),
+    ...optional("acknowledgedAt", optionalInstant(row["acknowledgedAt"])),
+  };
+}
+
+function periodOf(value: unknown, fn: string): AssetOwnershipPeriod {
+  const row = recordOf(value, fn);
+  const ownerType = optionalText(row["ownerType"]);
+  const ownerId = optionalText(row["ownerId"]);
+
+  return {
+    id: textOf(row["id"]),
+    assetId: textOf(row["assetId"]),
+    startedAt: requiredInstant(row["startedAt"], "startedAt"),
+    ...optional(
+      "owner",
+      ownerType === undefined || ownerId === undefined
+        ? undefined
+        : { type: ownerType, id: ownerId },
+    ),
+    ...optional("ownership", ownershipOf(row["ownership"])),
+    ...optional("note", optionalText(row["note"])),
+    ...optional("changedBy", optionalText(row["changedBy"])),
+    ...optional("endedAt", optionalInstant(row["endedAt"])),
   };
 }
 
@@ -811,7 +910,7 @@ export function createAssets(options: AssetsOptions): Assets {
           "create_asset",
           {
             tenant: organizationId,
-            kind: input.kind,
+            kind: input.kind ?? null,
             name: input.name,
             location_id: input.locationId ?? null,
             tag: input.tag ?? null,
@@ -850,12 +949,47 @@ export function createAssets(options: AssetsOptions): Assets {
           assignee_type: assignee.type,
           assignee_id: assignee.id,
           note: assign.note ?? null,
+          ...optional(
+            "expected_return_on",
+            assign.expectedReturnOn?.toString(),
+          ),
+          ...optional("condition_out", assign.conditionOut),
         },
         (value) => assetOf(value, "assign_asset"),
       ),
-    release: (assetId) =>
-      call("release_asset", { asset_id: assetId }, (value) =>
-        assetOf(value, "release_asset"),
+    release: (assetId, release = {}) =>
+      call(
+        "release_asset",
+        { asset_id: assetId, ...optional("condition_in", release.conditionIn) },
+        (value) => assetOf(value, "release_asset"),
+      ),
+    acknowledge: (assetId) =>
+      call("acknowledge_asset_assignment", { asset_id: assetId }, (value) =>
+        assignmentOf(value, "acknowledge_asset_assignment"),
+      ),
+    ownershipHistory: ({ assetId, ...filter }) =>
+      call(
+        "asset_ownership_history",
+        { asset_id: assetId, page_size: filter.pageSize ?? null },
+        (value) =>
+          recordsOf(value, "asset_ownership_history").map((row) =>
+            periodOf(row, "asset_ownership_history"),
+          ),
+      ),
+    ownedBy: ({ owner, at, pageSize }) =>
+      call(
+        "assets_owned_by",
+        {
+          owner_id: owner.id,
+          owner_type: owner.type ?? null,
+          at: instantArg(at) ?? null,
+          page_size: pageSize ?? null,
+        },
+        (value) =>
+          recordsOf(value, "assets_owned_by").map((row) => ({
+            ...assetOf(row, "assets_owned_by"),
+            period: periodOf(row["period"], "assets_owned_by"),
+          })),
       ),
     transfer: ({ assetId, ownership, owner, note, effectiveAt }) =>
       call(

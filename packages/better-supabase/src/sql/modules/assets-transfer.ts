@@ -2,6 +2,13 @@ import type { BlockSqlContext } from "../context.ts";
 
 import { fail, raise, userGrant } from "../shared.ts";
 import { ASSET_OWNERSHIPS } from "./assets-links.ts";
+import {
+  assetColumn,
+  assetStatus,
+  holder,
+  isRetired,
+  setHolder,
+} from "./assets-shape.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
 /** The helpers of `assetsFunctions` that the transfer and parent SQL share. */
@@ -68,6 +75,12 @@ export function assetTransferSql(
 
   const ownership = h.present("assets", "ownership");
 
+  // A status read for a JSON key: the label when the app maps values.
+  const statusOf = (row: string): string =>
+    ctx.mapsValues("assets", "status")
+      ? assetStatus(ctx, row)
+      : `${row}.${s("status")}`;
+
   // The transfer: one statement that ends the current holder, sets the
   // ownership and opens the new holder, so the history reads as owners.
   const transferSql = ownership
@@ -95,7 +108,7 @@ begin
   if not ${allowed(`v_row.${s("tenant")}`, assign)} then
     ${forbidden("not allowed to assign assets")}
   end if;
-  if v_row.${s("status")} = 'retired' then
+  if ${isRetired(ctx, "v_row")} then
     ${fail("ASSETS_RETIRED", "a retired asset can't change owner", "55000")}
   end if;
   if transfer_asset.ownership is null or transfer_asset.ownership not in (${ASSET_OWNERSHIPS.map((value) => `'${value}'`).join(", ")}) then
@@ -144,12 +157,12 @@ begin
       .filter((item) => item !== undefined)
       .join(", ")});
   end if;
-  update ${assets} x set ${s("ownership")} = transfer_asset.ownership, ${s("assigneeType")} = transfer_asset.owner_type, ${s("assigneeId")} = transfer_asset.owner_id, ${s("updatedAt")} = now()
+  update ${assets} x set ${s("ownership")} = ${ctx.cast("assets", "ownership", "transfer_asset.ownership")}${setHolder(ctx, "transfer_asset.owner_type", "transfer_asset.owner_id")}, ${s("updatedAt")} = now()
     where x.${s("id")} = v_row.${s("id")}
     returning * into v_row;
   ${ctx.record({
     type: "asset.transferred",
-    payload: `jsonb_build_object('organizationId', v_row.${s("tenant")}, 'id', v_row.${s("id")}, 'kind', v_row.${s("kind")}, 'name', v_row.${s("name")}, 'status', v_row.${s("status")}, 'locationId', v_row.${s("location")}, 'assigneeType', v_row.${s("assigneeType")}, 'assigneeId', v_row.${s("assigneeId")}, 'ownership', v_row.${s("ownership")}, 'previousOwnership', v_previous, 'effectiveAt', v_at)`,
+    payload: `jsonb_build_object('organizationId', v_row.${s("tenant")}, 'id', v_row.${s("id")}, 'kind', ${assetColumn(ctx, "v_row", "kind")}, 'name', v_row.${s("name")}, 'status', ${statusOf("v_row")}, 'locationId', ${assetColumn(ctx, "v_row", "location")}, 'assigneeType', ${holder(ctx, "v_row", "assigneeType")}, 'assigneeId', ${holder(ctx, "v_row", "assigneeId")}, 'ownership', v_row.${s("ownership")}, 'previousOwnership', v_previous, 'effectiveAt', v_at)`,
     subject: `'assets/' || v_row.${s("id")}::text`,
     tenant: `v_row.${s("tenant")}`,
     audit: {
@@ -237,7 +250,13 @@ begin
   if not ${allowed(`v_keep.${s("tenant")}`, manage)} then
     ${forbidden("not allowed to manage assets")}
   end if;
-  ${releaseOpen(`v_drop.${s("id")}`)}
+  ${releaseOpen(`v_drop.${s("id")}`)}${
+    ctx.option("owner") === undefined
+      ? ""
+      : `
+  update ${ctx.table("ownerships")} y set ${ctx.col("ownerships", "endedAt")} = now()
+    where y.${ctx.col("ownerships", "asset")} = v_drop.${s("id")} and y.${ctx.col("ownerships", "endedAt")} is null;`
+  }
   for v_ref in
     select n.nspname as schema_name, c.relname as table_name, a.attname as column_name
     from pg_catalog.pg_constraint k
@@ -262,7 +281,7 @@ begin
   update ${assets} x set ${s("updatedAt")} = now() where x.${s("id")} = v_keep.${s("id")} returning * into v_keep;
   ${ctx.record({
     type: "asset.merged",
-    payload: `jsonb_build_object('organizationId', v_keep.${s("tenant")}, 'id', v_keep.${s("id")}, 'kind', v_keep.${s("kind")}, 'name', v_keep.${s("name")}, 'status', v_keep.${s("status")}, 'locationId', v_keep.${s("location")}, 'assigneeType', v_keep.${s("assigneeType")}, 'assigneeId', v_keep.${s("assigneeId")}, 'droppedId', v_drop.${s("id")}, 'droppedName', v_drop.${s("name")}, 'moved', v_moved)`,
+    payload: `jsonb_build_object('organizationId', v_keep.${s("tenant")}, 'id', v_keep.${s("id")}, 'kind', ${assetColumn(ctx, "v_keep", "kind")}, 'name', v_keep.${s("name")}, 'status', ${statusOf("v_keep")}, 'locationId', ${assetColumn(ctx, "v_keep", "location")}, 'assigneeType', ${holder(ctx, "v_keep", "assigneeType")}, 'assigneeId', ${holder(ctx, "v_keep", "assigneeId")}, 'droppedId', v_drop.${s("id")}, 'droppedName', v_drop.${s("name")}, 'moved', v_moved)`,
     subject: `'assets/' || v_keep.${s("id")}::text`,
     tenant: `v_keep.${s("tenant")}`,
     audit: {

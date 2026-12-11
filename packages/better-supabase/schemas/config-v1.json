@@ -5588,6 +5588,13 @@
               "postgis": {
                 "type": "boolean",
                 "default": false
+              },
+              "owner": {},
+              "statuses": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
               }
             }
           }
