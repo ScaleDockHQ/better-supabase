@@ -62,6 +62,7 @@ import { documentsBlock } from "./documents/manifest.ts";
 import { domainsBlock } from "./domains/manifest.ts";
 import { donationsBlock } from "./donations/manifest.ts";
 import { driveBlock } from "./drive/manifest.ts";
+import { duplicatesBlock } from "./duplicates/manifest.ts";
 import { ePrescribingBlock } from "./e-prescribing/manifest.ts";
 import { employeesBlock } from "./employees/manifest.ts";
 import { enrichmentBlock } from "./enrichment/manifest.ts";
@@ -260,6 +261,7 @@ export const BLOCK_MANIFESTS: readonly AnyBlock[] = [
   dealsBlock,
   documentsBlock,
   domainsBlock,
+  duplicatesBlock,
   reviewsBlock,
   leaveBlock,
   ledgerBlock,

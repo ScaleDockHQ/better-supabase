@@ -61,6 +61,7 @@ import type { documentsBlock } from "../../src/blocks/documents/manifest.ts";
 import type { domainsBlock } from "../../src/blocks/domains/manifest.ts";
 import type { donationsBlock } from "../../src/blocks/donations/manifest.ts";
 import type { driveBlock } from "../../src/blocks/drive/manifest.ts";
+import type { duplicatesBlock } from "../../src/blocks/duplicates/manifest.ts";
 import type { ePrescribingBlock } from "../../src/blocks/e-prescribing/manifest.ts";
 import type { employeesBlock } from "../../src/blocks/employees/manifest.ts";
 import type { enrichmentBlock } from "../../src/blocks/enrichment/manifest.ts";
@@ -243,6 +244,7 @@ export type AllBlocks = {
   readonly deals: typeof dealsBlock;
   readonly documents: typeof documentsBlock;
   readonly domains: typeof domainsBlock;
+  readonly duplicates: typeof duplicatesBlock;
   readonly drive: typeof driveBlock;
   readonly employees: typeof employeesBlock;
   readonly activities: typeof activitiesBlock;

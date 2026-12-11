@@ -13255,6 +13255,72 @@ export const PRESET_CATALOG: PresetCatalog = {
           "manage": "financing.manage"
         }
       }
+    },
+    {
+      "name": "duplicates",
+      "title": "Duplicates",
+      "category": "database",
+      "requires": [
+        "memberships",
+        "permissions"
+      ],
+      "integrates": [
+        "subjects",
+        "outbox",
+        "audit"
+      ],
+      "manifest": "duplicates",
+      "scopes": [
+        "tenant"
+      ],
+      "entities": {
+        "specs": {
+          "duplicate_candidate": {
+            "table": "candidates",
+            "singular": "duplicate_candidate",
+            "primary": true
+          },
+          "duplicate_merge": {
+            "table": "merges",
+            "singular": "duplicate_merge"
+          }
+        },
+        "tables": {
+          "candidates": {
+            "name": "duplicate_candidates",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "subjectType": "subject_type",
+              "recordA": "record_a",
+              "recordB": "record_b",
+              "reasons": "reasons",
+              "status": "status",
+              "decidedBy": "decided_by",
+              "decidedAt": "decided_at",
+              "createdAt": "created_at"
+            }
+          },
+          "merges": {
+            "name": "duplicate_merges",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "subjectType": "subject_type",
+              "survivor": "survivor_id",
+              "merged": "merged_id",
+              "snapshot": "snapshot",
+              "mergedBy": "merged_by",
+              "mergedAt": "merged_at"
+            }
+          }
+        },
+        "keys": {
+          "read": "duplicates.read",
+          "manage": "duplicates.manage",
+          "merge": "duplicates.merge"
+        }
+      }
     }
   ],
   "manifests": [
@@ -18072,6 +18138,19 @@ export const PRESET_CATALOG: PresetCatalog = {
           ]
         }
       }
+    },
+    {
+      "name": "duplicates",
+      "sql": [
+        "duplicates"
+      ],
+      "category": "database",
+      "client": {
+        "export": "duplicatesBlock",
+        "subpath": "better-supabase/blocks/duplicates"
+      },
+      "consumes": {},
+      "provides": []
     },
     {
       "name": "reviews",

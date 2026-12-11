@@ -940,6 +940,11 @@
       "types": "./dist/blocks/domains/index.d.ts",
       "default": "./dist/blocks/domains/index.js"
     },
+    "./blocks/duplicates": {
+      "@better-supabase/source": "./src/blocks/duplicates/index.ts",
+      "types": "./dist/blocks/duplicates/index.d.ts",
+      "default": "./dist/blocks/duplicates/index.js"
+    },
     "./blocks/automations": {
       "@better-supabase/source": "./src/blocks/automations/index.ts",
       "types": "./dist/blocks/automations/index.d.ts",
@@ -2344,6 +2349,10 @@
       "./blocks/domains": {
         "types": "./dist/blocks/domains/index.d.ts",
         "default": "./dist/blocks/domains/index.js"
+      },
+      "./blocks/duplicates": {
+        "types": "./dist/blocks/duplicates/index.d.ts",
+        "default": "./dist/blocks/duplicates/index.js"
       },
       "./blocks/automations": {
         "types": "./dist/blocks/automations/index.d.ts",

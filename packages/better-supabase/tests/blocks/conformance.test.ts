@@ -97,6 +97,9 @@ const NO_FIELDS: readonly string[] = [
   "documents",
   // A hostname row is routing state the proxy reads; the organization holds app data.
   "domains",
+  // Candidates and merge records are written by the block; the app's data
+  // lives on the records they point at.
+  "duplicates",
   "e-prescribing",
   // Results describe parties; app data lives on the companies and people.
   "enrichment",

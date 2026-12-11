@@ -7,6 +7,8 @@
 const CLIENT_FUNCTIONS: Readonly<Record<string, string>> = {
   acknowledgements:
     "acknowledge acknowledgement_status acknowledgements_of assign_acknowledgement list_acknowledgement_assignments list_my_acknowledgements notify_due_acknowledgements unassign_acknowledgement",
+  duplicates:
+    "dismiss_duplicate list_duplicate_candidates list_duplicate_merges merge_duplicate_candidate merge_duplicates resolve_merged_record scan_duplicates",
   "access-requests":
     "end_access get_access_request list_access_requests list_emergency_access list_record_access_requests open_emergency_access request_access request_record_access review_emergency_access",
   accounting:

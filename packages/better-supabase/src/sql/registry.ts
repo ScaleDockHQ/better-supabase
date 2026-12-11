@@ -68,6 +68,7 @@ import { DOCUMENTS } from "./modules/documents.ts";
 import { DOMAINS } from "./modules/domains.ts";
 import { DONATIONS } from "./modules/donations.ts";
 import { DRIVE, DRIVE_FILES } from "./modules/drive.ts";
+import { DUPLICATES } from "./modules/duplicates.ts";
 import { E_PRESCRIBING } from "./modules/e-prescribing.ts";
 import { EMPLOYEES } from "./modules/employees.ts";
 import { ENRICHMENT } from "./modules/enrichment.ts";
@@ -488,6 +489,7 @@ export const SQL_MODULES: Readonly<Record<string, BlockSql>> =
       built(RECORD_SHARES),
       built(RENTALS),
       built(FINANCING),
+      built(DUPLICATES),
     ].map((module) => [module.name, module]),
   );
 

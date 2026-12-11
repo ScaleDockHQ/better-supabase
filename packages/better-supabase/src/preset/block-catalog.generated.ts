@@ -5715,6 +5715,33 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "subpath": "better-supabase/blocks/financing",
       "react": null,
       "docs": "/docs/blocks/financing"
+    },
+    {
+      "name": "duplicates",
+      "title": "Duplicates",
+      "category": "Database primitives",
+      "description": "Duplicate detection and merge across record types: matching rules per type on normalized email, phone, identifier and name, a queue of candidate pairs, and a merge that moves every reference to the survivor, keeps an audit record and leaves a redirect from the merged id.",
+      "requires": [
+        "memberships",
+        "permissions"
+      ],
+      "integrates": [
+        "subjects",
+        "outbox",
+        "audit"
+      ],
+      "modes": [
+        "managed",
+        "custom"
+      ],
+      "events": [
+        "duplicate_candidate.rejected",
+        "duplicate_merge.created",
+        "subject.merged"
+      ],
+      "subpath": "better-supabase/blocks/duplicates",
+      "react": null,
+      "docs": "/docs/blocks/duplicates"
     }
   ],
   "presets": [
@@ -7963,7 +7990,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "rls-guard",
         "record-shares",
         "rentals",
-        "financing"
+        "financing",
+        "duplicates"
       ]
     }
   ]
