@@ -2352,6 +2352,7 @@
               "outbox",
               "partners",
               "passes",
+              "payments",
               "payroll-export",
               "periods",
               "permissions",
@@ -2554,6 +2555,7 @@
                   "outbox",
                   "partners",
                   "passes",
+                  "payments",
                   "payroll-export",
                   "periods",
                   "permissions",
@@ -2984,6 +2986,9 @@
             },
             "passes": {
               "$ref": "#/$defs/blocks/passes"
+            },
+            "payments": {
+              "$ref": "#/$defs/blocks/payments"
             },
             "payroll-export": {
               "$ref": "#/$defs/blocks/payroll-export"
@@ -8182,6 +8187,17 @@
                 "default": false
               }
             }
+          }
+        }
+      },
+      "payments": {
+        "$ref": "#/$defs/moduleConfig",
+        "type": "object",
+        "properties": {
+          "options": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {}
           }
         }
       },
