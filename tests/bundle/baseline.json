@@ -139,6 +139,7 @@
   "./blocks/outbox": 44861,
   "./blocks/partners": 28828,
   "./blocks/passes": 58925,
+  "./blocks/payments": 62210,
   "./blocks/payroll-export": 46106,
   "./blocks/people": 80978,
   "./blocks/periods": 39814,

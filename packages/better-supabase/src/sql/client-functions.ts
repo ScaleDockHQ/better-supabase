@@ -188,6 +188,8 @@ const CLIENT_FUNCTIONS: Readonly<Record<string, string>> = {
     "activate_lease create_lease get_lease list_lease_charges list_leases post_due_rent record_rent_payment renew_lease terminate_lease",
   financing:
     "activate_financing_agreement complete_financing_agreement create_financing_agreement get_financing_agreement list_financing_agreements list_financing_installments post_due_installments quote_financing quote_financing_payoff record_financing_payment settle_financing_agreement terminate_financing_agreement",
+  payments:
+    "apply_payment_event delete_payment_method get_payment list_payment_accounts list_payment_disputes list_payment_methods list_payment_refunds list_payments open_payment open_payment_refund save_payment_account save_payment_method sync_payment sync_payment_refund",
   rentals:
     "add_rental_line block_rental_asset cancel_rental check_in_rental check_out_rental close_rental confirm_rental create_rental extend_rental get_rental list_available_rental_assets list_rental_lines list_rental_rates list_rentals quote_rental record_rental_payment save_rental_rate",
   leave:

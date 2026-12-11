@@ -1848,6 +1848,27 @@ export interface BlockNameRegistry {
     };
     readonly primary: "pass";
   };
+  readonly "payments": {
+    readonly tables: {
+      readonly "accounts": "id" | "tenant" | "provider" | "reference" | "status" | "capabilities" | "isDefault" | "credentialRef" | "createdAt" | "updatedAt";
+      readonly "payments": "id" | "tenant" | "subjectType" | "subjectId" | "account" | "provider" | "reference" | "idempotencyKey" | "amount" | "currency" | "captured" | "refunded" | "status" | "captureMethod" | "customer" | "failureCode" | "failureReason" | "description" | "metadata" | "settledAt" | "createdBy" | "createdAt" | "updatedAt";
+      readonly "refunds": "id" | "tenant" | "payment" | "reference" | "idempotencyKey" | "amount" | "currency" | "status" | "reason" | "settledAt" | "createdBy" | "createdAt" | "updatedAt";
+      readonly "disputes": "id" | "tenant" | "payment" | "reference" | "amount" | "currency" | "status" | "reason" | "evidenceDueBy" | "closedAt" | "createdAt" | "updatedAt";
+      readonly "methods": "id" | "tenant" | "payerType" | "payerId" | "provider" | "customer" | "reference" | "type" | "brand" | "last4" | "expires" | "mandateReference" | "mandateStatus" | "isDefault" | "createdBy" | "createdAt" | "updatedAt";
+      readonly "providerEvents": "provider" | "eventId" | "type" | "payment" | "outcome" | "receivedAt";
+    };
+    readonly functions: "apply_payment_event" | "delete_payment_method" | "get_payment" | "list_payment_accounts" | "list_payment_disputes" | "list_payment_methods" | "list_payment_refunds" | "list_payments" | "open_payment" | "open_payment_refund" | "payment_apply" | "payment_refund_apply" | "save_payment_account" | "save_payment_method" | "sync_payment" | "sync_payment_refund";
+    readonly actions: "read" | "write" | "manage";
+    readonly hooks: never;
+    readonly entities: {
+      readonly "payment": "id" | "tenant_id" | "subject_type" | "subject_id" | "account_id" | "provider" | "reference" | "idempotency_key" | "amount" | "currency" | "captured" | "refunded" | "status" | "capture_method" | "customer" | "failure_code" | "failure_reason" | "description" | "metadata" | "settled_at" | "created_by" | "created_at" | "updated_at";
+      readonly "payment_refund": "id" | "tenant_id" | "payment_id" | "reference" | "idempotency_key" | "amount" | "currency" | "status" | "reason" | "settled_at" | "created_by" | "created_at" | "updated_at";
+      readonly "payment_dispute": "id" | "tenant_id" | "payment_id" | "reference" | "amount" | "currency" | "status" | "reason" | "evidence_due_by" | "closed_at" | "created_at" | "updated_at";
+      readonly "payment_account": "id" | "tenant_id" | "provider" | "reference" | "status" | "capabilities" | "is_default" | "credential_ref" | "created_at" | "updated_at";
+      readonly "payment_method": "id" | "tenant_id" | "payer_type" | "payer_id" | "provider" | "customer" | "reference" | "type" | "brand" | "last4" | "expires" | "mandate_reference" | "mandate_status" | "is_default" | "created_by" | "created_at" | "updated_at";
+    };
+    readonly primary: "payment";
+  };
   readonly "payroll-export": {
     readonly tables: {
       readonly "runs": "id" | "tenant" | "periodFrom" | "periodTo" | "label" | "status" | "format" | "checksum" | "exportedAt" | "exportedBy" | "createdBy" | "createdAt" | "updatedAt";

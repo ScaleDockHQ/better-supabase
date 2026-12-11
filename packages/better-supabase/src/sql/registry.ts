@@ -126,6 +126,7 @@ import { ORGANIZATIONS } from "./modules/organizations.ts";
 import { OUTBOX } from "./modules/outbox.ts";
 import { PARTNERS } from "./modules/partners.ts";
 import { PASSES } from "./modules/passes.ts";
+import { PAYMENTS } from "./modules/payments.ts";
 import { PAYROLL_EXPORT } from "./modules/payroll-export.ts";
 import { PERIODS } from "./modules/periods.ts";
 import { ACCESS } from "./modules/permissions.ts";
@@ -488,6 +489,7 @@ export const SQL_MODULES: Readonly<Record<string, BlockSql>> =
       built(RECORD_SHARES),
       built(RENTALS),
       built(FINANCING),
+      built(PAYMENTS),
     ].map((module) => [module.name, module]),
   );
 

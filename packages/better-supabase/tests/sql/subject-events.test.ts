@@ -309,6 +309,11 @@ const SUBJECT_EVENTS = [
   "prescription.cancelled",
   "deadline.computed",
   "deadline.satisfied",
+  "payment.created",
+  "payment.authorized",
+  "payment.succeeded",
+  "payment.failed",
+  "payment.cancelled",
 ] as const satisfies readonly SubjectEventType<AllBlockEvents>[];
 
 /**

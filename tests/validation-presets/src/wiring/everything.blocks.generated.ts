@@ -205,6 +205,7 @@ import { billableTimeBlock as billableTimeBlockInstance } from "better-supabase/
 import { leasesBlock as leasesBlockInstance } from "better-supabase/blocks/leases";
 import { financingBlock as financingBlockInstance } from "better-supabase/blocks/financing";
 import { rentalsBlock as rentalsBlockInstance } from "better-supabase/blocks/rentals";
+import { paymentsBlock as paymentsBlockInstance } from "better-supabase/blocks/payments";
 import { expensesBlock as expensesBlockInstance } from "better-supabase/blocks/expenses";
 import { donationsBlock as donationsBlockInstance } from "better-supabase/blocks/donations";
 import { dispatchBlock as dispatchBlockInstance } from "better-supabase/blocks/dispatch";
@@ -404,6 +405,7 @@ export const blocks = {
   leases: leasesBlockInstance,
   financing: financingBlockInstance,
   rentals: rentalsBlockInstance,
+  payments: paymentsBlockInstance,
   expenses: expensesBlockInstance,
   donations: donationsBlockInstance,
   dispatch: dispatchBlockInstance,

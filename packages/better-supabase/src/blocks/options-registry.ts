@@ -317,6 +317,7 @@ export interface BlockOptionsRegistry {
   readonly banking: BankingSqlOptions;
   readonly tax: Record<never, never>;
   readonly "document-templates": DocumentTemplatesSqlOptions;
+  readonly payments: None;
   readonly "payroll-export": PayrollExportSqlOptions;
   readonly "billable-time": None;
   readonly billing: BillingSqlOptions;
@@ -518,6 +519,7 @@ export const BLOCK_OPTION_SCHEMAS: {
   banking: bankingSqlOptions,
   tax: NO_OPTIONS,
   "document-templates": documentTemplatesSqlOptions,
+  payments: NO_OPTIONS,
   "payroll-export": payrollExportSqlOptions,
   "billable-time": NO_OPTIONS,
   billing: billingSqlOptions,
