@@ -12,6 +12,11 @@ runs:
       shell: bash
       run: echo "version=$(pnpm exec supabase --version)" >> "$GITHUB_OUTPUT"
 
+    # Fails on a wrong type, an unknown or a removed key in supabase/config.jsonc, with its line
+    # and column, before the stack spends time starting. It makes no API calls.
+    - shell: bash
+      run: pnpm exec supabase config validate
+
     # The native runtime downloads each service's binaries on first start.
     # An unset variable is null, and Actions coerces null and '0' to the
     # number 0; format() makes it '' so the comparison stays a string one.
