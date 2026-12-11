@@ -132,14 +132,15 @@ too. The service role skips the sign-in check, and `transfer_ownership_for`
 skips both.
 
 ```ts
-blocks: {
-  organizations: {
+blocks: [
+  {
+    block: "organizations",
     options: {
       transferOwnershipRoles: ["admin"],
       transferOwnershipWithin: "10 minutes",
     },
   },
-},
+],
 ```
 
 Both functions call `before_ownership_transfer(organization, new_owner,
