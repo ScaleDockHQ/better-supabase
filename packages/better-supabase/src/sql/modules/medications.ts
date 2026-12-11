@@ -49,7 +49,11 @@ const ADMINISTRATION = [
   "administeredAt",
 ] as const;
 
+const MEDICATION = ["organizationId", "medicationId", "name"] as const;
+
 const EVENTS: BlockSqlEvents<MedicationsEvents> = {
+  "medication.archived": { subject: "medications", payload: MEDICATION },
+  "medication.restored": { subject: "medications", payload: MEDICATION },
   "medication_order.created": { subject: "medication-orders", payload: ORDER },
   "medication_order.updated": { subject: "medication-orders", payload: ORDER },
   "medication_order.paused": { subject: "medication-orders", payload: ORDER },

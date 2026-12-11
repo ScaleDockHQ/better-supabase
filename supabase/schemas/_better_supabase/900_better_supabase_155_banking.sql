@@ -1,6 +1,6 @@
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
--- @bsb-hash sha256:a96aca1e8a363ca6ce61afb3760deb2e4369e103bb668c645fbbcf307734c63a
+-- @bsb-hash sha256:05a348d84c56e6a1fd86ff9f45617f28453119613f051a11ea203e8205bb9777
 -- Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each transaction to invoices, expense reports and accounting entries with suggestions from RF and Dutch payment references, bank rules that book or set aside what they match, and a reconciliation status per account against the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -83,7 +83,7 @@ create table "better_supabase"."bank_statements" (
   -- Minor units of the account's currency.
   "opening_balance" bigint,
   "closing_balance" bigint,
-  "format" text not null constraint bsb_bank_statements_format_check check ("format" in ('camt053', 'mt940', 'csv', 'feed')),
+  "format" text not null constraint bsb_bank_statements_format_check check ("format" in ('camt053', 'mt940', 'coda', 'csv', 'feed')),
   -- The file it was read from.
   "attachment_id" uuid references "better_supabase"."attachments" ("id") on delete set null,
   "imported_by" uuid,
@@ -809,8 +809,8 @@ begin
     raise exception 'a statement is an object with a transactions array' using errcode = '22023', hint = 'BANK_STATEMENT_INVALID';
   end if;
   v_format := coalesce(import_bank_statement.statement ->> 'format', 'feed');
-  if v_format not in ('camt053', 'mt940', 'csv', 'feed') then
-    raise exception 'a statement''s format is camt053, mt940, csv or feed' using errcode = '22023', hint = 'BANK_STATEMENT_INVALID';
+  if v_format not in ('camt053', 'mt940', 'coda', 'csv', 'feed') then
+    raise exception 'a statement''s format is camt053, mt940, coda, csv or feed' using errcode = '22023', hint = 'BANK_STATEMENT_INVALID';
   end if;
   if coalesce(import_bank_statement.statement ->> 'openingBalance', '0') !~ '^-?[0-9]{1,18}$'
     or coalesce(import_bank_statement.statement ->> 'closingBalance', '0') !~ '^-?[0-9]{1,18}$'

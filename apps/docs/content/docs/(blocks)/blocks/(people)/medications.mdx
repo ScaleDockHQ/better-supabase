@@ -70,7 +70,7 @@ const list = await db.medications
 
 `codeSystem` is `gtin`, `hpk` (the Dutch G-Standaard), `atc`, `rxnorm` or
 `custom`, the default. A code is unique per code system in an organization.
-`archiveMedication` takes a medication off the list; its orders keep it. `restoreMedication` puts it back on the list.
+`archiveMedication` takes a medication off the list; its orders keep it. `restoreMedication` puts it back on the list. They record `medication.archived` and `medication.restored`, and a call that changes nothing records nothing.
 `importMedication` adds a catalog item, or updates the one with its code
 system and code.
 
@@ -280,6 +280,7 @@ blocks: [
 | `medication_order.created`, `medication_order.updated`, `medication_order.paused` | `organizationId`, `medicationOrderId`, `medicationId`, `subjectType`, `subjectId`, `status`                                                |
 | `medication_order.stopped`                                                        | the same order fields, with `reason`                                                                                                       |
 | `medication_administration.recorded`, `medication_administration.missed`          | `organizationId`, `medicationOrderId`, `medicationAdministrationId`, `subjectType`, `subjectId`, `status`, `scheduledAt`, `administeredAt` |
+| `medication.archived`, `medication.restored`                                      | `organizationId`, `medicationId`, `name`                                                                                                   |
 
 Resuming an order fires `medication_order.updated`, with `status` `active`.
 

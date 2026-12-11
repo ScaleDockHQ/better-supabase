@@ -6425,6 +6425,10 @@
               "defaultDuration": {
                 "type": "string",
                 "default": "1 hour"
+              },
+              "billableBreaks": {
+                "type": "boolean",
+                "default": false
               }
             }
           }

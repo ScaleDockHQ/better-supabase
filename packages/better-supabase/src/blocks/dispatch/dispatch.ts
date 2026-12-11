@@ -21,6 +21,7 @@ import type {
 import type { StandardSchemaV1 } from "../../core/standard.ts";
 import type { RecordRef } from "../../schema/types.ts";
 import type { BlockOptions } from "../shared.ts";
+import type { DispatchBookings } from "./bookings.ts";
 import type { WorkOrderPriority, WorkOrderStatus } from "./statuses.ts";
 
 import { blockFields } from "../../core/block-fields.ts";
@@ -30,7 +31,10 @@ import { requireTenant } from "../../core/block-tenant.ts";
 import { entityList } from "../../core/entity-list.ts";
 import { dbError } from "../../core/errors.ts";
 import { AsyncResult, err, ok } from "../../core/result.ts";
-import { optimizeLocated } from "../../core/route-optimizer.ts";
+import {
+  nearestNeighbourOptimizer,
+  optimizeLocated,
+} from "../../core/route-optimizer.ts";
 import { temporal } from "../../core/temporal-required.ts";
 import {
   applyTemporal,
@@ -46,7 +50,9 @@ import {
   stringsOf,
   textOf,
 } from "../shared.ts";
+import { bookingClient } from "./bookings.ts";
 import { workOrderListSurface } from "./lists.ts";
+import { slaWeightedOptimizer } from "./sla-ordering.ts";
 import { WORK_ORDER_PRIORITIES, WORK_ORDER_STATUSES } from "./statuses.ts";
 
 export interface DispatchOptions<
@@ -225,6 +231,21 @@ export interface OptimizeRouteOptions<F extends object = Record<never, never>> {
   readonly departAt?: Temporal.Instant;
   /** Straight-line speed for estimates and the fallback. Default 30 km/h. */
   readonly averageSpeedKmh?: number;
+  /**
+   * Ranks stops by the time left on their SLA: a stop with
+   * `urgentWithinMinutes` (default 240) or fewer minutes left, or past its
+   * deadline, is driven to first, least time left first, and the optimizer
+   * orders the rest from there. Left out: the optimizer's order stands.
+   */
+  readonly sla?: {
+    /** When the work order's SLA runs out; `undefined` for none. */
+    readonly deadline: (
+      workOrder: WorkOrder<F>,
+    ) => Temporal.Instant | undefined;
+    readonly urgentWithinMinutes?: number;
+    /** The clock for the time left. Default: the current instant. */
+    readonly now?: () => Temporal.Instant;
+  };
 }
 
 export interface OptimizedRoute {
@@ -276,7 +297,9 @@ export interface WorkOrderPartInput {
  * Field service dispatch. `F` is the extra fields `options.fields` describes.
  * Methods that take no work order id act in the block's `tenant`.
  */
-export interface Dispatch<F extends object = Record<never, never>> {
+export interface Dispatch<
+  F extends object = Record<never, never>,
+> extends DispatchBookings {
   create(input: WorkOrderInput<F>): AsyncResult<WorkOrder<F>>;
   update(input: {
     id: string;
@@ -471,6 +494,42 @@ export function createDispatch<
     (value: unknown): WorkOrder =>
       workOrderOf(value, fn);
 
+  /** Wraps the optimizer to rank by SLA when `options.sla` is set. */
+  function withSla(
+    routeOptions: OptimizeRouteOptions<F>,
+    stops: readonly TechnicianStop<F>[],
+  ): OptimizeRouteOptions<F> {
+    const { sla } = routeOptions;
+
+    if (sla === undefined) {
+      return routeOptions;
+    }
+
+    const deadlines = new Map(
+      stops.flatMap((stop) => {
+        const deadline = sla.deadline(stop.workOrder);
+
+        return deadline === undefined
+          ? []
+          : [[stop.workOrder.id, deadline] as const];
+      }),
+    );
+
+    return {
+      ...routeOptions,
+      optimizer: slaWeightedOptimizer(
+        routeOptions.optimizer ?? nearestNeighbourOptimizer(),
+        {
+          deadlineOf: (id) => deadlines.get(id),
+          ...(sla.now === undefined ? {} : { now: sla.now }),
+          ...(sla.urgentWithinMinutes === undefined
+            ? {}
+            : { urgentWithinMinutes: sla.urgentWithinMinutes }),
+        },
+      ),
+    };
+  }
+
   /**
    * Orders the day's live work orders and saves the route with each stop's
    * travel. Started stops keep their place at the front; the rest are ordered
@@ -479,13 +538,15 @@ export function createDispatch<
   function planWithOptimizer(
     technicianId: string,
     day: Temporal.PlainDate,
-    routeOptions: OptimizeRouteOptions<F>,
+    plainOptions: OptimizeRouteOptions<F>,
     replan: boolean,
   ): AsyncResult<OptimizedRoute | undefined> {
     return client.technicianDay({ day, technicianId }).andThen((planned) => {
       if (replan && planned.source !== "optimizer") {
         return AsyncResult.from(() => Promise.resolve(ok(undefined)));
       }
+
+      const routeOptions = withSla(plainOptions, planned.stops);
 
       const live = planned.stops.filter(
         (stop) => stop.workOrder.status !== "cancelled",
@@ -592,6 +653,7 @@ export function createDispatch<
   }
 
   const client: Dispatch<F> = {
+    ...bookingClient(call),
     create: (input) =>
       tenant().andThen((organizationId) =>
         fields

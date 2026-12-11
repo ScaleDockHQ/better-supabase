@@ -116,3 +116,61 @@ export interface SavedView<
    */
   readonly fields: RowFields<F>;
 }
+
+/** The value types a published column can declare. */
+export const PUBLISHED_COLUMN_TYPES = [
+  "text",
+  "number",
+  "boolean",
+  "date",
+  "datetime",
+  "json",
+] as const;
+
+export type PublishedColumnType = (typeof PUBLISHED_COLUMN_TYPES)[number];
+
+/** The channels a published view is read through. */
+export const PUBLISHED_CHANNELS = ["api", "csv", "odata", "mcp"] as const;
+
+export type PublishedChannel = (typeof PUBLISHED_CHANNELS)[number];
+
+/** One column of a published view's contract. */
+export interface PublishedColumn {
+  /** The key in the list's row. A dotted name reads a nested value. */
+  readonly name: string;
+  readonly type: PublishedColumnType;
+}
+
+/** A saved view published as a named, versioned, read-only list. */
+export interface PublishedView {
+  readonly id: string;
+  readonly list: string;
+  /** The view's own name. */
+  readonly name: string;
+  /** The name of the MCP tool and the feed path: lower snake case. */
+  readonly toolName: string;
+  readonly description: string;
+  readonly version: number;
+  /** The only columns a call returns, in this order. */
+  readonly columns: readonly PublishedColumn[];
+  /** The most rows one call returns. */
+  readonly rowCap: number;
+  /** The view's stored state; its `query` filters and sorts the list. */
+  readonly state: SavedViewState;
+  readonly publishedAt: string | null;
+}
+
+export interface PublishViewInput {
+  /** The id of a tenant view. */
+  readonly id: string;
+  readonly toolName: string;
+  readonly description: string;
+  readonly columns: readonly PublishedColumn[];
+  /** Default 1000, at most 10000. */
+  readonly rowCap?: number;
+  /**
+   * Inside one version a column is never removed or retyped and the tool name
+   * never changes. Raise the version to do either. Default: the current one.
+   */
+  readonly version?: number;
+}

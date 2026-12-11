@@ -246,6 +246,11 @@ export interface FundingClaim {
   readonly response?: Readonly<Record<string, unknown>>;
   readonly total: Money;
   readonly invoiceId?: string;
+  /**
+   * The approval request that decides whether the claim is sent, set by
+   * `requestClaimApproval` when the approvals block is installed.
+   */
+  readonly approvalId?: string;
   /** Set while the claim is archived. */
   readonly archivedAt?: Temporal.Instant;
   readonly createdBy?: string;
@@ -288,6 +293,13 @@ export interface FundingClaimLine {
 /** A claim with its lines, as `claim` and `buildClaim` return it. */
 export interface FundingClaimWithLines extends FundingClaim {
   readonly lines: readonly FundingClaimLine[];
+  /**
+   * True when the approvals block gates sending: `send` and `markSent` refuse
+   * the claim until its approval request is `approved`.
+   */
+  readonly approvalRequired?: boolean;
+  /** The status of the claim's approval request, once one is filed. */
+  readonly approvalStatus?: string;
 }
 
 /**
@@ -477,6 +489,14 @@ export interface Funding<F extends object = Record<never, never>> {
   send(
     input: { claimId: string } & { readonly signal?: AbortSignal },
   ): AsyncResult<FundingClaim>;
+  /**
+   * Files the claim's approval request, which `send` and `markSent` need when
+   * the approvals block is installed. A claim with a pending or approved
+   * request keeps it; a rejected or cancelled one gets a new request. The
+   * request follows the organization's `funding_claim` `send` policy, or a
+   * holder of the funding approve permission.
+   */
+  requestClaimApproval(claimId: string): AsyncResult<FundingClaim>;
   /** Marks a claim sent outside the client, such as by an upload. */
   markSent(input: {
     claimId: string;
@@ -681,6 +701,7 @@ function claimOf(value: unknown, fn: string): FundingClaim {
     ),
     total: moneyOf(row["total"], row["currency"], "total"),
     ...optional("invoiceId", optionalText(row["invoiceId"])),
+    ...optional("approvalId", optionalText(row["approvalId"])),
     ...optional("archivedAt", optionalInstant(row["archivedAt"])),
     ...optional("createdBy", optionalText(row["createdBy"])),
   };
@@ -732,6 +753,13 @@ function claimWithLinesOf(value: unknown, fn: string): FundingClaimWithLines {
 
   return {
     ...claim,
+    ...optional(
+      "approvalRequired",
+      typeof row["approvalRequired"] === "boolean"
+        ? row["approvalRequired"]
+        : undefined,
+    ),
+    ...optional("approvalStatus", optionalText(row["approvalStatus"])),
     lines: recordsOf(row["lines"], fn).map((line) =>
       lineOf(line, fn, claim.total.currency),
     ),
@@ -869,6 +897,13 @@ export function createFunding<
       "get_funding_claim",
       { claim_id: claimId },
       one("get_funding_claim", claimWithLinesOf),
+    );
+
+  const requestClaimApproval: Funding<F>["requestClaimApproval"] = (claimId) =>
+    call(
+      "request_funding_claim_approval",
+      { claim_id: claimId },
+      one("request_funding_claim_approval", claimOf),
     );
 
   const markSent: Funding<F>["markSent"] = ({ claimId, sent = {} }) =>
@@ -1061,31 +1096,45 @@ export function createFunding<
         many("list_funding_claims", claimOf),
       ),
     send: ({ claimId, ...sendOptions }) =>
-      claim(claimId).andThen((found) =>
-        formatOf(found.format).andThen((format) =>
-          channelOf().andThen((target) => {
-            const context = {
-              organizationId: found.organizationId,
-              ...signalOf(sendOptions),
-            };
-
-            return port(async () => {
-              const { lines, ...head } = found;
-              const rendered = await format.render(head, lines, context);
-
-              const sent = await target.send(rendered, {
-                ...context,
-                claim: head,
-              });
-
-              return {
-                externalRef: sent.externalRef,
-                payloadSha256: await sha256Hex(rendered.body),
+      claim(claimId)
+        .andThen((found) =>
+          // The channel must not get a claim the approvals block holds back.
+          found.approvalRequired === true && found.approvalStatus !== "approved"
+            ? AsyncResult.err(
+                dbError(
+                  "conflict",
+                  "the funding claim needs an approved approval before it is sent",
+                  { hint: "FUNDING_CLAIM_APPROVAL_REQUIRED" },
+                ),
+              )
+            : AsyncResult.ok(found),
+        )
+        .andThen((found) =>
+          formatOf(found.format).andThen((format) =>
+            channelOf().andThen((target) => {
+              const context = {
+                organizationId: found.organizationId,
+                ...signalOf(sendOptions),
               };
-            }).andThen((sent) => markSent({ claimId, sent }));
-          }),
+
+              return port(async () => {
+                const { lines, ...head } = found;
+                const rendered = await format.render(head, lines, context);
+
+                const sent = await target.send(rendered, {
+                  ...context,
+                  claim: head,
+                });
+
+                return {
+                  externalRef: sent.externalRef,
+                  payloadSha256: await sha256Hex(rendered.body),
+                };
+              }).andThen((sent) => markSent({ claimId, sent }));
+            }),
+          ),
         ),
-      ),
+    requestClaimApproval,
     markSent,
     recordResponse,
     poll: ({ claimId, ...pollOptions }) =>

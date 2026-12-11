@@ -190,7 +190,168 @@ export interface InvoicedTimeEntry {
   readonly createdAt: Temporal.Instant;
 }
 
+/** What a charge rule bills; time stays with `invoice`. */
+export type ChargeKind = "fixed_fee" | "expense" | "purchase";
+
+/** What makes a rule create a charge. */
+export type ChargeTrigger = "completion" | "date" | "percent" | "source";
+
+/** Where a charge is in review. */
+export type ChargeStatus = "pending" | "approved" | "invoiced" | "voided";
+
+/** A rule that bills a fixed fee or passes a cost through with a markup. */
+export interface ChargeRule {
+  readonly id: string;
+  readonly organizationId: string;
+  readonly name: string;
+  readonly kind: ChargeKind;
+  readonly trigger: ChargeTrigger;
+  /** The record billed. */
+  readonly subject?: RecordRef;
+  /** The record whose completion or percent complete fires the rule. */
+  readonly ref?: RecordRef;
+  readonly dueOn?: Temporal.PlainDate;
+  readonly recurrence?: "monthly" | "quarterly" | "yearly";
+  /** Percent complete that fires a `percent` rule. */
+  readonly percent?: string;
+  /** A fixed fee. */
+  readonly amount?: Money;
+  /** Basis points added to a passed-through cost. */
+  readonly markupBps?: number;
+  readonly description?: string;
+  readonly active: boolean;
+  readonly createdAt: Temporal.Instant;
+}
+
+export interface ChargeRuleInput {
+  readonly name: string;
+  readonly kind: ChargeKind;
+  readonly trigger: ChargeTrigger;
+  readonly subject?: RecordRef;
+  readonly ref?: RecordRef;
+  readonly dueOn?: Temporal.PlainDate;
+  readonly recurrence?: "monthly" | "quarterly" | "yearly";
+  readonly percent?: number;
+  /** A fixed fee; required for `fixed_fee`. */
+  readonly amount?: Money;
+  /** Default 0 for `expense` and `purchase`. */
+  readonly markupBps?: number;
+  readonly description?: string;
+  readonly active?: boolean;
+}
+
+/** One line of the pending-charge queue. */
+export interface BillingCharge {
+  readonly id: string;
+  readonly organizationId: string;
+  readonly ruleId: string;
+  readonly kind: ChargeKind;
+  readonly triggerKey: string;
+  readonly subject?: RecordRef;
+  readonly source?: RecordRef;
+  /** What the person is billed, markup included. */
+  readonly amount: Money;
+  /** The cost a pass-through started from. */
+  readonly cost?: Money;
+  readonly description: string;
+  readonly status: ChargeStatus;
+  readonly invoiceId?: string;
+  readonly createdAt: Temporal.Instant;
+}
+
+/** What `fireCharges` matches rules against. */
+export type FireChargesInput =
+  | { readonly trigger: "completion"; readonly ref: RecordRef }
+  | {
+      readonly trigger: "percent";
+      readonly ref: RecordRef;
+      /** Above 0 and at most 100. */
+      readonly percent: number;
+    }
+  | {
+      readonly trigger: "date";
+      /** Default: today. */
+      readonly day?: Temporal.PlainDate;
+    }
+  | {
+      readonly trigger: "source";
+      readonly kind: "expense" | "purchase";
+      /** The cost record, such as an approved expense. */
+      readonly ref: RecordRef;
+      /** The record to bill. */
+      readonly subject?: RecordRef;
+      readonly cost: Money;
+      /** The member who logged the cost; they can't approve its charge. */
+      readonly userId?: string;
+    };
+
+export interface ChargeListQuery {
+  readonly status?: ChargeStatus;
+  readonly subject?: RecordRef;
+  readonly pageSize?: number;
+}
+
+export interface InvoiceChargesInput {
+  /** Default: the charges' currency, which must be one. */
+  readonly currency?: string;
+  /** Default `Charges`. */
+  readonly title?: string;
+  readonly company?: RecordRef;
+  readonly contact?: RecordRef;
+  readonly termsDays?: number;
+  readonly note?: string;
+  readonly subject?: RecordRef;
+  readonly chargeIds?: readonly string[];
+}
+
+/** The draft invoice `invoiceCharges` created. */
+export interface ChargeInvoice {
+  readonly invoiceId: string;
+  readonly total: Money;
+  readonly chargeIds: readonly string[];
+}
+
 export interface BillableTime {
+  /** Creates a charge rule, or changes `ruleId`. Needs `billable_time.manage`. */
+  saveChargeRule(input: {
+    readonly ruleId?: string;
+    readonly input: Partial<ChargeRuleInput>;
+  }): AsyncResult<ChargeRule>;
+  /**
+   * Deletes a rule that made no charge; turn others off. Needs
+   * `billable_time.manage`.
+   */
+  deleteChargeRule(ruleId: string): AsyncResult<ChargeRule>;
+  /** The charge rules, newest first. Needs `billable_time.read`. */
+  chargeRules(options?: {
+    readonly subject?: RecordRef;
+    readonly pageSize?: number;
+  }): AsyncResult<readonly ChargeRule[]>;
+  /**
+   * Creates the pending charges of the rules a trigger matches, one per rule
+   * and trigger key, so firing again creates none. A task or project that
+   * completes fires its `completion` rules on its own. Needs
+   * `billable_time.manage`; a service role call needs no permission.
+   */
+  fireCharges(input: FireChargesInput): AsyncResult<readonly BillingCharge[]>;
+  /** The charge queue, oldest first. Needs `billable_time.read`. */
+  charges(query?: ChargeListQuery): AsyncResult<readonly BillingCharge[]>;
+  /**
+   * Approves pending charges for billing. Needs `billable_time.approve`, and a
+   * member can't approve the charge for a cost they logged.
+   */
+  approveCharges(
+    chargeIds: readonly string[],
+  ): AsyncResult<readonly BillingCharge[]>;
+  /** Voids pending or approved charges. Needs `billable_time.manage`. */
+  voidCharges(
+    chargeIds: readonly string[],
+  ): AsyncResult<readonly BillingCharge[]>;
+  /**
+   * Bills approved charges on a new draft invoice, one line each. Needs
+   * `billable_time.invoice` and `invoices.write`. Fails with `CHARGE_EMPTY`.
+   */
+  invoiceCharges(input?: InvoiceChargesInput): AsyncResult<ChargeInvoice>;
   /** Sets an hourly rate. Needs `billable_time.manage`. */
   setRate(input: TimeRateInput): AsyncResult<TimeRate>;
   /** Needs `billable_time.manage`. */
@@ -322,6 +483,155 @@ function invoicedOf(value: unknown): InvoicedTimeEntry {
   };
 }
 
+function refOf(
+  row: Record<string, unknown>,
+  type: string,
+  id: string,
+): RecordRef | undefined {
+  const t = optionalText(row[type]);
+  const i = optionalText(row[id]);
+
+  return t === undefined || i === undefined ? undefined : { type: t, id: i };
+}
+
+function ruleRowOf(value: unknown, fn: string): ChargeRule {
+  const row = recordOf(value, fn);
+  const dueOn = optionalText(row["dueOn"]);
+  const recurrence = optionalText(row["recurrence"]);
+  const currency = optionalText(row["currency"]);
+  const amount = optionalText(row["amount"]);
+  const markup = row["markupBps"];
+
+  return {
+    id: textOf(row["id"]),
+    organizationId: textOf(row["organizationId"]),
+    name: textOf(row["name"]),
+    // SAFETY: the table's check constraints limit these columns to the union.
+    kind: textOf(row["kind"]) as ChargeKind,
+    // SAFETY: the table's check constraint limits the column to the union.
+    trigger: textOf(row["trigger"]) as ChargeTrigger,
+    active: row["active"] === true,
+    createdAt: requiredInstant(row["createdAt"], "createdAt"),
+    ...optional("subject", refOf(row, "subjectType", "subjectId")),
+    ...optional("ref", refOf(row, "refType", "refId")),
+    ...optional(
+      "dueOn",
+      dueOn === undefined ? undefined : temporal().PlainDate.from(dueOn),
+    ),
+    // SAFETY: the table's check constraint limits the column to the union.
+    ...optional("recurrence", recurrence as ChargeRule["recurrence"]),
+    ...optional("percent", optionalText(row["percent"])),
+    ...optional(
+      "amount",
+      amount === undefined || currency === undefined
+        ? undefined
+        : moneyOf(amount, currency, "amount"),
+    ),
+    ...optional("markupBps", typeof markup === "number" ? markup : undefined),
+    ...optional("description", optionalText(row["description"])),
+  };
+}
+
+function chargeOf(value: unknown, fn: string): BillingCharge {
+  const row = recordOf(value, fn);
+  const cost = optionalText(row["cost"]);
+
+  return {
+    id: textOf(row["id"]),
+    organizationId: textOf(row["organizationId"]),
+    ruleId: textOf(row["ruleId"]),
+    // SAFETY: the table's check constraint limits the column to the union.
+    kind: textOf(row["kind"]) as ChargeKind,
+    triggerKey: textOf(row["triggerKey"]),
+    amount: moneyOf(row["amount"], row["currency"], "amount"),
+    description: textOf(row["description"]),
+    // SAFETY: the table's check constraint limits the column to the union.
+    status: textOf(row["status"]) as ChargeStatus,
+    createdAt: requiredInstant(row["createdAt"], "createdAt"),
+    ...optional("subject", refOf(row, "subjectType", "subjectId")),
+    ...optional("source", refOf(row, "sourceType", "sourceId")),
+    ...optional(
+      "cost",
+      cost === undefined ? undefined : moneyOf(cost, row["currency"], "cost"),
+    ),
+    ...optional("invoiceId", optionalText(row["invoiceId"])),
+  };
+}
+
+const chargesOf = (value: unknown, fn: string): readonly BillingCharge[] =>
+  recordsOf(value, fn).map((row) => chargeOf(row, fn));
+
+function ruleArg(input: Partial<ChargeRuleInput>): Record<string, unknown> {
+  return {
+    ...optional("name", input.name),
+    ...optional("kind", input.kind),
+    ...optional("trigger", input.trigger),
+    ...optional("subjectType", input.subject?.type),
+    ...optional("subjectId", input.subject?.id),
+    ...optional("refType", input.ref?.type),
+    ...optional("refId", input.ref?.id),
+    ...optional("dueOn", input.dueOn?.toString()),
+    ...optional("recurrence", input.recurrence),
+    ...optional("percent", input.percent),
+    ...optional(
+      "amount",
+      input.amount === undefined ? undefined : amountText(input.amount),
+    ),
+    ...optional("currency", input.amount?.currency),
+    ...optional("markupBps", input.markupBps),
+    ...optional("description", input.description),
+    ...optional("active", input.active),
+  };
+}
+
+function fireArg(input: FireChargesInput): Record<string, unknown> {
+  switch (input.trigger) {
+    case "completion": {
+      return {
+        trigger: input.trigger,
+        refType: input.ref.type,
+        refId: input.ref.id,
+      };
+    }
+
+    case "percent": {
+      return {
+        trigger: input.trigger,
+        refType: input.ref.type,
+        refId: input.ref.id,
+        percent: input.percent,
+      };
+    }
+
+    case "date": {
+      return {
+        trigger: input.trigger,
+        ...optional("day", input.day?.toString()),
+      };
+    }
+
+    case "source": {
+      return {
+        trigger: input.trigger,
+        kind: input.kind,
+        refType: input.ref.type,
+        refId: input.ref.id,
+        costAmount: amountText(input.cost),
+        costCurrency: input.cost.currency,
+        ...optional("subjectType", input.subject?.type),
+        ...optional("subjectId", input.subject?.id),
+        ...optional("userId", input.userId),
+      };
+    }
+
+    default: {
+      const never: never = input;
+
+      return never;
+    }
+  }
+}
+
 /** A scope as the `jsonb` the SQL reads; absent fields stay absent. */
 function scopeArg(scope: BillableTimeScope): Record<string, unknown> {
   return {
@@ -356,6 +666,106 @@ export function createBillableTime(options: BillableTimeOptions): BillableTime {
   });
 
   const client: BillableTime = {
+    saveChargeRule: ({ ruleId, input }) =>
+      tenant().andThen((organizationId) =>
+        call(
+          "save_charge_rule",
+          {
+            tenant: organizationId,
+            attrs: ruleArg(input),
+            rule_id: ruleId ?? null,
+          },
+          (value) => ruleRowOf(value, "save_charge_rule"),
+        ),
+      ),
+    deleteChargeRule: (ruleId) =>
+      call("delete_charge_rule", { rule_id: ruleId }, (value) =>
+        ruleRowOf(value, "delete_charge_rule"),
+      ),
+    chargeRules: (query = {}) =>
+      tenant().andThen((organizationId) =>
+        call(
+          "list_charge_rules",
+          {
+            tenant: organizationId,
+            subject_type: query.subject?.type ?? null,
+            subject_id: query.subject?.id ?? null,
+            page_size: query.pageSize ?? null,
+          },
+          (value) =>
+            recordsOf(value, "list_charge_rules").map((row) =>
+              ruleRowOf(row, "list_charge_rules"),
+            ),
+        ),
+      ),
+    fireCharges: (input) =>
+      tenant().andThen((organizationId) =>
+        call(
+          "fire_charges",
+          { tenant: organizationId, attrs: fireArg(input) },
+          (value) => chargesOf(value, "fire_charges"),
+        ),
+      ),
+    charges: (query = {}) =>
+      tenant().andThen((organizationId) =>
+        call(
+          "list_charges",
+          {
+            tenant: organizationId,
+            status: query.status ?? null,
+            subject_type: query.subject?.type ?? null,
+            subject_id: query.subject?.id ?? null,
+            page_size: query.pageSize ?? null,
+          },
+          (value) => chargesOf(value, "list_charges"),
+        ),
+      ),
+    approveCharges: (chargeIds) =>
+      tenant().andThen((organizationId) =>
+        call(
+          "approve_charges",
+          { tenant: organizationId, charge_ids: chargeIds },
+          (value) => chargesOf(value, "approve_charges"),
+        ),
+      ),
+    voidCharges: (chargeIds) =>
+      tenant().andThen((organizationId) =>
+        call(
+          "void_charges",
+          { tenant: organizationId, charge_ids: chargeIds },
+          (value) => chargesOf(value, "void_charges"),
+        ),
+      ),
+    invoiceCharges: (input = {}) =>
+      tenant().andThen((organizationId) =>
+        call(
+          "invoice_charges",
+          {
+            tenant: organizationId,
+            attrs: {
+              ...optional("currency", input.currency),
+              ...optional("title", input.title),
+              ...optional("company", input.company),
+              ...optional("contact", input.contact),
+              ...optional("termsDays", input.termsDays),
+              ...optional("note", input.note),
+            },
+            scope: {
+              ...optional("subject", input.subject),
+              ...optional("chargeIds", input.chargeIds),
+            },
+          },
+          (value) => {
+            const row = recordOf(value, "invoice_charges");
+
+            return {
+              invoiceId: textOf(row["invoiceId"]),
+              total: moneyOf(row["total"], row["currency"], "total"),
+              chargeIds: idsOf(row["chargeIds"], "chargeIds"),
+            };
+          },
+        ),
+      ),
     ratePage: (page = {}) => rateList.page(page),
     rateFacets: (facets = {}) => rateList.facets(facets),
     rateCount: (count = {}) => rateList.count(count),

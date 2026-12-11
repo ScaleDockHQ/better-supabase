@@ -56,6 +56,12 @@ import {
   validateApprovers,
   validateRuns,
 } from "./approvals-policies.ts";
+import {
+  digestSql,
+  policyTestContract,
+  policyTestSql,
+  stepUsersSql,
+} from "./approvals-policy-test.ts";
 import { requestColumnsSql } from "./approvals-request-columns.ts";
 import {
   allHoldersSql,
@@ -69,6 +75,7 @@ import {
   approvalsTenantSql,
   consumedCheck,
   managerMatch,
+  employeesOf,
   managerOf,
   platformPoliciesOn,
   REQUEST_STATUSES,
@@ -469,6 +476,31 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
       union
       select tm.${teams.col("members", "user")} from ${teams.table("members")} tm
       where tm.${teams.col("members", "team")}::text = v_approvers ->> 'team'`;
+
+  const policyKit = {
+    requests,
+    decisions,
+    c,
+    d,
+    has,
+    stepOf,
+    policyOf,
+    excluded,
+    manage,
+    read,
+    manager:
+      employeesOf(ctx) === undefined
+        ? undefined
+        : (requester: string, tenant: string, employee: string): string =>
+            managerOf(ctx, requester, tenant, employee) ?? "null",
+    teamUsers:
+      teams === undefined
+        ? undefined
+        : (team: string): string =>
+            `select tm.${teams.col("members", "user")} from ${teams.table("members")} tm where tm.${teams.col("members", "team")}::text = ${team}`,
+    delegation,
+    notify: ctx.installed("notifications") && ctx.flag("notifications", true),
+  };
 
   // A policy's managerOf names the employee whose manager a manager step asks.
   const managerEmployee = has("policy")
@@ -1734,6 +1766,9 @@ end;
 $$;
 ${serviceGrant(`${fn("remind_approvals")}(interval, integer)`)}
 
+${stepUsersSql(ctx, layout, policyKit)}
+${policyTestSql(ctx, layout, policyKit)}
+${digestSql(ctx, policyKit)}
 ${escalateSql(kit)}
 ${subjectCascades(ctx, subjects, `delete from ${requests} r where r.${c("subjectType")} = v_type and r.${c("subjectId")} = v_id;`)}
 `;
@@ -1747,6 +1782,7 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
     ...approvalItemsContract(),
     ...approvalLinksContract(),
     ...approvalsTenantContract(ctx),
+    ...policyTestContract,
   ];
 }
 
@@ -1756,6 +1792,11 @@ const CONTRIBUTES: BlockContributes = {
       job: own.fnName("expire_approvals"),
       function: own.fn("expire_approvals"),
       every: "15 minutes",
+    },
+    {
+      job: own.fnName("send_approval_digest"),
+      function: own.fn("send_approval_digest"),
+      every: "1 day",
     },
   ],
   subjects: (own) => {

@@ -36,3 +36,11 @@ export { approvalsBlock } from "./manifest.ts";
 export { approvalsEvents } from "./events.ts";
 
 export type { ApprovalOutcomeEventData, ApprovalsEvents } from "./events.ts";
+
+export { APPROVAL_POLICY_FINDING_KINDS } from "./policy-test.ts";
+
+export type {
+  ApprovalPolicyFinding,
+  ApprovalPolicyFindingKind,
+  ApprovalPolicyProbe,
+} from "./policy-test.ts";

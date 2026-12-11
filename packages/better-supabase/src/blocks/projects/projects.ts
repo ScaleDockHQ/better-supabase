@@ -164,6 +164,12 @@ export interface Projects {
     initiativeId: string;
     projectId: string;
   }): AsyncResult<boolean>;
+  /** Archives an initiative and records `initiative.archived`. */
+  archiveInitiative(initiativeId: string): AsyncResult<boolean>;
+  /** Brings an archived initiative back and records `initiative.restored`. */
+  restoreInitiative(initiativeId: string): AsyncResult<boolean>;
+  /** Hard-deletes an archived initiative and records `initiative.purged`. */
+  purgeInitiative(initiativeId: string): AsyncResult<boolean>;
 }
 
 const HOUR_SECONDS = 3600n;
@@ -357,6 +363,9 @@ export function createProjects(options: ProjectsOptions): Projects {
     saveInitiative: page.saveInitiative,
     pageInitiatives: page.pageInitiatives,
     linkInitiative: page.linkInitiative,
+    archiveInitiative: page.archiveInitiative,
+    restoreInitiative: page.restoreInitiative,
+    purgeInitiative: page.purgeInitiative,
   };
 
   return withBlockHooks(client, options.hooks, {

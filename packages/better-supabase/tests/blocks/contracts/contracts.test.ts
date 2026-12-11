@@ -594,3 +594,423 @@ describe("contracts page", () => {
     expect(page.items).toHaveLength(1);
   });
 });
+
+const COVERAGE = {
+  id: "cov-1",
+  organizationId: "org-1",
+  source: "contract",
+  coversLabour: true,
+  coversParts: false,
+  coversTravel: true,
+  priceRule: "rate",
+  timeZone: "Europe/Brussels",
+  priority: "2",
+  version: 3,
+  status: "draft",
+  contractId: "k1",
+  assetId: "a1",
+  label: "Gold plan",
+  discountBps: 1000,
+  rateAmount: "9000",
+  rateCurrency: "EUR",
+  days: [1, 2, 3, 4, 5],
+  hoursFrom: "08:00",
+  hoursTo: "18:00",
+  slaPolicyId: "sla-1",
+  startsOn: "2026-01-01",
+  endsOn: "2026-12-31",
+};
+
+const WARRANTY = {
+  id: "cov-2",
+  organizationId: "org-1",
+  source: "warranty",
+  coversLabour: true,
+  coversParts: true,
+  coversTravel: false,
+  priceRule: "included",
+  timeZone: "UTC",
+  priority: 1,
+  version: 1,
+  status: "active",
+  discountBps: null,
+  rateAmount: null,
+  days: null,
+};
+
+describe("contract coverage and entitlements", () => {
+  it("saves a coverage with every attribute and reads every column back", async () => {
+    const t = fieldsTransport({ save_contract_coverage: () => COVERAGE });
+
+    const coverage = await createContracts({ transport: t })
+      .saveCoverage({
+        organizationId: "org-1",
+        input: {
+          contractId: "k1",
+          source: "contract",
+          assetId: "a1",
+          label: "Gold plan",
+          coversLabour: true,
+          coversParts: false,
+          coversTravel: true,
+          priceRule: "rate",
+          discountBps: 1000,
+          rate: money(9000n, "EUR"),
+          days: [1, 2, 3, 4, 5],
+          hoursFrom: "08:00",
+          hoursTo: "18:00",
+          timeZone: "Europe/Brussels",
+          slaPolicyId: "sla-1",
+          priority: 2,
+          startsOn: Temporal.PlainDate.from("2026-01-01"),
+          endsOn: Temporal.PlainDate.from("2026-12-31"),
+        },
+      })
+      .orThrow();
+
+    expect(t.calls).toEqual([
+      [
+        "save_contract_coverage",
+        {
+          tenant: "org-1",
+          coverage_id: null,
+          attrs: {
+            contractId: "k1",
+            source: "contract",
+            assetId: "a1",
+            label: "Gold plan",
+            coversLabour: true,
+            coversParts: false,
+            coversTravel: true,
+            priceRule: "rate",
+            discountBps: 1000,
+            rateAmount: "9000",
+            rateCurrency: "EUR",
+            days: [1, 2, 3, 4, 5],
+            hoursFrom: "08:00",
+            hoursTo: "18:00",
+            timeZone: "Europe/Brussels",
+            slaPolicyId: "sla-1",
+            priority: 2,
+            startsOn: "2026-01-01",
+            endsOn: "2026-12-31",
+          },
+        },
+      ],
+    ]);
+    expect(coverage).toMatchObject({
+      id: "cov-1",
+      source: "contract",
+      priceRule: "rate",
+      priority: 2,
+      version: 3,
+      rate: money(9000n, "EUR"),
+      days: [1, 2, 3, 4, 5],
+      slaPolicyId: "sla-1",
+    });
+    expect(coverage.startsOn?.toString()).toBe("2026-01-01");
+    expect(coverage.endsOn?.toString()).toBe("2026-12-31");
+  });
+
+  it("moves a coverage through review and leaves out absent columns", async () => {
+    const t = fieldsTransport({
+      save_contract_coverage: () => WARRANTY,
+      revise_contract_coverage: () => ({ ...WARRANTY, status: "draft" }),
+      approve_contract_coverage: () => ({ ...WARRANTY, status: "approved" }),
+      activate_contract_coverage: () => WARRANTY,
+    });
+
+    const contracts = createContracts({ transport: t });
+
+    const saved = await contracts
+      .saveCoverage({ organizationId: "org-1", coverageId: "cov-2", input: {} })
+      .orThrow();
+
+    const revised = await contracts.reviseCoverage("cov-2").orThrow();
+    const approved = await contracts.approveCoverage("cov-2").orThrow();
+    const active = await contracts.activateCoverage("cov-2").orThrow();
+
+    expect(Object.keys(saved).toSorted()).toEqual([
+      "coversLabour",
+      "coversParts",
+      "coversTravel",
+      "id",
+      "organizationId",
+      "priceRule",
+      "priority",
+      "source",
+      "status",
+      "timeZone",
+      "version",
+    ]);
+    expect([revised.status, approved.status, active.status]).toEqual([
+      "draft",
+      "approved",
+      "active",
+    ]);
+    expect(t.calls.slice(1)).toEqual([
+      ["revise_contract_coverage", { coverage_id: "cov-2" }],
+      ["approve_contract_coverage", { coverage_id: "cov-2" }],
+      ["activate_contract_coverage", { coverage_id: "cov-2" }],
+    ]);
+    expect(t.calls[0]?.[1]).toEqual({
+      tenant: "org-1",
+      coverage_id: "cov-2",
+      attrs: {},
+    });
+  });
+
+  it("grants a warranty and lists coverages", async () => {
+    const t = fieldsTransport({
+      grant_warranty: () => WARRANTY,
+      list_contract_coverages: () => [COVERAGE, WARRANTY],
+    });
+
+    const contracts = createContracts({ transport: t });
+
+    await contracts
+      .grantWarranty({
+        organizationId: "org-1",
+        assetId: "a1",
+        months: 24,
+        startsOn: Temporal.PlainDate.from("2026-02-01"),
+        slaPolicyId: "sla-1",
+        label: "Factory warranty",
+      })
+      .orThrow();
+    await contracts
+      .grantWarranty({ organizationId: "org-1", assetId: "a1", months: 12 })
+      .orThrow();
+
+    const listed = await contracts
+      .coverages({
+        organizationId: "org-1",
+        contractId: "k1",
+        assetId: "a1",
+        status: "active",
+        pageSize: 10,
+      })
+      .orThrow();
+
+    await contracts.coverages({ organizationId: "org-1" }).orThrow();
+
+    expect(listed.map((each) => each.id)).toEqual(["cov-1", "cov-2"]);
+    expect(t.calls).toEqual([
+      [
+        "grant_warranty",
+        {
+          tenant: "org-1",
+          asset_id: "a1",
+          months: 24,
+          starts_on: "2026-02-01",
+          attrs: { slaPolicyId: "sla-1", label: "Factory warranty" },
+        },
+      ],
+      [
+        "grant_warranty",
+        {
+          tenant: "org-1",
+          asset_id: "a1",
+          months: 12,
+          starts_on: null,
+          attrs: {},
+        },
+      ],
+      [
+        "list_contract_coverages",
+        {
+          tenant: "org-1",
+          contract_id: "k1",
+          asset_id: "a1",
+          status: "active",
+          page_size: 10,
+        },
+      ],
+      [
+        "list_contract_coverages",
+        {
+          tenant: "org-1",
+          contract_id: null,
+          asset_id: null,
+          status: null,
+          page_size: null,
+        },
+      ],
+    ]);
+  });
+
+  it("resolves an entitlement with or without a coverage", async () => {
+    const t = fieldsTransport({
+      resolve_entitlement: (args) =>
+        args["line"] === "parts"
+          ? {
+              source: "none",
+              covered: false,
+              warning: "not_covered",
+              reason: "No coverage for parts",
+              outranked: null,
+            }
+          : {
+              source: "warranty",
+              covered: true,
+              warning: "none",
+              reason: "Warranty covers labour",
+              outranked: ["cov-1"],
+              coverageId: "cov-2",
+              contractId: "k1",
+              slaPolicyId: "sla-1",
+            },
+    });
+
+    const contracts = createContracts({ transport: t });
+
+    const covered = await contracts
+      .resolveEntitlement({
+        organizationId: "org-1",
+        subject: { type: "work_order", id: "w1" },
+        assetId: "a1",
+        at: Temporal.Instant.from(AT),
+        line: "labour",
+      })
+      .orThrow();
+
+    const none = await contracts
+      .resolveEntitlement({ organizationId: "org-1", line: "parts" })
+      .orThrow();
+
+    expect(covered).toEqual({
+      source: "warranty",
+      covered: true,
+      warning: "none",
+      reason: "Warranty covers labour",
+      outranked: ["cov-1"],
+      coverageId: "cov-2",
+      contractId: "k1",
+      slaPolicyId: "sla-1",
+    });
+    expect(none).toEqual({
+      source: "none",
+      covered: false,
+      warning: "not_covered",
+      reason: "No coverage for parts",
+      outranked: [],
+    });
+    expect(t.calls[0]?.[1]).toMatchObject({
+      tenant: "org-1",
+      subject_type: "work_order",
+      subject_id: "w1",
+      asset_id: "a1",
+      line: "labour",
+    });
+    expect(t.calls[1]?.[1]).toEqual({
+      tenant: "org-1",
+      subject_type: null,
+      subject_id: null,
+      asset_id: null,
+      at: null,
+      line: "parts",
+    });
+  });
+
+  it("prices a line against its entitlement", async () => {
+    const t = fieldsTransport({
+      entitlement_price: (args) =>
+        args["override"] === "billable"
+          ? {
+              price: "12000",
+              listPrice: "12000",
+              covered: false,
+              source: "none",
+              warning: "expired",
+              reason: "Overridden to billable",
+              overridden: true,
+            }
+          : {
+              price: "0",
+              listPrice: "12000",
+              covered: true,
+              source: "contract",
+              warning: "none",
+              reason: "Included",
+              overridden: false,
+              coverageId: "cov-1",
+              contractId: "k1",
+            },
+    });
+
+    const contracts = createContracts({ transport: t });
+
+    const included = await contracts
+      .entitlementPrice({
+        organizationId: "org-1",
+        line: "labour",
+        listPrice: money(12_000n, "EUR"),
+      })
+      .orThrow();
+
+    const billable = await contracts
+      .entitlementPrice({
+        organizationId: "org-1",
+        line: "labour",
+        listPrice: money(12_000n, "EUR"),
+        override: "billable",
+      })
+      .orThrow();
+
+    expect(included).toEqual({
+      price: money(0n, "EUR"),
+      listPrice: money(12_000n, "EUR"),
+      covered: true,
+      source: "contract",
+      warning: "none",
+      reason: "Included",
+      overridden: false,
+      coverageId: "cov-1",
+      contractId: "k1",
+    });
+    expect(billable).toMatchObject({ source: "none", overridden: true });
+    expect(t.calls[0]?.[1]).toMatchObject({
+      line: "labour",
+      list_price: "12000",
+      currency: "EUR",
+      override: null,
+    });
+  });
+
+  it("rejects a coverage or entitlement with an unknown enum value", async () => {
+    const t = fieldsTransport({
+      save_contract_coverage: () => ({ ...COVERAGE, status: "archived" }),
+      resolve_entitlement: () => ({
+        source: "contract",
+        covered: true,
+        warning: "maybe",
+        reason: "x",
+      }),
+      entitlement_price: () => ({
+        price: "0",
+        listPrice: "1",
+        source: "lease",
+        warning: "none",
+        reason: "x",
+      }),
+    });
+
+    const contracts = createContracts({ transport: t });
+
+    expect(
+      (await contracts.saveCoverage({ organizationId: "org-1", input: {} })).ok,
+    ).toBe(false);
+    expect(
+      (await contracts.resolveEntitlement({ organizationId: "org-1" })).ok,
+    ).toBe(false);
+    expect(
+      (
+        await contracts.entitlementPrice({
+          organizationId: "org-1",
+          line: "parts",
+          listPrice: money(1n, "EUR"),
+        })
+      ).ok,
+    ).toBe(false);
+  });
+});

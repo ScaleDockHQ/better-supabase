@@ -24,6 +24,14 @@ export interface SubjectReadsOptions {
    * read write no new entry. `0` logs every read. Default 60.
    */
   readonly collapseSeconds?: number;
+  /**
+   * Refuse a plain `select` on the table of every type with `auditReads` for
+   * `anon` and `authenticated`, so each read goes through `subject_read`, which
+   * logs it. The service role and the blocks' security definer functions are
+   * not affected. An insert or update that needs to see the row is refused too,
+   * so write through your own functions. Default `false`.
+   */
+  readonly gate?: boolean;
 }
 
 /** `blocks.subjects.options`. */

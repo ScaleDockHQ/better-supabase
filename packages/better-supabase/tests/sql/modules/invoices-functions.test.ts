@@ -125,3 +125,24 @@ $$;`,
     },
   );
 });
+
+describe("update_invoice", () => {
+  it("refuses a stale expectedVersion on the locked row", () => {
+    const sql = renderBlocks(["invoices"])
+      .map((file) => file.contents)
+      .join("\n");
+
+    const start = sql.indexOf(
+      'create or replace function "better_supabase"."update_invoice"',
+    );
+
+    const body = sql.slice(start, sql.indexOf("$$;", start));
+
+    expect(body).toContain("update_invoice.attrs ? 'expectedVersion'");
+    expect(body).toContain("STALE_WRITE");
+    expect(body).toContain("BS409");
+    expect(body.indexOf("for update")).toBeLessThan(
+      body.indexOf("STALE_WRITE"),
+    );
+  });
+});

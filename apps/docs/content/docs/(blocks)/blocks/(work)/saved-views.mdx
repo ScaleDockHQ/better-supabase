@@ -27,7 +27,7 @@ import { useSavedViews } from "@/hooks/use-saved-views";
 | `team`   | Members of the team (the `teams` module) | Members of the team with `saved_views.share` |
 | `tenant` | Everyone in the organization             | Anyone with `saved_views.share`              |
 
-Reading any view needs `saved_views.read`. The default roles give members
+Reading any view needs `saved_views.read`, and publishing one needs `saved_views.publish`. The default roles give members
 `saved_views.read` and admins `saved_views.*`. Without the `teams` module installed, team
 views can't be created and are never visible.
 
@@ -297,6 +297,106 @@ export function Component() {
 }
 ```
 
+## Publish a view
+
+A tenant view can be published as a read-only list that an MCP client, an
+app and a BI tool read under one name. Publishing needs `saved_views.publish`
+(admins have it through `saved_views.*`) and fixes a contract: a tool name, a
+description, the columns a call returns, a row cap (default 1000, at most 10000) and a version.
+
+```ts
+await db.savedViews
+  .publish({
+    id: view.id,
+    toolName: "open_invoices",
+    description: "Invoices that are not paid yet.",
+    columns: [
+      { name: "number", type: "text" },
+      { name: "customer.name", type: "text" },
+      { name: "total", type: "number" },
+    ],
+    rowCap: 500,
+  })
+  .orThrow();
+```
+
+Inside one version a column is never removed or retyped and the tool name never
+changes. Such a change fails with a `conflict` (`SAVED_VIEW_BREAKING_CHANGE`)
+until you raise `version`. Adding a column keeps the version. `unpublish` takes
+the view off every channel at once and keeps its contract, so a later publish
+continues the version history. A published view cannot move to another list or
+scope, and only a holder of `saved_views.publish` can edit it.
+
+### Run it as the caller
+
+`createPublishedViews` reads the list through a runner you supply for each
+list, with the caller's own client, so row level security and field masking
+decide the rows. A call returns only the published columns in order, at most
+the row cap, and writes one `saved_view.queried` audit entry with the row count and
+the channel (`api`, `csv`, `odata` or `mcp`). A read that cannot be logged
+returns no rows.
+
+```ts
+import { createPublishedViews } from "better-supabase/blocks/saved-views";
+
+const published = createPublishedViews({
+  views: db.savedViews,
+  runners: {
+    invoices: ({ organizationId, query, limit, after }) =>
+      db.invoices.page({ organizationId, ...query, limit, after }),
+  },
+  canRead: (list) => caller.can(`${list}.read`),
+});
+
+const tools = await published.tools({ organizationId }).orThrow();
+const page = await published
+  .run({ organizationId, toolName: "open_invoices" })
+  .orThrow();
+```
+
+`tools` returns one tool definition per published view the caller can read:
+`name`, `description`, `inputSchema` (`limit` and `after`), `outputSchema` and a
+`readOnlyHint`. A view whose list the caller cannot read is hidden, and one that
+is unpublished disappears on the next call. `createMcp` registers its tools at
+startup, so register one tool that lists `published.tools` and one that calls
+`published.run`, or call `mcp.tool` per view when your server restarts on a
+publish.
+
+### Feed for Power BI and Excel
+
+`createPublishedFeed` is a Fetch handler. `GET /feeds` lists the feeds and
+`GET /feeds/open_invoices` reads one as an OData-style JSON feed
+(`@odata.nextLink` pages through `$skiptoken`). Add `?format=csv` for CSV or
+`?format=json` for plain JSON, and `$top` for the page size. A text cell that
+starts with `=`, `+`, `-` or `@` gets a leading quote in CSV.
+
+```ts
+import {
+  createPublishedFeed,
+  signFeedToken,
+} from "better-supabase/blocks/saved-views";
+
+export const GET = createPublishedFeed({
+  secret: env.FEED_SECRET,
+  viewsFor: (claims) => publishedViewsFor(claims.organizationId),
+});
+
+const token = await signFeedToken({
+  secret: env.FEED_SECRET,
+  claims: {
+    organizationId,
+    toolNames: ["open_invoices"],
+    expiresAt: Math.floor(Date.now() / 1000) + 90 * 24 * 3600,
+  },
+});
+```
+
+The token is a signed capability for one organization and, optionally, some
+tool names, with an expiry. It is not a Supabase session: `viewsFor` returns the
+published views client for a member, such as a service account, that may read
+that organization, so a feed holds only that organization's rows. Keep the
+secret (at least 32 characters) on the server.
+
 ## Your own fields
 
 Columns you add to `saved_views` with `alter table` in your own schema files are fields of the block ([details](/docs/blocks/sql#columns-your-files-add-to-a-block-table)). `upsert` writes them from `fields`,
@@ -326,7 +426,8 @@ await client.upsert({
 ## Events
 
 `upsert` and `delete` record `saved_view.created`, `saved_view.updated` and `saved_view.deleted` in the
-outbox when it is installed, and `upsert` calls the `before_view_save` and
+outbox when it is installed. `publish` and `unpublish` record `saved_view.published` and
+`saved_view.unpublished`, and each read of a published view writes `saved_view.queried` to the audit log, and `upsert` calls the `before_view_save` and
 `after_view_save` hooks. `duplicate` saves through the same function, so a
 copy records `saved_view.created`, `saved_view.updated` and runs both hooks. Preferences record no
 event.

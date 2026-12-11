@@ -111,6 +111,10 @@
     "message": "the fiscal year has no periods; open it first"
   },
   {
+    "code": "ACCOUNTING_POSTING_SETUP_INVALID",
+    "message": "unknown posting account kind"
+  },
+  {
     "code": "ACCOUNTING_ROLE_UNMAPPED",
     "message": "no account plays the role a document line needs, and no account plays suspense"
   },
@@ -498,6 +502,10 @@
     "message": "approval policy not found"
   },
   {
+    "code": "APPROVAL_POLICY_TEST_INVALID",
+    "message": "probes must be a list of up to 50 { label, payload } objects"
+  },
+  {
     "code": "APPROVAL_POLICY_UNKNOWN",
     "message": "a tenant policy tightens an options.policies entry, and there is none for this subject type, action and effect"
   },
@@ -788,7 +796,7 @@
   },
   {
     "code": "BILLABLE_TIME_CURRENCIES",
-    "message": "the entries are billed in several currencies; name one"
+    "message": "the charges are in several currencies; name one"
   },
   {
     "code": "BILLABLE_TIME_EMPTY",
@@ -796,7 +804,7 @@
   },
   {
     "code": "BILLABLE_TIME_FORBIDDEN",
-    "message": "not allowed to read billable time"
+    "message": "not allowed to fire charge rules"
   },
   {
     "code": "BILLABLE_TIME_GROUPING_INVALID",
@@ -1395,6 +1403,34 @@
     "message": "a channel is public or private"
   },
   {
+    "code": "CHARGE_EMPTY",
+    "message": "no approved charges match"
+  },
+  {
+    "code": "CHARGE_INVALID",
+    "message": "trigger is completion, date, percent or source"
+  },
+  {
+    "code": "CHARGE_RULE_IN_USE",
+    "message": "the rule has made charges; turn it off instead"
+  },
+  {
+    "code": "CHARGE_RULE_INVALID",
+    "message": "the rule is incomplete: a fixed fee needs an amount and currency and a trigger other than source, a pass-through needs trigger source, completion and percent need a record, percent a percentage, date a due day"
+  },
+  {
+    "code": "CHARGE_RULE_NOT_FOUND",
+    "message": "no such charge rule"
+  },
+  {
+    "code": "CHARGE_SELF_APPROVAL",
+    "message": "a member can"
+  },
+  {
+    "code": "CHARGE_STATE",
+    "message": "some charges are unknown or not pending"
+  },
+  {
     "code": "CHECKOUT_CART_NOT_FOUND",
     "message": "no such cart"
   },
@@ -1562,6 +1598,10 @@
     "message": "this contracts table doesn"
   },
   {
+    "code": "CONTRACT_FORBIDDEN",
+    "message": "not allowed to read coverage"
+  },
+  {
     "code": "CONTRACT_LOCKED",
     "message": "this contract can no longer change"
   },
@@ -1628,6 +1668,18 @@
   {
     "code": "COURSE_QUIZ_UNAVAILABLE",
     "message": "quiz lessons need the forms block"
+  },
+  {
+    "code": "COVERAGE_INVALID",
+    "message": "line is labour, parts or travel"
+  },
+  {
+    "code": "COVERAGE_NOT_FOUND",
+    "message": "no such coverage"
+  },
+  {
+    "code": "COVERAGE_STATE",
+    "message": "only a draft coverage can change; revise it into a new version"
   },
   {
     "code": "CREDENTIAL_EMPTY"
@@ -1846,12 +1898,16 @@
     "message": "the asset does not exist in this organization"
   },
   {
+    "code": "DISPATCH_BOOKING_INVALID",
+    "message": "a substatus has 1 to 60 characters"
+  },
+  {
     "code": "DISPATCH_BOOKING_NOT_FOUND",
     "message": "the booking does not exist in this organization"
   },
   {
     "code": "DISPATCH_FORBIDDEN",
-    "message": "not allowed to manage work orders"
+    "message": "only a dispatcher can cancel a booking"
   },
   {
     "code": "DISPATCH_INVALID",
@@ -1860,6 +1916,10 @@
   {
     "code": "DISPATCH_INVENTORY_LOCATION_NOT_FOUND",
     "message": "the inventory location does not exist in this organization"
+  },
+  {
+    "code": "DISPATCH_JOURNAL_INVALID",
+    "message": "a break is billable only when billableBreaks is on"
   },
   {
     "code": "DISPATCH_LOCATION_NOT_FOUND",
@@ -1874,6 +1934,10 @@
     "message": "a part needs a name of 1 to 200 characters and a positive quantity"
   },
   {
+    "code": "DISPATCH_POSTED",
+    "message": "the work order is posted and can"
+  },
+  {
     "code": "DISPATCH_ROUTE_INVALID",
     "message": "a route lists up to 100 different work orders for a day"
   },
@@ -1883,11 +1947,11 @@
   },
   {
     "code": "DISPATCH_SLOT_TAKEN",
-    "message": "the technician already has a work order in that slot"
+    "message": "the technician already has a booking in that slot"
   },
   {
     "code": "DISPATCH_STATUS_INVALID",
-    "message": "only a work order in the backlog or not started yet can be scheduled"
+    "message": "a done or cancelled work order takes no booking"
   },
   {
     "code": "DISPATCH_SUBJECT_INVALID",
@@ -1907,7 +1971,7 @@
   },
   {
     "code": "DISPATCH_TRANSITION_INVALID",
-    "message": "a work order can"
+    "message": "a booking can"
   },
   {
     "code": "DISPATCH_VARIANT_NOT_FOUND",
@@ -2589,6 +2653,10 @@
   {
     "code": "FUNDING_AWARD_NOT_FOUND",
     "message": "funding award not found"
+  },
+  {
+    "code": "FUNDING_CLAIM_APPROVAL_REQUIRED",
+    "message": "the funding claim needs an approved approval before it is sent; request one first"
   },
   {
     "code": "FUNDING_CLAIM_EMPTY",
@@ -5390,12 +5458,16 @@
     "message": "the record is unknown or not readable in this organization"
   },
   {
+    "code": "SAVED_VIEW_BREAKING_CHANGE",
+    "message": "a column cannot be removed or retyped, and the tool name cannot change, inside a version; raise the version"
+  },
+  {
     "code": "SAVED_VIEW_COLLECTION_NOT_FOUND",
     "message": "the view"
   },
   {
     "code": "SAVED_VIEW_FORBIDDEN",
-    "message": "not allowed to save views"
+    "message": "a published view needs saved_views.publish to change"
   },
   {
     "code": "SAVED_VIEW_INVALID",
@@ -5408,6 +5480,10 @@
   {
     "code": "SAVED_VIEW_RANK_INVALID",
     "message": "not a rank key"
+  },
+  {
+    "code": "SAVED_VIEW_TOOL_NAME_TAKEN",
+    "message": "another view uses this tool name"
   },
   {
     "code": "SCHEDULE_INVALID"
@@ -5985,7 +6061,7 @@
   },
   {
     "code": "SUBJECT_READ_INVALID",
-    "message": "this subject type does not log reads"
+    "message": "this subject type does not log reads, or no user is signed in"
   },
   {
     "code": "SUBJECT_READ_NOT_FOUND",

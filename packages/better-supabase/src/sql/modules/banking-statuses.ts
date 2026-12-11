@@ -4,7 +4,13 @@
 // server route that loads the block.
 
 /** What a bank statement was read from. */
-export const STATEMENT_FORMATS = ["camt053", "mt940", "csv", "feed"] as const;
+export const STATEMENT_FORMATS = [
+  "camt053",
+  "mt940",
+  "coda",
+  "csv",
+  "feed",
+] as const;
 
 /** Where a bank transaction stands. */
 export const TRANSACTION_STATUSES = [

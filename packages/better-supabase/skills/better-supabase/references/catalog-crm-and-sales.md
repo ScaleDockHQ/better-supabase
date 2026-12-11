@@ -48,7 +48,7 @@ Deals on pipelines: amounts in minor units, a company and contacts, a deal team,
 - Entities: `deal`
 - Tables: `deals`
 - Permission keys: `deals.read`, `deals.write`, `deals.manage`
-- Events (`DealsEvents`): `deal.archived`, `deal.closed`, `deal.created`, `deal.deleted`, `deal.reopened`, `deal.restored`, `deal.updated`
+- Events (`DealsEvents`): `deal.archived`, `deal.closed`, `deal.created`, `deal.deleted`, `deal.purged`, `deal.reopened`, `deal.restored`, `deal.updated`
 
 ## quotes
 
@@ -90,10 +90,10 @@ Contracts with counterparties from draft through review and signature to active,
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `subjects`, `versions`, `signatures`, `reminders`
 - Works with: `outbox`, `audit`
-- Entities: `contract`, `contract_obligation`
-- Tables: `contracts`, `contract_obligations`
-- Permission keys: `contracts.read`, `contracts.write`, `contracts.manage`
-- Events (`ContractsEvents`): `contract.created`, `contract.renewed`, `contract.status_changed`, `contract.updated`, `contract_obligation.created`, `contract_obligation.status_changed`, `contract_obligation.updated`
+- Entities: `contract`, `contract_obligation`, `contract_coverage`
+- Tables: `contracts`, `contract_obligations`, `contract_coverages`
+- Permission keys: `contracts.read`, `contracts.write`, `contracts.manage`, `contracts.revise`, `contracts.override`
+- Events (`ContractsEvents`): `contract.created`, `contract.renewed`, `contract.status_changed`, `contract.updated`, `contract_coverage.activated`, `contract_coverage.override_applied`, `contract_obligation.created`, `contract_obligation.status_changed`, `contract_obligation.updated`
 
 ## mail-sync
 

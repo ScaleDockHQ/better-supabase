@@ -4,6 +4,7 @@ import { isRecord } from "../../core/guards.ts";
 import { sqlString } from "../../core/template.ts";
 import { archiveRestoreFunctions } from "../archive-sql.ts";
 import { fail, SERVICE_CALLER, userGrant } from "../shared.ts";
+import { policyOf, policySnapshot } from "./approvals-policies.ts";
 import { funderCheck } from "./funding-functions.ts";
 import {
   claimFormats,
@@ -15,6 +16,7 @@ import {
   lineJson,
   sqlList,
 } from "./funding-shared.ts";
+import { OPERATIONS } from "./permissions-model.ts";
 
 /**
  * The format `numbering` assigns claim numbers in (a SQL expression), or
@@ -56,6 +58,56 @@ function assignNumber(ctx: BlockSqlContext, tenant: string): string {
   return `select coalesce(max(x.${c("number")}::bigint) filter (where x.${c("number")} ~ '^[0-9]{1,18}$'), 0) + 1 into v_seq
   from ${ctx.table("claims")} x where x.${c("tenant")} = ${tenant};
   v_number := v_seq::text;`;
+}
+
+/** Another block's context when it is installed with its tables. */
+const managed = (
+  ctx: BlockSqlContext,
+  module: string,
+): BlockSqlContext | undefined =>
+  ctx.installed(module) && ctx.of(module).mode !== "custom"
+    ? ctx.of(module)
+    : undefined;
+
+/**
+ * Whether a claim waits for an approval before it is sent: the approvals block
+ * is installed with its tables and the claims table keeps the request's id.
+ */
+export const claimApprovals = (ctx: BlockSqlContext): boolean =>
+  managed(ctx, "approvals") !== undefined && ctx.has("claims", "approval");
+
+/** Whether accepted claim lines post to the ledger block. */
+const claimLedger = (ctx: BlockSqlContext): boolean =>
+  managed(ctx, "ledger") !== undefined;
+
+/** The subject type of a claim's approval request. */
+export const claimApprovalSubject = (ctx: BlockSqlContext): string =>
+  ctx.naming.rename("funding_claim");
+
+/** The action of a claim's approval request. */
+const CLAIM_APPROVAL_ACTION = "send";
+
+/** The policy a claim's approval snapshots when none covers it. */
+function claimDefaultPolicy(ctx: BlockSqlContext): string {
+  return policySnapshot(
+    policyOf(
+      claimApprovalSubject(ctx),
+      CLAIM_APPROVAL_ACTION,
+      {
+        steps: [
+          {
+            approvers: {
+              permission: ctx.permissionKey(
+                "approve",
+                OPERATIONS["funding.approve"],
+              ),
+            },
+          },
+        ],
+      },
+      "blocks.funding",
+    ),
+  );
 }
 
 /** Whether `invoice_funding_claim` renders. */
@@ -149,9 +201,18 @@ export function fundingClaimFunctions(ctx: BlockSqlContext): string {
   ): string => `update ${deliveries} x set ${d("status")} = 'approved', ${d("claimLine")} = null
   where x.${d("claimLine")} in (select z.${l("id")} from ${lines} z where z.${l("tenant")} = v_claim.${c("tenant")} and z.${l("claim")} = v_claim.${c("id")}${lineFilter});`;
 
+  // The approval gate of a claim, for the client to check before it sends.
+  const approvalBody = (row: string): string => {
+    const gate = managed(ctx, "approvals");
+
+    return claimApprovals(ctx) && gate !== undefined
+      ? ` || jsonb_build_object('approvalRequired', true, 'approvalStatus', (select x.${gate.col("requests", "status")} from ${gate.table("requests")} x where x.${gate.col("requests", "id")} = ${row}.${c("approval")}))`
+      : "";
+  };
+
   const claimBody = (
     row: string,
-  ): string => `${claimJson(ctx, row)} || jsonb_build_object('lines', coalesce((
+  ): string => `${claimJson(ctx, row)}${approvalBody(row)} || jsonb_build_object('lines', coalesce((
     select jsonb_agg(${lineJson(ctx, "z")} || jsonb_build_object(
       'award', jsonb_build_object('subjectType', a.${w("subjectType")}, 'subjectId', a.${w("subjectId")}, 'reference', a.${w("reference")}, 'period', a.${w("period")}),
       'product', jsonb_build_object('code', y.${p("code")}, 'title', y.${p("title")}, 'unit', y.${p("unit")}, 'rate', y.${p("rate")}::text),
@@ -175,6 +236,85 @@ export function fundingClaimFunctions(ctx: BlockSqlContext): string {
   ${fundingGuard(ctx, `v_claim.${c("tenant")}`, claimNotFound, claim, fail("FUNDING_FORBIDDEN", "not allowed to claim funding"))}`;
 
   const invoice = invoicesClaims(ctx) ? invoiceFunction(ctx) : "";
+  const approvals = claimApprovals(ctx) ? managed(ctx, "approvals") : undefined;
+  const ledger = claimLedger(ctx) ? managed(ctx, "ledger") : undefined;
+
+  // Refuses to send a claim whose approval is not final.
+  const sendGate =
+    approvals === undefined
+      ? ""
+      : `
+  select x.${approvals.col("requests", "status")} into v_approval
+  from ${approvals.table("requests")} x where x.${approvals.col("requests", "id")} = v_claim.${c("approval")};
+  if v_approval is distinct from 'approved' then
+    ${fail("FUNDING_CLAIM_APPROVAL_REQUIRED", "the funding claim needs an approved approval before it is sent; request one first", "55000")}
+  end if;`;
+
+  const requestApproval =
+    approvals === undefined
+      ? ""
+      : `
+-- Asks approvals to approve sending a draft claim, under the organization's
+-- policy for funding_claim send or the default one: a holder of the approve
+-- permission. A claim with a pending or approved request keeps it.
+create or replace function ${fn("request_funding_claim_approval")}(claim_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_claim ${claims}%rowtype;
+  v_status text;
+  v_payload jsonb;
+  v_approval jsonb;
+begin
+  ${lookup("request_funding_claim_approval")}
+  if v_claim.${c("status")} <> 'draft' then
+    ${notDraft}
+  end if;
+  select x.${approvals.col("requests", "status")} into v_status
+  from ${approvals.table("requests")} x where x.${approvals.col("requests", "id")} = v_claim.${c("approval")};
+  if v_status is null or v_status not in ('pending', 'approved') then
+    v_payload := jsonb_build_object('claimId', v_claim.${c("id")}, 'number', v_claim.${c("number")}, 'funderId', v_claim.${c("funder")},
+      'periodStart', v_claim.${c("periodStart")}, 'periodEnd', v_claim.${c("periodEnd")}, 'total', v_claim.${c("total")}::text, 'currency', v_claim.${c("currency")});
+    v_approval := ${approvals.fn("open_approval")}(
+      v_claim.${c("tenant")}, ${sqlString(claimApprovalSubject(ctx))}, v_claim.${c("id")}::text, ${sqlString(CLAIM_APPROVAL_ACTION)},
+      coalesce(${approvals.fn("approval_effective_policy")}(v_claim.${c("tenant")}, ${sqlString(claimApprovalSubject(ctx))}, ${sqlString(CLAIM_APPROVAL_ACTION)}, v_payload), ${sqlString(claimDefaultPolicy(ctx))}::jsonb),
+      null, v_payload
+    );
+    update ${claims} x set ${c("approval")} = (v_approval ->> 'id')::uuid${touch}
+    where x.${c("id")} = v_claim.${c("id")}
+    returning x.* into v_claim;
+  end if;
+  return ${claimJson(ctx, "v_claim")};
+end;
+$$;
+${userGrant(`${fn("request_funding_claim_approval")}(uuid)`)}
+`;
+
+  // Posts the accepted lines of a claim to the ledger, once.
+  const ledgerPost =
+    ledger === undefined
+      ? ""
+      : `
+  if v_total > 0 then
+    v_billed := ${ledger.fn("ledger_account_for")}(v_claim.${c("tenant")}, 'funding', 'funding:billed:' || v_claim.${c("currency")}, 'Funding billed', v_claim.${c("currency")}, 2::smallint,
+      null, null, null, true, ${read}, 'funding', null);
+    select jsonb_agg(jsonb_build_object('account', ${ledger.fn("ledger_account_for")}(v_claim.${c("tenant")}, 'funding', 'funding:award:' || q.award::text, 'Funding award', v_claim.${c("currency")}, 2::smallint,
+        'funding-awards', q.award::text, null, true, ${read}, 'funding', jsonb_build_object('awardId', q.award)), 'amount', q.amount) order by q.award)
+    into v_post
+    from (
+      select z.${l("award")} as award, sum(z.${l("amount")}) as amount from ${lines} z
+      where z.${l("tenant")} = v_claim.${c("tenant")} and z.${l("claim")} = v_claim.${c("id")} and z.${l("status")} = 'accepted'
+      group by z.${l("award")} having sum(z.${l("amount")}) <> 0
+    ) q;
+    perform ${ledger.fn("ledger_post")}(v_claim.${c("tenant")}, 'funding.claim_accepted',
+      v_post || jsonb_build_array(jsonb_build_object('account', v_billed, 'amount', -v_total)),
+      'funding-claims', v_claim.${c("id")}::text, 'Funding claim ' || v_claim.${c("number")} || ' accepted',
+      'funding_claim:' || v_claim.${c("id")}::text || ':accepted', null, null, null, null, null);
+  end if;`;
 
   return `
 -- Gathers the approved deliveries of a funder from period_start to
@@ -274,8 +414,8 @@ end;
 $$;
 ${userGrant(`${fn("get_funding_claim")}(uuid)`)}
 
--- Marks a draft claim sent, with the channel's reference and the SHA-256 of
--- the file that was sent.
+${requestApproval}-- Marks a draft claim sent, with the channel's reference and the SHA-256 of
+-- the file that was sent.${approvals === undefined ? "" : " The claim must have an approved approval."}
 create or replace function ${fn("mark_funding_claim_sent")}(claim_id uuid, external_ref text default null, payload_sha256 text default null)
 returns jsonb
 language plpgsql
@@ -286,12 +426,12 @@ as $$
 declare
   v_claim ${claims}%rowtype;
   v_ref text := nullif(trim(mark_funding_claim_sent.external_ref), '');
-  v_sha text := lower(nullif(trim(mark_funding_claim_sent.payload_sha256), ''));
+  v_sha text := lower(nullif(trim(mark_funding_claim_sent.payload_sha256), ''));${approvals === undefined ? "" : "\n  v_approval text;"}
 begin
   ${lookup("mark_funding_claim_sent")}
   if v_claim.${c("status")} <> 'draft' then
     ${notDraft}
-  end if;
+  end if;${sendGate}
   if v_ref is not null and length(v_ref) > 200 then
     ${invalid("external_ref is at most 200 characters")}
   end if;
@@ -324,7 +464,7 @@ declare
   v_status text;
   v_code text;
   v_accepted integer;
-  v_rejected integer;
+  v_rejected integer;${ledger === undefined ? "" : "\n  v_total bigint;\n  v_billed uuid;\n  v_post jsonb;"}
 begin
   ${lookup("record_funding_claim_response")}
   if v_claim.${c("status")} <> 'sent' then
@@ -360,6 +500,12 @@ begin
     ${c("response")} = record_funding_claim_response.response${touch}
   where x.${c("id")} = v_claim.${c("id")}
   returning x.* into v_claim;
+  ${
+    ledger === undefined
+      ? ""
+      : `select coalesce(sum(z.${l("amount")}), 0) into v_total from ${lines} z
+  where z.${l("tenant")} = v_claim.${c("tenant")} and z.${l("claim")} = v_claim.${c("id")} and z.${l("status")} = 'accepted';`
+  }${ledgerPost}
   ${claimRecord(ctx, "funding_claim.responded", "v_claim", "", "Funding claim response recorded")}
   return ${claimBody("v_claim")};
 end;

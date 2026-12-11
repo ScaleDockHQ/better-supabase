@@ -653,7 +653,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_019_permissions.sql
 -- better-supabase module: permissions
 -- @bsb-block permissions@1 managed
--- @bsb-hash sha256:0c78cc1030318e2f80a653daf46eea8fce5d9240d59fdf790f70e940ee4f4566
+-- @bsb-hash sha256:1b89ba51b74e86ac11fb598e2fa17ec13313bac2b975c945aaf1a7355ccd0ba2
 -- can(), tenant_ids_with() and is_platform(): one permission contract for policies and SQL modules, over a roles list, a role and permission catalog, an authorization provider or the app's own functions (blocks.permissions.model).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -880,6 +880,7 @@ as $$
     when 'banking.manage' then 'banking.manage'
     when 'banking.read' then 'banking.read'
     when 'banking.reconcile' then 'banking.reconcile'
+    when 'billable-time.approve' then 'billable_time.approve'
     when 'billable-time.invoice' then 'billable_time.invoice'
     when 'billable-time.manage' then 'billable_time.manage'
     when 'billable-time.read' then 'billable_time.read'
@@ -940,7 +941,9 @@ as $$
     when 'content.read' then 'content.read'
     when 'content.write' then 'content.write'
     when 'contracts.manage' then 'contracts.manage'
+    when 'contracts.override' then 'contracts.override'
     when 'contracts.read' then 'contracts.read'
+    when 'contracts.revise' then 'contracts.revise'
     when 'contracts.write' then 'contracts.write'
     when 'courses.enroll' then 'courses.enroll'
     when 'courses.manage' then 'courses.manage'
@@ -1127,6 +1130,7 @@ as $$
     when 'payroll-export.export' then 'payroll_export.export'
     when 'payroll-export.read' then 'payroll_export.read'
     when 'periods.manage' then 'periods.manage'
+    when 'periods.postClosing' then 'periods.post_closing'
     when 'periods.read' then 'periods.read'
     when 'periods.write' then 'periods.write'
     when 'permissions.explain' then 'members.read'
@@ -1168,6 +1172,7 @@ as $$
     when 'risks.manage' then 'risks.manage'
     when 'risks.read' then 'risks.read'
     when 'risks.write' then 'risks.write'
+    when 'saved-views.publish' then 'saved_views.publish'
     when 'saved-views.read' then 'saved_views.read'
     when 'saved-views.share' then 'saved_views.share'
     when 'scores.compute' then 'scores.compute'

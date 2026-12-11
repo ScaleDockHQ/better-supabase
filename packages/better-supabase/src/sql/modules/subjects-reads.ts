@@ -9,6 +9,7 @@ import type { RegisteredSubject } from "../subject-registry.ts";
 import { DEFAULT_READ_COLLAPSE_SECONDS } from "../../blocks/subjects/options.ts";
 import { isRecord } from "../../core/guards.ts";
 import { sqlIdent, sqlString } from "../../core/template.ts";
+import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { fail, pageSize, SERVICE_CALLER, userGrant } from "../shared.ts";
 import { auditedSubjects, registeredIdMatches } from "../subject-registry.ts";
 import { excludeTemplates } from "../template-rows-sql.ts";
@@ -116,6 +117,115 @@ ${audited
     else
       v_tenant := null;
   end case;`;
+}
+
+/**
+ * `blocks.subjects.options.reads.gate`, checked: whether a plain select on an
+ * audited record's table is refused, so every read goes through
+ * `subject_read`.
+ */
+function gatesReads(ctx: BlockSqlContext): boolean {
+  const raw = ctx.option("reads");
+  const gate: unknown = isRecord(raw) ? raw["gate"] : undefined;
+
+  if (gate !== undefined && typeof gate !== "boolean") {
+    throw new TypeError(
+      "blocks.subjects.options.reads.gate must be true or false",
+    );
+  }
+
+  return gate === true;
+}
+
+/**
+ * The read gate: a restrictive select policy that refuses `anon` and
+ * `authenticated` on each audited type's table, and `subject_read`, which
+ * returns one record after the same access check as `record_subject_read` and
+ * logs the read. The service role and the table owner bypass the policy, so the
+ * blocks' security definer read functions keep working.
+ */
+function readGateSql(
+  ctx: BlockSqlContext,
+  audited: readonly RegisteredSubject[],
+): string {
+  const fn = (name: string): string => ctx.fn(name);
+  const tables = [...new Set(audited.map((subject) => subject.qualified))];
+
+  const policies = tables
+    .map(
+      (table) => `alter table ${table} enable row level security;
+drop policy if exists bsb_read_gate on ${table};
+${renderPolicy(
+  makePolicy({
+    table,
+    name: "bsb_read_gate",
+    command: "select",
+    roles: ["anon", "authenticated"],
+    permissive: false,
+    using: "false",
+  }),
+  { target: table },
+)}`,
+    )
+    .join("\n");
+
+  const cases = audited
+    .map((subject) => {
+      const live =
+        subject.config.deletedAt === undefined
+          ? ""
+          : ` and s.${sqlIdent(subject.config.deletedAt)} is null`;
+
+      return `    when ${sqlString(subject.type)} then
+      select to_jsonb(s) into v_row from ${subject.qualified} s
+      where ${registeredIdMatches(subject, "subject_read.subject_id")}${live}${excludeTemplates(subject.config, "s")};`;
+    })
+    .join("\n");
+
+  return `
+-- The read gate (blocks.subjects.options.reads.gate): a plain select on the
+-- table of an audited type is refused for anon and authenticated, which also
+-- stops an insert or update that needs to see the row. The service role and the
+-- table owner are not affected. Read a record through subject_read instead.
+${policies}
+
+-- Returns the record as jsonb and logs the read with the NEN 7513 fields. A
+-- missing record, or one the caller may not read, returns null and logs nothing.
+create or replace function ${fn("subject_read")}(subject_type text, subject_id text, purpose text default null)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_row jsonb;
+begin
+  if auth.uid() is null or not (subject_read.subject_type = any (${sqlString(`{${audited.map((each) => each.type).join(",")}}`)}::text[])) then
+    ${fail("SUBJECT_READ_INVALID", "this subject type does not log reads, or no user is signed in", "22023")}
+  end if;
+  if not coalesce(${fn("can_subject")}(subject_read.subject_type, subject_read.subject_id, 'read'), false) then
+    return null;
+  end if;
+  begin
+    case subject_read.subject_type
+${cases}
+    else
+      v_row := null;
+    end case;
+  exception
+    when invalid_text_representation then
+      return null;
+  end;
+  if v_row is null then
+    return null;
+  end if;
+  perform ${fn("record_subject_read")}(subject_read.subject_type, subject_read.subject_id, subject_read.purpose, 'subjects', 'subject_read');
+  return v_row;
+end;
+$$;
+${userGrant(`${fn("subject_read")}(text, text, text)`)}
+`;
 }
 
 /**
@@ -245,7 +355,9 @@ export function subjectReadsSql(
       'block', ${l("metadata")} ->> 'block',
       'function', ${l("metadata")} ->> 'function')`;
 
-  return `
+  const gate = gatesReads(ctx) ? readGateSql(ctx, audited) : "";
+
+  return `${gate}
 -- Logs that the caller read a record whose type has auditReads (category
 -- read, event subject.accessed), with the NEN 7513 fields. Another type, a
 -- missing record, a record the caller can't read or a call without a user
@@ -346,6 +458,15 @@ export function subjectReadsContract(
   return auditedSubjects(subjects).length === 0 || !ctx.installed("audit")
     ? []
     : [
+        ...(gatesReads(ctx)
+          ? [
+              {
+                name: "subject_read",
+                args: ["text", "text", "text"],
+                returns: "jsonb",
+              },
+            ]
+          : []),
         {
           name: "record_subject_read",
           args: ["text", "text", "text", "text", "text"],

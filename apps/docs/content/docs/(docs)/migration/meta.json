@@ -1,4 +1,10 @@
 {
   "title": "Upgrading",
-  "pages": ["index", "existing-apps", "supabase-js", "supabase-cache-helpers"]
+  "pages": [
+    "index",
+    "upgrade-notes",
+    "existing-apps",
+    "supabase-js",
+    "supabase-cache-helpers"
+  ]
 }

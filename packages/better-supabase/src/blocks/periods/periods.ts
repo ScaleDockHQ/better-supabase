@@ -27,7 +27,10 @@ import {
 } from "../shared.ts";
 import { periodListSurface } from "./lists.ts";
 
-/** Where a period stands: writes into it stop at `locked` and `closed`. */
+/**
+ * Where a period stands: writes stop at `locked` and `closed`, and in `closing`
+ * only a holder of `periods.post_closing` can still post.
+ */
 export type PeriodStatus = (typeof PERIOD_STATUSES)[number];
 
 /** A dated range of one kind, such as a fiscal month or a leave year. */
@@ -74,14 +77,32 @@ export interface Periods {
     readonly kind: string;
     readonly date: Temporal.PlainDate;
   }): AsyncResultType<Period | undefined>;
-  /** Whether writes dated on `date` may still land in the kind's period. */
+  /**
+   * Whether writes dated on `date` may still land in the kind's period. A
+   * period in `closing` accepts the writes of a holder of
+   * `periods.post_closing` only.
+   */
   isOpen(input: {
     readonly kind: string;
     readonly date: Temporal.PlainDate;
   }): AsyncResultType<boolean>;
   /** What keeps a period from closing, from every contributing block. */
   closeBlockers(periodId: string): AsyncResultType<readonly string[]>;
-  /** Stops writes into an open period without closing it. */
+  /**
+   * Moves an open period to `closing`: only holders of `periods.post_closing`
+   * can still post into it. A period that is not open is returned unchanged.
+   */
+  startClosing(periodId: string): AsyncResultType<Period>;
+  /**
+   * Moves every open period that ended before `asOf` (today by default) to
+   * `closing` and returns the periods it moved. Schedule it to close a month to
+   * normal users when it ends.
+   */
+  startEndedClosing(input?: {
+    readonly asOf?: Temporal.PlainDate;
+    readonly kind?: string;
+  }): AsyncResultType<readonly Period[]>;
+  /** Stops writes into an open or closing period, post-closing holders included. */
   lock(periodId: string): AsyncResultType<Period>;
   /**
    * Closes a period when no block names a blocker, and runs each block's
@@ -185,6 +206,27 @@ export function createPeriods(options: PeriodsOptions): Periods {
     closeBlockers: (periodId) =>
       call("period_close_blockers", { period_id: periodId }, (value) =>
         Array.isArray(value) ? value.map((item) => textOf(item)) : [],
+      ),
+    startClosing: (periodId) =>
+      call("start_period_closing", { period_id: periodId }, (value) =>
+        periodOf(value, "start_period_closing"),
+      ),
+    startEndedClosing: (input = {}) =>
+      tenant().andThen((organizationId) =>
+        call(
+          "start_ended_periods_closing",
+          {
+            tenant: organizationId,
+            ...(input.asOf === undefined
+              ? {}
+              : { as_of: input.asOf.toString() }),
+            ...(input.kind === undefined ? {} : { kind: input.kind }),
+          },
+          (value) =>
+            recordsOf(value, "start_ended_periods_closing").map((row) =>
+              periodOf(row, "start_ended_periods_closing"),
+            ),
+        ),
       ),
     lock: (periodId) =>
       call("lock_period", { period_id: periodId }, (value) =>

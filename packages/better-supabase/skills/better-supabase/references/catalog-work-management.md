@@ -58,8 +58,8 @@ Named, ranked list states (filters, sort, columns, grouping, density) for one us
 - Works with: `outbox`, `teams`, `collections`
 - Entities: `saved_view`
 - Tables: `saved_views`
-- Permission keys: `saved_views.read`, `saved_views.share`
-- Events (`SavedViewsEvents`): `saved_view.created`, `saved_view.deleted`, `saved_view.updated`
+- Permission keys: `saved_views.read`, `saved_views.share`, `saved_views.publish`
+- Events (`SavedViewsEvents`): `saved_view.created`, `saved_view.deleted`, `saved_view.published`, `saved_view.unpublished`, `saved_view.updated`
 
 ## relations
 
@@ -143,7 +143,7 @@ Issues and tasks on pipelines: identifiers, parents without cycles, several assi
 - Entities: `task`, `project`, `iteration`, `project_milestone`, `checklist_item`
 - Tables: `tasks`, `projects`, `iterations`, `milestones`, `task_checklist_items`
 - Permission keys: `tasks.read`, `tasks.write`, `tasks.manage`, `tasks.share`
-- Events (`TasksEvents`): `iteration.completed`, `iteration.created`, `iteration.deleted`, `iteration.started`, `iteration.updated`, `project.archived`, `project.created`, `project.deleted`, `project.restored`, `project.updated`, `project_milestone.created`, `project_milestone.deleted`, `project_milestone.updated`, `task.archived`, `task.assigned`, `task.claim_expired`, `task.claimed`, `task.closed`, `task.created`, `task.delegated`, `task.deleted`, `task.failed`, `task.held`, `task.hold_released`, `task.released`, `task.reopened`, `task.restored`, `task.updated`
+- Events (`TasksEvents`): `iteration.completed`, `iteration.created`, `iteration.deleted`, `iteration.started`, `iteration.updated`, `project.archived`, `project.created`, `project.deleted`, `project.restored`, `project.updated`, `project_milestone.created`, `project_milestone.deleted`, `project_milestone.updated`, `task.archived`, `task.assigned`, `task.claim_expired`, `task.claimed`, `task.closed`, `task.created`, `task.delegated`, `task.deleted`, `task.failed`, `task.held`, `task.hold_released`, `task.purged`, `task.released`, `task.reopened`, `task.restored`, `task.updated`
 - Consumes: `customFields (optional)`
 - Provides: `sink`
 - Actions: `tasks.from_conversation`
@@ -203,11 +203,11 @@ Field service work orders at asset locations: a schedule board of technicians' s
 - Client: `dispatchBlock` from `better-supabase/blocks/dispatch`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`
-- Works with: `outbox`, `audit`, `assets`, `bookings`, `catalog`, `inventory`
+- Works with: `outbox`, `audit`, `assets`, `bookings`, `catalog`, `inventory`, `contracts`
 - Entities: `work_order`, `dispatch_route`, `work_order_part`
 - Tables: `work_orders`, `dispatch_routes`, `work_order_parts`
 - Permission keys: `dispatch.read`, `dispatch.manage`, `dispatch.work`
-- Events (`DispatchEvents`): `dispatch_route.planned`, `work_order.created`, `work_order.part_used`, `work_order.scheduled`, `work_order.status_changed`, `work_order.unscheduled`, `work_order.updated`
+- Events (`DispatchEvents`): `dispatch_booking.created`, `dispatch_booking.status_changed`, `dispatch_route.planned`, `work_order.created`, `work_order.part_used`, `work_order.posted`, `work_order.scheduled`, `work_order.status_changed`, `work_order.unscheduled`, `work_order.updated`
 
 ## incidents
 
@@ -404,4 +404,4 @@ Tasks, time, billing, comments, files, tags, timeline, relations and saved views
 - Entities: `project_update`, `initiative`
 - Tables: `project_updates`, `initiatives`
 - Permission keys: `initiatives.read`, `initiatives.manage`
-- Events: `initiative.archived`, `initiative.created`, `initiative.deleted`, `initiative.restored`, `initiative.updated`, `project_update.created`
+- Events: `initiative.archived`, `initiative.created`, `initiative.deleted`, `initiative.purged`, `initiative.restored`, `initiative.updated`, `project_update.created`

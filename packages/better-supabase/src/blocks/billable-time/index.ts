@@ -2,6 +2,16 @@ export {
   createBillableTime,
   type BillableTime,
   type BillableTimeGrouping,
+  type BillingCharge,
+  type ChargeInvoice,
+  type ChargeKind,
+  type ChargeListQuery,
+  type ChargeRule,
+  type ChargeRuleInput,
+  type ChargeStatus,
+  type ChargeTrigger,
+  type FireChargesInput,
+  type InvoiceChargesInput,
   type BillableTimeLine,
   type BillableTimeOptions,
   type BillableTimeQuery,
@@ -54,4 +64,8 @@ export {
 
 export { billableTimeEvents } from "./events.ts";
 
-export type { BillableTimeEvents, TimeInvoicedEventData } from "./events.ts";
+export type {
+  BillableTimeEvents,
+  BillingChargeEventData,
+  TimeInvoicedEventData,
+} from "./events.ts";

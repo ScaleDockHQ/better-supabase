@@ -1812,11 +1812,28 @@ authority. It fails with these hints:
 | `SUBJECT_READ_NOT_FOUND` | The record doesn't exist                               |
 | `SUBJECT_READ_FORBIDDEN` | The caller may not see who read the record             |
 
-A plain `select` over the Data API is not logged: PostgREST runs it without
-calling a function. To make every read go through the logging functions,
-revoke `select` on the record's table from `authenticated` and read it
-through the blocks' functions or your own security definer function that
-calls `record_subject_read`.
+A plain `select` over the Data API is not logged by default: PostgREST runs it
+without calling a function. Set `blocks.subjects.options.reads.gate` to `true`
+to close that path:
+
+```ts title="better-supabase.config.ts"
+export default defineConfig({
+  blocks: [{ block: "subjects", options: { reads: { gate: true } } }],
+});
+```
+
+The block then adds a restrictive select policy, `bsb_read_gate`, on the table
+of each type with `auditReads`. It refuses `anon` and `authenticated`; the
+service role, the table owner and the blocks' security definer functions are
+not affected. A caller reads one record with
+`subject_read(subject_type, subject_id, purpose)`, which checks that they may
+read it, returns it as `jsonb` and logs the read with the purpose. It returns
+null for a missing record or one the caller may not read, and logs nothing. An
+insert with `returning` or an update by filter has to see the row too, so
+write through your own functions, and build a list screen on a security definer
+function that calls `record_subject_read`. When an authorization provider lists
+the table under `readLogged`, its function logs the read and the gate is not
+needed ([authorization providers](/docs/extending/authorization-providers)).
 
 With a registry, `gen` also emits the types in `database.types.ts`:
 
