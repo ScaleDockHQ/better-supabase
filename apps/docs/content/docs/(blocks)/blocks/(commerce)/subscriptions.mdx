@@ -91,6 +91,14 @@ subscription that starts mid-month first bills a stub up to the next period
 start. Use `setPlanPrice` to price a plan in another currency or pricelist,
 then pass `currency` or `pricelist` to `create`.
 
+`savePlan` takes an `expectedVersion`, the `updatedAt` of the plan as you read
+it. When the plan changed since, the write is refused with the hint
+`STALE_WRITE` (a `conflict` error, see
+[stale writes](/docs/concepts/results#stale-writes)). `create` and a `savePlan`
+that makes a plan take an `idempotencyKey` when `createSubscriptions` gets the
+`idempotency` option (`createIdempotency(...)`). A retry with the same key and
+input returns the first result.
+
 ## Billing
 
 ```ts

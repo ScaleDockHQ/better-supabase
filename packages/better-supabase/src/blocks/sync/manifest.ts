@@ -18,10 +18,12 @@ export const syncBlock: BlockOf<"sync", typeof createSync, SyncEvents> =
     entities: {
       sync_connection: {
         mutability: "editable",
+        expectedVersion: true,
+        idempotent: ["create"],
         emits: { create: true, update: true, delete: true },
       },
       sync_id_map: { mutability: "read-only" },
-      sync_state: { mutability: "state-machine" },
+      sync_state: { mutability: "state-machine", emits: { update: true } },
     },
     concerns: ["lifecycle"],
     description:

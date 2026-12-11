@@ -90,5 +90,11 @@ export const phoneNumberInputSchema: EntitySchema<PhoneNumberInput> =
         optional: true,
       },
       status: { kind: "enum", values: ["active", "disabled"], optional: true },
+      expectedVersion: {
+        kind: "instant",
+        optional: true,
+        description:
+          "The number's `updatedAt` as you read it, with `id`; a newer number is a `STALE_WRITE` conflict.",
+      },
     },
   });

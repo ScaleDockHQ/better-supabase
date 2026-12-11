@@ -19,6 +19,7 @@ export const sickLeaveBlock: BlockOf<
   create: createSickLeave,
   category: "people",
   entities: { sick_leave_case: { mutability: "read-only" } },
+  concerns: ["lifecycle"],
   description:
     "Sick leave cases per person with a partial-sickness share, an expected return, a history of changes and the working days a case covers net of public holidays. No diagnosis is stored.",
 });

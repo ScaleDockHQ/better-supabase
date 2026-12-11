@@ -139,11 +139,24 @@ const BODY = `
   v_id := (v_row ->> 'id')::uuid;
   assert jsonb_array_length(better_supabase.run_saved_report(v_id) -> 'cells') = 2, 'a saved report runs';
 
+  begin
+    perform better_supabase.save_report('${TENANT}', 'By entity', '{"entity":"invoice","measures":[{"agg":"count"}]}', 'tenant', null, v_id, '2000-01-01T00:00:00Z');
+    assert false, 'a stale expected_version is refused';
+  exception when sqlstate 'BS409' then null;
+  end;
+  perform better_supabase.save_report('${TENANT}', 'By entity', '{"entity":"invoice","rows":[{"field":"legal_entity"}],"measures":[{"agg":"sum","field":"amount"}]}', 'tenant', null, v_id, (better_supabase.get_report(v_id) ->> 'updatedAt')::timestamptz);
+
   v_row := better_supabase.save_report_dashboard('${TENANT}', 'Finance', jsonb_build_array(
     jsonb_build_object('kind', 'table', 'reportId', v_id, 'title', 'Saved'),
     jsonb_build_object('kind', 'number', 'definition', '{"entity":"invoice","measures":[{"agg":"count"}]}'::jsonb, 'title', 'Inline')), 'tenant');
   v_dash := (v_row ->> 'id')::uuid;
   assert jsonb_array_length(better_supabase.run_report_dashboard(v_dash) -> 'panels') = 2, 'a dashboard runs each panel';
+
+  begin
+    perform better_supabase.save_report_dashboard('${TENANT}', 'Finance', '[]', 'tenant', null, v_dash, '2000-01-01T00:00:00Z');
+    assert false, 'a stale expected_version is refused on a dashboard';
+  exception when sqlstate 'BS409' then null;
+  end;
 
   v_row := better_supabase.save_report_dashboard('${TENANT}', 'Mixed', jsonb_build_array(
     jsonb_build_object('kind', 'number', 'definition', '{"entity":"invoice","measures":[{"agg":"count"}]}'::jsonb),

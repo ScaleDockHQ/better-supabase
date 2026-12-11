@@ -19,11 +19,15 @@ export const rowScopesBlock: BlockOf<
   category: "identity",
   entities: {
     row_scope: {
-      mutability: "editable",
+      // An assignment has no version: it is made by `assign` (which replaces
+      // the one with the same user, kind and value) and taken away by `revoke`.
+      mutability: "state-machine",
+      idempotent: ["create"],
       emits: { create: true, update: true, delete: true },
       permissions: { manage: "row-scopes.manage" },
     },
   },
+  concerns: ["lifecycle"],
   description:
     "Limits what a user sees inside a tenant by a link value (a branch, a legal entity), by ownership or through a linked record, with a restrictive policy on each scoped record type.",
 });

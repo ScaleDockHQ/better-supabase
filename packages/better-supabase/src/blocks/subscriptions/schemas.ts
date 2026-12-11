@@ -12,6 +12,13 @@ export const subscriptionInputSchema: EntitySchema<SubscriptionInput> =
     title: "SubscriptionInput",
     fields: {
       planId: { kind: "uuid", description: "The plan to subscribe to." },
+      idempotencyKey: {
+        kind: "string",
+        optional: true,
+        minLength: 1,
+        maxLength: 255,
+        description: "Makes a retry return the first subscription.",
+      },
       party: { kind: "json", description: "The customer: `{ type, id }`." },
       partyRole: {
         kind: "enum",
@@ -44,6 +51,19 @@ export const subscriptionPlanInputSchema: EntitySchema<SubscriptionPlanInput> =
     title: "SubscriptionPlanInput",
     fields: {
       id: { kind: "uuid", optional: true },
+      idempotencyKey: {
+        kind: "string",
+        optional: true,
+        minLength: 1,
+        maxLength: 255,
+        description: "Makes a retry of a create return the first plan.",
+      },
+      expectedVersion: {
+        kind: "instant",
+        optional: true,
+        description:
+          "The plan's `updatedAt` as you read it; a newer plan is a `STALE_WRITE` conflict.",
+      },
       code: { kind: "string", minLength: 1, maxLength: 100 },
       name: { kind: "string", minLength: 1, maxLength: 200 },
       description: { kind: "string", optional: true, maxLength: 2000 },

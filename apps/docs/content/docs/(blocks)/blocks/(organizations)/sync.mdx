@@ -50,6 +50,14 @@ in `needs_auth` until you set it `active`; a provider that answers `unauthorized
 moves it back. `acceptTerms` records who accepted the provider's partner terms
 and when.
 
+`connect` and `setStatus` take an optional `expectedVersion`, the `updatedAt`
+of the connection as you read it. When the connection changed since, the call is
+refused with the hint `STALE_WRITE` (a `conflict` error, see
+[stale writes](/docs/concepts/results#stale-writes)). `connect` also takes an
+`idempotencyKey` when `createSync` gets the `idempotency` option
+(`createIdempotency(...)`); a retry with the same key and input returns the
+first result.
+
 ## Request a sync
 
 ```ts
@@ -72,7 +80,8 @@ record being pushed right now keeps its claim and goes again afterwards.
 
 ```ts
 const summary = await sync
-  .run(connection.id, {
+  .run({
+    connectionId: connection.id,
     provider: exactProvider,
     load: async (state) => {
       const invoice = await loadInvoice(state.localId);
@@ -117,8 +126,8 @@ Set `conflictPolicy` per entity to `local_wins`, `remote_wins` or
 and the remote record. `local_wins` pushes again with `force: true`;
 `remote_wins` calls your `onRemote` hook and keeps the remote record;
 `last_write_wins` compares the change times and the local side wins a tie. With
-no policy the record waits in `conflict`, and `sync.resolve(id, "retry")` or
-`"skip"` decides.
+no policy the record waits in `conflict`, and `sync.resolve({ id, resolution: "retry" })`
+or `"skip"` decides.
 
 ## The provider port
 

@@ -21,9 +21,14 @@ export const documentLinksBlock: BlockOf<
     document_link: {
       ...documentLinkListSurface,
       mutability: "append-only",
+      idempotent: ["create"],
       emits: { create: true },
     },
-    document_closure: { mutability: "state-machine", emits: { create: true } },
+    document_closure: {
+      mutability: "state-machine",
+      idempotent: ["create"],
+      emits: { create: true },
+    },
   },
   concerns: ["lifecycle"],
   description:

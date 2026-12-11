@@ -47,8 +47,41 @@ await telephony
 
 A number is registered for one organization only. The numbers are in E.164
 form. `page`, `facets` and `count` list calls newest first; filters are
-`callDirection`, `status`, `subjectType` and `subjectId`, and `callsOf({ type,
-id })` lists the calls of one record.
+`callDirection`, `status`, `subjectType` and `subjectId`, and `callsOf({
+subject: { type, id } })` lists the calls of one record.
+
+## Safe retries and stale writes
+
+`upsertNumber` and `logCall` take an `idempotencyKey` when `createTelephony`
+gets the `idempotency` option (`createIdempotency(...)` from
+`better-supabase/blocks/queue`). A retry with the same key and input returns the
+first result. `upsertNumber({ number: { id, expectedVersion } })` and
+`updateCall({ callId, expectedVersion })` take the row's `updatedAt` as you read
+it, and refuse a newer row with a `STALE_WRITE` conflict. A call from a
+provider's webhook (`record`) is already idempotent on provider and call id.
+
+```ts
+const number = (await telephony.numbers({ organizationId }).orThrow())[0];
+
+await telephony
+  .upsertNumber({
+    organizationId,
+    number: {
+      id: number.id,
+      label: "Sales",
+      expectedVersion: number.updatedAt,
+    },
+  })
+  .orThrow();
+
+await telephony
+  .logCall({
+    organizationId,
+    call: { direction: "out", from: "+14155550100", to: "+14155550111" },
+    idempotencyKey: crypto.randomUUID(),
+  })
+  .orThrow();
+```
 
 ## Linking calls to records
 
@@ -66,7 +99,7 @@ blocks: {
 When a call is written, the other party's number is compared, as digits with an
 optional `+`, with those columns, and the first record that matches links the
 call. A call that names `subjectType` and `subjectId` keeps that link, and
-`updateCall(callId, { subject })` links or unlinks one later. Store the numbers
+`updateCall({ callId, subject })` links or unlinks one later. Store the numbers
 in E.164 form, because the comparison does not guess a country code.
 
 ## Provider webhooks

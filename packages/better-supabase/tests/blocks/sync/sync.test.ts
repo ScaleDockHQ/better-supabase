@@ -453,9 +453,9 @@ describe("sync block", () => {
     w.connection["status"] = "active";
     w.connection["scopes"] = ["invoices"];
 
-    expect((await sync.setStatus(CONN, "paused").orThrow()).status).toBe(
-      "paused",
-    );
+    expect(
+      (await sync.setStatus({ id: CONN, status: "paused" }).orThrow()).status,
+    ).toBe("paused");
     expect((await sync.getConnection(CONN).orThrow())?.id).toBe(CONN);
     expect(await sync.getConnection("none").orThrow()).toBeNull();
     expect(await sync.listConnections().orThrow()).toHaveLength(1);
@@ -503,7 +503,7 @@ describe("sync block", () => {
     expect(first.queued).toBe(true);
 
     const summary = await sync
-      .run(CONN, { provider: remote.provider, load })
+      .run({ connectionId: CONN, provider: remote.provider, load })
       .orThrow();
 
     expect(summary).toEqual({
@@ -526,8 +526,11 @@ describe("sync block", () => {
 
     expect(again.queued).toBe(false);
     expect(
-      (await sync.run(CONN, { provider: remote.provider, load }).orThrow())
-        .claimed,
+      (
+        await sync
+          .run({ connectionId: CONN, provider: remote.provider, load })
+          .orThrow()
+      ).claimed,
     ).toBe(0);
     expect(remote.records.size).toBe(1);
 
@@ -540,7 +543,9 @@ describe("sync block", () => {
         payloadHash: "h2",
       })
       .orThrow();
-    await sync.run(CONN, { provider: remote.provider, load }).orThrow();
+    await sync
+      .run({ connectionId: CONN, provider: remote.provider, load })
+      .orThrow();
 
     expect(remote.records.size).toBe(1);
     expect(remote.pushes.at(-1)?.remoteId).toBe("R-1");
@@ -550,8 +555,16 @@ describe("sync block", () => {
     const key = remote.pushes[0]?.idempotencyKey ?? "";
 
     expect(key).toBe("s1:h1");
-    expect(await sync.state(CONN, "invoice", "inv-1").orThrow()).not.toBeNull();
-    expect(await sync.state(CONN, "invoice", "zzz").orThrow()).toBeNull();
+    expect(
+      await sync
+        .state({ connectionId: CONN, entity: "invoice", localId: "inv-1" })
+        .orThrow(),
+    ).not.toBeNull();
+    expect(
+      await sync
+        .state({ connectionId: CONN, entity: "invoice", localId: "zzz" })
+        .orThrow(),
+    ).toBeNull();
     expect(await sync.states().orThrow()).toHaveLength(1);
     expect(
       (
@@ -594,7 +607,7 @@ describe("sync block", () => {
     }
 
     const summary = await sync
-      .run(CONN, { provider: remote.provider, load, batch: 5 })
+      .run({ connectionId: CONN, provider: remote.provider, load, batch: 5 })
       .orThrow();
 
     expect(summary).toMatchObject({
@@ -606,7 +619,7 @@ describe("sync block", () => {
     expect(remote.records.size).toBe(1);
 
     const after = await sync
-      .run(CONN, { provider: remote.provider, load })
+      .run({ connectionId: CONN, provider: remote.provider, load })
       .orThrow();
 
     expect(after).toMatchObject({ claimed: 1, synced: 1 });
@@ -644,7 +657,8 @@ describe("sync block", () => {
       .orThrow();
 
     const summary = await sync
-      .run(CONN, {
+      .run({
+        connectionId: CONN,
         provider: remote.provider,
         load: async (state) => {
           if (state.localId === "a") {
@@ -690,7 +704,7 @@ describe("sync block", () => {
         .orThrow();
 
       const summary = await sync
-        .run(CONN, { provider: remote.provider, load })
+        .run({ connectionId: CONN, provider: remote.provider, load })
         .orThrow();
 
       expect(summary.synced).toBe(1);
@@ -718,7 +732,8 @@ describe("sync block", () => {
         .orThrow();
 
       const summary = await sync
-        .run(CONN, {
+        .run({
+          connectionId: CONN,
           provider: remote.provider,
           load,
           onRemote: async (_s, r) => {
@@ -742,7 +757,8 @@ describe("sync block", () => {
         .orThrow();
 
       const failing = await sync
-        .run(CONN, {
+        .run({
+          connectionId: CONN,
           provider: remote.provider,
           load,
           onRemote: async () => {
@@ -781,7 +797,8 @@ describe("sync block", () => {
         .orThrow();
 
       const summary = await sync
-        .run(CONN, {
+        .run({
+          connectionId: CONN,
           provider: remote.provider,
           load: async () => ({
             payload: 1,
@@ -810,17 +827,30 @@ describe("sync block", () => {
         .orThrow();
 
       expect(
-        (await sync.run(CONN, { provider: remote.provider, load }).orThrow())
-          .conflicts,
+        (
+          await sync
+            .run({ connectionId: CONN, provider: remote.provider, load })
+            .orThrow()
+        ).conflicts,
       ).toBe(1);
 
-      const state = await sync.state(CONN, "invoice", "a").orThrow();
+      const state = await sync
+        .state({ connectionId: CONN, entity: "invoice", localId: "a" })
+        .orThrow();
 
       expect(
-        (await sync.resolve(state?.id ?? "", "retry").orThrow()).status,
+        (
+          await sync
+            .resolve({ id: state?.id ?? "", resolution: "retry" })
+            .orThrow()
+        ).status,
       ).toBe("pending");
       expect(
-        (await sync.resolve(state?.id ?? "", "skip").orThrow()).status,
+        (
+          await sync
+            .resolve({ id: state?.id ?? "", resolution: "skip" })
+            .orThrow()
+        ).status,
       ).toBe("skipped");
     }
   });
@@ -829,7 +859,8 @@ describe("sync block", () => {
     const { transport } = world({ termsAcceptedAt: null });
     const sync = createSync({ transport, tenant: "org-1" });
 
-    const result = await sync.run(CONN, {
+    const result = await sync.run({
+      connectionId: CONN,
       provider: remoteSystem().provider,
       load,
     });
@@ -842,7 +873,7 @@ describe("sync block", () => {
     const sync = createSync({ transport, tenant: "org-1" });
 
     const summary = await sync
-      .run(CONN, { provider: remoteSystem().provider, load })
+      .run({ connectionId: CONN, provider: remoteSystem().provider, load })
       .orThrow();
 
     expect(summary.skipped).toBe(true);
@@ -870,7 +901,11 @@ describe("sync block", () => {
     }
 
     expect(
-      (await sync.run(CONN, { provider, load, lease: 60 }).orThrow()).synced,
+      (
+        await sync
+          .run({ connectionId: CONN, provider, load, lease: 60 })
+          .orThrow()
+      ).synced,
     ).toBe(3);
 
     await sync
@@ -882,7 +917,9 @@ describe("sync block", () => {
       })
       .orThrow();
     w.failComplete = true;
-    expect((await sync.run(CONN, { provider, load })).ok).toBe(false);
+    expect((await sync.run({ connectionId: CONN, provider, load })).ok).toBe(
+      false,
+    );
     w.failComplete = false;
 
     await sync
@@ -896,7 +933,8 @@ describe("sync block", () => {
     w.failFail = true;
     expect(
       (
-        await sync.run(CONN, {
+        await sync.run({
+          connectionId: CONN,
           provider: remoteSystem({
             e: [new SyncProviderError("x", { kind: "permanent" })],
           }).provider,
@@ -907,7 +945,9 @@ describe("sync block", () => {
     w.failFail = false;
 
     w.failClaim = true;
-    expect((await sync.run(CONN, { provider, load })).ok).toBe(false);
+    expect((await sync.run({ connectionId: CONN, provider, load })).ok).toBe(
+      false,
+    );
   });
 
   it("stops a run when completing a conflict accept fails", async () => {
@@ -935,9 +975,10 @@ describe("sync block", () => {
       })
       .orThrow();
     w.failComplete = true;
-    expect((await sync.run(CONN, { provider: remote.provider, load })).ok).toBe(
-      false,
-    );
+    expect(
+      (await sync.run({ connectionId: CONN, provider: remote.provider, load }))
+        .ok,
+    ).toBe(false);
   });
 
   it("pulls a stream page by page and stores the cursor", async () => {
@@ -947,7 +988,8 @@ describe("sync block", () => {
     const applied: string[] = [];
 
     const summary = await sync
-      .pull(CONN, {
+      .pull({
+        connectionId: CONN,
         provider: remote.provider,
         stream: "invoices",
         apply: async (item) => {
@@ -964,10 +1006,13 @@ describe("sync block", () => {
     expect(applied).toEqual(["P-1", "Q-1", "P-2", "Q-2"]);
     expect(w.cursor).toBe(2);
     expect(w.maps.get("invoice/L-P-1")).toBe("P-1");
-    expect(await sync.cursor(CONN, "invoices").orThrow()).toBe(2);
+    expect(
+      await sync.cursor({ connectionId: CONN, stream: "invoices" }).orThrow(),
+    ).toBe(2);
 
     const capped = await sync
-      .pull(CONN, {
+      .pull({
+        connectionId: CONN,
         provider: remote.provider,
         stream: "s",
         apply: async () => undefined,
@@ -994,7 +1039,8 @@ describe("sync block", () => {
       },
     };
 
-    const result = await sync.pull(CONN, {
+    const result = await sync.pull({
+      connectionId: CONN,
       provider,
       stream: "s",
       apply: async () => undefined,
@@ -1011,7 +1057,8 @@ describe("sync block", () => {
 
     expect(
       (
-        await sync.pull(CONN, {
+        await sync.pull({
+          connectionId: CONN,
           provider: odd,
           stream: "s",
           apply: async () => undefined,
@@ -1026,7 +1073,8 @@ describe("sync block", () => {
 
     expect(
       (
-        await sync.pull(CONN, {
+        await sync.pull({
+          connectionId: CONN,
           provider: plain,
           stream: "s",
           apply: async () => undefined,
@@ -1042,7 +1090,8 @@ describe("sync block", () => {
 
     expect(
       (
-        await sync.pull(CONN, {
+        await sync.pull({
+          connectionId: CONN,
           provider: none,
           stream: "s",
           apply: async () => undefined,
@@ -1057,22 +1106,27 @@ describe("sync block", () => {
     const { provider } = remoteSystem();
     const input = { provider, headers: {}, body: "evt-1" };
 
-    const first = await sync.handleWebhook(CONN, input).orThrow();
+    const first = await sync
+      .handleWebhook({ connectionId: CONN, ...input })
+      .orThrow();
 
     expect(first.duplicate).toBe(false);
     expect(first.event?.key).toBe("evt-1");
 
-    const second = await sync.handleWebhook(CONN, input).orThrow();
+    const second = await sync
+      .handleWebhook({ connectionId: CONN, ...input })
+      .orThrow();
 
     expect(second).toEqual({ duplicate: true, event: null });
     expect(
       await sync
-        .handleWebhook(CONN, { provider, headers: {}, body: "" })
+        .handleWebhook({ connectionId: CONN, provider, headers: {}, body: "" })
         .orThrow(),
     ).toEqual({ duplicate: false, event: null });
     expect(
       (
-        await sync.handleWebhook(CONN, {
+        await sync.handleWebhook({
+          connectionId: CONN,
           provider,
           headers: { "x-sig": "bad" },
           body: "x",
@@ -1087,7 +1141,8 @@ describe("sync block", () => {
 
     expect(
       (
-        await sync.handleWebhook(CONN, {
+        await sync.handleWebhook({
+          connectionId: CONN,
           provider: refusing,
           headers: {},
           body: "x",
@@ -1096,7 +1151,8 @@ describe("sync block", () => {
     ).toBe(false);
     expect(
       (
-        await sync.handleWebhook(CONN, {
+        await sync.handleWebhook({
+          connectionId: CONN,
           provider: {
             apiVersion: 1,
             name: "n",
@@ -1132,19 +1188,31 @@ describe("sync block", () => {
     expect(
       (
         await sync
-          .reportError(CONN, { kind: "unauthorized", message: "x" })
+          .reportError({
+            connectionId: CONN,
+            failure: { kind: "unauthorized", message: "x" },
+          })
           .orThrow()
       ).id,
     ).toBe(CONN);
     expect(
       (
         await sync
-          .reportError(CONN, { kind: "rate_limited", retryAfterSeconds: 4 })
+          .reportError({
+            connectionId: CONN,
+            failure: { kind: "rate_limited", retryAfterSeconds: 4 },
+          })
           .orThrow()
       ).id,
     ).toBe(CONN);
-    expect(await sync.advanceCursor(CONN, "s", { a: 1 }).orThrow()).toBe(true);
-    expect(await sync.recordWebhook(CONN, "k").orThrow()).toBe(true);
+    expect(
+      await sync
+        .advanceCursor({ connectionId: CONN, stream: "s", cursor: { a: 1 } })
+        .orThrow(),
+    ).toBe(true);
+    expect(
+      await sync.recordWebhook({ connectionId: CONN, key: "k" }).orThrow(),
+    ).toBe(true);
     expect(
       await sync
         .states({

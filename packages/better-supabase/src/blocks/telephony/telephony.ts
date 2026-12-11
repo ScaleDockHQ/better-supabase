@@ -12,6 +12,7 @@ import type {
   RequiredTenantOption,
 } from "../../core/entity-list.ts";
 import type { ErrorMapper } from "../../core/errors.ts";
+import type { IdempotencyClaims } from "../../core/idempotent-write.ts";
 import type { Logger } from "../../core/logger.ts";
 import type { BlockTemporalOptions } from "../shared.ts";
 import type { CallDirection, CallStatus } from "./events.ts";
@@ -23,6 +24,7 @@ import {
   tenantOrOption,
 } from "../../core/entity-list.ts";
 import { dbError } from "../../core/errors.ts";
+import { idempotentCall } from "../../core/idempotent-write.ts";
 import { AsyncResult, err, ok } from "../../core/result.ts";
 import {
   applyTemporal,
@@ -71,6 +73,11 @@ export interface PhoneNumberInput {
   readonly forwardTo?: string | null;
   readonly recordingMode?: RecordingMode;
   readonly status?: "active" | "disabled";
+  /**
+   * The number's `updatedAt` as you read it, with `id`. The change is refused
+   * with a `STALE_WRITE` conflict when the number changed since.
+   */
+  readonly expectedVersion?: Temporal.Instant;
 }
 
 /** One call in the log. */
@@ -166,6 +173,11 @@ export interface Telephony {
   upsertNumber(input: {
     organizationId: string;
     number: PhoneNumberInput;
+    /**
+     * Makes a retry of a registration return the first result (`idempotency`
+     * option).
+     */
+    idempotencyKey?: string | undefined;
   }): AsyncResult<PhoneNumber>;
   /** Removes a number; its calls stay. False when there was none. */
   removeNumber(numberId: string): AsyncResult<boolean>;
@@ -175,16 +187,21 @@ export interface Telephony {
   logCall(input: {
     organizationId: string;
     call: CallInput;
+    /** Makes a retry return the first result (`idempotency` option). */
+    idempotencyKey?: string | undefined;
   }): AsyncResult<Call>;
   /** Adds a summary or transcript to a call, or links or unlinks its record. */
-  updateCall(
-    callId: string,
-    patch: {
-      readonly summary?: string | null;
-      readonly transcript?: string | null;
-      readonly subject?: { readonly type: string; readonly id: string } | null;
-    },
-  ): AsyncResult<Call>;
+  updateCall(input: {
+    readonly callId: string;
+    /**
+     * The call's `updatedAt` as you read it. The change is refused with a
+     * `STALE_WRITE` conflict when the call changed since.
+     */
+    readonly expectedVersion?: Temporal.Instant | undefined;
+    readonly summary?: string | null;
+    readonly transcript?: string | null;
+    readonly subject?: { readonly type: string; readonly id: string } | null;
+  }): AsyncResult<Call>;
   /** One call by id, or a `not_found` error. */
   get(callId: string): AsyncResult<Call>;
   /**
@@ -204,10 +221,10 @@ export interface Telephony {
   /** How many calls match the page's filters. */
   count(options: CountOptions & RequiredTenantOption): AsyncResult<Count>;
   /** The calls linked to a record, newest first. */
-  callsOf(
-    subject: { readonly type: string; readonly id: string },
-    options?: { readonly limit?: number },
-  ): AsyncResult<Call[]>;
+  callsOf(input: {
+    readonly subject: { readonly type: string; readonly id: string };
+    readonly limit?: number;
+  }): AsyncResult<Call[]>;
   /**
    * Writes a call from a provider, idempotent on provider and call id. Without
    * `organizationId` the organization that owns the call's own number is used.
@@ -244,6 +261,8 @@ export interface TelephonyOptions extends BlockTemporalOptions {
   readonly schema?: string;
   /** Your provider, for `webhook` and `dial`. */
   readonly provider?: TelephonyProvider;
+  /** Claims `logCall({ idempotencyKey })`: `createIdempotency(...)`. */
+  readonly idempotency?: IdempotencyClaims | undefined;
   readonly hooks?: NoInfer<BlockHooks<Telephony>>;
   readonly logger?: Logger;
   readonly mappers?: readonly ErrorMapper[];
@@ -346,12 +365,29 @@ export function createTelephony(options: TelephonyOptions): Telephony {
   });
 
   const client: Telephony = {
-    upsertNumber: ({ organizationId, number }) =>
-      call(
-        "upsert_phone_number",
-        { tenant: organizationId, number },
-        phoneNumberOf,
-      ),
+    upsertNumber: ({ organizationId, number, idempotencyKey }) => {
+      const { expectedVersion, ...rest } = number;
+
+      const sent = {
+        tenant: organizationId,
+        number: {
+          ...rest,
+          ...(expectedVersion === undefined
+            ? {}
+            : { expectedVersion: instantArg(expectedVersion) }),
+        },
+      };
+
+      return idempotentCall({
+        claims: options.idempotency,
+        key: idempotencyKey,
+        scope: organizationId,
+        name: "upsert_phone_number",
+        args: sent,
+        run: () => call("upsert_phone_number", sent, (value) => value),
+        decode: phoneNumberOf,
+      });
+    },
     removeNumber: (numberId) =>
       call(
         "delete_phone_number",
@@ -362,27 +398,35 @@ export function createTelephony(options: TelephonyOptions): Telephony {
       call("list_phone_numbers", { tenant: organizationId }, (value) =>
         recordsOf(value, "list_phone_numbers").map(phoneNumberOf),
       ),
-    logCall: ({ organizationId, call: input }) =>
-      call(
-        "log_call",
-        { tenant: organizationId, call: callArgs(input) },
-        callOf,
-      ),
-    updateCall: (callId, patch) =>
+    logCall: ({ organizationId, call: input, idempotencyKey }) => {
+      const sent = { tenant: organizationId, call: callArgs(input) };
+
+      return idempotentCall({
+        claims: options.idempotency,
+        key: idempotencyKey,
+        scope: organizationId,
+        name: "log_call",
+        args: sent,
+        run: () => call("log_call", sent, (value) => value),
+        decode: callOf,
+      });
+    },
+    updateCall: ({ callId, expectedVersion, summary, transcript, subject }) =>
       call(
         "update_call",
         {
           call: callId,
           patch: {
-            ...(patch.summary === undefined ? {} : { summary: patch.summary }),
-            ...(patch.transcript === undefined
+            ...(expectedVersion === undefined
               ? {}
-              : { transcript: patch.transcript }),
-            ...(patch.subject === undefined
+              : { expectedVersion: instantArg(expectedVersion) }),
+            ...(summary === undefined ? {} : { summary }),
+            ...(transcript === undefined ? {} : { transcript }),
+            ...(subject === undefined
               ? {}
               : {
-                  subjectType: patch.subject?.type ?? null,
-                  subjectId: patch.subject?.id ?? null,
+                  subjectType: subject?.type ?? null,
+                  subjectId: subject?.id ?? null,
                 }),
           },
         },
@@ -395,13 +439,13 @@ export function createTelephony(options: TelephonyOptions): Telephony {
     page: calls.page,
     facets: calls.facets,
     count: calls.count,
-    callsOf: (subject, list = {}) =>
+    callsOf: ({ subject, limit }) =>
       call(
         "calls_of",
         {
           subject_type: subject.type,
           subject_id: subject.id,
-          max_count: list.limit ?? null,
+          max_count: limit ?? null,
         },
         (value) => recordsOf(value, "calls_of").map(callOf),
       ),

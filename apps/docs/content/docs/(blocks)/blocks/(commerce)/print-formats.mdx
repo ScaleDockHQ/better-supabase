@@ -65,6 +65,21 @@ and raises its `version`; saving the same content changes nothing. A field
 you leave out keeps its value and `null` clears it. The logo is a storage
 path (`logoPath`), never a URL.
 
+A save takes an optional `expectedVersion`, the `updatedAt` of the letterhead
+or format as you read it. When the slot changed since, the save is refused
+with the hint `STALE_WRITE` (a `conflict` error, see
+[stale writes](/docs/concepts/results#stale-writes)).
+
+```ts
+await formats
+  .saveLetterhead({ senderName: "Acme BV", expectedVersion: head.updatedAt })
+  .orThrow();
+```
+
+`saveLetterhead`, `saveFormat` and `record` take an `idempotencyKey` when
+`createPrintFormats` gets the `idempotency` option (`createIdempotency(...)`).
+A retry with the same key and input returns the first result.
+
 ## Which format applies
 
 `resolve` picks the format for a document: the legal entity's own format
@@ -172,6 +187,7 @@ functions.
 | `PRINT_FORMATS_FORMAT_NOT_FOUND` | no active format fits the document type, entity and locale    |
 | `PRINT_FORMATS_INVALID`          | a letterhead or format field is not an object or does not fit |
 | `PRINT_FORMATS_APPEND_ONLY`      | a write tried to change or delete a printed record            |
+| `STALE_WRITE`                    | the letterhead or format changed since `expectedVersion`      |
 
 ## Events
 

@@ -58,6 +58,17 @@ begin
   if (v_head->>'version')::int <> 1 then raise exception 'unchanged save must keep the version'; end if;
   v := better_supabase.upsert_print_format(t, 'invoice', '{"paper":"A4"}');
   if (v->>'version')::int <> 1 then raise exception 'unchanged format keeps the version'; end if;
+  -- a stale expectedVersion is refused, the current one is accepted
+  begin
+    perform better_supabase.upsert_letterhead(t, 'default', null, '{"senderName":"Late","expectedVersion":"2000-01-01T00:00:00Z"}');
+    raise exception 'stale letterhead should fail';
+  exception when sqlstate 'BS409' then null; end;
+  begin
+    perform better_supabase.upsert_print_format(t, 'invoice', '{"paper":"A5","expectedVersion":"2000-01-01T00:00:00Z"}');
+    raise exception 'stale format should fail';
+  exception when sqlstate 'BS409' then null; end;
+  perform better_supabase.upsert_letterhead(t, 'default', null, jsonb_build_object('senderName', 'Org', 'expectedVersion', v_head->>'updatedAt'));
+  perform better_supabase.upsert_print_format(t, 'invoice', jsonb_build_object('paper', 'A4', 'expectedVersion', v->>'updatedAt'));
   -- entity letterhead beats the organization's
   perform better_supabase.upsert_letterhead(t, 'default', le, '{"senderName":"Entity"}');
   v_res := better_supabase.resolve_print_format(t, 'invoice', le, 'nl');

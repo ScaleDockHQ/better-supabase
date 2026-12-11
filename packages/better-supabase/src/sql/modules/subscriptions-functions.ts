@@ -1,5 +1,6 @@
 import type { BlockSqlContext } from "../context.ts";
 
+import { STALE_WRITE, STALE_WRITE_SQLSTATE } from "../../core/stale-write.ts";
 import {
   filterAny,
   listBody,
@@ -266,7 +267,8 @@ export function subscriptionsFunctions(ctx: BlockSqlContext): string {
 -- Creates or updates a plan. item: { id (to update), code, name, description,
 -- currency, price (minor units per period), intervalUnit (week, month, year),
 -- intervalCount, billingMode (prepaid, postpaid), alignToPeriodStart, graceDays,
--- closeAfterDays, termsDays, active, metadata }. A plan change never touches
+-- closeAfterDays, termsDays, active, metadata, expectedVersion (the plan's
+-- updatedAt as the caller read it, for an update) }. A plan change never touches
 -- subscriptions that already run: their lines copied the price.
 create or replace function ${fn("save_subscription_plan")}(tenant ${idType}, item jsonb)
 returns jsonb
@@ -293,6 +295,10 @@ begin
     select * into v_row from ${plans} x where x.${p("id")} = v_id and x.${p("tenant")} = save_subscription_plan.tenant for update;
     if not found then
       ${fail("SUBSCRIPTION_PLAN_NOT_FOUND", "no such subscription plan", "P0002")}
+    end if;
+    -- expectedVersion is the updatedAt the caller read.
+    if v_item ? 'expectedVersion' and v_row.${p("updatedAt")} is distinct from (v_item ->> 'expectedVersion')::timestamptz then
+      ${fail(STALE_WRITE, "the subscription plan changed since it was read", STALE_WRITE_SQLSTATE)}
     end if;
   end if;
   update ${plans} x set

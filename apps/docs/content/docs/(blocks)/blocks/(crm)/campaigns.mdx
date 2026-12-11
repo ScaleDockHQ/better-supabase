@@ -78,11 +78,26 @@ const campaign = await campaigns
     },
   })
   .orThrow();
-
-await campaigns.launch(campaign.id).orThrow();
 ```
 
-Only a draft changes. `launch` takes an optional `at`; a campaign launched for
+`upsert` takes an `idempotencyKey` when `createCampaigns` gets the
+`idempotency` option (`createIdempotency(...)` from
+`better-supabase/blocks/queue`), so a retry of a create returns the first draft
+instead of a second one:
+
+```ts
+await campaigns
+  .upsert({
+    organizationId,
+    campaign: { key: "spring-sale", name: "Spring sale" },
+    idempotencyKey: crypto.randomUUID(),
+  })
+  .orThrow();
+
+await campaigns.launch({ campaignId: campaign.id }).orThrow();
+```
+
+Only a draft changes. `launch` takes an optional `at` next to `campaignId`; a campaign launched for
 a later time is `scheduled` and starts sending when the time passes. `cancel`
 stops a campaign and skips the recipients that were still queued.
 

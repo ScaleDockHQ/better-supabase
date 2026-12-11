@@ -187,12 +187,17 @@ describe("createDocumentLinks", () => {
     });
 
     const released = await links
-      .release({ type: "invoice", id: "i1" }, { reason: "wrong" })
+      .release({ target: { type: "invoice", id: "i1" }, reason: "wrong" })
       .orThrow();
 
-    await links.release({ type: "invoice", id: "i1" }).orThrow();
-    const closed = await links.close(ORDER, { reason: "done" }).orThrow();
-    await links.close(ORDER).orThrow();
+    await links.release({ target: { type: "invoice", id: "i1" } }).orThrow();
+
+    const closed = await links
+      .close({ document: ORDER, reason: "done" })
+      .orThrow();
+
+    await links.close({ document: ORDER }).orThrow();
+
     const reopened = await links.reopen(ORDER).orThrow();
     const closure = await links.closure(ORDER).orThrow();
 
@@ -306,7 +311,7 @@ describe("createDocumentLinks", () => {
   it("fails without a tenant before calling the database", async () => {
     const fake = fakeTransport({});
     const links = createDocumentLinks({ transport: fake.transport });
-    const closed = await links.close(ORDER);
+    const closed = await links.close({ document: ORDER });
 
     expect(closed.ok).toBe(false);
     expect(fake.calls).toEqual([]);

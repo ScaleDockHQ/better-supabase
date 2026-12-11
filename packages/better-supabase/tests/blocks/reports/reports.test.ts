@@ -191,7 +191,7 @@ describe("reports block", () => {
     ]);
 
     const run = await reports
-      .run(DEFINITION, { filter: { type: "group", rules: [] } })
+      .run({ definition: DEFINITION, filter: { type: "group", rules: [] } })
       .orThrow();
 
     expect(run.rowCount).toBe(3);
@@ -208,7 +208,7 @@ describe("reports block", () => {
       },
     ]);
 
-    await reports.run(DEFINITION);
+    await reports.run({ definition: DEFINITION });
     expect(fake.calls[2]?.[1]["extra_filter"]).toBeNull();
 
     const saved = await reports
@@ -242,11 +242,11 @@ describe("reports block", () => {
     expect(
       (
         await reports
-          .runSaved("r1", { filter: { type: "group", rules: [] } })
+          .runSaved({ id: "r1", filter: { type: "group", rules: [] } })
           .orThrow()
       ).rowCount,
     ).toBe(3);
-    await reports.runSaved("r1");
+    await reports.runSaved({ id: "r1" });
     expect(fake.calls.at(-1)?.[1]["extra_filter"]).toBeNull();
   });
 
@@ -263,7 +263,7 @@ describe("reports block", () => {
   it("refuses a call without a tenant", async () => {
     const reports = createReports({ transport: fakeTransport({}).transport });
 
-    expect((await reports.run(DEFINITION)).ok).toBe(false);
+    expect((await reports.run({ definition: DEFINITION })).ok).toBe(false);
   });
 
   it("checks definitions locally with entities and in the database without", async () => {
@@ -350,7 +350,8 @@ describe("reports block", () => {
     expect(await reports.deleteDashboard("d1").orThrow()).toBe(true);
 
     const run = await reports
-      .runDashboard("d1", {
+      .runDashboard({
+        id: "d1",
         filters: { invoice: { type: "group", rules: [] } },
       })
       .orThrow();
@@ -364,7 +365,7 @@ describe("reports block", () => {
     });
     expect(run.panels[1]?.result).toBeUndefined();
 
-    await reports.runDashboard("d1");
+    await reports.runDashboard({ id: "d1" });
     expect(fake.calls.at(-1)?.[1]["extra_filters"]).toBeNull();
   });
 
@@ -426,10 +427,13 @@ describe("reports block", () => {
     expect(await reports.getExport("none").orThrow()).toBeNull();
 
     const done = await reports
-      .runExport("e1", (file) => {
-        stored.push(file.body, file.contentType, file.name);
+      .runExport({
+        id: "e1",
+        store: (file) => {
+          stored.push(file.body, file.contentType, file.name);
 
-        return Promise.resolve("exports/e1.csv");
+          return Promise.resolve("exports/e1.csv");
+        },
       })
       .orThrow();
 
@@ -438,16 +442,19 @@ describe("reports block", () => {
     expect(stored[0]).toContain("Status,Customer,Count,Amount");
     expect(stored.slice(1)).toEqual(["text/csv", "By status"]);
 
-    await reports.runExport("e-json", (file) => {
-      stored.push(file.body, file.contentType);
+    await reports.runExport({
+      id: "e-json",
+      store: (file) => {
+        stored.push(file.body, file.contentType);
 
-      return Promise.resolve("exports/e-json.json");
+        return Promise.resolve("exports/e-json.json");
+      },
     });
     expect(stored.at(-1)).toBe("application/json");
     expect(JSON.parse(stored.at(-2) ?? "[]")).toHaveLength(3);
 
     const failed = await reports
-      .runExport("e1", () => Promise.reject(new Error("disk")))
+      .runExport({ id: "e1", store: () => Promise.reject(new Error("disk")) })
       .orThrow();
 
     expect(failed.status).toBe("failed");
@@ -455,14 +462,17 @@ describe("reports block", () => {
       "storing the file failed: disk",
     );
 
-    await reports.runExport("e1", () => Promise.reject("plain"));
+    await reports.runExport({ id: "e1", store: () => Promise.reject("plain") });
     expect(fake.calls.at(-1)?.[1]["message"]).toBe(
       "storing the file failed: plain",
     );
 
     expect(
-      (await reports.runExport("e-done", () => Promise.resolve("x")).orThrow())
-        .status,
+      (
+        await reports
+          .runExport({ id: "e-done", store: () => Promise.resolve("x") })
+          .orThrow()
+      ).status,
     ).toBe("failed");
   });
 
@@ -475,7 +485,10 @@ describe("reports block", () => {
       tenant: "org-1",
     });
 
-    const result = await reports.runExport("e", () => Promise.resolve("x"));
+    const result = await reports.runExport({
+      id: "e",
+      store: () => Promise.resolve("x"),
+    });
 
     expect(result.ok).toBe(false);
   });

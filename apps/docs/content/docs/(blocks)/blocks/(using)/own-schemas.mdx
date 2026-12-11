@@ -198,7 +198,7 @@ may be your own enum or domain.
   - `better_supabase.scanned_objects`: `bucket`, `object_path`, `status`, `scanned_at`; typed: `status`
   - `better_supabase.attachment_cleanup`: `bucket`, `path`, `queued_by`, `queued_at`, `attempts`
 - `attendance`
-  - `better_supabase.attendance_records`: `id`, `tenant_id`, `user_id`, `clock_in`, `clock_out`, `break_seconds`, `source`, `location`, `note`, `corrected_at`, `corrected_by`, `correction_reason`, `created_by`, `created_at`
+  - `better_supabase.attendance_records`: `id`, `tenant_id`, `user_id`, `clock_in_at`, `clock_out_at`, `break_seconds`, `source`, `location`, `note`, `corrected_at`, `corrected_by`, `correction_reason`, `created_by`, `created_at`
 - `audit`
   - `better_supabase.audit_events`: `id`, `actor_id`, `tenant_id`, `occurred_at`
   - `better_supabase.audit_events_restricted`, once mapped: `entry_id`
@@ -880,7 +880,7 @@ may be your own enum or domain.
 - `subscriptions`
   - `better_supabase.subscription_plans`: `id`, `tenant_id`, `code`, `name`, `description`, `currency`, `price`, `interval_unit`, `interval_count`, `billing_mode`, `align_to_period_start`, `grace_days`, `close_after_days`, `terms_days`, `active`, `metadata`, `created_at`, `updated_at`
   - `better_supabase.subscription_plan_prices`: `tenant_id`, `plan_id`, `pricelist`, `currency`, `price`, `updated_at`
-  - `better_supabase.subscriptions`: `id`, `tenant_id`, `plan_id`, `party_type`, `party_id`, `party_role`, `title`, `status`, `currency`, `pricelist`, `billing_mode`, `interval_unit`, `interval_count`, `align_to_period_start`, `start_date`, `anchor_date`, `period_no`, `resume_from`, `next_invoice_date`, `end_date`, `paused_at`, `resumes_on`, `closed_at`, `close_reason`, `in_exception`, `exception_reason`, `exception_since`, `autopay`, `customer_ref`, `payment_method_ref`, `mandate_ref`, `metadata`, `created_by`, `created_at`, `updated_at`
+  - `better_supabase.subscriptions`: `id`, `tenant_id`, `plan_id`, `party_type`, `party_id`, `party_role`, `title`, `status`, `currency`, `pricelist`, `billing_mode`, `interval_unit`, `interval_count`, `align_to_period_start`, `start_date`, `anchor_date`, `period_no`, `resume_from`, `next_invoice_date`, `end_date`, `paused_at`, `resumes_on`, `closed_at`, `close_reason`, `in_exception`, `exception_reason`, `exception_at`, `autopay`, `customer_ref`, `payment_method_ref`, `mandate_ref`, `metadata`, `created_by`, `created_at`, `updated_at`
   - `better_supabase.subscription_lines`: `id`, `tenant_id`, `subscription_id`, `kind`, `description`, `quantity`, `unit_price`, `starts_on`, `ends_on`, `created_at`
   - `better_supabase.subscription_periods`: `id`, `tenant_id`, `subscription_id`, `period_no`, `period_start`, `period_end`, `nominal_days`, `invoice_id`, `recurring_amount`, `amount`, `currency`, `invoiced_on`, `charge_status`, `attempts`, `next_attempt_at`, `payment_ref`, `failure_reason`, `paid_at`, `created_at`
   - `better_supabase.subscription_events`: `id`, `tenant_id`, `subscription_id`, `type`, `data`, `actor_id`, `occurred_at`

@@ -12,6 +12,7 @@ import type {
   RequiredTenantOption,
 } from "../../core/entity-list.ts";
 import type { ErrorMapper } from "../../core/errors.ts";
+import type { IdempotencyClaims } from "../../core/idempotent-write.ts";
 import type { Logger } from "../../core/logger.ts";
 import type { Result } from "../../core/result.ts";
 import type { SuppressInput } from "../notifications/api-types.ts";
@@ -26,6 +27,7 @@ import {
   tenantOrOption,
 } from "../../core/entity-list.ts";
 import { dbError } from "../../core/errors.ts";
+import { idempotentCall } from "../../core/idempotent-write.ts";
 import { AsyncResult, err, ok } from "../../core/result.ts";
 import { mailHeaders } from "../notifications/delivery.ts";
 import { unsubscribeTarget } from "../notifications/unsubscribe.ts";
@@ -230,6 +232,8 @@ export interface Campaigns {
   upsert(input: {
     organizationId: string;
     campaign: CampaignInput;
+    /** Makes a retry return the first result (`idempotency` option). */
+    idempotencyKey?: string | undefined;
   }): AsyncResult<Campaign>;
   /** One campaign by id, or a `not_found` error. */
   get(campaignId: string): AsyncResult<Campaign>;
@@ -250,10 +254,10 @@ export interface Campaigns {
    * Refreshes the segment, turns its records into recipients and starts the
    * send now, or at `at`. Needs `campaigns.send`.
    */
-  launch(
-    campaignId: string,
-    options?: { readonly at?: Temporal.Instant },
-  ): AsyncResult<Campaign>;
+  launch(input: {
+    readonly campaignId: string;
+    readonly at?: Temporal.Instant;
+  }): AsyncResult<Campaign>;
   /**
    * Stops a campaign; its queued recipients are skipped. Needs
    * `campaigns.send`.
@@ -352,6 +356,8 @@ export interface CampaignsOptions extends BlockTemporalOptions {
    * `CAMPAIGN_NO_UNSUBSCRIBE` instead of going out.
    */
   readonly unsubscribe?: CampaignUnsubscribeOptions;
+  /** Claims `upsert({ idempotencyKey })`: `createIdempotency(...)`. */
+  readonly idempotency?: IdempotencyClaims | undefined;
   readonly hooks?: NoInfer<BlockHooks<Campaigns>>;
   readonly logger?: Logger;
   readonly mappers?: readonly ErrorMapper[];
@@ -595,20 +601,27 @@ export function createCampaigns(options: CampaignsOptions): Campaigns {
   };
 
   const client: Campaigns = {
-    upsert: ({ organizationId, campaign }) =>
-      call(
-        "upsert_campaign",
-        {
-          tenant: organizationId,
-          campaign: {
-            ...campaign,
-            ...(campaign.scheduledAt === undefined
-              ? {}
-              : { scheduledAt: instantArg(campaign.scheduledAt) ?? null }),
-          },
+    upsert: ({ organizationId, campaign, idempotencyKey }) => {
+      const sent = {
+        tenant: organizationId,
+        campaign: {
+          ...campaign,
+          ...(campaign.scheduledAt === undefined
+            ? {}
+            : { scheduledAt: instantArg(campaign.scheduledAt) ?? null }),
         },
-        campaignOf,
-      ),
+      };
+
+      return idempotentCall({
+        claims: options.idempotency,
+        key: idempotencyKey,
+        scope: organizationId,
+        name: "upsert_campaign",
+        args: sent,
+        run: () => call("upsert_campaign", sent, (value) => value),
+        decode: campaignOf,
+      });
+    },
     get: (campaignId) =>
       call("get_campaign", { campaign: campaignId }, (value) =>
         value === null || value === undefined ? undefined : campaignOf(value),
@@ -616,10 +629,10 @@ export function createCampaigns(options: CampaignsOptions): Campaigns {
     page: campaigns.page,
     facets: campaigns.facets,
     count: campaigns.count,
-    launch: (campaignId, launch = {}) =>
+    launch: ({ campaignId, at }) =>
       call(
         "launch_campaign",
-        { campaign: campaignId, at: instantArg(launch.at) ?? null },
+        { campaign: campaignId, at: instantArg(at) ?? null },
         campaignOf,
       ),
     cancel: (campaignId) =>

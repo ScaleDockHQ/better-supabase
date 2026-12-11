@@ -54,6 +54,19 @@ ${AS_OWNER}
   assert (select count(*) from better_supabase.sync_connections) = 1, 'one connection row';
 
   begin
+    perform better_supabase.connect_sync('${TENANT}', 'exact', 'main', null, '{}', '{}', '{}', false, '2000-01-01T00:00:00Z');
+    assert false, 'a stale expected_version is refused';
+  exception when sqlstate 'BS409' then null;
+  end;
+  begin
+    perform better_supabase.set_sync_connection_status(v_conn, 'paused', '2000-01-01T00:00:00Z');
+    assert false, 'a stale expected_version is refused on a status change';
+  exception when sqlstate 'BS409' then null;
+  end;
+  perform better_supabase.connect_sync('${TENANT}', 'exact', 'main', null, '{}', '{"division":8}', '{}', false, (better_supabase.get_sync_connection(v_conn) ->> 'updatedAt')::timestamptz);
+  perform better_supabase.set_sync_connection_status(v_conn, 'active', (better_supabase.get_sync_connection(v_conn) ->> 'updatedAt')::timestamptz);
+
+  begin
     perform better_supabase.connect_sync('${TENANT}', 'exact', 'bad', null, '{}', '{"apiKey":"x"}');
     assert false, 'a secret in settings is refused';
   exception when others then

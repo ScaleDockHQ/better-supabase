@@ -78,8 +78,13 @@ describe("createDocumentLifecycle", () => {
     });
 
     const submitted = await lifecycle.submit(REF).orThrow();
-    const cancelled = await lifecycle.cancel(REF, { reason: "x" }).orThrow();
-    const noReason = await lifecycle.cancel(REF).orThrow();
+
+    const cancelled = await lifecycle
+      .cancel({ document: REF, reason: "x" })
+      .orThrow();
+
+    const noReason = await lifecycle.cancel({ document: REF }).orThrow();
+
     const amended = await lifecycle.amend(REF).orThrow();
     const draft = await lifecycle.get({ type: "invoice", id: "d9" }).orThrow();
 

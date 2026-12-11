@@ -118,7 +118,7 @@ definition that passes `check` compiles.
 ```ts
 const reports = createReports({ transport, tenant: organizationId, entities });
 
-const run = await reports.run(definition).orThrow();
+const run = await reports.run({ definition }).orThrow();
 
 run.cells; // one per group: { rows, columns, values }
 run.totals; // the measures over every row, ungrouped
@@ -143,13 +143,33 @@ const saved = await reports
   .upsert({ name: "Revenue by month", definition, visibility: "tenant" })
   .orThrow();
 
-await reports.runSaved(saved.id, { filter: extraFilter }).orThrow();
+await reports.runSaved({ id: saved.id, filter: extraFilter }).orThrow();
 ```
 
 A report is `private` to its owner or shared with the `tenant`. Writing needs
 `reports.write`; sharing, and changing another member's report, needs
 `reports.manage`. `reports.upsert` takes an app-owned `fields` schema like other
 blocks do.
+
+`upsert` and `upsertDashboard` take an optional `expectedVersion`, the
+`updatedAt` of the report or dashboard as you read it. When it changed since,
+the save is refused with the hint `STALE_WRITE` (a `conflict` error, see
+[stale writes](/docs/concepts/results#stale-writes)).
+
+```ts
+await reports
+  .upsert({
+    id: saved.id,
+    name: "Revenue",
+    definition,
+    expectedVersion: saved.updatedAt,
+  })
+  .orThrow();
+```
+
+`upsert`, `upsertDashboard` and `requestExport` take an `idempotencyKey` when
+`createReports` gets the `idempotency` option (`createIdempotency(...)`). A
+retry with the same key and input returns the first result.
 
 ## Dashboards
 
@@ -174,7 +194,7 @@ const dashboard = await reports
   .orThrow();
 
 const run = await reports
-  .runDashboard(dashboard.id, { filters: { invoice: legalEntityFilter } })
+  .runDashboard({ id: dashboard.id, filters: { invoice: legalEntityFilter } })
   .orThrow();
 
 run.panels[0]?.result; // a run, or

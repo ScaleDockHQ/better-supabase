@@ -2,12 +2,14 @@ import type { BlockHooks } from "../../core/block-hooks.ts";
 import type { BlockTenantOptions } from "../../core/block-tenant.ts";
 import type { BlockTransport } from "../../core/block-transport.ts";
 import type { ErrorMapper } from "../../core/errors.ts";
+import type { IdempotencyClaims } from "../../core/idempotent-write.ts";
 import type { Logger } from "../../core/logger.ts";
 import type { AsyncResult } from "../../core/result.ts";
 import type { BlockTemporalOptions } from "../shared.ts";
 
 import { withBlockHooks } from "../../core/block-hooks.ts";
 import { requireTenant } from "../../core/block-tenant.ts";
+import { idempotentCall } from "../../core/idempotent-write.ts";
 import {
   applyTemporal,
   blockCall,
@@ -32,6 +34,8 @@ export interface PrintFormatsOptions
   /** Receives the errors `after` hooks throw. Default: `console`. */
   readonly logger?: Logger;
   readonly mappers?: readonly ErrorMapper[];
+  /** Claims `idempotencyKey`s: `createIdempotency(...)`. */
+  readonly idempotency?: IdempotencyClaims | undefined;
 }
 
 export type Paper = "A4" | "A5" | "Letter" | "Legal";
@@ -134,6 +138,13 @@ export interface LetterheadInput {
   readonly bank?: string | null;
   readonly footer?: string | null;
   readonly active?: boolean;
+  /**
+   * The `updatedAt` you read. When the saved row changed since, the save fails
+   * with a `conflict` (`STALE_WRITE`) instead of overwriting it.
+   */
+  readonly expectedVersion?: Temporal.Instant | undefined;
+  /** Makes a retry return the first result (needs the `idempotency` option). */
+  readonly idempotencyKey?: string | undefined;
 }
 
 export interface PrintFormatInput {
@@ -148,6 +159,13 @@ export interface PrintFormatInput {
   readonly margins?: Margins;
   readonly css?: string | null;
   readonly active?: boolean;
+  /**
+   * The `updatedAt` you read. When the saved row changed since, the save fails
+   * with a `conflict` (`STALE_WRITE`) instead of overwriting it.
+   */
+  readonly expectedVersion?: Temporal.Instant | undefined;
+  /** Makes a retry return the first result (needs the `idempotency` option). */
+  readonly idempotencyKey?: string | undefined;
 }
 
 export interface ResolveInput {
@@ -164,6 +182,8 @@ export interface RecordPrintedInput extends ResolveInput {
   readonly pdfPath?: string;
   readonly byteSize?: number;
   readonly renderer?: string;
+  /** Makes a retry return the first result (needs the `idempotency` option). */
+  readonly idempotencyKey?: string | undefined;
 }
 
 export interface PrintFormats {
@@ -340,49 +360,63 @@ export function createPrintFormats(options: PrintFormatsOptions): PrintFormats {
 
   const client: PrintFormats = {
     saveLetterhead: (input) =>
-      tenant().andThen((organizationId) =>
-        call(
-          "upsert_letterhead",
-          {
-            tenant: organizationId,
-            name: input.name ?? "default",
-            legal_entity_id: input.legalEntityId ?? null,
-            fields: defined({
-              logoPath: input.logoPath,
-              senderName: input.senderName,
-              address: input.address,
-              registration: input.registration,
-              taxId: input.taxId,
-              bank: input.bank,
-              footer: input.footer,
-              active: input.active,
-            }),
-          },
-          (value) => letterheadOf(value, "upsert_letterhead"),
-        ),
-      ),
+      tenant().andThen((organizationId) => {
+        const sent = {
+          tenant: organizationId,
+          name: input.name ?? "default",
+          legal_entity_id: input.legalEntityId ?? null,
+          fields: defined({
+            logoPath: input.logoPath,
+            senderName: input.senderName,
+            address: input.address,
+            registration: input.registration,
+            taxId: input.taxId,
+            bank: input.bank,
+            footer: input.footer,
+            active: input.active,
+            expectedVersion: input.expectedVersion?.toString(),
+          }),
+        };
+
+        return idempotentCall({
+          claims: options.idempotency,
+          key: input.idempotencyKey,
+          scope: organizationId,
+          name: "upsert_letterhead",
+          args: sent,
+          run: () => call("upsert_letterhead", sent, (value) => value),
+          decode: (value) => letterheadOf(value, "upsert_letterhead"),
+        });
+      }),
     saveFormat: (input) =>
-      tenant().andThen((organizationId) =>
-        call(
-          "upsert_print_format",
-          {
-            tenant: organizationId,
-            document_type: input.documentType,
-            fields: defined({
-              letterheadId: input.letterheadId,
-              paper: input.paper,
-              orientation: input.orientation,
-              margins: input.margins,
-              css: input.css,
-              active: input.active,
-            }),
-            legal_entity_id: input.legalEntityId ?? null,
-            locale: input.locale ?? null,
-            name: input.name ?? "default",
-          },
-          (value) => formatOf(value, "upsert_print_format"),
-        ),
-      ),
+      tenant().andThen((organizationId) => {
+        const sent = {
+          tenant: organizationId,
+          document_type: input.documentType,
+          fields: defined({
+            letterheadId: input.letterheadId,
+            paper: input.paper,
+            orientation: input.orientation,
+            margins: input.margins,
+            css: input.css,
+            active: input.active,
+            expectedVersion: input.expectedVersion?.toString(),
+          }),
+          legal_entity_id: input.legalEntityId ?? null,
+          locale: input.locale ?? null,
+          name: input.name ?? "default",
+        };
+
+        return idempotentCall({
+          claims: options.idempotency,
+          key: input.idempotencyKey,
+          scope: organizationId,
+          name: "upsert_print_format",
+          args: sent,
+          run: () => call("upsert_print_format", sent, (value) => value),
+          decode: (value) => formatOf(value, "upsert_print_format"),
+        });
+      }),
     letterheads: (list = {}) =>
       tenant().andThen((organizationId) =>
         call(
@@ -427,25 +461,31 @@ export function createPrintFormats(options: PrintFormatsOptions): PrintFormats {
         ),
       ),
     record: (input) =>
-      tenant().andThen((organizationId) =>
-        call(
-          "record_printed_document",
-          {
-            tenant: organizationId,
-            document_type: input.documentType,
-            document_id: input.documentId,
-            html_hash: input.htmlHash,
-            pdf_hash: input.pdfHash,
-            pdf_path: input.pdfPath ?? null,
-            byte_size: input.byteSize ?? null,
-            renderer: input.renderer ?? null,
-            legal_entity_id: input.legalEntityId ?? null,
-            locale: input.locale ?? null,
-            name: input.name ?? "default",
-          },
-          (value) => printedOf(value, "record_printed_document"),
-        ),
-      ),
+      tenant().andThen((organizationId) => {
+        const sent = {
+          tenant: organizationId,
+          document_type: input.documentType,
+          document_id: input.documentId,
+          html_hash: input.htmlHash,
+          pdf_hash: input.pdfHash,
+          pdf_path: input.pdfPath ?? null,
+          byte_size: input.byteSize ?? null,
+          renderer: input.renderer ?? null,
+          legal_entity_id: input.legalEntityId ?? null,
+          locale: input.locale ?? null,
+          name: input.name ?? "default",
+        };
+
+        return idempotentCall({
+          claims: options.idempotency,
+          key: input.idempotencyKey,
+          scope: organizationId,
+          name: "record_printed_document",
+          args: sent,
+          run: () => call("record_printed_document", sent, (value) => value),
+          decode: (value) => printedOf(value, "record_printed_document"),
+        });
+      }),
     printed: (list = {}) =>
       tenant().andThen((organizationId) =>
         call(

@@ -9,6 +9,7 @@ import type { BlockTenantOptions } from "../../core/block-tenant.ts";
 import type { BlockTransport } from "../../core/block-transport.ts";
 import type { CountOptions, FacetOptions } from "../../core/entity-list.ts";
 import type { ErrorMapper } from "../../core/errors.ts";
+import type { IdempotencyClaims } from "../../core/idempotent-write.ts";
 import type { Logger } from "../../core/logger.ts";
 import type { AsyncResult } from "../../core/result.ts";
 import type { BlockTemporalOptions } from "../shared.ts";
@@ -16,6 +17,7 @@ import type { BlockTemporalOptions } from "../shared.ts";
 import { withBlockHooks } from "../../core/block-hooks.ts";
 import { requireTenant } from "../../core/block-tenant.ts";
 import { entityList } from "../../core/entity-list.ts";
+import { idempotentCall } from "../../core/idempotent-write.ts";
 import {
   applyTemporal,
   bigintOf,
@@ -36,6 +38,11 @@ export interface DocumentLinksOptions
    * `blocks.generated.ts`.
    */
   readonly schema?: string;
+  /**
+   * Claims the `idempotencyKey` of `copy`, `link` and `close`:
+   * `createIdempotency(...)`.
+   */
+  readonly idempotency?: IdempotencyClaims | undefined;
   /** `withBlockHooks` hooks around the client's methods. */
   readonly hooks?: NoInfer<BlockHooks<DocumentLinks>>;
   /** Receives the errors `after` hooks throw. Default: `console`. */
@@ -133,6 +140,8 @@ export interface DocumentLinks {
     readonly lines?: readonly LinkLineInput[];
     /** Handed to the build function. */
     readonly params?: Readonly<Record<string, unknown>>;
+    /** Makes a retry return the first result (`idempotency` option). */
+    readonly idempotencyKey?: string | undefined;
   }): AsyncResult<CopiedDocument>;
   /**
    * Links documents that already exist: the lines given, or the two headers.
@@ -142,22 +151,26 @@ export interface DocumentLinks {
     readonly source: DocumentRef;
     readonly target: DocumentRef;
     readonly lines?: readonly LinkLineInput[];
+    /** Makes a retry return the first result (`idempotency` option). */
+    readonly idempotencyKey?: string | undefined;
   }): AsyncResult<readonly DocumentLink[]>;
   /**
    * Releases the links that take quantity for a target, as when it is
    * cancelled: the source lines get the quantity back. Returns how many.
    */
-  release(
-    target: DocumentRef,
-    options?: { readonly reason?: string },
-  ): AsyncResult<number>;
+  release(input: {
+    readonly target: DocumentRef;
+    readonly reason?: string;
+  }): AsyncResult<number>;
   /** A document's lines with what was copied and what is open. */
   lines(document: DocumentRef): AsyncResult<readonly DocumentLine[]>;
   /** Closes a document: no more copies, no ledger or stock effect. */
-  close(
-    document: DocumentRef,
-    options?: { readonly reason?: string },
-  ): AsyncResult<DocumentClosure>;
+  close(input: {
+    readonly document: DocumentRef;
+    readonly reason?: string;
+    /** Makes a retry return the first result (`idempotency` option). */
+    readonly idempotencyKey?: string | undefined;
+  }): AsyncResult<DocumentClosure>;
   reopen(document: DocumentRef): AsyncResult<DocumentClosure>;
   closure(document: DocumentRef): AsyncResult<DocumentClosure>;
   /** Latest first. A capped convenience; `documentLinkPage` pages. */
@@ -289,18 +302,24 @@ export function createDocumentLinks(
 
   const client: DocumentLinks = {
     copy: (input) =>
-      tenant().andThen((organizationId) =>
-        call(
-          "copy_document",
-          {
-            tenant: organizationId,
-            source_type: input.source.type,
-            source_id: input.source.id,
-            target_type: input.targetType,
-            lines: linesArg(input.lines),
-            params: input.params ?? {},
-          },
-          (value) => {
+      tenant().andThen((organizationId) => {
+        const sent = {
+          tenant: organizationId,
+          source_type: input.source.type,
+          source_id: input.source.id,
+          target_type: input.targetType,
+          lines: linesArg(input.lines),
+          params: input.params ?? {},
+        };
+
+        return idempotentCall({
+          claims: options.idempotency,
+          key: input.idempotencyKey,
+          scope: organizationId,
+          name: "copy_document",
+          args: sent,
+          run: () => call("copy_document", sent, (value) => value),
+          decode: (value) => {
             const row = recordOf(value, "copy_document");
 
             return {
@@ -313,25 +332,31 @@ export function createDocumentLinks(
               ),
             };
           },
-        ),
-      ),
+        });
+      }),
     link: (input) =>
-      tenant().andThen((organizationId) =>
-        call(
-          "link_documents",
-          {
-            tenant: organizationId,
-            source_type: input.source.type,
-            source_id: input.source.id,
-            target_type: input.target.type,
-            target_id: input.target.id,
-            lines: linesArg(input.lines),
-          },
-          (value) =>
+      tenant().andThen((organizationId) => {
+        const sent = {
+          tenant: organizationId,
+          source_type: input.source.type,
+          source_id: input.source.id,
+          target_type: input.target.type,
+          target_id: input.target.id,
+          lines: linesArg(input.lines),
+        };
+
+        return idempotentCall({
+          claims: options.idempotency,
+          key: input.idempotencyKey,
+          scope: organizationId,
+          name: "link_documents",
+          args: sent,
+          run: () => call("link_documents", sent, (value) => value),
+          decode: (value) =>
             recordsOf(value, "link_documents").map(link("link_documents")),
-        ),
-      ),
-    release: (target, releaseOptions = {}) =>
+        });
+      }),
+    release: ({ target, reason }) =>
       tenant().andThen((organizationId) =>
         call(
           "release_document_links",
@@ -339,7 +364,7 @@ export function createDocumentLinks(
             tenant: organizationId,
             target_type: target.type,
             target_id: target.id,
-            reason: releaseOptions.reason ?? null,
+            reason: reason ?? null,
           },
           Number,
         ),
@@ -359,19 +384,25 @@ export function createDocumentLinks(
             ),
         ),
       ),
-    close: (document, closeOptions = {}) =>
-      tenant().andThen((organizationId) =>
-        call(
-          "close_document",
-          {
-            tenant: organizationId,
-            doc_type: document.type,
-            doc_id: document.id,
-            reason: closeOptions.reason ?? null,
-          },
-          (value) => closureOf(value, "close_document"),
-        ),
-      ),
+    close: ({ document, reason, idempotencyKey }) =>
+      tenant().andThen((organizationId) => {
+        const sent = {
+          tenant: organizationId,
+          doc_type: document.type,
+          doc_id: document.id,
+          reason: reason ?? null,
+        };
+
+        return idempotentCall({
+          claims: options.idempotency,
+          key: idempotencyKey,
+          scope: organizationId,
+          name: "close_document",
+          args: sent,
+          run: () => call("close_document", sent, (value) => value),
+          decode: (value) => closureOf(value, "close_document"),
+        });
+      }),
     reopen: (document) =>
       tenant().andThen((organizationId) =>
         call(

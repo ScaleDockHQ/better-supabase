@@ -4,6 +4,7 @@ import type {
   ProviderCall,
   TelephonyProvider,
 } from "../../../src/blocks/telephony/index.ts";
+import type { IdempotencyClaims } from "../../../src/core/idempotent-write.ts";
 
 import {
   callInputSchema,
@@ -11,6 +12,7 @@ import {
   phoneNumberInputSchema,
   telephonyBlock,
 } from "../../../src/blocks/telephony/index.ts";
+import { AsyncResult } from "../../../src/core/result.ts";
 import { fakeTransport } from "../inbox/fixtures.ts";
 
 const AT = "2026-01-01T00:00:00Z";
@@ -135,14 +137,16 @@ describe("createTelephony", () => {
     const page = await telephony.page({ organizationId: "org" }).orThrow();
 
     expect(page.items.map((row) => row.id)).toEqual(["k1"]);
-    await telephony.callsOf({ type: "contact", id: "p1" }).orThrow();
+    await telephony
+      .callsOf({ subject: { type: "contact", id: "p1" } })
+      .orThrow();
     expect(call).toHaveBeenLastCalledWith("better_supabase", "calls_of", {
       subject_type: "contact",
       subject_id: "p1",
       max_count: null,
     });
     await telephony
-      .callsOf({ type: "contact", id: "p1" }, { limit: 5 })
+      .callsOf({ subject: { type: "contact", id: "p1" }, limit: 5 })
       .orThrow();
     expect(call).toHaveBeenLastCalledWith("better_supabase", "calls_of", {
       subject_type: "contact",
@@ -181,7 +185,8 @@ describe("createTelephony", () => {
     });
 
     await telephony
-      .updateCall("k1", {
+      .updateCall({
+        callId: "k1",
         summary: "x",
         transcript: null,
         subject: { type: "contact", id: "p1" },
@@ -196,12 +201,12 @@ describe("createTelephony", () => {
         subjectId: "p1",
       },
     });
-    await telephony.updateCall("k1", { subject: null }).orThrow();
+    await telephony.updateCall({ callId: "k1", subject: null }).orThrow();
     expect(call).toHaveBeenLastCalledWith("better_supabase", "update_call", {
       call: "k1",
       patch: { subjectType: null, subjectId: null },
     });
-    await telephony.updateCall("k1", {}).orThrow();
+    await telephony.updateCall({ callId: "k1" }).orThrow();
     expect(call).toHaveBeenLastCalledWith("better_supabase", "update_call", {
       call: "k1",
       patch: {},
@@ -431,5 +436,115 @@ describe("the telephony block", () => {
     });
 
     expect((await createTelephony({ transport }).get("k1")).ok).toBe(false);
+  });
+});
+
+const claims = (
+  state: "started" | "replay",
+  body: unknown = null,
+): IdempotencyClaims & { readonly log: string[] } => {
+  const log: string[] = [];
+
+  return {
+    log,
+    begin: () => AsyncResult.ok({ state, status: 200, body, holder: "h" }),
+    complete: () => {
+      log.push("complete");
+
+      return AsyncResult.ok(true);
+    },
+    release: () => {
+      log.push("release");
+
+      return AsyncResult.ok(true);
+    },
+  };
+};
+
+describe("telephony write safety", () => {
+  it("sends expectedVersion with a number and a call update", async () => {
+    const { transport, call } = fakeTransport(answers);
+    const telephony = createTelephony({ transport });
+    const seen = Temporal.Instant.from(AT);
+
+    await telephony
+      .upsertNumber({
+        organizationId: "org",
+        number: { id: "n1", label: "Sales", expectedVersion: seen },
+      })
+      .orThrow();
+    await telephony
+      .updateCall({ callId: "k1", summary: "Hi", expectedVersion: seen })
+      .orThrow();
+
+    expect(call).toHaveBeenCalledWith(
+      expect.anything(),
+      "upsert_phone_number",
+      {
+        tenant: "org",
+        number: { id: "n1", label: "Sales", expectedVersion: AT },
+      },
+    );
+    expect(call).toHaveBeenCalledWith(expect.anything(), "update_call", {
+      call: "k1",
+      patch: { expectedVersion: AT, summary: "Hi" },
+    });
+  });
+
+  it("claims the key of logCall and upsertNumber", async () => {
+    const { transport, call } = fakeTransport(answers);
+    const claimed = claims("started");
+    const telephony = createTelephony({ transport, idempotency: claimed });
+
+    await telephony
+      .logCall({
+        organizationId: "org",
+        call: { direction: "in", from: "+1", to: "+2" },
+        idempotencyKey: "k1",
+      })
+      .orThrow();
+    await telephony
+      .upsertNumber({
+        organizationId: "org",
+        number: { e164: "+14155550100", provider: "twilio" },
+        idempotencyKey: "k2",
+      })
+      .orThrow();
+
+    expect(claimed.log).toEqual(["complete", "complete"]);
+    expect(call).toHaveBeenCalledTimes(2);
+  });
+
+  it("answers a replay without calling the database", async () => {
+    const { transport, call } = fakeTransport(answers);
+
+    const telephony = createTelephony({
+      transport,
+      idempotency: claims("replay", callRow),
+    });
+
+    const replayed = await telephony
+      .logCall({
+        organizationId: "org",
+        call: { direction: "in", from: "+1", to: "+2" },
+        idempotencyKey: "k1",
+      })
+      .orThrow();
+
+    expect(replayed.id).toBe("k1");
+    expect(call).not.toHaveBeenCalled();
+  });
+
+  it("refuses a key without the idempotency option", async () => {
+    const { transport } = fakeTransport(answers);
+    const telephony = createTelephony({ transport });
+
+    const result = await telephony.logCall({
+      organizationId: "org",
+      call: { direction: "in", from: "+1", to: "+2" },
+      idempotencyKey: "k1",
+    });
+
+    expect(result.ok).toBe(false);
   });
 });

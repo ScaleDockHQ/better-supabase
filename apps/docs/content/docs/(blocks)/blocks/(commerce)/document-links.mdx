@@ -69,9 +69,16 @@ const copied = await links
     source: { type: "order", id: orderId },
     targetType: "invoice",
     lines: [{ sourceLineId: lineId, quantity: 6 }],
+    idempotencyKey: crypto.randomUUID(),
   })
   .orThrow();
 ```
+
+`copy`, `link` and `close` take an `idempotencyKey` when `createDocumentLinks`
+gets the `idempotency` option (`createIdempotency(...)` from
+`better-supabase/blocks/queue`), so a retry returns the first result instead of
+copying twice. Links are append-only and a closure changes only through
+`close` and `reopen`, so neither takes an `expectedVersion`.
 
 `copy` calls the target type's `build` function with the tenant, the source
 type and id, the lines to copy and your `params`. The function creates the
@@ -123,10 +130,10 @@ Links are append-only. A cancelled target releases its links, which sets
 ## Close or cancel
 
 ```ts
-await links.close(
-  { type: "order", id: orderId },
-  { reason: "Customer withdrew" },
-);
+await links.close({
+  document: { type: "order", id: orderId },
+  reason: "Customer withdrew",
+});
 await links.reopen({ type: "order", id: orderId });
 ```
 
@@ -139,9 +146,9 @@ a live copy exists, so cancel the copies first.
 | ----------------------------- | --------------------------------------------------------- |
 | `copy(input)`                 | the new draft's type and id, and the links that were made |
 | `link(input)`                 | the links that were made                                  |
-| `release(target, { reason })` | how many links were released                              |
+| `release({ target, reason })` | how many links were released                              |
 | `lines(ref)`                  | each source line with the quantity linked and open        |
-| `close(ref, { reason })`      | the closure, now closed                                   |
+| `close({ document, reason })` | the closure, now closed                                   |
 | `reopen(ref)`                 | the closure, now open                                     |
 | `closure(ref)`                | whether the document is closed                            |
 | `list({ source, target })`    | links, latest first, capped                               |

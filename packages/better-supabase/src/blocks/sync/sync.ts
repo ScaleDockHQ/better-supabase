@@ -7,6 +7,7 @@ import type { BlockHooks } from "../../core/block-hooks.ts";
 import type { BlockTenantOptions } from "../../core/block-tenant.ts";
 import type { BlockTransport } from "../../core/block-transport.ts";
 import type { ErrorMapper } from "../../core/errors.ts";
+import type { IdempotencyClaims } from "../../core/idempotent-write.ts";
 import type { Logger } from "../../core/logger.ts";
 import type { Result } from "../../core/result.ts";
 import type { StandardSchemaV1 } from "../../core/standard.ts";
@@ -31,6 +32,7 @@ import { withBlockHooks } from "../../core/block-hooks.ts";
 import { requireTenant } from "../../core/block-tenant.ts";
 import { dbError } from "../../core/errors.ts";
 import { isRecord } from "../../core/guards.ts";
+import { idempotentCall } from "../../core/idempotent-write.ts";
 import { AsyncResult, err, ok } from "../../core/result.ts";
 import {
   applyTemporal,
@@ -91,6 +93,13 @@ export interface ConnectSyncInput<F extends object = Record<never, never>> {
   /** The customer accepted the provider's terms. */
   readonly acceptTerms?: boolean;
   readonly fields?: ExtraFields<F>;
+  /**
+   * The `updatedAt` you read. When the connection changed since, `connect`
+   * fails with a `conflict` (`STALE_WRITE`) instead of overwriting it.
+   */
+  readonly expectedVersion?: Temporal.Instant | undefined;
+  /** Makes a retry return the first result (`idempotency` option). */
+  readonly idempotencyKey?: string | undefined;
 }
 
 /** The sync status of one record. */
@@ -172,6 +181,7 @@ export interface LoadedRecord {
 }
 
 export interface SyncRunOptions {
+  readonly connectionId: string;
   readonly provider: SyncProvider;
   /**
    * Reads the record as it is now. Return null when it no longer exists; the
@@ -205,6 +215,7 @@ export interface SyncRunSummary {
 }
 
 export interface SyncPullOptions {
+  readonly connectionId: string;
   readonly provider: SyncProvider;
   readonly stream: string;
   /**
@@ -241,15 +252,19 @@ export interface SyncOptions<S extends StandardSchemaV1 | undefined = undefined>
   readonly hooks?: NoInfer<BlockHooks<Sync<FieldsOf<S>>>>;
   readonly logger?: Logger;
   readonly mappers?: readonly ErrorMapper[];
+  /** Claims `idempotencyKey`s: `createIdempotency(...)`. */
+  readonly idempotency?: IdempotencyClaims | undefined;
 }
 
 export interface Sync<F extends object = Record<never, never>> {
   /** Creates a connection, or updates the one with this provider and name. */
   connect(input: ConnectSyncInput<F>): AsyncResult<SyncConnection<F>>;
-  setStatus(
-    id: string,
-    status: "active" | "paused" | "disabled",
-  ): AsyncResult<SyncConnection<F>>;
+  setStatus(input: {
+    readonly id: string;
+    readonly status: "active" | "paused" | "disabled";
+    /** The `updatedAt` you read; a changed connection fails with `STALE_WRITE`. */
+    readonly expectedVersion?: Temporal.Instant | undefined;
+  }): AsyncResult<SyncConnection<F>>;
   /**
    * Deletes a connection with its id maps and states, and returns the
    * credential reference it held, so you can revoke the secret.
@@ -269,14 +284,17 @@ export interface Sync<F extends object = Record<never, never>> {
     readonly entity?: string;
     readonly limit?: number;
   }): AsyncResult<readonly SyncState[]>;
-  state(
-    connectionId: string,
-    entity: string,
-    localId: string,
-    direction?: SyncDirection,
-  ): AsyncResult<SyncState | null>;
+  state(input: {
+    readonly connectionId: string;
+    readonly entity: string;
+    readonly localId: string;
+    readonly direction?: SyncDirection;
+  }): AsyncResult<SyncState | null>;
   /** Retries a failed or conflicting record, or skips it for good. */
-  resolve(id: string, resolution: "retry" | "skip"): AsyncResult<SyncState>;
+  resolve(input: {
+    readonly id: string;
+    readonly resolution: "retry" | "skip";
+  }): AsyncResult<SyncState>;
   lookupId(input: {
     readonly connectionId: string;
     readonly entity: string;
@@ -301,22 +319,26 @@ export interface Sync<F extends object = Record<never, never>> {
     SyncConnectionInfo & { readonly status: SyncConnectionStatus }
   >;
   /** Service role: takes the records that are due. */
-  claim(
-    connectionId: string,
-    options?: { readonly batch?: number; readonly lease?: number },
-  ): AsyncResult<readonly ClaimedSyncState[]>;
+  claim(input: {
+    readonly connectionId: string;
+    readonly batch?: number;
+    readonly lease?: number;
+  }): AsyncResult<readonly ClaimedSyncState[]>;
   /** Service role: records a successful sync of a claimed record. */
-  complete(
-    state: ClaimedSyncState,
-    result: SyncPushResult & { readonly pushedHash?: string },
-  ): AsyncResult<SyncState>;
+  complete(input: {
+    readonly state: ClaimedSyncState;
+    readonly result: SyncPushResult & { readonly pushedHash?: string };
+  }): AsyncResult<SyncState>;
   /** Service role: records a failed attempt; the SQL module schedules the retry. */
-  fail(state: ClaimedSyncState, failure: SyncFailure): AsyncResult<SyncState>;
+  fail(input: {
+    readonly state: ClaimedSyncState;
+    readonly failure: SyncFailure;
+  }): AsyncResult<SyncState>;
   /** Service role: a failure of the connection, such as a refused pull. */
-  reportError(
-    connectionId: string,
-    failure: Omit<SyncFailure, "scope" | "code">,
-  ): AsyncResult<SyncConnection<F>>;
+  reportError(input: {
+    readonly connectionId: string;
+    readonly failure: Omit<SyncFailure, "scope" | "code">;
+  }): AsyncResult<SyncConnection<F>>;
   /** Service role: the connections that have work to claim now. */
   due(options?: {
     readonly limit?: number;
@@ -327,38 +349,36 @@ export interface Sync<F extends object = Record<never, never>> {
       readonly provider: string;
     }[]
   >;
-  cursor(connectionId: string, stream: string): AsyncResult<unknown>;
-  advanceCursor(
-    connectionId: string,
-    stream: string,
-    cursor: unknown,
-  ): AsyncResult<boolean>;
+  cursor(input: {
+    readonly connectionId: string;
+    readonly stream: string;
+  }): AsyncResult<unknown>;
+  advanceCursor(input: {
+    readonly connectionId: string;
+    readonly stream: string;
+    readonly cursor: unknown;
+  }): AsyncResult<boolean>;
   /** Service role: true the first time a delivery key is seen. */
-  recordWebhook(connectionId: string, key: string): AsyncResult<boolean>;
+  recordWebhook(input: {
+    readonly connectionId: string;
+    readonly key: string;
+  }): AsyncResult<boolean>;
   /**
    * Service role: claims the due records of a connection, loads each, pushes it
    * through the provider and records the outcome. A record that fails does not
    * stop the others: a rate limit retries that record after its delay, or the
    * whole connection when the provider says so.
    */
-  run(
-    connectionId: string,
-    options: SyncRunOptions,
-  ): AsyncResult<SyncRunSummary>;
+  run(input: SyncRunOptions): AsyncResult<SyncRunSummary>;
   /** Service role: pulls a stream page by page from its stored cursor. */
-  pull(
-    connectionId: string,
-    options: SyncPullOptions,
-  ): AsyncResult<SyncPullSummary>;
+  pull(input: SyncPullOptions): AsyncResult<SyncPullSummary>;
   /** Service role: verifies a webhook and drops a delivery handled before. */
-  handleWebhook(
-    connectionId: string,
-    input: {
-      readonly provider: SyncProvider;
-      readonly headers: Readonly<Record<string, string | undefined>>;
-      readonly body: string;
-    },
-  ): AsyncResult<SyncWebhookResult>;
+  handleWebhook(input: {
+    readonly connectionId: string;
+    readonly provider: SyncProvider;
+    readonly headers: Readonly<Record<string, string | undefined>>;
+    readonly body: string;
+  }): AsyncResult<SyncWebhookResult>;
 }
 
 const CONNECTION_STATUSES: readonly SyncConnectionStatus[] = [
@@ -563,30 +583,43 @@ export function createSync<S extends StandardSchemaV1 | undefined = undefined>(
   const client: Sync<F> = {
     connect: (input) =>
       tenant().andThen((organizationId) =>
-        fields
-          .args(input.fields)
-          .andThen((checked) =>
-            call(
-              "connect_sync",
-              {
-                tenant: organizationId,
-                provider: input.provider,
-                name: input.name ?? "default",
-                credential_ref: input.credentialRef ?? null,
-                scopes: [...(input.scopes ?? [])],
-                settings: input.settings ?? {},
-                conflict_policy: input.conflictPolicy ?? {},
-                accept_terms: input.acceptTerms ?? false,
-                ...(checked === undefined ? {} : { fields: checked }),
-              },
-              connectionOf,
-            ).andThen(fields.row),
-          ),
+        fields.args(input.fields).andThen((checked) => {
+          const sent = {
+            tenant: organizationId,
+            provider: input.provider,
+            name: input.name ?? "default",
+            credential_ref: input.credentialRef ?? null,
+            scopes: [...(input.scopes ?? [])],
+            settings: input.settings ?? {},
+            conflict_policy: input.conflictPolicy ?? {},
+            accept_terms: input.acceptTerms ?? false,
+            ...(input.expectedVersion === undefined
+              ? {}
+              : { expected_version: input.expectedVersion.toString() }),
+            ...(checked === undefined ? {} : { fields: checked }),
+          };
+
+          return idempotentCall({
+            claims: options.idempotency,
+            key: input.idempotencyKey,
+            scope: organizationId,
+            name: "connect_sync",
+            args: sent,
+            run: () => call("connect_sync", sent, (value) => value),
+            decode: connectionOf,
+          }).andThen(fields.row);
+        }),
       ),
-    setStatus: (id, status) =>
+    setStatus: ({ id, status, expectedVersion }) =>
       call(
         "set_sync_connection_status",
-        { connection_id: id, status },
+        {
+          connection_id: id,
+          status,
+          ...(expectedVersion === undefined
+            ? {}
+            : { expected_version: expectedVersion.toString() }),
+        },
         connectionOf,
       ).andThen(fields.row),
     disconnect: (id) =>
@@ -640,14 +673,14 @@ export function createSync<S extends StandardSchemaV1 | undefined = undefined>(
           (value) => recordsOf(value, "list_sync_states").map(stateOf),
         ),
       ),
-    state: (connectionId, entity, localId, direction = "push") =>
+    state: ({ connectionId, entity, localId, direction = "push" }) =>
       call(
         "get_sync_state",
         { connection_id: connectionId, entity, local_id: localId, direction },
         (value) =>
           value === null || value === undefined ? null : stateOf(value),
       ),
-    resolve: (id, resolution) =>
+    resolve: ({ id, resolution }) =>
       call("resolve_sync_state", { state_id: id, resolution }, stateOf),
     lookupId: (input) =>
       call(
@@ -676,17 +709,17 @@ export function createSync<S extends StandardSchemaV1 | undefined = undefined>(
       ),
     credential: (connectionId) =>
       call("get_sync_credential", { connection_id: connectionId }, infoOf),
-    claim: (connectionId, claim = {}) =>
+    claim: ({ connectionId, batch, lease }) =>
       call(
         "claim_sync_states",
         {
           connection_id: connectionId,
-          batch: claim.batch ?? 10,
-          lease: claim.lease ?? 300,
+          batch: batch ?? 10,
+          lease: lease ?? 300,
         },
         (value) => recordsOf(value, "claim_sync_states").map(claimedOf),
       ),
-    complete: (state, result) =>
+    complete: ({ state, result }) =>
       call(
         "complete_sync_state",
         {
@@ -698,7 +731,7 @@ export function createSync<S extends StandardSchemaV1 | undefined = undefined>(
         },
         stateOf,
       ),
-    fail: (state, failure) =>
+    fail: ({ state, failure }) =>
       call(
         "fail_sync_state",
         {
@@ -712,7 +745,7 @@ export function createSync<S extends StandardSchemaV1 | undefined = undefined>(
         },
         stateOf,
       ),
-    reportError: (connectionId, failure) =>
+    reportError: ({ connectionId, failure }) =>
       call(
         "report_sync_connection_error",
         {
@@ -731,33 +764,32 @@ export function createSync<S extends StandardSchemaV1 | undefined = undefined>(
           provider: textOf(row["provider"]),
         })),
       ),
-    cursor: (connectionId, stream) =>
+    cursor: ({ connectionId, stream }) =>
       call(
         "get_sync_cursor",
         { connection_id: connectionId, stream },
         (value): unknown => value ?? null,
       ),
-    advanceCursor: (connectionId, stream, cursor) =>
+    advanceCursor: ({ connectionId, stream, cursor }) =>
       call(
         "advance_sync_cursor",
         { connection_id: connectionId, stream, cursor: cursor ?? null },
         Boolean,
       ),
-    recordWebhook: (connectionId, key) =>
+    recordWebhook: ({ connectionId, key }) =>
       call(
         "record_sync_webhook",
         { connection_id: connectionId, key },
         Boolean,
       ),
-    run: (connectionId, run) =>
+    run: (run) =>
       AsyncResult.from(async () => {
+        const { connectionId, provider } = run;
         const info = await client.credential(connectionId);
 
         if (!info.ok) {
           return info;
         }
-
-        const { provider } = run;
 
         if (info.data.status !== "active") {
           return ok(SUMMARY);
@@ -781,7 +813,8 @@ export function createSync<S extends StandardSchemaV1 | undefined = undefined>(
           provider.limits?.batch ?? 200,
         );
 
-        const claimed = await client.claim(connectionId, {
+        const claimed = await client.claim({
+          connectionId,
           batch,
           ...(run.lease === undefined ? {} : { lease: run.lease }),
         });
@@ -797,7 +830,7 @@ export function createSync<S extends StandardSchemaV1 | undefined = undefined>(
           state: ClaimedSyncState,
           failure: SyncFailure,
         ): Promise<void> => {
-          const failed = await client.fail(state, failure);
+          const failed = await client.fail({ state, failure });
 
           if (!failed.ok) {
             broken = failed;
@@ -854,9 +887,9 @@ export function createSync<S extends StandardSchemaV1 | undefined = undefined>(
                 force,
               });
 
-              const done = await client.complete(state, {
-                ...pushed,
-                pushedHash: hash,
+              const done = await client.complete({
+                state,
+                result: { ...pushed, pushedHash: hash },
               });
 
               if (done.ok) {
@@ -903,12 +936,15 @@ export function createSync<S extends StandardSchemaV1 | undefined = undefined>(
                   return;
                 }
 
-                const accepted = await client.complete(state, {
-                  remoteId: remote.id ?? remoteId ?? state.localId,
-                  ...(remote.version === undefined
-                    ? {}
-                    : { remoteVersion: remote.version }),
-                  pushedHash: hash,
+                const accepted = await client.complete({
+                  state,
+                  result: {
+                    remoteId: remote.id ?? remoteId ?? state.localId,
+                    ...(remote.version === undefined
+                      ? {}
+                      : { remoteVersion: remote.version }),
+                    pushedHash: hash,
+                  },
                 });
 
                 if (accepted.ok) {
@@ -952,9 +988,9 @@ export function createSync<S extends StandardSchemaV1 | undefined = undefined>(
 
         return ok({ claimed: claimed.data.length, ...totals, skipped: false });
       }),
-    pull: (connectionId, run) =>
+    pull: (run) =>
       AsyncResult.from(async () => {
-        const { provider } = run;
+        const { connectionId, provider } = run;
         const pullPage = provider.pull?.bind(provider);
 
         if (pullPage === undefined) {
@@ -976,7 +1012,10 @@ export function createSync<S extends StandardSchemaV1 | undefined = undefined>(
         let done = false;
 
         while (!done && pages < (run.maxPages ?? 50)) {
-          const cursor = await client.cursor(connectionId, run.stream);
+          const cursor = await client.cursor({
+            connectionId,
+            stream: run.stream,
+          });
 
           if (!cursor.ok) {
             return cursor;
@@ -993,14 +1032,17 @@ export function createSync<S extends StandardSchemaV1 | undefined = undefined>(
           } catch (error) {
             const failure = failureOf(error);
 
-            const reported = await client.reportError(connectionId, {
-              kind: failure.kind === "conflict" ? "permanent" : failure.kind,
-              ...(failure.message === undefined
-                ? {}
-                : { message: failure.message }),
-              ...(failure.retryAfterSeconds === undefined
-                ? {}
-                : { retryAfterSeconds: failure.retryAfterSeconds }),
+            const reported = await client.reportError({
+              connectionId,
+              failure: {
+                kind: failure.kind === "conflict" ? "permanent" : failure.kind,
+                ...(failure.message === undefined
+                  ? {}
+                  : { message: failure.message }),
+                ...(failure.retryAfterSeconds === undefined
+                  ? {}
+                  : { retryAfterSeconds: failure.retryAfterSeconds }),
+              },
             });
 
             return reported.ok
@@ -1034,11 +1076,11 @@ export function createSync<S extends StandardSchemaV1 | undefined = undefined>(
             items += 1;
           }
 
-          const advanced = await client.advanceCursor(
+          const advanced = await client.advanceCursor({
             connectionId,
-            run.stream,
-            page.cursor,
-          );
+            stream: run.stream,
+            cursor: page.cursor,
+          });
 
           if (!advanced.ok) {
             return advanced;
@@ -1050,7 +1092,7 @@ export function createSync<S extends StandardSchemaV1 | undefined = undefined>(
 
         return ok({ pages, items, done });
       }),
-    handleWebhook: (connectionId, input) =>
+    handleWebhook: (input) =>
       AsyncResult.from(async () => {
         const verify = input.provider.verifyWebhook?.bind(input.provider);
 
@@ -1062,6 +1104,7 @@ export function createSync<S extends StandardSchemaV1 | undefined = undefined>(
           );
         }
 
+        const { connectionId } = input;
         const info = await client.credential(connectionId);
 
         if (!info.ok) {
@@ -1092,7 +1135,10 @@ export function createSync<S extends StandardSchemaV1 | undefined = undefined>(
           return ok({ duplicate: false, event: null });
         }
 
-        const fresh = await client.recordWebhook(connectionId, event.key);
+        const fresh = await client.recordWebhook({
+          connectionId,
+          key: event.key,
+        });
 
         if (!fresh.ok) {
           return fresh;

@@ -12,6 +12,7 @@ import {
   reportEntitiesOf,
   REPORT_MAX_LIMIT,
 } from "../../core/report-definition.ts";
+import { STALE_WRITE, STALE_WRITE_SQLSTATE } from "../../core/stale-write.ts";
 import { sqlIdent } from "../../core/template.ts";
 import { createdOrUpdated } from "../event-verbs.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
@@ -384,8 +385,8 @@ ${readPolicy("exports", exports, x("tenant"), `${x("requestedBy")} = (select aut
     `perform ${fn("compile_report")}(${definition}, ${tenant}::text, null);`;
 
   const functions = `
-${extra.drop(fn("save_report"), `${id}, text, jsonb, text, text, uuid`)}
-create or replace function ${fn("save_report")}(tenant ${id}, name text, definition jsonb, visibility text default 'private', description text default null, report_id uuid default null${extra.param})
+${extra.drop(fn("save_report"), `${id}, text, jsonb, text, text, uuid, timestamptz`)}
+create or replace function ${fn("save_report")}(tenant ${id}, name text, definition jsonb, visibility text default 'private', description text default null, report_id uuid default null, expected_version timestamptz default null${extra.param})
 returns jsonb
 language plpgsql
 security definer
@@ -416,6 +417,10 @@ begin
     if not ${mayEdit("v_row", r("tenant"), r("owner"))} then
       ${fail("REPORT_FORBIDDEN", "you cannot change this report")}
     end if;
+    -- expected_version is the updatedAt the caller read.
+    if save_report.expected_version is not null and v_row.${r("updatedAt")} is distinct from save_report.expected_version then
+      ${fail(STALE_WRITE, "the report changed since it was read", STALE_WRITE_SQLSTATE)}
+    end if;
     update ${reports} set ${r("name")} = save_report.name, ${r("description")} = save_report.description,
       ${r("entity")} = save_report.definition ->> 'entity', ${r("definition")} = save_report.definition,
       ${r("visibility")} = save_report.visibility, ${r("updatedAt")} = now()
@@ -438,7 +443,7 @@ begin
   return ${reportJson("v_row")};
 end;
 $$;
-${userGrant(`${fn("save_report")}(${id}, text, jsonb, text, text, uuid${extra.type})`)}
+${userGrant(`${fn("save_report")}(${id}, text, jsonb, text, text, uuid, timestamptz${extra.type})`)}
 
 create or replace function ${fn("delete_report")}(report_id uuid)
 returns boolean
@@ -519,7 +524,7 @@ ${userGrant(`${fn("run_saved_report")}(uuid, jsonb)`)}
 
 -- Saves a dashboard and replaces its panels. panels is a list of { kind,
 -- title, reportId or definition, options, width }.
-create or replace function ${fn("save_report_dashboard")}(tenant ${id}, name text, panels jsonb default '[]', visibility text default 'private', description text default null, dashboard_id uuid default null)
+create or replace function ${fn("save_report_dashboard")}(tenant ${id}, name text, panels jsonb default '[]', visibility text default 'private', description text default null, dashboard_id uuid default null, expected_version timestamptz default null)
 returns jsonb
 language plpgsql
 security definer
@@ -574,6 +579,10 @@ begin
     if not ${mayEdit("v_row", d("tenant"), d("owner"))} then
       ${fail("REPORT_FORBIDDEN", "you cannot change this dashboard")}
     end if;
+    -- expected_version is the updatedAt the caller read.
+    if save_report_dashboard.expected_version is not null and v_row.${d("updatedAt")} is distinct from save_report_dashboard.expected_version then
+      ${fail(STALE_WRITE, "the dashboard changed since it was read", STALE_WRITE_SQLSTATE)}
+    end if;
     update ${dashboards} set ${d("name")} = save_report_dashboard.name, ${d("description")} = save_report_dashboard.description,
       ${d("visibility")} = save_report_dashboard.visibility, ${d("updatedAt")} = now()
     where ${d("id")} = v_id;
@@ -604,7 +613,7 @@ begin
   return ${dashboardJson("v_row")};
 end;
 $$;
-${userGrant(`${fn("save_report_dashboard")}(${id}, text, jsonb, text, text, uuid)`)}
+${userGrant(`${fn("save_report_dashboard")}(${id}, text, jsonb, text, text, uuid, timestamptz)`)}
 
 create or replace function ${fn("delete_report_dashboard")}(dashboard_id uuid)
 returns boolean
@@ -910,7 +919,16 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
     { name: "check_report_definition", args: ["jsonb"], returns: "jsonb" },
     {
       name: "save_report",
-      args: ["{id}", "text", "jsonb", "text", "text", "uuid", ...extra],
+      args: [
+        "{id}",
+        "text",
+        "jsonb",
+        "text",
+        "text",
+        "uuid",
+        "timestamptz",
+        ...extra,
+      ],
       returns: "jsonb",
     },
     { name: "delete_report", args: ["uuid"], returns: "boolean" },
@@ -919,7 +937,7 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
     { name: "run_saved_report", args: ["uuid", "jsonb"], returns: "jsonb" },
     {
       name: "save_report_dashboard",
-      args: ["{id}", "text", "jsonb", "text", "text", "uuid"],
+      args: ["{id}", "text", "jsonb", "text", "text", "uuid", "timestamptz"],
       returns: "jsonb",
     },
     { name: "delete_report_dashboard", args: ["uuid"], returns: "boolean" },

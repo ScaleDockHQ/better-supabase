@@ -36,10 +36,13 @@ export const subscriptionsBlock: BlockOf<
     subscription: {
       ...subscriptionListSurface,
       mutability: "state-machine",
+      idempotent: ["create"],
       emits: { create: true },
     },
     subscription_plan: {
       mutability: "editable",
+      expectedVersion: true,
+      idempotent: ["create"],
       emits: { create: true, update: true },
     },
   },

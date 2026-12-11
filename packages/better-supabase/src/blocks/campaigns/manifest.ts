@@ -34,6 +34,7 @@ export const campaignsBlock: BlockOf<
     campaign: {
       ...campaignListSurface,
       mutability: "state-machine",
+      idempotent: ["create"],
       emits: { create: true, update: true },
     },
   },

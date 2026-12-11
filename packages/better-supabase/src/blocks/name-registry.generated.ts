@@ -376,7 +376,7 @@ export interface BlockNameRegistry {
     readonly actions: "read" | "record" | "manage";
     readonly hooks: never;
     readonly entities: {
-      readonly "attendance_record": "id" | "tenant_id" | "user_id" | "clock_in" | "clock_out" | "break_seconds" | "source" | "location" | "note" | "corrected_at" | "corrected_by" | "correction_reason" | "created_by" | "created_at";
+      readonly "attendance_record": "id" | "tenant_id" | "user_id" | "clock_in_at" | "clock_out_at" | "break_seconds" | "source" | "location" | "note" | "corrected_at" | "corrected_by" | "correction_reason" | "created_by" | "created_at";
     };
     readonly primary: never;
   };
@@ -2676,7 +2676,7 @@ export interface BlockNameRegistry {
     readonly actions: "read" | "manage" | "collect";
     readonly hooks: "before_subscription_create" | "after_subscription_create" | "before_subscription_close" | "after_subscription_close" | "before_subscription_bill" | "after_subscription_bill" | "before_subscription_charge" | "after_subscription_charge" | "after_subscription_charge_failed";
     readonly entities: {
-      readonly "subscription": "id" | "tenant_id" | "plan_id" | "party_type" | "party_id" | "party_role" | "title" | "status" | "currency" | "pricelist" | "billing_mode" | "interval_unit" | "interval_count" | "align_to_period_start" | "start_date" | "anchor_date" | "period_no" | "resume_from" | "next_invoice_date" | "end_date" | "paused_at" | "resumes_on" | "closed_at" | "close_reason" | "in_exception" | "exception_reason" | "exception_since" | "autopay" | "customer_ref" | "payment_method_ref" | "mandate_ref" | "metadata" | "created_by" | "created_at" | "updated_at";
+      readonly "subscription": "id" | "tenant_id" | "plan_id" | "party_type" | "party_id" | "party_role" | "title" | "status" | "currency" | "pricelist" | "billing_mode" | "interval_unit" | "interval_count" | "align_to_period_start" | "start_date" | "anchor_date" | "period_no" | "resume_from" | "next_invoice_date" | "end_date" | "paused_at" | "resumes_on" | "closed_at" | "close_reason" | "in_exception" | "exception_reason" | "exception_at" | "autopay" | "customer_ref" | "payment_method_ref" | "mandate_ref" | "metadata" | "created_by" | "created_at" | "updated_at";
       readonly "subscription_plan": "id" | "tenant_id" | "code" | "name" | "description" | "currency" | "price" | "interval_unit" | "interval_count" | "billing_mode" | "align_to_period_start" | "grace_days" | "close_after_days" | "terms_days" | "active" | "metadata" | "created_at" | "updated_at";
     };
     readonly primary: "subscription";

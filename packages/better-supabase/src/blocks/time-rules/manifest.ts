@@ -22,6 +22,7 @@ export const timeRulesBlock: BlockOf<
     time_rule_profile: { mutability: "read-only" },
     time_rule_run: { mutability: "read-only" },
   },
+  concerns: ["lifecycle"],
   description:
     "Profiles of ordered rules that turn logged hours into hour types and wage components by weekday, time band, public holiday and weekly total, with a break rule, a dry run that shows which rule claimed each stretch and how it differs from the last run, reversal by run, and totals that feed payroll export.",
 });

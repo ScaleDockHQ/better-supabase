@@ -132,6 +132,27 @@ $$;`),
     ).resolves.toBeUndefined();
   });
 
+  it("refuses a stale plan write and accepts a current one", async () => {
+    await expect(
+      run(`do $$
+declare${DECLARE}
+  v_seen text;
+begin${SETUP}
+  v_seen := v_plan ->> 'updatedAt';
+  v_plan := better_supabase.save_subscription_plan('${TENANT}',
+    jsonb_build_object('id', v_plan ->> 'id', 'name', 'Gold 2', 'expectedVersion', v_seen));
+  if v_plan ->> 'name' <> 'Gold 2' then raise exception 'current write %', v_plan; end if;
+  -- One transaction has one now(), so read the plan as an earlier moment did.
+  v_seen := (v_seen::timestamptz - interval '1 second')::text;
+  ${refuses(`better_supabase.save_subscription_plan('${TENANT}', jsonb_build_object('id', v_plan ->> 'id', 'name', 'Gold 3', 'expectedVersion', v_seen))`, "STALE_WRITE")}
+  v_plan := better_supabase.save_subscription_plan('${TENANT}',
+    jsonb_build_object('id', v_plan ->> 'id', 'name', 'Gold 4'));
+  if v_plan ->> 'name' <> 'Gold 4' then raise exception 'unguarded write %', v_plan; end if;
+end;
+$$;`),
+    ).resolves.toBeUndefined();
+  });
+
   it("creates nothing in a pro forma run", async () => {
     await expect(
       run(`do $$

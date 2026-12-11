@@ -7,6 +7,7 @@ import type { BlockHooks } from "../../core/block-hooks.ts";
 import type { BlockTenantOptions } from "../../core/block-tenant.ts";
 import type { BlockTransport } from "../../core/block-transport.ts";
 import type { ErrorMapper } from "../../core/errors.ts";
+import type { IdempotencyClaims } from "../../core/idempotent-write.ts";
 import type { Logger } from "../../core/logger.ts";
 import type {
   ReportCell,
@@ -30,6 +31,7 @@ import { requireTenant } from "../../core/block-tenant.ts";
 import { toCsv } from "../../core/csv.ts";
 import { dbError } from "../../core/errors.ts";
 import { isRecord } from "../../core/guards.ts";
+import { idempotentCall } from "../../core/idempotent-write.ts";
 import {
   checkReportDefinition,
   measureKey,
@@ -74,6 +76,13 @@ export interface SaveReportInput<F extends object = Record<never, never>> {
   readonly id?: string;
   /** The extra columns to set. */
   readonly fields?: Partial<ExtraFields<F>>;
+  /**
+   * The `updatedAt` you read. With `id`, a report that changed since fails with
+   * a `conflict` (`STALE_WRITE`) instead of being overwritten.
+   */
+  readonly expectedVersion?: Temporal.Instant | undefined;
+  /** Makes a retry return the first result (`idempotency` option). */
+  readonly idempotencyKey?: string | undefined;
 }
 
 /** One column of a run: a grouping or a measure. */
@@ -152,6 +161,13 @@ export interface SaveDashboardInput {
   readonly description?: string;
   readonly visibility?: ReportVisibility;
   readonly id?: string;
+  /**
+   * The `updatedAt` you read. With `id`, a dashboard that changed since fails
+   * with a `conflict` (`STALE_WRITE`) instead of being overwritten.
+   */
+  readonly expectedVersion?: Temporal.Instant | undefined;
+  /** Makes a retry return the first result (`idempotency` option). */
+  readonly idempotencyKey?: string | undefined;
 }
 
 /** A panel and what running it returned. */
@@ -193,6 +209,8 @@ export interface RequestExportInput {
   readonly reportId?: string;
   readonly definition?: ReportDefinition;
   readonly filter?: ReportFilterNode;
+  /** Makes a retry return the first result (`idempotency` option). */
+  readonly idempotencyKey?: string | undefined;
 }
 
 /** What the export worker hands the app to store: the rendered file. */
@@ -227,6 +245,8 @@ export interface ReportsOptions<
   readonly hooks?: NoInfer<BlockHooks<Reports<FieldsOf<S>>>>;
   readonly logger?: Logger;
   readonly mappers?: readonly ErrorMapper[];
+  /** Claims `idempotencyKey`s: `createIdempotency(...)`. */
+  readonly idempotency?: IdempotencyClaims | undefined;
 }
 
 export interface Reports<F extends object = Record<never, never>> {
@@ -247,8 +267,7 @@ export interface Reports<F extends object = Record<never, never>> {
   check(definition: unknown): AsyncResult<ReportCheck>;
   /** Runs a definition as the caller. */
   run(
-    definition: ReportDefinition,
-    options?: RunReportOptions,
+    input: RunReportOptions & { readonly definition: ReportDefinition },
   ): AsyncResult<ReportRun>;
   upsert(input: SaveReportInput<F>): AsyncResult<Report<F>>;
   get(id: string): AsyncResult<Report<F> | null>;
@@ -257,7 +276,9 @@ export interface Reports<F extends object = Record<never, never>> {
   }): AsyncResult<readonly Report<F>[]>;
   delete(id: string): AsyncResult<boolean>;
   /** Runs a saved report as the caller. */
-  runSaved(id: string, options?: RunReportOptions): AsyncResult<ReportRun>;
+  runSaved(
+    input: RunReportOptions & { readonly id: string },
+  ): AsyncResult<ReportRun>;
   upsertDashboard(input: SaveDashboardInput): AsyncResult<ReportDashboard>;
   getDashboard(id: string): AsyncResult<ReportDashboard | null>;
   listDashboards(): AsyncResult<readonly ReportDashboard[]>;
@@ -266,10 +287,10 @@ export interface Reports<F extends object = Record<never, never>> {
    * Runs every panel as the caller. A panel they may not run answers `error`
    * and the others still run. `filters` maps an entity key to a filter tree.
    */
-  runDashboard(
-    id: string,
-    options?: { readonly filters?: Readonly<Record<string, ReportFilterNode>> },
-  ): AsyncResult<ReportDashboardRun>;
+  runDashboard(input: {
+    readonly id: string;
+    readonly filters?: Readonly<Record<string, ReportFilterNode>>;
+  }): AsyncResult<ReportDashboardRun>;
   /** Queues an export; the job runs as the requester. */
   requestExport(input: RequestExportInput): AsyncResult<ReportExport>;
   getExport(id: string): AsyncResult<ReportExport | null>;
@@ -278,10 +299,10 @@ export interface Reports<F extends object = Record<never, never>> {
    * hands it to `store` for the object path and marks the export done. A
    * failure marks it failed and returns the failed export.
    */
-  runExport(
-    id: string,
-    store: (file: RenderedExport) => Promise<string>,
-  ): AsyncResult<ReportExport>;
+  runExport(input: {
+    readonly id: string;
+    readonly store: (file: RenderedExport) => Promise<string>;
+  }): AsyncResult<ReportExport>;
   /**
    * A handler for the jobs queue `reports_export`: `jobs.work({ handlers: {
    * reports_export: reports.exportHandler(store) } })`.
@@ -577,26 +598,33 @@ export function createReports<
                   };
             },
           ),
-    run: (definition, run = {}) => runDefinition(definition, run.filter),
+    run: ({ definition, filter }) => runDefinition(definition, filter),
     upsert: (input) =>
       tenant().andThen((organizationId) =>
-        fields
-          .args(input.fields)
-          .andThen((checked) =>
-            call(
-              "save_report",
-              {
-                tenant: organizationId,
-                name: input.name,
-                definition: input.definition,
-                visibility: input.visibility ?? "private",
-                description: input.description ?? null,
-                report_id: input.id ?? null,
-                ...(checked === undefined ? {} : { fields: checked }),
-              },
-              reportOf,
-            ).andThen(fields.row),
-          ),
+        fields.args(input.fields).andThen((checked) => {
+          const sent = {
+            tenant: organizationId,
+            name: input.name,
+            definition: input.definition,
+            visibility: input.visibility ?? "private",
+            description: input.description ?? null,
+            report_id: input.id ?? null,
+            ...(input.expectedVersion === undefined
+              ? {}
+              : { expected_version: input.expectedVersion.toString() }),
+            ...(checked === undefined ? {} : { fields: checked }),
+          };
+
+          return idempotentCall({
+            claims: options.idempotency,
+            key: input.idempotencyKey,
+            scope: organizationId,
+            name: "save_report",
+            args: sent,
+            run: () => call("save_report", sent, (value) => value),
+            decode: reportOf,
+          }).andThen(fields.row);
+        }),
       ),
     get: (id) =>
       call("get_report", { report_id: id }, (value) =>
@@ -613,27 +641,36 @@ export function createReports<
         ).andThen(fields.rows),
       ),
     delete: (id) => call("delete_report", { report_id: id }, Boolean),
-    runSaved: (id, run = {}) =>
+    runSaved: ({ id, filter }) =>
       call(
         "run_saved_report",
-        { report_id: id, extra_filter: run.filter ?? null },
+        { report_id: id, extra_filter: filter ?? null },
         runOf,
       ),
     upsertDashboard: (input) =>
-      tenant().andThen((organizationId) =>
-        call(
-          "save_report_dashboard",
-          {
-            tenant: organizationId,
-            name: input.name,
-            panels: input.panels,
-            visibility: input.visibility ?? "private",
-            description: input.description ?? null,
-            dashboard_id: input.id ?? null,
-          },
-          dashboardOf,
-        ),
-      ),
+      tenant().andThen((organizationId) => {
+        const sent = {
+          tenant: organizationId,
+          name: input.name,
+          panels: input.panels,
+          visibility: input.visibility ?? "private",
+          description: input.description ?? null,
+          dashboard_id: input.id ?? null,
+          ...(input.expectedVersion === undefined
+            ? {}
+            : { expected_version: input.expectedVersion.toString() }),
+        };
+
+        return idempotentCall({
+          claims: options.idempotency,
+          key: input.idempotencyKey,
+          scope: organizationId,
+          name: "save_report_dashboard",
+          args: sent,
+          run: () => call("save_report_dashboard", sent, (value) => value),
+          decode: dashboardOf,
+        });
+      }),
     getDashboard: (id) =>
       call("get_report_dashboard", { dashboard_id: id }, (value) =>
         value === null || value === undefined ? null : dashboardOf(value),
@@ -646,10 +683,10 @@ export function createReports<
       ),
     deleteDashboard: (id) =>
       call("delete_report_dashboard", { dashboard_id: id }, Boolean),
-    runDashboard: (id, run = {}) =>
+    runDashboard: ({ id, filters }) =>
       call(
         "run_report_dashboard",
-        { dashboard_id: id, extra_filters: run.filters ?? null },
+        { dashboard_id: id, extra_filters: filters ?? null },
         (value): ReportDashboardRun => {
           const row = recordOf(value, "run_report_dashboard");
 
@@ -685,24 +722,30 @@ export function createReports<
         },
       ),
     requestExport: (input) =>
-      tenant().andThen((organizationId) =>
-        call(
-          "request_report_export",
-          {
-            tenant: organizationId,
-            format: input.format ?? "csv",
-            report_id: input.reportId ?? null,
-            definition: input.definition ?? null,
-            extra_filter: input.filter ?? null,
-          },
-          exportOf,
-        ),
-      ),
+      tenant().andThen((organizationId) => {
+        const sent = {
+          tenant: organizationId,
+          format: input.format ?? "csv",
+          report_id: input.reportId ?? null,
+          definition: input.definition ?? null,
+          extra_filter: input.filter ?? null,
+        };
+
+        return idempotentCall({
+          claims: options.idempotency,
+          key: input.idempotencyKey,
+          scope: organizationId,
+          name: "request_report_export",
+          args: sent,
+          run: () => call("request_report_export", sent, (value) => value),
+          decode: exportOf,
+        });
+      }),
     getExport: (id) =>
       call("get_report_export", { export_id: id }, (value) =>
         value === null || value === undefined ? null : exportOf(value),
       ),
-    runExport: (id, store) =>
+    runExport: ({ id, store }) =>
       call("run_report_export", { export_id: id }, (value) => value).andThen(
         (value) => {
           const row = recordOf(value, "run_report_export");
@@ -766,7 +809,7 @@ export function createReports<
         throw new TypeError("a reports_export job carries an exportId");
       }
 
-      const done = await client.runExport(exportId, store);
+      const done = await client.runExport({ id: exportId, store });
 
       if (!done.ok) {
         throw new Error(done.error.message);

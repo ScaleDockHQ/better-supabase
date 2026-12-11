@@ -19,6 +19,7 @@ export const attendanceBlock: BlockOf<
   create: createAttendance,
   category: "people",
   entities: { attendance_record: { mutability: "read-only" } },
+  concerns: ["lifecycle"],
   description:
     "Clock in and clock out records per person with breaks, one open record at a time, corrections with a reason, and daily hours per person that mark public holidays.",
 });

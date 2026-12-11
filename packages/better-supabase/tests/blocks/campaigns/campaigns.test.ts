@@ -164,13 +164,17 @@ describe("createCampaigns", () => {
     );
 
     expect((await campaigns.get("c1").orThrow()).key).toBe("spring");
-    expect((await campaigns.launch("c1").orThrow()).status).toBe("sending");
+    expect(
+      (await campaigns.launch({ campaignId: "c1" }).orThrow()).status,
+    ).toBe("sending");
     expect(call).toHaveBeenLastCalledWith(
       "better_supabase",
       "launch_campaign",
       { campaign: "c1", at: null },
     );
-    await campaigns.launch("c1", { at: Temporal.Instant.from(AT) }).orThrow();
+    await campaigns
+      .launch({ campaignId: "c1", at: Temporal.Instant.from(AT) })
+      .orThrow();
     expect(call).toHaveBeenLastCalledWith(
       "better_supabase",
       "launch_campaign",

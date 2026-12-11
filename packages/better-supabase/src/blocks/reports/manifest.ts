@@ -21,14 +21,22 @@ export const reportsBlock: BlockOf<
   entities: {
     report: {
       mutability: "editable",
+      expectedVersion: true,
+      idempotent: ["create"],
       emits: { create: true, update: true, delete: true },
     },
     report_dashboard: {
       mutability: "editable",
+      expectedVersion: true,
+      idempotent: ["create"],
       emits: { create: true, update: true, delete: true },
     },
     report_panel: { mutability: "read-only" },
-    report_export: { mutability: "state-machine", emits: { create: true } },
+    report_export: {
+      mutability: "state-machine",
+      idempotent: ["create"],
+      emits: { create: true },
+    },
   },
   concerns: ["lifecycle"],
   description:

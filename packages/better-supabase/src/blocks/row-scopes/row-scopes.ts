@@ -1,12 +1,14 @@
 import type { BlockHooks } from "../../core/block-hooks.ts";
 import type { BlockTransport } from "../../core/block-transport.ts";
 import type { ErrorMapper } from "../../core/errors.ts";
+import type { IdempotencyClaims } from "../../core/idempotent-write.ts";
 import type { Logger } from "../../core/logger.ts";
 import type { AsyncResult } from "../../core/result.ts";
 import type { BlockTemporalOptions } from "../shared.ts";
 
 import { withBlockHooks } from "../../core/block-hooks.ts";
 import { isList } from "../../core/guards.ts";
+import { idempotentCall } from "../../core/idempotent-write.ts";
 import {
   applyTemporal,
   blockCall,
@@ -58,6 +60,8 @@ export interface RowScopes {
     /** Limit only these record types of the kind. */
     readonly appliesTo?: readonly string[];
     readonly isDefault?: boolean;
+    /** Makes a retry return the first result (`idempotency` option). */
+    readonly idempotencyKey?: string | undefined;
   }): AsyncResult<RowScope>;
   /** Takes an assignment away; `false` when it does not exist. */
   revoke(input: { readonly id: string }): AsyncResult<boolean>;
@@ -80,6 +84,8 @@ export interface RowScopesOptions extends BlockTemporalOptions {
    * `blocks.generated.ts`.
    */
   readonly schema?: string;
+  /** Claims `assign({ idempotencyKey })`: `createIdempotency(...)`. */
+  readonly idempotency?: IdempotencyClaims | undefined;
   readonly hooks?: NoInfer<BlockHooks<RowScopes>>;
   readonly logger?: Logger;
   readonly mappers?: readonly ErrorMapper[];
@@ -125,19 +131,26 @@ export function createRowScopes(options: RowScopesOptions): RowScopes {
   const call = blockCall(options.transport, options.schema, options.mappers);
 
   const client: RowScopes = {
-    assign: (input) =>
-      call(
-        "assign_row_scope",
-        {
-          tenant: input.organizationId,
-          target_user: input.userId,
-          kind: input.kind,
-          value_id: input.valueId ?? null,
-          applies_to: input.appliesTo ?? null,
-          is_default: input.isDefault ?? false,
-        },
-        (value) => scopeOf(recordOf(value, "assign_row_scope")),
-      ),
+    assign: (input) => {
+      const sent = {
+        tenant: input.organizationId,
+        target_user: input.userId,
+        kind: input.kind,
+        value_id: input.valueId ?? null,
+        applies_to: input.appliesTo ?? null,
+        is_default: input.isDefault ?? false,
+      };
+
+      return idempotentCall({
+        claims: options.idempotency,
+        key: input.idempotencyKey,
+        scope: input.organizationId,
+        name: "assign_row_scope",
+        args: sent,
+        run: () => call("assign_row_scope", sent, (value) => value),
+        decode: (value) => scopeOf(recordOf(value, "assign_row_scope")),
+      });
+    },
     revoke: ({ id }) =>
       call("revoke_row_scope", { scope: id }, (value) => value === true),
     list: ({ organizationId, userId }) =>

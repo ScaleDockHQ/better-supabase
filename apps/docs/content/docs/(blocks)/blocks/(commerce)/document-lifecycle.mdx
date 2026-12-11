@@ -76,9 +76,11 @@ const lifecycle = createDocumentLifecycle({
 const ref = { type: "invoice", id: invoiceId };
 
 await lifecycle.submit(ref).orThrow();
-await lifecycle.cancel(ref, { reason: "Wrong customer" }).orThrow();
+await lifecycle.cancel({ document: ref, reason: "Wrong customer" }).orThrow();
 
-const amended = await lifecycle.amend(ref).orThrow();
+const amended = await lifecycle
+  .amend({ ...ref, idempotencyKey: crypto.randomUUID() })
+  .orThrow();
 // amended.documentId is the new draft; amended.name is "INV-1042-1"
 ```
 
@@ -87,18 +89,22 @@ row as a record. `amend` needs a cancelled document with no live amendment:
 it copies the record and its children into a new draft, sets `reset`
 columns, writes the new name and links the draft to the cancelled
 original. Amending the amendment after it was submitted and cancelled gives
-`-2`.
+`-2`. `amend` takes an `idempotencyKey` when `createDocumentLifecycle` gets the
+`idempotency` option (`createIdempotency(...)` from
+`better-supabase/blocks/queue`), so a retry returns the first draft. A
+lifecycle row changes only through `submit`, `cancel` and `amend`, so it takes
+no `expectedVersion`.
 
-| Method                      | Returns                                                  |
-| --------------------------- | -------------------------------------------------------- |
-| `submit(ref)`               | the lifecycle state, now submitted                       |
-| `cancel(ref, { reason })`   | the state, now cancelled                                 |
-| `amend(ref)`                | the new draft's state; its `documentId` is the copy's id |
-| `get(ref)`                  | the state; a record with no row is a draft with no `id`  |
-| `list({ documentType })`    | states, latest first, capped                             |
-| `lifecycleDocumentPage()`   | one keyset page of states                                |
-| `lifecycleDocumentFacets()` | the values of each facet and their counts                |
-| `lifecycleDocumentCount()`  | how many states match a page's filters                   |
+| Method                              | Returns                                                  |
+| ----------------------------------- | -------------------------------------------------------- |
+| `submit(ref)`                       | the lifecycle state, now submitted                       |
+| `cancel({ document, reason })`      | the state, now cancelled                                 |
+| `amend({ ...ref, idempotencyKey })` | the new draft's state; its `documentId` is the copy's id |
+| `get(ref)`                          | the state; a record with no row is a draft with no `id`  |
+| `list({ documentType })`            | states, latest first, capped                             |
+| `lifecycleDocumentPage()`           | one keyset page of states                                |
+| `lifecycleDocumentFacets()`         | the values of each facet and their counts                |
+| `lifecycleDocumentCount()`          | how many states match a page's filters                   |
 
 ## Permissions
 

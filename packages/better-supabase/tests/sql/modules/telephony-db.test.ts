@@ -105,6 +105,15 @@ describe("telephony in Postgres", () => {
   if v_result ->> 'label' <> 'Sales' or v_result ->> 'forwardTo' <> '+14155550199' or jsonb_array_length(better_supabase.list_phone_numbers('${TENANT}')) <> 1 then
     raise exception 'update %', v_result;
   end if;
+  begin
+    perform better_supabase.upsert_phone_number('${TENANT}', jsonb_build_object('id', v_number ->> 'id', 'label', 'Stale', 'expectedVersion', '2000-01-01T00:00:00Z'));
+    raise exception 'a stale number write went through';
+  exception when others then
+    get stacked diagnostics v_hint = pg_exception_hint;
+    if v_hint is distinct from 'STALE_WRITE' then raise; end if;
+  end;
+  v_result := better_supabase.upsert_phone_number('${TENANT}', jsonb_build_object('id', v_number ->> 'id', 'label', 'Fresh', 'expectedVersion', v_result ->> 'updatedAt'));
+  if v_result ->> 'label' <> 'Fresh' then raise exception 'fresh version %', v_result; end if;
   if not better_supabase.delete_phone_number((v_number ->> 'id')::uuid) or better_supabase.delete_phone_number((v_number ->> 'id')::uuid) then
     raise exception 'delete';
   end if;`),
@@ -154,6 +163,15 @@ describe("telephony in Postgres", () => {
   if v_result ->> 'subjectId' <> '${BOB}' or v_result ->> 'summary' <> 'Left a voicemail' then raise exception 'link %', v_result; end if;
   v_result := better_supabase.update_call((v_call ->> 'id')::uuid, jsonb_build_object('subjectType', null, 'subjectId', null));
   if v_result ->> 'subjectId' is not null then raise exception 'unlink %', v_result; end if;
+  begin
+    perform better_supabase.update_call((v_call ->> 'id')::uuid, jsonb_build_object('summary', 'Stale', 'expectedVersion', '2000-01-01T00:00:00Z'));
+    raise exception 'a stale call write went through';
+  exception when others then
+    get stacked diagnostics v_hint = pg_exception_hint;
+    if v_hint is distinct from 'STALE_WRITE' then raise; end if;
+  end;
+  v_result := better_supabase.update_call((v_call ->> 'id')::uuid, jsonb_build_object('summary', 'Fresh', 'expectedVersion', v_result ->> 'updatedAt'));
+  if v_result ->> 'summary' <> 'Fresh' then raise exception 'fresh call version %', v_result; end if;
   begin
     perform better_supabase.update_call((v_call ->> 'id')::uuid, jsonb_build_object('subjectType', 'contact'));
     raise exception 'half a link';

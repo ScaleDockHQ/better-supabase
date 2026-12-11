@@ -28,10 +28,14 @@ export const telephonyBlock: BlockOf<
     call: {
       ...callListSurface,
       mutability: "editable",
+      expectedVersion: true,
+      idempotent: ["create"],
       emits: { create: true },
     },
     phone_number: {
       mutability: "editable",
+      expectedVersion: true,
+      idempotent: ["create"],
       emits: { create: true, update: true, delete: true },
     },
   },

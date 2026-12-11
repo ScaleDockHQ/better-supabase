@@ -29,6 +29,7 @@ import { withBlockHooks } from "../../core/block-hooks.ts";
 import { requireTenant } from "../../core/block-tenant.ts";
 import { entityList } from "../../core/entity-list.ts";
 import { dbError } from "../../core/errors.ts";
+import { idempotentCall } from "../../core/idempotent-write.ts";
 import { AsyncResult, err, ok } from "../../core/result.ts";
 import { amountText, moneyOf } from "../money-codec.ts";
 import { applyTemporal, blockCall, recordsOf, textOf } from "../shared.ts";
@@ -305,32 +306,39 @@ export function createSubscriptions<
 
   const client: Subscriptions<F> = {
     savePlan: (input) =>
-      tenant().andThen((organizationId) =>
-        call(
-          "save_subscription_plan",
-          {
-            tenant: organizationId,
-            item: {
-              ...optional("id", input.id),
-              code: input.code,
-              name: input.name,
-              ...optional("description", input.description),
-              price: amountText(input.price),
-              currency: input.price.currency,
-              ...optional("intervalUnit", input.intervalUnit),
-              ...optional("intervalCount", input.intervalCount),
-              ...optional("billingMode", input.billingMode),
-              ...optional("alignToPeriodStart", input.alignToPeriodStart),
-              ...optional("graceDays", input.graceDays),
-              ...optional("closeAfterDays", input.closeAfterDays),
-              ...optional("termsDays", input.termsDays),
-              ...optional("active", input.active),
-              ...optional("metadata", input.metadata),
-            },
+      tenant().andThen((organizationId) => {
+        const sent = {
+          tenant: organizationId,
+          item: {
+            ...optional("id", input.id),
+            ...optional("expectedVersion", input.expectedVersion?.toString()),
+            code: input.code,
+            name: input.name,
+            ...optional("description", input.description),
+            price: amountText(input.price),
+            currency: input.price.currency,
+            ...optional("intervalUnit", input.intervalUnit),
+            ...optional("intervalCount", input.intervalCount),
+            ...optional("billingMode", input.billingMode),
+            ...optional("alignToPeriodStart", input.alignToPeriodStart),
+            ...optional("graceDays", input.graceDays),
+            ...optional("closeAfterDays", input.closeAfterDays),
+            ...optional("termsDays", input.termsDays),
+            ...optional("active", input.active),
+            ...optional("metadata", input.metadata),
           },
-          (value) => planOf(value, "save_subscription_plan"),
-        ),
-      ),
+        };
+
+        return idempotentCall({
+          claims: options.idempotency,
+          key: input.idempotencyKey,
+          scope: organizationId,
+          name: "save_subscription_plan",
+          args: sent,
+          run: () => call("save_subscription_plan", sent, (value) => value),
+          decode: (value) => planOf(value, "save_subscription_plan"),
+        });
+      }),
     setPlanPrice: (input) =>
       call(
         "set_subscription_plan_price",
@@ -358,41 +366,47 @@ export function createSubscriptions<
       ),
     create: (input) =>
       fields.args(input.fields).andThen((checked) =>
-        tenant().andThen((organizationId) =>
-          call(
-            "create_subscription",
-            {
-              tenant: organizationId,
-              plan_id: input.planId,
-              party_type: input.party.type,
-              party_id: input.party.id,
-              options: {
-                ...optional("partyRole", input.partyRole),
-                ...optional("title", input.title),
-                ...optional("startDate", input.startDate?.toString()),
-                ...optional("endDate", input.endDate?.toString()),
-                ...optional("currency", input.currency),
-                ...optional("pricelist", input.pricelist),
-                ...optional("quantity", input.quantity),
-                ...optional(
-                  "addons",
-                  input.addons?.map((addon) => ({
-                    description: addon.description,
-                    quantity: addon.quantity ?? 1,
-                    unitPrice: amountText(addon.unitPrice),
-                  })),
-                ),
-                ...optional("autopay", input.autopay),
-                ...optional("customerRef", input.customerRef),
-                ...optional("paymentMethodRef", input.paymentMethodRef),
-                ...optional("mandateRef", input.mandateRef),
-                ...optional("metadata", input.metadata),
-              },
-              ...(checked === undefined ? {} : { fields: checked }),
+        tenant().andThen((organizationId) => {
+          const sent = {
+            tenant: organizationId,
+            plan_id: input.planId,
+            party_type: input.party.type,
+            party_id: input.party.id,
+            options: {
+              ...optional("partyRole", input.partyRole),
+              ...optional("title", input.title),
+              ...optional("startDate", input.startDate?.toString()),
+              ...optional("endDate", input.endDate?.toString()),
+              ...optional("currency", input.currency),
+              ...optional("pricelist", input.pricelist),
+              ...optional("quantity", input.quantity),
+              ...optional(
+                "addons",
+                input.addons?.map((addon) => ({
+                  description: addon.description,
+                  quantity: addon.quantity ?? 1,
+                  unitPrice: amountText(addon.unitPrice),
+                })),
+              ),
+              ...optional("autopay", input.autopay),
+              ...optional("customerRef", input.customerRef),
+              ...optional("paymentMethodRef", input.paymentMethodRef),
+              ...optional("mandateRef", input.mandateRef),
+              ...optional("metadata", input.metadata),
             },
-            subscription("create_subscription"),
-          ).andThen(fields.row),
-        ),
+            ...(checked === undefined ? {} : { fields: checked }),
+          };
+
+          return idempotentCall({
+            claims: options.idempotency,
+            key: input.idempotencyKey,
+            scope: organizationId,
+            name: "create_subscription",
+            args: sent,
+            run: () => call("create_subscription", sent, (value) => value),
+            decode: subscription("create_subscription"),
+          }).andThen(fields.row);
+        }),
       ),
     activate: ({ subscriptionId, on }) =>
       call(

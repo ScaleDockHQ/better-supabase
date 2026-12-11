@@ -19,6 +19,7 @@ export const publicHolidaysBlock: BlockOf<
   create: createPublicHolidays,
   category: "people",
   entities: { holiday_calendar: { mutability: "read-only" } },
+  concerns: ["lifecycle"],
   description:
     "Public holiday calendars per country and region, seeded from built-in days for 2026 to 2030 and edited by hand, with a lookup that attendance, sick leave and time rules use to tell a holiday from a working day.",
 });

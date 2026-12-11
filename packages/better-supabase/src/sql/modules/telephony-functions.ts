@@ -1,6 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 import type { TelephonyNames } from "./telephony-names.ts";
 
+import { STALE_WRITE, STALE_WRITE_SQLSTATE } from "../../core/stale-write.ts";
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import {
   filterAny,
@@ -137,7 +138,8 @@ export function telephonyFunctions(
 
   return `
 -- Creates or changes a phone number: number is { id?, e164, label?, provider,
--- providerRef?, forwardTo?, recordingMode? (off, consent, always), status? }.
+-- providerRef?, forwardTo?, recordingMode? (off, consent, always), status?,
+-- expectedVersion? (the updatedAt read; a changed number is STALE_WRITE) }.
 -- Needs telephony.manage. A number belongs to one organization.
 create or replace function ${fn("upsert_phone_number")}(tenant ${ctx.idType}, number jsonb)
 returns jsonb
@@ -162,6 +164,10 @@ begin
     where x.${p("id")} = v_id and x.${p("tenant")} = upsert_phone_number.tenant for update;
     if v_old.${p("id")} is null then
       ${fail("CALL_NUMBER_NOT_FOUND", "No phone number in this organization has this id", "P0002")}
+    end if;
+    -- expectedVersion is the updatedAt the caller read.
+    if number ? 'expectedVersion' and v_old.${p("updatedAt")} is distinct from (number ->> 'expectedVersion')::timestamptz then
+      ${fail(STALE_WRITE, "the phone number changed since it was read", STALE_WRITE_SQLSTATE)}
     end if;
   end if;
   if v_old.${p("id")} is null then
@@ -389,8 +395,8 @@ $$;
 ${userGrant(`${fn("log_call")}(${ctx.idType}, jsonb)`)}
 
 -- Changes what a person adds to a call: patch is { summary?, transcript?,
--- subjectType?, subjectId? }; both subject keys null unlink it. Needs
--- telephony.write.
+-- subjectType?, subjectId?, expectedVersion? }; both subject keys null unlink
+-- it. Needs telephony.write.
 create or replace function ${fn("update_call")}(call uuid, patch jsonb)
 returns jsonb
 language plpgsql
@@ -407,6 +413,10 @@ begin
   end if;
   if not ${ctx.scope.can(`v_old.${c("tenant")}`, n.write)} then
     ${fail("CALL_FORBIDDEN", "You need telephony.write to change a call")}
+  end if;
+  -- expectedVersion is the updatedAt the caller read.
+  if patch ? 'expectedVersion' and v_old.${c("updatedAt")} is distinct from (patch ->> 'expectedVersion')::timestamptz then
+    ${fail(STALE_WRITE, "the call changed since it was read", STALE_WRITE_SQLSTATE)}
   end if;
   update ${t("calls")} x set
     ${c("summary")} = case when patch ? 'summary' then nullif(patch ->> 'summary', '') else x.${c("summary")} end,

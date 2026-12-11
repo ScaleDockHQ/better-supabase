@@ -18,6 +18,7 @@ import type {
 import type { BlockHooks } from "../../core/block-hooks.ts";
 import type { CountOptions, FacetOptions } from "../../core/entity-list.ts";
 import type { DbError } from "../../core/errors.ts";
+import type { IdempotencyClaims } from "../../core/idempotent-write.ts";
 import type { Logger } from "../../core/logger.ts";
 import type { AsyncResult } from "../../core/result.ts";
 import type { StandardSchemaV1 } from "../../core/standard.ts";
@@ -79,6 +80,8 @@ export interface SubscriptionsOptions<
   readonly hooks?: NoInfer<BlockHooks<Subscriptions<FieldsOf<S>>>>;
   /** Receives the errors `after` hooks throw. Default: `console`. */
   readonly logger?: Logger;
+  /** Claims `create({ idempotencyKey })`: `createIdempotency(...)`. */
+  readonly idempotency?: IdempotencyClaims | undefined;
   /**
    * Runs after a charge fails and was recorded: send the dunning email, open a
    * task. A throw is logged and never changes the result.
@@ -134,6 +137,13 @@ export interface SubscriptionPlan {
 export interface SubscriptionPlanInput {
   /** Set to update a plan; leave out to create one. */
   readonly id?: string;
+  /** Makes a retry of a create return the first plan (`idempotency` option). */
+  readonly idempotencyKey?: string | undefined;
+  /**
+   * The plan's `updatedAt` as you read it, for an update; a newer plan is a
+   * `STALE_WRITE` conflict.
+   */
+  readonly expectedVersion?: Temporal.Instant;
   readonly code: string;
   readonly name: string;
   readonly description?: string;
@@ -159,6 +169,8 @@ export interface SubscriptionAddonInput {
 
 export interface SubscriptionInput {
   readonly planId: string;
+  /** Makes a retry return the first result (`idempotency` option). */
+  readonly idempotencyKey?: string | undefined;
   /** The customer. */
   readonly party: RecordRef;
   /** Whether invoices go to a `company` (default) or a `contact`. */

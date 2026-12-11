@@ -62,11 +62,25 @@ await db.rowScopes
   .assign({ organizationId, userId: rep.id, kind: "mine" })
   .orThrow();
 
+await db.rowScopes
+  .assign({
+    organizationId,
+    userId: rep.id,
+    kind: "branch",
+    valueId: utrecht.id,
+    idempotencyKey: crypto.randomUUID(),
+  })
+  .orThrow();
+
 const own = await db.rowScopes.list({ organizationId }).orThrow();
 await db.rowScopes.revoke({ id: own[0].id }).orThrow();
 ```
 
 A `link` assignment needs a `valueId` (a uuid). An `owner` assignment has none.
+`assign` takes an `idempotencyKey` when `createRowScopes` gets the `idempotency`
+option (`createIdempotency(...)` from `better-supabase/blocks/queue`). An
+assignment has no version: it is replaced by the next `assign` for the same
+user, kind and value, and removed by `revoke`.
 Assigning the same value again changes `appliesTo` and `isDefault`. A user may
 hold several values of a kind and sees the rows of all of them. `appliesTo`
 limits an assignment to some record types of the config. Without it the

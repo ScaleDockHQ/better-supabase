@@ -9,6 +9,7 @@ import type { BlockTenantOptions } from "../../core/block-tenant.ts";
 import type { BlockTransport } from "../../core/block-transport.ts";
 import type { CountOptions, FacetOptions } from "../../core/entity-list.ts";
 import type { ErrorMapper } from "../../core/errors.ts";
+import type { IdempotencyClaims } from "../../core/idempotent-write.ts";
 import type { Logger } from "../../core/logger.ts";
 import type { AsyncResult } from "../../core/result.ts";
 import type { BlockTemporalOptions } from "../shared.ts";
@@ -16,6 +17,7 @@ import type { BlockTemporalOptions } from "../shared.ts";
 import { withBlockHooks } from "../../core/block-hooks.ts";
 import { requireTenant } from "../../core/block-tenant.ts";
 import { entityList } from "../../core/entity-list.ts";
+import { idempotentCall } from "../../core/idempotent-write.ts";
 import {
   applyTemporal,
   blockCall,
@@ -38,6 +40,8 @@ export interface DocumentLifecycleOptions
    * `blocks.generated.ts`.
    */
   readonly schema?: string;
+  /** Claims `amend({ type, id, idempotencyKey })`: `createIdempotency(...)`. */
+  readonly idempotency?: IdempotencyClaims | undefined;
   /** `withBlockHooks` hooks around the client's methods. */
   readonly hooks?: NoInfer<BlockHooks<DocumentLifecycle>>;
   /** Receives the errors `after` hooks throw. Default: `console`. */
@@ -100,16 +104,19 @@ export interface DocumentLifecycle {
    * Fails with `DOCUMENT_LINKS_LIVE` while a live document was copied from it.
    * Needs `document_lifecycle.cancel`.
    */
-  cancel(
-    document: DocumentRef,
-    options?: { readonly reason?: string },
-  ): AsyncResult<LifecycleDocument>;
+  cancel(input: {
+    readonly document: DocumentRef;
+    readonly reason?: string;
+  }): AsyncResult<LifecycleDocument>;
   /**
    * Copies a cancelled document into a new draft named after it with `-1`, `-2`
    * and so on, linked to the original. Needs `document_lifecycle.amend`. The
-   * returned `documentId` is the new draft's id.
+   * returned `documentId` is the new draft's id. An `idempotencyKey` makes a
+   * retry return the first draft instead of failing (`idempotency` option).
    */
-  amend(document: DocumentRef): AsyncResult<LifecycleDocument>;
+  amend(
+    document: DocumentRef & { readonly idempotencyKey?: string | undefined },
+  ): AsyncResult<LifecycleDocument>;
   /** The state of one record; a record with no row is a draft. */
   get(document: DocumentRef): AsyncResult<LifecycleDocument>;
   /** Records with a lifecycle row, latest first. A capped convenience. */
@@ -204,22 +211,29 @@ export function createDocumentLifecycle(
         { doc_type: document.type, doc_id: document.id },
         row("submit_document"),
       ),
-    cancel: (document, cancelOptions = {}) =>
+    cancel: ({ document, reason }) =>
       call(
         "cancel_document",
         {
           doc_type: document.type,
           doc_id: document.id,
-          reason: cancelOptions.reason ?? null,
+          reason: reason ?? null,
         },
         row("cancel_document"),
       ),
-    amend: (document) =>
-      call(
-        "amend_document",
-        { doc_type: document.type, doc_id: document.id },
-        row("amend_document"),
-      ),
+    amend: (document) => {
+      const sent = { doc_type: document.type, doc_id: document.id };
+
+      return idempotentCall({
+        claims: options.idempotency,
+        key: document.idempotencyKey,
+        scope: `${document.type}:${document.id}`,
+        name: "amend_document",
+        args: sent,
+        run: () => call("amend_document", sent, (value) => value),
+        decode: row("amend_document"),
+      });
+    },
     get: (document) =>
       call(
         "get_lifecycle_document",

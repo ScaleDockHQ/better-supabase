@@ -1,5 +1,6 @@
 import type { BlockSqlContext } from "../context.ts";
 
+import { STALE_WRITE, STALE_WRITE_SQLSTATE } from "../../core/stale-write.ts";
 import {
   SERVICE_CALLER,
   conflict,
@@ -103,7 +104,8 @@ export function printFormatFunctions(ctx: BlockSqlContext): string {
 -- Saves the letterhead of a legal entity (null for the organization) under a
 -- name. Changing any field raises the version; saving the same content again
 -- returns the row as it is. fields: { logoPath, senderName, address,
--- registration, taxId, bank, footer, active }.
+-- registration, taxId, bank, footer, active, expectedVersion }. expectedVersion
+-- is the updatedAt the caller read; a changed row raises STALE_WRITE.
 create or replace function ${fn("upsert_letterhead")}(tenant ${idType}, name text default 'default', legal_entity_id uuid default null, fields jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -127,6 +129,9 @@ begin
   select * into v_row from ${heads} x
     where x.${h("tenant")} = upsert_letterhead.tenant and x.${h("name")} = v_name
       and x.${h("legalEntity")} is not distinct from upsert_letterhead.legal_entity_id;
+  if v_fields ? 'expectedVersion' and (not found or v_row.${h("updatedAt")} is distinct from (v_fields ->> 'expectedVersion')::timestamptz) then
+    ${fail(STALE_WRITE, "the letterhead changed since it was read", STALE_WRITE_SQLSTATE)}
+  end if;
   if found then
     v_new := v_row;
     if v_fields ? 'logoPath' then v_new.${h("logoPath")} := nullif(v_fields ->> 'logoPath', ''); end if;
@@ -162,7 +167,8 @@ ${userGrant(`${fn("upsert_letterhead")}(${idType}, text, uuid, jsonb)`)}
 
 -- Saves the print format of a slot: a document type, a legal entity (null for
 -- the organization), a locale (null for any) and a name. fields: {
--- letterheadId, paper, orientation, margins, css, active }.
+-- letterheadId, paper, orientation, margins, css, active, expectedVersion }.
+-- expectedVersion is the updatedAt the caller read; a changed row raises STALE_WRITE.
 create or replace function ${fn("upsert_print_format")}(tenant ${idType}, document_type text, fields jsonb default '{}', legal_entity_id uuid default null, locale text default null, name text default 'default')
 returns jsonb
 language plpgsql
@@ -188,6 +194,9 @@ begin
     where x.${f("tenant")} = upsert_print_format.tenant and x.${f("documentType")} = upsert_print_format.document_type and x.${f("name")} = v_name
       and x.${f("legalEntity")} is not distinct from upsert_print_format.legal_entity_id
       and x.${f("locale")} is not distinct from v_locale;
+  if v_fields ? 'expectedVersion' and (not found or v_row.${f("updatedAt")} is distinct from (v_fields ->> 'expectedVersion')::timestamptz) then
+    ${fail(STALE_WRITE, "the print format changed since it was read", STALE_WRITE_SQLSTATE)}
+  end if;
   if found then
     v_new := v_row;
     if v_fields ? 'letterheadId' then v_new.${f("letterhead")} := nullif(v_fields ->> 'letterheadId', '')::uuid; end if;

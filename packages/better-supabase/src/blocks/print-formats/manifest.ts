@@ -19,14 +19,23 @@ export const printFormatsBlock: BlockOf<
   entities: {
     letterhead: {
       mutability: "editable",
+      expectedVersion: true,
+      idempotent: ["create"],
       emits: { create: true, update: true },
     },
     print_format: {
       mutability: "editable",
+      expectedVersion: true,
+      idempotent: ["create"],
       emits: { create: true, update: true },
     },
-    printed_document: { mutability: "append-only", emits: { create: true } },
+    printed_document: {
+      mutability: "append-only",
+      idempotent: ["create"],
+      emits: { create: true },
+    },
   },
+  concerns: ["lifecycle"],
   description:
     "A letterhead per legal entity, a print format per document type, entity and locale with paper, margins and CSS, and a PDF print engine behind a renderer port (a headless browser, React PDF or a PDF service). Every PDF is recorded with the format and letterhead as they were and the SHA-256 of its HTML and file, so editing a letterhead never changes a document that was already issued.",
 });

@@ -7,6 +7,7 @@ import type {
 } from "../context.ts";
 import type { BlockSqlDefinition } from "../module-types.ts";
 
+import { STALE_WRITE, STALE_WRITE_SQLSTATE } from "../../core/stale-write.ts";
 import { createdOrUpdated } from "../event-verbs.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import {
@@ -457,8 +458,8 @@ ${lockTable(hooks)}
     );
 
   const functions = `
-${extra.drop(fn("connect_sync"), `${id}, text, text, jsonb, text[], jsonb, jsonb, boolean`)}
-create or replace function ${fn("connect_sync")}(tenant ${id}, provider text, name text default 'default', credential_ref jsonb default null, scopes text[] default '{}', settings jsonb default '{}', conflict_policy jsonb default '{}', accept_terms boolean default false${extra.param})
+${extra.drop(fn("connect_sync"), `${id}, text, text, jsonb, text[], jsonb, jsonb, boolean, timestamptz`)}
+create or replace function ${fn("connect_sync")}(tenant ${id}, provider text, name text default 'default', credential_ref jsonb default null, scopes text[] default '{}', settings jsonb default '{}', conflict_policy jsonb default '{}', accept_terms boolean default false, expected_version timestamptz default null${extra.param})
 returns jsonb
 language plpgsql
 security definer
@@ -497,6 +498,10 @@ begin
   select * into v_row from ${connections}
     where ${c("tenant")} = connect_sync.tenant and ${c("provider")} = connect_sync.provider and ${c("name")} = connect_sync.name for update;
   v_inserted := not found;
+  -- expected_version is the updatedAt the caller read.
+  if connect_sync.expected_version is not null and (v_inserted or v_row.${c("updatedAt")} is distinct from connect_sync.expected_version) then
+    ${fail(STALE_WRITE, "the connection changed since it was read", STALE_WRITE_SQLSTATE)}
+  end if;
   if v_inserted then
     insert into ${connections} (${c("tenant")}, ${c("provider")}, ${c("name")}, ${c("status")}, ${c("credentialRef")}, ${c("scopes")}, ${c("settings")}, ${c("conflictPolicy")}, ${c("termsAcceptedAt")}, ${c("termsAcceptedBy")}, ${c("createdBy")}${required.columns})
     values (connect_sync.tenant, connect_sync.provider, connect_sync.name,
@@ -528,11 +533,11 @@ begin
   return ${connectionJson("v_row")};
 end;
 $$;
-${userGrant(`${fn("connect_sync")}(${id}, text, text, jsonb, text[], jsonb, jsonb, boolean${extra.type})`)}
+${userGrant(`${fn("connect_sync")}(${id}, text, text, jsonb, text[], jsonb, jsonb, boolean, timestamptz${extra.type})`)}
 
 -- Pauses, resumes or disables a connection. Resuming clears a rate limit
 -- hold and the last error, and needs a credential.
-create or replace function ${fn("set_sync_connection_status")}(connection_id uuid, status text)
+create or replace function ${fn("set_sync_connection_status")}(connection_id uuid, status text, expected_version timestamptz default null)
 returns jsonb
 language plpgsql
 security definer
@@ -544,6 +549,9 @@ declare
 begin
   ${loadConnection("set_sync_connection_status.connection_id")}
   ${check(`v_conn.${c("tenant")}`, manage, "changing a sync connection needs the sync.manage permission")}
+  if set_sync_connection_status.expected_version is not null and v_conn.${c("updatedAt")} is distinct from set_sync_connection_status.expected_version then
+    ${fail(STALE_WRITE, "the connection changed since it was read", STALE_WRITE_SQLSTATE)}
+  end if;
   if set_sync_connection_status.status is null or set_sync_connection_status.status not in ('active', 'paused', 'disabled') then
     ${invalid("status is active, paused or disabled")}
   end if;
@@ -560,7 +568,7 @@ begin
   return ${connectionJson("v_conn")};
 end;
 $$;
-${userGrant(`${fn("set_sync_connection_status")}(uuid, text)`)}
+${userGrant(`${fn("set_sync_connection_status")}(uuid, text, timestamptz)`)}
 
 -- Deletes a connection with its id maps and states. Answers the credential_ref
 -- it held, so the caller can revoke the secret in the credential provider.
@@ -691,13 +699,14 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
         "jsonb",
         "jsonb",
         "boolean",
+        "timestamptz",
         ...extra,
       ],
       returns: "jsonb",
     },
     {
       name: "set_sync_connection_status",
-      args: ["uuid", "text"],
+      args: ["uuid", "text", "timestamptz"],
       returns: "jsonb",
     },
     { name: "delete_sync_connection", args: ["uuid"], returns: "jsonb" },

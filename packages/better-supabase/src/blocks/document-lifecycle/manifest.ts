@@ -21,6 +21,7 @@ export const documentLifecycleBlock: BlockOf<
     lifecycle_document: {
       ...lifecycleDocumentListSurface,
       mutability: "state-machine",
+      idempotent: ["create"],
       emits: { create: true },
     },
   },

@@ -19,6 +19,7 @@ export const projectBudgetsBlock: BlockOf<
   create: createProjectBudgets,
   category: "commerce",
   entities: { project_budget: { mutability: "read-only" } },
+  concerns: ["lifecycle"],
   description:
     "Hours and money budgets per project with lines per work item or person, actuals from time entries at the rate card's cost and from invoiced time, warn and stop thresholds, a profitability view with margin, unbilled work ageing and a billing preview.",
 });
