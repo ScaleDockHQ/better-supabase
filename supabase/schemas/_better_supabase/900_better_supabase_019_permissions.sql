@@ -1,6 +1,6 @@
 -- better-supabase module: permissions
 -- @bsb-block permissions@1 managed
--- @bsb-hash sha256:9fbba092f78282ac78519f99306f8cdfdd3651081f359c6e8f4852c621e45cd5
+-- @bsb-hash sha256:cda98ea407236854bf91b8ca851768c42ac036935654653e1652cb7b60562663
 -- can(), tenant_ids_with() and is_platform(): one permission contract for policies and SQL modules, over a roles list, a role and permission catalog, an authorization provider or the app's own functions (blocks.permissions.model).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -226,6 +226,7 @@ as $$
     when 'banking.manage' then 'banking.manage'
     when 'banking.read' then 'banking.read'
     when 'banking.reconcile' then 'banking.reconcile'
+    when 'billable-time.approve' then 'billable_time.approve'
     when 'billable-time.invoice' then 'billable_time.invoice'
     when 'billable-time.manage' then 'billable_time.manage'
     when 'billable-time.read' then 'billable_time.read'
@@ -286,7 +287,9 @@ as $$
     when 'content.read' then 'content.read'
     when 'content.write' then 'content.write'
     when 'contracts.manage' then 'contracts.manage'
+    when 'contracts.override' then 'contracts.override'
     when 'contracts.read' then 'contracts.read'
+    when 'contracts.revise' then 'contracts.revise'
     when 'contracts.write' then 'contracts.write'
     when 'courses.enroll' then 'courses.enroll'
     when 'courses.manage' then 'courses.manage'
@@ -470,6 +473,7 @@ as $$
     when 'payroll-export.export' then 'payroll_export.export'
     when 'payroll-export.read' then 'payroll_export.read'
     when 'periods.manage' then 'periods.manage'
+    when 'periods.postClosing' then 'periods.post_closing'
     when 'periods.read' then 'periods.read'
     when 'periods.write' then 'periods.write'
     when 'permissions.explain' then 'members.read'
@@ -509,6 +513,7 @@ as $$
     when 'risks.manage' then 'risks.manage'
     when 'risks.read' then 'risks.read'
     when 'risks.write' then 'risks.write'
+    when 'saved-views.publish' then 'saved_views.publish'
     when 'saved-views.read' then 'saved_views.read'
     when 'saved-views.share' then 'saved_views.share'
     when 'scores.compute' then 'scores.compute'

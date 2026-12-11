@@ -1,6 +1,6 @@
 -- better-supabase module: billable-time
 -- @bsb-block billable-time@1 managed
--- @bsb-hash sha256:e686a51eb4046cabd877247b019d2b47d63a48ad58d29bb23bafb741932eb04a
+-- @bsb-hash sha256:da7a968a2fdd6b898579f9b09bf5ff7c3398bd52fa12aab5fb901cbdf2bb32a9
 -- A rate card for time entries, by member, record or organization with effective dates, and draft invoices from unbilled billable time with one line per record, member or entry, in bigint minor units. Billed entries lock until the invoice is voided.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -51,6 +51,85 @@ revoke all on "better_supabase"."time_invoice_entries" from public, anon, authen
 grant select on "better_supabase"."time_invoice_entries" to authenticated;
 grant all on "better_supabase"."time_invoice_entries" to service_role;
 create policy bsb_time_invoice_entries_read on "better_supabase"."time_invoice_entries"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('billable_time.read'))));
+
+-- What to bill and when: a fixed fee on a record's completion, a date or a
+-- percent complete, or a cost passed through with a markup.
+create table "better_supabase"."billing_charge_rules" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "name" text not null constraint bsb_billing_charge_rules_name_check check (length("name") >= 1 and length("name") <= 200),
+  "kind" text not null constraint bsb_billing_charge_rules_kind_check check ("kind" in ('fixed_fee', 'expense', 'purchase')),
+  "trigger" text not null constraint bsb_billing_charge_rules_trigger_check check ("trigger" in ('completion', 'date', 'percent', 'source')),
+  "subject_type" text,
+  "subject_id" text,
+  "ref_type" text,
+  "ref_id" text,
+  "due_on" date,
+  "recurrence" text constraint bsb_billing_charge_rules_recurrence_check check ("recurrence" in ('monthly', 'quarterly', 'yearly')),
+  "percent" numeric(5, 2) constraint bsb_billing_charge_rules_percent_check check ("percent" > 0 and "percent" <= 100),
+  -- Minor units of a fixed fee.
+  "amount" bigint constraint bsb_billing_charge_rules_amount_check check ("amount" >= 0),
+  "currency" char(3) constraint bsb_billing_charge_rules_currency_check check ("currency" ~ '^[A-Z]{3}$'),
+  -- Basis points added to a passed-through cost: 1500 is 15 percent.
+  "markup_bps" integer constraint bsb_billing_charge_rules_markup_bps_check check ("markup_bps" >= 0),
+  "description" text,
+  "active" boolean not null default true,
+  "created_by" uuid,
+  "created_at" timestamptz not null default now(),
+  constraint bsb_billing_charge_rules_check check (("subject_type" is null) = ("subject_id" is null)),
+  constraint bsb_billing_charge_rules_check1 check (("ref_type" is null) = ("ref_id" is null)),
+  constraint bsb_billing_charge_rules_check2 check ("recurrence" is null or "trigger" = 'date'),
+  constraint bsb_billing_charge_rules_check3 check ("kind" <> 'fixed_fee' or ("amount" is not null and "currency" is not null and "trigger" <> 'source')),
+  constraint bsb_billing_charge_rules_check4 check ("kind" = 'fixed_fee' or ("trigger" = 'source' and "markup_bps" is not null)),
+  constraint bsb_billing_charge_rules_check5 check ("trigger" not in ('completion', 'percent') or "ref_type" is not null),
+  constraint bsb_billing_charge_rules_check6 check ("trigger" <> 'percent' or "percent" is not null),
+  constraint bsb_billing_charge_rules_check7 check ("trigger" <> 'date' or "due_on" is not null)
+);
+create index "billing_charge_rules_tenant_idx" on "better_supabase"."billing_charge_rules" ("tenant_id", "trigger") where "active";
+alter table "better_supabase"."billing_charge_rules" enable row level security;
+revoke all on "better_supabase"."billing_charge_rules" from public, anon, authenticated;
+grant select on "better_supabase"."billing_charge_rules" to authenticated;
+grant all on "better_supabase"."billing_charge_rules" to service_role;
+create policy bsb_billing_charge_rules_read on "better_supabase"."billing_charge_rules"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('billable_time.read'))));
+
+-- The pending-charge queue. One charge per rule and trigger key, so a trigger
+-- that fires twice bills once.
+create table "better_supabase"."billing_charges" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "rule_id" uuid not null references "better_supabase"."billing_charge_rules" ("id") on delete restrict,
+  "kind" text not null,
+  "trigger_key" text not null,
+  "subject_type" text,
+  "subject_id" text,
+  "source_type" text,
+  "source_id" text,
+  -- The member who logged the cost; they can't approve its charge.
+  "source_user" uuid,
+  "amount" bigint not null constraint bsb_billing_charges_amount_check check ("amount" >= 0),
+  "cost_amount" bigint constraint bsb_billing_charges_cost_amount_check check ("cost_amount" >= 0),
+  "currency" char(3) not null constraint bsb_billing_charges_currency_check check ("currency" ~ '^[A-Z]{3}$'),
+  "description" text not null,
+  "status" text not null default 'pending' constraint bsb_billing_charges_status_check check ("status" in ('pending', 'approved', 'invoiced', 'voided')),
+  "invoice_id" uuid references "better_supabase"."invoices" ("id") on delete set null,
+  "approved_by" uuid,
+  "approved_at" timestamptz,
+  "created_at" timestamptz not null default now(),
+  unique ("rule_id", "trigger_key"),
+  constraint bsb_billing_charges_check check (("source_type" is null) = ("source_id" is null)),
+  constraint bsb_billing_charges_check1 check ("status" <> 'invoiced' or "invoice_id" is not null)
+);
+create index "billing_charges_queue_idx" on "better_supabase"."billing_charges" ("tenant_id", "status", "subject_type", "subject_id");
+create index "billing_charges_invoice_idx" on "better_supabase"."billing_charges" ("invoice_id") where "invoice_id" is not null;
+alter table "better_supabase"."billing_charges" enable row level security;
+revoke all on "better_supabase"."billing_charges" from public, anon, authenticated;
+grant select on "better_supabase"."billing_charges" to authenticated;
+grant all on "better_supabase"."billing_charges" to service_role;
+create policy bsb_billing_charges_read on "better_supabase"."billing_charges"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('billable_time.read'))));
 
@@ -1006,6 +1085,645 @@ $$;
 revoke execute on function "better_supabase"."list_invoiced_time"(uuid, integer) from public, anon;
 grant execute on function "better_supabase"."list_invoiced_time"(uuid, integer) to authenticated, service_role;
 
+-- Creates the pending charges of every active rule a trigger matches. Safe to
+-- call again: one charge per rule and trigger key. trigger is completion (a
+-- record completed), percent (a record reached p_percent), date (the day
+-- p_day) or source (a cost on a record, with kind expense or purchase).
+-- Internal: the triggers and fire_charges call it after their own check.
+create or replace function "better_supabase"."generate_charges"(tenant uuid, trigger text, ref_type text default null, ref_id text default null, percent numeric default null, day date default null, kind text default null, subject_type text default null, subject_id text default null, cost_amount bigint default null, cost_currency text default null, source_user uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_ids uuid[] := '{}';
+  v_got uuid[];
+  v_row "better_supabase"."billing_charges"%rowtype;
+begin
+  if generate_charges.trigger = 'completion' then
+    with made as (
+      insert into "better_supabase"."billing_charges" ("tenant_id", "rule_id", "kind", "trigger_key", "subject_type", "subject_id", "source_type", "source_id", "amount", "currency", "description")
+      select r."tenant_id", r."id", r."kind", 'completion:' || r."ref_type" || ':' || r."ref_id",
+        coalesce(r."subject_type", r."ref_type"), coalesce(r."subject_id", r."ref_id"), r."ref_type", r."ref_id",
+        r."amount", r."currency", coalesce(r."description", r."name")
+      from "better_supabase"."billing_charge_rules" r
+      where r."tenant_id" = generate_charges.tenant and r."active" and r."trigger" = 'completion'
+        and r."ref_type" = generate_charges.ref_type and r."ref_id" = generate_charges.ref_id
+      on conflict ("rule_id", "trigger_key") do nothing
+      returning "id")
+    select coalesce(array_agg(m."id"), '{}') into v_got from made m;
+    v_ids := v_ids || v_got;
+  elsif generate_charges.trigger = 'percent' then
+    with made as (
+      insert into "better_supabase"."billing_charges" ("tenant_id", "rule_id", "kind", "trigger_key", "subject_type", "subject_id", "source_type", "source_id", "amount", "currency", "description")
+      select r."tenant_id", r."id", r."kind", 'percent:' || r."ref_type" || ':' || r."ref_id" || ':' || r."percent"::text,
+        coalesce(r."subject_type", r."ref_type"), coalesce(r."subject_id", r."ref_id"), r."ref_type", r."ref_id",
+        r."amount", r."currency", coalesce(r."description", r."name")
+      from "better_supabase"."billing_charge_rules" r
+      where r."tenant_id" = generate_charges.tenant and r."active" and r."trigger" = 'percent'
+        and r."ref_type" = generate_charges.ref_type and r."ref_id" = generate_charges.ref_id
+        and r."percent" <= generate_charges.percent
+      on conflict ("rule_id", "trigger_key") do nothing
+      returning "id")
+    select coalesce(array_agg(m."id"), '{}') into v_got from made m;
+    v_ids := v_ids || v_got;
+  elsif generate_charges.trigger = 'date' then
+    -- Every occurrence up to the day, so a missed tick catches up.
+    with made as (
+      insert into "better_supabase"."billing_charges" ("tenant_id", "rule_id", "kind", "trigger_key", "subject_type", "subject_id", "amount", "currency", "description")
+      select r."tenant_id", r."id", r."kind", 'date:' || o.occurs::date::text,
+        r."subject_type", r."subject_id", r."amount", r."currency", coalesce(r."description", r."name")
+      from "better_supabase"."billing_charge_rules" r
+      cross join lateral generate_series(r."due_on"::timestamp,
+        case when r."recurrence" is null then r."due_on"::timestamp else generate_charges.day::timestamp end,
+        case r."recurrence" when 'monthly' then interval '1 month' when 'quarterly' then interval '3 months' when 'yearly' then interval '1 year' else interval '1 day' end) o(occurs)
+      where r."tenant_id" = generate_charges.tenant and r."active" and r."trigger" = 'date'
+        and o.occurs::date <= generate_charges.day
+      on conflict ("rule_id", "trigger_key") do nothing
+      returning "id")
+    select coalesce(array_agg(m."id"), '{}') into v_got from made m;
+    v_ids := v_ids || v_got;
+  elsif generate_charges.trigger = 'source' then
+    with made as (
+      insert into "better_supabase"."billing_charges" ("tenant_id", "rule_id", "kind", "trigger_key", "subject_type", "subject_id", "source_type", "source_id", "source_user", "amount", "cost_amount", "currency", "description")
+      select r."tenant_id", r."id", r."kind", 'source:' || generate_charges.ref_type || ':' || generate_charges.ref_id,
+        generate_charges.subject_type, generate_charges.subject_id, generate_charges.ref_type, generate_charges.ref_id, generate_charges.source_user,
+        round(generate_charges.cost_amount * (10000 + r."markup_bps") / 10000.0)::bigint, generate_charges.cost_amount, generate_charges.cost_currency,
+        coalesce(r."description", r."name")
+      from "better_supabase"."billing_charge_rules" r
+      where r."tenant_id" = generate_charges.tenant and r."active" and r."trigger" = 'source'
+        and r."kind" = generate_charges.kind
+        and (r."subject_type" is null or (r."subject_type" = generate_charges.subject_type and r."subject_id" = generate_charges.subject_id))
+      on conflict ("rule_id", "trigger_key") do nothing
+      returning "id")
+    select coalesce(array_agg(m."id"), '{}') into v_got from made m;
+    v_ids := v_ids || v_got;
+  end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'ruleId', x."rule_id", 'kind', x."kind", 'triggerKey', x."trigger_key", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'sourceType', x."source_type", 'sourceId', x."source_id", 'amount', x."amount"::text, 'cost', x."cost_amount"::text, 'currency', x."currency", 'description', x."description", 'status', x."status", 'invoiceId', x."invoice_id", 'approvedBy', x."approved_by", 'approvedAt', x."approved_at", 'createdAt', x."created_at") order by x."created_at", x."id"), '[]'::jsonb) from "better_supabase"."billing_charges" x where x."id" = any(v_ids));
+end;
+$$;
+revoke execute on function "better_supabase"."generate_charges"(uuid, text, text, text, numeric, date, text, text, text, bigint, text, uuid) from public, anon, authenticated;
+
+-- A task that completes fires its completion rules, once: the key is the same
+-- when the task is reopened and completed again.
+create or replace function "better_supabase"."charge_task_completed"()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if new."state" = 'completed' then
+    perform "better_supabase"."generate_charges"(new."tenant_id", 'completion', 'work_item', new."id"::text);
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."charge_task_completed"() from public, anon, authenticated;
+create trigger bsb_charge_task_completed
+  after update on "better_supabase"."work_items"
+  for each row when (old."closed_at" is null and new."closed_at" is not null)
+  execute function "better_supabase"."charge_task_completed"();
+
+create or replace function "better_supabase"."charge_project_completed"()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  perform "better_supabase"."generate_charges"(new."tenant_id", 'completion', 'work_project', new."id"::text);
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."charge_project_completed"() from public, anon, authenticated;
+create trigger bsb_charge_project_completed
+  after update on "better_supabase"."work_projects"
+  for each row when (old."completed_at" is null and new."completed_at" is not null)
+  execute function "better_supabase"."charge_project_completed"();
+
+-- Fires the rules a trigger matches by hand or from an event: attrs is
+-- { trigger, refType, refId, percent, day, kind, subjectType, subjectId,
+-- costAmount, costCurrency, userId }. Returns the charges it created, none when
+-- every charge already exists. Needs billable_time.manage.
+create or replace function "better_supabase"."fire_charges"(tenant uuid, attrs jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_trigger text := fire_charges.attrs ->> 'trigger';
+  v_kind text := fire_charges.attrs ->> 'kind';
+  v_cost bigint;
+  v_percent numeric;
+  v_day date;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', fire_charges.tenant, 'billable_time.manage'), false)) then
+    raise exception 'not allowed to fire charge rules' using errcode = '42501', hint = 'BILLABLE_TIME_FORBIDDEN';
+  end if;
+  if v_trigger is null or v_trigger not in ('completion', 'date', 'percent', 'source') then
+    raise exception 'trigger is completion, date, percent or source' using errcode = '22023', hint = 'CHARGE_INVALID';
+  end if;
+  if v_trigger in ('completion', 'percent', 'source') and (fire_charges.attrs ->> 'refType' is null or fire_charges.attrs ->> 'refId' is null) then
+    raise exception 'name refType and refId' using errcode = '22023', hint = 'CHARGE_INVALID';
+  end if;
+  if v_trigger = 'percent' then
+    v_percent := (fire_charges.attrs ->> 'percent')::numeric;
+    if v_percent is null or v_percent <= 0 or v_percent > 100 then
+      raise exception 'percent is above 0 and at most 100' using errcode = '22023', hint = 'CHARGE_INVALID';
+    end if;
+  end if;
+  if v_trigger = 'source' then
+    v_cost := (fire_charges.attrs ->> 'costAmount')::bigint;
+    if v_kind is null or v_kind not in ('expense', 'purchase') or v_cost is null or v_cost < 0
+      or fire_charges.attrs ->> 'costCurrency' is null or fire_charges.attrs ->> 'costCurrency' !~ '^[A-Z]{3}$' then
+      raise exception 'a source needs kind expense or purchase, costAmount and costCurrency' using errcode = '22023', hint = 'CHARGE_INVALID';
+    end if;
+  end if;
+  if v_trigger = 'date' then
+    v_day := coalesce((fire_charges.attrs ->> 'day')::date, current_date);
+  end if;
+  return "better_supabase"."generate_charges"(fire_charges.tenant, v_trigger, fire_charges.attrs ->> 'refType', fire_charges.attrs ->> 'refId', v_percent, v_day,
+    v_kind, fire_charges.attrs ->> 'subjectType', fire_charges.attrs ->> 'subjectId', v_cost, fire_charges.attrs ->> 'costCurrency',
+    coalesce((fire_charges.attrs ->> 'userId')::uuid, auth.uid()));
+end;
+$$;
+revoke execute on function "better_supabase"."fire_charges"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."fire_charges"(uuid, jsonb) to authenticated, service_role;
+
+-- Creates a charge rule, or changes the one rule_id names. Needs
+-- billable_time.manage.
+create or replace function "better_supabase"."save_charge_rule"(tenant uuid, attrs jsonb, rule_id uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_old "better_supabase"."billing_charge_rules"%rowtype;
+  v_row "better_supabase"."billing_charge_rules"%rowtype;
+  v_a jsonb := coalesce(save_charge_rule.attrs, '{}'::jsonb);
+  v_kind text;
+  v_trigger text;
+  v_subject_type text;
+  v_subject_id text;
+  v_ref_type text;
+  v_ref_id text;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', save_charge_rule.tenant, 'billable_time.manage'), false)) then
+    raise exception 'not allowed to change charge rules' using errcode = '42501', hint = 'BILLABLE_TIME_FORBIDDEN';
+  end if;
+  if save_charge_rule.rule_id is not null then
+    select * into v_old from "better_supabase"."billing_charge_rules" x where x."id" = save_charge_rule.rule_id and x."tenant_id" = save_charge_rule.tenant;
+    if not found then
+      raise exception 'no such charge rule' using errcode = 'P0002', hint = 'CHARGE_RULE_NOT_FOUND';
+    end if;
+  end if;
+  v_kind := coalesce(v_a ->> 'kind', v_old."kind");
+  v_trigger := coalesce(v_a ->> 'trigger', v_old."trigger");
+  v_subject_type := case when v_a ? 'subjectType' then v_a ->> 'subjectType' else v_old."subject_type" end;
+  v_subject_id := case when v_a ? 'subjectId' then v_a ->> 'subjectId' else v_old."subject_id" end;
+  v_ref_type := case when v_a ? 'refType' then v_a ->> 'refType' else v_old."ref_type" end;
+  v_ref_id := case when v_a ? 'refId' then v_a ->> 'refId' else v_old."ref_id" end;
+  if v_subject_type is not null and not (case v_subject_type
+      when 'message' then exists (select 1 from "better_supabase"."messages" s where s."id" = (v_subject_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'conversation' then exists (select 1 from "better_supabase"."conversations" s where s."id" = (v_subject_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'channel' then exists (select 1 from "better_supabase"."channels" s where s."id" = (v_subject_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'company' then exists (select 1 from "better_supabase"."companies" s where s."id" = (v_subject_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'person' then exists (select 1 from "better_supabase"."people" s where s."id" = (v_subject_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'deal' then exists (select 1 from "better_supabase"."deals" s where s."id" = (v_subject_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'course' then exists (select 1 from "better_supabase"."courses" s where s."id" = (v_subject_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'post' then exists (select 1 from "better_supabase"."posts" s where s."id" = (v_subject_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'activity' then exists (select 1 from "better_supabase"."activities" s where s."id" = (v_subject_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'quote' then exists (select 1 from "better_supabase"."quotes" s where s."id" = (v_subject_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'work_item' then exists (select 1 from "better_supabase"."work_items" s where s."id" = (v_subject_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'work_project' then exists (select 1 from "better_supabase"."work_projects" s where s."id" = (v_subject_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'employee' then exists (select 1 from "better_supabase"."employees" s where s."id" = (v_subject_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'ledger_account' then exists (select 1 from "better_supabase"."ledger_accounts" s where s."id" = (v_subject_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'invoice' then exists (select 1 from "better_supabase"."invoices" s where s."id" = (v_subject_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'product' then exists (select 1 from "better_supabase"."products" s where s."id" = (v_subject_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'product_variant' then exists (select 1 from "better_supabase"."product_variants" s where s."id" = (v_subject_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'rfq' then exists (select 1 from "better_supabase"."rfqs" s where s."id" = (v_subject_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'till' then exists (select 1 from "better_supabase"."tills" s where s."id" = (v_subject_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'order' then exists (select 1 from "better_supabase"."orders" s where s."id" = (v_subject_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'calendar_event' then exists (select 1 from "better_supabase"."calendar_events" s where s."id" = (v_subject_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'booking' then exists (select 1 from "better_supabase"."bookings" s where s."id" = (v_subject_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'asset' then exists (select 1 from "better_supabase"."assets" s where s."id" = (v_subject_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'asset_location' then exists (select 1 from "better_supabase"."asset_locations" s where s."id" = (v_subject_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'lease' then exists (select 1 from "better_supabase"."leases" s where s."id" = (v_subject_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'rental' then exists (select 1 from "better_supabase"."rentals" s where s."id" = (v_subject_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'financing_agreement' then exists (select 1 from "better_supabase"."financing_agreements" s where s."id" = (v_subject_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'expense_report' then exists (select 1 from "better_supabase"."expense_reports" s where s."id" = (v_subject_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'expense_line' then exists (select 1 from "better_supabase"."expense_lines" s where s."id" = (v_subject_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'donation_fund' then exists (select 1 from "better_supabase"."donation_funds" s where s."id" = (v_subject_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'warranty_claim' then exists (select 1 from "better_supabase"."warranty_claims" s where s."id" = (v_subject_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'work_order' then exists (select 1 from "better_supabase"."work_orders" s where s."id" = (v_subject_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'shipment' then exists (select 1 from "better_supabase"."shipments" s where s."id" = (v_subject_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'contract' then exists (select 1 from "better_supabase"."contracts" s where s."id" = (v_subject_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'control' then exists (select 1 from "better_supabase"."controls" s where s."id" = (v_subject_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'compliance_policy' then exists (select 1 from "better_supabase"."compliance_policies" s where s."id" = (v_subject_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'qualification_type' then exists (select 1 from "better_supabase"."qualification_types" s where s."id" = (v_subject_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'risk' then exists (select 1 from "better_supabase"."risks" s where s."id" = (v_subject_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'case' then exists (select 1 from "better_supabase"."cases" s where s."id" = (v_subject_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'inspection' then exists (select 1 from "better_supabase"."inspections" s where s."id" = (v_subject_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'inspection_program' then exists (select 1 from "better_supabase"."inspection_programs" s where s."id" = (v_subject_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'inspection_finding' then exists (select 1 from "better_supabase"."inspection_findings" s where s."id" = (v_subject_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'form' then exists (select 1 from "better_supabase"."forms" s where s."id" = (v_subject_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'meeting' then exists (select 1 from "better_supabase"."meetings" s where s."id" = (v_subject_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'meeting_decision' then exists (select 1 from "better_supabase"."meeting_decisions" s where s."id" = (v_subject_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'maintenance_plan' then exists (select 1 from "better_supabase"."maintenance_plans" s where s."id" = (v_subject_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'dam_usage_right' then exists (select 1 from "better_supabase"."dam_usage_rights" s where s."id" = (v_subject_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'lims_sample' then exists (select 1 from "better_supabase"."lims_samples" s where s."id" = (v_subject_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'tax_code' then exists (select 1 from "better_supabase"."tax_codes" s where s."id" = (v_subject_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'production_order' then exists (select 1 from "better_supabase"."production_orders" s where s."id" = (v_subject_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'work_center' then exists (select 1 from "better_supabase"."work_centers" s where s."id" = (v_subject_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'bank_account' then exists (select 1 from "better_supabase"."bank_accounts" s where s."id" = (v_subject_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'care_plan' then exists (select 1 from "better_supabase"."care_plans" s where s."id" = (v_subject_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'incident' then exists (select 1 from "better_supabase"."incidents" s where s."id" = (v_subject_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'advisory' then exists (select 1 from "better_supabase"."advisories" s where s."id" = (v_subject_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'advisory_product' then exists (select 1 from "better_supabase"."advisory_products" s where s."id" = (v_subject_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'vulnerability' then exists (select 1 from "better_supabase"."vulnerabilities" s where s."id" = (v_subject_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'content_entry' then exists (select 1 from "better_supabase"."content_entries" s where s."id" = (v_subject_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'document' then exists (select 1 from "better_supabase"."documents" s where s."id" = (v_subject_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'customer' then exists (select 1 from "public"."customers" s where s."id" = (v_subject_id)::uuid and s."organization_id"::text = save_charge_rule.tenant::text)
+      when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = (v_subject_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'organization' then exists (select 1 from "public"."organizations" s where s."id" = (v_subject_id)::uuid and s."id"::text = save_charge_rule.tenant::text)
+      when 'application' then exists (select 1 from "better_supabase"."applications" s where s."id" = (v_subject_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'change_request' then exists (select 1 from "public"."change_requests" s where s."id" = (v_subject_id)::uuid and s."organization_id"::text = save_charge_rule.tenant::text)
+      when 'project' then exists (select 1 from "public"."projects" s where s."id" = (v_subject_id)::uuid and s."organization_id"::text = save_charge_rule.tenant::text)
+      when 'task' then exists (select 1 from "public"."tasks" s where s."id" = (v_subject_id)::uuid and s."organization_id"::text = save_charge_rule.tenant::text)
+      else false
+    end and "better_supabase"."can_subject"(v_subject_type, v_subject_id, 'read')) then
+    raise exception 'the record is unknown or not in this organization' using errcode = '22023', hint = 'CHARGE_SUBJECT_INVALID';
+  end if;
+  if v_ref_type is not null and not (case v_ref_type
+      when 'message' then exists (select 1 from "better_supabase"."messages" s where s."id" = (v_ref_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'conversation' then exists (select 1 from "better_supabase"."conversations" s where s."id" = (v_ref_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'channel' then exists (select 1 from "better_supabase"."channels" s where s."id" = (v_ref_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'company' then exists (select 1 from "better_supabase"."companies" s where s."id" = (v_ref_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'person' then exists (select 1 from "better_supabase"."people" s where s."id" = (v_ref_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'deal' then exists (select 1 from "better_supabase"."deals" s where s."id" = (v_ref_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'course' then exists (select 1 from "better_supabase"."courses" s where s."id" = (v_ref_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'post' then exists (select 1 from "better_supabase"."posts" s where s."id" = (v_ref_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'activity' then exists (select 1 from "better_supabase"."activities" s where s."id" = (v_ref_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'quote' then exists (select 1 from "better_supabase"."quotes" s where s."id" = (v_ref_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'work_item' then exists (select 1 from "better_supabase"."work_items" s where s."id" = (v_ref_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'work_project' then exists (select 1 from "better_supabase"."work_projects" s where s."id" = (v_ref_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'employee' then exists (select 1 from "better_supabase"."employees" s where s."id" = (v_ref_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'ledger_account' then exists (select 1 from "better_supabase"."ledger_accounts" s where s."id" = (v_ref_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'invoice' then exists (select 1 from "better_supabase"."invoices" s where s."id" = (v_ref_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'product' then exists (select 1 from "better_supabase"."products" s where s."id" = (v_ref_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'product_variant' then exists (select 1 from "better_supabase"."product_variants" s where s."id" = (v_ref_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'rfq' then exists (select 1 from "better_supabase"."rfqs" s where s."id" = (v_ref_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'till' then exists (select 1 from "better_supabase"."tills" s where s."id" = (v_ref_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'order' then exists (select 1 from "better_supabase"."orders" s where s."id" = (v_ref_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'calendar_event' then exists (select 1 from "better_supabase"."calendar_events" s where s."id" = (v_ref_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'booking' then exists (select 1 from "better_supabase"."bookings" s where s."id" = (v_ref_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'asset' then exists (select 1 from "better_supabase"."assets" s where s."id" = (v_ref_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'asset_location' then exists (select 1 from "better_supabase"."asset_locations" s where s."id" = (v_ref_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'lease' then exists (select 1 from "better_supabase"."leases" s where s."id" = (v_ref_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'rental' then exists (select 1 from "better_supabase"."rentals" s where s."id" = (v_ref_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'financing_agreement' then exists (select 1 from "better_supabase"."financing_agreements" s where s."id" = (v_ref_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'expense_report' then exists (select 1 from "better_supabase"."expense_reports" s where s."id" = (v_ref_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'expense_line' then exists (select 1 from "better_supabase"."expense_lines" s where s."id" = (v_ref_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'donation_fund' then exists (select 1 from "better_supabase"."donation_funds" s where s."id" = (v_ref_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'warranty_claim' then exists (select 1 from "better_supabase"."warranty_claims" s where s."id" = (v_ref_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'work_order' then exists (select 1 from "better_supabase"."work_orders" s where s."id" = (v_ref_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'shipment' then exists (select 1 from "better_supabase"."shipments" s where s."id" = (v_ref_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'contract' then exists (select 1 from "better_supabase"."contracts" s where s."id" = (v_ref_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'control' then exists (select 1 from "better_supabase"."controls" s where s."id" = (v_ref_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'compliance_policy' then exists (select 1 from "better_supabase"."compliance_policies" s where s."id" = (v_ref_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'qualification_type' then exists (select 1 from "better_supabase"."qualification_types" s where s."id" = (v_ref_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'risk' then exists (select 1 from "better_supabase"."risks" s where s."id" = (v_ref_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'case' then exists (select 1 from "better_supabase"."cases" s where s."id" = (v_ref_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'inspection' then exists (select 1 from "better_supabase"."inspections" s where s."id" = (v_ref_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'inspection_program' then exists (select 1 from "better_supabase"."inspection_programs" s where s."id" = (v_ref_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'inspection_finding' then exists (select 1 from "better_supabase"."inspection_findings" s where s."id" = (v_ref_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'form' then exists (select 1 from "better_supabase"."forms" s where s."id" = (v_ref_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'meeting' then exists (select 1 from "better_supabase"."meetings" s where s."id" = (v_ref_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'meeting_decision' then exists (select 1 from "better_supabase"."meeting_decisions" s where s."id" = (v_ref_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'maintenance_plan' then exists (select 1 from "better_supabase"."maintenance_plans" s where s."id" = (v_ref_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'dam_usage_right' then exists (select 1 from "better_supabase"."dam_usage_rights" s where s."id" = (v_ref_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'lims_sample' then exists (select 1 from "better_supabase"."lims_samples" s where s."id" = (v_ref_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'tax_code' then exists (select 1 from "better_supabase"."tax_codes" s where s."id" = (v_ref_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'production_order' then exists (select 1 from "better_supabase"."production_orders" s where s."id" = (v_ref_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'work_center' then exists (select 1 from "better_supabase"."work_centers" s where s."id" = (v_ref_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'bank_account' then exists (select 1 from "better_supabase"."bank_accounts" s where s."id" = (v_ref_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'care_plan' then exists (select 1 from "better_supabase"."care_plans" s where s."id" = (v_ref_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'incident' then exists (select 1 from "better_supabase"."incidents" s where s."id" = (v_ref_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'advisory' then exists (select 1 from "better_supabase"."advisories" s where s."id" = (v_ref_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'advisory_product' then exists (select 1 from "better_supabase"."advisory_products" s where s."id" = (v_ref_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'vulnerability' then exists (select 1 from "better_supabase"."vulnerabilities" s where s."id" = (v_ref_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'content_entry' then exists (select 1 from "better_supabase"."content_entries" s where s."id" = (v_ref_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'document' then exists (select 1 from "better_supabase"."documents" s where s."id" = (v_ref_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'customer' then exists (select 1 from "public"."customers" s where s."id" = (v_ref_id)::uuid and s."organization_id"::text = save_charge_rule.tenant::text)
+      when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = (v_ref_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'organization' then exists (select 1 from "public"."organizations" s where s."id" = (v_ref_id)::uuid and s."id"::text = save_charge_rule.tenant::text)
+      when 'application' then exists (select 1 from "better_supabase"."applications" s where s."id" = (v_ref_id)::uuid and s."tenant_id"::text = save_charge_rule.tenant::text)
+      when 'change_request' then exists (select 1 from "public"."change_requests" s where s."id" = (v_ref_id)::uuid and s."organization_id"::text = save_charge_rule.tenant::text)
+      when 'project' then exists (select 1 from "public"."projects" s where s."id" = (v_ref_id)::uuid and s."organization_id"::text = save_charge_rule.tenant::text)
+      when 'task' then exists (select 1 from "public"."tasks" s where s."id" = (v_ref_id)::uuid and s."organization_id"::text = save_charge_rule.tenant::text)
+      else false
+    end and "better_supabase"."can_subject"(v_ref_type, v_ref_id, 'read')) then
+    raise exception 'the record is unknown or not in this organization' using errcode = '22023', hint = 'CHARGE_SUBJECT_INVALID';
+  end if;
+  begin
+    if save_charge_rule.rule_id is null then
+      insert into "better_supabase"."billing_charge_rules" ("tenant_id", "name", "kind", "trigger", "subject_type", "subject_id", "ref_type", "ref_id", "due_on", "recurrence", "percent", "amount", "currency", "markup_bps", "description", "active", "created_by")
+      values (save_charge_rule.tenant, v_a ->> 'name', v_kind, v_trigger, v_subject_type, v_subject_id, v_ref_type, v_ref_id,
+        (v_a ->> 'dueOn')::date, v_a ->> 'recurrence', (v_a ->> 'percent')::numeric, (v_a ->> 'amount')::bigint, upper(v_a ->> 'currency'),
+        case when v_kind = 'fixed_fee' then null else coalesce((v_a ->> 'markupBps')::integer, 0) end,
+        v_a ->> 'description', coalesce((v_a ->> 'active')::boolean, true), auth.uid())
+      returning * into v_row;
+    else
+      update "better_supabase"."billing_charge_rules" x set "name" = coalesce(v_a ->> 'name', x."name"), "kind" = v_kind, "trigger" = v_trigger,
+        "subject_type" = v_subject_type, "subject_id" = v_subject_id, "ref_type" = v_ref_type, "ref_id" = v_ref_id,
+        "due_on" = coalesce((v_a ->> 'dueOn')::date, x."due_on"), "recurrence" = case when v_a ? 'recurrence' then v_a ->> 'recurrence' else x."recurrence" end,
+        "percent" = coalesce((v_a ->> 'percent')::numeric, x."percent"), "amount" = coalesce((v_a ->> 'amount')::bigint, x."amount"),
+        "currency" = coalesce(upper(v_a ->> 'currency'), x."currency"), "markup_bps" = case when v_kind = 'fixed_fee' then null else coalesce((v_a ->> 'markupBps')::integer, x."markup_bps", 0) end,
+        "description" = case when v_a ? 'description' then v_a ->> 'description' else x."description" end, "active" = coalesce((v_a ->> 'active')::boolean, x."active")
+      where x."id" = save_charge_rule.rule_id
+      returning * into v_row;
+    end if;
+  exception when check_violation or not_null_violation or invalid_text_representation or numeric_value_out_of_range or invalid_datetime_format then
+    raise exception 'the rule is incomplete: a fixed fee needs an amount and currency and a trigger other than source, a pass-through needs trigger source, completion and percent need a record, percent a percentage, date a due day' using errcode = '22023', hint = 'CHARGE_RULE_INVALID';
+  end;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'name', v_row."name", 'kind', v_row."kind", 'trigger', v_row."trigger", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'refType', v_row."ref_type", 'refId', v_row."ref_id", 'dueOn', v_row."due_on", 'recurrence', v_row."recurrence", 'percent', v_row."percent"::text, 'amount', v_row."amount"::text, 'currency', v_row."currency", 'markupBps', v_row."markup_bps", 'description', v_row."description", 'active', v_row."active", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."save_charge_rule"(uuid, jsonb, uuid) from public, anon;
+grant execute on function "better_supabase"."save_charge_rule"(uuid, jsonb, uuid) to authenticated, service_role;
+
+-- Deletes a rule that has made no charge; turn a used rule off with
+-- save_charge_rule instead. Needs billable_time.manage.
+create or replace function "better_supabase"."delete_charge_rule"(rule_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."billing_charge_rules"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."billing_charge_rules" x where x."id" = delete_charge_rule.rule_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'billable_time.manage'), false)) then
+    raise exception 'no such charge rule you can change' using errcode = 'P0002', hint = 'CHARGE_RULE_NOT_FOUND';
+  end if;
+  if exists (select 1 from "better_supabase"."billing_charges" y where y."rule_id" = v_row."id") then
+    raise exception 'the rule has made charges; turn it off instead' using errcode = 'PT409', hint = 'CHARGE_RULE_IN_USE';
+  end if;
+  delete from "better_supabase"."billing_charge_rules" x where x."id" = v_row."id";
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'name', v_row."name", 'kind', v_row."kind", 'trigger', v_row."trigger", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'refType', v_row."ref_type", 'refId', v_row."ref_id", 'dueOn', v_row."due_on", 'recurrence', v_row."recurrence", 'percent', v_row."percent"::text, 'amount', v_row."amount"::text, 'currency', v_row."currency", 'markupBps', v_row."markup_bps", 'description', v_row."description", 'active', v_row."active", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."delete_charge_rule"(uuid) from public, anon;
+grant execute on function "better_supabase"."delete_charge_rule"(uuid) to authenticated, service_role;
+
+-- The charge rules, newest first. Needs billable_time.read.
+create or replace function "better_supabase"."list_charge_rules"(tenant uuid, subject_type text default null, subject_id text default null, page_size integer default 200)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_charge_rules.tenant, 'billable_time.read'), false)) then
+    raise exception 'not allowed to read charge rules' using errcode = '42501', hint = 'BILLABLE_TIME_FORBIDDEN';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', q."id", 'organizationId', q."tenant_id", 'name', q."name", 'kind', q."kind", 'trigger', q."trigger", 'subjectType', q."subject_type", 'subjectId', q."subject_id", 'refType', q."ref_type", 'refId', q."ref_id", 'dueOn', q."due_on", 'recurrence', q."recurrence", 'percent', q."percent"::text, 'amount', q."amount"::text, 'currency', q."currency", 'markupBps', q."markup_bps", 'description', q."description", 'active', q."active", 'createdBy', q."created_by", 'createdAt', q."created_at") order by q."created_at" desc, q."id"), '[]'::jsonb)
+    from (
+      select * from "better_supabase"."billing_charge_rules" x
+      where x."tenant_id" = list_charge_rules.tenant
+        and (list_charge_rules.subject_type is null or (x."subject_type" = list_charge_rules.subject_type and x."subject_id" = list_charge_rules.subject_id))
+      order by x."created_at" desc, x."id"
+      limit least(greatest(coalesce(list_charge_rules.page_size, 200), 1), 1000)
+    ) q
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."list_charge_rules"(uuid, text, text, integer) from public, anon;
+grant execute on function "better_supabase"."list_charge_rules"(uuid, text, text, integer) to authenticated, service_role;
+
+-- The charge queue, oldest first. status and a record narrow it. Needs
+-- billable_time.read.
+create or replace function "better_supabase"."list_charges"(tenant uuid, status text default null, subject_type text default null, subject_id text default null, page_size integer default 200)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_charges.tenant, 'billable_time.read'), false)) then
+    raise exception 'not allowed to read charges' using errcode = '42501', hint = 'BILLABLE_TIME_FORBIDDEN';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', q."id", 'organizationId', q."tenant_id", 'ruleId', q."rule_id", 'kind', q."kind", 'triggerKey', q."trigger_key", 'subjectType', q."subject_type", 'subjectId', q."subject_id", 'sourceType', q."source_type", 'sourceId', q."source_id", 'amount', q."amount"::text, 'cost', q."cost_amount"::text, 'currency', q."currency", 'description', q."description", 'status', q."status", 'invoiceId', q."invoice_id", 'approvedBy', q."approved_by", 'approvedAt', q."approved_at", 'createdAt', q."created_at") order by q."created_at", q."id"), '[]'::jsonb)
+    from (
+      select * from "better_supabase"."billing_charges" x
+      where x."tenant_id" = list_charges.tenant
+        and (list_charges.status is null or x."status" = list_charges.status)
+        and (list_charges.subject_type is null or (x."subject_type" = list_charges.subject_type and x."subject_id" = list_charges.subject_id))
+      order by x."created_at", x."id"
+      limit least(greatest(coalesce(list_charges.page_size, 200), 1), 1000)
+    ) q
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."list_charges"(uuid, text, text, text, integer) from public, anon;
+grant execute on function "better_supabase"."list_charges"(uuid, text, text, text, integer) to authenticated, service_role;
+
+-- Approves pending charges for billing. Needs billable_time.approve, which
+-- invoicing does not grant. A charge for a cost someone logged can't be
+-- approved by that member. A charge that isn't pending fails the call.
+create or replace function "better_supabase"."approve_charges"(tenant uuid, charge_ids jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_ids uuid[] := (select coalesce(array_agg(x::uuid), '{}'::uuid[]) from jsonb_array_elements_text(approve_charges.charge_ids) x);
+  v_row "better_supabase"."billing_charges"%rowtype;
+  v_done uuid[] := '{}';
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', approve_charges.tenant, 'billable_time.approve'), false)) then
+    raise exception 'not allowed to approve charges' using errcode = '42501', hint = 'BILLABLE_TIME_FORBIDDEN';
+  end if;
+  if coalesce(array_length(v_ids, 1), 0) = 0 then
+    raise exception 'name the charges to approve' using errcode = '22023', hint = 'CHARGE_INVALID';
+  end if;
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') and exists (
+    select 1 from "better_supabase"."billing_charges" x where x."id" = any(v_ids) and x."tenant_id" = approve_charges.tenant and x."source_user" = auth.uid()
+  ) then
+    raise exception 'a member can''t approve the charge for a cost they logged' using errcode = '42501', hint = 'CHARGE_SELF_APPROVAL';
+  end if;
+  for v_row in
+    update "better_supabase"."billing_charges" x set "status" = 'approved', "approved_by" = auth.uid(), "approved_at" = now()
+    where x."id" = any(v_ids) and x."tenant_id" = approve_charges.tenant and x."status" = 'pending'
+    returning *
+  loop
+    v_done := v_done || v_row."id";
+    perform "better_supabase".emit_event('billing_charge.approved', jsonb_build_object('organizationId', v_row."tenant_id", 'chargeId', v_row."id", 'ruleId', v_row."rule_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'amount', v_row."amount"::text, 'currency', v_row."currency", 'invoiceId', v_row."invoice_id"), 'charges/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/billable-time');
+  perform better_supabase.audit_event(
+    event_type => 'billing_charge.approved',
+    category => 'billing',
+    target_type => 'billing_charge',
+    record_id => v_row."id"::text,
+    summary => 'approved a charge',
+    tenant => (v_row."tenant_id"::text)::uuid,
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'chargeId', v_row."id", 'ruleId', v_row."rule_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'amount', v_row."amount"::text, 'currency', v_row."currency", 'invoiceId', v_row."invoice_id")
+  );
+  end loop;
+  if coalesce(array_length(v_done, 1), 0) <> cardinality(v_ids) then
+    raise exception 'some charges are unknown or not pending' using errcode = 'PT409', hint = 'CHARGE_STATE';
+  end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'ruleId', x."rule_id", 'kind', x."kind", 'triggerKey', x."trigger_key", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'sourceType', x."source_type", 'sourceId', x."source_id", 'amount', x."amount"::text, 'cost', x."cost_amount"::text, 'currency', x."currency", 'description', x."description", 'status', x."status", 'invoiceId', x."invoice_id", 'approvedBy', x."approved_by", 'approvedAt', x."approved_at", 'createdAt', x."created_at") order by x."created_at", x."id"), '[]'::jsonb) from "better_supabase"."billing_charges" x where x."id" = any(v_done));
+end;
+$$;
+revoke execute on function "better_supabase"."approve_charges"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."approve_charges"(uuid, jsonb) to authenticated, service_role;
+
+-- Voids pending or approved charges, which keeps them out of invoices. Needs
+-- billable_time.manage.
+create or replace function "better_supabase"."void_charges"(tenant uuid, charge_ids jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_ids uuid[] := (select coalesce(array_agg(x::uuid), '{}'::uuid[]) from jsonb_array_elements_text(void_charges.charge_ids) x);
+  v_done uuid[];
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', void_charges.tenant, 'billable_time.manage'), false)) then
+    raise exception 'not allowed to void charges' using errcode = '42501', hint = 'BILLABLE_TIME_FORBIDDEN';
+  end if;
+  with changed as (
+    update "better_supabase"."billing_charges" x set "status" = 'voided'
+    where x."id" = any(v_ids) and x."tenant_id" = void_charges.tenant and x."status" in ('pending', 'approved')
+    returning x."id")
+  select coalesce(array_agg(y."id"), '{}') into v_done from changed y;
+  if cardinality(v_done) <> cardinality(v_ids) then
+    raise exception 'some charges are unknown, invoiced or already voided' using errcode = 'PT409', hint = 'CHARGE_STATE';
+  end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'ruleId', x."rule_id", 'kind', x."kind", 'triggerKey', x."trigger_key", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'sourceType', x."source_type", 'sourceId', x."source_id", 'amount', x."amount"::text, 'cost', x."cost_amount"::text, 'currency', x."currency", 'description', x."description", 'status', x."status", 'invoiceId', x."invoice_id", 'approvedBy', x."approved_by", 'approvedAt', x."approved_at", 'createdAt', x."created_at") order by x."created_at", x."id"), '[]'::jsonb) from "better_supabase"."billing_charges" x where x."id" = any(v_done));
+end;
+$$;
+revoke execute on function "better_supabase"."void_charges"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."void_charges"(uuid, jsonb) to authenticated, service_role;
+
+-- Bills the approved charges a scope selects on a new draft invoice, one line
+-- per charge. scope: subject ({ type, id }) and chargeIds. attrs go to
+-- create_invoice as for invoice_from_time. A deposit invoice made elsewhere
+-- creates no charge. Needs billable_time.invoice.
+create or replace function "better_supabase"."invoice_charges"(tenant uuid, attrs jsonb, scope jsonb default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_scope jsonb := coalesce(invoice_charges.scope, '{}'::jsonb);
+  v_currency text := upper(invoice_charges.attrs ->> 'currency');
+  v_currencies text[];
+  v_lines jsonb;
+  v_ids uuid[];
+  v_total bigint;
+  v_invoice jsonb;
+  v_row "better_supabase"."billing_charges"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', invoice_charges.tenant, 'billable_time.invoice'), false)) then
+    raise exception 'not allowed to invoice charges' using errcode = '42501', hint = 'BILLABLE_TIME_FORBIDDEN';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended('billable_time:' || invoice_charges.tenant::text, 0));
+  select array_agg(distinct p.currency::text) into v_currencies from (select x."id" as id, x."currency" as currency, x."amount" as amount, x."description" as description, x."created_at" as at
+    from "better_supabase"."billing_charges" x
+    where x."tenant_id" = invoice_charges.tenant and x."status" = 'approved'
+      and (v_scope -> 'subject' is null or (x."subject_type" = v_scope -> 'subject' ->> 'type' and x."subject_id" = v_scope -> 'subject' ->> 'id'))
+      and (v_scope -> 'chargeIds' is null or x."id"::text in (select jsonb_array_elements_text(v_scope -> 'chargeIds')))) p;
+  if v_currency is null then
+    if coalesce(array_length(v_currencies, 1), 0) > 1 then
+      raise exception 'the charges are in several currencies; name one' using errcode = '22023', hint = 'BILLABLE_TIME_CURRENCIES';
+    end if;
+    v_currency := v_currencies[1];
+  end if;
+  select coalesce(jsonb_agg(jsonb_build_object('description', p.description, 'quantity', 1, 'unitAmount', p.amount::text) order by p.at, p.id), '[]'::jsonb),
+    coalesce(array_agg(p.id), '{}'::uuid[]), coalesce(sum(p.amount), 0)::bigint
+    into v_lines, v_ids, v_total
+  from (select x."id" as id, x."currency" as currency, x."amount" as amount, x."description" as description, x."created_at" as at
+    from "better_supabase"."billing_charges" x
+    where x."tenant_id" = invoice_charges.tenant and x."status" = 'approved'
+      and (v_scope -> 'subject' is null or (x."subject_type" = v_scope -> 'subject' ->> 'type' and x."subject_id" = v_scope -> 'subject' ->> 'id'))
+      and (v_scope -> 'chargeIds' is null or x."id"::text in (select jsonb_array_elements_text(v_scope -> 'chargeIds')))) p where p.currency = v_currency;
+  if jsonb_array_length(v_lines) = 0 then
+    raise exception 'no approved charges match' using errcode = 'P0002', hint = 'CHARGE_EMPTY';
+  end if;
+  v_invoice := "better_supabase"."create_invoice"(invoice_charges.tenant,
+    (coalesce(invoice_charges.attrs, '{}'::jsonb) - 'origin') || jsonb_build_object('currency', v_currency,
+      'title', coalesce(nullif(trim(invoice_charges.attrs ->> 'title'), ''), 'Charges')), v_lines);
+  for v_row in
+    update "better_supabase"."billing_charges" x set "status" = 'invoiced', "invoice_id" = (v_invoice ->> 'id')::uuid
+    where x."id" = any(v_ids)
+    returning *
+  loop
+    perform "better_supabase".emit_event('billing_charge.invoiced', jsonb_build_object('organizationId', v_row."tenant_id", 'chargeId', v_row."id", 'ruleId', v_row."rule_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'amount', v_row."amount"::text, 'currency', v_row."currency", 'invoiceId', v_row."invoice_id"), 'charges/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/billable-time');
+  perform better_supabase.audit_event(
+    event_type => 'billing_charge.invoiced',
+    category => 'billing',
+    target_type => 'billing_charge',
+    record_id => v_row."id"::text,
+    summary => 'invoiced a charge',
+    tenant => (v_row."tenant_id"::text)::uuid,
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'chargeId', v_row."id", 'ruleId', v_row."rule_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'amount', v_row."amount"::text, 'currency', v_row."currency", 'invoiceId', v_row."invoice_id")
+  );
+  end loop;
+  return jsonb_build_object('invoiceId', v_invoice ->> 'id', 'currency', v_currency, 'total', v_total::text, 'chargeIds', to_jsonb(v_ids));
+end;
+$$;
+revoke execute on function "better_supabase"."invoice_charges"(uuid, jsonb, jsonb) from public, anon;
+grant execute on function "better_supabase"."invoice_charges"(uuid, jsonb, jsonb) to authenticated, service_role;
+
+-- Voiding an invoice returns its charges to approved so they can be billed again.
+create or replace function "better_supabase"."billing_charge_release"()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  update "better_supabase"."billing_charges" x set "status" = 'approved', "invoice_id" = null
+  where x."invoice_id" = new."id" and x."status" = 'invoiced';
+  return new;
+end;
+$$;
+revoke execute on function "better_supabase"."billing_charge_release"() from public, anon, authenticated;
+create trigger bsb_billing_charge_release
+  after update of "status" on "better_supabase"."invoices"
+  for each row when (new."status" = 'void' and old."status" <> 'void')
+  execute function "better_supabase"."billing_charge_release"();
+
 -- Moves this module's rows from one subject record to another when
 -- better_supabase.merge_subject_refs merges them.
 create or replace function "better_supabase"."billable_time_subject_merge"(subject_table text, keep text, drop text)
@@ -1227,9 +1945,43 @@ create policy bsb_tenant_scope_update on "better_supabase"."time_invoice_entries
 create policy bsb_tenant_scope_delete on "better_supabase"."time_invoice_entries" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."billing_charge_rules" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('billable_time.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."billing_charge_rules" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."billing_charge_rules" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."billing_charge_rules" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."billing_charges" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('billable_time.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."billing_charges" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."billing_charges" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."billing_charges" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.time_rates deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"time_rate","event_prefix":"time_rate"}');
+create constraint trigger bsb_audit after insert or update or delete on better_supabase.billing_charge_rules deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"billing_charge_rule","event_prefix":"billing_charge_rule"}');
+create constraint trigger bsb_audit after insert or update or delete on better_supabase.billing_charges deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"billing_charge","event_prefix":"billing_charge"}');
 
 -- blocks.billable-time.api: entry points for the Data API.
 create schema if not exists "api";
@@ -1340,6 +2092,80 @@ set search_path = ''
 as $$ select "better_supabase"."list_invoiced_time"($1, $2) $$;
 revoke execute on function "api"."list_invoiced_time"(uuid, integer) from public, anon;
 grant execute on function "api"."list_invoiced_time"(uuid, integer) to authenticated, service_role;
+
+create or replace function "api"."fire_charges"(tenant uuid, attrs jsonb)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."fire_charges"($1, $2) $$;
+revoke execute on function "api"."fire_charges"(uuid, jsonb) from public, anon;
+grant execute on function "api"."fire_charges"(uuid, jsonb) to authenticated, service_role;
+
+create or replace function "api"."save_charge_rule"(tenant uuid, attrs jsonb, rule_id uuid default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."save_charge_rule"($1, $2, $3) $$;
+revoke execute on function "api"."save_charge_rule"(uuid, jsonb, uuid) from public, anon;
+grant execute on function "api"."save_charge_rule"(uuid, jsonb, uuid) to authenticated, service_role;
+
+create or replace function "api"."delete_charge_rule"(rule_id uuid)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."delete_charge_rule"($1) $$;
+revoke execute on function "api"."delete_charge_rule"(uuid) from public, anon;
+grant execute on function "api"."delete_charge_rule"(uuid) to authenticated, service_role;
+
+create or replace function "api"."list_charge_rules"(tenant uuid, subject_type text default null, subject_id text default null, page_size integer default 200)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."list_charge_rules"($1, $2, $3, $4) $$;
+revoke execute on function "api"."list_charge_rules"(uuid, text, text, integer) from public, anon;
+grant execute on function "api"."list_charge_rules"(uuid, text, text, integer) to authenticated, service_role;
+
+create or replace function "api"."list_charges"(tenant uuid, status text default null, subject_type text default null, subject_id text default null, page_size integer default 200)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."list_charges"($1, $2, $3, $4, $5) $$;
+revoke execute on function "api"."list_charges"(uuid, text, text, text, integer) from public, anon;
+grant execute on function "api"."list_charges"(uuid, text, text, text, integer) to authenticated, service_role;
+
+create or replace function "api"."approve_charges"(tenant uuid, charge_ids jsonb)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."approve_charges"($1, $2) $$;
+revoke execute on function "api"."approve_charges"(uuid, jsonb) from public, anon;
+grant execute on function "api"."approve_charges"(uuid, jsonb) to authenticated, service_role;
+
+create or replace function "api"."void_charges"(tenant uuid, charge_ids jsonb)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."void_charges"($1, $2) $$;
+revoke execute on function "api"."void_charges"(uuid, jsonb) from public, anon;
+grant execute on function "api"."void_charges"(uuid, jsonb) to authenticated, service_role;
+
+create or replace function "api"."invoice_charges"(tenant uuid, attrs jsonb, scope jsonb default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."invoice_charges"($1, $2, $3) $$;
+revoke execute on function "api"."invoice_charges"(uuid, jsonb, jsonb) from public, anon;
+grant execute on function "api"."invoice_charges"(uuid, jsonb, jsonb) to authenticated, service_role;
 
 create or replace function "api"."project_costs"(project_id uuid)
 returns jsonb

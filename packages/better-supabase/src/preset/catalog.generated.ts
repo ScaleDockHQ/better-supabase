@@ -2274,13 +2274,21 @@ export const PRESET_CATALOG: PresetCatalog = {
               "rank": "rank",
               "isDefault": "is_default",
               "createdAt": "created_at",
-              "updatedAt": "updated_at"
+              "updatedAt": "updated_at",
+              "published": "published",
+              "toolName": "tool_name",
+              "publishedVersion": "published_version",
+              "publishedColumns": "published_columns",
+              "publishedRowCap": "published_row_cap",
+              "publishedDescription": "published_description",
+              "publishedAt": "published_at"
             }
           }
         },
         "keys": {
           "read": "saved_views.read",
-          "share": "saved_views.share"
+          "share": "saved_views.share",
+          "publish": "saved_views.publish"
         }
       }
     },
@@ -6255,6 +6263,16 @@ export const PRESET_CATALOG: PresetCatalog = {
             "singular": "time_rate",
             "plural": "time_rates",
             "primary": true
+          },
+          "billing_charge_rule": {
+            "table": "chargeRules",
+            "singular": "billing_charge_rule",
+            "plural": "billing_charge_rules"
+          },
+          "billing_charge": {
+            "table": "charges",
+            "singular": "billing_charge",
+            "plural": "billing_charges"
           }
         },
         "tables": {
@@ -6273,12 +6291,61 @@ export const PRESET_CATALOG: PresetCatalog = {
               "createdBy": "created_by",
               "createdAt": "created_at"
             }
+          },
+          "chargeRules": {
+            "name": "billing_charge_rules",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "name": "name",
+              "kind": "kind",
+              "trigger": "trigger",
+              "subjectType": "subject_type",
+              "subjectId": "subject_id",
+              "refType": "ref_type",
+              "refId": "ref_id",
+              "dueOn": "due_on",
+              "recurrence": "recurrence",
+              "percent": "percent",
+              "amount": "amount",
+              "currency": "currency",
+              "markupBps": "markup_bps",
+              "description": "description",
+              "active": "active",
+              "createdBy": "created_by",
+              "createdAt": "created_at"
+            }
+          },
+          "charges": {
+            "name": "billing_charges",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "rule": "rule_id",
+              "kind": "kind",
+              "triggerKey": "trigger_key",
+              "subjectType": "subject_type",
+              "subjectId": "subject_id",
+              "sourceType": "source_type",
+              "sourceId": "source_id",
+              "sourceUser": "source_user",
+              "amount": "amount",
+              "cost": "cost_amount",
+              "currency": "currency",
+              "description": "description",
+              "status": "status",
+              "invoice": "invoice_id",
+              "approvedBy": "approved_by",
+              "approvedAt": "approved_at",
+              "createdAt": "created_at"
+            }
           }
         },
         "keys": {
           "read": "billable_time.read",
           "manage": "billable_time.manage",
-          "invoice": "billable_time.invoice"
+          "invoice": "billable_time.invoice",
+          "approve": "billable_time.approve"
         }
       }
     },
@@ -6661,7 +6728,8 @@ export const PRESET_CATALOG: PresetCatalog = {
         "assets",
         "bookings",
         "catalog",
-        "inventory"
+        "inventory",
+        "contracts"
       ],
       "manifest": "dispatch",
       "scopes": [
@@ -6946,6 +7014,11 @@ export const PRESET_CATALOG: PresetCatalog = {
             "table": "obligations",
             "singular": "contract_obligation",
             "keyed": true
+          },
+          "contract_coverage": {
+            "table": "coverages",
+            "singular": "contract_coverage",
+            "plural": "contract_coverages"
           }
         },
         "tables": {
@@ -6993,12 +7066,46 @@ export const PRESET_CATALOG: PresetCatalog = {
               "createdAt": "created_at",
               "updatedAt": "updated_at"
             }
+          },
+          "coverages": {
+            "name": "contract_coverages",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "contract": "contract_id",
+              "source": "source",
+              "asset": "asset_id",
+              "label": "label",
+              "coversLabour": "covers_labour",
+              "coversParts": "covers_parts",
+              "coversTravel": "covers_travel",
+              "priceRule": "price_rule",
+              "discountBps": "discount_bps",
+              "rateAmount": "rate_amount",
+              "rateCurrency": "rate_currency",
+              "days": "days",
+              "hoursFrom": "hours_from",
+              "hoursTo": "hours_to",
+              "timeZone": "time_zone",
+              "slaPolicy": "sla_policy_id",
+              "priority": "priority",
+              "startsOn": "starts_on",
+              "endsOn": "ends_on",
+              "version": "version",
+              "status": "status",
+              "approvedBy": "approved_by",
+              "approvedAt": "approved_at",
+              "createdBy": "created_by",
+              "createdAt": "created_at"
+            }
           }
         },
         "keys": {
           "read": "contracts.read",
           "write": "contracts.write",
-          "manage": "contracts.manage"
+          "manage": "contracts.manage",
+          "revise": "contracts.revise",
+          "override": "contracts.override"
         }
       }
     },
@@ -10396,6 +10503,8 @@ export const PRESET_CATALOG: PresetCatalog = {
         "time-entries",
         "bookings",
         "invoices",
+        "approvals",
+        "ledger",
         "numbering",
         "notifications",
         "outbox",
@@ -10404,6 +10513,9 @@ export const PRESET_CATALOG: PresetCatalog = {
       "manifest": "funding",
       "scopes": [
         "tenant"
+      ],
+      "contributes": [
+        "approvals"
       ],
       "entities": {
         "specs": {
@@ -10501,6 +10613,7 @@ export const PRESET_CATALOG: PresetCatalog = {
               "total": "total",
               "currency": "currency",
               "invoice": "invoice_id",
+              "approval": "approval_id",
               "archivedAt": "archived_at",
               "createdBy": "created_by",
               "createdAt": "created_at",
@@ -11997,7 +12110,8 @@ export const PRESET_CATALOG: PresetCatalog = {
         "keys": {
           "read": "periods.read",
           "write": "periods.write",
-          "manage": "periods.manage"
+          "manage": "periods.manage",
+          "postClosing": "periods.post_closing"
         }
       }
     },
@@ -14123,6 +14237,8 @@ export const PRESET_CATALOG: PresetCatalog = {
       "events": {
         "type": "AccountingEvents",
         "types": [
+          "accounting_account.archived",
+          "accounting_account.restored",
           "accounting_entry.posted",
           "accounting_entry.reversed",
           "accounting_period.closed",
@@ -17761,6 +17877,7 @@ export const PRESET_CATALOG: PresetCatalog = {
           "deal.reopened",
           "deal.archived",
           "deal.restored",
+          "deal.purged",
           "deal.deleted"
         ]
       },
@@ -19089,7 +19206,9 @@ export const PRESET_CATALOG: PresetCatalog = {
       "events": {
         "type": "BillableTimeEvents",
         "types": [
-          "time_entry.invoiced"
+          "time_entry.invoiced",
+          "billing_charge.approved",
+          "billing_charge.invoiced"
         ]
       },
       "entityLists": {
@@ -21353,7 +21472,10 @@ export const PRESET_CATALOG: PresetCatalog = {
           "work_order.unscheduled",
           "work_order.status_changed",
           "work_order.part_used",
-          "dispatch_route.planned"
+          "dispatch_route.planned",
+          "dispatch_booking.created",
+          "dispatch_booking.status_changed",
+          "work_order.posted"
         ]
       },
       "entityLists": {
@@ -22087,7 +22209,9 @@ export const PRESET_CATALOG: PresetCatalog = {
           "contract.renewed",
           "contract_obligation.created",
           "contract_obligation.updated",
-          "contract_obligation.status_changed"
+          "contract_obligation.status_changed",
+          "contract_coverage.activated",
+          "contract_coverage.overridden"
         ]
       },
       "entityLists": {
@@ -22543,6 +22667,8 @@ export const PRESET_CATALOG: PresetCatalog = {
           "control.evidence_added",
           "evidence_task.missed",
           "compliance_policy.published",
+          "compliance_policy.archived",
+          "compliance_policy.restored",
           "control_framework.imported"
         ]
       },
@@ -28422,6 +28548,7 @@ export const PRESET_CATALOG: PresetCatalog = {
         "type": "PeriodsEvents",
         "types": [
           "period.created",
+          "period.closing",
           "period.locked",
           "period.closed",
           "period.reopened"
@@ -28431,7 +28558,8 @@ export const PRESET_CATALOG: PresetCatalog = {
         "period": {
           "read": "periods.read",
           "create": "periods.write",
-          "manage": "periods.manage"
+          "manage": "periods.manage",
+          "postClosing": "periods.post_closing"
         }
       },
       "entityLists": {
@@ -31435,6 +31563,8 @@ export const PRESET_CATALOG: PresetCatalog = {
           "shift.created",
           "shift.published",
           "shift.cancelled",
+          "shift_template.archived",
+          "shift_template.restored",
           "shift_assignment.created",
           "shift_assignment.released",
           "shift_swap.requested",
@@ -32415,6 +32545,8 @@ export const PRESET_CATALOG: PresetCatalog = {
       "events": {
         "type": "MedicationsEvents",
         "types": [
+          "medication.archived",
+          "medication.restored",
           "medication_order.created",
           "medication_order.updated",
           "medication_order.paused",
@@ -37841,7 +37973,10 @@ export const PRESET_CATALOG: PresetCatalog = {
         "types": [
           "saved_view.created",
           "saved_view.updated",
-          "saved_view.deleted"
+          "saved_view.deleted",
+          "saved_view.published",
+          "saved_view.unpublished",
+          "saved_view.run"
         ]
       },
       "entityLists": {
@@ -39479,6 +39614,7 @@ export const PRESET_CATALOG: PresetCatalog = {
           "task.reopened",
           "task.archived",
           "task.restored",
+          "task.purged",
           "task.deleted",
           "task.unblocked",
           "task.claimed",

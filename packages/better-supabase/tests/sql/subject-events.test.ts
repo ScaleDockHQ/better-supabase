@@ -334,6 +334,8 @@ const OPTIONAL_SUBJECT = new Set([
   "time_entry.archived",
   "time_entry.restored",
   "time_entry.purged",
+  "billing_charge.approved",
+  "billing_charge.invoiced",
   "workflow_run.completed",
   "workflow_run.failed",
   "workflow_run.cancelled",
