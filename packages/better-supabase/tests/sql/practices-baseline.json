@@ -71,7 +71,7 @@
     "row-triggers": 6
   },
   "assets": {
-    "security-definer-functions": 200,
+    "security-definer-functions": 218,
     "row-triggers": 48,
     "fractional-number-column": 10
   },

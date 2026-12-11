@@ -25,6 +25,15 @@ const schemaFiles = (
 
 const MIGRATION_PATH = /(?:^|\/)migrations\//;
 
+/**
+ * The marker line `better-supabase upgrade` puts first in its reviewed
+ * migration.
+ */
+const REVIEWED_UPGRADE = "-- @bsb-migration reviewed_upgrade ";
+
+/** A statement in a `do` block that can create, rename or run anything by name. */
+const OBJECT_CHANGE = /\b(?:create|execute|perform|rename\s+to)\b/i;
+
 /** The schemas Supabase manages: objects there are not the app's to declare. */
 const MANAGED_SCHEMAS: ReadonlySet<string> = new Set([
   "auth",
@@ -208,9 +217,18 @@ function coverage(context: DoctorContext): {
   const assumed = assumedSchemas(context.config.sql.assumed);
 
   // A `do` block can rename or create an object by name, which this reading
-  // can't follow, so a history that has one reports nothing.
+  // can't follow, so a history that has one reports nothing. The exception is
+  // a guarded column step of the library's reviewed upgrade, which every app
+  // gets on a module version bump and which creates and renames no object.
   const dynamic = migrations.some((file) =>
-    statementsOf(file.text).some((statement) => /^do\b/i.test(statement.text)),
+    statementsOf(file.text).some(
+      (statement) =>
+        /^do\b/i.test(statement.text) &&
+        !(
+          file.text.startsWith(REVIEWED_UPGRADE) &&
+          !OBJECT_CHANGE.test(statement.text)
+        ),
+    ),
   );
 
   if (dynamic) {

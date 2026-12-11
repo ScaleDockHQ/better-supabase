@@ -8380,6 +8380,7 @@
     ],
     "types": [
       "Asset",
+      "AssetAcknowledgedEventData",
       "AssetAssignee",
       "AssetAssignment",
       "AssetDepreciatedEventData",
@@ -8400,7 +8401,9 @@
       "AssetLocationPatch",
       "AssetLocationStep",
       "AssetMergedEventData",
+      "AssetOwnerOption",
       "AssetOwnership",
+      "AssetOwnershipPeriod",
       "AssetPatch",
       "Assets",
       "AssetsEvents",

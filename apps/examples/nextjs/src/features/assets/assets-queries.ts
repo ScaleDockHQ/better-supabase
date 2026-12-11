@@ -27,6 +27,18 @@ const isStatus = (value: string): value is AssetRow["status"] =>
   ASSET_STATUSES.some((status) => status === value);
 
 /**
+ * This app adds no statuses through `blocks.assets.options.statuses`, so a
+ * value outside the three built-in ones is a bug, not a row to show.
+ */
+const statusOf = (value: string): AssetRow["status"] => {
+  if (!isStatus(value)) {
+    throw new Error(`Unexpected asset status: ${value}`);
+  }
+
+  return value;
+};
+
+/**
  * One page of the register, filtered in the database: the block matches the
  * search against the name, tag and serial number, takes the selected statuses
  * as one list filter and pages by the keyset cursor `after` holds. The page and
@@ -58,7 +70,7 @@ const toRow = (asset: Asset): AssetRow => ({
   kind: asset.kind,
   tag: asset.tag ?? null,
   serialNumber: asset.serialNumber ?? null,
-  status: asset.status,
+  status: statusOf(asset.status),
   assigned: asset.assignee !== undefined,
   cost: asset.acquisitionCost ? moneyToJson(asset.acquisitionCost) : null,
   createdAt: asset.createdAt.toString(),
@@ -127,7 +139,7 @@ export async function getAsset(id: string): Promise<AssetDetailData | null> {
     kind: asset.kind,
     tag: asset.tag ?? null,
     serialNumber: asset.serialNumber ?? null,
-    status: asset.status,
+    status: statusOf(asset.status),
     assigned: asset.assignee !== undefined,
     locationPath: asset.locationPath.map((step) => step.name),
     createdAt: asset.createdAt.toString(),

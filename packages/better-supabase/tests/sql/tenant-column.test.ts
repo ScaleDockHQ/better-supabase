@@ -21,17 +21,24 @@ const rendered = (module: string, blockTenantColumn?: string): string => {
 };
 
 describe("sql.tenantColumn", () => {
-  it("names the tenant column of every table a block creates", () => {
-    // One render of every module, not one per module: each of those rendered its dependencies again.
-    const left = renderBlocks(
-      Object.keys(SQL_MODULES).filter((module) => module !== "pgtap"),
-      { blockTenantColumn: "organization_id" },
-    )
-      .filter((file) => file.contents.includes('"tenant_id"'))
-      .map((file) => file.module);
+  // One render of every module: 10.6 s in the unit time budget and past the 20 s
+  // default on a loaded CI shard (run 48764787332), like the same render in
+  // render-golden.test.ts.
+  it(
+    "names the tenant column of every table a block creates",
+    { timeout: 60_000 },
+    () => {
+      // One render of every module, not one per module: each of those rendered its dependencies again.
+      const left = renderBlocks(
+        Object.keys(SQL_MODULES).filter((module) => module !== "pgtap"),
+        { blockTenantColumn: "organization_id" },
+      )
+        .filter((file) => file.contents.includes('"tenant_id"'))
+        .map((file) => file.module);
 
-    expect(left).toEqual([]);
-  });
+      expect(left).toEqual([]);
+    },
+  );
 
   it("changes the SQL of the modules with tenant tables", () => {
     const sql = rendered("quotes", "organization_id");

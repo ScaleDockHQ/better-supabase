@@ -16,6 +16,7 @@ export {
   type AssetLocationPatch,
   type AssetLocationStep,
   type AssetOwnership,
+  type AssetOwnershipPeriod,
   type AssetPatch,
   type Assets,
   type AssetsNear,
@@ -54,6 +55,7 @@ export { assetsBinding } from "./record-binding.ts";
 export { assetsEvents } from "./events.ts";
 
 export type {
+  AssetAcknowledgedEventData,
   AssetDepreciatedEventData,
   AssetDisposedEventData,
   AssetEventData,
@@ -63,7 +65,7 @@ export type {
   AssetTransferredEventData,
 } from "./events.ts";
 
-export type { AssetsSqlOptions } from "./options.ts";
+export type { AssetOwnerOption, AssetsSqlOptions } from "./options.ts";
 
 export {
   checkGeoArea,

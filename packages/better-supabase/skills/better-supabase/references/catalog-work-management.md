@@ -192,7 +192,7 @@ A location hierarchy (site, building, unit) and an asset registry with tags, sta
 - Entities: `asset`, `asset_location`
 - Tables: `assets`, `asset_locations`
 - Permission keys: `assets.read`, `assets.manage`, `assets.assign`
-- Events (`AssetsEvents`): `asset.assigned`, `asset.created`, `asset.depreciated`, `asset.disposed`, `asset.merged`, `asset.released`, `asset.transferred`, `asset.updated`, `asset_location.archived`, `asset_location.created`, `asset_location.restored`, `asset_location.updated`
+- Events (`AssetsEvents`): `asset.acknowledged`, `asset.assigned`, `asset.created`, `asset.depreciated`, `asset.disposed`, `asset.merged`, `asset.released`, `asset.transferred`, `asset.updated`, `asset_location.archived`, `asset_location.created`, `asset_location.restored`, `asset_location.updated`
 
 ## dispatch
 

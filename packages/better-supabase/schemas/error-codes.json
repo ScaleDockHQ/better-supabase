@@ -541,6 +541,14 @@
     "code": "ASSET_METER_DECREASE_REASON"
   },
   {
+    "code": "ASSETS_ACKNOWLEDGEMENT_UNSUPPORTED",
+    "message": "this assignments table has no acknowledged_at column"
+  },
+  {
+    "code": "ASSETS_ARCHIVE_UNSUPPORTED",
+    "message": "this locations table has no archived_at column"
+  },
+  {
     "code": "ASSETS_CODE_TAKEN",
     "message": "a location with this code already exists"
   },
@@ -581,8 +589,20 @@
     "message": "location not found"
   },
   {
+    "code": "ASSETS_LOCATION_UNSUPPORTED",
+    "message": "this assets table has no location column"
+  },
+  {
+    "code": "ASSETS_NOT_ASSIGNED",
+    "message": "the asset isn"
+  },
+  {
     "code": "ASSETS_NOT_FOUND",
     "message": "asset not found"
+  },
+  {
+    "code": "ASSETS_OWNERSHIP_UNSUPPORTED",
+    "message": "this assets table keeps no ownership history"
   },
   {
     "code": "ASSETS_PARENT_CYCLE",
@@ -603,6 +623,10 @@
   {
     "code": "ASSETS_TAG_TAKEN",
     "message": "an asset with this tag already exists"
+  },
+  {
+    "code": "ASSETS_TRANSFER_DATE_INVALID",
+    "message": "an ownership change can"
   },
   {
     "code": "ASSIGNMENT_CAP_UNSUPPORTED",
