@@ -10,7 +10,7 @@ CREATE TABLE "better_supabase"."connection_mappings" (
   "subject_id"    text,
   "etag"          text,
   "last_seen_at"  timestamp with time zone NOT NULL DEFAULT now(),
-  "deleted_at"    timestamp with time zone,
+  "removed_at"    timestamp with time zone,
   "created_at"    timestamp with time zone NOT NULL DEFAULT now(),
   "updated_at"    timestamp with time zone NOT NULL DEFAULT now(),
   CONSTRAINT "bsb_connection_mappings_check" CHECK (((subject_type IS NULL) = (subject_id IS NULL))),
@@ -284,7 +284,7 @@ CREATE OR REPLACE FUNCTION better_supabase.changed_connection_mappings (
   STABLE
   SET search_path TO ''
   AS $function$
-  select coalesce(jsonb_agg(jsonb_build_object('externalId', i.external_id, 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'deletedAt', x."deleted_at") order by i.position), '[]'::jsonb)
+  select coalesce(jsonb_agg(jsonb_build_object('externalId', i.external_id, 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'removedAt', x."removed_at") order by i.position), '[]'::jsonb)
   from (
     select distinct on (e.item ->> 'externalId') e.item ->> 'externalId' as external_id, e.item ->> 'etag' as etag, e.position
     from jsonb_array_elements(coalesce(changed_connection_mappings.items, '[]'::jsonb)) with ordinality as e(item, position)
@@ -295,7 +295,7 @@ CREATE OR REPLACE FUNCTION better_supabase.changed_connection_mappings (
     on x."connection_id" = changed_connection_mappings.connection_id
     and x."resource" = coalesce(changed_connection_mappings.resource, '')
     and x."external_id" = i.external_id
-  where x."id" is null or x."subject_id" is null or x."deleted_at" is not null
+  where x."id" is null or x."subject_id" is null or x."removed_at" is not null
     or x."etag" is distinct from i.etag
 $function$;
 
@@ -1443,7 +1443,7 @@ CREATE OR REPLACE FUNCTION better_supabase.find_connection_mappings (
   STABLE
   SET search_path TO ''
   AS $function$
-  select coalesce(jsonb_agg(jsonb_build_object('externalId', x."external_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'etag', x."etag", 'lastSeenAt', x."last_seen_at", 'deletedAt', x."deleted_at") order by x."external_id"), '[]'::jsonb)
+  select coalesce(jsonb_agg(jsonb_build_object('externalId', x."external_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'etag', x."etag", 'lastSeenAt', x."last_seen_at", 'removedAt', x."removed_at") order by x."external_id"), '[]'::jsonb)
   from "better_supabase"."connection_mappings" x
   where x."connection_id" = find_connection_mappings.connection_id
     and x."resource" = coalesce(find_connection_mappings.resource, '')
@@ -2836,11 +2836,11 @@ CREATE OR REPLACE FUNCTION better_supabase.stale_connection_mappings (
   STABLE
   SET search_path TO ''
   AS $function$
-  select coalesce(jsonb_agg(jsonb_build_object('externalId', x."external_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'etag', x."etag", 'lastSeenAt', x."last_seen_at", 'deletedAt', x."deleted_at") order by x."external_id"), '[]'::jsonb)
+  select coalesce(jsonb_agg(jsonb_build_object('externalId', x."external_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'etag', x."etag", 'lastSeenAt', x."last_seen_at", 'removedAt', x."removed_at") order by x."external_id"), '[]'::jsonb)
   from "better_supabase"."connection_mappings" x
   where x."connection_id" = stale_connection_mappings.connection_id
     and x."resource" = coalesce(stale_connection_mappings.resource, '')
-    and x."deleted_at" is null
+    and x."removed_at" is null
     and x."last_seen_at" < stale_connection_mappings.seen_before
 $function$;
 
@@ -2860,6 +2860,7 @@ declare
   v_user uuid := nullif(v_item ->> 'userId', '')::uuid;
   v_row "better_supabase"."connections"%rowtype;
   v_created boolean;
+  v_seen timestamptz;
 begin
   if v_item ? 'status' and v_item ->> 'status' not in ('active', 'reauthorize', 'disabled') then
     raise exception 'status must be active, reauthorize or disabled' using errcode = '22023', hint = 'CONNECTION_INVALID';
@@ -2867,11 +2868,15 @@ begin
   if v_item ? 'credentialRef' and jsonb_typeof(v_item -> 'credentialRef') not in ('object', 'null') then
     raise exception 'credentialRef must be an object' using errcode = '22023', hint = 'CONNECTION_INVALID';
   end if;
-  v_created := not exists (
-    select 1 from "better_supabase"."connections" y
+  select y."updated_at" into v_seen from "better_supabase"."connections" y
     where y."tenant_id" = upsert_connection.tenant and y."provider" = upsert_connection.provider
       and y."account_id" = upsert_connection.account_id and y."user_id" is not distinct from v_user
-  );
+    for update;
+  v_created := not found;
+  -- expectedVersion is the updatedAt the caller read; a new account has none.
+  if v_item ? 'expectedVersion' and not v_created and v_seen is distinct from (v_item ->> 'expectedVersion')::timestamptz then
+    raise exception 'the connection changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
+  end if;
   insert into "better_supabase"."connections" as x ("tenant_id", "user_id", "provider", "account_id", "label", "scopes", "status", "credential_ref", "expires_at", "metadata", "created_by")
   values (upsert_connection.tenant, v_user, upsert_connection.provider, upsert_connection.account_id,
     nullif(v_item ->> 'label', ''),
@@ -2949,13 +2954,13 @@ begin
   ),
   previous as materialized (
     select x."external_id" as external_id, x."etag" as etag, x."subject_type" as subject_type,
-      x."subject_id" as subject_id, x."deleted_at" as deleted_at
+      x."subject_id" as subject_id, x."removed_at" as removed_at
     from "better_supabase"."connection_mappings" x join input i on i.external_id = x."external_id"
     where x."connection_id" = upsert_connection_mappings.connection_id
       and x."resource" = coalesce(upsert_connection_mappings.resource, '')
   ),
   written as (
-    insert into "better_supabase"."connection_mappings" as x ("tenant_id", "connection_id", "resource", "external_id", "subject_type", "subject_id", "etag", "last_seen_at", "deleted_at")
+    insert into "better_supabase"."connection_mappings" as x ("tenant_id", "connection_id", "resource", "external_id", "subject_type", "subject_id", "etag", "last_seen_at", "removed_at")
     select v_tenant, upsert_connection_mappings.connection_id, coalesce(upsert_connection_mappings.resource, ''), i.external_id,
       i.subject_type, i.subject_id, i.etag, now(), case when i.deleted then now() end
     from input i
@@ -2964,11 +2969,11 @@ begin
       "subject_id" = coalesce(excluded."subject_id", x."subject_id"),
       "etag" = excluded."etag",
       "last_seen_at" = now(),
-      "deleted_at" = case when excluded."deleted_at" is null then null else coalesce(x."deleted_at", excluded."deleted_at") end,
+      "removed_at" = case when excluded."removed_at" is null then null else coalesce(x."removed_at", excluded."removed_at") end,
       "updated_at" = now()
     returning x.*
   )
-  select coalesce(jsonb_agg(jsonb_build_object('externalId', w."external_id", 'subjectType', w."subject_type", 'subjectId', w."subject_id", 'etag', w."etag", 'lastSeenAt', w."last_seen_at", 'deletedAt', w."deleted_at") || jsonb_build_object('created', p.external_id is null, 'deleted', w."deleted_at" is not null) order by w."external_id"), '[]'::jsonb)
+  select coalesce(jsonb_agg(jsonb_build_object('externalId', w."external_id", 'subjectType', w."subject_type", 'subjectId', w."subject_id", 'etag', w."etag", 'lastSeenAt', w."last_seen_at", 'removedAt', w."removed_at") || jsonb_build_object('created', p.external_id is null, 'deleted', w."removed_at" is not null) order by w."external_id"), '[]'::jsonb)
     into v_changed
   from written w
   left join previous p on p.external_id = w."external_id"
@@ -2976,7 +2981,7 @@ begin
     or p.etag is distinct from w."etag"
     or p.subject_id is distinct from w."subject_id"
     or p.subject_type is distinct from w."subject_type"
-    or (p.deleted_at is null) <> (w."deleted_at" is null);
+    or (p.removed_at is null) <> (w."removed_at" is null);
   return v_changed;
 end;
 $function$;
