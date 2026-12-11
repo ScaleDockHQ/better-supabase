@@ -7341,7 +7341,7 @@
                 "type": "boolean",
                 "default": false
               },
-              "priorityOrder": {
+              "priorityDirection": {
                 "type": "string",
                 "default": "desc"
               },
@@ -8856,6 +8856,9 @@
               "fullRows": {
                 "type": "boolean",
                 "default": false
+              },
+              "stateSubjectType": {
+                "type": "string"
               }
             }
           }

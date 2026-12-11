@@ -28,6 +28,7 @@ import {
   subjectsOption,
 } from "../subjects.ts";
 import { OPERATIONS } from "./permissions-model.ts";
+import { userState } from "./share-links-state.ts";
 
 const EVENTS: BlockSqlEvents<ShareLinksEvents> = {
   "share_link.created": {
@@ -49,7 +50,7 @@ const NAMES: BlockSqlNames = {
     share_link: { table: "links", singular: "share_link", primary: true },
   },
   events: EVENTS,
-  options: ["tokenHash", "fullRows"],
+  options: ["tokenHash", "fullRows", "stateSubjectType"],
   tables: {
     links: {
       name: "share_links",
@@ -117,7 +118,11 @@ const NAMES: BlockSqlNames = {
         user: "user_id",
         starredAt: "starred_at",
         lastOpenedAt: "last_opened_at",
+        recordTenant: "tenant_id",
       },
+      // An app table of one subject type (options.stateSubjectType) has no
+      // subject type column; the record tenant column is filled only when mapped.
+      optional: ["subjectType", "recordTenant"],
     },
   },
 };
@@ -561,6 +566,7 @@ function build(ctx: BlockSqlContext): string {
   const links = ctx.table("links");
   const views = ctx.hasTable("views") ? ctx.table("views") : "";
   const state = ctx.hasTable("state") ? ctx.table("state") : "";
+  const stateRows = userState(ctx);
   const create = ctx.permission("create", OPERATIONS["share-links.create"]);
   const read = ctx.permission("read", OPERATIONS["share-links.read"]);
   const pinned = ctx.has("links", "versionId");
@@ -618,7 +624,7 @@ ${lockTable(views, { read: true })}
     : ""
 }
 ${
-  ctx.hasTable("state")
+  ctx.hasTable("state") && stateRows?.fixedType === undefined
     ? `create table if not exists ${state} (
   ${ctx.col("state", "subjectType")} text not null,
   ${ctx.col("state", "subjectId")} text not null,
@@ -846,12 +852,23 @@ as $$
 #variable_conflict use_column
 begin
   ${
-    ctx.hasTable("state")
-      ? `insert into ${state} (${ctx.col("state", "subjectType")}, ${ctx.col("state", "subjectId")}, ${ctx.col("state", "user")}, ${ctx.col("state", "starredAt")}, ${ctx.col("state", "lastOpenedAt")})
+    stateRows?.fixedType === undefined
+      ? ctx.hasTable("state")
+        ? `insert into ${state} (${ctx.col("state", "subjectType")}, ${ctx.col("state", "subjectId")}, ${ctx.col("state", "user")}, ${ctx.col("state", "starredAt")}, ${ctx.col("state", "lastOpenedAt")})
   values (set_user_state.subject_type, set_user_state.subject_id, auth.uid(), case when set_user_state.starred then now() else null end, now())
   on conflict (${ctx.col("state", "subjectType")}, ${ctx.col("state", "subjectId")}, ${ctx.col("state", "user")})
   do update set ${ctx.col("state", "starredAt")} = excluded.${ctx.col("state", "starredAt")}, ${ctx.col("state", "lastOpenedAt")} = now();`
-      : "null;"
+        : "null;"
+      : stateRows.upsert({
+          type: "set_user_state.subject_type",
+          id: "set_user_state.subject_id",
+          values: {
+            starredAt:
+              "case when set_user_state.starred then now() else null end",
+            lastOpenedAt: "now()",
+          },
+          update: `${ctx.col("state", "starredAt")} = excluded.${ctx.col("state", "starredAt")}, ${ctx.col("state", "lastOpenedAt")} = now()`,
+        })
   }
   return true;
 end;

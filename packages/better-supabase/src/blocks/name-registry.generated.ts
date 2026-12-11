@@ -2316,7 +2316,7 @@ export interface BlockNameRegistry {
     readonly tables: {
       readonly "links": "id" | "tenant" | "subjectType" | "subjectId" | "tokenHash" | "role" | "version" | "expiresAt" | "revokedAt" | "maxUses" | "useCount" | "createdBy" | "leaf" | "versionId" | "createdAt" | "lastUsedAt" | "passwordHash" | "downloadAllowed";
       readonly "views": "id" | "tenant" | "subjectType" | "subjectId" | "version" | "viewerKind" | "viewer" | "firstViewedAt" | "lastViewedAt" | "viewCount";
-      readonly "state": "subjectType" | "subjectId" | "user" | "starredAt" | "lastOpenedAt";
+      readonly "state": "subjectType" | "subjectId" | "user" | "starredAt" | "lastOpenedAt" | "recordTenant";
     };
     readonly functions: "create_share_link" | "list_share_links" | "record_view" | "resolve_share_link" | "revoke_share_link" | "set_user_state";
     readonly actions: "create" | "read";

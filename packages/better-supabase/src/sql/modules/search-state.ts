@@ -1,10 +1,14 @@
 import type { BlockSqlContext } from "../context.ts";
+import type { UserState } from "./share-links-state.ts";
 
+import { sqlString } from "../../core/template.ts";
 import { fail, userGrant } from "../shared.ts";
 
 export interface StateNames {
   readonly table: string;
   readonly col: (column: string) => string;
+  /** The share-links state of one subject type, `options.stateSubjectType`. */
+  readonly fixed?: UserState | undefined;
 }
 
 /** Recents and favorites over the share-links block's per-user state. */
@@ -19,7 +23,7 @@ export function userStateFunctions(
   const fn = (name: string): string => ctx.fn(name);
 
   const rows = state
-    ? `select s.${state.col("subjectType")}, s.${state.col("subjectId")}, s.${state.col("starredAt")}, s.${state.col("lastOpenedAt")}
+    ? `select ${state.fixed === undefined ? `s.${state.col("subjectType")}, s.${state.col("subjectId")}` : `${state.fixed.typeOf("s")}, ${state.fixed.idOf("s")}`}, s.${state.col("starredAt")}, s.${state.col("lastOpenedAt")}
   from ${state.table} s
   where s.${state.col("user")} = auth.uid()`
     : "select null::text, null::text, null::timestamptz, null::timestamptz where false";
@@ -27,6 +31,24 @@ export function userStateFunctions(
   const upsert = (set: "opened" | "starred"): string => {
     if (!state) {
       return "return false;";
+    }
+
+    if (state.fixed !== undefined) {
+      const call = set === "opened" ? "search_touch" : "search_star";
+
+      return `${state.fixed.upsert({
+        type: `${call}.subject_type`,
+        id: `${call}.subject_id`,
+        values:
+          set === "opened"
+            ? { lastOpenedAt: "now()" }
+            : { starredAt: "case when search_star.starred then now() end" },
+        update:
+          set === "opened"
+            ? `${state.col("lastOpenedAt")} = now()`
+            : `${state.col("starredAt")} = case when search_star.starred then coalesce(st.${state.col("starredAt")}, now()) end`,
+      })}
+  return ${call}.subject_type = ${sqlString(state.fixed.fixedType ?? "")};`;
     }
 
     const keys = `${state.col("subjectType")}, ${state.col("subjectId")}, ${state.col("user")}`;
