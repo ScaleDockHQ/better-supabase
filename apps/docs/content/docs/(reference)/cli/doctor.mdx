@@ -3833,11 +3833,14 @@ remove the config entry; until then the config entry keeps working.
 
 ### BS703
 
-**Warning: table tag cannot take effect.** A `@bsb data-lifecycle`, `grant` or
-`same-tenant` tag is malformed or incomplete: a flag that is not `true` or
-`false`, a `data-lifecycle` tag with neither `user=` nor `tenant=`, a `grant`
-with an unknown role or privilege, or `same-tenant` on a column that no
-foreign key holds. The tag is ignored until you fix it.
+**Warning: table tag cannot take effect.** A `@bsb data-lifecycle`, `grant`,
+`same-tenant` or `on=<block>` tag is malformed or incomplete: a flag that is
+not `true` or `false`, a `data-lifecycle` tag with neither `user=` nor
+`tenant=`, a `grant` with an unknown role or privilege, `same-tenant` on a
+column that no foreign key holds, or an `on=<block>` tag with a key the block
+does not take, a block that is not installed, a table without a record type or
+a `type=` that names another table's record type. The tag is ignored until you
+fix it.
 
 ### BS704
 

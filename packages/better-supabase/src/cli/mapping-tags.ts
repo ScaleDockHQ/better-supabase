@@ -1,3 +1,6 @@
+import type { ResolvedConfig } from "../config/index.ts";
+
+import { withBlockSubjects } from "../config/index.ts";
 import { parseBsbComment } from "../sql/bsb-tags.ts";
 import { factsOf } from "./schema-reader/index.ts";
 import { columnTagComments } from "./tag-comments.ts";
@@ -171,4 +174,45 @@ export function configWithMappingTags<
   return modules === config.blocks && instances === config.instances
     ? config
     : { ...config, blocks: modules, instances };
+}
+
+/**
+ * The resolved config with the tagged mappings under its blocks, its default
+ * instances and the record types the blocks register, so every reader of the
+ * config sees a tagged table as it sees a config entry: a block's own render,
+ * and the blocks that reach another block's table through the record type
+ * registry (ADR 1190, amended by ADR 1358). Config entries win over a tag. The
+ * same object when there are no tags.
+ */
+export function resolvedWithMappingTags(
+  config: ResolvedConfig,
+  tags: MappingTags,
+): ResolvedConfig {
+  const next = configWithMappingTags(config, tags);
+
+  if (next === config) {
+    return config;
+  }
+
+  const register = (
+    subjects: ResolvedConfig["subjects"],
+    blocks: ResolvedConfig["blocks"],
+  ): ResolvedConfig["subjects"] =>
+    withBlockSubjects(
+      subjects,
+      config.blockNames,
+      blocks,
+      config.sql.tenantColumn,
+      config.authorization?.actionKeys,
+    );
+
+  // The registry holds the blocks' types, then the app's; rebuilding the
+  // blocks' part from the tagged blocks keeps the app's entries as they are.
+  const registered = new Set(Object.keys(register({}, config.blocks)));
+
+  const own = Object.fromEntries(
+    Object.entries(config.subjects).filter(([type]) => !registered.has(type)),
+  );
+
+  return { ...next, subjects: register(own, next.blocks) };
 }

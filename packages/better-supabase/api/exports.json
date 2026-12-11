@@ -306,7 +306,8 @@
       "subjectsOf",
       "suggestSqlApi",
       "tenantClaimPaths",
-      "tenantNameOf"
+      "tenantNameOf",
+      "withBlockSubjects"
     ],
     "types": [
       "* from ./snapshot.ts",
@@ -421,6 +422,7 @@
       "GenGroupConfig",
       "GenTask",
       "HooksFramework",
+      "InstanceOn",
       "IntegrationInfo",
       "IntegrationName",
       "JsonSchemaSource",
