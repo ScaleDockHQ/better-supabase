@@ -112,6 +112,8 @@ export function shiftAssignmentFunctions(ctx: BlockSqlContext): string {
   const who = byEmployee ? "employee_id" : "user_id";
   const person = `shift_assignment_check.${who}`;
   const noun = byEmployee ? "employee" : "member";
+  // The error code catalog keeps the first literal message, the default owner's.
+  const byMember = !byEmployee;
 
   const has = (table: string, column: string): boolean =>
     ctx.has(table, column);
@@ -157,7 +159,7 @@ export function shiftAssignmentFunctions(ctx: BlockSqlContext): string {
       ? ""
       : `
   if ${leave} then
-    ${fail("SHIFT_ASSIGNMENT_ON_LEAVE", `the ${noun} has approved leave on the shift's day`, "23P01")}
+    ${byMember ? fail("SHIFT_ASSIGNMENT_ON_LEAVE", "the member has approved leave on the shift's day", "23P01") : fail("SHIFT_ASSIGNMENT_ON_LEAVE", "the employee has approved leave on the shift's day", "23P01")}
   end if;`;
 
   const qualifications = ctx.installed("qualifications")
@@ -176,11 +178,17 @@ export function shiftAssignmentFunctions(ctx: BlockSqlContext): string {
       ${
         warnOnly
           ? `v_warnings := v_warnings || jsonb_build_array(jsonb_build_object('code', 'SHIFT_ASSIGNMENT_UNQUALIFIED', 'qualification', v_key));`
-          : fail(
-              "SHIFT_ASSIGNMENT_UNQUALIFIED",
-              `the ${noun} doesn't hold a qualification the shift requires`,
-              "23514",
-            )
+          : byMember
+            ? fail(
+                "SHIFT_ASSIGNMENT_UNQUALIFIED",
+                "the member doesn't hold a qualification the shift requires",
+                "23514",
+              )
+            : fail(
+                "SHIFT_ASSIGNMENT_UNQUALIFIED",
+                "the employee doesn't hold a qualification the shift requires",
+                "23514",
+              )
       }
     end if;
   end loop;`;
@@ -232,11 +240,17 @@ export function shiftAssignmentFunctions(ctx: BlockSqlContext): string {
   on conflict (${a("shift")}, ${ap}) do update set ${a("status")} = '${status}', ${a("startsAt")} = excluded.${a("startsAt")}, ${a("endsAt")} = excluded.${a("endsAt")}${userToo ? `, ${a("user")} = excluded.${a("user")}` : ""}${has("assignments", "assignedBy") ? `, ${a("assignedBy")} = excluded.${a("assignedBy")}` : ""}${touch("assignments")}
   returning * into v_row;`;
 
-  const overlap = fail(
-    "SHIFT_ASSIGNMENT_OVERLAP",
-    `the ${noun} has another shift at that time`,
-    "23P01",
-  );
+  const overlap = byMember
+    ? fail(
+        "SHIFT_ASSIGNMENT_OVERLAP",
+        "the member has another shift at that time",
+        "23P01",
+      )
+    : fail(
+        "SHIFT_ASSIGNMENT_OVERLAP",
+        "the employee has another shift at that time",
+        "23P01",
+      );
 
   const swapRecord = (event: string, extra: string): string =>
     ctx.record({

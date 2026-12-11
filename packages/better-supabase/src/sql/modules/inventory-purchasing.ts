@@ -490,7 +490,7 @@ ${
   tolerance === Number.POSITIVE_INFINITY
     ? ""
     : `    if v_line.received + v_line.quantity > ${tolerance === undefined ? "v_line.ordered" : `v_line.ordered + v_line.ordered * ${tolerance} / 100.0`} then
-      ${fail("INVENTORY_OVER_RECEIPT", tolerance === undefined ? "a line would receive more than was ordered" : "a line would receive more than the over-receipt tolerance allows", "22023")}
+      ${tolerance === undefined ? fail("INVENTORY_OVER_RECEIPT", "a line would receive more than was ordered", "22023") : fail("INVENTORY_OVER_RECEIPT", "a line would receive more than the over-receipt tolerance allows", "22023")}
     end if;
 `
 }    update ${lines} y set ${pl("received")} = y.${pl("received")} + v_line.quantity where y.${pl("id")} = v_line.id;

@@ -986,7 +986,7 @@
   },
   {
     "code": "CALENDAR_HOURS_INVALID",
-    "message": "hours must be [{ weekday 1-7, start HH:MM, end HH:MM }] with end after start"
+    "message": "hours and breaks must be [{ weekday 1-7, start HH:MM, end HH:MM, week }] with end after start"
   },
   {
     "code": "CALENDAR_INVALID",
@@ -3465,6 +3465,10 @@
     "message": "a reminder fee needs the invoice_charges table"
   },
   {
+    "code": "INVOICE_DUNNING_LEVEL_NOT_FOUND",
+    "message": "the organization has no such reminder level"
+  },
+  {
     "code": "INVOICE_DUNNING_LEVELS_INVALID",
     "message": "levels is an array of at most 20 { daysAfterDue, templateKey, fee, final }, and only the last is final"
   },
@@ -3591,6 +3595,10 @@
   {
     "code": "INVOICE_REFUND_TOO_LARGE",
     "message": "a refund can"
+  },
+  {
+    "code": "INVOICE_REMINDER_INVALID",
+    "message": "evidence is an object of a recipient, subject and provider message id (text), attachments (an array) and metadata (an object)"
   },
   {
     "code": "INVOICE_SOURCE_INVALID",
@@ -5009,6 +5017,10 @@
   {
     "code": "QUALIFICATION_NOT_FOUND",
     "message": "qualification not found"
+  },
+  {
+    "code": "QUALIFICATION_REQUIREMENT_INVALID",
+    "message": "a record requirement"
   },
   {
     "code": "QUALIFICATION_REQUIREMENT_NOT_FOUND",

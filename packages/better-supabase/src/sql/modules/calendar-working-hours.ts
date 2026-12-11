@@ -25,7 +25,7 @@ export const DEFAULT_HOURS_TABLE: BlockSqlTableSpec = {
   },
 };
 
-export interface WorkingHoursSettings {
+export interface WorkingHoursConfig {
   readonly employee: boolean;
   readonly cycleWeeks: number;
   readonly cycleAnchor: string;
@@ -36,9 +36,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** The parsed `workingHours` option; every field off by default. */
-export function workingHoursSettings(
-  ctx: BlockSqlContext,
-): WorkingHoursSettings {
+export function workingHoursSettings(ctx: BlockSqlContext): WorkingHoursConfig {
   const raw: unknown = ctx.option("workingHours");
   const value = isRecord(raw) ? raw : {};
 
@@ -126,10 +124,7 @@ export function unusedWorkingHoursColumns(
 }
 
 /** The rota week (1 to `cycleWeeks`) of the date expression `day`. */
-export function cycleWeekOf(
-  settings: WorkingHoursSettings,
-  day: string,
-): string {
+export function cycleWeekOf(settings: WorkingHoursConfig, day: string): string {
   const n = settings.cycleWeeks;
 
   return `(((floor((${day}::date - date '${settings.cycleAnchor}') / 7.0)::integer % ${n}) + ${n}) % ${n} + 1)`;
