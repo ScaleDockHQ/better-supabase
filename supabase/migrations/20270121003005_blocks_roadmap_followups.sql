@@ -1,3 +1,13 @@
+-- squawk-ignore-file ban-drop-constraint, ban-drop-view
+-- The two dropped checks come back below with a wider value list (CODA files,
+-- the closing period status), so every existing row still passes, and
+-- maintenance_jobs is recreated below with its new columns.
+-- squawk-ignore-file constraint-missing-not-valid, adding-foreign-key-constraint
+-- The new checks and keys sit on tables this migration adds or on new columns
+-- that are null or take a default, so the scan refuses nothing, and the tables
+-- hold a few rows per organization.
+-- squawk-ignore-file ban-char-field
+-- Currency codes are character(3), as in every other block table.
 SET local check_function_bodies = off;
 
 DROP VIEW "better_supabase"."maintenance_jobs";

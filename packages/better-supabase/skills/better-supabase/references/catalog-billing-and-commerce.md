@@ -157,10 +157,10 @@ A rate card for time entries, by member, record or organization with effective d
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `subjects`, `time-entries`, `invoices`
 - Works with: `outbox`, `audit`, `tasks`, `accounting`
-- Entities: `time_rate`
-- Tables: `time_rates`
+- Entities: `time_rate`, `billing_charge_rule`, `billing_charge`
+- Tables: `time_rates`, `billing_charge_rules`, `billing_charges`
 - Permission keys: `billable_time.read`, `billable_time.manage`, `billable_time.invoice`, `billable_time.approve`
-- Events (`BillableTimeEvents`): `time_entry.invoiced`
+- Events (`BillableTimeEvents`): `billing_charge.approved`, `billing_charge.invoiced`, `time_entry.invoiced`
 
 ## leases
 
@@ -237,7 +237,7 @@ Double-entry books: a chart of accounts with account roles, journals, fiscal yea
 - Entities: `accounting_account`, `accounting_journal`, `accounting_period`, `accounting_entry`, `accounting_dimension`, `accounting_budget`
 - Tables: `accounting_accounts`, `accounting_journals`, `accounting_periods`, `accounting_entries`, `accounting_dimensions`, `accounting_budgets`
 - Permission keys: `accounting.read`, `accounting.write`, `accounting.post`, `accounting.close`, `accounting.manage`
-- Events (`AccountingEvents`): `accounting_budget.created`, `accounting_budget.updated`, `accounting_entry.posted`, `accounting_entry.reversed`, `accounting_period.closed`, `accounting_period.locked`, `accounting_period.reopened`, `accounting_period.unlocked`, `fiscal_year.closed`
+- Events (`AccountingEvents`): `accounting_account.archived`, `accounting_account.restored`, `accounting_budget.created`, `accounting_budget.updated`, `accounting_entry.posted`, `accounting_entry.reversed`, `accounting_period.closed`, `accounting_period.locked`, `accounting_period.reopened`, `accounting_period.unlocked`, `fiscal_year.closed`
 
 ## manufacturing
 
@@ -278,7 +278,7 @@ Products a funder pays for, awards of units per period to a record from a funder
 - Client: `fundingBlock` from `better-supabase/blocks/funding`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `subjects`, `contacts`
-- Works with: `time-entries`, `bookings`, `invoices`, `numbering`, `notifications`, `outbox`, `audit`
+- Works with: `time-entries`, `bookings`, `invoices`, `approvals`, `ledger`, `numbering`, `notifications`, `outbox`, `audit`
 - Entities: `funding_product`, `funding_award`, `funding_delivery`, `funding_claim`, `funding_claim_line`
 - Tables: `funding_products`, `funding_awards`, `funding_deliveries`, `funding_claims`, `funding_claim_lines`
 - Permission keys: `funding.read`, `funding.write`, `funding.register`, `funding.approve`, `funding.claim`, `funding.manage`
@@ -346,7 +346,7 @@ Till sessions with an opening float, cash in and out, end-of-day counts that boo
 
 ## periods
 
-Dated periods per kind with open, locked and closed states, a lookup by date and a close protocol where blocks contribute close blockers and an on-close step.
+Dated periods per kind with open, closing, locked and closed states, a lookup by date and a close protocol where blocks contribute close blockers and an on-close step.
 
 - Title: Periods
 - Docs: https://bettersupabase.com/docs/blocks/periods
@@ -356,8 +356,8 @@ Dated periods per kind with open, locked and closed states, a lookup by date and
 - Works with: `outbox`, `audit`
 - Entities: `period`
 - Tables: `periods`
-- Permission keys: `periods.read`, `periods.write`, `periods.manage`
-- Events (`PeriodsEvents`): `period.closed`, `period.created`, `period.locked`, `period.reopened`
+- Permission keys: `periods.read`, `periods.write`, `periods.manage`, `periods.post_closing`
+- Events (`PeriodsEvents`): `period.closed`, `period.closing`, `period.created`, `period.locked`, `period.reopened`
 
 ## commissions
 
