@@ -24,7 +24,7 @@ eligible coverage with the lowest priority number (warranty 10, contract 100),
 then the asset itself, then the cheaper price rule, then the latest start. A
 warning (`expired`, `outside_hours`, `not_covered`) is advisory and never blocks.
 Forcing a line covered or billable needs `contracts.override` and emits
-`contract_coverage.overridden`. `dispatch.create_work_order` returns the
+`contract_coverage.override_applied`. `dispatch.create_work_order` returns the
 lookup as `entitlement` when `contracts` is installed. A coverage names an SLA
 policy by id, so `sla` and `warranty` stay unchanged.
 

@@ -34,7 +34,7 @@ const period = { subject: "periods", payload: [...PAYLOAD] } as const;
 
 const EVENTS: BlockSqlEvents<PeriodsEvents> = {
   "period.created": period,
-  "period.closing": period,
+  "period.close_started": period,
   "period.locked": period,
   "period.closed": period,
   "period.reopened": period,
@@ -162,7 +162,7 @@ function build(ctx: BlockSqlContext): string {
   const record = (
     type:
       | "period.created"
-      | "period.closing"
+      | "period.close_started"
       | "period.locked"
       | "period.closed"
       | "period.reopened",
@@ -179,7 +179,9 @@ function build(ctx: BlockSqlContext): string {
         targetType: "period",
         recordId: `${row}.${t("id")}::text`,
         targetLabel: `${row}.${t("kind")} || ' ' || ${row}.${t("startsOn")}::text`,
-        summary: sqlString(type.replace("period.", "period ")),
+        summary: sqlString(
+          type.replace("period.", "period ").replace("_", " "),
+        ),
       },
     });
 
@@ -389,7 +391,7 @@ begin
     return ${json("v_row")};
   end if;
   update ${periods} x set ${t("status")} = 'closing' where x.${t("id")} = v_row.${t("id")} returning * into v_row;
-  ${record("period.closing", "v_row")}
+  ${record("period.close_started", "v_row")}
   return ${json("v_row")};
 end;
 $$;
@@ -424,7 +426,7 @@ begin
     for update
   loop
     update ${periods} x set ${t("status")} = 'closing' where x.${t("id")} = v_row.${t("id")} returning * into v_row;
-    ${record("period.closing", "v_row")}
+    ${record("period.close_started", "v_row")}
     v_moved := v_moved || jsonb_build_array(${json("v_row")});
   end loop;
   return v_moved;

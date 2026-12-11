@@ -28,7 +28,7 @@ published view.
 The rows come from the list function, run by the caller's own client, so RLS and
 field masking decide them. `createPublishedViews` projects the published
 columns, caps the rows at the view's cap and calls `log_view_run`, which writes
-a `saved_view.run` audit entry; a read that cannot be logged returns no rows.
+a `saved_view.queried` audit entry; a read that cannot be logged returns no rows.
 The MCP side is a plain tool definition (`publishedTool`), not a dependency on
 the MCP server, because `createMcp` registers its tools at startup and a
 published view changes at run time. The app lists the tools per caller and

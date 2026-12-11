@@ -38,7 +38,9 @@ describe("periods module", () => {
     expect(open).toContain("periods.post_closing");
     expect(sql).toContain("start_period_closing");
     expect(sql).toContain("start_ended_periods_closing");
-    expect(sqlOf([...BASE, "outbox", "audit"])).toContain("'period.closing'");
+    expect(sqlOf([...BASE, "outbox", "audit"])).toContain(
+      "'period.close_started'",
+    );
     expect(sql).toMatch(/in \('locked', 'closed'\) then/);
   });
 

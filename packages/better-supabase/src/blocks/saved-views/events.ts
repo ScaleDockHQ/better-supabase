@@ -8,7 +8,7 @@ export interface PublishedViewEventData extends SaasEventData {
   readonly toolName?: string;
 }
 
-/** The data of `saved_view.run`: one read of a published view. */
+/** The data of `saved_view.queried`: one read of a published view. */
 export interface PublishedViewRunEventData extends SaasEventData {
   readonly toolName?: string;
   readonly rows?: number;
@@ -24,7 +24,7 @@ export type SavedViewsEvents = {
   readonly "saved_view.published": PublishedViewEventData;
   readonly "saved_view.unpublished": PublishedViewEventData;
   /** Written to the audit log only, once per read of a published view. */
-  readonly "saved_view.run": PublishedViewRunEventData;
+  readonly "saved_view.queried": PublishedViewRunEventData;
 };
 
 /** The `saved-views` block's event types, for its manifest and `onBlockEvent`. */
@@ -34,5 +34,5 @@ export const savedViewsEvents: Events<SavedViewsEvents> = defineEvents({
   "saved_view.deleted": event<SaasEventData>(),
   "saved_view.published": event<PublishedViewEventData>(),
   "saved_view.unpublished": event<PublishedViewEventData>(),
-  "saved_view.run": event<PublishedViewRunEventData>(),
+  "saved_view.queried": event<PublishedViewRunEventData>(),
 });

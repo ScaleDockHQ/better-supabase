@@ -332,7 +332,7 @@ scope, and only a holder of `saved_views.publish` can edit it.
 `createPublishedViews` reads the list through a runner you supply for each
 list, with the caller's own client, so row level security and field masking
 decide the rows. A call returns only the published columns in order, at most
-the row cap, and writes one `saved_view.run` audit entry with the row count and
+the row cap, and writes one `saved_view.queried` audit entry with the row count and
 the channel (`api`, `csv`, `odata` or `mcp`). A read that cannot be logged
 returns no rows.
 
@@ -427,7 +427,7 @@ await client.upsert({
 
 `upsert` and `delete` record `saved_view.created`, `saved_view.updated` and `saved_view.deleted` in the
 outbox when it is installed. `publish` and `unpublish` record `saved_view.published` and
-`saved_view.unpublished`, and each read of a published view writes `saved_view.run` to the audit log, and `upsert` calls the `before_view_save` and
+`saved_view.unpublished`, and each read of a published view writes `saved_view.queried` to the audit log, and `upsert` calls the `before_view_save` and
 `after_view_save` hooks. `duplicate` saves through the same function, so a
 copy records `saved_view.created`, `saved_view.updated` and runs both hooks. Preferences record no
 event.

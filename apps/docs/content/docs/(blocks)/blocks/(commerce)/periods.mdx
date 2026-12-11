@@ -76,7 +76,7 @@ accountant can book late items after month end. `lock` then stops them too.
 period that ended before `asOf` (today by default), optionally for one `kind`.
 Run it from a schedule to close each month to normal users when it ends;
 running it again moves nothing. Both need `periods.manage` and emit
-`period.closing`, and the audit log records who moved the period and when.
+`period.close_started`, and the audit log records who moved the period and when.
 
 ```ts
 await periods.startEndedClosing({ kind: "fiscal_period" }).orThrow();
@@ -152,10 +152,10 @@ A cursor belongs to the sort it came from, so start again from the first page wh
 
 ## Events
 
-| Event             | Carries                                                        |
-| ----------------- | -------------------------------------------------------------- |
-| `period.created`  | `organizationId`, `id`, `kind`, `startsOn`, `endsOn`, `status` |
-| `period.closing`  | the same                                                       |
-| `period.locked`   | the same                                                       |
-| `period.closed`   | the same                                                       |
-| `period.reopened` | the same, and the `reason`                                     |
+| Event                  | Carries                                                        |
+| ---------------------- | -------------------------------------------------------------- |
+| `period.created`       | `organizationId`, `id`, `kind`, `startsOn`, `endsOn`, `status` |
+| `period.close_started` | the same                                                       |
+| `period.locked`        | the same                                                       |
+| `period.closed`        | the same                                                       |
+| `period.reopened`      | the same, and the `reason`                                     |

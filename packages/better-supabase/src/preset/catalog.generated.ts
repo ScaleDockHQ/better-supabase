@@ -13860,6 +13860,18 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "AccountingDimension"
         },
         {
+          "name": "AccountingDimensionBlock"
+        },
+        {
+          "name": "AccountingDimensionDefault"
+        },
+        {
+          "name": "AccountingDimensionRule"
+        },
+        {
+          "name": "AccountingDimensions"
+        },
+        {
           "name": "AccountingDimensionValueInput"
         },
         {
@@ -15094,7 +15106,16 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "ApprovalOutcomeEventData"
         },
         {
+          "name": "ApprovalPolicyFinding"
+        },
+        {
+          "name": "ApprovalPolicyFindingKind"
+        },
+        {
           "name": "ApprovalPolicyInput"
+        },
+        {
+          "name": "ApprovalPolicyProbe"
         },
         {
           "name": "ApprovalRequest"
@@ -19093,6 +19114,12 @@ export const PRESET_CATALOG: PresetCatalog = {
       ],
       "entityTypes": [
         {
+          "name": "BillingCharge"
+        },
+        {
+          "name": "BillingChargeEventData"
+        },
+        {
           "name": "TimeRate"
         },
         {
@@ -21203,6 +21230,12 @@ export const PRESET_CATALOG: PresetCatalog = {
           "fields": true
         },
         {
+          "name": "WorkOrderBooking"
+        },
+        {
+          "name": "WorkOrderBookingInput"
+        },
+        {
           "name": "WorkOrderCreatedEventData"
         },
         {
@@ -21226,7 +21259,19 @@ export const PRESET_CATALOG: PresetCatalog = {
           "fields": true
         },
         {
+          "name": "WorkOrderPostedEventData"
+        },
+        {
+          "name": "WorkOrderPosting"
+        },
+        {
           "name": "WorkOrderPriority"
+        },
+        {
+          "name": "WorkOrderProgress"
+        },
+        {
+          "name": "WorkOrderProgressSummary"
         },
         {
           "name": "WorkOrderScheduledEventData"
@@ -21837,6 +21882,9 @@ export const PRESET_CATALOG: PresetCatalog = {
           "fields": true
         },
         {
+          "name": "ContractCoverage"
+        },
+        {
           "name": "ContractEventData"
         },
         {
@@ -22211,7 +22259,7 @@ export const PRESET_CATALOG: PresetCatalog = {
           "contract_obligation.updated",
           "contract_obligation.status_changed",
           "contract_coverage.activated",
-          "contract_coverage.overridden"
+          "contract_coverage.override_applied"
         ]
       },
       "entityLists": {
@@ -28548,7 +28596,7 @@ export const PRESET_CATALOG: PresetCatalog = {
         "type": "PeriodsEvents",
         "types": [
           "period.created",
-          "period.closing",
+          "period.close_started",
           "period.locked",
           "period.closed",
           "period.reopened"
@@ -29939,6 +29987,9 @@ export const PRESET_CATALOG: PresetCatalog = {
         },
         {
           "name": "BankStatement"
+        },
+        {
+          "name": "BankStatementFile"
         },
         {
           "name": "BankStatementFormat"
@@ -37976,7 +38027,7 @@ export const PRESET_CATALOG: PresetCatalog = {
           "saved_view.deleted",
           "saved_view.published",
           "saved_view.unpublished",
-          "saved_view.run"
+          "saved_view.queried"
         ]
       },
       "entityLists": {

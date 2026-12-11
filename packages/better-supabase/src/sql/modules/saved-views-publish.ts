@@ -169,7 +169,7 @@ export function publishParts(
     });
 
   const run = ctx.audit({
-    type: "saved_view.run",
+    type: "saved_view.queried",
     payload: `jsonb_build_object('organizationId', v_row.${tenant}, 'id', log_view_run.view_id, 'toolName', v_row.${toolName}, 'version', v_row.${version}, 'rows', log_view_run.rows, 'channel', log_view_run.channel)`,
     subject: `'saved-views/' || log_view_run.view_id::text`,
     tenant: `v_row.${tenant}`,

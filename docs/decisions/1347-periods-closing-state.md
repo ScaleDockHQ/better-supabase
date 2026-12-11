@@ -18,7 +18,7 @@ authorization to change a period's status.
   false for a closing period unless the caller holds it, or is the service
   role. `locked` and `closed` still answer false for everyone.
 - `start_period_closing(period_id)` moves an open period to closing and emits
-  `period.closing`. `start_ended_periods_closing(tenant, as_of, kind)` does it
+  `period.close_started`. `start_ended_periods_closing(tenant, as_of, kind)` does it
   for every open period that ended before `as_of`, and returns the moved
   periods. Both need `periods.manage`.
 - The automatic move is a function a schedule calls, not a stored setting, so

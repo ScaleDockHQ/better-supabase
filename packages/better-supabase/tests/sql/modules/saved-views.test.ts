@@ -193,7 +193,7 @@ describe("saved-views module with the provider's teamIdsOf", () => {
       const sql = sqlOf(["saved-views", "audit"]);
 
       expect(sql).toMatch(/list_published_views[\s\S]*?security invoker/u);
-      expect(sql).toMatch(/log_view_run[\s\S]*?saved_view\.run/u);
+      expect(sql).toMatch(/log_view_run[\s\S]*?saved_view\.queried/u);
     });
 
     it("stops a sharer without publish rights from editing a published view", () => {

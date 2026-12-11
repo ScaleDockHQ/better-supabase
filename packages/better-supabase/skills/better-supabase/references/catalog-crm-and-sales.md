@@ -93,7 +93,7 @@ Contracts with counterparties from draft through review and signature to active,
 - Entities: `contract`, `contract_obligation`, `contract_coverage`
 - Tables: `contracts`, `contract_obligations`, `contract_coverages`
 - Permission keys: `contracts.read`, `contracts.write`, `contracts.manage`, `contracts.revise`, `contracts.override`
-- Events (`ContractsEvents`): `contract.created`, `contract.renewed`, `contract.status_changed`, `contract.updated`, `contract_coverage.activated`, `contract_coverage.overridden`, `contract_obligation.created`, `contract_obligation.status_changed`, `contract_obligation.updated`
+- Events (`ContractsEvents`): `contract.created`, `contract.renewed`, `contract.status_changed`, `contract.updated`, `contract_coverage.activated`, `contract_coverage.override_applied`, `contract_obligation.created`, `contract_obligation.status_changed`, `contract_obligation.updated`
 
 ## mail-sync
 

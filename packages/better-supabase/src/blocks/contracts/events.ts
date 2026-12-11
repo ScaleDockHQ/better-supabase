@@ -50,8 +50,8 @@ export interface CoverageActivatedEventData {
 }
 
 /**
- * `contract_coverage.overridden`: a job line's coverage was waived or added by
- * hand.
+ * `contract_coverage.override_applied`: a job line's coverage was waived or
+ * added by hand.
  */
 export interface CoverageOverriddenEventData {
   readonly organizationId: string;
@@ -71,7 +71,7 @@ export type ContractsEvents = {
   readonly "contract_obligation.updated": ObligationEventData;
   readonly "contract_obligation.status_changed": ObligationEventData;
   readonly "contract_coverage.activated": CoverageActivatedEventData;
-  readonly "contract_coverage.overridden": CoverageOverriddenEventData;
+  readonly "contract_coverage.override_applied": CoverageOverriddenEventData;
 };
 
 /** The `contracts` block's event types, for its manifest and `onBlockEvent`. */
@@ -84,5 +84,5 @@ export const contractsEvents: Events<ContractsEvents> = defineEvents({
   "contract_obligation.updated": event<ObligationEventData>(),
   "contract_obligation.status_changed": event<ObligationEventData>(),
   "contract_coverage.activated": event<CoverageActivatedEventData>(),
-  "contract_coverage.overridden": event<CoverageOverriddenEventData>(),
+  "contract_coverage.override_applied": event<CoverageOverriddenEventData>(),
 });

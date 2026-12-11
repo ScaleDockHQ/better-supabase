@@ -3646,7 +3646,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "contract.status_changed",
         "contract.updated",
         "contract_coverage.activated",
-        "contract_coverage.overridden",
+        "contract_coverage.override_applied",
         "contract_obligation.created",
         "contract_obligation.status_changed",
         "contract_obligation.updated"
@@ -5203,8 +5203,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "custom"
       ],
       "events": [
+        "period.close_started",
         "period.closed",
-        "period.closing",
         "period.created",
         "period.locked",
         "period.reopened"

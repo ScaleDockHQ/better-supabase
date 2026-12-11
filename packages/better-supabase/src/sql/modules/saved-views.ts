@@ -68,7 +68,7 @@ const EVENTS: BlockSqlEvents<SavedViewsEvents> = {
     subject: "saved-views",
     payload: ["organizationId", "id", "toolName", "version"],
   },
-  "saved_view.run": {
+  "saved_view.queried": {
     subject: "saved-views",
     payload: ["organizationId", "id", "toolName", "version", "rows", "channel"],
   },

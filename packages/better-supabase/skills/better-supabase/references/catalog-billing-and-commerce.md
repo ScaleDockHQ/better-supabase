@@ -357,7 +357,7 @@ Dated periods per kind with open, closing, locked and closed states, a lookup by
 - Entities: `period`
 - Tables: `periods`
 - Permission keys: `periods.read`, `periods.write`, `periods.manage`, `periods.post_closing`
-- Events (`PeriodsEvents`): `period.closed`, `period.closing`, `period.created`, `period.locked`, `period.reopened`
+- Events (`PeriodsEvents`): `period.close_started`, `period.closed`, `period.created`, `period.locked`, `period.reopened`
 
 ## commissions
 

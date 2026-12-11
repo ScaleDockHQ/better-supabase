@@ -19,7 +19,7 @@ export interface PeriodEventData {
 /** The events of the `periods` block: type to data. */
 export type PeriodsEvents = {
   readonly "period.created": PeriodEventData;
-  readonly "period.closing": PeriodEventData;
+  readonly "period.close_started": PeriodEventData;
   readonly "period.locked": PeriodEventData;
   readonly "period.closed": PeriodEventData;
   readonly "period.reopened": PeriodEventData;
@@ -28,7 +28,7 @@ export type PeriodsEvents = {
 /** The `periods` block's event types, for its manifest and `onBlockEvent`. */
 export const periodsEvents: Events<PeriodsEvents> = defineEvents({
   "period.created": event<PeriodEventData>(),
-  "period.closing": event<PeriodEventData>(),
+  "period.close_started": event<PeriodEventData>(),
   "period.locked": event<PeriodEventData>(),
   "period.closed": event<PeriodEventData>(),
   "period.reopened": event<PeriodEventData>(),

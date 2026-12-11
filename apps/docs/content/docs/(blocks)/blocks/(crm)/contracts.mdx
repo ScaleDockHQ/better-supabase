@@ -182,7 +182,7 @@ coverage's hourly rate (in the list price's currency) under `rate`. A line the
 coverage does not cover keeps its list price, so a contract that covers labour
 but not parts prices only the parts. `override` is `covered` or `billable`; it
 needs `contracts.override`, so the person who prices a job cannot waive or add
-cost without that permission, and it records `contract_coverage.overridden`.
+cost without that permission, and it records `contract_coverage.override_applied`.
 
 A coverage changes through versions. `saveCoverage` writes a draft, a draft
 is approved with `approveCoverage` and activated with `activateCoverage`, and
@@ -263,7 +263,7 @@ their OpenAPI document and MCP tools, all as the caller.
 ## Events
 
 `contract.created`, `contract.updated`, `contract.status_changed`,
-`contract.renewed`, `contract_obligation.created`, `contract_obligation.updated` and `contract_obligation.status_changed`, `contract_coverage.activated` and `contract_coverage.overridden`. The
+`contract.renewed`, `contract_obligation.created`, `contract_obligation.updated` and `contract_obligation.status_changed`, `contract_coverage.activated` and `contract_coverage.override_applied`. The
 [events page](/docs/extending/events) lists their payloads.
 
 ## Without the client

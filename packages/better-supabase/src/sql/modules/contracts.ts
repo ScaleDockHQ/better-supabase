@@ -75,7 +75,7 @@ const EVENTS: BlockSqlEvents<ContractsEvents> = {
     subject: "coverages",
     payload: COVERAGE_PAYLOAD,
   },
-  "contract_coverage.overridden": {
+  "contract_coverage.override_applied": {
     subject: "coverages",
     payload: ["organizationId", "coverageId", "line", "override"],
   },
