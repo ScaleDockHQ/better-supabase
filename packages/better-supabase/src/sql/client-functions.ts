@@ -122,7 +122,7 @@ const CLIENT_FUNCTIONS: Readonly<Record<string, string>> = {
   forecasts:
     "forecast_changes forecast_snapshot forecast_snapshots page_forecast_snapshots take_forecast_snapshot",
   forms:
-    "archive_form_submission create_form form_nps get_form get_form_submission get_form_version list_forms page_form_submissions publish_form_version purge_form_submission restore_form_submission review_form_submission submit_form update_form",
+    "archive_form_submission create_form form_nps form_results get_form get_form_submission get_form_version list_forms page_form_submissions publish_form_version purge_form_submission restore_form_submission review_form_submission submit_form update_form",
   funding:
     "approve_funding_deliveries archive_funding_claim build_funding_claim end_funding_award funding_award_usage get_funding_claim invoice_funding_claim list_funding_awards list_funding_claims list_funding_deliveries list_funding_products mark_funding_claim_sent purge_funding_claim record_funding_claim_response register_funding_deliveries_from_time register_funding_delivery request_funding_claim_approval restore_funding_claim upsert_funding_award upsert_funding_product",
   goals: "goal_progress upsert_goal",
